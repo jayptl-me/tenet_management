@@ -2,7 +2,7 @@
 name: deep-researcher
 description: Long-horizon research specialist for deep multi-source investigation
 tools: Bash, Read, Write, Edit, WebSearch, WebFetch, Grep, Glob
-model: claude-opus-4-20250514
+model: haiku
 memory: project
 maxTurns: 100
 ---

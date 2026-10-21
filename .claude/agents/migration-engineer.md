@@ -2,7 +2,7 @@
 name: migration-engineer
 description: Code migration and refactoring specialist for large-scale transformations
 tools: Bash, Read, Write, Edit, Grep, Glob
-model: claude-opus-4-20250514
+model: haiku
 memory: project
 maxTurns: 120
 isolation: worktree

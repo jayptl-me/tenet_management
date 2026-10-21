@@ -2,7 +2,7 @@
 name: adversarial-reviewer
 description: Security and correctness auditor that tries to break code
 tools: Read, Bash, WebSearch, Grep, Glob
-model: claude-opus-4-20250514
+model: opus
 maxTurns: 60
 ---
 
