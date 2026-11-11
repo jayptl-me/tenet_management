@@ -1,4 +1,30 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# web - AGENTS.md
+
+Jay's law is `~/.agents/OWNER.md`, with `~/.agents/MACHINES.md` and `~/.agents/box-jobs.md`. It wins over this file.
+This file holds only TenetPgManagement apps web facts: what is here, how to build and check it, its branches, and its risks.
+UI acceptance, the Always list and the definition of done: `~/.agents/PROJECT-RULES.md`.
+
+## Books
+
+- Status snapshot: `pm/STATUS.md`
+- Decisions register: `pm/DECISIONS.md`
+- Backlog: `pm/TODO.md`
+- A decision that is not in the decisions register did not happen.
+
+## Gates
+
+- Lint: `oxlint src/`
+- Typecheck: `tsc --noEmit`
+- Build: `next build`
+- E2E: `playwright test`
+
+## What this is
+
+A Next.js and TypeScript project.
+
+## Stack
+
+- Next.js and TypeScript
 
 # This is NOT the Next.js you know
 

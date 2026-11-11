@@ -1,11 +1,11 @@
 # Depth program - plan of record (2026-10-21)
 
-Approved by Jay on 2026-10-21: "you research, plan and fix everything ... keep pushing and working on
+Approved by the owner on 2026-10-21: "you research, plan and fix everything ... keep pushing and working on
 production grade fixes and creation or deletions". Live decisions: DR-10 B, DR-11 B now and C after,
 DR-12 B. The audit that justifies all of it: `docs/audit/FLOW_AND_LAYOUT_AUDIT_20261021.md`.
 
 Branch: `agent/tenet-depth` (forked from `main` at `143bc33` plus the unlanded Phase 3 work).
-The agent never pushes (DR-9). Jay merges.
+The agent never pushes (DR-9). The owner merges.
 
 ## Finish line
 
@@ -22,7 +22,7 @@ control on the screen does something. The gates that prove it:
 - `bun scripts/audit/check-contracts.ts` -> green against the module contracts
 - `bun run build` -> api and web green
 
-Every gate runs on a build box. The Mac runs no compute (root rule 23).
+Every gate runs on a build box. The workstation runs no compute (root rule 23).
 
 ## The standard
 
@@ -72,7 +72,7 @@ reviewer. The audit that produced this program already had one independent revie
 
 ## Land policy
 
-Commits are atomic Conventional Commits on `agent/tenet-depth`. Nothing is pushed (DR-9). Jay
+Commits are atomic Conventional Commits on `agent/tenet-depth`. Nothing is pushed (DR-9). The owner
 merges. Every commit states what was gated on which box.
 
 ## Progress

@@ -26,7 +26,7 @@ ships no classic JavaScript compiler API:
 Next.js 16.2.7's `verifyTypeScriptSetup` requires the file
 `typescript/lib/typescript.js`. With TS 7 installed that file is absent, so
 Next concludes TypeScript is "not installed" and attempts an automatic
-`npm install typescript`. npm cannot parse the `workspace:*` protocol used
+`bun add typescript`. npm cannot parse the `workspace:*` protocol used
 by `@pg/types`, producing:
 
 ```
@@ -52,7 +52,7 @@ v16.3.4 release notes and shipped dist
 1. Never downgrade `typescript` below 7 in the root or in `apps/web`.
 2. Never alias `typescript` to `npm:@typescript/typescript6` (the classic
    TS 6 compatibility line). It would silently move the web app off TS 7.
-3. Never run `npm install` or `yarn install` in this repo. Bun only
+3. Never run `bun install` or `yarn install` in this repo. Bun only
    (`bun install`); npm cannot resolve `workspace:*`.
 4. Keep `oxlint` at >=1.80 in root `package.json` (`@shadcn/lint`
    registers as an oxlint jsPlugin).

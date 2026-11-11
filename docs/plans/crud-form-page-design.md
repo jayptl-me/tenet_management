@@ -521,7 +521,7 @@ Per wave (and per module commit inside a wave), from the repo root:
    field -> Cancel -> confirm dialog appears -> confirm lands on `backHref`; reload while
    dirty -> browser prompt.
 7. After any file tree change: update `.sixthrules/workflows/codebase-index.md` and its
-   `.claude/rules` mirror (AGENTS.md critical rule). Adding
+   `.harness-a/rules` mirror (AGENTS.md critical rule). Adding
    `apps/web/src/components/ui/CrudFormPage.tsx` is a file tree change (Wave 0).
 8. Content rules: ASCII only, no emojis, kebab-case files, no direct imports of `apps/api`.
 9. `flutter analyze` is not required for these waves (no `mobile/` changes), but the repo-wide

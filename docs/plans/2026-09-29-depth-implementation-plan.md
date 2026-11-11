@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-29
 **Gate R:** finalized (4 decisions, named options with verified sources)
-**Gate P:** approved by Jay, 2026-09-29
+**Gate P:** approved by the owner, 2026-09-29
 **Scope:** land the dirty tree, clear all 98 lint warnings, run a per-module depth audit and rebuild program, harden the Render deployment.
 
 > Code is truth. This plan was built from live exploration of the tree on 2026-09-29 (four parallel read-only agents + direct verification). Re-verify any line here against source before acting on it. ASCII only, no emojis.
@@ -26,7 +26,7 @@
 
 ### 1.1 Tree state
 
-- Branch `main`, in sync with `origin` (`https://github.com/jayptl-me/tenet_management.git`).
+- Branch `main`, in sync with `origin` (`https://github.com/owner-account/tenet_management.git`).
 - **219 dirty paths** = 192 modified + 8 deleted + 19 untracked. Diff: 200 files, +13,429 / -6,573.
 - Last commit `aaf5cee` (2026-09-08). Three weeks of uncommitted work.
 - `bun.lock` **gitignored** (`.gitignore:37`); `.bun-version` = `1.3.0`.
@@ -77,7 +77,7 @@ Order is forced by dependencies; the planned 1-2-3-4 order would be red.
 | **C2** | `fix(theme)`   | `dark:` bound to `[data-mode]`, new type tokens, `color-scheme`          | `apps/web/src/app/globals.css`, `apps/web/src/themes/{brutalist,custom,neumorphic,saas,soft-ui}.css`, `apps/web/src/lib/chart-theme.ts`, `apps/web/src/lib/field-styles.ts`                                                                                                                                           |
 | **C3** | `feat(api)`    | storage service, PDF templates, `kyc_uploaded`, dashboard telemetry seed | `apps/api/**` (12 routes, 2 services, 2 models, tests, `package.json` script), `packages/types/src/{notification,tenant}.ts`, untracked `apps/api/src/{services/storage.service.ts,scripts/seed-dashboard-telemetry.ts,templates/{PoliceVerificationPdf,StatementPdf}.tsx}` + **2 hunks** of `notifications/page.tsx` |
 | **C4** | `feat(web)`    | everything else under `apps/web/src`                                     | 137 paths: 82 admin pages, 3 auth/landing pages, 13 `components/admin`, 37 `components/ui`, `ErrorBoundary`, `lib/notificationLinks.ts`, untracked `QuickBedAssignModal`, `QuickResolveModal`, `RecordPaymentModal`, `ComplaintCategoryMatrix`, `MealFeedbackLedger`                                                  |
-| **C1** | `chore(lint)`  | ESLint -> oxlint + `@shadcn/lint`                                        | root `package.json` (lint hunks only), `.oxlintrc.json`, `apps/web/package.json`, deleted `eslint.config.mjs` + `apps/web/eslint.config.mjs`, lint-gate docs in `.claude/rules/` + `.sixthrules/workflows/`, `AGENTS.md`                                                                                              |
+| **C1** | `chore(lint)`  | ESLint -> oxlint + `@shadcn/lint`                                        | root `package.json` (lint hunks only), `.oxlintrc.json`, `apps/web/package.json`, deleted `eslint.config.mjs` + `apps/web/eslint.config.mjs`, lint-gate docs in `.harness-a/rules/` + `.sixthrules/workflows/`, `AGENTS.md`                                                                                              |
 | **C5** | `feat(mobile)` | resident portal                                                          | `mobile/**` (12 files) -- **must be atomic**: `app_router.dart` imports untracked `my_room_screen.dart`; profile/complaints need `image_picker`/`file_picker` in `pubspec.yaml` + iOS `Info.plist` strings                                                                                                            |
 | **C6** | `docs`         | audits + agent docs                                                      | `docs/**` (10 M / 6 D / 6 ??), `apps/web/{AGENTS,CLAUDE}.md`, both `codebase-index.md` mirrors, `docs/TYPESCRIPT7.md`                                                                                                                                                                                                 |
 
@@ -306,7 +306,7 @@ Current jobs: `typecheck`, `lint`, `test-api` (mongo:7), `build-web`, `build-api
 - ASCII only, no emojis anywhere.
 - `bun run typecheck` + `bun run lint` green for every JS commit; `bun run test` after API changes; `flutter analyze` for Flutter changes.
 - Kebab-case files/dirs; TS strict, no `any`; shared DTOs in `packages/types` first.
-- Update `docs/AGENT_CONTEXT.md`, `docs/PORTAL_CONNECTIVITY.md`, `.sixthrules/workflows/codebase-index.md` (+ `.claude/rules` mirror) when structure, CORS, or env changes.
+- Update `docs/AGENT_CONTEXT.md`, `docs/PORTAL_CONNECTIVITY.md`, `.sixthrules/workflows/codebase-index.md` (+ `.harness-a/rules` mirror) when structure, CORS, or env changes.
 - Log the four Gate R picks in `pm/DECISIONS.md`.
 
 ## 7. Definition of done

@@ -1,5 +1,7 @@
 # Decision Register
 
+New rows follow the private notes (DECISION-PROTOCOL.md). Old rows unchanged.
+
 Gate R / Gate P decisions for this project. Numbering is independent per project (see root `AGENTS.md` Two-Gate Law). ASCII only, no emojis.
 
 Format: `DR-<n>` -- date, decision, options considered, pick, sources.
@@ -50,7 +52,7 @@ Format: `DR-<n>` -- date, decision, options considered, pick, sources.
 
 **Options (Gate R):** A. P2 polish sweep | B. Flutter portal depth | C. Finance + compliance | D. Hardening pass.
 
-**Picked (Jay, free text):** none of the four as written -- _"each page being shallow and built for the sake of building, making each thing smarter and cohesive and working, research audit for each module and feature is the priority."_
+**Picked (the owner, free text):** none of the four as written -- _"each page being shallow and built for the sake of building, making each thing smarter and cohesive and working, research audit for each module and feature is the priority."_
 
 **Restated and approved under Gate P:** a per-module audit-then-rebuild program -- audit what exists, identify scaffolding pages, redesign each to be smart (derived context, cross-links, visible state machine, real empty/loading/error states) and cohesive (theme tokens, shared components, one pattern), implement, gates green, next module.
 
@@ -85,7 +87,7 @@ Format: `DR-<n>` -- date, decision, options considered, pick, sources.
 
 **Options (Gate R):** A. Keep redirect, close the gap as intentional | B. Delete the route (old links 404) | C. Build a standalone compose page (duplicates the tab).
 
-**Picked (Jay, 2026-09-30):** A -- keep the redirect; the depth audit records it as intentional, no code change.
+**Picked (the owner, 2026-09-30):** A -- keep the redirect; the depth audit records it as intentional, no code change.
 
 **Sources:** `apps/web/src/app/(admin)/notifications/new/page.tsx:7-15` (deliberate-redirect comment), `apps/web/src/app/(admin)/notifications/page.tsx:98-393` (working Compose tab), plan 4.3.
 
@@ -97,44 +99,44 @@ Format: `DR-<n>` -- date, decision, options considered, pick, sources.
 
 **Options (Gate R):** A. Admin-only is deliberate -- no parity flags, no Flutter scope added | B. Resident screens planned for named modules | C. Decide per module at each flag.
 
-**Picked (Jay, 2026-09-30):** A -- admin-only is deliberate for that whole list; the audit must not flag missing resident screens for them; no Flutter work is added to this program.
+**Picked (the owner, 2026-09-30):** A -- admin-only is deliberate for that whole list; the audit must not flag missing resident screens for them; no Flutter work is added to this program.
 
-**Sources:** plan 4.5 parity table; Jay's pick 2026-09-30.
+**Sources:** plan 4.5 parity table; the owner's pick 2026-09-30.
 
 ---
 
 ## DR-7 -- 2026-09-30 -- Git landing cadence for Phases 2-4
 
-**Context:** standing rule is commits/pushes only when Jay says so; the approved plan ends phases in verified states, and Phase 2 currently sits in 77 dirty paths.
+**Context:** standing rule is commits/pushes only when the owner says so; the approved plan ends phases in verified states, and Phase 2 currently sits in 77 dirty paths.
 
-**Options (Gate R):** A. Commit + push at each phase end (CI gates each phase) | B. Commit per phase, push only at the end | C. Leave uncommitted for Jay.
+**Options (Gate R):** A. Commit + push at each phase end (CI gates each phase) | B. Commit per phase, push only at the end | C. Leave uncommitted for the owner.
 
-**Picked (Jay, 2026-09-30):** A -- one Conventional Commit per phase boundary, pushed immediately, CI verified per phase (same pattern as the Phase 1 push, run `36581880412`).
+**Picked (the owner, 2026-09-30):** A -- one Conventional Commit per phase boundary, pushed immediately, CI verified per phase (same pattern as the Phase 1 push, run `36581880412`).
 
-**Sources:** Jay's pick 2026-09-30; plan 2.4 and 5.2 (CI run `36581880412`); root profile version-control rule (owner-authorized here).
+**Sources:** the owner's pick 2026-09-30; plan 2.4 and 5.2 (CI run `36581880412`); root profile version-control rule (owner-authorized here).
 
 ---
 
 ## DR-8 -- 2026-09-30 -- How Phase 4 Render dashboard verification happens
 
-**Context:** plan 5.1 requires verifying 13 `sync:false` vars in the Render dashboard; unset `ADMIN_*` vars mean the seed admin password falls back to `Admin1234!` in production. Dashboard writes are production and Jay-owned.
+**Context:** plan 5.1 requires verifying 13 `sync:false` vars in the Render dashboard; unset `ADMIN_*` vars mean the seed admin password falls back to `Admin1234!` in production. Dashboard writes are production and owner-owned.
 
-**Options (Gate R):** A. Agent prepares an exact checklist, Jay applies it in the dashboard | B. Read-only Render API token, agent diffs and proposes each write behind a typed gate line | C. Docs only this round.
+**Options (Gate R):** A. Agent prepares an exact checklist, the owner applies it in the dashboard | B. Read-only Render API token, agent diffs and proposes each write behind a typed gate line | C. Docs only this round.
 
-**Picked (Jay, 2026-09-30):** A -- agent verifies code against docs and hands over var names, values, and ordering; Jay applies them. No production writes by the agent.
+**Picked (the owner, 2026-09-30):** A -- agent verifies code against docs and hands over var names, values, and ordering; the owner applies them. No production writes by the agent.
 
-**Sources:** plan 5.1 env table (`apps/api/src/lib/env.ts`), Jay's pick 2026-09-30.
+**Sources:** plan 5.1 env table (`apps/api/src/lib/env.ts`), the owner's pick 2026-09-30.
 
 ## DR-9 -- 2026-10-05 -- Agents never push (supersedes DR-7 for autonomous agents)
 
-Jay's ruling (2026-10-05): OWNER.md rule 10 wins over DR-7 for every autonomous agent. The scheduled loop
+The owner's ruling (2026-10-05): the working rules rule 10 wins over DR-7 for every autonomous agent. The scheduled loop
 (tenet-p3) commits only to its local branch `agent/tenet-p3` in its own worktree and never pushes; a pre-push hook
-in the worktree refuses every push. Jay merges and pushes himself. DR-7's commit-and-push-at-phase-end still
-describes what Jay does on `main`; it is not an instruction to agents.
+in the worktree refuses every push. The owner merges and pushes himself. DR-7's commit-and-push-at-phase-end still
+describes what the owner does on `main`; it is not an instruction to agents.
 
 ---
 
-## DR-10 -- 2026-10-21 -- What "rebuilt" means from now on (proposed, awaiting Jay's pick)
+## DR-10 -- 2026-10-21 -- What "rebuilt" means from now on (proposed, awaiting the owner's pick)
 
 **Context:** the 2026-09-29 depth program graded component presence. It asked "does this page have a StatCard, an
 EmptyState, a cross-link, a skeleton, a timeline" and marked the module WORKING when the answer was yes. Twenty-four
@@ -158,14 +160,14 @@ button scrolls away on all 35 FormCard pages; and the flows assert things the se
 - C. Freeze all module rebuilds until Phase 4 (CI and e2e) is done.
 - D. Audit only the resident portal (Flutter), leave the admin panel as it is.
 
-**Picked:** PROPOSED B -- awaiting Jay's pick (2026-10-21). Rationale: the complaint is about the standard's blind
+**Picked:** PROPOSED B -- awaiting the owner's pick (2026-10-21). Rationale: the complaint is about the standard's blind
 spot, not about execution effort; A and C both leave the product hollow, D ignores the surface the complaint names.
 B is also the only option that makes the existing audits falsifiable -- the contract fields resolve to live routes,
 so a module that cannot fill them is reported hollow automatically.
 
-**PICKED BY JAY (2026-10-21):** B. Jay's instruction: "you research, plan and fix everything ... keep pushing and
+**PICKED BY JAY (2026-10-21):** B. The owner's instruction: "you research, plan and fix everything ... keep pushing and
 working on production grade fixes and creation or deletions". DR-10, DR-11 and DR-12 are therefore live as options B.
-Execution runs on the branch `agent/tenet-depth`; the agent never pushes (DR-9), Jay merges.
+Execution runs on the branch `agent/tenet-depth`; the agent never pushes (DR-9), the owner merges.
 Plan of record: `docs/plans/2026-10-21-depth-program.md`.
 
 **Sources:** `docs/audit/FLOW_AND_LAYOUT_AUDIT_20261021.md` sections 1-4; `apps/web/src/components/ui/FormCard.tsx:61,70`;
@@ -176,7 +178,7 @@ Plan of record: `docs/plans/2026-10-21-depth-program.md`.
 
 ---
 
-## DR-11 -- 2026-10-21 -- Truth rules for money and state changes (proposed, awaiting Jay's pick)
+## DR-11 -- 2026-10-21 -- Truth rules for money and state changes (proposed, awaiting the owner's pick)
 
 **Context:** the money path lies in three places and the state-change path is silent in four. The record-payment form
 computes the balance locally as `totalAmount - (paidAmount ?? 0)` (`payments/new/page.tsx:204,209-212`) because
@@ -198,7 +200,7 @@ KYC verify, leave decisions and invoice creation write no notification
 - C. Add a resident-facing receipt card in the portal too (B plus a visible artifact for the tenant).
 - D. Leave the money path alone until Phase 4.
 
-**Picked:** PROPOSED B, with C as a later wave -- awaiting Jay's pick (2026-10-21). Rationale: A leaves the wrong
+**Picked:** PROPOSED B, with C as a later wave -- awaiting the owner's pick (2026-10-21). Rationale: A leaves the wrong
 number on screen, which is the thing that costs money and the thing the resident sees; D defers the only defect in
 the product that is visible from outside. C is the same mechanism surfaced in the portal and is worth doing once B
 exists.
@@ -224,7 +226,7 @@ rather than building one.
 
 ---
 
-## DR-12 -- 2026-10-21 -- One spine: shared lifecycle vocabulary, URL as state, one layout archetype (proposed, awaiting Jay's pick)
+## DR-12 -- 2026-10-21 -- One spine: shared lifecycle vocabulary, URL as state, one layout archetype (proposed, awaiting the owner's pick)
 
 **Context:** 84 admin pages share one template, so no module has an identity and a cropped Tenants table is
 interchangeable with a cropped Assets table. Statuses that the API enforces (`enquiries.ts:68-80` guards a real FSM)
@@ -246,7 +248,7 @@ needs exist with zero importers.
 - C. Redesign the admin shell from scratch on a new layout kit.
 - D. Keep the current layout and invest only in the portal.
 
-**Picked:** PROPOSED B -- awaiting Jay's pick (2026-10-21). Rationale: A is a 4-file fix that removes the worst lie
+**Picked:** PROPOSED B -- awaiting the owner's pick (2026-10-21). Rationale: A is a 4-file fix that removes the worst lie
 (the dead triage links) but leaves the sameness; C replaces working, token-clean components and the dead-code fix is
 already in the repo (`ResponsiveContainer.tsx`); D ignores the named surface. B is the smallest change that makes the
 modules distinguishable and the states legible, and it makes the tablet/phone width behave.

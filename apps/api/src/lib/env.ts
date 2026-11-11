@@ -31,15 +31,14 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().min(1).default('demo'),
   RESEND_API_KEY: z.string().min(1).default('re_demo'),
   ADMIN_EMAIL: z.string().email().default('admin@pgmanagement.local'),
-  ADMIN_PASSWORD: z.string().min(8).default('Admin1234!'),
+  ADMIN_PASSWORD: z.string().min(8),
   ADMIN_NAME: z.string().default('PG Admin'),
   ADMIN_PHONE: z.string().default('+910000000000'),
   CHROMA_CACHE_TTL: z.coerce.number().default(86400),
   UPTIMEROBOT_API_KEY: z.string().optional(),
   CRON_SECRET: z
     .string()
-    .min(16, 'CRON_SECRET must be at least 16 characters')
-    .default('dev-cron-secret-change-me-key'),
+    .min(16, 'CRON_SECRET must be at least 16 characters'),
   RATE_LIMIT_ENABLED_IN_DEV: z
     .enum(['true', 'false'])
     .default('false')
