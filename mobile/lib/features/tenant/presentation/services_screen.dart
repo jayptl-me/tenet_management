@@ -101,6 +101,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Facility & Services Health'),
         actions: [
           IconButton(

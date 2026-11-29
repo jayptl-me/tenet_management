@@ -248,6 +248,7 @@ class _TenantWashingMachinesScreenState
 
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: Text(
           _floorInfo != null
               ? 'Washing Machines · $floorName'

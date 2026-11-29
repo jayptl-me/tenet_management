@@ -107,6 +107,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('My Room & Roommates'),
         actions: [
           IconButton(

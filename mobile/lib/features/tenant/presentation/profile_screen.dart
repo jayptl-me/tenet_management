@@ -540,7 +540,10 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('My Profile')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('My Profile'),
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading

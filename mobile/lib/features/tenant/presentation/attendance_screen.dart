@@ -324,7 +324,10 @@ class _TenantAttendanceScreenState
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Attendance')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('Attendance'),
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading

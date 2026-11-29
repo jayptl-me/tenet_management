@@ -212,6 +212,7 @@ class _TenantNotificationsScreenState
 
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Notifications'),
         actions: [
           if (hasUnread)

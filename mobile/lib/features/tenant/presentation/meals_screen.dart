@@ -164,6 +164,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Meals & Weekly Menu'),
         actions: [
           IconButton(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 
@@ -22,6 +23,25 @@ String formatMonthLabel(Object? value) {
   final month = int.tryParse(match.group(2) ?? '');
   if (year == null || month == null) return raw;
   return DateFormat('MMMM yyyy').format(DateTime(year, month));
+}
+
+class TenantBackButton extends StatelessWidget {
+  const TenantBackButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: 'Back',
+      icon: const Icon(Icons.arrow_back),
+      onPressed: () {
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/tenant');
+        }
+      },
+    );
+  }
 }
 
 class PortalScaffold extends StatelessWidget {
