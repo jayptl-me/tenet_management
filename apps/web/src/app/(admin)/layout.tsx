@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/auth';
-import { api } from '@/lib/api';
+import { api, refreshAuthTokens } from '@/lib/api';
 import { Sidebar } from '@/components/admin/Sidebar';
 import { NotificationBell } from '@/components/admin/NotificationBell';
 import { DarkModeToggle } from '@/components/admin/DarkModeToggle';
@@ -65,15 +65,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         })
         .catch(async () => {
           try {
-            const res = await api
-              .post('auth/refresh', {
-                json: { refreshToken },
-              })
-              .json<{
-                success: boolean;
-                data: { accessToken: string; refreshToken: string };
-              }>();
-            const { accessToken: newAt, refreshToken: newRt } = res.data;
+            if (!refreshToken) throw new Error('Missing refresh token');
+            const { accessToken: newAt, refreshToken: newRt } =
+              await refreshAuthTokens(refreshToken);
             const meRes = await api.get('auth/me').json<{
               success: boolean;
               data: IUser;
