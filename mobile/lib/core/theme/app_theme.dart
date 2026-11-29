@@ -81,6 +81,67 @@ class AppTheme {
       ),
     );
   }
+  static ThemeData dark() {
+    const darkSurface = Color(0xFF0F172A);
+    const darkCard = Color(0xFF1E293B);
+    final scheme = ColorScheme.fromSeed(
+      seedColor: brand,
+      brightness: Brightness.dark,
+      primary: const Color(0xFF2DD4BF),
+      error: const Color(0xFFF87171),
+    );
+    final base = ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: darkSurface,
+      focusColor: scheme.primary.withValues(alpha: 0.32),
+    );
+
+    return base.copyWith(
+      textTheme: _interTextTheme(base.textTheme),
+      appBarTheme: AppBarTheme(
+        centerTitle: false,
+        elevation: 0,
+        backgroundColor: darkCard,
+        foregroundColor: scheme.onSurface,
+        titleTextStyle: GoogleFonts.inter(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: scheme.onSurface,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: darkCard,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.35)),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: darkSurface,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: scheme.primary,
+          foregroundColor: scheme.onPrimary,
+          minimumSize: const Size.fromHeight(48),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: darkCard,
+        indicatorColor: scheme.primary.withValues(alpha: 0.18),
+        labelTextStyle: WidgetStatePropertyAll(
+          GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
+  }
+
 }
 
 /// Applies Inter to every style of [base], returning an SDK [TextTheme].

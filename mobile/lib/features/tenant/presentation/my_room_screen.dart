@@ -231,7 +231,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: AppTheme.card,
+                    color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
                   ),
@@ -680,7 +680,7 @@ class _RaiseComplaintModalWrapper extends StatelessWidget {
     // Navigates into the complaints flow or displays modal
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.card,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: const EdgeInsets.all(20),
