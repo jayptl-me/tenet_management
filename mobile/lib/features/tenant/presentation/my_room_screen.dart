@@ -714,7 +714,7 @@ class _RaiseComplaintModalWrapper extends StatelessWidget {
           FilledButton.icon(
             onPressed: () {
               Navigator.of(context).pop(false);
-              context.go('/tenant/complaints?category=$initialCategory');
+              context.push('/tenant/complaints?category=$initialCategory');
             },
             icon: const Icon(Icons.add_task),
             label: const Text('Open Complaint Form'),
