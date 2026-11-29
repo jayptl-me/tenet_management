@@ -112,6 +112,7 @@ class _TenantInvoiceDetailScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Invoice'),
         actions: [
           IconButton(

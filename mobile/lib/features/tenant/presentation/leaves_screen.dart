@@ -152,7 +152,10 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Leave Applications')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('Leave Applications'),
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: _featureDisabled ? null : _showCreateDialog,
         child: const Icon(Icons.add),

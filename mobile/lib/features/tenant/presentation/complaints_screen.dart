@@ -120,6 +120,7 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
 
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Complaints & Issues'),
         actions: [
           IconButton(
