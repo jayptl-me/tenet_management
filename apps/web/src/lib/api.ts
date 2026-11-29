@@ -4,22 +4,57 @@ import { useAuthStore } from '@/store/auth';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
 
+type TokenPair = { accessToken: string; refreshToken: string };
+
+let refreshInFlight: Promise<TokenPair> | null = null;
+let authRedirecting = false;
+
+function storedToken(key: 'accessToken' | 'refreshToken'): string | null {
+  try {
+    const raw = localStorage.getItem('pg-auth-storage');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.state?.[key] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function redirectToLogin(): void {
+  if (authRedirecting) return;
+  authRedirecting = true;
+  localStorage.removeItem('pg-auth-storage');
+  window.location.href = '/login';
+}
+
+function refreshTokens(refreshToken: string): Promise<TokenPair> {
+  refreshInFlight ??= ky
+    .post(`${API_BASE_URL}/auth/refresh`, {
+      json: { refreshToken },
+    })
+    .json<{
+      success: boolean;
+      data: TokenPair;
+    }>()
+    .then((refreshResponse) => {
+      const tokens = refreshResponse.data;
+      useAuthStore.getState().setTokens(tokens.accessToken, tokens.refreshToken);
+      return tokens;
+    })
+    .finally(() => {
+      refreshInFlight = null;
+    });
+
+  return refreshInFlight;
+}
+
 const rawApi = ky.create({
   prefixUrl: API_BASE_URL,
   hooks: {
     beforeRequest: [
       (request) => {
         if (typeof window !== 'undefined') {
-          let token: string | null = null;
-          try {
-            const raw = localStorage.getItem('pg-auth-storage');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              token = parsed?.state?.accessToken ?? null;
-            }
-          } catch {
-            // localStorage not available
-          }
+          const token = storedToken('accessToken');
           if (token) {
             request.headers.set('Authorization', `Bearer ${token}`);
           }
@@ -32,40 +67,18 @@ const rawApi = ky.create({
           // Avoid infinite loop on auth endpoints
           if (_request.url.includes('/auth/')) return response;
 
-          let refreshToken: string | null = null;
-          try {
-            const raw = localStorage.getItem('pg-auth-storage');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              refreshToken = parsed?.state?.refreshToken ?? null;
-            }
-          } catch {
-            // localStorage not available
-          }
+          const refreshToken = storedToken('refreshToken');
 
           if (refreshToken) {
             try {
-              const refreshResponse = await ky
-                .post(`${API_BASE_URL}/auth/refresh`, {
-                  json: { refreshToken },
-                })
-                .json<{
-                  success: boolean;
-                  data: { accessToken: string; refreshToken: string };
-                }>();
-
-              const { accessToken, refreshToken: newRefreshToken } = refreshResponse.data;
-
-              // Update Zustand store (also persists to localStorage via middleware)
-              useAuthStore.getState().setTokens(accessToken, newRefreshToken);
+              const { accessToken } = await refreshTokens(refreshToken);
 
               // Retry original request with new token
               const newRequest = new Request(_request);
               newRequest.headers.set('Authorization', `Bearer ${accessToken}`);
               return ky(newRequest);
             } catch {
-              localStorage.removeItem('pg-auth-storage');
-              window.location.href = '/login';
+              redirectToLogin();
             }
           }
         }
