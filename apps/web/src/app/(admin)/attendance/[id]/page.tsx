@@ -60,6 +60,24 @@ interface AttendanceDetail {
   checkOut?: string | null;
   method?: string;
   recordedBy?: { _id?: string; name?: string } | null;
+  verificationStatus?: 'not_required' | 'pending_review' | 'verified' | 'rejected';
+  verificationNotes?: string;
+  verifiedBy?: { _id?: string; name?: string } | null;
+  verifiedAt?: string | null;
+  locationProof?: {
+    distanceMeters?: number;
+    accuracyMeters?: number;
+    insideGeofence?: boolean;
+    isMocked?: boolean;
+    capturedAt?: string;
+  };
+  checkOutLocationProof?: {
+    distanceMeters?: number;
+    accuracyMeters?: number;
+    insideGeofence?: boolean;
+    isMocked?: boolean;
+    capturedAt?: string;
+  };
   notes?: string;
   createdAt: string;
   updatedAt: string;
@@ -209,6 +227,18 @@ function methodLabel(method: string | undefined): string {
   if (method === 'qr') return 'QR scan';
   if (method === 'app') return 'Mobile app';
   return 'Unknown';
+}
+
+function verificationLabel(status: AttendanceDetail['verificationStatus']): string {
+  if (status === 'pending_review') return 'Pending desk review';
+  if (status === 'verified') return 'Verified';
+  if (status === 'rejected') return 'Rejected';
+  return 'Not required';
+}
+
+function proofLabel(proof: AttendanceDetail['locationProof']): string | null {
+  if (proof?.insideGeofence !== true) return null;
+  return `Inside geofence, ${Math.round(proof.distanceMeters ?? 0)}m from center, accuracy ${Math.round(proof.accuracyMeters ?? 0)}m`;
 }
 
 function checkInOf(row: AttendanceDetail): string | null {
@@ -601,7 +631,24 @@ export default function AttendanceDetailPage() {
                   {record.recordedBy?.name ?? 'The gate (the resident checked in)'}
                 </dd>
               </div>
+              <div>
+                <dt className="text-2xs font-semibold tracking-wider text-(--color-text-muted) uppercase">
+                  Verification
+                </dt>
+                <dd className="text-13 mt-0.5 font-semibold text-(--color-text-primary)">
+                  {verificationLabel(record.verificationStatus)}
+                </dd>
+              </div>
             </dl>
+
+            {(proofLabel(record.locationProof) || proofLabel(record.checkOutLocationProof)) && (
+              <div className="text-2xs mt-4 space-y-1 rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) px-3 py-2 font-medium text-(--color-text-secondary)">
+                {proofLabel(record.locationProof) && <p>Check-in proof: {proofLabel(record.locationProof)}</p>}
+                {proofLabel(record.checkOutLocationProof) && (
+                  <p>Check-out proof: {proofLabel(record.checkOutLocationProof)}</p>
+                )}
+              </div>
+            )}
 
             {record.notes !== undefined && record.notes !== '' && (
               <p className="text-13 mt-4 rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) px-3 py-2 font-medium text-(--color-text-secondary)">
@@ -780,6 +827,13 @@ export default function AttendanceDetailPage() {
                       <Smartphone className="ml-1 inline h-3 w-3" />
                     ) : null}
                   </li>
+                  {record.verifiedBy?.name && (
+                    <li>
+                      Reviewed by {record.verifiedBy.name}
+                      {record.verifiedAt ? ` at ${formatDateTime(record.verifiedAt)}` : ''}
+                    </li>
+                  )}
+                  {record.verificationNotes && <li>Review notes: {record.verificationNotes}</li>}
                 </ul>
               </DetailCard>
             </div>

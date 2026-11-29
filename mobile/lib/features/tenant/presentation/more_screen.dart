@@ -46,12 +46,12 @@ class TenantMoreScreen extends ConsumerWidget {
             subtitle: const Text('Units consumed, tariff rates, occupant share'),
             onTap: () => context.go('/tenant/electricity'),
           ),
-          // Menus always-on; meal feedback flag only gates feedback API
-          ListTile(
-            leading: const Icon(Icons.restaurant_outlined),
-            title: const Text('Meals & menu'),
-            onTap: () => context.go('/tenant/meals'),
-          ),
+          if (features.messEnabled)
+            ListTile(
+              leading: const Icon(Icons.restaurant_outlined),
+              title: const Text('Meals & menu'),
+              onTap: () => context.go('/tenant/meals'),
+            ),
           if (features.laundryEnabled)
             ListTile(
               leading: const Icon(Icons.local_laundry_service_outlined),

@@ -23,7 +23,7 @@ import { parseApiError } from '@/lib/errorParser';
 import type { ILoginRequest, IUserWithTokens } from '@pg/types';
 
 const loginSchema = z.object({
-  email: z.string().email('Enter a valid email').min(1, 'Email is required'),
+  email: z.string().min(1, 'Email is required').email('Enter a valid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
@@ -210,7 +210,7 @@ export default function AdminLoginPage() {
                 label="Email"
                 type="email"
                 autoComplete="email"
-                placeholder="admin@pg.com"
+                placeholder="admin@pgmanagement.local"
                 error={errors.email?.message}
                 {...register('email')}
               />
@@ -382,7 +382,7 @@ export default function AdminLoginPage() {
                     type="email"
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
-                    placeholder="admin@pg.com"
+                    placeholder="admin@pgmanagement.local"
                     autoFocus
                     required
                   />

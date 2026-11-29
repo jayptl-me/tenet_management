@@ -7,6 +7,7 @@ import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/guardian/presentation/guardian_shell.dart';
 import '../../features/guardian/presentation/ward_attendance_screen.dart';
+import '../../features/guardian/presentation/ward_leaves_screen.dart';
 import '../../features/guardian/presentation/ward_screen.dart';
 import '../../features/guardian/presentation/guardian_notices_screen.dart';
 import '../../features/guardian/presentation/guardian_profile_screen.dart';
@@ -238,6 +239,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/guardian/attendance',
                 builder: (_, __) => const GuardianAttendanceScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/guardian/leaves',
+                builder: (_, __) => const GuardianLeavesScreen(),
               ),
             ],
           ),

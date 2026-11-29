@@ -227,6 +227,10 @@ function daysPastDue(dueDate: string | undefined): number | null {
   return Math.floor((Date.now() - due.getTime()) / (24 * 60 * 60 * 1000));
 }
 
+function daysUntilDue(dueDate: string): number {
+  return Math.ceil((new Date(dueDate).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+}
+
 /** The title of an audit entry, in the language of the office. */
 function auditTitle(event: AuditEvent): string {
   switch (event.action) {
@@ -295,13 +299,13 @@ const paymentColumns: DataTableColumn<PaymentRecord>[] = [
   {
     header: 'Method',
     accessor: (p) => (
-      <span className="text-(--color-text-secondary) capitalize">{p.method.replace('_', ' ')}</span>
+      <span className="text-(--color-text-secondary)">{p.method.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}</span>
     ),
   },
   {
     header: 'Status',
     accessor: (p) => (
-      <StatusBadge variant={statusToVariant(p.status)} label={p.status.replace('_', ' ')} />
+      <StatusBadge variant={statusToVariant(p.status)} label={p.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())} />
     ),
   },
   {
@@ -323,6 +327,7 @@ export default function InvoiceDetailPage() {
   const [writeError, setWriteError] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [isSending, setIsSending] = useState(false);
 
   const {
     data: invoice = null,
@@ -373,6 +378,21 @@ export default function InvoiceDetailPage() {
       queryClient.invalidateQueries({ queryKey: PAYMENTS_SUMMARY_PREFIX }),
       ...(tenantId ? [queryClient.invalidateQueries({ queryKey: TENANT_DUES_KEY(tenantId) })] : []),
     ]);
+  };
+
+  const sendInvoice = async () => {
+    if (!invoice || invoice.status !== 'draft') return;
+    setIsSending(true);
+    setWriteError('');
+    try {
+      await api.put(`invoices/${invoice._id}`, { json: { status: 'sent' } }).json();
+      await refreshAfterMutation();
+      setWriteResult('Invoice sent. The tenant can now see and pay it.');
+    } catch (err) {
+      setWriteError((await parseApiError(err)).message);
+    } finally {
+      setIsSending(false);
+    }
   };
 
   /**
@@ -451,6 +471,26 @@ export default function InvoiceDetailPage() {
     invoice && typeof invoice.paidAmount === 'number' && invoice.totalAmount > 0
       ? Math.min(100, Math.round((invoice.paidAmount / invoice.totalAmount) * 100))
       : null;
+  const paymentHistory = invoice?.payments?.filter((payment) => payment.status !== 'pending') ?? [];
+  const paymentCopy = !invoice
+    ? ''
+    : reportedBalance === 0
+      ? 'Paid in full'
+      : typeof invoice.paidAmount === 'number' && invoice.paidAmount > 0
+        ? `${payProgress ?? 0}% paid · ${formatMoneyOrNotReported(reportedBalance)} remaining`
+        : 'No payment received';
+  const dueCopy = !invoice?.dueDate
+    ? 'No due date set'
+    : isOverdue && overdueDays != null
+      ? `Overdue by ${overdueDays} day${overdueDays === 1 ? '' : 's'}`
+      : reportedBalance === 0
+        ? 'No payment due'
+        : (() => {
+            const days = daysUntilDue(invoice.dueDate);
+            if (days === 0) return 'Due today';
+            if (days === 1) return 'Due tomorrow';
+            return `Due in ${days} days`;
+          })();
 
   // The dues summary is only read as a number when the server sent one.
   const residentTotalDue =
@@ -508,6 +548,12 @@ export default function InvoiceDetailPage() {
       actions={
         invoice ? (
           <div className="flex flex-wrap items-center gap-2">
+            {invoice.status === 'draft' && (
+              <Button variant="primary" size="sm" onClick={sendInvoice} disabled={isSending} loading={isSending}>
+                <CheckCircle2 className="h-4 w-4" />
+                {isSending ? 'Sending...' : 'Send invoice'}
+              </Button>
+            )}
             {isCollectible && tenantId && (
               <Button variant="primary" size="sm" onClick={openRecordModal}>
                 <CreditCard className="h-4 w-4" />
@@ -555,9 +601,9 @@ export default function InvoiceDetailPage() {
               icon={<IndianRupee />}
             />
             <StatCard
-              title="Settled / Paid"
+              title="Payment received"
               value={formatMoneyOrNotReported(invoice.paidAmount)}
-              subtitle={payProgress != null ? `${payProgress}% settled` : 'not reported'}
+              subtitle={paymentCopy}
               tone="success"
               icon={<CheckCircle2 />}
             />
@@ -570,8 +616,8 @@ export default function InvoiceDetailPage() {
                   : reportedBalance == null
                     ? 'not reported'
                     : reportedBalance > 0
-                      ? 'outstanding'
-                      : 'fully cleared'
+                      ? 'Still to collect'
+                      : 'Fully paid'
               }
               tone={
                 isCancelled
@@ -586,7 +632,7 @@ export default function InvoiceDetailPage() {
               title="Due Date"
               value={formatDate(invoice.dueDate)}
               subtitle={
-                isOverdue && overdueDays != null ? `${overdueDays} days past due` : 'on schedule'
+                dueCopy
               }
               tone={isOverdue ? 'danger' : 'default'}
               icon={<Clock />}
@@ -1090,11 +1136,11 @@ export default function InvoiceDetailPage() {
 
             {/* The payments that settle this bill. Every row is a record of
                 its own, so the office can open it. */}
-            {invoice.payments && invoice.payments.length > 0 && (
+            {paymentHistory.length > 0 && (
               <DetailCard title="Payment history" icon={<CreditCard />}>
                 <DataTable
                   columns={paymentColumns}
-                  data={invoice.payments}
+                  data={paymentHistory}
                   keyExtractor={(p) => p._id}
                   onRowClick={(p) => router.push(`/payments/${p._id}`)}
                 />

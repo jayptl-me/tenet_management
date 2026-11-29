@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'ward_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class GuardianNoticesScreen extends ConsumerStatefulWidget {
   const GuardianNoticesScreen({super.key});
@@ -52,7 +53,7 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }

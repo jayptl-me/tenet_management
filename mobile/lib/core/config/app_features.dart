@@ -9,6 +9,7 @@ class AppFeatures {
   const AppFeatures({
     this.attendanceEnabled = false,
     this.laundryEnabled = true,
+    this.messEnabled = true,
     this.messFeedbackEnabled = true,
     this.visitorManagementEnabled = true,
     this.guardianPortalEnabled = true,
@@ -19,6 +20,7 @@ class AppFeatures {
 
   final bool attendanceEnabled;
   final bool laundryEnabled;
+  final bool messEnabled;
   final bool messFeedbackEnabled;
   final bool visitorManagementEnabled;
   final bool guardianPortalEnabled;
@@ -44,6 +46,9 @@ class AppFeatures {
     return AppFeatures(
       attendanceEnabled: flag('attendanceEnabled', defaultValue: false),
       laundryEnabled: flag('laundryEnabled'),
+      messEnabled: f['messEnabled'] is bool
+          ? f['messEnabled'] as bool
+          : flag('messFeedbackEnabled'),
       messFeedbackEnabled: flag('messFeedbackEnabled'),
       visitorManagementEnabled: flag('visitorManagementEnabled'),
       guardianPortalEnabled: flag('guardianPortalEnabled'),

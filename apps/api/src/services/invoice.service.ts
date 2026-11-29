@@ -158,7 +158,7 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
     electricityAmount,
     otherCharges,
     totalAmount: rentAmount + electricityAmount + otherCharges,
-    status: 'sent',
+    status: 'draft',
     dueDate,
   });
 
