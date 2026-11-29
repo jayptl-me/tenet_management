@@ -19,7 +19,7 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _phone = TextEditingController();
-  final _purpose = TextEditingController(text: 'visit');
+  final _purpose = TextEditingController();
   DateTime _expected = DateTime.now().add(const Duration(hours: 2));
   bool _submitting = false;
   String? _error;
@@ -123,7 +123,10 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _purpose,
-                decoration: const InputDecoration(labelText: 'Purpose'),
+                decoration: const InputDecoration(
+                  labelText: 'Purpose',
+                  hintText: 'Family visit, delivery, maintenance...',
+                ),
                 validator: (v) =>
                     v == null || v.trim().isEmpty ? 'Purpose required' : null,
               ),
