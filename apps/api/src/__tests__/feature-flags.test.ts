@@ -24,6 +24,7 @@ const baseConfig: AnyDoc = {
 const allFeaturesOn: AnyDoc = {
   attendanceEnabled: false,
   laundryEnabled: true,
+  messEnabled: true,
   messFeedbackEnabled: true,
   visitorManagementEnabled: true,
   guardianPortalEnabled: true,
@@ -83,6 +84,53 @@ describe('Feature Flag Middleware', () => {
     expect(res.status).toBe(403);
     const body = (await res.json()) as { success: boolean; error: { code: string } };
     expect(body.error.code).toBe('FEATURE_DISABLED');
+  });
+
+
+  it('should return 403 for messEnabled when mess master is off even if feedback is on', async () => {
+    await configCreate({
+      ...baseConfig,
+      features: { ...allFeaturesOn, messEnabled: false, messFeedbackEnabled: true },
+    });
+
+    const app = new Hono();
+    app.use('*', requireFeature('messEnabled'));
+    app.get('/', (c) => c.json({ success: true }));
+
+    const res = await app.request('/');
+    expect(res.status).toBe(403);
+  });
+
+  it('should preserve legacy combined behavior when messEnabled is absent', async () => {
+    const legacy = await configCreate({
+      ...baseConfig,
+      features: { ...allFeaturesOn, messFeedbackEnabled: false },
+    });
+    await AppConfig.updateOne(
+      { _id: legacy._id } as Record<string, unknown>,
+      { $unset: { 'features.messEnabled': 1 } },
+    );
+
+    const app = new Hono();
+    app.use('*', requireFeature('messEnabled'));
+    app.get('/', (c) => c.json({ success: true }));
+
+    const res = await app.request('/');
+    expect(res.status).toBe(403);
+  });
+
+  it('should allow menus when mess is on and feedback is off', async () => {
+    await configCreate({
+      ...baseConfig,
+      features: { ...allFeaturesOn, messEnabled: true, messFeedbackEnabled: false },
+    });
+
+    const app = new Hono();
+    app.use('*', requireFeature('messEnabled'));
+    app.get('/', (c) => c.json({ success: true }));
+
+    const res = await app.request('/');
+    expect(res.status).toBe(200);
   });
 
   it('should default to enabled when no AppConfig document exists', async () => {

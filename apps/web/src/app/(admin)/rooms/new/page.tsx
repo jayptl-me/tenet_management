@@ -135,7 +135,7 @@ function NewRoomForm() {
       .json<{ success: boolean; data: IAppConfig }>()
       .then((res) => {
         const defs = (res.data.amenityDefinitions ?? [])
-          .filter((d) => !d.isPerFloor)
+          .filter((d) => !d.isPerFloor && !d.isArchived)
           .map((d) => ({ key: d.key, label: d.label, icon: d.icon, category: d.category }));
         setRoomAmenityDefs(defs);
         if (res.data.roomPricing) {
@@ -156,6 +156,12 @@ function NewRoomForm() {
       })
       .finally(() => setLoadingDefs(false));
   }, [rentTouched, setValue]);
+
+  useEffect(() => {
+    for (const amenity of roomAmenityDefs) {
+      setValue(`amenity_${amenity.key}`, 'operational');
+    }
+  }, [roomAmenityDefs, setValue]);
 
   useEffect(() => {
     if (!rentTouched && roomPricing) {
@@ -268,7 +274,8 @@ function NewRoomForm() {
             <Input
               label="Monthly rent (₹)"
               aria-label="Monthly rent in Rupees"
-              type="number"
+              type="text"
+              inputMode="decimal"
               error={err.monthlyRent?.message}
               leftIcon={<Banknote className="h-4 w-4" />}
               {...register('monthlyRent', {

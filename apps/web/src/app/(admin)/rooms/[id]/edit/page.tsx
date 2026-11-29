@@ -145,7 +145,7 @@ export default function EditRoomPage() {
     ])
       .then(([roomRes, configRes]) => {
         const defs = (configRes.data.amenityDefinitions ?? [])
-          .filter((d) => !d.isPerFloor)
+          .filter((d) => !d.isPerFloor && !d.isArchived)
           .map((d) => ({ key: d.key, label: d.label, icon: d.icon, category: d.category }));
         setRoomAmenityDefs(defs);
 

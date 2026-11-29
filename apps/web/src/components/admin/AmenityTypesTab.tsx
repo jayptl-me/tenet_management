@@ -5,6 +5,8 @@ import {
   Plus,
   Pencil,
   Trash2,
+  Archive,
+  ArchiveRestore,
   Save,
   X,
   Search,
@@ -181,6 +183,12 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
     }
 
     handleCancel();
+  };
+
+  const handleToggleArchive = (index: number) => {
+    const updated = [...definitions];
+    updated[index] = { ...updated[index], isArchived: updated[index].isArchived !== true };
+    onChange(updated);
   };
 
   // ── Delete ──
@@ -493,6 +501,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                   key={def.key}
                   className={`border-b-[length:var(--bw-default)] border-b-[color:var(--border-color)] transition-colors hover:bg-[color:var(--color-surface-50)] ${
                     editingIndex === index ? 'bg-[color:var(--color-brand-50)]' : ''
+                  } ${def.isArchived === true ? 'opacity-55' : ''
                   }`}
                 >
                   <td className="px-4 py-3">
@@ -517,6 +526,11 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                       {CATEGORY_OPTIONS.find((c) => c.value === def.category)?.label ??
                         def.category}
                     </span>
+                    {def.isArchived === true && (
+                      <span className="font-display ml-2 inline-flex items-center rounded-full bg-[color:var(--color-surface-200)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--color-surface-700)]">
+                        Archived
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-center">
                     <span
@@ -571,6 +585,17 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                         <Pencil className="h-3 w-3" />
                       </button>
                       <button
+                        onClick={() => handleToggleArchive(index)}
+                        className="inline-flex items-center gap-1 rounded-md border-[length:var(--bw-default)] border-[color:var(--border-color)] px-2 py-1 text-xs font-semibold text-[color:var(--color-surface-700)] transition-colors hover:bg-[color:var(--color-surface-50)]"
+                        title={def.isArchived === true ? 'Restore' : 'Archive'}
+                      >
+                        {def.isArchived === true ? (
+                          <ArchiveRestore className="h-3 w-3" />
+                        ) : (
+                          <Archive className="h-3 w-3" />
+                        )}
+                      </button>
+                      <button
                         onClick={() => setDeleteIndex(index)}
                         className="inline-flex items-center gap-1 rounded-md border-[length:var(--bw-default)] border-[color:var(--border-color)] px-2 py-1 text-xs font-semibold text-[color:var(--color-danger-600)] transition-colors hover:bg-[color:var(--color-danger-50)]"
                         title="Delete"
@@ -592,7 +617,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
         title="Delete Amenity Type"
         message={
           deleteIndex !== null
-            ? `Are you sure you want to delete "${definitions[deleteIndex]?.label}"? Any service status entries using this amenity type will remain but may show as unrecognized.`
+            ? `Delete "${definitions[deleteIndex]?.label}" permanently? If any floor, room, or service record uses it, the server will reject deletion. Archive it instead when you want to preserve history.`
             : ''
         }
         loading={false}

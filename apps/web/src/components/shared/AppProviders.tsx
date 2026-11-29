@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MotionConfig } from 'motion/react';
+import { Toaster as SonnerToaster } from 'sonner';
 import { shouldRetry } from '@/lib/query';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ToastProvider, useGlobalToastListener } from '@/components/ui/Toast';
@@ -36,12 +38,15 @@ export default function AppProviders({ children }: { children: React.ReactNode }
 
   return (
     <QueryClientProvider client={queryClient}>
+      <MotionConfig reducedMotion="user">
       <ErrorBoundary>
         <ToastProvider>
           <ToastListener />
+          <SonnerToaster position="bottom-right" richColors closeButton />
           {children}
         </ToastProvider>
       </ErrorBoundary>
+      </MotionConfig>
     </QueryClientProvider>
   );
 }

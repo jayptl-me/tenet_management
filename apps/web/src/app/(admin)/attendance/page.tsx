@@ -13,7 +13,9 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
+import { Textarea } from '@/components/ui/Textarea';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TableActions } from '@/components/ui/TableActions';
@@ -40,6 +42,20 @@ interface AttendanceRow {
   checkIn?: string;
   checkOut?: string;
   notes?: string;
+  verificationStatus?: 'not_required' | 'pending_review' | 'verified' | 'rejected';
+  verificationNotes?: string;
+  locationProof?: {
+    distanceMeters?: number;
+    accuracyMeters?: number;
+    insideGeofence?: boolean;
+    isMocked?: boolean;
+  };
+  checkOutLocationProof?: {
+    distanceMeters?: number;
+    accuracyMeters?: number;
+    insideGeofence?: boolean;
+    isMocked?: boolean;
+  };
   createdAt: string;
 }
 
@@ -64,6 +80,27 @@ const METHOD_OPTIONS = [
   { value: 'app', label: 'Mobile App' },
   { value: 'qr', label: 'QR Scan' },
 ];
+
+const VERIFICATION_OPTIONS = [
+  { value: '', label: 'All Verification' },
+  { value: 'pending_review', label: 'Pending Review' },
+  { value: 'verified', label: 'Verified' },
+  { value: 'rejected', label: 'Rejected' },
+  { value: 'not_required', label: 'Not Required' },
+];
+
+function verificationLabel(value: string | undefined): string {
+  switch (value) {
+    case 'pending_review':
+      return 'Pending desk review';
+    case 'verified':
+      return 'Verified';
+    case 'rejected':
+      return 'Rejected';
+    default:
+      return 'Not required';
+  }
+}
 
 function tenantNameOf(row: AttendanceRow): string {
   if (row.tenant?.user?.name) return row.tenant.user.name;
@@ -139,6 +176,7 @@ export default function AttendancePage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [methodFilter, setMethodFilter] = useState('');
+  const [verificationFilter, setVerificationFilter] = useState('');
   const [tenantFilter, setTenantFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -149,6 +187,13 @@ export default function AttendancePage() {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [summaryMonth, setSummaryMonth] = useState(currentMonth);
   const [showCalendar, setShowCalendar] = useState(true);
+  const [reviewTarget, setReviewTarget] = useState<{
+    row: AttendanceRow;
+    decision: 'verified' | 'rejected';
+  } | null>(null);
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [summaryRefreshKey, setSummaryRefreshKey] = useState(0);
 
   const rangeInvalid = fromDate !== '' && toDate !== '' && fromDate > toDate;
 
@@ -158,6 +203,7 @@ export default function AttendancePage() {
   if (search.trim()) listParams.set('search', search.trim());
   if (statusFilter) listParams.set('status', statusFilter);
   if (methodFilter) listParams.set('method', methodFilter);
+  if (verificationFilter) listParams.set('verificationStatus', verificationFilter);
   if (tenantFilter) listParams.set('tenantId', tenantFilter);
   if (fromDate) listParams.set('fromDate', fromDate);
   if (toDate) listParams.set('toDate', toDate);
@@ -170,6 +216,7 @@ export default function AttendancePage() {
       search,
       statusFilter,
       methodFilter,
+      verificationFilter,
       tenantFilter,
       fromDate,
       toDate,
@@ -201,6 +248,7 @@ export default function AttendancePage() {
       selectedDay ?? '',
       statusFilter,
       methodFilter,
+      verificationFilter,
       tenantFilter,
       search,
     ],
@@ -217,6 +265,7 @@ export default function AttendancePage() {
       await api.delete(`attendance/${deleteTarget._id}`).json();
       setDeleteTarget(null);
       queryClient.invalidateQueries({ queryKey: ['attendance'] });
+      setSummaryRefreshKey((value) => value + 1);
     } catch (err) {
       setError((await parseApiError(err)).message);
     } finally {
@@ -280,6 +329,41 @@ export default function AttendancePage() {
     }
   };
 
+
+  const handleReview = async () => {
+    if (!reviewTarget) return;
+    if (reviewTarget.decision === 'rejected' && reviewNotes.trim() === '') {
+      setError('Add a short note explaining why this attendance proof was rejected.');
+      return;
+    }
+    setReviewLoading(true);
+    setError('');
+    try {
+      await api
+        .post(`attendance/${reviewTarget.row._id}/verify`, {
+          json: {
+            decision: reviewTarget.decision,
+            notes: reviewNotes.trim() || undefined,
+          },
+        })
+        .json();
+      setReviewTarget(null);
+      setReviewNotes('');
+      queryClient.invalidateQueries({ queryKey: ['attendance'] });
+      setSummaryRefreshKey((value) => value + 1);
+    } catch (err) {
+      setError((await parseApiError(err)).message);
+    } finally {
+      setReviewLoading(false);
+    }
+  };
+
+  const openReview = (row: AttendanceRow, decision: 'verified' | 'rejected') => {
+    setError('');
+    setReviewNotes('');
+    setReviewTarget({ row, decision });
+  };
+
   const resetPage = () => setPage(1);
 
   const columns: DataTableColumn<AttendanceRow>[] = [
@@ -303,6 +387,41 @@ export default function AttendancePage() {
     { header: 'Method', accessor: (row) => row.method ?? '—' },
     { header: 'Check In', accessor: (row) => formatClock(row.checkInTime ?? row.checkIn) },
     { header: 'Check Out', accessor: (row) => formatClock(row.checkOutTime ?? row.checkOut) },
+    {
+      header: 'Verification',
+      accessor: (row) => (
+        <div className="space-y-1">
+          <StatusBadge
+            variant={
+              row.verificationStatus === 'verified'
+                ? 'success'
+                : row.verificationStatus === 'rejected'
+                  ? 'danger'
+                  : row.verificationStatus === 'pending_review'
+                    ? 'warning'
+                    : 'neutral'
+            }
+            label={verificationLabel(row.verificationStatus)}
+          />
+          {row.locationProof?.insideGeofence === true && (
+            <div className="text-xs text-(--color-text-muted)">
+              Geofence · {Math.round(row.locationProof.distanceMeters ?? 0)}m away · accuracy{' '}
+              {Math.round(row.locationProof.accuracyMeters ?? 0)}m
+            </div>
+          )}
+          {row.verificationStatus === 'pending_review' && (
+            <div className="flex gap-1 pt-1">
+              <Button size="xs" variant="outline" onClick={(e) => { e.stopPropagation(); openReview(row, 'verified'); }}>
+                Verify
+              </Button>
+              <Button size="xs" variant="danger" onClick={(e) => { e.stopPropagation(); openReview(row, 'rejected'); }}>
+                Reject
+              </Button>
+            </div>
+          )}
+        </div>
+      ),
+    },
     {
       header: 'Actions',
       accessor: (row) => (
@@ -344,6 +463,7 @@ export default function AttendancePage() {
       />
       <ErrorBanner message={errorMessage(listQuery.error) || error} />
       <TodayAttendanceBoard
+          refreshKey={summaryRefreshKey}
         selectedStatus={statusFilter}
         onSelectStatus={(status) => {
           setStatusFilter(status);
@@ -424,6 +544,16 @@ export default function AttendancePage() {
           className="max-w-[200px]"
           aria-label="Method"
         />
+        <Select
+          options={VERIFICATION_OPTIONS}
+          value={verificationFilter}
+          onChange={(e) => {
+            setVerificationFilter(e.target.value);
+            resetPage();
+          }}
+          className="max-w-[200px]"
+          aria-label="Verification status"
+        />
         <div className="min-w-[240px] flex-1 sm:max-w-[320px]">
           <ResourceSelect<TenantOption>
             endpoint="tenants?isActive=true"
@@ -441,7 +571,11 @@ export default function AttendancePage() {
             dataPath="data"
           />
         </div>
-        {(tenantFilter !== '' || methodFilter !== '' || fromDate !== '' || toDate !== '') && (
+        {(tenantFilter !== '' ||
+          methodFilter !== '' ||
+          verificationFilter !== '' ||
+          fromDate !== '' ||
+          toDate !== '') && (
           <Button
             variant="ghost"
             onClick={() => {
@@ -491,6 +625,19 @@ export default function AttendancePage() {
                 label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
               />
             </div>
+            <div className="text-xs text-(--color-text-muted)">
+              {verificationLabel(row.verificationStatus)}
+            </div>
+            {row.verificationStatus === 'pending_review' && (
+              <div className="flex gap-2">
+                <Button size="xs" variant="outline" onClick={() => openReview(row, 'verified')}>
+                  Verify
+                </Button>
+                <Button size="xs" variant="danger" onClick={() => openReview(row, 'rejected')}>
+                  Reject
+                </Button>
+              </div>
+            )}
             <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
               <span>{roomNumberOf(row)}</span>
               <span>{formatYmd(row.date)}</span>
@@ -511,6 +658,62 @@ export default function AttendancePage() {
           </div>
         )}
       />
+
+      <Modal
+        open={!!reviewTarget}
+        onClose={() => setReviewTarget(null)}
+        loading={reviewLoading}
+        title={reviewTarget?.decision === 'verified' ? 'Verify attendance proof' : 'Reject attendance proof'}
+        description={reviewTarget ? `${tenantNameOf(reviewTarget.row)} · ${formatYmd(reviewTarget.row.date)}` : undefined}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setReviewTarget(null)} disabled={reviewLoading}>
+              Cancel
+            </Button>
+            <Button
+              variant={reviewTarget?.decision === 'rejected' ? 'danger' : 'primary'}
+              loading={reviewLoading}
+              onClick={handleReview}
+            >
+              {reviewTarget?.decision === 'rejected' ? 'Reject proof' : 'Verify proof'}
+            </Button>
+          </>
+        }
+      >
+        {reviewTarget && (
+          <>
+            {(reviewTarget.row.locationProof?.insideGeofence === true ||
+              reviewTarget.row.checkOutLocationProof?.insideGeofence === true) && (
+              <div className="mb-4 space-y-1 rounded-(--radius-md) bg-(--color-surface-50) p-2 text-xs text-(--color-text-muted)">
+                {reviewTarget.row.locationProof?.insideGeofence === true && (
+                  <p>
+                    Check-in inside geofence: {Math.round(reviewTarget.row.locationProof.distanceMeters ?? 0)}m from center,
+                    GPS accuracy {Math.round(reviewTarget.row.locationProof.accuracyMeters ?? 0)}m.
+                  </p>
+                )}
+                {reviewTarget.row.checkOutLocationProof?.insideGeofence === true && (
+                  <p>
+                    Check-out inside geofence: {Math.round(reviewTarget.row.checkOutLocationProof.distanceMeters ?? 0)}m from center,
+                    GPS accuracy {Math.round(reviewTarget.row.checkOutLocationProof.accuracyMeters ?? 0)}m.
+                  </p>
+                )}
+                <p>Raw coordinates are not stored.</p>
+              </div>
+            )}
+            <Textarea
+              label={reviewTarget.decision === 'rejected' ? 'Rejection note (required)' : 'Review note (optional)'}
+              value={reviewNotes}
+              onChange={(e) => setReviewNotes(e.target.value)}
+              maxLength={500}
+              placeholder={
+                reviewTarget.decision === 'rejected'
+                  ? 'Explain what the tenant or front desk should do next'
+                  : 'Optional desk verification note'
+              }
+            />
+          </>
+        )}
+      </Modal>
       <ConfirmModal
         open={!!deleteTarget}
         title="Delete Attendance Record"

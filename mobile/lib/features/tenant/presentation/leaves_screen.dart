@@ -6,6 +6,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantLeavesScreen extends ConsumerStatefulWidget {
   const TenantLeavesScreen({super.key});
@@ -20,6 +21,8 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
+  String _privacy = 'hidden';
+  bool _privacySaving = false;
 
   @override
   void initState() {
@@ -34,10 +37,12 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
       _featureDisabled = false;
     });
     try {
-      final rows = await ref.read(tenantRepositoryProvider).myLeaves();
+      final repo = ref.read(tenantRepositoryProvider);
+      final results = await Future.wait([repo.myLeaves(), repo.myPrivacy()]);
       if (!mounted) return;
       setState(() {
-        _leaves = rows;
+        _leaves = results[0] as List<Map<String, dynamic>>;
+        _privacy = results[1] as String;
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -50,9 +55,41 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
+    }
+  }
+
+
+  Future<void> _updatePrivacy(String value) async {
+    if (_privacySaving || value == _privacy) return;
+    setState(() => _privacySaving = true);
+    try {
+      final saved = await ref.read(tenantRepositoryProvider).updateMyPrivacy(value);
+      if (!mounted) return;
+      setState(() => _privacy = saved);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Guardian leave privacy updated')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userErrorMessage(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _privacySaving = false);
+    }
+  }
+
+  String get _privacyDescription {
+    switch (_privacy) {
+      case 'dates_status':
+        return 'Your guardian can see leave dates and status, but not your reason.';
+      case 'full':
+        return 'Your guardian can see leave dates, status and reason. Admin notes stay private.';
+      default:
+        return 'Your guardian cannot see your leave applications.';
     }
   }
 
@@ -87,7 +124,7 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
       });
     }
   }
@@ -130,6 +167,56 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
                     padding: const EdgeInsets.all(16),
                     children: [
                       if (_error != null) ErrorBanner(message: _error!),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Guardian leave privacy',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '$_privacyDescription This choice applies to adult residents. Minor ward leave visibility is controlled by the PG for guardian safety.',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              const SizedBox(height: 10),
+                              DropdownButtonFormField<String>(
+                                initialValue: _privacy,
+                                decoration: const InputDecoration(
+                                  labelText: 'Share leave details with guardian',
+                                  border: OutlineInputBorder(),
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'hidden',
+                                    child: Text('Do not share'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'dates_status',
+                                    child: Text('Dates and status only'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'full',
+                                    child: Text('Dates, status and reason'),
+                                  ),
+                                ],
+                                onChanged: _privacySaving
+                                    ? null
+                                    : (value) {
+                                        if (value != null) _updatePrivacy(value);
+                                      },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       if (_leaves.isEmpty)
                         const EmptyState(message: 'No leave applications')
                       else
@@ -215,7 +302,7 @@ class _LeaveCreateSheetState extends ConsumerState<_LeaveCreateSheet> {
           );
       widget.onCreated();
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }

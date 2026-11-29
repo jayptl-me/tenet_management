@@ -331,7 +331,7 @@ payments.get('/my', authGuard, tenantOnly, async (c) => {
   if (!tenantRaw) return notFound(c, 'Tenant profile');
 
   const tenant = tenantRaw as Record<string, unknown>;
-  const data = await (Payment.find(safeFilter({ tenantId: tenant._id }))
+  const data = await (Payment.find(safeFilter({ tenantId: tenant._id, status: { $ne: 'pending' } }))
     .sort({ createdAt: -1 } as Record<string, 1 | -1>)
     .populate({
       path: 'tenantId',
@@ -565,6 +565,10 @@ payments.get('/qr-code', authGuard, async (c) => {
     return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
   }
 
+  if (invoice.status === 'draft') {
+    return badRequest(c, 'This invoice has not been issued yet.', 'INVOICE_NOT_ISSUED');
+  }
+
   if (invoice.status === 'paid' || invoice.status === 'cancelled') {
     return badRequest(c, 'Invoice is not payable', 'INVOICE_NOT_PAYABLE');
   }
@@ -650,6 +654,10 @@ payments.post(
         { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
         403,
       );
+    }
+
+    if (invoice.status === 'draft') {
+      return badRequest(c, 'This invoice has not been issued yet.', 'INVOICE_NOT_ISSUED');
     }
 
     if (invoice.status === 'paid' || invoice.status === 'cancelled') {

@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/query';
+import { parseApiError } from '@/lib/errorParser';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
@@ -173,6 +174,10 @@ function daysPastDue(dueDate: string | undefined): number | null {
   return Math.floor((Date.now() - due.getTime()) / (24 * 60 * 60 * 1000));
 }
 
+function daysUntilDue(dueDate: string): number {
+  return Math.ceil((new Date(dueDate).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+}
+
 const paymentColumns: DataTableColumn<PaymentRecord>[] = [
   {
     header: 'Amount',
@@ -185,13 +190,15 @@ const paymentColumns: DataTableColumn<PaymentRecord>[] = [
   {
     header: 'Method',
     accessor: (p) => (
-      <span className="text-(--color-text-secondary) capitalize">{p.method.replace('_', ' ')}</span>
+      <span className="text-(--color-text-secondary)">
+        {p.method.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+      </span>
     ),
   },
   {
     header: 'Status',
     accessor: (p) => (
-      <StatusBadge variant={statusToVariant(p.status)} label={p.status.replace('_', ' ')} />
+      <StatusBadge variant={statusToVariant(p.status)} label={p.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())} />
     ),
     className: 'text-right',
   },
@@ -206,6 +213,7 @@ export default function InvoiceDetailPage() {
   const [recordTarget, setRecordTarget] = useState<
     import('@/components/admin/RecordPaymentModal').RecordPaymentTarget | null
   >(null);
+  const [isSending, setIsSending] = useState(false);
 
   const {
     data: invoice = null,
@@ -213,6 +221,7 @@ export default function InvoiceDetailPage() {
     error: queryError,
   } = useApiQuery<InvoiceDetail>(INVOICE_KEY(params.id), `invoices/${params.id}`);
   const queryErrorMessage = errorMessage(queryError);
+  const paymentHistory = invoice?.payments?.filter((payment) => payment.status !== 'pending') ?? [];
 
   if (!isLoading && (queryErrorMessage || !invoice)) {
     return (
@@ -253,6 +262,40 @@ export default function InvoiceDetailPage() {
     invoice && invoice.totalAmount > 0
       ? Math.min(100, Math.round((invoice.paidAmount / invoice.totalAmount) * 100))
       : 0;
+  const paymentCopy = !invoice
+    ? ''
+    : invoice.balance <= 0
+      ? 'Paid in full'
+      : invoice.paidAmount > 0
+        ? `${payProgress}% paid · ${formatCurrency(invoice.balance)} remaining`
+        : 'No payment received';
+  const dueCopy = !invoice?.dueDate
+    ? 'No due date set'
+    : isOverdue && overdueDays != null
+      ? `Overdue by ${overdueDays} day${overdueDays === 1 ? '' : 's'}`
+      : invoice.balance <= 0
+        ? 'No payment due'
+        : (() => {
+            const days = daysUntilDue(invoice.dueDate);
+            if (days === 0) return 'Due today';
+            if (days === 1) return 'Due tomorrow';
+            return `Due in ${days} days`;
+          })();
+
+  const sendInvoice = async () => {
+    if (!invoice || invoice.status !== 'draft') return;
+    setIsSending(true);
+    try {
+      await api.put(`invoices/${invoice._id}`, { json: { status: 'sent' } }).json();
+      toast.success('Invoice sent. The tenant can now pay it.');
+      await queryClient.invalidateQueries({ queryKey: INVOICE_KEY(invoice._id) });
+      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    } catch (error) {
+      toast.error((await parseApiError(error)).message);
+    } finally {
+      setIsSending(false);
+    }
+  };
 
   const openRecordModal = () => {
     if (!tenantId) return;
@@ -302,9 +345,16 @@ export default function InvoiceDetailPage() {
       actions={
         invoice ? (
           <div className="flex flex-wrap items-center gap-2">
+            {invoice.status === 'draft' && (
+              <Button variant="primary" size="sm" onClick={sendInvoice} disabled={isSending}>
+                <CheckCircle2 className="h-4 w-4" />
+                {isSending ? 'Sending...' : 'Send Invoice'}
+              </Button>
+            )}
             {invoice.balance > 0 &&
               invoice.status !== 'paid' &&
               invoice.status !== 'cancelled' &&
+              invoice.status !== 'draft' &&
               tenantId && (
                 <Button variant="primary" size="sm" onClick={openRecordModal}>
                   <CreditCard className="h-4 w-4" />
@@ -339,25 +389,23 @@ export default function InvoiceDetailPage() {
               icon={<IndianRupee />}
             />
             <StatCard
-              title="Settled / Paid"
+              title="Payment received"
               value={formatCurrency(invoice.paidAmount)}
-              subtitle={`${payProgress}% settled`}
+              subtitle={paymentCopy}
               tone="success"
               icon={<CheckCircle2 />}
             />
             <StatCard
               title="Balance Due"
               value={formatCurrency(invoice.balance)}
-              subtitle={invoice.balance > 0 ? 'outstanding' : 'fully cleared'}
+              subtitle={invoice.balance > 0 ? 'Still to collect' : 'Fully paid'}
               tone={invoice.balance > 0 ? 'danger' : 'success'}
               icon={<TriangleAlert />}
             />
             <StatCard
               title="Due Date"
               value={formatDate(invoice.dueDate)}
-              subtitle={
-                isOverdue && overdueDays != null ? `${overdueDays} days past due` : 'on schedule'
-              }
+              subtitle={dueCopy}
               tone={isOverdue ? 'danger' : 'default'}
               icon={<Clock />}
             />
@@ -576,6 +624,7 @@ export default function InvoiceDetailPage() {
                   {invoice.balance > 0 &&
                     invoice.status !== 'paid' &&
                     invoice.status !== 'cancelled' &&
+                    invoice.status !== 'draft' &&
                     tenantId && (
                       <Button variant="primary" onClick={openRecordModal}>
                         <CreditCard className="h-4 w-4" />
@@ -642,21 +691,21 @@ export default function InvoiceDetailPage() {
                 </div>
               </DetailCard>
 
-              {invoice.payments && invoice.payments.length > 0 && (
+              {paymentHistory.length > 0 && (
                 <DetailCard title="Payment History" icon={<CreditCard />}>
                   <DataTable
                     columns={paymentColumns}
-                    data={invoice.payments}
+                    data={paymentHistory}
                     keyExtractor={(p) => p._id}
                     onRowClick={(p) => router.push(`/payments/${p._id}`)}
                   />
                 </DetailCard>
               )}
 
-              {invoice.payments && invoice.payments.length > 0 && (
+              {paymentHistory.length > 0 && (
                 <DetailCard title="Payment Timeline" icon={<Receipt />}>
                   <Timeline
-                    events={invoice.payments.map((p) => ({
+                    events={paymentHistory.map((p) => ({
                       id: p._id,
                       date: p.paidAt ?? invoice.createdAt,
                       title: `${formatCurrency(p.amount)} via ${p.method.replace(/_/g, ' ')}`,

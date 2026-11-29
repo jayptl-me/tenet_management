@@ -125,6 +125,7 @@ If a Flutter screen 403s with feature-disabled, check admin Settings feature tog
 | Area       | Methods                                                          |
 | ---------- | ---------------------------------------------------------------- |
 | Profile    | `GET /tenants/:id` (self)                                        |
+| Privacy    | `GET/PATCH /tenants/me/privacy`; `POST /tenants/me/attendance-location-consent` |
 | Invoices   | `GET /invoices/my`                                               |
 | Payments   | `GET /payments/my`, `POST /payments/submit-utr`                  |
 | Complaints | `GET /complaints/my`, `POST /complaints`                         |
@@ -139,6 +140,7 @@ If a Flutter screen 403s with feature-disabled, check admin Settings feature tog
 | ---------- | ----------------------------------- |
 | Ward       | `GET /guardians/me/ward`            |
 | Attendance | `GET /guardians/me/ward/attendance` |
+| Leave visibility | `GET /guardians/me/ward/leaves` (age-aware sharing) |
 
 ### Visitor desk
 

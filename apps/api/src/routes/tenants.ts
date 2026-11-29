@@ -1616,6 +1616,112 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
   }
 });
 
+
+
+// ── POST /me/attendance-location-consent — privacy acknowledgement for strict attendance ──
+router.post('/me/attendance-location-consent', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can record attendance privacy consent.' },
+      },
+      403,
+    );
+  }
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  if (!tenant) return notFound(c, 'Tenant profile');
+  tenant.attendanceLocationConsent = {
+    version: 'attendance-geofence-v1',
+    givenAt: new Date(),
+  };
+  await tenant.save();
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: user.sub,
+      action: 'update',
+      resource: 'tenant_attendance_location_consent',
+      resourceId: String(tenant._id),
+      details: { version: 'attendance-geofence-v1' },
+    });
+  } catch {
+    // Non-fatal
+  }
+
+  return c.json({
+    success: true,
+    data: {
+      version: 'attendance-geofence-v1',
+      givenAt: tenant.attendanceLocationConsent.givenAt,
+    },
+  });
+});
+
+// ── GET/PATCH /me/privacy — tenant-controlled adult guardian leave sharing ──
+const privacySchema = z.strictObject({
+  guardianLeaveSharing: z.enum(['hidden', 'dates_status', 'full']),
+});
+
+router.get('/me/privacy', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      { success: false, error: { code: 'FORBIDDEN', message: 'Only tenants can view privacy settings.' } },
+      403,
+    );
+  }
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }))
+    .select('privacy')
+    .lean();
+  if (!tenant) return notFound(c, 'Tenant profile');
+  return c.json({
+    success: true,
+    data: {
+      guardianLeaveSharing:
+        (tenant as unknown as { privacy?: { guardianLeaveSharing?: string } }).privacy
+          ?.guardianLeaveSharing ?? 'hidden',
+    },
+  });
+});
+
+router.patch('/me/privacy', authGuard, zValidator('json', privacySchema), async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      { success: false, error: { code: 'FORBIDDEN', message: 'Only tenants can update privacy settings.' } },
+      403,
+    );
+  }
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  if (!tenant) return notFound(c, 'Tenant profile');
+  tenant.privacy = {
+    ...tenant.privacy,
+    guardianLeaveSharing: c.req.valid('json').guardianLeaveSharing,
+  };
+  await tenant.save();
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: user.sub,
+      action: 'update',
+      resource: 'tenant_privacy',
+      resourceId: String(tenant._id),
+      details: { guardianLeaveSharing: tenant.privacy?.guardianLeaveSharing },
+    });
+  } catch {
+    // Non-fatal
+  }
+
+  return c.json({
+    success: true,
+    data: { guardianLeaveSharing: tenant.privacy?.guardianLeaveSharing ?? 'hidden' },
+  });
+});
+
 // ── PATCH /me/profile — tenant self-service profile update ──
 // Allows an authenticated tenant to update their own emergency contact and
 // phone. Name/email/room/rent stay admin-controlled. Static path registered

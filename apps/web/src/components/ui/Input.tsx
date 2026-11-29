@@ -94,7 +94,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
               fieldControlBase,
               error ? fieldControlBorderError : fieldControlBorderOk,
               leftIcon && 'pl-9',
-              (rightIcon || isPassword) && 'pr-9',
+              (rightIcon || isPassword || showClear) && 'pr-9',
               className,
             )}
             aria-invalid={error ? true : undefined}
@@ -102,6 +102,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
               error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined
             }
             aria-label={props['aria-label'] || (label ? undefined : props.placeholder)}
+            value={value}
+            onChange={onChange}
             {...props}
           />
 
@@ -110,7 +112,6 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               className="absolute top-1/2 right-3 -translate-y-1/2 text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text-secondary)]"
-              tabIndex={-1}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -122,7 +123,6 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
               type="button"
               onClick={handleClear}
               className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-0.5 text-[color:var(--color-text-muted)] transition-colors hover:bg-[color:var(--color-surface-100)] hover:text-[color:var(--color-text-primary)]"
-              tabIndex={-1}
               aria-label="Clear field"
             >
               <X className="h-3.5 w-3.5" />

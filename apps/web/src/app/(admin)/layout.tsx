@@ -28,9 +28,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { theme, toggleMode } = useTheme();
 
   const [commandOpen, setCommandOpen] = useState(false);
+  const authHydrated = !useAuthStore((state) => state.isHydrating);
 
   // Auth guard — admin web shell only (tenant/guardian/visitor live in Flutter)
   useEffect(() => {
+    if (!authHydrated) return;
+
     if (!accessToken) {
       router.replace('/login');
       return;
@@ -81,7 +84,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           }
         });
     }
-  }, [accessToken, user, router, login, logout, refreshToken]);
+  }, [accessToken, authHydrated, user, router, login, logout, refreshToken]);
 
   // Global Cmd+K listener
   useEffect(() => {
@@ -109,6 +112,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setCommandOpen(false);
     router.replace('/login');
   }, [logout, router]);
+
+  if (!authHydrated) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-(--color-page-bg) px-6">
+        <div className="w-full max-w-sm rounded-2xl border border-(--border-color) bg-(--color-card-bg) p-6 text-center shadow-(--shadow-card)">
+          <div className="mx-auto mb-4 h-11 w-11 rounded-xl bg-(--color-brand-100)" />
+          <p className="font-display text-base font-bold text-(--color-text-primary)">
+            Restoring your admin session
+          </p>
+          <p className="mt-1 text-xs font-medium text-(--color-text-muted)">
+            Securing the workspace before loading the panel.
+          </p>
+          <div className="mt-5 space-y-2">
+            <div className="h-2 animate-pulse rounded-full bg-(--color-surface-200)" />
+            <div className="h-2 w-2/3 animate-pulse rounded-full bg-(--color-surface-200)" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen bg-(--color-page-bg)">
