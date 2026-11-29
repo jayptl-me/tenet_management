@@ -248,7 +248,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                             if (complaints > 0)
                               TextButton.icon(
                                 onPressed: () =>
-                                    context.go('/tenant/complaints'),
+                                    context.push('/tenant/complaints'),
                                 icon: const Icon(Icons.list_alt, size: 16),
                                 label: const Text('Complaints'),
                               ),
@@ -265,7 +265,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                                 final cat = Uri.encodeComponent(
                                   categoryMap[svcType] ?? svcType,
                                 );
-                                context.go('/tenant/complaints?category=$cat');
+                                context.push('/tenant/complaints?category=$cat');
                               },
                               icon: const Icon(Icons.report_problem_outlined,
                                   size: 16),
