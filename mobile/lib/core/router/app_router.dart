@@ -58,9 +58,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final loggingIn = loc == '/login';
       final splashing = loc == '/';
 
-      if (auth.isLoading) {
-        return splashing ? null : '/';
-      }
+      // Keep the requested location while the stored session is restored.
+      // Redirecting through '/' here discards deep links before the role guard
+      // has a chance to accept them.
+      if (auth.isLoading) return null;
 
       final user = auth.user;
       final authed = user != null;
