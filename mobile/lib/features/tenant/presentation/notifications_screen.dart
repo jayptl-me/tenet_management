@@ -189,17 +189,17 @@ class _TenantNotificationsScreenState
     } else if (type == 'complaint_update' &&
         complaintId != null &&
         complaintId.isNotEmpty) {
-      context.go('/tenant/complaints/$complaintId');
+      context.push('/tenant/complaints/$complaintId');
     } else if (type == 'electricity_bill') {
-      context.go('/tenant/electricity');
+      context.push('/tenant/electricity');
     } else if (type == 'announcement') {
-      context.go('/tenant/notices');
+      context.push('/tenant/notices');
     } else if (type == 'service_update') {
-      context.go('/tenant/services');
+      context.push('/tenant/services');
     } else if (type == 'meal_feedback') {
-      context.go('/tenant/meals');
+      context.push('/tenant/meals');
     } else if (type == 'welcome') {
-      context.go('/tenant/profile');
+      context.push('/tenant/profile');
     } else {
       _showNotificationDialog(n);
     }

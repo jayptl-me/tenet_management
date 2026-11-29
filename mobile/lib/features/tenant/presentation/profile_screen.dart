@@ -842,7 +842,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 16, vertical: 10),
                   child: OutlinedButton.icon(
-                    onPressed: () => context.go('/tenant/room'),
+                    onPressed: () => context.push('/tenant/room'),
                     icon: const Icon(Icons.meeting_room_outlined, size: 18),
                     label: const Text('View Room & Roommates Hub'),
                   ),
