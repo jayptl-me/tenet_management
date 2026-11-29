@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantMyRoomScreen extends ConsumerStatefulWidget {
   const TenantMyRoomScreen({super.key});
@@ -47,7 +48,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }

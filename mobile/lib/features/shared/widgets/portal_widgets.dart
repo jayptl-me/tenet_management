@@ -3,6 +3,27 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_theme.dart';
 
+String humanStatusLabel(Object? value) {
+  final raw = value?.toString().trim() ?? '';
+  if (raw.isEmpty || raw == '--') return '--';
+  return raw
+      .replaceAll('-', '_')
+      .split('_')
+      .where((part) => part.isNotEmpty)
+      .map((part) => part[0].toUpperCase() + part.substring(1).toLowerCase())
+      .join(' ');
+}
+
+String formatMonthLabel(Object? value) {
+  final raw = value?.toString() ?? '';
+  final match = RegExp(r'^(\d{4})-(\d{2})$').firstMatch(raw);
+  if (match == null) return raw.isEmpty ? '--' : raw;
+  final year = int.tryParse(match.group(1) ?? '');
+  final month = int.tryParse(match.group(2) ?? '');
+  if (year == null || month == null) return raw;
+  return DateFormat('MMMM yyyy').format(DateTime(year, month));
+}
+
 class PortalScaffold extends StatelessWidget {
   const PortalScaffold({
     super.key,
@@ -274,7 +295,7 @@ class StatusChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        label.replaceAll('_', ' '),
+        humanStatusLabel(label),
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w700,
@@ -340,6 +361,7 @@ class _SkeletonBlockState extends State<SkeletonBlock>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _animation;
+  bool _reduceMotion = false;
 
   @override
   void initState() {
@@ -354,6 +376,20 @@ class _SkeletonBlockState extends State<SkeletonBlock>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reduceMotion != _reduceMotion) {
+      _reduceMotion = reduceMotion;
+      if (reduceMotion) {
+        _controller.stop();
+      } else {
+        _controller.repeat(reverse: true);
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
@@ -362,17 +398,18 @@ class _SkeletonBlockState extends State<SkeletonBlock>
   @override
   Widget build(BuildContext context) {
     final baseColor = Theme.of(context).colorScheme.surfaceContainerHighest;
-    return FadeTransition(
-      opacity: _animation,
-      child: Container(
-        width: widget.width,
-        height: widget.height,
-        decoration: BoxDecoration(
-          color: baseColor,
-          borderRadius: BorderRadius.circular(widget.borderRadius),
-        ),
+    final block = Container(
+      width: widget.width,
+      height: widget.height,
+      decoration: BoxDecoration(
+        color: baseColor,
+        borderRadius: BorderRadius.circular(widget.borderRadius),
       ),
     );
+    if (_reduceMotion) {
+      return Opacity(opacity: 0.65, child: block);
+    }
+    return FadeTransition(opacity: _animation, child: block);
   }
 }
 
@@ -390,34 +427,42 @@ class SkeletonList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: List.generate(
-        count,
-        (index) => Card(
-          margin: const EdgeInsets.only(bottom: 10),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: height != null
-                ? SkeletonBlock(height: height!)
-                : const Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SkeletonBlock(width: 140, height: 16),
-                            SizedBox(height: 8),
-                            SkeletonBlock(width: 200, height: 12),
-                          ],
-                        ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final estimatedCardHeight = (height ?? 64) + 10;
+        final visibleCount = constraints.maxHeight.isFinite
+            ? (constraints.maxHeight / estimatedCardHeight).floor().clamp(1, count)
+            : count;
+        return Column(
+          children: List.generate(
+            visibleCount,
+            (index) => Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: height != null
+                    ? SkeletonBlock(height: height!)
+                    : const Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SkeletonBlock(width: 140, height: 16),
+                                SizedBox(height: 8),
+                                SkeletonBlock(width: 200, height: 12),
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: 12),
+                          SkeletonBlock(width: 60, height: 24, borderRadius: 999),
+                        ],
                       ),
-                      SizedBox(width: 12),
-                      SkeletonBlock(width: 60, height: 24, borderRadius: 999),
-                    ],
-                  ),
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -443,17 +488,17 @@ String invoiceMoneyLine(Map<String, dynamic> invoice) {
   final String money;
   if (balance == null) {
     if (status == 'paid' || status == 'cancelled') {
-      money = 'settled';
+      money = 'Fully settled';
     } else {
-      money = 'total $total · balance unavailable';
+      money = 'Total $total · balance unavailable';
     }
   } else if (balance <= 0.001) {
-    money = 'settled';
+    money = 'Fully settled';
   } else {
-    money = 'due ${formatMoney(balance)} of $total';
+    money = 'Total $total · ${formatMoney(balance)} due';
   }
 
-  return month.isEmpty ? money : '$month · $money';
+  return month.isEmpty ? money : '${formatMonthLabel(month)} · $money';
 }
 
 String formatDate(dynamic value) {

@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantComplaintsScreen extends ConsumerStatefulWidget {
   const TenantComplaintsScreen({super.key, this.initialCategory});
@@ -68,7 +69,7 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -524,7 +525,7 @@ class _RaiseComplaintBottomSheetState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _sheetError = e.toString().replaceFirst('Exception: ', '');
+        _sheetError = userErrorMessage(e);
         _submitting = false;
       });
     }

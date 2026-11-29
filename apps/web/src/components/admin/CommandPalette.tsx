@@ -55,6 +55,7 @@ interface CommandAction {
 const FEATURE_DEFAULTS: Record<string, boolean> = {
   attendanceEnabled: false,
   laundryEnabled: true,
+  messEnabled: true,
   messFeedbackEnabled: true,
   visitorManagementEnabled: true,
   guardianPortalEnabled: true,
@@ -160,6 +161,7 @@ function buildCommands(
       href: '/menus',
       keywords: ['daily', 'food plan'],
       icon: ClipboardList,
+      featureFlag: 'messEnabled',
     },
     {
       id: 'services',
@@ -492,6 +494,7 @@ export function CommandPalette({
     return {
       attendanceEnabled: flags?.attendanceEnabled ?? FEATURE_DEFAULTS.attendanceEnabled,
       laundryEnabled: flags?.laundryEnabled ?? FEATURE_DEFAULTS.laundryEnabled,
+      messEnabled: flags?.messEnabled ?? flags?.messFeedbackEnabled ?? FEATURE_DEFAULTS.messEnabled,
       messFeedbackEnabled: flags?.messFeedbackEnabled ?? FEATURE_DEFAULTS.messFeedbackEnabled,
       visitorManagementEnabled:
         flags?.visitorManagementEnabled ?? FEATURE_DEFAULTS.visitorManagementEnabled,

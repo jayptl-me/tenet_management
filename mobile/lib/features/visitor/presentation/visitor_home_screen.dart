@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/visitor_repository.dart';
+import '../../../core/utils/user_error_message.dart';
 
 final visitorRepositoryProvider = Provider(
   (ref) => VisitorRepository(ref.watch(apiClientProvider)),
@@ -54,7 +55,7 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -95,7 +96,7 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Pre-register guests and track arrival / departure.',
+            'Pre-register guests. The front desk verifies arrival and departure.',
             style: TextStyle(color: AppTheme.muted, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 12),
@@ -105,7 +106,7 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
           else if (_rows.isEmpty)
             EmptyState(
               message: 'No visitors yet',
-              hint: 'Pre-register a guest so the gate knows they are coming.',
+              hint: 'Tap Register to add your first visitor so the gate knows they are coming.',
               icon: Icons.people_outline,
               actionLabel: 'Register a visitor',
               onAction: () => context.go('/visitor/register'),

@@ -65,6 +65,7 @@ interface NavSection {
 const FEATURE_DEFAULTS: Record<string, boolean> = {
   attendanceEnabled: false,
   laundryEnabled: true,
+  messEnabled: true,
   messFeedbackEnabled: true,
   visitorManagementEnabled: true,
   guardianPortalEnabled: true,
@@ -130,7 +131,12 @@ const navSections: NavSection[] = [
         icon: <Utensils className="h-4 w-4" />,
         featureFlag: 'messFeedbackEnabled',
       },
-      { href: '/menus', label: 'Menus', icon: <ClipboardList className="h-4 w-4" /> },
+      {
+        href: '/menus',
+        label: 'Menus',
+        icon: <ClipboardList className="h-4 w-4" />,
+        featureFlag: 'messEnabled',
+      },
       { href: '/assets', label: 'Assets', icon: <Package className="h-4 w-4" /> },
     ],
   },
@@ -237,13 +243,14 @@ export function Sidebar() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
-  const { data: appConfig } = useAppConfigPublic();
+  const { data: appConfig, isPlaceholderData: appConfigLoading } = useAppConfigPublic();
+  const pgName = appConfigLoading ? 'PG Admin' : appConfig?.pgName || 'PG Admin';
   const liveBadges = useSidebarBadges();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
-    new Set(['overview', 'residents', 'finance', 'facilities']),
+    new Set(['overview']),
   );
   const [pinned, setPinned] = useState<string[]>(loadPinned);
   const [collapsed, setCollapsed] = useState(loadCollapsed);
@@ -255,6 +262,7 @@ export function Sidebar() {
     return {
       attendanceEnabled: flags?.attendanceEnabled ?? FEATURE_DEFAULTS.attendanceEnabled,
       laundryEnabled: flags?.laundryEnabled ?? FEATURE_DEFAULTS.laundryEnabled,
+      messEnabled: flags?.messEnabled ?? flags?.messFeedbackEnabled ?? FEATURE_DEFAULTS.messEnabled,
       messFeedbackEnabled: flags?.messFeedbackEnabled ?? FEATURE_DEFAULTS.messFeedbackEnabled,
       visitorManagementEnabled:
         flags?.visitorManagementEnabled ?? FEATURE_DEFAULTS.visitorManagementEnabled,
@@ -272,7 +280,7 @@ export function Sidebar() {
       if (
         section.items.some((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
       ) {
-        setExpandedSections((prev) => new Set([...prev, section.id]));
+        setExpandedSections(new Set([section.id]));
         break;
       }
     }
@@ -282,11 +290,9 @@ export function Sidebar() {
     setExpandedSections((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
+        return new Set<string>();
       }
-      return next;
+      return new Set([id]);
     });
   }, []);
 
@@ -409,6 +415,11 @@ export function Sidebar() {
       <div key={item.href} className="group relative flex items-center">
         <Link
           href={item.href}
+          aria-label={
+            item.badge != null && item.badge > 0
+              ? `${item.label}, ${item.badge} item${item.badge === 1 ? '' : 's'} need attention`
+              : item.label
+          }
           title={collapsed ? item.label : undefined}
           className={clsx(
             'text-13 flex flex-1 items-center gap-2.5 rounded-lg border px-2.5 py-2 font-medium transition-all duration-[var(--transition-duration)]',
@@ -454,11 +465,13 @@ export function Sidebar() {
       <div className="flex items-center justify-between border-b border-b-(--border-color) bg-(--color-surface-100) px-5 py-4">
         <Link href="/dashboard" className="group flex items-center gap-2.5">
           <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-(--color-brand-500) shadow-[var(--shadow-sm)] transition-all duration-[var(--transition-duration)] group-hover:scale-105 group-hover:shadow-[var(--shadow-md)]">
-            <span className="text-sm font-semibold tracking-tight text-(--color-on-brand)">A</span>
+            <span className="text-sm font-semibold tracking-tight text-(--color-on-brand)">
+              {pgName.charAt(0).toUpperCase()}
+            </span>
           </div>
           {!collapsed && (
             <span className="text-lg font-semibold tracking-tight text-(--color-text-primary)">
-              Apex PG
+              {pgName}
             </span>
           )}
         </Link>

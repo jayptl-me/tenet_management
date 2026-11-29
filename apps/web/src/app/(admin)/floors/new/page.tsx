@@ -130,7 +130,7 @@ export default function NewFloorPage() {
   const perFloorAmenities = useMemo(
     () =>
       (appConfig?.amenityDefinitions ?? [])
-        .filter((definition) => definition.isPerFloor)
+        .filter((definition) => definition.isPerFloor && !definition.isArchived)
         .map((definition) => ({
           key: definition.key,
           label: definition.label,

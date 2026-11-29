@@ -66,16 +66,58 @@ class TenantShell extends ConsumerWidget {
       });
     }
 
-    return Scaffold(
-      body: navigationShell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedBarIndex.clamp(0, destinations.length - 1),
-        onDestinationSelected: (i) {
-          final branch = branchMap[i];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isDesktop = constraints.maxWidth >= 900;
+        final selectedIndex = selectedBarIndex.clamp(0, destinations.length - 1);
+
+        void selectDestination(int index) {
+          final branch = branchMap[index];
           navigationShell.goBranch(branch);
-        },
-        destinations: destinations,
-      ),
+        }
+
+        return Scaffold(
+          body: isDesktop
+              ? Row(
+                  children: [
+                    NavigationRail(
+                      extended: constraints.maxWidth >= 1220,
+                      minExtendedWidth: 168,
+                      selectedIndex: selectedIndex,
+                      onDestinationSelected: selectDestination,
+                      labelType: constraints.maxWidth >= 1220
+                          ? NavigationRailLabelType.none
+                          : NavigationRailLabelType.all,
+                      destinations: destinations
+                          .map(
+                            (destination) => NavigationRailDestination(
+                              icon: destination.icon,
+                              selectedIcon: destination.selectedIcon,
+                              label: Text(destination.label),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1180),
+                          child: navigationShell,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : navigationShell,
+          bottomNavigationBar: isDesktop
+              ? null
+              : NavigationBar(
+                  selectedIndex: selectedIndex,
+                  onDestinationSelected: selectDestination,
+                  destinations: destinations,
+                ),
       drawer: Drawer(
         child: SafeArea(
           child: Column(
@@ -130,14 +172,15 @@ class TenantShell extends ConsumerWidget {
                   context.go('/tenant/services');
                 },
               ),
-              ListTile(
-                leading: const Icon(Icons.restaurant_outlined),
-                title: const Text('Meals & menu'),
-                onTap: () {
-                  Navigator.pop(context);
-                  context.go('/tenant/meals');
-                },
-              ),
+              if (features.messEnabled)
+                ListTile(
+                  leading: const Icon(Icons.restaurant_outlined),
+                  title: const Text('Meals & menu'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    context.go('/tenant/meals');
+                  },
+                ),
               if (features.laundryEnabled)
                 ListTile(
                   leading: const Icon(Icons.local_laundry_service_outlined),
@@ -204,6 +247,8 @@ class TenantShell extends ConsumerWidget {
           ),
         ),
       ),
+        );
+      },
     );
   }
 }

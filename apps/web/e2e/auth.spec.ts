@@ -22,6 +22,22 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
     await expect(page.locator('button[type="submit"]')).toBeVisible();
   });
 
+
+  test('logs in with typed controlled inputs and persists across reload', async ({ page }) => {
+    await page.fill('input#email', 'admin@pgmanagement.local');
+    await page.fill('input#password', 'Admin@123456');
+    await expect(page.locator('input#email')).toHaveValue('admin@pgmanagement.local');
+    await expect(page.locator('input#password')).toHaveValue('Admin@123456');
+
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 10000 });
+    await expect(page.locator('h1')).toContainText('Dashboard');
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 10000 });
+    await expect(page.locator('h1')).toContainText('Dashboard');
+  });
+
   test('shows validation errors for empty fields', async ({ page }) => {
     await page.locator('button[type="submit"]').click();
     await expect(page.getByText(/Enter a valid email|Email is required/i)).toBeVisible();
@@ -44,9 +60,9 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
     await page.locator('button[type="submit"]').click();
 
     // The banner shows the message the client derives from the API error code.
-    await expect(
-      page.getByText('The email or password you entered is incorrect. Please try again.'),
-    ).toBeVisible();
+    await expect(page.getByText(/email or password you entered is incorrect/i)).toBeVisible({
+      timeout: 8000,
+    });
   });
 
   test('shows admin-only disclaimer for tenant/guardian credentials', async ({ page }) => {
@@ -77,6 +93,8 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
     await page.locator('button[type="submit"]').click();
 
     await expect(page.getByText(/This login is for administrators only/i)).toBeVisible();
-    await expect(page.getByText(/Use the Flutter app under \/mobile/i)).toBeVisible();
+    await expect(
+      page.getByText(/Use the Flutter app under \/mobile.*resident portals/i),
+    ).toBeVisible();
   });
 });

@@ -362,7 +362,7 @@ visitors.post('/:id/approve', authGuard, adminOnly, async (c) => {
 });
 
 // ── POST /visitors/:id/arrive ───────────────────────────
-visitors.post('/:id/arrive', authGuard, async (c) => {
+visitors.post('/:id/arrive', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid visitor ID');
 
@@ -442,7 +442,7 @@ visitors.post('/:id/arrive', authGuard, async (c) => {
 });
 
 // ── POST /visitors/:id/depart ───────────────────────────
-visitors.post('/:id/depart', authGuard, async (c) => {
+visitors.post('/:id/depart', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid visitor ID');
 

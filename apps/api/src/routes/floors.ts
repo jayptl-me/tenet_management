@@ -27,7 +27,13 @@ async function seedFloorServiceStatuses(
   const config = await AppConfig.findOne().select('amenityDefinitions').lean();
   const definitions = config?.amenityDefinitions ?? [];
   const perFloorKeys = definitions
-    .filter((d) => d.isPerFloor === true && typeof d.key === 'string' && d.key.length > 0)
+    .filter(
+      (d) =>
+        d.isPerFloor === true &&
+        d.isArchived !== true &&
+        typeof d.key === 'string' &&
+        d.key.length > 0,
+    )
     .map((d) => d.key);
 
   if (perFloorKeys.length === 0) return 0;
