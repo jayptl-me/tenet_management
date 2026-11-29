@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useAuthStore } from '@/store/auth';
 import { parseApiError } from '@/lib/errorParser';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import type { ILoginRequest, IUserWithTokens } from '@pg/types';
 
 const loginSchema = z.object({
@@ -70,6 +71,7 @@ export default function AdminLoginPage() {
   const [forgotSubmitting, setForgotSubmitting] = useState(false);
   const [forgotSuccess, setForgotSuccess] = useState(false);
   const [forgotError, setForgotError] = useState<string | null>(null);
+  const forgotPanelRef = useModalFocusTrap<HTMLDivElement>(forgotOpen);
 
   const handleForgotSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -312,6 +314,10 @@ export default function AdminLoginPage() {
             />
 
             <motion.div
+              ref={forgotPanelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Reset password"
               initial={{ opacity: 0, scale: 0.95, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 16 }}

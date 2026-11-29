@@ -36,6 +36,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { modalOverlay, modalContent } from '@/lib/animations';
 import { useAppConfigPublic } from '@/hooks/useAppConfig';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -487,6 +488,7 @@ export function CommandPalette({
   const [prevOpen, setPrevOpen] = useState(open);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const panelRef = useModalFocusTrap<HTMLDivElement>(open);
 
   // Same feature flag resolution as Sidebar
   const features = useMemo(() => {
@@ -631,6 +633,7 @@ export function CommandPalette({
 
           {/* Panel */}
           <motion.div
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-label="Command Palette"
