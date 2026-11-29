@@ -160,7 +160,10 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Laundry')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('Laundry'),
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading
