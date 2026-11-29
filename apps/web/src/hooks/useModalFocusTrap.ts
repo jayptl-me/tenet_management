@@ -24,7 +24,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener(
     'click',
     (event) => {
-      if (!(event.target instanceof HTMLElement)) return;
+      if (!(event.target instanceof Element)) return;
       const invoker = event.target.closest(FOCUSABLE_SELECTOR);
       if (invoker instanceof HTMLElement) {
         lastInvoker = invoker;
