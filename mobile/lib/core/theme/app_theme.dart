@@ -30,6 +30,7 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: surface,
+      focusColor: brand.withValues(alpha: 0.24),
     );
 
     return base.copyWith(
