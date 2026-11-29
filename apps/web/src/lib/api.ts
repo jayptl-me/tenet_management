@@ -27,7 +27,7 @@ function redirectToLogin(): void {
   window.location.href = '/login';
 }
 
-function refreshTokens(refreshToken: string): Promise<TokenPair> {
+export function refreshAuthTokens(refreshToken: string): Promise<TokenPair> {
   refreshInFlight ??= ky
     .post(`${API_BASE_URL}/auth/refresh`, {
       json: { refreshToken },
@@ -71,7 +71,7 @@ const rawApi = ky.create({
 
           if (refreshToken) {
             try {
-              const { accessToken } = await refreshTokens(refreshToken);
+              const { accessToken } = await refreshAuthTokens(refreshToken);
 
               // Retry original request with new token
               const newRequest = new Request(_request);
