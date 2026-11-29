@@ -1886,7 +1886,10 @@ router.get('/:id/invoices', authGuard, async (c) => {
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
 
-  const invoices = await Invoice.find(safeFilter({ tenantId: id })).lean();
+  const user = c.get('user');
+  const invoiceFilter =
+    user?.role === 'admin' ? { tenantId: id } : { tenantId: id, status: { $ne: 'draft' } };
+  const invoices = await Invoice.find(safeFilter(invoiceFilter)).lean();
   const invoiceRows = invoices as unknown as Array<Record<string, unknown>>;
   const ids = invoiceRows
     .map((inv) => (inv._id ? String(inv._id) : ''))
@@ -2055,12 +2058,22 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
 
   const tenantIdStr = String((tenant as { _id: unknown })._id);
 
+  const user = c.get('user');
+  const invoiceFilter =
+    user?.role === 'admin' ? { tenantId: id } : { tenantId: id, status: { $ne: 'draft' } };
+  const visibleInvoices = await Invoice.find(safeFilter(invoiceFilter)).select('_id').lean();
+  const visibleInvoiceIds = visibleInvoices.map((invoice) => invoice._id);
+  const paymentFilter =
+    user?.role === 'admin'
+      ? { tenantId: id }
+      : { tenantId: id, invoiceId: { $in: visibleInvoiceIds } };
+
   const [invoices, payments, upiConfig] = await Promise.all([
-    Invoice.find(safeFilter({ tenantId: id }))
+    Invoice.find(safeFilter(invoiceFilter))
       .select('invoiceNumber month totalAmount status')
       .sort({ month: 1 })
       .lean(),
-    Payment.find(safeFilter({ tenantId: id }))
+    Payment.find(safeFilter(paymentFilter))
       .select('amount method status paidAt month createdAt')
       .sort({ createdAt: 1 })
       .lean(),
