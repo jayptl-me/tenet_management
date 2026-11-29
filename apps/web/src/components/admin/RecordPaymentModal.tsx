@@ -98,9 +98,8 @@ export function RecordPaymentModal({
   // what the button reads, because a ref must not be read during render.
   const inFlight = useRef(false);
   const [submitLocked, setSubmitLocked] = useState(false);
-  // The amount field itself. The shared Input component does not forward
-  // onChange, so the field is the only place the number the operator typed
-  // is visible before the field is left. The write uses the field's value,
+  // Keep the operator-entered decimal as text so typing is not coerced or
+  // reformatted mid-keystroke. The submit path parses this same value.
   // never a stale copy of it.
   const amountFieldRef = useRef<HTMLInputElement | null>(null);
   // One idempotency key per intended write. A retry of the same payment replays
