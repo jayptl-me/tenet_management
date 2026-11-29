@@ -303,7 +303,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       otherCharges: 0,
       totalAmount: 6500,
       dueDate: invoiceDueDate,
-      status: 'sent',
+      status: i === 0 ? 'paid' : 'sent',
     });
   }
   const invoices: any[] = await Invoice.insertMany(invoiceDocs);
