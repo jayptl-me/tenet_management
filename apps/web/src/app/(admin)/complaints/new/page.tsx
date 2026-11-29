@@ -41,20 +41,25 @@ const complaintSchema = z.object({
     .string()
     .min(10, 'Description must be at least 10 characters')
     .max(2000, 'Description cannot exceed 2000 characters'),
-  category: z.enum([
-    'wifi',
-    'water',
-    'electricity',
-    'food_quality',
-    'cleaning_room',
-    'cleaning_washroom',
-    'washing_machine',
-    'fridge',
-    'lights',
-    'noise',
-    'other',
-  ]),
-  priority: z.enum(['low', 'medium', 'high', 'urgent']),
+  category: z.enum(
+    [
+      'wifi',
+      'water',
+      'electricity',
+      'food_quality',
+      'cleaning_room',
+      'cleaning_washroom',
+      'washing_machine',
+      'fridge',
+      'lights',
+      'noise',
+      'other',
+    ],
+    { errorMap: () => ({ message: 'Select a complaint category.' }) },
+  ),
+  priority: z.enum(['low', 'medium', 'high', 'urgent'], {
+    errorMap: () => ({ message: 'Select a priority.' }),
+  }),
   /** Optional evidence URLs, one per line (max 5). */
   photoUrls: z.string().optional(),
 });

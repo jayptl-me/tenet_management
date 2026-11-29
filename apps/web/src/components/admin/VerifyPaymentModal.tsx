@@ -7,6 +7,7 @@ import { Check, Copy, ImageOff, ShieldCheck, X } from 'lucide-react';
 import { modalContent } from '@/lib/animations';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -62,6 +63,7 @@ export function VerifyPaymentModal({
   const [imgFailed, setImgFailed] = useState(false);
   const [zoom, setZoom] = useState(false);
   const [prevTarget, setPrevTarget] = useState(target);
+  const panelRef = useModalFocusTrap<HTMLDivElement>(target != null);
 
   // Reset evidence/notes state when a new payment is targeted (render-time
   // adjustment instead of an effect).
@@ -108,6 +110,7 @@ export function VerifyPaymentModal({
             onClick={loading || zoom ? undefined : onClose}
           />
           <motion.div
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="verify-modal-title"

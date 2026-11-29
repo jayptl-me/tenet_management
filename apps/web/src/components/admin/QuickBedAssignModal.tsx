@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 export interface BedAssignTarget {
   roomId: string;
@@ -42,6 +43,7 @@ export function QuickBedAssignModal({ target, onClose, onSuccess }: QuickBedAssi
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [prevTarget, setPrevTarget] = useState(target);
+  const panelRef = useModalFocusTrap<HTMLDivElement>(target != null);
 
   // Reset the form when a new bed is targeted (render-time adjustment instead
   // of an effect so the first interaction never sees stale values).
@@ -93,12 +95,7 @@ export function QuickBedAssignModal({ target, onClose, onSuccess }: QuickBedAssi
   return (
     <AnimatePresence>
       {target && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="bed-assign-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -113,6 +110,10 @@ export function QuickBedAssignModal({ target, onClose, onSuccess }: QuickBedAssi
 
           {/* Modal Panel */}
           <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bed-assign-modal-title"
             variants={modalContent}
             initial="hidden"
             animate="visible"

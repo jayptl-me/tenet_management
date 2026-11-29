@@ -85,7 +85,13 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
     // Sync from RHF reset() which sets native select value via ref
     useEffect(() => {
       const el = nativeRef.current;
-      if (!el || isControlled) return;
+      if (!el) return;
+
+      if (isControlled) {
+        const next = String(valueProp ?? '');
+        if (el.value !== next) el.value = next;
+        return;
+      }
 
       const sync = (val?: string) => {
         const next = val !== undefined ? val : el.value;
@@ -120,7 +126,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           }
         }
       };
-    }, [isControlled, options]);
+    }, [isControlled, options, valueProp]);
 
     const current = isControlled ? String(valueProp ?? '') : uncontrolled;
     // Radix Select forbids empty-string item values; map '' <-> sentinel
@@ -176,7 +182,6 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           ref={nativeRef}
           id={`${selectId}-native`}
           name={name}
-          value={current}
           defaultValue={defaultValue}
           disabled={disabled}
           required={required}
