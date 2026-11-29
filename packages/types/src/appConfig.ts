@@ -11,6 +11,7 @@ export interface AmenityDefinition {
   category: AmenityCategory;
   showAsStatusLabel: boolean; // quick-view dot on room list
   isPerFloor: boolean; // true = one status per floor, false = per room
+  isArchived?: boolean; // archived definitions stay resolvable on existing rows but hidden from new assignments
   maxPerFloor?: number; // e.g. 2 for washing machines
   applicableComplaintCategories?: string[]; // maps to Complaint.category
 }
@@ -38,9 +39,17 @@ export interface ITestimonial {
   quote: string;
 }
 
+export interface IAttendanceGeofence {
+  latitude?: number;
+  longitude?: number;
+  radiusMeters?: number;
+  maxAccuracyMeters?: number;
+}
+
 export interface IFeatureFlags {
   attendanceEnabled: boolean;
   laundryEnabled: boolean;
+  messEnabled: boolean;
   messFeedbackEnabled: boolean;
   visitorManagementEnabled: boolean;
   guardianPortalEnabled: boolean;
@@ -77,6 +86,7 @@ export interface IAppConfig {
   gstNumber?: string;
   panNumber?: string;
   termsAndConditions?: string;
+  attendanceGeofence?: IAttendanceGeofence;
   features: IFeatureFlags;
   theme?: ThemeSettings;
   brandTokens?: IBrandTokens;
@@ -106,6 +116,7 @@ export interface IAppConfigPublic {
   landingHeroHeadline?: string;
   landingHeroSubline?: string;
   testimonials: ITestimonial[];
+  attendanceGeofence?: IAttendanceGeofence;
   features: IFeatureFlags;
   theme?: ThemeSettings;
   brandTokens?: IBrandTokens;

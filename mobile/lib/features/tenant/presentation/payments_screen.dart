@@ -8,6 +8,7 @@ import '../../../core/network/open_bytes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantPaymentsScreen extends ConsumerStatefulWidget {
   const TenantPaymentsScreen({super.key, this.invoiceId});
@@ -29,6 +30,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
   final _utr = TextEditingController();
   final _screenshot = TextEditingController();
   bool _submitting = false;
+  String? _utrError;
 
   Map<String, dynamic>? _qr;
   bool _qrLoading = false;
@@ -108,7 +110,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -134,7 +136,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _qrError = e.toString().replaceFirst('Exception: ', '');
+        _qrError = userErrorMessage(e);
         _qrLoading = false;
       });
     }
@@ -153,19 +155,25 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
   }
 
   Future<void> _submitUtr() async {
-    if (_invoiceId == null || _utr.text.trim().length < 6) {
-      setState(() => _error = 'Select invoice and enter a valid UTR (min 6 chars).');
+    final utr = _utr.text.trim().toUpperCase();
+    if (_invoiceId == null) {
+      setState(() => _utrError = 'Choose the invoice you paid before submitting the UTR.');
+      return;
+    }
+    if (!RegExp(r'^[A-Z0-9]{6,22}$').hasMatch(utr)) {
+      setState(() => _utrError = 'Enter the 6-22 letter/number UTR exactly as shown in your UPI app.');
       return;
     }
     setState(() {
       _submitting = true;
       _error = null;
       _success = null;
+      _utrError = null;
     });
     try {
       await ref.read(tenantRepositoryProvider).submitUtr(
             invoiceId: _invoiceId!,
-            utrNumber: _utr.text,
+            utrNumber: utr,
             screenshotUrl:
                 _screenshot.text.trim().isEmpty ? null : _screenshot.text.trim(),
           );
@@ -174,7 +182,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
       setState(() => _success = 'UTR submitted for verification.');
       await _load();
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _utrError = userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -235,23 +243,6 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                     ErrorBanner(message: _error!),
                     const SizedBox(height: 12),
                   ],
-            if (_success != null) ...[
-              Material(
-                color: AppTheme.successSoft,
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    _success!,
-                    style: const TextStyle(
-                      color: AppTheme.success,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -380,6 +371,9 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                     const SizedBox(height: 12),
                     TextField(
                       controller: _utr,
+                      onChanged: (_) {
+                        if (_utrError != null) setState(() => _utrError = null);
+                      },
                       decoration: const InputDecoration(labelText: 'UTR / reference'),
                       textCapitalization: TextCapitalization.characters,
                     ),
@@ -394,6 +388,27 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                       keyboardType: TextInputType.url,
                     ),
                     const SizedBox(height: 12),
+                    if (_utrError != null) ...[
+                      ErrorBanner(message: _utrError!),
+                      const SizedBox(height: 12),
+                    ],
+                    if (_success != null) ...[
+                      Material(
+                        color: AppTheme.successSoft,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            _success!,
+                            style: const TextStyle(
+                              color: AppTheme.success,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     FilledButton(
                       onPressed: _submitting ? null : _submitUtr,
                       child: _submitting
@@ -559,7 +574,18 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => const Center(child: CircularProgressIndicator()),
+      builder: (ctx) => const AlertDialog(
+        title: Text('Loading receipt'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Fetching your verified payment details.'),
+            SizedBox(height: 16),
+            LinearProgressIndicator(minHeight: 4),
+          ],
+        ),
+      ),
     );
     Map<String, dynamic>? receipt;
     String? receiptError;
@@ -567,7 +593,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
       receipt =
           await ref.read(tenantRepositoryProvider).paymentReceipt(paymentId);
     } catch (e) {
-      receiptError = e.toString().replaceFirst('Exception: ', '');
+      receiptError = userErrorMessage(e);
     } finally {
       if (mounted) Navigator.pop(context);
     }

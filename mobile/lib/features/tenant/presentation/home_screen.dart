@@ -6,6 +6,7 @@ import '../../../core/config/app_features.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/tenant_repository.dart';
+import '../../../core/utils/user_error_message.dart';
 
 export '../data/tenant_repository.dart' show tenantRepositoryProvider;
 
@@ -63,7 +64,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -217,12 +218,13 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                         style: TextStyle(fontWeight: FontWeight.w700)),
                     onPressed: () => context.go('/tenant/attendance'),
                   ),
-                ActionChip(
-                  avatar: const Icon(Icons.restaurant_outlined, size: 16),
-                  label: const Text('Meals',
-                      style: TextStyle(fontWeight: FontWeight.w700)),
-                  onPressed: () => context.go('/tenant/meals'),
-                ),
+                if (features.messEnabled)
+                  ActionChip(
+                    avatar: const Icon(Icons.restaurant_outlined, size: 16),
+                    label: const Text('Meals',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    onPressed: () => context.go('/tenant/meals'),
+                  ),
                 if (features.noticeBoardEnabled)
                   ActionChip(
                     avatar: const Icon(Icons.campaign_outlined, size: 16),

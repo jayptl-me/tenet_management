@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'visitor_home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class VisitorStatusScreen extends ConsumerStatefulWidget {
   const VisitorStatusScreen({super.key, this.visitorId});
@@ -69,7 +70,7 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
         _visitor = null;
       });
@@ -108,7 +109,7 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _actionLoading = false);
     }
@@ -148,31 +149,28 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _idController,
-                decoration: const InputDecoration(
-                  labelText: 'Visitor ID',
-                  hintText: 'Paste visitor record ID',
-                  prefixIcon: Icon(Icons.tag, size: 18),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(
-              onPressed: _loading
-                  ? null
-                  : () {
-                      final inputId = _idController.text.trim();
-                      if (inputId.isEmpty) return;
-                      context.go('/visitor/status?id=$inputId');
-                      _load(inputId);
-                    },
-              child: const Text('Load'),
-            ),
-          ],
+        TextField(
+          controller: _idController,
+          decoration: const InputDecoration(
+            labelText: 'Visitor ID',
+            hintText: 'Paste visitor record ID',
+            prefixIcon: Icon(Icons.tag, size: 18),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(
+            onPressed: _loading
+                ? null
+                : () {
+                    final inputId = _idController.text.trim();
+                    if (inputId.isEmpty) return;
+                    context.go('/visitor/status?id=$inputId');
+                    _load(inputId);
+                  },
+            child: const Text('Load'),
+          ),
         ),
         const SizedBox(height: 16),
         if (_error != null) ...[
@@ -327,29 +325,49 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                   const SizedBox(height: 16),
                   // Lifecycle actions
                   if (status == 'expected') ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: _actionLoading ? null : () => _action('arrive'),
-                            icon: const Icon(Icons.login),
-                            label: Text(_actionLoading ? 'Updating...' : 'Mark arrived'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        OutlinedButton.icon(
-                          onPressed: _actionLoading ? null : () => _action('cancel'),
-                          icon: const Icon(Icons.cancel_outlined),
-                          label: const Text('Cancel pass'),
-                        ),
-                      ],
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'The front desk or PG manager will mark arrival and departure after verifying this pass.',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: _actionLoading ? null : () => _action('cancel'),
+                      icon: const Icon(Icons.cancel_outlined),
+                      label: Text(_actionLoading ? 'Cancelling...' : 'Cancel pass'),
                     ),
                   ],
                   if (status == 'arrived')
-                    FilledButton.icon(
-                      onPressed: _actionLoading ? null : () => _action('depart'),
-                      icon: const Icon(Icons.logout),
-                      label: Text(_actionLoading ? 'Updating...' : 'Mark departed'),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'This visitor is on premises. The front desk or PG manager will mark departure.',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  if (status == 'departed' || status == 'cancelled')
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        status == 'departed'
+                            ? 'This visit is complete. Arrival and departure were verified by the front desk or PG manager.'
+                            : 'This visitor pass is cancelled. Contact the PG manager if this was a mistake.',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ),
                 ],
               ),

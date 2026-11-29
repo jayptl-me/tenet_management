@@ -13,7 +13,7 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 import { publishEvent } from '../lib/eventBus.js';
 
 const meals = new Hono();
-meals.use('*', requireFeature('messFeedbackEnabled'));
+meals.use('*', requireFeature('messEnabled'), requireFeature('messFeedbackEnabled'));
 
 /**
  * Normalize the two populate shapes (list uses virtual tenant->user/room,

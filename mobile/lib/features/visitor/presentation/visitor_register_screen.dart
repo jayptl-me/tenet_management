@@ -6,6 +6,7 @@ import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'visitor_home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class VisitorRegisterScreen extends ConsumerStatefulWidget {
   const VisitorRegisterScreen({super.key});
@@ -79,7 +80,7 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
             : e.message;
       });
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }

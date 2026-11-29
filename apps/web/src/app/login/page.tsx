@@ -24,7 +24,7 @@ import { parseApiError } from '@/lib/errorParser';
 import type { ILoginRequest, IUserWithTokens } from '@pg/types';
 
 const loginSchema = z.object({
-  email: z.string().email('Enter a valid email').min(1, 'Email is required'),
+  email: z.string().min(1, 'Email is required').email('Enter a valid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
@@ -212,7 +212,7 @@ export default function AdminLoginPage() {
                 label="Email"
                 type="email"
                 autoComplete="email"
-                placeholder="admin@pg.com"
+                placeholder="admin@pgmanagement.local"
                 error={errors.email?.message}
                 {...register('email')}
               />
@@ -292,22 +292,24 @@ export default function AdminLoginPage() {
             className="mt-6 space-y-3 border-t border-(--border-color) pt-4"
           >
             {/* Demo admin login */}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                // Fill via react-hook-form state (not DOM hacks) so validation
-                // sees the values on first click, then submit programmatically.
-                setValue('email', 'admin@pgmanagement.local', { shouldValidate: true });
-                setValue('password', 'Admin@123456', { shouldValidate: true });
-                handleSubmit(onSubmit)();
-              }}
-              className="w-full"
-              size="sm"
-            >
-              <Zap className="h-3.5 w-3.5" />
-              Auto-fill Demo Admin
-            </Button>
+            {process.env.NODE_ENV !== 'production' && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  // Fill via react-hook-form state (not DOM hacks) so validation
+                  // sees the values on first click, then submit programmatically.
+                  setValue('email', 'admin@pgmanagement.local', { shouldValidate: true });
+                  setValue('password', 'Admin@123456', { shouldValidate: true });
+                  handleSubmit(onSubmit)();
+                }}
+                className="w-full"
+                size="sm"
+              >
+                <Zap className="h-3.5 w-3.5" />
+                Auto-fill Demo Admin
+              </Button>
+            )}
 
             <div className="flex items-center justify-center gap-1.5 text-center">
               <KeyRound className="h-3 w-3 text-(--color-text-muted)" />
@@ -402,7 +404,7 @@ export default function AdminLoginPage() {
                     type="email"
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
-                    placeholder="admin@pg.com"
+                    placeholder="admin@pgmanagement.local"
                     autoFocus
                     required
                   />

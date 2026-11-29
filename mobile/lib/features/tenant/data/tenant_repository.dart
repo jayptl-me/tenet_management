@@ -258,6 +258,34 @@ class TenantRepository {
     return null;
   }
 
+  Future<void> recordAttendanceLocationConsent() async {
+    await _api.postJson(
+      'tenants/me/attendance-location-consent',
+      body: {},
+      parse: (_) => null,
+    );
+  }
+
+  Future<String> myPrivacy() async {
+    final data = await _api.getJson('tenants/me/privacy', parse: (d) => d);
+    if (data is Map) {
+      return data['guardianLeaveSharing']?.toString() ?? 'hidden';
+    }
+    return 'hidden';
+  }
+
+  Future<String> updateMyPrivacy(String guardianLeaveSharing) async {
+    final data = await _api.patchJson(
+      'tenants/me/privacy',
+      body: {'guardianLeaveSharing': guardianLeaveSharing},
+      parse: (d) => d,
+    );
+    if (data is Map) {
+      return data['guardianLeaveSharing']?.toString() ?? guardianLeaveSharing;
+    }
+    return guardianLeaveSharing;
+  }
+
   /// Tenant self-service KYC upload (`POST tenants/me/documents`).
   /// [docType] is "aadhaar", "passport", "voter_id", "driving_license", or "photo".
   Future<String?> uploadKycDocument(
@@ -368,20 +396,33 @@ class TenantRepository {
     return const {};
   }
 
-  Future<Map<String, dynamic>?> checkIn(String tenantId) async {
+  Future<Map<String, dynamic>?> checkIn(
+    String tenantId, {
+    Map<String, dynamic>? location,
+  }) async {
     final data = await _api.postJson(
       'attendance/check-in',
-      body: {'tenantId': tenantId, 'method': 'app'},
+      body: {
+        'tenantId': tenantId,
+        'method': 'app',
+        if (location != null) 'location': location,
+      },
       parse: (d) => d,
     );
     if (data is Map) return Map<String, dynamic>.from(data);
     return null;
   }
 
-  Future<Map<String, dynamic>?> checkOut(String tenantId) async {
+  Future<Map<String, dynamic>?> checkOut(
+    String tenantId, {
+    Map<String, dynamic>? location,
+  }) async {
     final data = await _api.postJson(
       'attendance/check-out',
-      body: {'tenantId': tenantId},
+      body: {
+        'tenantId': tenantId,
+        if (location != null) 'location': location,
+      },
       parse: (d) => d,
     );
     if (data is Map) return Map<String, dynamic>.from(data);

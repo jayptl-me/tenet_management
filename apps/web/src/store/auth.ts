@@ -24,7 +24,7 @@ export const useAuthStore = create<AuthState>()(
       accessToken: null,
       refreshToken: null,
       isAuthenticated: false,
-      isHydrating: false,
+      isHydrating: true,
 
       login: (user, accessToken, refreshToken) =>
         set({

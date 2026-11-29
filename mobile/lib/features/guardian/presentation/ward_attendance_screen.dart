@@ -6,6 +6,7 @@ import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'ward_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class GuardianAttendanceScreen extends ConsumerStatefulWidget {
   const GuardianAttendanceScreen({super.key});
@@ -99,7 +100,7 @@ class _GuardianAttendanceScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -160,7 +161,7 @@ class _GuardianAttendanceScreenState
                       SizedBox(height: 80),
                       FeatureDisabledWidget(
                         message:
-                            'Guardian portal is not enabled. Contact the PG manager.',
+                            'Attendance tracking is not enabled for this PG. Contact the PG manager.',
                       ),
                     ],
                   )
@@ -177,7 +178,7 @@ class _GuardianAttendanceScreenState
                             onSelected: (_) => setState(() => _statusFilter = null),
                           ),
                           ..._statusOptions.map((s) => ChoiceChip(
-                                label: Text(s.replaceAll('_', ' ')),
+                                label: Text(humanStatusLabel(s)),
                                 selected: _statusFilter == s,
                                 onSelected: (_) => setState(
                                     () => _statusFilter = _statusFilter == s ? null : s),

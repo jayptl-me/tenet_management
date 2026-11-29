@@ -103,7 +103,7 @@ export default function NewFloorPage() {
         .catch(() => null),
     ]).then(([configRes, floorsRes]) => {
       const defs = (configRes?.data.amenityDefinitions ?? [])
-        .filter((d) => d.isPerFloor)
+        .filter((d) => d.isPerFloor && !d.isArchived)
         .map((d) => ({ key: d.key, label: d.label, maxPerFloor: d.maxPerFloor, icon: d.icon }));
       setPerFloorAmenities(
         defs.length > 0

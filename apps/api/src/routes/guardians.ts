@@ -8,6 +8,7 @@ import { User } from '../models/user.js';
 import { Tenant } from '../models/tenant.js';
 import { Invoice } from '../models/invoice.js';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
+import { LeaveApplication } from '../models/leaveApplication.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import {
@@ -21,6 +22,7 @@ import {
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { getInvoiceBalance } from '../services/payment-status.service.js';
+import { todayInTZ } from '../lib/dates.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -81,6 +83,7 @@ function mapGuardian(doc: Record<string, unknown>) {
       ? {
           _id: tenantIdStr,
           bedId: (tenant.bedId as string | undefined) ?? null,
+          moveInDate: tenant.moveInDate ?? null,
           isActive: (tenant.isActive as boolean | undefined) ?? null,
           user: tenantUser
             ? {
@@ -101,6 +104,27 @@ function mapGuardian(doc: Record<string, unknown>) {
       : null,
     isEmergencyContact: doc.relation === 'father' || doc.relation === 'mother',
   };
+}
+
+
+function ageOnDate(dob: Date, on: Date): number {
+  void on;
+  const parts = todayInTZ().split('-').map(Number);
+  const year = parts[0] ?? 0;
+  const month = parts[1] ?? 1;
+  const day = parts[2] ?? 1;
+  let age = year - dob.getUTCFullYear();
+  const monthDelta = month - (dob.getUTCMonth() + 1);
+  if (monthDelta < 0 || (monthDelta === 0 && day < dob.getUTCDate())) age -= 1;
+  return age;
+}
+
+function tenantIsMinor(tenant: Record<string, unknown>): boolean {
+  const profile = tenant.verificationProfile as { dob?: Date | string } | undefined;
+  if (!profile?.dob) return false;
+  const dob = new Date(profile.dob);
+  if (Number.isNaN(dob.getTime())) return false;
+  return ageOnDate(dob, new Date()) < 18;
 }
 
 // ── Router ───────────────────────────────────────────────
@@ -180,7 +204,7 @@ guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchem
         path: 'tenantId',
         populate: {
           path: 'roomId',
-          select: 'roomNumber floor',
+          select: 'roomNumber floorId',
           populate: { path: 'floor', select: 'label floorNumber' },
         },
       })
@@ -268,7 +292,7 @@ guardians.get('/', authGuard, adminOnly, async (c) => {
         path: 'tenantId',
         populate: {
           path: 'roomId',
-          select: 'roomNumber floor',
+          select: 'roomNumber floorId',
           populate: { path: 'floor', select: 'label floorNumber' },
         },
       })
@@ -309,7 +333,7 @@ guardians.get('/me/ward', authGuard, async (c) => {
       path: 'tenantId',
       populate: {
         path: 'roomId',
-        select: 'roomNumber floor',
+        select: 'roomNumber floorId',
         populate: { path: 'floor', select: 'label floorNumber' },
       },
     })
@@ -431,6 +455,85 @@ guardians.get('/me/ward/attendance', authGuard, requireFeature('attendanceEnable
   });
 });
 
+
+// ── GET /guardians/me/ward/leaves — age-aware leave visibility ──
+guardians.get('/me/ward/leaves', authGuard, async (c) => {
+  const authUser = c.get('user');
+  const { page, limit } = parsePagination(c);
+
+  if (authUser?.role !== 'guardian') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only guardians can access this endpoint.' },
+      },
+      403,
+    );
+  }
+
+  const guardian = await Guardian.findOne(
+    safeFilter({ userId: authUser.sub, isActive: true }),
+  ).lean();
+  if (!guardian) return notFound(c, 'Guardian record');
+
+  const tenantId = (guardian as unknown as Record<string, unknown>).tenantId?.toString();
+  const tenant = await Tenant.findById(tenantId).select('verificationProfile privacy').lean();
+  if (!tenant) return notFound(c, 'Ward tenant');
+
+  const tenantRecord = tenant as unknown as Record<string, unknown>;
+  const minor = tenantIsMinor(tenantRecord);
+  const configured =
+    ((tenantRecord.privacy as { guardianLeaveSharing?: string } | undefined)
+      ?.guardianLeaveSharing as 'hidden' | 'dates_status' | 'full' | undefined) ?? 'hidden';
+  const sharingLevel = minor ? 'full' : configured;
+
+  if (sharingLevel === 'hidden') {
+    return c.json({
+      success: true,
+      data: [],
+      meta: {
+        total: 0,
+        page,
+        limit,
+        totalPages: 0,
+        sharingLevel,
+        message: 'The resident has chosen not to share leave details.',
+      },
+    });
+  }
+
+  const skip = (page - 1) * limit;
+  const filter = safeFilter({ tenantId });
+  const [rows, total] = await Promise.all([
+    LeaveApplication.find(filter)
+      .sort({ createdAt: -1 } as Record<string, 1 | -1>)
+      .skip(skip)
+      .limit(limit)
+      .select('fromDate toDate reason status approvedAt createdAt')
+      .lean(),
+    LeaveApplication.countDocuments(filter),
+  ]);
+
+  const data = (rows as unknown[]).map((row) => {
+    const leave = row as Record<string, unknown>;
+    return {
+      _id: String(leave._id ?? ''),
+      fromDate: leave.fromDate,
+      toDate: leave.toDate,
+      status: leave.status,
+      approvedAt: leave.approvedAt ?? null,
+      createdAt: leave.createdAt,
+      reason: sharingLevel === 'full' ? leave.reason : undefined,
+    };
+  });
+
+  return c.json({
+    success: true,
+    data,
+    meta: { total, page, limit, totalPages: Math.ceil(total / limit), sharingLevel },
+  });
+});
+
 // ── GET /guardians/:id — single guardian ────────────────
 guardians.get('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
@@ -445,7 +548,7 @@ guardians.get('/:id', authGuard, adminOnly, async (c) => {
       path: 'tenantId',
       populate: {
         path: 'roomId',
-        select: 'roomNumber floor',
+        select: 'roomNumber floorId',
         populate: { path: 'floor', select: 'label floorNumber' },
       },
     })
@@ -478,7 +581,7 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
       path: 'tenantId',
       populate: {
         path: 'roomId',
-        select: 'roomNumber floor',
+        select: 'roomNumber floorId',
         populate: { path: 'floor', select: 'label floorNumber' },
       },
     })

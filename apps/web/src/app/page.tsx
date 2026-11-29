@@ -175,13 +175,13 @@ export default function LandingPage() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const pgName = config?.pgName || 'Apex PG';
+  const pgName = config?.pgName || 'PG Management';
   const headline = config?.landingHeroHeadline || 'Premium PG Living, Effortlessly Managed';
   const subline =
     config?.landingHeroSubline ||
     'Safe, comfortable, and well-managed paying guest accommodations with transparent billing, real-time updates, and zero hassle.';
   const phone = config?.phone || '+91 98765 43210';
-  const email = config?.email || 'hello@apexpg.com';
+  const email = config?.email || 'hello@pgmanagement.local';
   const address = config?.address || {
     line1: '123 Main Road',
     city: 'Bangalore',
@@ -275,7 +275,7 @@ export default function LandingPage() {
 
   const handleTenantApp = () => {
     if (TENANT_APP_URL) {
-      window.open(TENANT_APP_URL, '_noopener');
+      window.open(TENANT_APP_URL, '_blank', 'noopener,noreferrer');
     }
   };
 

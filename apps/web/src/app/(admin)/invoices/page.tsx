@@ -173,6 +173,7 @@ function InvoicesContent() {
   // Bulk Generate state
   const [bulkMonth, setBulkMonth] = useState('');
   const [bulkLoading, setBulkLoading] = useState(false);
+  const [bulkSending, setBulkSending] = useState(false);
   const [bulkGenerateOpen, setBulkGenerateOpen] = useState(false);
 
   // Bulk Actions
@@ -267,6 +268,8 @@ function InvoicesContent() {
   };
 
   const handleBulkMarkSent = async () => {
+    if (bulkSending) return;
+    setBulkSending(true);
     const keys = [...selectedKeys];
     let ok = 0;
     let failed = 0;
@@ -280,8 +283,13 @@ function InvoicesContent() {
         failed += 1;
       }
     }
-    toast.success(`Marked ${ok} invoice(s) sent${failed ? `, ${failed} failed` : ''}.`);
+    if (failed > 0) {
+      toast.error(`Marked ${ok} invoice(s) sent; ${failed} could not be sent.`);
+    } else {
+      toast.success(`Marked ${ok} invoice(s) sent.`);
+    }
     setSelectedKeys(new Set());
+    setBulkSending(false);
     refreshAfterMutation();
   };
 
@@ -710,7 +718,7 @@ function InvoicesContent() {
         onSelectionChange={setSelectedKeys}
         bulkActions={
           <>
-            <Button size="sm" variant="outline" onClick={handleBulkMarkSent}>
+            <Button size="sm" variant="outline" loading={bulkSending} onClick={handleBulkMarkSent}>
               <Send className="h-3.5 w-3.5" />
               Mark sent
             </Button>

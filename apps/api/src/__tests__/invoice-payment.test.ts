@@ -70,7 +70,7 @@ async function seedActiveTenant(rent = 9000) {
 }
 
 describe('Invoice-Payment happy path', () => {
-  it('generateSingleInvoice creates invoice+pending payment; full pay marks invoice paid', async () => {
+  it('generateSingleInvoice creates draft invoice+open payment expectation; send then full pay marks invoice paid', async () => {
     const { tenant, rent } = await seedActiveTenant(9500);
     const month = '2026-03';
 
@@ -80,13 +80,16 @@ describe('Invoice-Payment happy path', () => {
     });
 
     expect(invoice).toBeTruthy();
-    expect(invoice.status).toBe('sent');
+    expect(invoice.status).toBe('draft');
     expect(invoice.month).toBe(month);
     expect(invoice.rentAmount).toBe(rent);
     // pre-save recomputes total from rent + electricity + other
     const reloaded = await Invoice.findById(invoice._id);
     expect(reloaded).toBeTruthy();
     expect((reloaded!.totalAmount as number) >= rent).toBe(true);
+
+    reloaded!.status = 'sent';
+    await reloaded!.save();
 
     const pending = await Payment.findOne({
       invoiceId: String(invoice._id),

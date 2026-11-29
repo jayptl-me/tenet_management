@@ -51,6 +51,24 @@ interface AttendanceDetail {
   checkOut?: string;
   method?: string;
   recordedBy?: { _id: string; name: string } | null;
+  verificationStatus?: 'not_required' | 'pending_review' | 'verified' | 'rejected';
+  verificationNotes?: string;
+  verifiedBy?: { _id: string; name: string } | null;
+  verifiedAt?: string | null;
+  locationProof?: {
+    distanceMeters?: number;
+    accuracyMeters?: number;
+    insideGeofence?: boolean;
+    isMocked?: boolean;
+    capturedAt?: string;
+  };
+  checkOutLocationProof?: {
+    distanceMeters?: number;
+    accuracyMeters?: number;
+    insideGeofence?: boolean;
+    isMocked?: boolean;
+    capturedAt?: string;
+  };
   notes?: string;
   createdAt: string;
   updatedAt: string;
@@ -429,6 +447,39 @@ export default function AttendanceDetailPage() {
                 <DetailRow label="Check-in Time" value={formatTime(checkIn)} />
                 <DetailRow label="Check-out Time" value={formatTime(checkOut)} />
                 <DetailRow label="Duration" value={duration} />
+                <DetailRow
+                  label="Verification"
+                  value={
+                    record.verificationStatus === 'pending_review'
+                      ? 'Pending desk review'
+                      : record.verificationStatus === 'verified'
+                        ? 'Verified'
+                        : record.verificationStatus === 'rejected'
+                          ? 'Rejected'
+                          : 'Not required'
+                  }
+                />
+                {record.locationProof?.insideGeofence === true && (
+                  <DetailRow
+                    label="Check-in location proof"
+                    value={`Inside geofence · ${Math.round(record.locationProof.distanceMeters ?? 0)}m from center · accuracy ${Math.round(record.locationProof.accuracyMeters ?? 0)}m`}
+                  />
+                )}
+                {record.checkOutLocationProof?.insideGeofence === true && (
+                  <DetailRow
+                    label="Check-out location proof"
+                    value={`Inside geofence · ${Math.round(record.checkOutLocationProof.distanceMeters ?? 0)}m from center · accuracy ${Math.round(record.checkOutLocationProof.accuracyMeters ?? 0)}m`}
+                  />
+                )}
+                {record.verifiedBy?.name && (
+                  <DetailRow
+                    label="Reviewed by"
+                    value={`${record.verifiedBy.name}${record.verifiedAt ? ` · ${formatDateTime(record.verifiedAt)}` : ''}`}
+                  />
+                )}
+                {record.verificationNotes && (
+                  <DetailRow label="Review notes" value={record.verificationNotes} />
+                )}
                 {record.status === 'on_leave' && (
                   <DetailRow
                     label="Leave"

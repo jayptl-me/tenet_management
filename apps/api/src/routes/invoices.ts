@@ -209,12 +209,32 @@ invoices.get('/my', authGuard, tenantOnly, async (c) => {
   if (!tenantRaw) return notFound(c, 'Tenant profile');
 
   const tenant = tenantRaw as Record<string, unknown>;
-  const data = await (Invoice.find(safeFilter({ tenantId: tenant._id }))
+  const data = (await (Invoice.find(
+    safeFilter({ tenantId: tenant._id, status: { $ne: 'draft' } }),
+  )
     .sort({ month: -1 } as Record<string, -1>)
     .populate('tenantId')
-    .lean() as unknown);
+    .lean() as unknown)) as Array<Record<string, unknown>>;
 
-  return c.json({ success: true, data });
+  const invoiceIds = data
+    .map((invoice) => invoice._id)
+    .filter((id): id is mongoose.Types.ObjectId => id instanceof mongoose.Types.ObjectId);
+  const paidAgg = (await Payment.aggregate([
+    { $match: { invoiceId: { $in: invoiceIds }, status: 'paid' } },
+    { $group: { _id: '$invoiceId', total: { $sum: '$amount' } } },
+  ])) as Array<Record<string, unknown>>;
+  const paidMap = new Map(paidAgg.map((row) => [String(row._id), (row.total as number) ?? 0]));
+  const enriched = data.map((invoice) => {
+    const paidAmount = paidMap.get(String(invoice._id)) ?? 0;
+    const totalAmount = (invoice.totalAmount as number) ?? 0;
+    return {
+      ...invoice,
+      paidAmount,
+      balance: totalAmount - paidAmount,
+    };
+  });
+
+  return c.json({ success: true, data: enriched });
 });
 
 /** Check role-based access to an invoice. Admin can access all; tenant can access own; guardian can access ward. */
@@ -223,6 +243,7 @@ async function canAccessInvoice(
   invoice: Record<string, unknown>,
 ): Promise<boolean> {
   if (user.role === 'admin') return true;
+  if (invoice.status === 'draft') return false;
 
   const tenantInfo = invoice.tenantId as Record<string, unknown> | null;
   if (!tenantInfo) return false;

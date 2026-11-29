@@ -208,7 +208,7 @@ export default function EditFloorPage() {
         setTotalRooms(currentFloor.totalRooms ?? 0);
 
         const defs = (configRes.data.amenityDefinitions ?? [])
-          .filter((d) => d.isPerFloor)
+          .filter((d) => d.isPerFloor && !d.isArchived)
           .map((d) => ({ key: d.key, label: d.label, maxPerFloor: d.maxPerFloor, icon: d.icon }));
         setPerFloorAmenities(defs);
 

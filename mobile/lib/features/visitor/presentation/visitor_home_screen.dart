@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/visitor_repository.dart';
+import '../../../core/utils/user_error_message.dart';
 
 final visitorRepositoryProvider = Provider(
   (ref) => VisitorRepository(ref.watch(apiClientProvider)),
@@ -54,7 +55,7 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -95,7 +96,7 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Pre-register guests and track arrival / departure.',
+            'Pre-register guests. The front desk verifies arrival and departure.',
             style: TextStyle(color: AppTheme.muted, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 12),
@@ -103,7 +104,7 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
           if (_loading)
             const SkeletonList(cardCount: 4, height: 72)
           else if (_rows.isEmpty)
-            const EmptyState(message: 'No visitors yet. Register one from the next tab.')
+            const EmptyState(message: 'No visitors yet. Tap Register to add your first visitor.')
           else
             ..._rows.map((v) {
               final id = v['_id']?.toString() ?? '';

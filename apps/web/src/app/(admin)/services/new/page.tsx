@@ -59,7 +59,7 @@ export default function NewServicePage() {
         // Strict isPerFloor === true mirror of the API guard: room-only
         // amenities are rejected server-side with INVALID_SERVICE_TYPE.
         const rawDefs = res.data.amenityDefinitions ?? [];
-        const floorDefs = rawDefs.filter((d) => d.isPerFloor === true);
+        const floorDefs = rawDefs.filter((d) => d.isPerFloor === true && d.isArchived !== true);
         if (floorDefs.length > 0) {
           setTypeOptions(
             floorDefs.map((d) => ({

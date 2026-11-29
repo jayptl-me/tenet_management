@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../data/tenant_repository.dart';
 import '../../shared/widgets/portal_widgets.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantWashingMachinesScreen extends ConsumerStatefulWidget {
   const TenantWashingMachinesScreen({super.key});
@@ -111,7 +112,7 @@ class _TenantWashingMachinesScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -150,7 +151,7 @@ class _TenantWashingMachinesScreenState
       setState(() => _error = e.message);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = userErrorMessage(e));
     }
   }
 
@@ -169,7 +170,7 @@ class _TenantWashingMachinesScreenState
       setState(() => _error = e.message);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = userErrorMessage(e));
     }
   }
 

@@ -25,6 +25,13 @@ export interface ITenantDocument extends Document {
     aadhaarUrl?: string;
     aadhaarPublicId?: string;
   };
+  privacy?: {
+    guardianLeaveSharing?: 'hidden' | 'dates_status' | 'full';
+  };
+  attendanceLocationConsent?: {
+    version?: string;
+    givenAt?: Date;
+  };
   emergencyContact: {
     name?: string;
     phone?: string;
@@ -120,6 +127,17 @@ const tenantSchema = new Schema<ITenantDocument>(
       // Backward compatibility fields
       aadhaarUrl: { type: String },
       aadhaarPublicId: { type: String },
+    },
+    attendanceLocationConsent: {
+      version: { type: String, trim: true, maxlength: 40 },
+      givenAt: { type: Date },
+    },
+    privacy: {
+      guardianLeaveSharing: {
+        type: String,
+        enum: ['hidden', 'dates_status', 'full'],
+        default: 'hidden',
+      },
     },
     emergencyContact: {
       name: { type: String, trim: true },

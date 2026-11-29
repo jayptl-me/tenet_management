@@ -487,6 +487,7 @@ function TenantForm() {
                   />
                   <DatePicker
                     label="Date of Birth"
+                    helperText="Used for age-aware attendance. Missing or under-18 residents need geofence proof and desk review."
                     error={err.dob?.message}
                     leftIcon={<CalendarDays className="h-4 w-4" />}
                     {...register('dob')}
