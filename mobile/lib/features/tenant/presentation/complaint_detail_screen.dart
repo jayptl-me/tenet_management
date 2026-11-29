@@ -135,7 +135,10 @@ class _TenantComplaintDetailScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Complaint')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('Complaint'),
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading

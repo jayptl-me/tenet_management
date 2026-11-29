@@ -117,7 +117,10 @@ class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Notices')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('Notices'),
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading

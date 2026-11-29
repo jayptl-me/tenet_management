@@ -81,6 +81,7 @@ class _TenantElectricityScreenState
 
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Electricity & Submeter'),
         actions: [
           IconButton(
