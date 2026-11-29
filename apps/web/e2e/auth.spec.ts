@@ -10,6 +10,13 @@ import { test, expect } from '@playwright/test';
  */
 const LOGIN_ROUTE = '**/auth/login';
 
+/**
+ * Not a credential. The login route is stubbed in this file, so this value never
+ * leaves the browser. It is spelled out as an obvious dummy so a reader and a
+ * secret scanner agree on what it is.
+ */
+const FIXTURE_PASSWORD = 'not-a-real-password';
+
 test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/login');
@@ -73,7 +80,7 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
     });
 
     await page.fill('input#email', 'tenant@pg.com');
-    await page.fill('input#password', 'Tenant@123');
+    await page.fill('input#password', FIXTURE_PASSWORD);
     await page.locator('button[type="submit"]').click();
 
     await expect(page.getByText(/This login is for administrators only/i)).toBeVisible();
