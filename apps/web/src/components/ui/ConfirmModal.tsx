@@ -5,6 +5,7 @@ import { AlertTriangle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { modalContent } from '@/lib/animations';
 import { Button } from '@/components/ui/Button';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -47,6 +48,8 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
+  const panelRef = useModalFocusTrap<HTMLDivElement>(open);
+
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -74,6 +77,7 @@ export function ConfirmModal({
 
           {/* Panel */}
           <motion.div
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="confirm-modal-title"

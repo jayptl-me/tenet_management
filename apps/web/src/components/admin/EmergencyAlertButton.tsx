@@ -7,6 +7,7 @@ import { useAppConfigPublic } from '@/hooks/useAppConfig';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 export function EmergencyAlertButton() {
   const { data: appConfig } = useAppConfigPublic();
@@ -17,6 +18,7 @@ export function EmergencyAlertButton() {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
+  const panelRef = useModalFocusTrap<HTMLDivElement>(isOpen);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -81,6 +83,7 @@ export function EmergencyAlertButton() {
       {isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
           <div
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="emergency-alert-title"
