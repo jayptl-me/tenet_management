@@ -529,7 +529,7 @@ function TenantForm() {
                   <Input label="Native State" placeholder="State" {...register('permanentState')} />
                   <Input
                     label="Native Police Station"
-                    placeholder="Police Station jurisdiction"
+                    placeholder="Jurisdiction"
                     {...register('permanentPoliceStation')}
                   />
                 </FormGrid>
