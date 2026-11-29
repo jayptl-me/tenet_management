@@ -460,7 +460,7 @@ export default function DashboardPage() {
         {/* Metric Strip: 5 Executive Tiles (Stripe & Mercury Standard) */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {/* Card 1: Bed Occupancy */}
-          <motion.div variants={fadeScaleIn} className="h-full">
+          <motion.div variants={fadeScaleIn} className="h-full min-w-0">
             <StatCard
               title="Bed Occupancy"
               value={`${stats.occupancy.occupiedBeds} / ${totalBeds}`}
@@ -496,7 +496,7 @@ export default function DashboardPage() {
           </motion.div>
 
           {/* Card 2: Monthly Revenue */}
-          <motion.div variants={fadeScaleIn} className="h-full">
+          <motion.div variants={fadeScaleIn} className="h-full min-w-0">
             <StatCard
               title="Monthly Revenue"
               value={`₹${stats.revenue.collected.toLocaleString('en-IN')}`}
@@ -543,7 +543,7 @@ export default function DashboardPage() {
           </motion.div>
 
           {/* Card 3: Active Complaints */}
-          <motion.div variants={fadeScaleIn} className="h-full">
+          <motion.div variants={fadeScaleIn} className="h-full min-w-0">
             <StatCard
               title="Active Complaints"
               value={activeComplaints}
@@ -564,7 +564,7 @@ export default function DashboardPage() {
           </motion.div>
 
           {/* Card 4: Service Health */}
-          <motion.div variants={fadeScaleIn} className="h-full">
+          <motion.div variants={fadeScaleIn} className="h-full min-w-0">
             <StatCard
               title="Service Health"
               value={`${stats.services.operational} / ${serviceTotal}`}
@@ -591,7 +591,7 @@ export default function DashboardPage() {
           </motion.div>
 
           {/* Card 5: Lead Pipeline */}
-          <motion.div variants={fadeScaleIn} className="h-full">
+          <motion.div variants={fadeScaleIn} className="h-full min-w-0">
             <StatCard
               title="Lead Pipeline"
               value={stats.enquiries.pending}
@@ -609,7 +609,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Operational Triage Banner */}
-        <motion.div variants={fadeScaleIn}>
+        <motion.div variants={fadeScaleIn} className="min-w-0">
           <AttentionRequiredBanner
             pendingVerificationsCount={stats.pendingVerifications ?? 0}
             agingComplaintsCount={agingOpenComplaints}
@@ -627,7 +627,7 @@ export default function DashboardPage() {
         {/* Heatmap & Capacity Velocity Grid: 2/3 + 1/3 */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Main: Interactive Room & Bed Heatmap (2 cols) */}
-          <motion.div variants={fadeScaleIn} className="lg:col-span-2">
+          <motion.div variants={fadeScaleIn} className="min-w-0 lg:col-span-2">
             <Surface as="div" variant="card" padding="md" className="h-full">
               <SectionHeader
                 title="Building Floor & Bed Heatmap"
@@ -640,7 +640,7 @@ export default function DashboardPage() {
           </motion.div>
 
           {/* Side: Occupancy Trajectory (1 col) */}
-          <motion.div variants={fadeScaleIn}>
+          <motion.div variants={fadeScaleIn} className="min-w-0">
             <Surface as="div" variant="card" padding="md" className="flex h-full flex-col">
               <SectionHeader
                 title="Occupancy Trajectory"
@@ -699,7 +699,7 @@ export default function DashboardPage() {
         {/* Financial Flow: Revenue Area Spline (2 cols) + Funnel (1 col) */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Revenue Line Chart — 2/3 width */}
-          <motion.div variants={fadeScaleIn} className="lg:col-span-2">
+          <motion.div variants={fadeScaleIn} className="min-w-0 lg:col-span-2">
             <Surface as="div" variant="card" padding="md" className="h-full">
               <SectionHeader
                 title="Revenue Velocity"
@@ -735,7 +735,7 @@ export default function DashboardPage() {
           </motion.div>
 
           {/* Payment Collection Funnel — 1/3 width */}
-          <motion.div variants={fadeScaleIn}>
+          <motion.div variants={fadeScaleIn} className="min-w-0">
             <Surface as="div" variant="card" padding="md" className="h-full">
               <SectionHeader
                 title="Invoicing Pipeline"
@@ -766,7 +766,7 @@ export default function DashboardPage() {
           {/* Column A: Complaint Incident Command & Impact Matrix */}
           <div className="space-y-6">
             {/* Incident Pipeline */}
-            <motion.div variants={fadeScaleIn}>
+            <motion.div variants={fadeScaleIn} className="min-w-0">
               <Surface as="div" variant="card" padding="md">
                 <SectionHeader
                   title="Complaint SLA Command"
@@ -794,7 +794,7 @@ export default function DashboardPage() {
             </motion.div>
 
             {/* Category Impact Matrix */}
-            <motion.div variants={fadeScaleIn}>
+            <motion.div variants={fadeScaleIn} className="min-w-0">
               <Surface as="div" variant="card" padding="md">
                 <SectionHeader
                   title="Complaint Impact Categories"
@@ -815,7 +815,7 @@ export default function DashboardPage() {
             </motion.div>
 
             {/* Recent Complaints Stream */}
-            <motion.div variants={fadeScaleIn}>
+            <motion.div variants={fadeScaleIn} className="min-w-0">
               <Surface as="div" variant="card" padding="md">
                 <SectionHeader
                   title="Recent Complaints"
@@ -911,7 +911,7 @@ export default function DashboardPage() {
           {/* Column B: Resident Living Standards & Facility Health */}
           <div className="space-y-6">
             {/* Meal Quality Ledger */}
-            <motion.div variants={fadeScaleIn}>
+            <motion.div variants={fadeScaleIn} className="min-w-0">
               <Surface as="div" variant="card" padding="md">
                 <SectionHeader
                   title="Meal Quality & Resident Feedback"
@@ -935,7 +935,7 @@ export default function DashboardPage() {
             </motion.div>
 
             {/* Facility Health & Timeline */}
-            <motion.div variants={fadeScaleIn}>
+            <motion.div variants={fadeScaleIn} className="min-w-0">
               <Surface as="div" variant="card" padding="md">
                 <SectionHeader
                   title="Facility Service Status & Activity"
@@ -1017,7 +1017,7 @@ export default function DashboardPage() {
             </motion.div>
 
             {/* Recent Enquiries */}
-            <motion.div variants={fadeScaleIn}>
+            <motion.div variants={fadeScaleIn} className="min-w-0">
               <Surface as="div" variant="card" padding="md">
                 <SectionHeader
                   title="Lead Inquiries Pipeline"
@@ -1079,7 +1079,7 @@ export default function DashboardPage() {
 
         {/* Complaint Filing Heatmap Calendar (Clean, low-profile monthly calendar) */}
         {stats.complaintHeatmap && Object.keys(stats.complaintHeatmap).length > 0 && (
-          <motion.div variants={fadeScaleIn}>
+          <motion.div variants={fadeScaleIn} className="min-w-0">
             <Surface as="div" variant="card" padding="md">
               <SectionHeader
                 title="Monthly Incident Density Heatmap"

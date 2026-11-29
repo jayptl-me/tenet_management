@@ -18,6 +18,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import type { DataTableColumn } from '@/components/ui/DataTable';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 interface AuditLogRow {
   _id: string;
@@ -120,6 +121,7 @@ export default function AuditLogsPage() {
   const [error, setError] = useState('');
   const [selectedLog, setSelectedLog] = useState<AuditLogRow | null>(null);
   const [availableActions, setAvailableActions] = useState<string[]>(DEFAULT_ACTIONS);
+  const detailPanelRef = useModalFocusTrap<HTMLDivElement>(selectedLog != null);
 
   useEffect(() => {
     api
@@ -502,6 +504,10 @@ export default function AuditLogsPage() {
               onClick={() => setSelectedLog(null)}
             />
             <motion.div
+              ref={detailPanelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Audit log details"
               variants={modalContent}
               initial="hidden"
               animate="visible"
