@@ -226,7 +226,7 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
                   priority: priority,
                   status: status,
                   createdAt: createdAt,
-                  onTap: id.isEmpty ? null : () => context.go('/tenant/complaints/$id'),
+                  onTap: id.isEmpty ? null : () => context.push('/tenant/complaints/$id'),
                 );
               }),
             const SizedBox(height: 72), // Padding for FAB
