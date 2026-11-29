@@ -98,9 +98,11 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
         repo.myInvoices(),
       ]);
       if (!mounted) return;
-      final open = results[1]
-          .where((i) => i['status'] != 'paid' && i['status'] != 'cancelled')
-          .toList();
+      final open = results[1].where((i) {
+        if (i['status'] == 'paid' || i['status'] == 'cancelled') return false;
+        final balance = (i['balance'] as num?)?.toDouble();
+        return balance == null || balance > 0.001;
+      }).toList();
       final preferred = _invoiceId;
       final preferredExists = preferred != null &&
           preferred.isNotEmpty &&
@@ -521,7 +523,8 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            Card(
+            if (_invoiceId != null)
+              Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -570,7 +573,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                   ],
                 ),
               ),
-            ),
+              ),
             const SizedBox(height: 16),
             if (_loading)
               const SkeletonList(cardCount: 2, height: 72)
