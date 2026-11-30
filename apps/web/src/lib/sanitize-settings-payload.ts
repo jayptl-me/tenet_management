@@ -46,6 +46,7 @@ export type SettingsFormLike = {
   gstNumber: string;
   panNumber: string;
   termsAndConditions: string;
+  attendanceGeofence?: unknown;
   features: unknown;
   theme?: unknown;
   amenityDefinitions: unknown[];
@@ -104,6 +105,7 @@ export function sanitizeSettingsPayload(config: SettingsFormLike): Record<string
     gstNumber: emptyToUndef(config.gstNumber)?.slice(0, 20),
     panNumber: emptyToUndef(config.panNumber)?.slice(0, 20),
     termsAndConditions: emptyToUndef(config.termsAndConditions)?.slice(0, 10000),
+    attendanceGeofence: config.attendanceGeofence,
     features: config.features,
     theme: config.theme,
     amenityDefinitions: config.amenityDefinitions ?? [],

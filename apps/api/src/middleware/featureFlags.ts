@@ -4,6 +4,7 @@ import { AppConfig } from '../models/appConfig.js';
 export type FeatureFlagKey =
   | 'attendanceEnabled'
   | 'laundryEnabled'
+  | 'messEnabled'
   | 'messFeedbackEnabled'
   | 'visitorManagementEnabled'
   | 'guardianPortalEnabled'
@@ -23,6 +24,8 @@ async function loadFlags(): Promise<Record<FeatureFlagKey, boolean>> {
   const flags: Record<FeatureFlagKey, boolean> = {
     attendanceEnabled: features.attendanceEnabled ?? false,
     laundryEnabled: features.laundryEnabled ?? true,
+    // Existing configs predate messEnabled: preserve their combined legacy behavior.
+    messEnabled: features.messEnabled ?? features.messFeedbackEnabled ?? true,
     messFeedbackEnabled: features.messFeedbackEnabled ?? true,
     visitorManagementEnabled: features.visitorManagementEnabled ?? true,
     guardianPortalEnabled: features.guardianPortalEnabled ?? true,

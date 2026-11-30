@@ -53,6 +53,17 @@ function fmtMoney(n: number | null | undefined): string {
   return `₹${n.toLocaleString('en-IN')}`;
 }
 
+function amountInputValue(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.?0+$/, '');
+}
+
+function decimalInputValue(raw: string): string {
+  const cleaned = raw.replace(/[^\d.]/g, '');
+  const [whole = '', ...fractionParts] = cleaned.split('.');
+  if (fractionParts.length === 0) return whole;
+  return `${whole}.${fractionParts.join('').slice(0, 2)}`;
+}
+
 function nowLocalDatetime(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -75,7 +86,7 @@ export function RecordPaymentModal({
   onClose,
   onSuccess,
 }: RecordPaymentModalProps) {
-  const [amount, setAmount] = useState<number>(() => initialAmount(target));
+  const [amountInput, setAmountInput] = useState(() => amountInputValue(initialAmount(target)));
   const [method, setMethod] = useState<'cash' | 'upi' | 'bank_transfer' | 'other'>('cash');
   const [paidAt, setPaidAt] = useState(nowLocalDatetime());
   const [notes, setNotes] = useState('');
@@ -87,9 +98,8 @@ export function RecordPaymentModal({
   // what the button reads, because a ref must not be read during render.
   const inFlight = useRef(false);
   const [submitLocked, setSubmitLocked] = useState(false);
-  // The amount field itself. The shared Input component does not forward
-  // onChange, so the field is the only place the number the operator typed
-  // is visible before the field is left. The write uses the field's value,
+  // Keep the operator-entered decimal as text so typing is not coerced or
+  // reformatted mid-keystroke. The submit path parses this same value.
   // never a stale copy of it.
   const amountFieldRef = useRef<HTMLInputElement | null>(null);
   // One idempotency key per intended write. A retry of the same payment replays
@@ -106,7 +116,7 @@ export function RecordPaymentModal({
   if (prevTarget !== target) {
     setPrevTarget(target);
     if (target) {
-      setAmount(initialAmount(target));
+      setAmountInput(amountInputValue(initialAmount(target)));
       setMethod('cash');
       setPaidAt(nowLocalDatetime());
       setNotes('');
@@ -114,6 +124,7 @@ export function RecordPaymentModal({
     }
   }
 
+  const amount = Number(amountInput) || 0;
   const remainingAfter = balance != null ? Math.max(0, balance - amount) : null;
   const isOverpay = balance != null && amount > balance + 0.001;
 
@@ -313,24 +324,25 @@ export function RecordPaymentModal({
           <Input
             id="modal-payment-amount"
             ref={amountFieldRef}
-            type="number"
+            type="text"
+            inputMode="decimal"
             step="0.01"
             min="0.01"
-            value={amount === 0 ? '' : amount}
-            onChange={(e) => setAmount(Number(e.target.value) || 0)}
+            value={amountInput}
+            onChange={(e) => setAmountInput(decimalInputValue(e.target.value))}
             placeholder="0.00"
             required
           />
 
           {quickAmounts.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
+            <div className="mt-2 grid grid-cols-2 gap-2">
               {quickAmounts.map((q) => (
                 <button
                   key={q.label}
                   type="button"
-                  onClick={() => setAmount(q.value)}
+                  onClick={() => setAmountInput(amountInputValue(q.value))}
                   className={clsx(
-                    'text-11 rounded-full border px-2.5 py-0.5 font-semibold transition-colors',
+                    'min-h-9 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
                     amount === q.value
                       ? 'border-(--color-brand-500) bg-(--color-brand-100) text-(--color-brand-900)'
                       : 'border-(--border-color) bg-(--color-card-bg) text-(--color-text-secondary) hover:bg-(--color-field-bg)',

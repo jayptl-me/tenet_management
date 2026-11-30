@@ -26,6 +26,8 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { Modal } from '@/components/ui/Modal';
+import { Textarea } from '@/components/ui/Textarea';
 import { Select } from '@/components/ui/Select';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
@@ -65,6 +67,22 @@ interface AttendanceRow {
   checkOutTime?: string | null;
   notes?: string;
   recordedBy?: { _id?: string; name?: string } | null;
+  verificationStatus?: 'not_required' | 'pending_review' | 'verified' | 'rejected';
+  verificationNotes?: string;
+  locationProof?: {
+    distanceMeters?: number;
+    accuracyMeters?: number;
+    insideGeofence?: boolean;
+    isMocked?: boolean;
+    capturedAt?: string;
+  };
+  checkOutLocationProof?: {
+    distanceMeters?: number;
+    accuracyMeters?: number;
+    insideGeofence?: boolean;
+    isMocked?: boolean;
+    capturedAt?: string;
+  };
   createdAt: string;
 }
 
@@ -106,6 +124,26 @@ const METHOD_OPTIONS = [
 ];
 
 const METHOD_FILTERS = ['manual', 'app', 'qr'];
+
+const VERIFICATION_OPTIONS = [
+  { value: '', label: 'Any verification' },
+  { value: 'pending_review', label: 'Pending review' },
+  { value: 'verified', label: 'Verified' },
+  { value: 'rejected', label: 'Rejected' },
+  { value: 'not_required', label: 'Not required' },
+];
+
+function verificationLabel(value: string | undefined): string {
+  if (value === 'pending_review') return 'Pending review';
+  if (value === 'verified') return 'Verified';
+  if (value === 'rejected') return 'Rejected';
+  return 'Not required';
+}
+
+function proofText(proof: AttendanceRow['locationProof']): string | null {
+  if (proof?.insideGeofence !== true) return null;
+  return `inside geofence, ${Math.round(proof.distanceMeters ?? 0)}m from center, accuracy ${Math.round(proof.accuracyMeters ?? 0)}m`;
+}
 
 /** The states a bulk mark can write. */
 const BULK_STATUS_OPTIONS = [
@@ -294,6 +332,11 @@ function AttendanceContent() {
   const [error, setError] = useState('');
   const [writeResult, setWriteResult] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AttendanceRow | null>(null);
+  const [verificationFilter, setVerificationFilter] = useState('');
+  const [reviewTarget, setReviewTarget] = useState<AttendanceRow | null>(null);
+  const [reviewDecision, setReviewDecision] = useState<'verified' | 'rejected'>('verified');
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [reviewSaving, setReviewSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [bulkStatus, setBulkStatus] = useState('present');
@@ -364,8 +407,9 @@ function AttendanceContent() {
     if (search !== '') params.set('search', search);
     if (methodFilter !== '') params.set('method', methodFilter);
     if (tenantFilter !== '') params.set('tenantId', tenantFilter);
+    if (verificationFilter !== '') params.set('verificationStatus', verificationFilter);
     return params;
-  }, [ledgerScope, search, methodFilter, tenantFilter]);
+  }, [ledgerScope, search, methodFilter, tenantFilter, verificationFilter]);
 
   const listParams = new URLSearchParams(ledgerFilters.toString());
   listParams.set('page', String(page));
@@ -385,6 +429,7 @@ function AttendanceContent() {
       statusFilter,
       methodFilter,
       tenantFilter,
+      verificationFilter,
       urlDay,
       fromDate,
       toDate,
@@ -577,6 +622,29 @@ function AttendanceContent() {
     }
   };
 
+  const submitReview = async () => {
+    if (!reviewTarget) return;
+    setReviewSaving(true);
+    setError('');
+    try {
+      await api
+        .post(`attendance/${reviewTarget._id}/verify`, {
+          json: { decision: reviewDecision, notes: reviewNotes.trim() || undefined },
+        })
+        .json();
+      setWriteResult(
+        `Attendance ${reviewDecision === 'verified' ? 'verified' : 'rejected'}. The server saved the desk decision and kept only distance and accuracy as location proof.`,
+      );
+      setReviewTarget(null);
+      setReviewNotes('');
+      await queryClient.invalidateQueries({ queryKey: ['attendance'] });
+    } catch (err) {
+      setError((await parseApiError(err)).message);
+    } finally {
+      setReviewSaving(false);
+    }
+  };
+
   /**
    * The CSV export of the filtered set.
    *
@@ -710,6 +778,7 @@ function AttendanceContent() {
       toDate: null,
       date: null,
     });
+    setVerificationFilter('');
     setPage(1);
   };
 
@@ -736,6 +805,19 @@ function AttendanceContent() {
               METHOD_OPTIONS.find((option) => option.value === methodFilter)?.label ?? methodFilter,
             onRemove: () => {
               methodState.reset();
+              setPage(1);
+            },
+          },
+        ]
+      : []),
+    ...(verificationFilter !== ''
+      ? [
+          {
+            key: 'verification',
+            label: 'Verification',
+            value: verificationLabel(verificationFilter),
+            onRemove: () => {
+              setVerificationFilter('');
               setPage(1);
             },
           },
@@ -837,6 +919,39 @@ function AttendanceContent() {
     { header: 'Method', accessor: (row) => row.method ?? '-' },
     { header: 'Check in', accessor: (row) => formatClock(row.checkInTime ?? row.checkIn) },
     { header: 'Check out', accessor: (row) => formatClock(row.checkOutTime ?? row.checkOut) },
+    {
+      header: 'Verification',
+      accessor: (row) => (
+        <div className="space-y-1">
+          <StatusBadge
+            variant={
+              row.verificationStatus === 'verified'
+                ? 'success'
+                : row.verificationStatus === 'rejected'
+                  ? 'danger'
+                  : row.verificationStatus === 'pending_review'
+                    ? 'warning'
+                    : 'neutral'
+            }
+            label={verificationLabel(row.verificationStatus)}
+          />
+          {row.verificationStatus === 'pending_review' && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setReviewTarget(row);
+                setReviewDecision('verified');
+                setReviewNotes('');
+              }}
+              className="text-2xs block font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
+            >
+              Review proof
+            </button>
+          )}
+        </div>
+      ),
+    },
     {
       header: 'Actions',
       accessor: (row) => (
@@ -986,6 +1101,17 @@ function AttendanceContent() {
             value={methodFilter}
             onChange={(e) => {
               methodState.setValue(e.target.value);
+              setPage(1);
+            }}
+            className="max-w-[200px]"
+          />
+          <Select
+            aria-label="Filter by verification"
+            size="compact"
+            options={VERIFICATION_OPTIONS}
+            value={verificationFilter}
+            onChange={(e) => {
+              setVerificationFilter(e.target.value);
               setPage(1);
             }}
             className="max-w-[200px]"
@@ -1281,6 +1407,34 @@ function AttendanceContent() {
                 <span>Out: {formatClock(row.checkOutTime ?? row.checkOut)}</span>
               )}
             </div>
+            <div className="flex items-center gap-2 text-xs">
+              <StatusBadge
+                variant={
+                  row.verificationStatus === 'verified'
+                    ? 'success'
+                    : row.verificationStatus === 'rejected'
+                      ? 'danger'
+                      : row.verificationStatus === 'pending_review'
+                        ? 'warning'
+                        : 'neutral'
+                }
+                label={verificationLabel(row.verificationStatus)}
+              />
+              {row.verificationStatus === 'pending_review' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setReviewTarget(row);
+                    setReviewDecision('verified');
+                    setReviewNotes('');
+                  }}
+                  className="font-bold text-(--color-brand-600)"
+                >
+                  Review proof
+                </button>
+              )}
+            </div>
             {contradictionNote(row, serverToday) !== '' && (
               <p className="text-2xs font-semibold text-(--color-warning-700)">
                 {contradictionNote(row, serverToday)}
@@ -1338,6 +1492,63 @@ function AttendanceContent() {
         onConfirm={() => void runBulkMark()}
         onCancel={() => setBulkOpen(false)}
       />
+
+      <Modal
+        open={reviewTarget !== null}
+        onClose={() => setReviewTarget(null)}
+        title="Review self-reported attendance"
+        description={
+          reviewTarget
+            ? `${residentNameOfRow(reviewTarget)} · ${formatYmd(reviewTarget.date)}`
+            : undefined
+        }
+        loading={reviewSaving}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setReviewTarget(null)} disabled={reviewSaving}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={() => void submitReview()} loading={reviewSaving}>
+              Save review
+            </Button>
+          </>
+        }
+      >
+        {reviewTarget && (
+          <div className="space-y-4">
+            <div className="text-13 space-y-1 font-medium text-(--color-text-secondary)">
+              <p>
+                Check-in proof:{' '}
+                {proofText(reviewTarget.locationProof) ?? 'no proof inside the geofence was stored'}
+              </p>
+              <p>
+                Check-out proof:{' '}
+                {proofText(reviewTarget.checkOutLocationProof) ??
+                  'no proof inside the geofence was stored'}
+              </p>
+              <p className="text-2xs text-(--color-text-muted)">
+                Only distance and accuracy are shown; raw coordinates are never stored.
+              </p>
+            </div>
+            <Select
+              aria-label="Review decision"
+              options={[
+                { value: 'verified', label: 'Verify attendance' },
+                { value: 'rejected', label: 'Reject attendance' },
+              ]}
+              value={reviewDecision}
+              onChange={(e) => setReviewDecision(e.target.value as 'verified' | 'rejected')}
+            />
+            <Textarea
+              aria-label="Review notes"
+              rows={3}
+              value={reviewNotes}
+              onChange={(e) => setReviewNotes(e.target.value)}
+              placeholder="Optional desk verification note"
+            />
+          </div>
+        )}
+      </Modal>
 
       <ConfirmModal
         open={deleteTarget !== null}

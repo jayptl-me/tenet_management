@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/network/open_bytes.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantElectricityScreen extends ConsumerStatefulWidget {
   const TenantElectricityScreen({super.key});
@@ -64,7 +65,7 @@ class _TenantElectricityScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -80,6 +81,7 @@ class _TenantElectricityScreenState
 
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Electricity & Submeter'),
         actions: [
           IconButton(

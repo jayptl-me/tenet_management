@@ -7,6 +7,7 @@ import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/guardian/presentation/guardian_shell.dart';
 import '../../features/guardian/presentation/ward_attendance_screen.dart';
+import '../../features/guardian/presentation/ward_leaves_screen.dart';
 import '../../features/guardian/presentation/ward_screen.dart';
 import '../../features/guardian/presentation/guardian_notices_screen.dart';
 import '../../features/guardian/presentation/guardian_profile_screen.dart';
@@ -57,9 +58,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final loggingIn = loc == '/login';
       final splashing = loc == '/';
 
-      if (auth.isLoading) {
-        return splashing ? null : '/';
-      }
+      // Keep the requested location while the stored session is restored.
+      // Redirecting through '/' here discards deep links before the role guard
+      // has a chance to accept them.
+      if (auth.isLoading) return null;
 
       final user = auth.user;
       final authed = user != null;
@@ -238,6 +240,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/guardian/attendance',
                 builder: (_, __) => const GuardianAttendanceScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/guardian/leaves',
+                builder: (_, __) => const GuardianLeavesScreen(),
               ),
             ],
           ),

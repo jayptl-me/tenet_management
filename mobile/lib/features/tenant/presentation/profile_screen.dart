@@ -12,6 +12,7 @@ import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 enum _DocSource { gallery, camera, pdfFile }
 
@@ -92,7 +93,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -120,7 +121,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content:
-              Text(e.toString().replaceFirst('Exception: ', '')),
+              Text(userErrorMessage(e)),
           backgroundColor: Colors.red,
         ),
       );
@@ -156,7 +157,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          content: Text(userErrorMessage(e)),
           backgroundColor: Colors.red,
         ),
       );
@@ -489,7 +490,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       if (!mounted) return;
       setState(() => _uploadingDoc = null);
       _showSnack(
-        e.toString().replaceFirst('Exception: ', ''),
+        userErrorMessage(e),
         isError: true,
       );
     }
@@ -531,7 +532,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       if (!mounted) return;
       setState(() {
         _changingPassword = false;
-        _passwordError = e.toString().replaceFirst('Exception: ', '');
+        _passwordError = userErrorMessage(e);
       });
     }
   }
@@ -539,7 +540,10 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('My Profile')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('My Profile'),
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading
@@ -841,7 +845,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 16, vertical: 10),
                   child: OutlinedButton.icon(
-                    onPressed: () => context.go('/tenant/room'),
+                    onPressed: () => context.push('/tenant/room'),
                     icon: const Icon(Icons.meeting_room_outlined, size: 18),
                     label: const Text('View Room & Roommates Hub'),
                   ),

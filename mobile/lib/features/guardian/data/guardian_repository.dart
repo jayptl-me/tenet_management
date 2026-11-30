@@ -39,6 +39,27 @@ class GuardianRepository {
     return const [];
   }
 
+  Future<List<Map<String, dynamic>>> wardLeaves({int limit = 100}) async {
+    final data = await _api.getJson(
+      'guardians/me/ward/leaves',
+      query: {'limit': limit},
+      parse: (d) => d,
+    );
+    if (data is List) {
+      return data
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    if (data is Map && data['data'] is List) {
+      return (data['data'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return const [];
+  }
+
   /// Portal notice feed (API resolves ward floor/room for guardians).
   /// API returns a {success, data} wrapper — unwrap the list like wardAttendance does.
   Future<List<Map<String, dynamic>>> notices() async {

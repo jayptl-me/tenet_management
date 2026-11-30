@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/app_features.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/guardian_repository.dart';
+import '../../../core/utils/user_error_message.dart';
 
 final guardianRepositoryProvider = Provider(
   (ref) => GuardianRepository(ref.watch(apiClientProvider)),
@@ -56,7 +58,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -78,6 +80,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
     final cs = Theme.of(context).colorScheme;
+    final features = ref.watch(appFeaturesProvider).valueOrNull;
     final tenant = _ward?['tenant'] as Map?;
     final tenantUser = tenant?['user'] as Map?;
     final room = tenant?['room'] as Map?;
@@ -300,20 +303,22 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                     Card(
                       child: Column(
                         children: [
-                          ListTile(
-                            leading: const Icon(
-                                Icons.calendar_month_outlined,
-                                color: AppTheme.brand),
-                            title: const Text('Ward Attendance',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w700)),
-                            subtitle: const Text(
-                                'View ward attendance history grouped by month'),
-                            trailing:
-                                const Icon(Icons.chevron_right),
-                            onTap: () => context.go('/guardian/attendance'),
-                          ),
-                          const Divider(height: 1),
+                          if (features?.attendanceEnabled == true) ...[
+                            ListTile(
+                              leading: const Icon(
+                                  Icons.calendar_month_outlined,
+                                  color: AppTheme.brand),
+                              title: const Text('Ward Attendance',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w700)),
+                              subtitle: const Text(
+                                  'View ward attendance history grouped by month'),
+                              trailing:
+                                  const Icon(Icons.chevron_right),
+                              onTap: () => context.go('/guardian/attendance'),
+                            ),
+                            const Divider(height: 1),
+                          ],
                           ListTile(
                             leading: const Icon(Icons.campaign_outlined,
                                 color: AppTheme.brand),

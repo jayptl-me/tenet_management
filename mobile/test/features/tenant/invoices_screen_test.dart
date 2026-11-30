@@ -10,7 +10,8 @@ import 'package:tenet_pg_portal/features/tenant/presentation/invoices_screen.dar
 
 class MockTenantRepository extends Mock implements TenantRepository {}
 
-class AuthNotifierMock extends StateNotifier<AuthState> implements AuthNotifier {
+class AuthNotifierMock extends StateNotifier<AuthState>
+    implements AuthNotifier {
   AuthNotifierMock(super.initialState);
 
   @override
@@ -69,7 +70,7 @@ void main() {
       'status': 'partial',
     });
 
-    expect(line, startsWith('2026-05'));
+    expect(line, startsWith('May 2026'));
     expect(line, contains('due'));
     expect(line, contains('6,000'));
     // The remaining amount comes first: the total is only the reference.
@@ -86,7 +87,9 @@ void main() {
     expect(line, contains('balance unavailable'));
   });
 
-  testWidgets('a half paid invoice row shows the remaining amount, not the total', (tester) async {
+  testWidgets(
+      'a half paid invoice row shows the remaining amount, not the total',
+      (tester) async {
     when(() => mockRepo.myInvoices()).thenAnswer((_) async => [
           {
             '_id': 'inv-1',
@@ -106,7 +109,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(StatusChip),
-        matching: find.text('partial'),
+        matching: find.text('Partial'),
       ),
       findsOneWidget,
     );
@@ -116,7 +119,8 @@ void main() {
     expect(line.indexOf('6,000'), lessThan(line.indexOf('12,000')));
   });
 
-  testWidgets('the empty state sends the resident to a real next step', (tester) async {
+  testWidgets('the empty state sends the resident to a real next step',
+      (tester) async {
     when(() => mockRepo.myInvoices()).thenAnswer((_) async => []);
 
     await tester.pumpWidget(buildSubject());

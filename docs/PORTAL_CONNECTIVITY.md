@@ -103,6 +103,8 @@ Implemented in:
 
 Native mobile requests typically omit `Origin`; CORS does not block them.
 
+Allowed browser request headers are `Authorization`, `Content-Type`, `X-Request-Id`, and `Idempotency-Key`. Payment writes use the idempotency header, so removing it from the CORS allow-list breaks browser payment submission before the request reaches the API.
+
 ## Feature flags
 
 Portal API routes still respect AppConfig flags (`requireFeature`):
@@ -122,23 +124,25 @@ If a Flutter screen 403s with feature-disabled, check admin Settings feature tog
 
 ### Tenant (role `tenant`)
 
-| Area       | Methods                                                          |
-| ---------- | ---------------------------------------------------------------- |
-| Profile    | `GET /tenants/:id` (self)                                        |
-| Invoices   | `GET /invoices/my`                                               |
-| Payments   | `GET /payments/my`, `POST /payments/submit-utr`                  |
-| Complaints | `GET /complaints/my`, `POST /complaints`                         |
-| Visitors   | `GET /visitors/my`, `POST /visitors`, `POST /visitors/:id/arrive | depart` |
-| Laundry    | `GET/POST /laundry-slots`                                        |
-| Meals      | `GET /menus/today`, `POST /meals/feedback`                       |
-| Notices    | `GET /notices`                                                   |
+| Area       | Methods                                                                         |
+| ---------- | ------------------------------------------------------------------------------- |
+| Profile    | `GET /tenants/:id` (self)                                                       |
+| Privacy    | `GET/PATCH /tenants/me/privacy`; `POST /tenants/me/attendance-location-consent` |
+| Invoices   | `GET /invoices/my`                                                              |
+| Payments   | `GET /payments/my`, `POST /payments/submit-utr`                                 |
+| Complaints | `GET /complaints/my`, `POST /complaints`                                        |
+| Visitors   | `GET /visitors/my`, `POST /visitors`, `POST /visitors/:id/arrive                | depart` |
+| Laundry    | `GET/POST /laundry-slots`                                                       |
+| Meals      | `GET /menus/today`, `POST /meals/feedback`                                      |
+| Notices    | `GET /notices`                                                                  |
 
 ### Guardian (role `guardian`)
 
-| Area       | Methods                             |
-| ---------- | ----------------------------------- |
-| Ward       | `GET /guardians/me/ward`            |
-| Attendance | `GET /guardians/me/ward/attendance` |
+| Area             | Methods                                             |
+| ---------------- | --------------------------------------------------- |
+| Ward             | `GET /guardians/me/ward`                            |
+| Attendance       | `GET /guardians/me/ward/attendance`                 |
+| Leave visibility | `GET /guardians/me/ward/leaves` (age-aware sharing) |
 
 ### Visitor desk
 

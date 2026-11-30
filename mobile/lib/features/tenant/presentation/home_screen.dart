@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/tenant_repository.dart';
+import '../../../core/utils/user_error_message.dart';
 
 export '../data/tenant_repository.dart' show tenantRepositoryProvider;
 
@@ -70,7 +71,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -112,7 +113,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
         actions: [
           IconButton(
             tooltip: 'Notifications',
-            onPressed: () => context.go('/tenant/notifications'),
+            onPressed: () => context.push('/tenant/notifications'),
             icon: Badge(
               isLabelVisible: _unreadCount > 0,
               label: Text(
@@ -163,7 +164,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                   const SizedBox(width: 8),
                   InkWell(
                     borderRadius: BorderRadius.circular(20),
-                    onTap: () => context.go('/tenant/room'),
+                    onTap: () => context.push('/tenant/room'),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
@@ -229,46 +230,47 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                 ActionChip(
                   label: const Text('Complaints',
                       style: TextStyle(fontWeight: FontWeight.w700)),
-                  onPressed: () => context.go('/tenant/complaints'),
+                  onPressed: () => context.push('/tenant/complaints'),
                 ),
                 ActionChip(
                   avatar: const Icon(Icons.room_service_outlined, size: 16),
                   label: const Text('Services',
                       style: TextStyle(fontWeight: FontWeight.w700)),
-                  onPressed: () => context.go('/tenant/services'),
+                  onPressed: () => context.push('/tenant/services'),
                 ),
                 ActionChip(
                   avatar: const Icon(Icons.bolt, size: 16),
                   label: const Text('Electricity',
                       style: TextStyle(fontWeight: FontWeight.w700)),
-                  onPressed: () => context.go('/tenant/electricity'),
+                  onPressed: () => context.push('/tenant/electricity'),
                 ),
                 if (features.attendanceEnabled)
                   ActionChip(
                     avatar: const Icon(Icons.how_to_reg_outlined, size: 16),
                     label: const Text('Attendance',
                         style: TextStyle(fontWeight: FontWeight.w700)),
-                    onPressed: () => context.go('/tenant/attendance'),
+                    onPressed: () => context.push('/tenant/attendance'),
                   ),
-                ActionChip(
-                  avatar: const Icon(Icons.restaurant_outlined, size: 16),
-                  label: const Text('Meals',
-                      style: TextStyle(fontWeight: FontWeight.w700)),
-                  onPressed: () => context.go('/tenant/meals'),
-                ),
+                if (features.messEnabled)
+                  ActionChip(
+                    avatar: const Icon(Icons.restaurant_outlined, size: 16),
+                    label: const Text('Meals',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    onPressed: () => context.push('/tenant/meals'),
+                  ),
                 if (features.noticeBoardEnabled)
                   ActionChip(
                     avatar: const Icon(Icons.campaign_outlined, size: 16),
                     label: const Text('Notices',
                         style: TextStyle(fontWeight: FontWeight.w700)),
-                    onPressed: () => context.go('/tenant/notices'),
+                    onPressed: () => context.push('/tenant/notices'),
                   ),
                 if (features.laundryEnabled)
                   ActionChip(
                     avatar: const Icon(Icons.local_laundry_service_outlined, size: 16),
                     label: const Text('Laundry',
                         style: TextStyle(fontWeight: FontWeight.w700)),
-                    onPressed: () => context.go('/tenant/laundry'),
+                    onPressed: () => context.push('/tenant/laundry'),
                   ),
               ],
             ),
@@ -330,7 +332,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => context.go('/tenant/complaints'),
+                  onPressed: () => context.push('/tenant/complaints'),
                   child: const Text('See all'),
                 ),
               ],
@@ -354,8 +356,8 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                   trailing:
                       StatusChip(label: c['status']?.toString() ?? '--'),
                   onTap: id.isEmpty
-                      ? () => context.go('/tenant/complaints')
-                      : () => context.go('/tenant/complaints/$id'),
+                      ? () => context.push('/tenant/complaints')
+                      : () => context.push('/tenant/complaints/$id'),
                 );
               }),
           ],

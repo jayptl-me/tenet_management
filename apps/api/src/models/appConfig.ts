@@ -51,12 +51,20 @@ export interface IAppConfigDocument extends Document {
     category: 'essential' | 'appliance' | 'furnishing' | 'other';
     showAsStatusLabel: boolean;
     isPerFloor: boolean;
+    isArchived?: boolean;
     maxPerFloor?: number;
     applicableComplaintCategories?: string[];
   }>;
+  attendanceGeofence?: {
+    latitude?: number;
+    longitude?: number;
+    radiusMeters?: number;
+    maxAccuracyMeters?: number;
+  };
   features: {
     attendanceEnabled: boolean;
     laundryEnabled: boolean;
+    messEnabled: boolean;
     messFeedbackEnabled: boolean;
     visitorManagementEnabled: boolean;
     guardianPortalEnabled: boolean;
@@ -119,6 +127,10 @@ const amenityDefinitionSchema = new Schema(
       type: Boolean,
       default: true,
     },
+    isArchived: {
+      type: Boolean,
+      default: false,
+    },
     maxPerFloor: {
       type: Number,
       min: [0, 'Max per floor must be >= 0'],
@@ -140,6 +152,7 @@ export const DEFAULT_AMENITY_DEFINITIONS = [
     category: 'essential',
     showAsStatusLabel: true,
     isPerFloor: true,
+    isArchived: false,
     applicableComplaintCategories: ['wifi'],
   },
   {
@@ -149,6 +162,7 @@ export const DEFAULT_AMENITY_DEFINITIONS = [
     category: 'essential',
     showAsStatusLabel: true,
     isPerFloor: true,
+    isArchived: false,
     applicableComplaintCategories: ['electricity', 'lights'],
   },
   {
@@ -158,6 +172,7 @@ export const DEFAULT_AMENITY_DEFINITIONS = [
     category: 'essential',
     showAsStatusLabel: true,
     isPerFloor: true,
+    isArchived: false,
     applicableComplaintCategories: ['water'],
   },
   {
@@ -167,6 +182,7 @@ export const DEFAULT_AMENITY_DEFINITIONS = [
     category: 'essential',
     showAsStatusLabel: false,
     isPerFloor: true,
+    isArchived: false,
     applicableComplaintCategories: ['water'],
   },
   {
@@ -176,6 +192,7 @@ export const DEFAULT_AMENITY_DEFINITIONS = [
     category: 'appliance',
     showAsStatusLabel: false,
     isPerFloor: true,
+    isArchived: false,
     maxPerFloor: 3,
     applicableComplaintCategories: ['washing_machine'],
   },
@@ -186,6 +203,7 @@ export const DEFAULT_AMENITY_DEFINITIONS = [
     category: 'appliance',
     showAsStatusLabel: false,
     isPerFloor: true,
+    isArchived: false,
     maxPerFloor: 2,
     applicableComplaintCategories: ['fridge'],
   },
@@ -196,6 +214,7 @@ export const DEFAULT_AMENITY_DEFINITIONS = [
     category: 'furnishing',
     showAsStatusLabel: false,
     isPerFloor: false,
+    isArchived: false,
   },
   {
     key: 'bed',
@@ -204,6 +223,7 @@ export const DEFAULT_AMENITY_DEFINITIONS = [
     category: 'furnishing',
     showAsStatusLabel: false,
     isPerFloor: false,
+    isArchived: false,
   },
   {
     key: 'bedsheet',
@@ -212,6 +232,7 @@ export const DEFAULT_AMENITY_DEFINITIONS = [
     category: 'furnishing',
     showAsStatusLabel: false,
     isPerFloor: false,
+    isArchived: false,
   },
   {
     key: 'pillow',
@@ -220,6 +241,7 @@ export const DEFAULT_AMENITY_DEFINITIONS = [
     category: 'furnishing',
     showAsStatusLabel: false,
     isPerFloor: false,
+    isArchived: false,
   },
 ];
 
@@ -298,9 +320,16 @@ const appConfigSchema = new Schema<IAppConfigDocument>(
       default: () => [...DEFAULT_AMENITY_DEFINITIONS],
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any,
+    attendanceGeofence: {
+      latitude: { type: Number, min: -90, max: 90 },
+      longitude: { type: Number, min: -180, max: 180 },
+      radiusMeters: { type: Number, min: 25, max: 5000, default: 150 },
+      maxAccuracyMeters: { type: Number, min: 10, max: 1000, default: 100 },
+    },
     features: {
       attendanceEnabled: { type: Boolean, default: false },
       laundryEnabled: { type: Boolean, default: true },
+      messEnabled: { type: Boolean, default: true },
       messFeedbackEnabled: { type: Boolean, default: true },
       visitorManagementEnabled: { type: Boolean, default: true },
       guardianPortalEnabled: { type: Boolean, default: true },

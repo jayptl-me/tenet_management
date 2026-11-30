@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { modalContent } from '@/lib/animations';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -39,6 +40,8 @@ export function Modal({
   children,
   footer,
 }: ModalProps) {
+  const panelRef = useModalFocusTrap<HTMLDivElement>(open);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -61,6 +64,7 @@ export function Modal({
             onClick={loading ? undefined : onClose}
           />
           <motion.div
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-label={title}

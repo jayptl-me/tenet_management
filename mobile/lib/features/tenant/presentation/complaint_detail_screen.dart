@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantComplaintDetailScreen extends ConsumerStatefulWidget {
   const TenantComplaintDetailScreen({super.key, required this.complaintId});
@@ -47,7 +48,7 @@ class _TenantComplaintDetailScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -126,7 +127,7 @@ class _TenantComplaintDetailScreenState
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        SnackBar(content: Text(userErrorMessage(e))),
       );
     }
   }
@@ -134,7 +135,10 @@ class _TenantComplaintDetailScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Complaint')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('Complaint'),
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading

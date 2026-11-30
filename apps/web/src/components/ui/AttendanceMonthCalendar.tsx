@@ -38,6 +38,7 @@ function dominantStatus(counts: IAttendanceDayCounts): string {
   if (counts.absent > 0) return 'absent';
   if (counts.not_returned > 0) return 'not_returned';
   if (counts.on_leave > 0) return 'on_leave';
+  if (counts.pending_review && counts.pending_review > 0) return 'pending_review';
   if (counts.present > 0) return 'present';
   return 'unmarked';
 }
@@ -47,6 +48,12 @@ function dayCellClass(status: string, isSelected: boolean): string {
     'flex min-h-11 flex-col items-center justify-start rounded-[var(--radius-md)] border px-1 pt-1 pb-1.5 transition-colors';
   const selected = isSelected ? ' ring-2 ring-(--color-brand-500) ring-offset-1' : '';
   switch (status) {
+    case 'pending_review':
+      return clsx(
+        base,
+        'border-[color:var(--color-warning-300)] bg-[color:var(--color-warning-50)] hover:bg-[color:var(--color-warning-100)]',
+        selected,
+      );
     case 'present':
       return clsx(
         base,
@@ -82,6 +89,7 @@ function dayCellClass(status: string, isSelected: boolean): string {
 
 function statusDotClass(status: string): string {
   if (status === 'present') return 'bg-(--color-success-500)';
+  if (status === 'pending_review') return 'bg-(--color-warning-400)';
   if (status === 'absent') return 'bg-(--color-danger-500)';
   if (status === 'on_leave') return 'bg-(--color-brand-500)';
   if (status === 'not_returned') return 'bg-(--color-warning-500)';
@@ -212,6 +220,7 @@ export function AttendanceMonthCalendar({
           const isSelected = selectedDay === cell.ymd;
           const dots: string[] = [];
           if (counts) {
+            if ((counts.pending_review ?? 0) > 0) dots.push('pending_review');
             if (counts.present > 0) dots.push('present');
             if (counts.absent > 0) dots.push('absent');
             if (counts.on_leave > 0) dots.push('on_leave');

@@ -103,12 +103,20 @@ const FEATURE_MODULES: FeatureModule[] = [
     routeGuard: '/laundry, /washing-machines',
   },
   {
-    key: 'messFeedbackEnabled',
-    label: 'Meal Feedback & Menus',
+    key: 'messEnabled',
+    label: 'Mess Menus',
     category: 'Resident Services',
-    description: 'Weekly mess schedules, daily meal menus, and resident quality ratings.',
+    description: 'Master switch for weekly mess schedules and daily meal menus.',
     icon: Utensils,
-    routeGuard: '/meals, /menus',
+    routeGuard: '/menus',
+  },
+  {
+    key: 'messFeedbackEnabled',
+    label: 'Meal Feedback',
+    category: 'Resident Services',
+    description: 'Resident meal ratings and feedback triage. Requires Mess Menus to stay enabled.',
+    icon: Utensils,
+    routeGuard: '/meals',
   },
   {
     key: 'guardianPortalEnabled',
@@ -148,6 +156,7 @@ const FEATURE_MODULES: FeatureModule[] = [
 const defaultFeatureFlags: IFeatureFlags = {
   attendanceEnabled: false,
   laundryEnabled: true,
+  messEnabled: true,
   messFeedbackEnabled: true,
   visitorManagementEnabled: true,
   guardianPortalEnabled: true,
@@ -241,6 +250,7 @@ function featureLabel(key: string): string {
 const CONFIRM_OFF_FLAGS: (keyof IFeatureFlags)[] = [
   'attendanceEnabled',
   'laundryEnabled',
+  'messEnabled',
   'visitorManagementEnabled',
   'guardianPortalEnabled',
   'noticeBoardEnabled',
@@ -297,6 +307,12 @@ interface ConfigFormData {
   gstNumber: string;
   panNumber: string;
   termsAndConditions: string;
+  attendanceGeofence: {
+    latitude?: number;
+    longitude?: number;
+    radiusMeters?: number;
+    maxAccuracyMeters?: number;
+  };
   features: IFeatureFlags;
   theme?: ThemeSettings;
   amenityDefinitions: AmenityDefinition[];
@@ -346,6 +362,12 @@ function mapToForm(config: Partial<IAppConfig>): ConfigFormData {
     gstNumber: config.gstNumber ?? '',
     panNumber: config.panNumber ?? '',
     termsAndConditions: config.termsAndConditions ?? '',
+    attendanceGeofence: {
+      latitude: config.attendanceGeofence?.latitude,
+      longitude: config.attendanceGeofence?.longitude,
+      radiusMeters: config.attendanceGeofence?.radiusMeters ?? 150,
+      maxAccuracyMeters: config.attendanceGeofence?.maxAccuracyMeters ?? 100,
+    },
     features: { ...defaultFeatureFlags, ...config.features },
     theme: config.theme ?? { preset: 'saas', mode: 'light' },
     amenityDefinitions: config.amenityDefinitions ?? [],
@@ -1048,7 +1070,7 @@ export default function SettingsPage() {
                 label="UPI Payee Name"
                 value={config.upiPayeeName}
                 onChange={(e) => update({ upiPayeeName: e.target.value })}
-                placeholder="Apex PG"
+                placeholder="Your PG name"
               />
             </div>,
           )}
@@ -1293,54 +1315,117 @@ export default function SettingsPage() {
 
         {activeTab === 'security' &&
           renderSection(
-            'Admin Security & Password',
-            'Update your administrator master password credentials',
-            <form onSubmit={handlePasswordChange} className="max-w-md space-y-4">
-              {passwordError && (
-                <div className="rounded-(--radius-md) border border-(--color-danger-300) bg-(--color-danger-50) p-3 text-sm font-medium text-(--color-danger-800)">
-                  {passwordError}
+            'Security & Attendance Verification',
+            'Configure attendance geofencing and update administrator password credentials',
+            <div className="space-y-6">
+              <div className="rounded-(--radius-lg) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) p-4">
+                <h4 className="font-display text-sm font-bold text-(--color-text-primary)">
+                  Attendance Geofence
+                </h4>
+                <p className="mt-1 text-xs text-(--color-text-muted)">
+                  Required only for minors and residents whose date of birth is missing. Adults
+                  self-report without location collection. Location is checked once at check-in/out;
+                  raw coordinates are not stored.
+                </p>
+                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Geofence Latitude"
+                    type="number"
+                    step="any"
+                    value={config.attendanceGeofence.latitude ?? ''}
+                    onChange={(e) =>
+                      updateNested('attendanceGeofence', {
+                        latitude: e.target.value === '' ? undefined : Number(e.target.value),
+                      })
+                    }
+                    placeholder="18.5204"
+                  />
+                  <Input
+                    label="Geofence Longitude"
+                    type="number"
+                    step="any"
+                    value={config.attendanceGeofence.longitude ?? ''}
+                    onChange={(e) =>
+                      updateNested('attendanceGeofence', {
+                        longitude: e.target.value === '' ? undefined : Number(e.target.value),
+                      })
+                    }
+                    placeholder="73.8567"
+                  />
+                  <Input
+                    label="Allowed Radius (meters)"
+                    type="number"
+                    min={25}
+                    max={5000}
+                    value={config.attendanceGeofence.radiusMeters ?? 150}
+                    onChange={(e) =>
+                      updateNested('attendanceGeofence', {
+                        radiusMeters: e.target.value === '' ? undefined : Number(e.target.value),
+                      })
+                    }
+                  />
+                  <Input
+                    label="Maximum GPS Accuracy (meters)"
+                    type="number"
+                    min={10}
+                    max={1000}
+                    value={config.attendanceGeofence.maxAccuracyMeters ?? 100}
+                    onChange={(e) =>
+                      updateNested('attendanceGeofence', {
+                        maxAccuracyMeters:
+                          e.target.value === '' ? undefined : Number(e.target.value),
+                      })
+                    }
+                  />
                 </div>
-              )}
-              {passwordSuccess && (
-                <div className="rounded-(--radius-md) border border-(--color-success-300) bg-(--color-success-50) p-3 text-sm font-medium text-(--color-success-800)">
-                  {passwordSuccess}
-                </div>
-              )}
-              <Input
-                label="Current Password"
-                type="password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Enter your current password"
-                autoComplete="current-password"
-                required
-              />
-              <Input
-                label="New Password"
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="At least 8 characters"
-                autoComplete="new-password"
-                helperText={passwordStrengthHint(newPassword)}
-                required
-              />
-              <Input
-                label="Confirm New Password"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter new password"
-                autoComplete="new-password"
-                required
-              />
-              <div className="pt-2">
-                <Button type="submit" loading={isUpdatingPassword} disabled={isUpdatingPassword}>
-                  <Lock className="h-4 w-4" />
-                  Update Password
-                </Button>
               </div>
-            </form>,
+              <form onSubmit={handlePasswordChange} className="max-w-md space-y-4">
+                {passwordError && (
+                  <div className="rounded-(--radius-md) border border-(--color-danger-300) bg-(--color-danger-50) p-3 text-sm font-medium text-(--color-danger-800)">
+                    {passwordError}
+                  </div>
+                )}
+                {passwordSuccess && (
+                  <div className="rounded-(--radius-md) border border-(--color-success-300) bg-(--color-success-50) p-3 text-sm font-medium text-(--color-success-800)">
+                    {passwordSuccess}
+                  </div>
+                )}
+                <Input
+                  label="Current Password"
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Enter your current password"
+                  autoComplete="current-password"
+                  required
+                />
+                <Input
+                  label="New Password"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  autoComplete="new-password"
+                  helperText={passwordStrengthHint(newPassword)}
+                  required
+                />
+                <Input
+                  label="Confirm New Password"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  autoComplete="new-password"
+                  required
+                />
+                <div className="pt-2">
+                  <Button type="submit" loading={isUpdatingPassword} disabled={isUpdatingPassword}>
+                    <Lock className="h-4 w-4" />
+                    Update Password
+                  </Button>
+                </div>
+              </form>
+            </div>,
           )}
 
         {activeTab === 'advanced' &&

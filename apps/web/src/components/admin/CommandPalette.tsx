@@ -36,6 +36,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { modalOverlay, modalContent } from '@/lib/animations';
 import { useAppConfigPublic } from '@/hooks/useAppConfig';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -55,6 +56,7 @@ interface CommandAction {
 const FEATURE_DEFAULTS: Record<string, boolean> = {
   attendanceEnabled: false,
   laundryEnabled: true,
+  messEnabled: true,
   messFeedbackEnabled: true,
   visitorManagementEnabled: true,
   guardianPortalEnabled: true,
@@ -160,6 +162,7 @@ function buildCommands(
       href: '/menus',
       keywords: ['daily', 'food plan'],
       icon: ClipboardList,
+      featureFlag: 'messEnabled',
     },
     {
       id: 'services',
@@ -485,6 +488,7 @@ export function CommandPalette({
   const [prevOpen, setPrevOpen] = useState(open);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const panelRef = useModalFocusTrap<HTMLDivElement>(open);
 
   // Same feature flag resolution as Sidebar
   const features = useMemo(() => {
@@ -492,6 +496,7 @@ export function CommandPalette({
     return {
       attendanceEnabled: flags?.attendanceEnabled ?? FEATURE_DEFAULTS.attendanceEnabled,
       laundryEnabled: flags?.laundryEnabled ?? FEATURE_DEFAULTS.laundryEnabled,
+      messEnabled: flags?.messEnabled ?? flags?.messFeedbackEnabled ?? FEATURE_DEFAULTS.messEnabled,
       messFeedbackEnabled: flags?.messFeedbackEnabled ?? FEATURE_DEFAULTS.messFeedbackEnabled,
       visitorManagementEnabled:
         flags?.visitorManagementEnabled ?? FEATURE_DEFAULTS.visitorManagementEnabled,
@@ -628,6 +633,7 @@ export function CommandPalette({
 
           {/* Panel */}
           <motion.div
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-label="Command Palette"

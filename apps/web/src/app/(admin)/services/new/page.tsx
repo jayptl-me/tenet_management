@@ -84,7 +84,9 @@ function NewServiceForm() {
   );
 
   const typeOptions = useMemo(() => {
-    const defs = (appConfig?.amenityDefinitions ?? []).filter((def) => def.isPerFloor === true);
+    const defs = (appConfig?.amenityDefinitions ?? []).filter(
+      (def) => def.isPerFloor === true && def.isArchived !== true,
+    );
     const options = defs.map((def) => ({
       value: def.key,
       label: def.label || def.key.replace(/_/g, ' '),

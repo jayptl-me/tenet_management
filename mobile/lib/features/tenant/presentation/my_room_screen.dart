@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantMyRoomScreen extends ConsumerStatefulWidget {
   const TenantMyRoomScreen({super.key});
@@ -47,7 +48,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -106,6 +107,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('My Room & Roommates'),
         actions: [
           IconButton(
@@ -229,7 +231,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: AppTheme.card,
+                    color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
                   ),
@@ -678,7 +680,7 @@ class _RaiseComplaintModalWrapper extends StatelessWidget {
     // Navigates into the complaints flow or displays modal
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.card,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: const EdgeInsets.all(20),
@@ -713,7 +715,7 @@ class _RaiseComplaintModalWrapper extends StatelessWidget {
           FilledButton.icon(
             onPressed: () {
               Navigator.of(context).pop(false);
-              context.go('/tenant/complaints?category=$initialCategory');
+              context.push('/tenant/complaints?category=$initialCategory');
             },
             icon: const Icon(Icons.add_task),
             label: const Text('Open Complaint Form'),

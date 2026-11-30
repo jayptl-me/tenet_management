@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantServicesScreen extends ConsumerStatefulWidget {
   const TenantServicesScreen({super.key});
@@ -57,7 +58,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -100,6 +101,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Facility & Services Health'),
         actions: [
           IconButton(
@@ -247,7 +249,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                             if (complaints > 0)
                               TextButton.icon(
                                 onPressed: () =>
-                                    context.go('/tenant/complaints'),
+                                    context.push('/tenant/complaints'),
                                 icon: const Icon(Icons.list_alt, size: 16),
                                 label: const Text('Complaints'),
                               ),
@@ -264,7 +266,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                                 final cat = Uri.encodeComponent(
                                   categoryMap[svcType] ?? svcType,
                                 );
-                                context.go('/tenant/complaints?category=$cat');
+                                context.push('/tenant/complaints?category=$cat');
                               },
                               icon: const Icon(Icons.report_problem_outlined,
                                   size: 16),

@@ -249,7 +249,7 @@ export default function EditRoomPage() {
       .json<{ success: boolean; data: IAppConfig }>()
       .then((configRes) => {
         const defs = (configRes.data.amenityDefinitions ?? [])
-          .filter((d) => !d.isPerFloor)
+          .filter((d) => !d.isPerFloor && !d.isArchived)
           .map((d) => ({ key: d.key, label: d.label, icon: d.icon, category: d.category }));
         setRoomAmenityDefs(defs);
       })

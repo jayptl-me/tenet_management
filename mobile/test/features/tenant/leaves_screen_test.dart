@@ -62,6 +62,7 @@ void main() {
 
   testWidgets('Renders empty state when no leave applications exist', (tester) async {
     when(() => mockRepo.myLeaves()).thenAnswer((_) async => []);
+    when(() => mockRepo.myPrivacy()).thenAnswer((_) async => 'hidden');
 
     await tester.pumpWidget(buildSubject());
     await tester.pumpAndSettle();
@@ -70,6 +71,7 @@ void main() {
   });
 
   testWidgets('Renders leave list items with status chips and reason', (tester) async {
+    when(() => mockRepo.myPrivacy()).thenAnswer((_) async => 'hidden');
     when(() => mockRepo.myLeaves()).thenAnswer((_) async => [
           {
             '_id': 'leave-1',
@@ -84,6 +86,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Family vacation to Goa'), findsOneWidget);
-    expect(find.text('approved'), findsOneWidget);
+    expect(find.text('Approved'), findsOneWidget);
   });
 }

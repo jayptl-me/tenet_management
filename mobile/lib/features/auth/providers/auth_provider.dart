@@ -5,6 +5,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/storage/token_storage.dart';
 import '../data/auth_repository.dart';
+import '../../../core/utils/user_error_message.dart';
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) => TokenStorage());
 
@@ -118,7 +119,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = AuthState(isLoading: false, error: e.message);
       rethrow;
     } catch (e) {
-      final msg = e.toString().replaceFirst('Exception: ', '');
+      final msg = userErrorMessage(e);
       state = AuthState(isLoading: false, error: msg);
       rethrow;
     }

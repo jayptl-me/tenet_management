@@ -11,7 +11,7 @@ import { requireFeature } from '../middleware/featureFlags.js';
 
 const menus = new Hono();
 // Menus are the mess surface: honor the mess feedback flag like meals routes do.
-menus.use('*', requireFeature('messFeedbackEnabled'));
+menus.use('*', requireFeature('messEnabled'));
 
 // ── Schemas ─────────────────────────────────────────────
 const menuMealItemSchema = z.object({

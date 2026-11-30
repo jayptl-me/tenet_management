@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantAttendanceScreen extends ConsumerStatefulWidget {
   const TenantAttendanceScreen({super.key});
@@ -91,7 +93,7 @@ class _TenantAttendanceScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -131,12 +133,122 @@ class _TenantAttendanceScreenState
     return id;
   }
 
+
+  bool _isMinorOrUnknownAge(Map<String, dynamic>? profile) {
+    final verification = profile?['verificationProfile'];
+    final dobRaw = verification is Map ? verification['dob'] : null;
+    if (dobRaw == null || dobRaw.toString().isEmpty) return true;
+    final dob = DateTime.tryParse(dobRaw.toString());
+    if (dob == null) return true;
+    final now = DateTime.now().toUtc();
+    var age = now.year - dob.toUtc().year;
+    final monthDelta = now.month - dob.toUtc().month;
+    if (monthDelta < 0 || (monthDelta == 0 && now.day < dob.toUtc().day)) {
+      age -= 1;
+    }
+    return age < 18;
+  }
+
+  bool _hasAttendanceLocationConsent(Map<String, dynamic>? profile) {
+    final consent = profile?['attendanceLocationConsent'];
+    return consent is Map && consent['givenAt'] != null;
+  }
+
+  Future<bool> _showLocationConsentDialog() async {
+    final agreed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Attendance location privacy'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'Tenet uses your precise location only when you tap check-in or check-out, only because this resident is under 18 or their date of birth is not verified. The server checks whether you are inside the PG attendance area and keeps only distance/accuracy proof, not raw coordinates. Location is never tracked continuously, never used for advertising, and never shared with third parties. If GPS fails, the front desk can verify attendance manually.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('I understand and agree'),
+          ),
+        ],
+      ),
+    );
+    return agreed == true;
+  }
+
+  Future<Map<String, dynamic>?> _captureLocationProof(bool required) async {
+    if (!required) return null;
+
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      throw Exception(
+        'Location services are off. Turn them on and try again, or contact the front desk.',
+      );
+    }
+
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      throw Exception(
+        'Location permission is needed for attendance verification. Allow it and try again, or contact the front desk.',
+      );
+    }
+
+    final position = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: Duration(seconds: 12),
+      ),
+    );
+    return {
+      'latitude': position.latitude,
+      'longitude': position.longitude,
+      'accuracyMeters': position.accuracy,
+      'isMocked': position.isMocked,
+      'capturedAt': position.timestamp.toUtc().toIso8601String(),
+    };
+  }
+
+  Future<Map<String, dynamic>?> _attendanceLocation(String tenantId) async {
+    Map<String, dynamic>? profile;
+    try {
+      profile = await ref.read(tenantRepositoryProvider).tenantProfile(tenantId);
+    } catch (_) {
+      profile = null;
+    }
+    final strict = profile == null ? true : _isMinorOrUnknownAge(profile);
+    if (!strict) return null;
+
+    if (!_hasAttendanceLocationConsent(profile)) {
+      if (!mounted) return null;
+      final agreed = await _showLocationConsentDialog();
+      if (!agreed) {
+        throw Exception(
+          'Attendance location privacy consent is required for self check-in. You can contact the front desk instead.',
+        );
+      }
+      await ref
+          .read(tenantRepositoryProvider)
+          .recordAttendanceLocationConsent();
+    }
+
+    return _captureLocationProof(true);
+  }
+
   Future<void> _doCheckIn() async {
     final tenantId = await _resolveTenantId();
     if (tenantId == null) return;
     setState(() => _actionLoading = true);
     try {
-      await ref.read(tenantRepositoryProvider).checkIn(tenantId);
+      final location = await _attendanceLocation(tenantId);
+      await ref.read(tenantRepositoryProvider).checkIn(tenantId, location: location);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Checked in successfully')),
@@ -155,7 +267,7 @@ class _TenantAttendanceScreenState
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', ''))),
+            content: Text(userErrorMessage(e))),
       );
     } finally {
       if (mounted) setState(() => _actionLoading = false);
@@ -167,7 +279,8 @@ class _TenantAttendanceScreenState
     if (tenantId == null) return;
     setState(() => _actionLoading = true);
     try {
-      await ref.read(tenantRepositoryProvider).checkOut(tenantId);
+      final location = await _attendanceLocation(tenantId);
+      await ref.read(tenantRepositoryProvider).checkOut(tenantId, location: location);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Checked out successfully')),
@@ -186,10 +299,24 @@ class _TenantAttendanceScreenState
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', ''))),
+            content: Text(userErrorMessage(e))),
       );
     } finally {
       if (mounted) setState(() => _actionLoading = false);
+    }
+  }
+
+
+  String _verificationLabel(Map<String, dynamic> record) {
+    switch (record['verificationStatus']?.toString()) {
+      case 'pending_review':
+        return 'Pending desk verification';
+      case 'verified':
+        return 'Desk verified';
+      case 'rejected':
+        return 'Verification rejected';
+      default:
+        return '';
     }
   }
 
@@ -197,7 +324,10 @@ class _TenantAttendanceScreenState
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Attendance')),
+      appBar: AppBar(
+        leading: const TenantBackButton(),
+        title: const Text('Attendance'),
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading
@@ -238,6 +368,14 @@ class _TenantAttendanceScreenState
                                         fontWeight: FontWeight.w700))
                               else
                                 Text(_todayStatus ?? '--'),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Adults self-report without location collection. Residents under 18, or residents whose date of birth is not verified, use one-time location proof plus front-desk review. Location is not tracked continuously.',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                              ),
                               const SizedBox(height: 12),
                               Row(
                                 children: [
@@ -247,7 +385,13 @@ class _TenantAttendanceScreenState
                                               _todayStatus != null
                                           ? null
                                           : _doCheckIn,
-                                      child: const Text('Check In'),
+                                      child: _actionLoading
+                                          ? const SizedBox(
+                                              height: 18,
+                                              width: 18,
+                                              child: CircularProgressIndicator(strokeWidth: 2),
+                                            )
+                                          : const Text('Check In'),
                                     ),
                                   ),
                                   const SizedBox(width: 12),
@@ -257,7 +401,13 @@ class _TenantAttendanceScreenState
                                               _todayStatus != 'checked_in'
                                           ? null
                                           : _doCheckOut,
-                                      child: const Text('Check Out'),
+                                      child: _actionLoading
+                                          ? const SizedBox(
+                                              height: 18,
+                                              width: 18,
+                                              child: CircularProgressIndicator(strokeWidth: 2),
+                                            )
+                                          : const Text('Check Out'),
                                     ),
                                   ),
                                 ],
@@ -316,7 +466,7 @@ class _TenantAttendanceScreenState
                               ...entry.value.map((r) => ListCard(
                                     title: formatDate(r['date']),
                                     subtitle:
-                                        'In: ${r['checkIn'] != null ? formatTime(r['checkIn']) : '--'} · Out: ${r['checkOut'] != null ? formatTime(r['checkOut']) : '--'}',
+                                        'In: ${r['checkIn'] != null ? formatTime(r['checkIn']) : '--'} · Out: ${r['checkOut'] != null ? formatTime(r['checkOut']) : '--'}${_verificationLabel(r).isEmpty ? '' : '\n${_verificationLabel(r)}'}',
                                     trailing: StatusChip(
                                         label: r['status']?.toString() ?? '--'),
                                   )),

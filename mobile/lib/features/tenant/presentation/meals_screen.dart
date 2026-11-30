@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/config/app_features.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantMealsScreen extends ConsumerStatefulWidget {
   const TenantMealsScreen({super.key});
@@ -84,7 +86,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -149,7 +151,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
         setState(() => _error = e.message);
       }
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = userErrorMessage(e));
     }
   }
 
@@ -157,9 +159,12 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   Widget build(BuildContext context) {
     final activeMenu = _activeMenu;
     final meals = activeMenu?['meals'] as Map?;
+    final features = ref.watch(appFeaturesProvider).valueOrNull;
+    final feedbackEnabled = features?.messFeedbackEnabled ?? true;
 
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Meals & Weekly Menu'),
         actions: [
           IconButton(
@@ -330,9 +335,9 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
               }),
             const SizedBox(height: 16),
             if (_selectedDayOffset == 0) ...[
-              if (_featureDisabled)
+              if (_featureDisabled || !feedbackEnabled)
                 const FeatureDisabledWidget(
-                  message: 'Meal feedback is not enabled. Contact your PG manager.',
+                  message: 'Meal feedback is not enabled. Menus remain available when the mess service is enabled.',
                 )
               else ...[
                 Card(

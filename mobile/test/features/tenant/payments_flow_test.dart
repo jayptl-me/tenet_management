@@ -85,11 +85,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('INV-2026-001'), findsOneWidget);
-    // The status filter row also carries a 'paid' chip; scope to the row.
+    // The status filter row also carries a paid chip; scope to the row.
     expect(
       find.descendant(
         of: find.byType(StatusChip),
-        matching: find.text('paid'),
+        matching: find.text('Paid'),
       ),
       findsOneWidget,
     );

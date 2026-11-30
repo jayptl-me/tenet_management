@@ -7,6 +7,7 @@ import { modalContent } from '@/lib/animations';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { Textarea } from '@/components/ui/Textarea';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 export interface QuickResolveTarget {
   _id: string;
@@ -40,6 +41,7 @@ export function QuickResolveModal({
   const [adminNotes, setAdminNotes] = useState(() => target?.adminNotes ?? '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [prevTarget, setPrevTarget] = useState(target);
+  const panelRef = useModalFocusTrap<HTMLDivElement>(target != null);
 
   // Reset the form when a new complaint is targeted (render-time adjustment
   // instead of an effect).
@@ -85,6 +87,7 @@ export function QuickResolveModal({
             onClick={loading || isSubmitting ? undefined : onClose}
           />
           <motion.div
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="quick-resolve-title"

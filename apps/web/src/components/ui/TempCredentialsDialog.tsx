@@ -5,6 +5,7 @@ import { KeyRound, Copy, Check, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { modalContent } from '@/lib/animations';
 import { Button } from '@/components/ui/Button';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -24,6 +25,7 @@ export function TempCredentialsDialog({
   entityLabel = 'Tenant',
 }: TempCredentialsDialogProps) {
   const [copied, setCopied] = useState(false);
+  const panelRef = useModalFocusTrap<HTMLDivElement>(open && temporaryPassword != null);
 
   useEffect(() => {
     if (!open || !temporaryPassword) return;
@@ -63,6 +65,7 @@ export function TempCredentialsDialog({
 
           {/* Panel */}
           <motion.div
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="temp-creds-title"
