@@ -69,8 +69,20 @@ interface AttendanceRow {
   recordedBy?: { _id?: string; name?: string } | null;
   verificationStatus?: 'not_required' | 'pending_review' | 'verified' | 'rejected';
   verificationNotes?: string;
-  locationProof?: { distanceMeters?: number; accuracyMeters?: number; insideGeofence?: boolean; isMocked?: boolean; capturedAt?: string };
-  checkOutLocationProof?: { distanceMeters?: number; accuracyMeters?: number; insideGeofence?: boolean; isMocked?: boolean; capturedAt?: string };
+  locationProof?: {
+    distanceMeters?: number;
+    accuracyMeters?: number;
+    insideGeofence?: boolean;
+    isMocked?: boolean;
+    capturedAt?: string;
+  };
+  checkOutLocationProof?: {
+    distanceMeters?: number;
+    accuracyMeters?: number;
+    insideGeofence?: boolean;
+    isMocked?: boolean;
+    capturedAt?: string;
+  };
   createdAt: string;
 }
 
@@ -912,7 +924,15 @@ function AttendanceContent() {
       accessor: (row) => (
         <div className="space-y-1">
           <StatusBadge
-            variant={row.verificationStatus === 'verified' ? 'success' : row.verificationStatus === 'rejected' ? 'danger' : row.verificationStatus === 'pending_review' ? 'warning' : 'neutral'}
+            variant={
+              row.verificationStatus === 'verified'
+                ? 'success'
+                : row.verificationStatus === 'rejected'
+                  ? 'danger'
+                  : row.verificationStatus === 'pending_review'
+                    ? 'warning'
+                    : 'neutral'
+            }
             label={verificationLabel(row.verificationStatus)}
           />
           {row.verificationStatus === 'pending_review' && (
@@ -1389,7 +1409,15 @@ function AttendanceContent() {
             </div>
             <div className="flex items-center gap-2 text-xs">
               <StatusBadge
-                variant={row.verificationStatus === 'verified' ? 'success' : row.verificationStatus === 'rejected' ? 'danger' : row.verificationStatus === 'pending_review' ? 'warning' : 'neutral'}
+                variant={
+                  row.verificationStatus === 'verified'
+                    ? 'success'
+                    : row.verificationStatus === 'rejected'
+                      ? 'danger'
+                      : row.verificationStatus === 'pending_review'
+                        ? 'warning'
+                        : 'neutral'
+                }
                 label={verificationLabel(row.verificationStatus)}
               />
               {row.verificationStatus === 'pending_review' && (
@@ -1469,7 +1497,11 @@ function AttendanceContent() {
         open={reviewTarget !== null}
         onClose={() => setReviewTarget(null)}
         title="Review self-reported attendance"
-        description={reviewTarget ? `${residentNameOfRow(reviewTarget)} · ${formatYmd(reviewTarget.date)}` : undefined}
+        description={
+          reviewTarget
+            ? `${residentNameOfRow(reviewTarget)} · ${formatYmd(reviewTarget.date)}`
+            : undefined
+        }
         loading={reviewSaving}
         footer={
           <>
@@ -1485,9 +1517,18 @@ function AttendanceContent() {
         {reviewTarget && (
           <div className="space-y-4">
             <div className="text-13 space-y-1 font-medium text-(--color-text-secondary)">
-              <p>Check-in proof: {proofText(reviewTarget.locationProof) ?? 'no proof inside the geofence was stored'}</p>
-              <p>Check-out proof: {proofText(reviewTarget.checkOutLocationProof) ?? 'no proof inside the geofence was stored'}</p>
-              <p className="text-2xs text-(--color-text-muted)">Only distance and accuracy are shown; raw coordinates are never stored.</p>
+              <p>
+                Check-in proof:{' '}
+                {proofText(reviewTarget.locationProof) ?? 'no proof inside the geofence was stored'}
+              </p>
+              <p>
+                Check-out proof:{' '}
+                {proofText(reviewTarget.checkOutLocationProof) ??
+                  'no proof inside the geofence was stored'}
+              </p>
+              <p className="text-2xs text-(--color-text-muted)">
+                Only distance and accuracy are shown; raw coordinates are never stored.
+              </p>
             </div>
             <Select
               aria-label="Review decision"

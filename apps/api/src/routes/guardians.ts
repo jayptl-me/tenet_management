@@ -106,7 +106,6 @@ function mapGuardian(doc: Record<string, unknown>) {
   };
 }
 
-
 function ageOnDate(dob: Date, on: Date): number {
   void on;
   const parts = todayInTZ().split('-').map(Number);
@@ -461,7 +460,6 @@ guardians.get('/me/ward/attendance', authGuard, requireFeature('attendanceEnable
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
 });
-
 
 // ── GET /guardians/me/ward/leaves — age-aware leave visibility ──
 guardians.get('/me/ward/leaves', authGuard, async (c) => {

@@ -45,7 +45,11 @@ async function seedWard(dob?: Date) {
   );
   invalidateFeatureFlagCache();
   const n = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  const floor = await Floor.create({ floorNumber: 500000 + Math.floor(Math.random() * 400000), label: `GF ${n}`, totalRooms: 1 });
+  const floor = await Floor.create({
+    floorNumber: 500000 + Math.floor(Math.random() * 400000),
+    label: `GF ${n}`,
+    totalRooms: 1,
+  });
   const room = await Room.create({
     roomNumber: `G${n.slice(-4)}`,
     floorId: floor._id,
@@ -132,7 +136,9 @@ describe('guardian leave privacy', () => {
     });
     expect(privacyUpdate.status).toBe(200);
 
-    const datesOnly = await req('GET', '/api/v1/guardians/me/ward/leaves', { token: guardianToken });
+    const datesOnly = await req('GET', '/api/v1/guardians/me/ward/leaves', {
+      token: guardianToken,
+    });
     expect(datesOnly.status).toBe(200);
     expect((datesOnly.json.data as AnyDoc[]).length).toBe(1);
     expect((datesOnly.json.data as AnyDoc[])[0].reason).toBeUndefined();

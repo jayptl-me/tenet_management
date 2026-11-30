@@ -252,10 +252,14 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
     );
     expect(rejectedWithoutNotes.status).toBe(400);
 
-    const verified = await req('POST', `/api/v1/attendance/${String(record.id ?? record._id)}/verify`, {
-      token: minorSeed.adminToken,
-      body: { decision: 'verified', notes: 'Desk confirmed arrival' },
-    });
+    const verified = await req(
+      'POST',
+      `/api/v1/attendance/${String(record.id ?? record._id)}/verify`,
+      {
+        token: minorSeed.adminToken,
+        body: { decision: 'verified', notes: 'Desk confirmed arrival' },
+      },
+    );
     expect(verified.status).toBe(200);
     expect((verified.json.data as AnyDoc).verificationStatus).toBe('verified');
   });

@@ -47,7 +47,8 @@ export function useModalFocusTrap<T extends HTMLElement>(active: boolean) {
     if (!active) return;
 
     const panelAtOpen = panelRef.current;
-    const activeAtOpen = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const activeAtOpen =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const activeOutsidePanel =
       activeAtOpen &&
       activeAtOpen !== document.body &&

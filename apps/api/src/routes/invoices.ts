@@ -352,9 +352,7 @@ invoices.get('/my', authGuard, tenantOnly, async (c) => {
   if (!tenantRaw) return notFound(c, 'Tenant profile');
 
   const tenant = tenantRaw as Record<string, unknown>;
-  const data = (await (Invoice.find(
-    safeFilter({ tenantId: tenant._id, status: { $ne: 'draft' } }),
-  )
+  const data = (await (Invoice.find(safeFilter({ tenantId: tenant._id, status: { $ne: 'draft' } }))
     .sort({ month: -1 } as Record<string, -1>)
     .populate('tenantId')
     .lean() as unknown)) as Array<Record<string, unknown>>;

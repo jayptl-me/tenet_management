@@ -34,7 +34,6 @@ function buildTenantTestApp() {
 
 const tenantRouteApp = buildTenantTestApp();
 
-
 const floorCreate = Floor.create.bind(Floor) as unknown as (doc: AnyDoc) => Promise<AnyDoc>;
 const roomCreate = Room.create.bind(Room) as unknown as (doc: AnyDoc) => Promise<AnyDoc>;
 const userCreate = User.create.bind(User) as unknown as (doc: AnyDoc) => Promise<AnyDoc>;
@@ -131,7 +130,6 @@ describe('Invoice-Payment happy path', () => {
     expect(paidPayment!.paidAt).toBeTruthy();
   });
 
-
   it('tenant invoice list hides unissued drafts while admin can still see them', async () => {
     const { tenant } = await seedActiveTenant(9200);
     const invoice = await generateSingleInvoice({
@@ -151,30 +149,43 @@ describe('Invoice-Payment happy path', () => {
     });
     const adminToken = await signAccessToken({ sub: String(admin._id), role: 'admin' });
 
-    const tenantDraftResponse = await tenantRouteApp.request(`/api/v1/tenants/${tenant._id}/invoices`, {
-      headers: { Authorization: `Bearer ${tenantToken}` },
-    });
+    const tenantDraftResponse = await tenantRouteApp.request(
+      `/api/v1/tenants/${tenant._id}/invoices`,
+      {
+        headers: { Authorization: `Bearer ${tenantToken}` },
+      },
+    );
     expect(tenantDraftResponse.status).toBe(200);
     const tenantDraftJson = (await tenantDraftResponse.json()) as AnyDoc;
     expect(tenantDraftJson.data).toEqual([]);
 
-    const adminDraftResponse = await tenantRouteApp.request(`/api/v1/tenants/${tenant._id}/invoices`, {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
+    const adminDraftResponse = await tenantRouteApp.request(
+      `/api/v1/tenants/${tenant._id}/invoices`,
+      {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      },
+    );
     expect(adminDraftResponse.status).toBe(200);
     const adminDraftJson = (await adminDraftResponse.json()) as AnyDoc;
-    expect((adminDraftJson.data as AnyDoc[]).some((row) => String(row._id) === String(invoice._id))).toBe(true);
+    expect(
+      (adminDraftJson.data as AnyDoc[]).some((row) => String(row._id) === String(invoice._id)),
+    ).toBe(true);
 
     const reloaded = await Invoice.findById(invoice._id);
     reloaded!.status = 'sent';
     await reloaded!.save();
 
-    const tenantSentResponse = await tenantRouteApp.request(`/api/v1/tenants/${tenant._id}/invoices`, {
-      headers: { Authorization: `Bearer ${tenantToken}` },
-    });
+    const tenantSentResponse = await tenantRouteApp.request(
+      `/api/v1/tenants/${tenant._id}/invoices`,
+      {
+        headers: { Authorization: `Bearer ${tenantToken}` },
+      },
+    );
     expect(tenantSentResponse.status).toBe(200);
     const tenantSentJson = (await tenantSentResponse.json()) as AnyDoc;
-    expect((tenantSentJson.data as AnyDoc[]).some((row) => String(row._id) === String(invoice._id))).toBe(true);
+    expect(
+      (tenantSentJson.data as AnyDoc[]).some((row) => String(row._id) === String(invoice._id)),
+    ).toBe(true);
   });
 
   it('partial payment leaves invoice partial', async () => {

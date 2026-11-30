@@ -76,9 +76,9 @@ export function PageHeader({
 
       {/* Right side */}
       {(action || badge) && (
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3 sm:flex-shrink-0">
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-3 sm:flex-shrink-0">
           {badge && <span className="flex-shrink-0">{badge}</span>}
-          {action && <span className="min-w-0 max-w-full">{action}</span>}
+          {action && <span className="max-w-full min-w-0">{action}</span>}
         </div>
       )}
     </motion.div>

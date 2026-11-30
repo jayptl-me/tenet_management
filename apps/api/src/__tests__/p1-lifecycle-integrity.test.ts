@@ -156,7 +156,6 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     expect(seededTypes).not.toContain('bed');
   });
 
-
   it('AMEN-1: referenced amenity deletion and per-floor flips are rejected; archive is preserved', async () => {
     const { token } = await makeAdminToken();
     const floorRes = await jsonReq('POST', '/api/v1/floors', token, {
@@ -196,8 +195,9 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
       amenityDefinitions: archived,
     });
     expect(archiveRes.status).toBe(200);
-    const saved = (archiveRes.body.data as { amenityDefinitions: Array<{ key: string; isArchived?: boolean }> })
-      .amenityDefinitions;
+    const saved = (
+      archiveRes.body.data as { amenityDefinitions: Array<{ key: string; isArchived?: boolean }> }
+    ).amenityDefinitions;
     expect(saved.find((d) => d.key === 'wifi')?.isArchived).toBe(true);
   });
 
