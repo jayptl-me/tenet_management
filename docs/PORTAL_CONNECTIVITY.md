@@ -103,6 +103,8 @@ Implemented in:
 
 Native mobile requests typically omit `Origin`; CORS does not block them.
 
+Allowed browser request headers are `Authorization`, `Content-Type`, `X-Request-Id`, and `Idempotency-Key`. Payment writes use the idempotency header, so removing it from the CORS allow-list breaks browser payment submission before the request reaches the API.
+
 ## Feature flags
 
 Portal API routes still respect AppConfig flags (`requireFeature`):
