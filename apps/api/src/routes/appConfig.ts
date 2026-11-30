@@ -151,7 +151,7 @@ const appConfigUpdateSchema = z.object({
         .string()
         .regex(/^#[0-9A-Fa-f]{6}$/, 'Must be a valid hex color')
         .optional(),
-      customTokens: z.record(z.string()).optional(),
+      customTokens: z.record(z.string(), z.string()).optional(),
       fonts: z
         .object({
           display: z.string().optional(),

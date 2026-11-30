@@ -42,13 +42,13 @@ const schema = z.object({
   title: z.string().min(5, 'Title must be at least 5 characters').max(200),
   description: z.string().min(10, 'Description must be at least 10 characters').max(2000),
   category: z.enum(categoryValues, {
-    errorMap: () => ({ message: 'Select a complaint category.' }),
+    error: () => 'Select a complaint category.',
   }),
   priority: z.enum(['low', 'medium', 'high', 'urgent'], {
-    errorMap: () => ({ message: 'Select a priority.' }),
+    error: () => 'Select a priority.',
   }),
   status: z.enum(['open', 'in_progress', 'resolved', 'dismissed'], {
-    errorMap: () => ({ message: 'Select a complaint status.' }),
+    error: () => 'Select a complaint status.',
   }),
   adminNotes: z.string().max(2000).optional(),
   /** One URL per line (max 5). */

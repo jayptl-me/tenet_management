@@ -87,7 +87,7 @@ const FLOOR_PRESETS: Array<{ label: string; defaultNumber?: number }> = [
 
 /** The schema of the form. The amenity fields are the per floor definitions. */
 function buildSchema(perFloorAmenities: Array<{ key: string; maxPerFloor?: number }>) {
-  const amenityFields: Record<string, z.ZodNumber> = {};
+  const amenityFields: Record<string, z.ZodType<number>> = {};
   for (const amenity of perFloorAmenities) {
     amenityFields[amenity.key] = z.coerce
       .number()
