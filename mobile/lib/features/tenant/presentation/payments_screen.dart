@@ -554,8 +554,9 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                                   labelText: 'UTR / reference'),
                               textCapitalization: TextCapitalization.characters,
                               onChanged: (_) {
-                                if (_utrError != null)
+                                if (_utrError != null) {
                                   setState(() => _utrError = null);
+                                }
                               },
                             ),
                             const SizedBox(height: 12),
