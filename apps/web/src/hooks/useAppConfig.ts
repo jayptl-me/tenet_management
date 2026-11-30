@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import type { IAppConfigPublic } from '@pg/types';
 
 export const DEFAULT_CONFIG: Partial<IAppConfigPublic> = {
-  pgName: 'Apex PG',
+  pgName: 'PG Management',
   tagline: 'Your home, your space.',
   amenities: [
     'High-Speed WiFi',

@@ -9,6 +9,24 @@ export interface IAttendanceRecordDocument extends Document {
   status: string;
   method: string;
   recordedBy: Schema.Types.ObjectId | null;
+  verificationStatus: 'not_required' | 'pending_review' | 'verified' | 'rejected';
+  verifiedBy: Schema.Types.ObjectId | null;
+  verifiedAt: Date | null;
+  verificationNotes?: string;
+  locationProof?: {
+    distanceMeters?: number;
+    accuracyMeters?: number;
+    insideGeofence?: boolean;
+    isMocked?: boolean;
+    capturedAt?: Date;
+  };
+  checkOutLocationProof?: {
+    distanceMeters?: number;
+    accuracyMeters?: number;
+    insideGeofence?: boolean;
+    isMocked?: boolean;
+    capturedAt?: Date;
+  };
   notes?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -49,6 +67,40 @@ const attendanceRecordSchema = new Schema<IAttendanceRecordDocument>(
       ref: 'User',
       default: null,
     },
+    verificationStatus: {
+      type: String,
+      enum: ['not_required', 'pending_review', 'verified', 'rejected'],
+      default: 'not_required',
+    },
+    verifiedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    verifiedAt: {
+      type: Date,
+      default: null,
+    },
+    verificationNotes: {
+      type: String,
+      trim: true,
+      maxlength: [500, 'Verification notes cannot exceed 500 characters'],
+      default: '',
+    },
+    locationProof: {
+      distanceMeters: { type: Number, min: 0 },
+      accuracyMeters: { type: Number, min: 0 },
+      insideGeofence: { type: Boolean },
+      isMocked: { type: Boolean },
+      capturedAt: { type: Date },
+    },
+    checkOutLocationProof: {
+      distanceMeters: { type: Number, min: 0 },
+      accuracyMeters: { type: Number, min: 0 },
+      insideGeofence: { type: Boolean },
+      isMocked: { type: Boolean },
+      capturedAt: { type: Date },
+    },
     notes: {
       type: String,
       trim: true,
@@ -73,6 +125,7 @@ const attendanceRecordSchema = new Schema<IAttendanceRecordDocument>(
 
 attendanceRecordSchema.index({ tenantId: 1, date: 1 }, { unique: true });
 attendanceRecordSchema.index({ date: 1, status: 1 });
+attendanceRecordSchema.index({ verificationStatus: 1, date: -1 });
 
 export const AttendanceRecord: Model<IAttendanceRecordDocument> = model<IAttendanceRecordDocument>(
   'AttendanceRecord',

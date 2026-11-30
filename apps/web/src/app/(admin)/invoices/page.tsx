@@ -268,6 +268,7 @@ function InvoicesContent() {
   // Bulk Generate state
   const [bulkMonth, setBulkMonth] = useState('');
   const [bulkLoading, setBulkLoading] = useState(false);
+  const [bulkSending, setBulkSending] = useState(false);
   const [bulkGenerateOpen, setBulkGenerateOpen] = useState(false);
 
   // Bulk Actions
@@ -391,6 +392,8 @@ function InvoicesContent() {
   };
 
   const handleBulkMarkSent = async () => {
+    if (bulkSending) return;
+    setBulkSending(true);
     const keys = [...selectedKeys];
     let ok = 0;
     let failed = 0;
@@ -409,6 +412,7 @@ function InvoicesContent() {
     setWriteResult(
       `Mark sent: ${ok} invoice(s) confirmed by the server, ${failed} rejected. The list below shows the server status.`,
     );
+    setBulkSending(false);
   };
 
   const handleBulkDelete = async () => {
@@ -906,7 +910,7 @@ function InvoicesContent() {
         onSelectionChange={setSelectedKeys}
         bulkActions={
           <>
-            <Button size="sm" variant="outline" onClick={handleBulkMarkSent}>
+            <Button size="sm" variant="outline" loading={bulkSending} onClick={handleBulkMarkSent}>
               <Send className="h-3.5 w-3.5" />
               Mark sent
             </Button>

@@ -35,7 +35,9 @@ async function isValidFloorServiceType(serviceType: string): Promise<boolean> {
   const config = await AppConfig.findOne().select('amenityDefinitions').lean();
   const rawDefs = config?.amenityDefinitions ?? [];
   const definitions = rawDefs.length > 0 ? rawDefs : DEFAULT_AMENITY_DEFINITIONS;
-  return definitions.some((d) => d.key === serviceType && d.isPerFloor === true);
+  return definitions.some(
+    (d) => d.key === serviceType && d.isPerFloor === true && d.isArchived !== true,
+  );
 }
 
 // ── Helper: attach complaint counts per service per floor (dynamic, batched) ──

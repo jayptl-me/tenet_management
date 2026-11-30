@@ -16,6 +16,8 @@ class TenetPortalApp extends ConsumerWidget {
       title: Env.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: ThemeMode.system,
       routerConfig: router,
     );
   }

@@ -1681,6 +1681,119 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
   }
 });
 
+// ── POST /me/attendance-location-consent — privacy acknowledgement for strict attendance ──
+router.post('/me/attendance-location-consent', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Only tenants can record attendance privacy consent.',
+        },
+      },
+      403,
+    );
+  }
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  if (!tenant) return notFound(c, 'Tenant profile');
+  tenant.attendanceLocationConsent = {
+    version: 'attendance-geofence-v1',
+    givenAt: new Date(),
+  };
+  await tenant.save();
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: user.sub,
+      action: 'update',
+      resource: 'tenant_attendance_location_consent',
+      resourceId: String(tenant._id),
+      details: { version: 'attendance-geofence-v1' },
+    });
+  } catch {
+    // Non-fatal
+  }
+
+  return c.json({
+    success: true,
+    data: {
+      version: 'attendance-geofence-v1',
+      givenAt: tenant.attendanceLocationConsent.givenAt,
+    },
+  });
+});
+
+// ── GET/PATCH /me/privacy — tenant-controlled adult guardian leave sharing ──
+const privacySchema = z.strictObject({
+  guardianLeaveSharing: z.enum(['hidden', 'dates_status', 'full']),
+});
+
+router.get('/me/privacy', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can view privacy settings.' },
+      },
+      403,
+    );
+  }
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }))
+    .select('privacy')
+    .lean();
+  if (!tenant) return notFound(c, 'Tenant profile');
+  return c.json({
+    success: true,
+    data: {
+      guardianLeaveSharing:
+        (tenant as unknown as { privacy?: { guardianLeaveSharing?: string } }).privacy
+          ?.guardianLeaveSharing ?? 'hidden',
+    },
+  });
+});
+
+router.patch('/me/privacy', authGuard, zValidator('json', privacySchema), async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can update privacy settings.' },
+      },
+      403,
+    );
+  }
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  if (!tenant) return notFound(c, 'Tenant profile');
+  tenant.privacy = {
+    ...tenant.privacy,
+    guardianLeaveSharing: c.req.valid('json').guardianLeaveSharing,
+  };
+  await tenant.save();
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: user.sub,
+      action: 'update',
+      resource: 'tenant_privacy',
+      resourceId: String(tenant._id),
+      details: { guardianLeaveSharing: tenant.privacy?.guardianLeaveSharing },
+    });
+  } catch {
+    // Non-fatal
+  }
+
+  return c.json({
+    success: true,
+    data: { guardianLeaveSharing: tenant.privacy?.guardianLeaveSharing ?? 'hidden' },
+  });
+});
+
 // ── PATCH /me/profile — tenant self-service profile update ──
 // Allows an authenticated tenant to update their own emergency contact and
 // phone. Name/email/room/rent stay admin-controlled. Static path registered
@@ -1780,7 +1893,10 @@ router.get('/:id/invoices', authGuard, async (c) => {
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
 
-  const invoices = await Invoice.find(safeFilter({ tenantId: id })).lean();
+  const user = c.get('user');
+  const invoiceFilter =
+    user?.role === 'admin' ? { tenantId: id } : { tenantId: id, status: { $ne: 'draft' } };
+  const invoices = await Invoice.find(safeFilter(invoiceFilter)).lean();
   const invoiceRows = invoices as unknown as Array<Record<string, unknown>>;
   const ids = invoiceRows
     .map((inv) => (inv._id ? String(inv._id) : ''))
@@ -1949,12 +2065,22 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
 
   const tenantIdStr = String((tenant as { _id: unknown })._id);
 
+  const user = c.get('user');
+  const invoiceFilter =
+    user?.role === 'admin' ? { tenantId: id } : { tenantId: id, status: { $ne: 'draft' } };
+  const visibleInvoices = await Invoice.find(safeFilter(invoiceFilter)).select('_id').lean();
+  const visibleInvoiceIds = visibleInvoices.map((invoice) => invoice._id);
+  const paymentFilter =
+    user?.role === 'admin'
+      ? { tenantId: id }
+      : { tenantId: id, invoiceId: { $in: visibleInvoiceIds } };
+
   const [invoices, payments, upiConfig] = await Promise.all([
-    Invoice.find(safeFilter({ tenantId: id }))
+    Invoice.find(safeFilter(invoiceFilter))
       .select('invoiceNumber month totalAmount status')
       .sort({ month: 1 })
       .lean(),
-    Payment.find(safeFilter({ tenantId: id }))
+    Payment.find(safeFilter(paymentFilter))
       .select('amount method status paidAt month createdAt')
       .sort({ createdAt: 1 })
       .lean(),

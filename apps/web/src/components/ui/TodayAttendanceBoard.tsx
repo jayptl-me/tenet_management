@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Users, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { Users, CheckCircle, XCircle, Clock, ClipboardCheck } from 'lucide-react';
 import { api } from '@/lib/api';
 import { StatCard } from '@/components/ui/StatCard';
 import type { IAttendanceSummary, IAttendanceTodayResponse } from '@pg/types';
@@ -9,11 +9,13 @@ import type { IAttendanceSummary, IAttendanceTodayResponse } from '@pg/types';
 export interface TodayAttendanceBoardProps {
   selectedStatus?: string;
   onSelectStatus?: (status: string) => void;
+  refreshKey?: number;
 }
 
 export function TodayAttendanceBoard({
   selectedStatus,
   onSelectStatus,
+  refreshKey = 0,
 }: TodayAttendanceBoardProps) {
   const [summary, setSummary] = useState<IAttendanceSummary | null>(null);
   const [date, setDate] = useState('');
@@ -41,12 +43,12 @@ export function TodayAttendanceBoard({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshKey]);
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {[0, 1, 2, 3, 4].map((i) => (
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
           <div
             key={i}
             className="h-22 animate-pulse rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg)"
@@ -79,7 +81,7 @@ export function TodayAttendanceBoard({
           Today&apos;s attendance — {formattedDate}
         </p>
       )}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <StatCard
           title="Active Tenants"
           value={summary.total}
@@ -125,6 +127,12 @@ export function TodayAttendanceBoard({
               : undefined
           }
           onClick={onSelectStatus ? () => onSelectStatus('on_leave') : undefined}
+        />
+        <StatCard
+          title="Desk Review"
+          value={summary.pendingReview ?? 0}
+          icon={<ClipboardCheck className="h-4 w-4" />}
+          variant="warning"
         />
         <StatCard
           title="Not Marked"

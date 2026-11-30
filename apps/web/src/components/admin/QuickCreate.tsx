@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAppConfigPublic } from '@/hooks/useAppConfig';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 interface CreateAction {
   label: string;
@@ -107,6 +108,7 @@ export function QuickCreate() {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const { data: appConfig } = useAppConfigPublic();
+  const panelRef = useModalFocusTrap<HTMLDivElement>(open);
 
   // Keyboard shortcut: Cmd+N or Ctrl+N
   useEffect(() => {
@@ -159,6 +161,7 @@ export function QuickCreate() {
 
             {/* Panel */}
             <motion.div
+              ref={panelRef}
               role="dialog"
               aria-modal="true"
               aria-label="Quick Create"

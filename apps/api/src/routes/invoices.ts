@@ -352,17 +352,16 @@ invoices.get('/my', authGuard, tenantOnly, async (c) => {
   if (!tenantRaw) return notFound(c, 'Tenant profile');
 
   const tenant = tenantRaw as Record<string, unknown>;
-  const data = await (Invoice.find(safeFilter({ tenantId: tenant._id }))
+  const data = (await (Invoice.find(safeFilter({ tenantId: tenant._id, status: { $ne: 'draft' } }))
     .sort({ month: -1 } as Record<string, -1>)
     .populate('tenantId')
-    .lean() as unknown);
+    .lean() as unknown)) as Array<Record<string, unknown>>;
 
   // Same money fields as the admin list: the resident sees the real balance,
   // not the gross total, on the same screen as the UPI QR.
-  const myRows = data as Array<Record<string, unknown>>;
-  const { ids: myIds, totals: myTotals } = balanceInputs(myRows);
-  const mySettlements = await getInvoiceSettlements(myIds, myTotals);
-  const rows = withMoneyFields(myRows, mySettlements);
+  const { ids, totals } = balanceInputs(data);
+  const settlements = await getInvoiceSettlements(ids, totals);
+  const rows = withMoneyFields(data, settlements);
 
   return c.json({ success: true, data: rows });
 });
@@ -373,6 +372,7 @@ async function canAccessInvoice(
   invoice: Record<string, unknown>,
 ): Promise<boolean> {
   if (user.role === 'admin') return true;
+  if (invoice.status === 'draft') return false;
 
   const tenantInfo = invoice.tenantId as Record<string, unknown> | null;
   if (!tenantInfo) return false;

@@ -1,13 +1,70 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 
 import '../config/env.dart';
 import '../storage/token_storage.dart';
 import 'api_exception.dart';
 
 typedef TokenRefresher = Future<String?> Function();
+
+bool _looksTechnical(String message) {
+  return RegExp(
+    r'(mongoose|mongodb|objectid|cast to|validation failed|econn|enotfound|socketexception|typeerror|referenceerror|stack trace|null check operator|bad state)',
+    caseSensitive: false,
+  ).hasMatch(message);
+}
+
+String? _safeBackendMessage(Object? value) {
+  final message = value?.toString().trim() ?? '';
+  if (message.isEmpty || message.length > 180 || _looksTechnical(message)) {
+    return null;
+  }
+  return message;
+}
+
+String _statusMessage(int? status, String? backendMessage) {
+  switch (status) {
+    case 400:
+      return backendMessage ??
+          'Please check the information you entered and try again.';
+    case 401:
+      return 'Your session has expired. Please sign in again.';
+    case 403:
+      return backendMessage ??
+          'You do not have permission to perform this action.';
+    case 404:
+      return backendMessage ?? 'The requested item could not be found.';
+    case 409:
+      return backendMessage ??
+          'This action conflicts with existing information. Refresh and try again.';
+    case 422:
+      return backendMessage ??
+          'Some information is missing or invalid. Please check and try again.';
+    case 429:
+      return 'Too many attempts. Please wait a moment and try again.';
+    case 500:
+    case 502:
+    case 503:
+    case 504:
+      return 'The server is temporarily unavailable. Please try again shortly.';
+    default:
+      return backendMessage ?? 'The request could not be completed. Please try again.';
+  }
+}
+
+String _dioFallbackMessage(DioException e) {
+  if (e.type == DioExceptionType.connectionTimeout ||
+      e.type == DioExceptionType.sendTimeout ||
+      e.type == DioExceptionType.receiveTimeout) {
+    return 'The server is taking too long to respond. Please try again.';
+  }
+  if (e.type == DioExceptionType.connectionError) {
+    return 'Cannot reach the server. Check your internet connection and try again.';
+  }
+  return _statusMessage(e.response?.statusCode, null);
+}
+
 
 class ApiClient {
   ApiClient({
@@ -51,11 +108,6 @@ class ApiClient {
       ),
     );
 
-    if (kDebugMode) {
-      _dio.interceptors.add(
-        LogInterceptor(requestBody: true, responseBody: false, error: true),
-      );
-    }
   }
 
   late final Dio _dio;
@@ -183,7 +235,10 @@ class ApiClient {
         if (decoded is Map && decoded['error'] is Map) {
           final err = decoded['error'] as Map;
           return ApiException(
-            message: err['message']?.toString() ?? 'Request failed',
+            message: _statusMessage(
+              e.response?.statusCode,
+              _safeBackendMessage(err['message']),
+            ),
             code: err['code']?.toString(),
             statusCode: e.response?.statusCode,
           );
@@ -217,13 +272,16 @@ class ApiClient {
     if (data is Map && data['error'] is Map) {
       final err = data['error'] as Map;
       return ApiException(
-        message: err['message']?.toString() ?? e.message ?? 'Network error',
+        message: _statusMessage(
+          e.response?.statusCode,
+          _safeBackendMessage(err['message']),
+        ),
         code: err['code']?.toString(),
         statusCode: e.response?.statusCode,
       );
     }
     return ApiException(
-      message: e.message ?? 'Network error',
+      message: _dioFallbackMessage(e),
       statusCode: e.response?.statusCode,
     );
   }

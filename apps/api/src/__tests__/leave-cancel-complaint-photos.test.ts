@@ -68,6 +68,7 @@ async function seedFixtures(): Promise<void> {
         features: {
           attendanceEnabled: true,
           laundryEnabled: true,
+          messEnabled: true,
           messFeedbackEnabled: true,
           visitorManagementEnabled: true,
           guardianPortalEnabled: true,

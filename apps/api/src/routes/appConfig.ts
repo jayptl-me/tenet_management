@@ -4,10 +4,55 @@ import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { AppConfig, DEFAULT_AMENITY_DEFINITIONS } from '../models/appConfig.js';
+import { Floor } from '../models/floor.js';
+import { Room } from '../models/room.js';
+import { ServiceStatus } from '../models/serviceStatus.js';
 import { verifyAccessToken } from '../lib/jwt.js';
 import chroma from 'chroma-js';
 
 const appConfig = new Hono();
+
+async function getReferencedAmenityKeys(): Promise<Set<string>> {
+  const [floorKeys, roomKeys, serviceKeys] = await Promise.all([
+    Floor.distinct('amenityCounts.amenityKey'),
+    Room.distinct('roomAmenities.amenityKey'),
+    ServiceStatus.distinct('serviceType'),
+  ]);
+  return new Set(
+    [...floorKeys, ...roomKeys, ...serviceKeys].filter(
+      (key): key is string => typeof key === 'string' && key.length > 0,
+    ),
+  );
+}
+
+async function validateAmenityDefinitionLifecycle(
+  incoming: Array<{
+    key: string;
+    isPerFloor?: boolean;
+    isArchived?: boolean;
+  }>,
+): Promise<string | null> {
+  const existingConfig = await AppConfig.findOne().select('amenityDefinitions').lean();
+  const previous = existingConfig?.amenityDefinitions ?? [];
+  if (previous.length === 0) return null;
+
+  const referenced = await getReferencedAmenityKeys();
+  if (referenced.size === 0) return null;
+
+  const incomingByKey = new Map(incoming.map((definition) => [definition.key, definition]));
+  for (const prior of previous) {
+    if (!referenced.has(prior.key)) continue;
+    const next = incomingByKey.get(prior.key);
+    if (!next) {
+      return `Cannot delete ${prior.key} because existing floors, rooms, or service records use it. Archive it instead.`;
+    }
+    const nextIsPerFloor = next.isPerFloor ?? true;
+    if (nextIsPerFloor !== prior.isPerFloor) {
+      return `Cannot change ${prior.key} between floor-level and room-level while existing records use it. Archive it and create a replacement instead.`;
+    }
+  }
+  return null;
+}
 
 // ── Schemas ─────────────────────────────────────────────
 const appConfigUpdateSchema = z.object({
@@ -78,10 +123,19 @@ const appConfigUpdateSchema = z.object({
     )
     .optional(),
   termsAndConditions: z.string().max(10000).optional(),
+  attendanceGeofence: z
+    .object({
+      latitude: z.number().min(-90).max(90).optional(),
+      longitude: z.number().min(-180).max(180).optional(),
+      radiusMeters: z.number().int().min(25).max(5000).optional(),
+      maxAccuracyMeters: z.number().int().min(10).max(1000).optional(),
+    })
+    .optional(),
   features: z
     .object({
       attendanceEnabled: z.boolean().optional(),
       laundryEnabled: z.boolean().optional(),
+      messEnabled: z.boolean().optional(),
       messFeedbackEnabled: z.boolean().optional(),
       visitorManagementEnabled: z.boolean().optional(),
       guardianPortalEnabled: z.boolean().optional(),
@@ -122,6 +176,7 @@ const appConfigUpdateSchema = z.object({
         category: z.enum(['essential', 'appliance', 'furnishing', 'other']),
         showAsStatusLabel: z.boolean().optional().default(false),
         isPerFloor: z.boolean().optional().default(true),
+        isArchived: z.boolean().optional().default(false),
         maxPerFloor: z.number().int().min(0).max(10).optional(),
         applicableComplaintCategories: z.array(z.string()).optional(),
       }),
@@ -169,6 +224,19 @@ appConfig.get('/', async (c) => {
 // ── PUT /app-config ─────────────────────────────────────
 appConfig.put('/', authGuard, adminOnly, zValidator('json', appConfigUpdateSchema), async (c) => {
   const body = c.req.valid('json');
+
+  if (body.amenityDefinitions) {
+    const lifecycleError = await validateAmenityDefinitionLifecycle(body.amenityDefinitions);
+    if (lifecycleError) {
+      return c.json(
+        {
+          success: false,
+          error: { code: 'AMENITY_IN_USE', message: lifecycleError },
+        },
+        409,
+      );
+    }
+  }
 
   if (body.theme?.brandColor) {
     const brandHex = body.theme.brandColor;

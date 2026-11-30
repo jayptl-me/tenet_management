@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantInvoicesScreen extends ConsumerStatefulWidget {
   const TenantInvoicesScreen({super.key});
@@ -39,7 +40,7 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -69,7 +70,6 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
                 children: [
                   for (final s in [
                     '',
-                    'draft',
                     'sent',
                     'partial',
                     'paid',
@@ -79,7 +79,7 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
-                        label: Text(s.isEmpty ? 'All' : s.replaceAll('_', ' ')),
+                        label: Text(s.isEmpty ? 'All' : humanStatusLabel(s)),
                         selected: _statusFilter == s,
                         onSelected: (_) =>
                             setState(() => _statusFilter = s),

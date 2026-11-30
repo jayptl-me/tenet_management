@@ -8,6 +8,7 @@ import '../../../core/network/open_bytes_web.dart'
     if (dart.library.io) '../../../core/network/open_bytes_web_stub.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantInvoiceDetailScreen extends ConsumerStatefulWidget {
   const TenantInvoiceDetailScreen({super.key, required this.invoiceId});
@@ -69,7 +70,7 @@ class _TenantInvoiceDetailScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -98,7 +99,7 @@ class _TenantInvoiceDetailScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            e.toString().replaceFirst('Exception: ', ''),
+            userErrorMessage(e),
           ),
         ),
       );
@@ -111,6 +112,7 @@ class _TenantInvoiceDetailScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Invoice'),
         actions: [
           IconButton(
@@ -186,7 +188,9 @@ class _TenantInvoiceDetailScreenState
 
   Widget _buildContent(BuildContext context, Map<String, dynamic> inv) {
     final lineItems = inv['lineItems'] as List?;
-    final payments = inv['payments'] as List?;
+    final payments = (inv['payments'] as List?)
+        ?.where((payment) => payment is Map && payment['status'] != 'pending')
+        .toList();
     final cs = Theme.of(context).colorScheme;
 
     return Column(
@@ -213,7 +217,7 @@ class _TenantInvoiceDetailScreenState
                   ],
                 ),
                 const SizedBox(height: 8),
-                _kv(context, 'Month', inv['month']?.toString() ?? '--'),
+                _kv(context, 'Month', formatMonthLabel(inv['month'])),
                 _kv(context, 'Due date', formatDate(inv['dueDate'])),
               ],
             ),
@@ -399,7 +403,7 @@ class _TenantInvoiceDetailScreenState
             return ListCard(
               title: formatMoney(m['amount'] as num?),
               subtitle:
-                  '${formatDate(m['createdAt'])} - ${m['status']?.toString() ?? '--'}',
+                  '${formatDate(m['paidAt'] ?? m['createdAt'])} - ${humanStatusLabel(m['status'])}',
               trailing: StatusChip(label: m['status']?.toString() ?? '--'),
             );
           }),

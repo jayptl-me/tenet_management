@@ -61,6 +61,12 @@ async function seedAppConfig(): Promise<void> {
     upiId: 'pgowner@okhdfcbank',
     upiPayeeName: 'Sunrise PG',
     roomPricing: { sharing2: 8000, sharing3: 6500, sharing4: 5000 },
+    attendanceGeofence: {
+      latitude: 12.9716,
+      longitude: 77.5946,
+      radiusMeters: 250,
+      maxAccuracyMeters: 100,
+    },
     primaryColor: '#f59e0b',
     amenities: ['High-Speed WiFi', 'Washing Machine', 'Fridge', 'RO Water', 'Housekeeping'],
     testimonials: [
@@ -73,8 +79,9 @@ async function seedAppConfig(): Promise<void> {
       { name: 'Priya M.', occupation: 'Designer', rating: 4, quote: 'Clean rooms and great food.' },
     ],
     features: {
-      attendanceEnabled: false,
+      attendanceEnabled: true,
       laundryEnabled: true,
+      messEnabled: true,
       messFeedbackEnabled: true,
       visitorManagementEnabled: true,
       guardianPortalEnabled: true,
@@ -189,6 +196,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       name: 'Rahul Sharma',
       email: 'rahul@example.com',
       phone: '+919876543211',
+      dob: new Date('1998-04-12T00:00:00.000Z'),
       bedIdx: 0,
       roomIdx: 0,
     },
@@ -196,6 +204,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       name: 'Priya Mehta',
       email: 'priya@example.com',
       phone: '+919876543212',
+      dob: new Date(Date.now() - 16 * 365.25 * 24 * 60 * 60 * 1000),
       bedIdx: 1,
       roomIdx: 1,
     },
@@ -203,6 +212,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       name: 'Amit Kumar',
       email: 'amit@example.com',
       phone: '+919876543213',
+      dob: new Date('1997-09-20T00:00:00.000Z'),
       bedIdx: 0,
       roomIdx: 3,
     },
@@ -210,6 +220,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       name: 'Sneha Patel',
       email: 'sneha@example.com',
       phone: '+919876543214',
+      dob: new Date('1999-02-14T00:00:00.000Z'),
       bedIdx: 1,
       roomIdx: 4,
     },
@@ -217,6 +228,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       name: 'Vikram Rao',
       email: 'vikram@example.com',
       phone: '+919876543215',
+      dob: new Date('1996-11-05T00:00:00.000Z'),
       bedIdx: 0,
       roomIdx: 6,
     },
@@ -224,6 +236,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       name: 'Neha Gupta',
       email: 'neha@example.com',
       phone: '+919876543216',
+      dob: new Date('2000-07-22T00:00:00.000Z'),
       bedIdx: 1,
       roomIdx: 7,
     },
@@ -251,6 +264,9 @@ async function seedSampleData(adminId: string): Promise<void> {
       depositPaid: 5000,
       monthlyRent: room.monthlyRent,
       isActive: true,
+      verificationProfile: {
+        dob: data.dob,
+      },
       emergencyContact: {
         name: `${data.name}'s Parent`,
         phone: '+919876543300',
@@ -287,7 +303,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       otherCharges: 0,
       totalAmount: 6500,
       dueDate: invoiceDueDate,
-      status: 'sent',
+      status: i === 0 ? 'paid' : 'sent',
     });
   }
   const invoices: any[] = await Invoice.insertMany(invoiceDocs);
