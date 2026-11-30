@@ -140,21 +140,36 @@ function fields(json: Json): Record<string, unknown> {
 describe('Payment boundary validation survives zod 4', () => {
   it('accepts a well-formed offline payment', async () => {
     const s = await seedScenario();
-    const res = await req('POST', '/api/v1/payments/offline', s.token, offlineBody(s.tenantId, s.invoiceId, 5000));
+    const res = await req(
+      'POST',
+      '/api/v1/payments/offline',
+      s.token,
+      offlineBody(s.tenantId, s.invoiceId, 5000),
+    );
     expect(res.status).toBe(201);
     expect(res.json.success).toBe(true);
   });
 
   it('REFUSES a zero amount', async () => {
     const s = await seedScenario();
-    const res = await req('POST', '/api/v1/payments/offline', s.token, offlineBody(s.tenantId, s.invoiceId, 0));
+    const res = await req(
+      'POST',
+      '/api/v1/payments/offline',
+      s.token,
+      offlineBody(s.tenantId, s.invoiceId, 0),
+    );
     expect(res.status).toBe(400);
     expect(fields(res.json)).toHaveProperty('amount');
   });
 
   it('REFUSES a negative amount', async () => {
     const s = await seedScenario();
-    const res = await req('POST', '/api/v1/payments/offline', s.token, offlineBody(s.tenantId, s.invoiceId, -1));
+    const res = await req(
+      'POST',
+      '/api/v1/payments/offline',
+      s.token,
+      offlineBody(s.tenantId, s.invoiceId, -1),
+    );
     expect(res.status).toBe(400);
     expect(fields(res.json)).toHaveProperty('amount');
   });
@@ -196,7 +211,12 @@ describe('Payment boundary validation survives zod 4', () => {
 
   it('REFUSES a direct status flip to paid on update', async () => {
     const s = await seedScenario();
-    const created = await req('POST', '/api/v1/payments/offline', s.token, offlineBody(s.tenantId, s.invoiceId, 5000));
+    const created = await req(
+      'POST',
+      '/api/v1/payments/offline',
+      s.token,
+      offlineBody(s.tenantId, s.invoiceId, 5000),
+    );
     expect(created.status).toBe(201);
     const id = String((created.json.data as Json).id);
     const res = await req('PUT', `/api/v1/payments/${id}`, s.token, { status: 'paid' });
