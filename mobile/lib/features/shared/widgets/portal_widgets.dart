@@ -104,7 +104,8 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon ?? Icons.inbox_outlined, size: 48, color: colorScheme.outline),
+            Icon(icon ?? Icons.inbox_outlined,
+                size: 48, color: colorScheme.outline),
             const SizedBox(height: 12),
             Text(
               message,
@@ -352,8 +353,7 @@ class ListCard extends StatelessWidget {
       child: ListTile(
         onTap: onTap,
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: subtitleWidget ??
-            (subtitle == null ? null : Text(subtitle!)),
+        subtitle: subtitleWidget ?? (subtitle == null ? null : Text(subtitle!)),
         trailing: trailing,
       ),
     );
@@ -398,7 +398,8 @@ class _SkeletonBlockState extends State<SkeletonBlock>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     if (reduceMotion != _reduceMotion) {
       _reduceMotion = reduceMotion;
       if (reduceMotion) {
@@ -451,7 +452,9 @@ class SkeletonList extends StatelessWidget {
       builder: (context, constraints) {
         final estimatedCardHeight = (height ?? 64) + 10;
         final visibleCount = constraints.maxHeight.isFinite
-            ? (constraints.maxHeight / estimatedCardHeight).floor().clamp(1, count)
+            ? (constraints.maxHeight / estimatedCardHeight)
+                .floor()
+                .clamp(1, count)
             : count;
         return Column(
           children: List.generate(
@@ -459,7 +462,8 @@ class SkeletonList extends StatelessWidget {
             (index) => Card(
               margin: const EdgeInsets.only(bottom: 10),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 child: height != null
                     ? SkeletonBlock(height: height!)
                     : const Row(
@@ -475,7 +479,8 @@ class SkeletonList extends StatelessWidget {
                             ),
                           ),
                           SizedBox(width: 12),
-                          SkeletonBlock(width: 60, height: 24, borderRadius: 999),
+                          SkeletonBlock(
+                              width: 60, height: 24, borderRadius: 999),
                         ],
                       ),
               ),
@@ -515,7 +520,7 @@ String invoiceMoneyLine(Map<String, dynamic> invoice) {
   } else if (balance <= 0.001) {
     money = 'Fully settled';
   } else {
-    money = 'Total $total · ${formatMoney(balance)} due';
+    money = '${formatMoney(balance)} due · total $total';
   }
 
   return month.isEmpty ? money : '${formatMonthLabel(month)} · $money';
@@ -550,4 +555,3 @@ String formatTime(dynamic value) {
     return value.toString();
   }
 }
-
