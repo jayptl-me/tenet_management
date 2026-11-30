@@ -1323,7 +1323,9 @@ export default function SettingsPage() {
                   Attendance Geofence
                 </h4>
                 <p className="mt-1 text-xs text-(--color-text-muted)">
-                  Required only for minors and residents whose date of birth is missing. Adults self-report without location collection. Location is checked once at check-in/out; raw coordinates are not stored.
+                  Required only for minors and residents whose date of birth is missing. Adults
+                  self-report without location collection. Location is checked once at check-in/out;
+                  raw coordinates are not stored.
                 </p>
                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Input
@@ -1370,58 +1372,59 @@ export default function SettingsPage() {
                     value={config.attendanceGeofence.maxAccuracyMeters ?? 100}
                     onChange={(e) =>
                       updateNested('attendanceGeofence', {
-                        maxAccuracyMeters: e.target.value === '' ? undefined : Number(e.target.value),
+                        maxAccuracyMeters:
+                          e.target.value === '' ? undefined : Number(e.target.value),
                       })
                     }
                   />
                 </div>
               </div>
-            <form onSubmit={handlePasswordChange} className="max-w-md space-y-4">
-              {passwordError && (
-                <div className="rounded-(--radius-md) border border-(--color-danger-300) bg-(--color-danger-50) p-3 text-sm font-medium text-(--color-danger-800)">
-                  {passwordError}
+              <form onSubmit={handlePasswordChange} className="max-w-md space-y-4">
+                {passwordError && (
+                  <div className="rounded-(--radius-md) border border-(--color-danger-300) bg-(--color-danger-50) p-3 text-sm font-medium text-(--color-danger-800)">
+                    {passwordError}
+                  </div>
+                )}
+                {passwordSuccess && (
+                  <div className="rounded-(--radius-md) border border-(--color-success-300) bg-(--color-success-50) p-3 text-sm font-medium text-(--color-success-800)">
+                    {passwordSuccess}
+                  </div>
+                )}
+                <Input
+                  label="Current Password"
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Enter your current password"
+                  autoComplete="current-password"
+                  required
+                />
+                <Input
+                  label="New Password"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  autoComplete="new-password"
+                  helperText={passwordStrengthHint(newPassword)}
+                  required
+                />
+                <Input
+                  label="Confirm New Password"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  autoComplete="new-password"
+                  required
+                />
+                <div className="pt-2">
+                  <Button type="submit" loading={isUpdatingPassword} disabled={isUpdatingPassword}>
+                    <Lock className="h-4 w-4" />
+                    Update Password
+                  </Button>
                 </div>
-              )}
-              {passwordSuccess && (
-                <div className="rounded-(--radius-md) border border-(--color-success-300) bg-(--color-success-50) p-3 text-sm font-medium text-(--color-success-800)">
-                  {passwordSuccess}
-                </div>
-              )}
-              <Input
-                label="Current Password"
-                type="password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Enter your current password"
-                autoComplete="current-password"
-                required
-              />
-              <Input
-                label="New Password"
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="At least 8 characters"
-                autoComplete="new-password"
-                helperText={passwordStrengthHint(newPassword)}
-                required
-              />
-              <Input
-                label="Confirm New Password"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter new password"
-                autoComplete="new-password"
-                required
-              />
-              <div className="pt-2">
-                <Button type="submit" loading={isUpdatingPassword} disabled={isUpdatingPassword}>
-                  <Lock className="h-4 w-4" />
-                  Update Password
-                </Button>
-              </div>
-            </form>
+              </form>
             </div>,
           )}
 

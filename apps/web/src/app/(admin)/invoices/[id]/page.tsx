@@ -299,13 +299,18 @@ const paymentColumns: DataTableColumn<PaymentRecord>[] = [
   {
     header: 'Method',
     accessor: (p) => (
-      <span className="text-(--color-text-secondary)">{p.method.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}</span>
+      <span className="text-(--color-text-secondary)">
+        {p.method.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+      </span>
     ),
   },
   {
     header: 'Status',
     accessor: (p) => (
-      <StatusBadge variant={statusToVariant(p.status)} label={p.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())} />
+      <StatusBadge
+        variant={statusToVariant(p.status)}
+        label={p.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+      />
     ),
   },
   {
@@ -549,7 +554,13 @@ export default function InvoiceDetailPage() {
         invoice ? (
           <div className="flex flex-wrap items-center gap-2">
             {invoice.status === 'draft' && (
-              <Button variant="primary" size="sm" onClick={sendInvoice} disabled={isSending} loading={isSending}>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={sendInvoice}
+                disabled={isSending}
+                loading={isSending}
+              >
                 <CheckCircle2 className="h-4 w-4" />
                 {isSending ? 'Sending...' : 'Send invoice'}
               </Button>
@@ -631,9 +642,7 @@ export default function InvoiceDetailPage() {
             <StatCard
               title="Due Date"
               value={formatDate(invoice.dueDate)}
-              subtitle={
-                dueCopy
-              }
+              subtitle={dueCopy}
               tone={isOverdue ? 'danger' : 'default'}
               icon={<Clock />}
             />

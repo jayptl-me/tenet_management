@@ -1681,8 +1681,6 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
   }
 });
 
-
-
 // ── POST /me/attendance-location-consent — privacy acknowledgement for strict attendance ──
 router.post('/me/attendance-location-consent', authGuard, async (c) => {
   const user = c.get('user');
@@ -1690,7 +1688,10 @@ router.post('/me/attendance-location-consent', authGuard, async (c) => {
     return c.json(
       {
         success: false,
-        error: { code: 'FORBIDDEN', message: 'Only tenants can record attendance privacy consent.' },
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Only tenants can record attendance privacy consent.',
+        },
       },
       403,
     );
@@ -1734,7 +1735,10 @@ router.get('/me/privacy', authGuard, async (c) => {
   const user = c.get('user');
   if (user?.role !== 'tenant') {
     return c.json(
-      { success: false, error: { code: 'FORBIDDEN', message: 'Only tenants can view privacy settings.' } },
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can view privacy settings.' },
+      },
       403,
     );
   }
@@ -1756,7 +1760,10 @@ router.patch('/me/privacy', authGuard, zValidator('json', privacySchema), async 
   const user = c.get('user');
   if (user?.role !== 'tenant') {
     return c.json(
-      { success: false, error: { code: 'FORBIDDEN', message: 'Only tenants can update privacy settings.' } },
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can update privacy settings.' },
+      },
       403,
     );
   }

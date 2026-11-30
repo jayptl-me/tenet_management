@@ -499,8 +499,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                   key={def.key}
                   className={`border-b-[length:var(--bw-default)] border-b-(--border-color) transition-colors hover:bg-(--color-surface-50) ${
                     editingIndex === index ? 'bg-(--color-brand-50)' : ''
-                  } ${def.isArchived === true ? 'opacity-55' : ''
-                  }`}
+                  } ${def.isArchived === true ? 'opacity-55' : ''}`}
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2.5">

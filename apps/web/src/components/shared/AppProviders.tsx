@@ -39,13 +39,13 @@ export default function AppProviders({ children }: { children: React.ReactNode }
   return (
     <QueryClientProvider client={queryClient}>
       <MotionConfig reducedMotion="user">
-      <ErrorBoundary>
-        <ToastProvider>
-          <ToastListener />
-          <SonnerToaster position="bottom-right" richColors closeButton />
-          {children}
-        </ToastProvider>
-      </ErrorBoundary>
+        <ErrorBoundary>
+          <ToastProvider>
+            <ToastListener />
+            <SonnerToaster position="bottom-right" richColors closeButton />
+            {children}
+          </ToastProvider>
+        </ErrorBoundary>
       </MotionConfig>
     </QueryClientProvider>
   );

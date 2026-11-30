@@ -54,7 +54,6 @@ const manualSchema = z.strictObject({
   notes: z.string().max(500).optional(),
 });
 
-
 type ResidentClass = 'adult' | 'minor' | 'unknown';
 type LocationProofInput = z.infer<typeof locationProofSchema>;
 
@@ -79,12 +78,7 @@ function residentClassForTenant(tenant: Record<string, unknown>): ResidentClass 
   return ageOnDate(dob, new Date()) >= 18 ? 'adult' : 'minor';
 }
 
-function distanceMeters(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number,
-): number {
+function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const earthRadius = 6371000;
   const toRad = (value: number) => (value * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
@@ -95,7 +89,9 @@ function distanceMeters(
   return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-async function validateStrictLocationProof(location: LocationProofInput | undefined): Promise<
+async function validateStrictLocationProof(
+  location: LocationProofInput | undefined,
+): Promise<
   | { ok: true; proof: Record<string, unknown> }
   | { ok: false; status: number; code: string; message: string }
 > {
@@ -174,7 +170,6 @@ async function validateStrictLocationProof(location: LocationProofInput | undefi
   };
 }
 
-
 function hasAttendanceLocationConsent(tenant: Record<string, unknown>): boolean {
   const consent = tenant.attendanceLocationConsent as { givenAt?: Date | string } | undefined;
   return Boolean(consent?.givenAt);
@@ -195,10 +190,7 @@ function locationConsentRequiredResponse(c: ContextLike) {
 }
 
 type ContextLike = {
-  json: (
-    body: unknown,
-    status?: number,
-  ) => Response | Promise<Response>;
+  json: (body: unknown, status?: number) => Response | Promise<Response>;
 };
 
 function verificationStateForActor(
@@ -437,7 +429,8 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
 
   record.checkOut = new Date();
   record.status = 'present';
-  if (locationProof) record.checkOutLocationProof = locationProof as typeof record.checkOutLocationProof;
+  if (locationProof)
+    record.checkOutLocationProof = locationProof as typeof record.checkOutLocationProof;
   if (authUser?.role === 'admin') {
     record.verificationStatus = 'verified';
     record.verifiedBy = authUser.sub as unknown as typeof record.verifiedBy;
@@ -797,7 +790,11 @@ attendance.get('/summary', authGuard, async (c) => {
       total: number;
     }
   > = {};
-  for (const row of rows as unknown as Array<{ date: string; status: string; verificationStatus?: string }>) {
+  for (const row of rows as unknown as Array<{
+    date: string;
+    status: string;
+    verificationStatus?: string;
+  }>) {
     const entry = days[row.date] ?? {
       present: 0,
       absent: 0,
@@ -810,7 +807,8 @@ attendance.get('/summary', authGuard, async (c) => {
       row.verificationStatus === undefined ||
       row.verificationStatus === 'verified' ||
       row.verificationStatus === 'not_required';
-    if (row.status === 'present' && row.verificationStatus === 'pending_review') entry.pending_review += 1;
+    if (row.status === 'present' && row.verificationStatus === 'pending_review')
+      entry.pending_review += 1;
     else if (row.status === 'present' && finalVerification) entry.present += 1;
     else if (row.status === 'absent') entry.absent += 1;
     else if (row.status === 'on_leave') entry.on_leave += 1;
@@ -907,7 +905,6 @@ function parseTimeOnDate(dateStr: string, timeStr: string): Date | null {
   d.setHours(hours, minutes, seconds, 0);
   return d;
 }
-
 
 // ── POST /attendance/:id/verify — admin verifies or rejects self-reported proof ──
 attendance.post(

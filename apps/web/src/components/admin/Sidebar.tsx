@@ -249,9 +249,7 @@ export function Sidebar() {
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(
-    new Set(['overview']),
-  );
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['overview']));
   const [pinned, setPinned] = useState<string[]>(loadPinned);
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [appliedPath, setAppliedPath] = useState<string | undefined>(undefined);

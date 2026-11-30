@@ -643,7 +643,9 @@ export default function AttendanceDetailPage() {
 
             {(proofLabel(record.locationProof) || proofLabel(record.checkOutLocationProof)) && (
               <div className="text-2xs mt-4 space-y-1 rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) px-3 py-2 font-medium text-(--color-text-secondary)">
-                {proofLabel(record.locationProof) && <p>Check-in proof: {proofLabel(record.locationProof)}</p>}
+                {proofLabel(record.locationProof) && (
+                  <p>Check-in proof: {proofLabel(record.locationProof)}</p>
+                )}
                 {proofLabel(record.checkOutLocationProof) && (
                   <p>Check-out proof: {proofLabel(record.checkOutLocationProof)}</p>
                 )}

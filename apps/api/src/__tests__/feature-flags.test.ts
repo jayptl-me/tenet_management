@@ -86,7 +86,6 @@ describe('Feature Flag Middleware', () => {
     expect(body.error.code).toBe('FEATURE_DISABLED');
   });
 
-
   it('should return 403 for messEnabled when mess master is off even if feedback is on', async () => {
     await configCreate({
       ...baseConfig,
@@ -106,10 +105,9 @@ describe('Feature Flag Middleware', () => {
       ...baseConfig,
       features: { ...allFeaturesOn, messFeedbackEnabled: false },
     });
-    await AppConfig.updateOne(
-      { _id: legacy._id } as Record<string, unknown>,
-      { $unset: { 'features.messEnabled': 1 } },
-    );
+    await AppConfig.updateOne({ _id: legacy._id } as Record<string, unknown>, {
+      $unset: { 'features.messEnabled': 1 },
+    });
 
     const app = new Hono();
     app.use('*', requireFeature('messEnabled'));

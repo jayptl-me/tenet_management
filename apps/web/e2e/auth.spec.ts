@@ -22,7 +22,6 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
     await expect(page.locator('button[type="submit"]')).toBeVisible();
   });
 
-
   test('logs in with typed controlled inputs and persists across reload', async ({ page }) => {
     await page.fill('input#email', 'admin@pgmanagement.local');
     await page.fill('input#password', 'Admin@123456');

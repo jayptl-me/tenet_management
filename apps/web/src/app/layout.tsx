@@ -13,7 +13,14 @@ export const metadata: Metadata = {
   },
   description:
     'Safe, comfortable, and well-managed paying guest accommodations with transparent billing, real-time updates, and zero hassle. PG operations, billing, residents, visitors and community services.',
-  keywords: ['PG accommodation', 'paying guest', 'hostel', 'co-living', 'PG management', 'Tenet PG Management'],
+  keywords: [
+    'PG accommodation',
+    'paying guest',
+    'hostel',
+    'co-living',
+    'PG management',
+    'Tenet PG Management',
+  ],
   authors: [{ name: 'Tenet PG Management' }],
   creator: 'Tenet PG Management',
   metadataBase: new URL(appUrl),

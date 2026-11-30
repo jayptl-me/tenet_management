@@ -80,7 +80,6 @@ const CODE_MESSAGES: Record<string, string> = {
   UPLOAD_FAILED: 'The upload could not be completed. Please try again.',
 };
 
-
 function isSafeUserMessage(message: string): boolean {
   if (message.length > 180) return false;
   return !/(mongoose|mongodb|objectid|cast to|validation failed|ECONN|ENOTFOUND|undefined|null pointer|stack trace|TypeError|ReferenceError|Path `)/i.test(
@@ -175,7 +174,6 @@ export async function parseApiError(error: unknown): Promise<ParsedError> {
   // Generic fallback
   return {
     code: 'UNKNOWN_ERROR',
-    message:
-      'An unexpected error occurred. Please try again.',
+    message: 'An unexpected error occurred. Please try again.',
   };
 }

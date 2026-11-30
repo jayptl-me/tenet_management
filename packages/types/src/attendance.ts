@@ -3,7 +3,8 @@ export type AttendanceStatus = 'present' | 'absent' | 'on_leave' | 'not_returned
 
 export type AttendanceMethod = 'manual' | 'qr' | 'app';
 
-export type AttendanceVerificationStatus = 'not_required' | 'pending_review' | 'verified' | 'rejected';
+export type AttendanceVerificationStatus =
+  'not_required' | 'pending_review' | 'verified' | 'rejected';
 
 export interface IAttendanceLocationProof {
   distanceMeters?: number;

@@ -19,8 +19,9 @@ async function getReferencedAmenityKeys(): Promise<Set<string>> {
     ServiceStatus.distinct('serviceType'),
   ]);
   return new Set(
-    [...floorKeys, ...roomKeys, ...serviceKeys]
-      .filter((key): key is string => typeof key === 'string' && key.length > 0),
+    [...floorKeys, ...roomKeys, ...serviceKeys].filter(
+      (key): key is string => typeof key === 'string' && key.length > 0,
+    ),
   );
 }
 
