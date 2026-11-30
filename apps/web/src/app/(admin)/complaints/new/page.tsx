@@ -55,10 +55,10 @@ const complaintSchema = z.object({
       'noise',
       'other',
     ],
-    { errorMap: () => ({ message: 'Select a complaint category.' }) },
+    { error: () => 'Select a complaint category.' },
   ),
   priority: z.enum(['low', 'medium', 'high', 'urgent'], {
-    errorMap: () => ({ message: 'Select a priority.' }),
+    error: () => 'Select a priority.',
   }),
   /** Optional evidence URLs, one per line (max 5). */
   photoUrls: z.string().optional(),
