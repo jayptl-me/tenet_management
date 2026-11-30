@@ -154,7 +154,7 @@ export async function getPaymentsMonthSummary(currentMonth: string): Promise<{
 
 // ── Schemas ─────────────────────────────────────────────
 
-const offlinePaymentSchema = z.object({
+const offlinePaymentSchema = z.strictObject({
   tenantId: z.string().min(1, 'Tenant ID is required'),
   invoiceId: z.string().min(1, 'Invoice ID is required'),
   amount: z.number().min(0.01, 'Amount must be greater than 0'),

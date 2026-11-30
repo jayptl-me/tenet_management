@@ -80,7 +80,7 @@ async function seedScenario() {
     role: 'admin',
     isActive: true,
   });
-  const token = signAccessToken({ sub: String(admin._id), role: 'admin' });
+  const token = await signAccessToken({ sub: String(admin._id), role: 'admin' });
 
   const resident = await userCreate({
     name: 'Boundary Resident',
@@ -99,7 +99,7 @@ async function seedScenario() {
     isActive: true,
   });
   const invoice = await invoiceCreate({
-    invoiceNumber: `BND-${String(n).padStart(4, '0')}`,
+    invoiceNumber: `INV-202601-${String(n).padStart(3, '0')}`,
     tenantId: String(tenant._id),
     month: '2026-01',
     lineItems: [{ description: 'Room Rent', amount: 12000 }],
@@ -110,7 +110,8 @@ async function seedScenario() {
     status: 'sent',
     dueDate: new Date('2026-01-05T00:00:00.000Z'),
   });
-  return { token, tenantId: String(tenant._id), invoiceId: String(invoice._id) };
+  const tenantToken = await signAccessToken({ sub: String(resident._id), role: 'tenant' });
+  return { token, tenantToken, tenantId: String(tenant._id), invoiceId: String(invoice._id) };
 }
 
 function offlineBody(tenantId: string, invoiceId: string, amount: number): Json {
@@ -125,6 +126,13 @@ function offlineBody(tenantId: string, invoiceId: string, amount: number): Json 
 
 function fields(json: Json): Record<string, unknown> {
   const error = json.error as Json | undefined;
+  if (error?.name === 'ZodError') {
+    // @hono/zod-validator serializes ZodError.issues as a JSON string.
+    const issues = JSON.parse(String(error.message)) as Array<{ path: string[]; message: string }>;
+    const out: Record<string, unknown> = {};
+    for (const issue of issues) out[issue.path[0] ?? '_'] = issue.message;
+    return out;
+  }
   const details = error?.details as Json | undefined;
   return (details?.fields ?? {}) as Record<string, unknown>;
 }
@@ -177,7 +185,7 @@ describe('Payment boundary validation survives zod 4', () => {
 
   it('REFUSES a UTR submit with a bad screenshot URL', async () => {
     const s = await seedScenario();
-    const res = await req('POST', '/api/v1/payments/utr-submit', s.token, {
+    const res = await req('POST', '/api/v1/payments/submit-utr', s.tenantToken, {
       invoiceId: s.invoiceId,
       utrNumber: 'ABCDEF123456',
       screenshotUrl: 'not-a-url',
@@ -191,7 +199,7 @@ describe('Payment boundary validation survives zod 4', () => {
     const created = await req('POST', '/api/v1/payments/offline', s.token, offlineBody(s.tenantId, s.invoiceId, 5000));
     expect(created.status).toBe(201);
     const id = String((created.json.data as Json).id);
-    const res = await req('PATCH', `/api/v1/payments/${id}`, s.token, { status: 'paid' });
+    const res = await req('PUT', `/api/v1/payments/${id}`, s.token, { status: 'paid' });
     expect(res.status).toBe(400);
     expect(fields(res.json)).toHaveProperty('status');
   });
