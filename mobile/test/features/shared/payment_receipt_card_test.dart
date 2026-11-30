@@ -48,7 +48,9 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  testWidgets('the card shows the id, the amount, the method, the date and the invoice', (tester) async {
+  testWidgets(
+      'the card shows the id, the amount, the method, the date and the invoice',
+      (tester) async {
     useTallViewport(tester);
     final receipt = PaymentReceipt.fromServer(serverReceipt());
 
@@ -65,17 +67,19 @@ void main() {
     expect(find.text('Sunrise PG'), findsOneWidget);
   });
 
-  testWidgets('the card shows the status the server sent, not a local claim', (tester) async {
+  testWidgets('the card shows the status the server sent, not a local claim',
+      (tester) async {
     useTallViewport(tester);
     final receipt = PaymentReceipt.fromServer(serverReceipt());
 
     await tester.pumpWidget(buildSubject(receipt));
 
-    expect(find.text('pending verification'), findsOneWidget);
+    expect(find.text('Pending Verification'), findsOneWidget);
     expect(find.text('Payment receipt'), findsOneWidget);
   });
 
-  testWidgets('the card never invents an amount the server did not send', (tester) async {
+  testWidgets('the card never invents an amount the server did not send',
+      (tester) async {
     useTallViewport(tester);
     final receipt = PaymentReceipt.fromServer({
       '_id': 'pay-502',
