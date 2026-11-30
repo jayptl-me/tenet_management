@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'ward_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class GuardianProfileScreen extends ConsumerStatefulWidget {
   const GuardianProfileScreen({super.key});
@@ -66,7 +67,7 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -107,7 +108,7 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
       if (!mounted) return;
       setState(() {
         _changingPassword = false;
-        _passwordError = e.toString().replaceFirst('Exception: ', '');
+        _passwordError = userErrorMessage(e);
       });
     }
   }

@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class TenantNotificationsScreen extends ConsumerStatefulWidget {
   const TenantNotificationsScreen({super.key});
@@ -59,7 +60,7 @@ class _TenantNotificationsScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -188,17 +189,17 @@ class _TenantNotificationsScreenState
     } else if (type == 'complaint_update' &&
         complaintId != null &&
         complaintId.isNotEmpty) {
-      context.go('/tenant/complaints/$complaintId');
+      context.push('/tenant/complaints/$complaintId');
     } else if (type == 'electricity_bill') {
-      context.go('/tenant/electricity');
+      context.push('/tenant/electricity');
     } else if (type == 'announcement') {
-      context.go('/tenant/notices');
+      context.push('/tenant/notices');
     } else if (type == 'service_update') {
-      context.go('/tenant/services');
+      context.push('/tenant/services');
     } else if (type == 'meal_feedback') {
-      context.go('/tenant/meals');
+      context.push('/tenant/meals');
     } else if (type == 'welcome') {
-      context.go('/tenant/profile');
+      context.push('/tenant/profile');
     } else {
       _showNotificationDialog(n);
     }
@@ -211,6 +212,7 @@ class _TenantNotificationsScreenState
 
     return Scaffold(
       appBar: AppBar(
+        leading: const TenantBackButton(),
         title: const Text('Notifications'),
         actions: [
           if (hasUnread)

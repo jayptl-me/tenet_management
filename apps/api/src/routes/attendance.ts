@@ -5,6 +5,7 @@ import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Tenant } from '../models/tenant.js';
 import { Guardian } from '../models/guardian.js';
 import { User } from '../models/user.js';
+import { AppConfig } from '../models/appConfig.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
@@ -19,13 +20,23 @@ const attendanceCreate = AttendanceRecord.create.bind(AttendanceRecord) as unkno
 
 // ── Zod Schemas ──────────────────────────────────────────
 
+const locationProofSchema = z.strictObject({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracyMeters: z.number().min(0).max(10000000),
+  isMocked: z.boolean().optional(),
+  capturedAt: z.string().datetime().optional(),
+});
+
 const checkInSchema = z.strictObject({
   tenantId: z.string().min(1, 'Tenant ID is required'),
   method: z.enum(['manual', 'qr', 'app']).default('app'),
+  location: locationProofSchema.optional(),
 });
 
 const checkOutSchema = z.strictObject({
   tenantId: z.string().min(1, 'Tenant ID is required'),
+  location: locationProofSchema.optional(),
 });
 
 const timeString = z
@@ -43,6 +54,153 @@ const manualSchema = z.strictObject({
   notes: z.string().max(500).optional(),
 });
 
+type ResidentClass = 'adult' | 'minor' | 'unknown';
+type LocationProofInput = z.infer<typeof locationProofSchema>;
+
+function ageOnDate(dob: Date, on: Date): number {
+  void on;
+  const parts = todayInTZ().split('-').map(Number);
+  const year = parts[0] ?? 0;
+  const month = parts[1] ?? 1;
+  const day = parts[2] ?? 1;
+  let age = year - dob.getUTCFullYear();
+  const monthDelta = month - (dob.getUTCMonth() + 1);
+  if (monthDelta < 0 || (monthDelta === 0 && day < dob.getUTCDate())) age -= 1;
+  return age;
+}
+
+function residentClassForTenant(tenant: Record<string, unknown>): ResidentClass {
+  const profile = tenant.verificationProfile as { dob?: Date | string } | undefined;
+  const rawDob = profile?.dob;
+  if (!rawDob) return 'unknown';
+  const dob = new Date(rawDob);
+  if (Number.isNaN(dob.getTime())) return 'unknown';
+  return ageOnDate(dob, new Date()) >= 18 ? 'adult' : 'minor';
+}
+
+function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const earthRadius = 6371000;
+  const toRad = (value: number) => (value * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function validateStrictLocationProof(
+  location: LocationProofInput | undefined,
+): Promise<
+  | { ok: true; proof: Record<string, unknown> }
+  | { ok: false; status: number; code: string; message: string }
+> {
+  if (!location) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'LOCATION_REQUIRED',
+      message:
+        'Location verification is required for this resident. Allow location access and try again, or contact the front desk.',
+    };
+  }
+  if (location.isMocked === true) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'MOCK_LOCATION_DETECTED',
+      message:
+        'Mock location was detected. Turn off mock/fake location and try again, or contact the front desk.',
+    };
+  }
+
+  const config = await AppConfig.findOne().select('attendanceGeofence').lean();
+  const geofence = config?.attendanceGeofence;
+  const centerLatitude = geofence?.latitude;
+  const centerLongitude = geofence?.longitude;
+  const radius = geofence?.radiusMeters ?? 150;
+  const maxAccuracy = geofence?.maxAccuracyMeters ?? 100;
+  if (
+    typeof centerLatitude !== 'number' ||
+    typeof centerLongitude !== 'number' ||
+    !Number.isFinite(centerLatitude) ||
+    !Number.isFinite(centerLongitude)
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'GEOFENCE_NOT_CONFIGURED',
+      message:
+        'Attendance geofence is not configured for this PG yet. Please contact the front desk to mark attendance.',
+    };
+  }
+  if (location.accuracyMeters <= 0 || location.accuracyMeters > maxAccuracy) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'LOCATION_ACCURACY_TOO_LOW',
+      message: `Location accuracy is too low (${Math.round(location.accuracyMeters)}m). Move to an open area and try again, or contact the front desk.`,
+    };
+  }
+
+  const distance = distanceMeters(
+    centerLatitude,
+    centerLongitude,
+    location.latitude,
+    location.longitude,
+  );
+  if (distance > radius) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'OUTSIDE_ATTENDANCE_GEOFENCE',
+      message: `You appear to be outside the PG attendance area (${Math.round(distance)}m away). If you are actually on premises, contact the front desk.`,
+    };
+  }
+
+  return {
+    ok: true,
+    proof: {
+      distanceMeters: Math.round(distance * 10) / 10,
+      accuracyMeters: Math.round(location.accuracyMeters * 10) / 10,
+      insideGeofence: true,
+      isMocked: false,
+      capturedAt: new Date(),
+    },
+  };
+}
+
+function hasAttendanceLocationConsent(tenant: Record<string, unknown>): boolean {
+  const consent = tenant.attendanceLocationConsent as { givenAt?: Date | string } | undefined;
+  return Boolean(consent?.givenAt);
+}
+
+function locationConsentRequiredResponse(c: ContextLike) {
+  return c.json(
+    {
+      success: false,
+      error: {
+        code: 'LOCATION_CONSENT_REQUIRED',
+        message:
+          'Review and accept the one-time attendance location privacy notice, then try again. You can also contact the front desk.',
+      },
+    },
+    403,
+  );
+}
+
+type ContextLike = {
+  json: (body: unknown, status?: number) => Response | Promise<Response>;
+};
+
+function verificationStateForActor(
+  role: string | undefined,
+  residentClass: ResidentClass,
+): 'not_required' | 'pending_review' | 'verified' {
+  if (role === 'admin') return 'verified';
+  return residentClass === 'adult' ? 'not_required' : 'pending_review';
+}
+
 // ── Helper: get today's date string in YYYY-MM-DD (PG timezone) ──
 function today(): string {
   return todayInTZ();
@@ -50,13 +208,31 @@ function today(): string {
 
 // ── Helper: map lean doc to frontend-friendly shape ─────
 function mapRecord(doc: Record<string, unknown>) {
-  const tenant = doc.tenantId as Record<string, unknown> | undefined;
+  const source = (doc._doc as Record<string, unknown> | undefined) ?? doc;
+  const objectId = String(source._id ?? doc._id ?? '');
+  const tenant = source.tenantId as Record<string, unknown> | undefined;
   const tenantUser = tenant?.userId as Record<string, unknown> | undefined;
   const room = tenant?.roomId as Record<string, unknown> | undefined;
-  const recordedBy = doc.recordedBy as Record<string, unknown> | undefined;
+  const recordedBy = source.recordedBy as Record<string, unknown> | undefined;
+  const verifiedBy = source.verifiedBy as Record<string, unknown> | undefined;
+  const locationProof = source.locationProof as Record<string, unknown> | undefined;
+  const checkOutLocationProof = source.checkOutLocationProof as Record<string, unknown> | undefined;
 
   return {
-    ...doc,
+    ...source,
+    _id: objectId,
+    id: objectId,
+    verificationStatus: source.verificationStatus ?? 'not_required',
+    verifiedAt: source.verifiedAt ?? null,
+    verificationNotes: source.verificationNotes ?? '',
+    locationProof:
+      locationProof && typeof locationProof.insideGeofence === 'boolean'
+        ? { ...locationProof }
+        : undefined,
+    checkOutLocationProof:
+      checkOutLocationProof && typeof checkOutLocationProof.insideGeofence === 'boolean'
+        ? { ...checkOutLocationProof }
+        : undefined,
     tenant: tenant
       ? {
           _id: String(tenant._id ?? ''),
@@ -71,12 +247,12 @@ function mapRecord(doc: Record<string, unknown>) {
           room: room ? { _id: String(room._id ?? ''), roomNumber: room.roomNumber } : null,
         }
       : null,
-    checkInTime: doc.checkIn,
-    checkOutTime: doc.checkOut,
+    checkInTime: source.checkIn,
+    checkOutTime: source.checkOut,
     recordedBy: recordedBy ? { _id: String(recordedBy._id ?? ''), name: recordedBy.name } : null,
+    verifiedBy: verifiedBy ? { _id: String(verifiedBy._id ?? ''), name: verifiedBy.name } : null,
   };
 }
-
 // ── Router ───────────────────────────────────────────────
 
 const attendance = new Hono();
@@ -115,6 +291,22 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
     );
   }
 
+  const residentClass = residentClassForTenant(tenant as unknown as Record<string, unknown>);
+  let locationProof: Record<string, unknown> | undefined;
+  if (authUser?.role === 'tenant' && residentClass !== 'adult') {
+    if (!hasAttendanceLocationConsent(tenant as unknown as Record<string, unknown>)) {
+      return locationConsentRequiredResponse(c);
+    }
+    const validation = await validateStrictLocationProof(body.location);
+    if (!validation.ok) {
+      return c.json(
+        { success: false, error: { code: validation.code, message: validation.message } },
+        validation.status as 400 | 403 | 409,
+      );
+    }
+    locationProof = validation.proof;
+  }
+
   const date = today();
 
   // Check-in window: 5 AM to 11 PM in PG timezone (not server UTC)
@@ -147,6 +339,10 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
       status: 'present',
       method: body.method,
       recordedBy: authUser?.role === 'admin' ? authUser.sub : null,
+      verificationStatus: verificationStateForActor(authUser?.role, residentClass),
+      verifiedBy: authUser?.role === 'admin' ? authUser.sub : null,
+      verifiedAt: authUser?.role === 'admin' ? new Date() : null,
+      locationProof,
     });
 
     return c.json(
@@ -199,6 +395,22 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
     );
   }
 
+  const residentClass = residentClassForTenant(tenant as unknown as Record<string, unknown>);
+  let locationProof: Record<string, unknown> | undefined;
+  if (authUser?.role === 'tenant' && residentClass !== 'adult') {
+    if (!hasAttendanceLocationConsent(tenant as unknown as Record<string, unknown>)) {
+      return locationConsentRequiredResponse(c);
+    }
+    const validation = await validateStrictLocationProof(body.location);
+    if (!validation.ok) {
+      return c.json(
+        { success: false, error: { code: validation.code, message: validation.message } },
+        validation.status as 400 | 403 | 409,
+      );
+    }
+    locationProof = validation.proof;
+  }
+
   const date = today();
 
   const record = await AttendanceRecord.findOne(safeFilter({ tenantId: body.tenantId, date }));
@@ -217,6 +429,17 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
 
   record.checkOut = new Date();
   record.status = 'present';
+  if (locationProof)
+    record.checkOutLocationProof = locationProof as typeof record.checkOutLocationProof;
+  if (authUser?.role === 'admin') {
+    record.verificationStatus = 'verified';
+    record.verifiedBy = authUser.sub as unknown as typeof record.verifiedBy;
+    record.verifiedAt = new Date();
+  } else if (residentClass !== 'adult') {
+    record.verificationStatus = 'pending_review';
+  } else if (!record.verificationStatus) {
+    record.verificationStatus = 'not_required';
+  }
   await record.save();
 
   const updated = await AttendanceRecord.findById(record._id)
@@ -254,6 +477,9 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
       method: body.method,
       notes: body.notes ?? '',
       recordedBy: authUser.sub,
+      verificationStatus: 'verified',
+      verifiedBy: authUser.sub,
+      verifiedAt: new Date(),
     });
 
     writeAuditLog({
@@ -300,6 +526,7 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
   const method = c.req.query('method');
+  const verificationStatus = c.req.query('verificationStatus');
   const tenantId = c.req.query('tenantId');
   const search = c.req.query('search')?.trim();
 
@@ -322,6 +549,12 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
       return badRequest(c, 'Invalid method filter', 'INVALID_METHOD');
     }
     filter.method = method;
+  }
+  if (verificationStatus) {
+    if (!['not_required', 'pending_review', 'verified', 'rejected'].includes(verificationStatus)) {
+      return badRequest(c, 'Invalid verification status filter', 'INVALID_VERIFICATION_STATUS');
+    }
+    filter.verificationStatus = verificationStatus;
   }
   if (date) {
     if (!ymdRegex.test(date)) return badRequest(c, 'date must be YYYY-MM-DD');
@@ -412,14 +645,23 @@ attendance.get('/today', authGuard, adminOnly, async (c) => {
     .lean();
 
   const allActiveTenants = await Tenant.countDocuments({ isActive: true });
+  const finalVerification = (r: unknown) =>
+    ['verified', 'not_required'].includes(
+      String((r as unknown as Record<string, unknown>).verificationStatus ?? 'not_required'),
+    );
   const present = records.filter(
-    (r) => (r as unknown as Record<string, unknown>).status === 'present',
+    (r) => (r as unknown as Record<string, unknown>).status === 'present' && finalVerification(r),
   ).length;
   const absent = records.filter(
     (r) => (r as unknown as Record<string, unknown>).status === 'absent',
   ).length;
   const onLeave = records.filter(
     (r) => (r as unknown as Record<string, unknown>).status === 'on_leave',
+  ).length;
+  const pendingReview = records.filter(
+    (r) =>
+      (r as unknown as Record<string, unknown>).status === 'present' &&
+      (r as unknown as Record<string, unknown>).verificationStatus === 'pending_review',
   ).length;
   const notReturned = allActiveTenants - records.length;
 
@@ -429,7 +671,7 @@ attendance.get('/today', authGuard, adminOnly, async (c) => {
     success: true,
     data: {
       date,
-      summary: { total: allActiveTenants, present, absent, onLeave, notReturned },
+      summary: { total: allActiveTenants, present, absent, onLeave, notReturned, pendingReview },
       records: mapped,
     },
   });
@@ -534,22 +776,40 @@ attendance.get('/summary', authGuard, async (c) => {
   };
   if (tenantId) filterBase.tenantId = tenantId;
   const rows = await AttendanceRecord.find(safeFilter(filterBase))
-    .select('date status tenantId')
+    .select('date status tenantId verificationStatus')
     .lean();
 
   const days: Record<
     string,
-    { present: number; absent: number; on_leave: number; not_returned: number; total: number }
+    {
+      present: number;
+      absent: number;
+      on_leave: number;
+      not_returned: number;
+      pending_review: number;
+      total: number;
+    }
   > = {};
-  for (const row of rows as unknown as Array<{ date: string; status: string }>) {
+  for (const row of rows as unknown as Array<{
+    date: string;
+    status: string;
+    verificationStatus?: string;
+  }>) {
     const entry = days[row.date] ?? {
       present: 0,
       absent: 0,
       on_leave: 0,
       not_returned: 0,
+      pending_review: 0,
       total: 0,
     };
-    if (row.status === 'present') entry.present += 1;
+    const finalVerification =
+      row.verificationStatus === undefined ||
+      row.verificationStatus === 'verified' ||
+      row.verificationStatus === 'not_required';
+    if (row.status === 'present' && row.verificationStatus === 'pending_review')
+      entry.pending_review += 1;
+    else if (row.status === 'present' && finalVerification) entry.present += 1;
     else if (row.status === 'absent') entry.absent += 1;
     else if (row.status === 'on_leave') entry.on_leave += 1;
     else if (row.status === 'not_returned') entry.not_returned += 1;
@@ -646,6 +906,70 @@ function parseTimeOnDate(dateStr: string, timeStr: string): Date | null {
   return d;
 }
 
+// ── POST /attendance/:id/verify — admin verifies or rejects self-reported proof ──
+attendance.post(
+  '/:id/verify',
+  authGuard,
+  adminOnly,
+  zValidator(
+    'json',
+    z.strictObject({
+      decision: z.enum(['verified', 'rejected']),
+      notes: z.string().trim().max(500).optional(),
+    }),
+  ),
+  async (c) => {
+    const id = parseId(c.req.param('id'));
+    if (!id) return badRequest(c, 'Invalid attendance ID');
+    const body = c.req.valid('json');
+    const authUser = c.get('user');
+
+    if (body.decision === 'rejected' && !body.notes?.trim()) {
+      return badRequest(c, 'Rejection notes are required.', 'VERIFICATION_NOTES_REQUIRED');
+    }
+
+    const record = await AttendanceRecord.findById(id);
+    if (!record) return notFound(c, 'Attendance record');
+    if (record.verificationStatus !== 'pending_review') {
+      return badRequest(
+        c,
+        'Only pending self-reported attendance can be reviewed.',
+        'ATTENDANCE_NOT_PENDING_REVIEW',
+      );
+    }
+
+    record.verificationStatus = body.decision;
+    record.verifiedBy = authUser.sub as unknown as typeof record.verifiedBy;
+    record.verifiedAt = new Date();
+    record.verificationNotes = body.notes?.trim() ?? '';
+    await record.save();
+
+    writeAuditLog({
+      userId: authUser.sub,
+      action: 'update',
+      resource: 'attendance_verification',
+      resourceId: id,
+      details: {
+        tenantId: record.tenantId.toString(),
+        date: record.date,
+        decision: body.decision,
+      },
+    });
+
+    const populated = await AttendanceRecord.findById(id)
+      .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
+      .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+      .populate('recordedBy', 'name')
+      .populate('verifiedBy', 'name')
+      .lean();
+
+    return c.json({
+      success: true,
+      data: mapRecord(populated as unknown as Record<string, unknown>),
+    });
+  },
+);
+
 // ── PUT /attendance/:id — admin correction ──────────────
 attendance.put(
   '/:id',
@@ -676,6 +1000,9 @@ attendance.put(
         checkOutRaw === '' || checkOutRaw === null ? null : parseTimeOnDate(dateStr, checkOutRaw);
     }
 
+    existing.verificationStatus = 'verified';
+    existing.verifiedBy = c.get('user').sub as unknown as typeof existing.verifiedBy;
+    existing.verifiedAt = new Date();
     await existing.save();
 
     const authUser = c.get('user');

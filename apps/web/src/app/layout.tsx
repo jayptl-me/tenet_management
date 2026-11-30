@@ -4,23 +4,32 @@ import { ThemeProvider } from '@/themes/ThemeProvider';
 import ServerWakeupOverlay from '@/components/shared/ServerWakeupOverlay';
 import AppProviders from '@/components/shared/AppProviders';
 
+const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+
 export const metadata: Metadata = {
   title: {
-    default: 'Apex PG — Premium Paying Guest Accommodation',
-    template: '%s | Apex PG',
+    default: 'Tenet PG Management',
+    template: '%s | Tenet PG Management',
   },
   description:
-    'Safe, comfortable, and well-managed paying guest accommodations with transparent billing, real-time updates, and zero hassle. Premium PG living for working professionals and students.',
-  keywords: ['PG accommodation', 'paying guest', 'hostel', 'co-living', 'PG management', 'Apex PG'],
-  authors: [{ name: 'Apex PG' }],
-  creator: 'Apex PG',
-  metadataBase: new URL('https://apexpg.com'),
+    'Safe, comfortable, and well-managed paying guest accommodations with transparent billing, real-time updates, and zero hassle. PG operations, billing, residents, visitors and community services.',
+  keywords: [
+    'PG accommodation',
+    'paying guest',
+    'hostel',
+    'co-living',
+    'PG management',
+    'Tenet PG Management',
+  ],
+  authors: [{ name: 'Tenet PG Management' }],
+  creator: 'Tenet PG Management',
+  metadataBase: new URL(appUrl),
   openGraph: {
     type: 'website',
     locale: 'en_IN',
-    url: 'https://apexpg.com',
-    siteName: 'Apex PG',
-    title: 'Apex PG — Premium Paying Guest Accommodation',
+    url: appUrl,
+    siteName: 'Tenet PG Management',
+    title: 'Tenet PG Management',
     description:
       'Safe, comfortable, and well-managed paying guest accommodations with transparent billing and real-time updates.',
     images: [
@@ -28,13 +37,13 @@ export const metadata: Metadata = {
         url: '/og-image.png',
         width: 1200,
         height: 630,
-        alt: 'Apex PG — Premium PG Living',
+        alt: 'Tenet PG Management',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Apex PG — Premium Paying Guest Accommodation',
+    title: 'Tenet PG Management',
     description:
       'Safe, comfortable, and well-managed paying guest accommodations with transparent billing and real-time updates.',
     images: ['/og-image.png'],

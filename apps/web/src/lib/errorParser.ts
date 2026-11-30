@@ -80,6 +80,23 @@ const CODE_MESSAGES: Record<string, string> = {
   UPLOAD_FAILED: 'The upload could not be completed. Please try again.',
 };
 
+function isSafeUserMessage(message: string): boolean {
+  if (message.length > 180) return false;
+  return !/(mongoose|mongodb|objectid|cast to|validation failed|ECONN|ENOTFOUND|undefined|null pointer|stack trace|TypeError|ReferenceError|Path `)/i.test(
+    message,
+  );
+}
+
+function backendMessageOrFallback(
+  backendMessage: string | undefined,
+  code: string,
+  status: number,
+): string {
+  if (CODE_MESSAGES[code]) return CODE_MESSAGES[code];
+  if (backendMessage && isSafeUserMessage(backendMessage)) return backendMessage;
+  return STATUS_MESSAGES[status] ?? 'An unexpected error occurred. Please try again.';
+}
+
 /**
  * Parse any error thrown during an API call and return a structured ParsedError.
  *
@@ -117,11 +134,7 @@ export async function parseApiError(error: unknown): Promise<ParsedError> {
         const code = body.error.code ?? `HTTP_${status}`;
         const backendMessage = body.error.message;
         // Use context-aware message: specific code translation → backend message → status default
-        const message =
-          CODE_MESSAGES[code] ??
-          backendMessage ??
-          STATUS_MESSAGES[status] ??
-          'An unexpected error occurred. Please try again.';
+        const message = backendMessageOrFallback(backendMessage, code, status);
 
         return {
           code,
@@ -161,7 +174,6 @@ export async function parseApiError(error: unknown): Promise<ParsedError> {
   // Generic fallback
   return {
     code: 'UNKNOWN_ERROR',
-    message:
-      error instanceof Error ? error.message : 'An unexpected error occurred. Please try again.',
+    message: 'An unexpected error occurred. Please try again.',
   };
 }

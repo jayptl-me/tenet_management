@@ -501,6 +501,7 @@ function TenantForm() {
                   />
                   <DatePicker
                     label="Date of Birth"
+                    helperText="Used for age-aware attendance. Missing or under-18 residents need geofence proof and desk review."
                     error={err.dob?.message}
                     leftIcon={<CalendarDays className="h-4 w-4" />}
                     name="dob"
@@ -528,7 +529,7 @@ function TenantForm() {
                   <Input label="Native State" placeholder="State" {...register('permanentState')} />
                   <Input
                     label="Native Police Station"
-                    placeholder="Police Station jurisdiction"
+                    placeholder="Jurisdiction"
                     {...register('permanentPoliceStation')}
                   />
                 </FormGrid>

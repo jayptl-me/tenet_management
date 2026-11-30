@@ -21,74 +21,74 @@ class TenantMoreScreen extends ConsumerWidget {
             leading: const Icon(Icons.person_outline),
             title: const Text('My Profile'),
             subtitle: const Text('Room, rent, emergency contact'),
-            onTap: () => context.go('/tenant/profile'),
+            onTap: () => context.push('/tenant/profile'),
           ),
           ListTile(
             leading: const Icon(Icons.meeting_room_outlined),
             title: const Text('My Room & Roommates'),
             subtitle: const Text('Bed layout, co-occupants, room amenities'),
-            onTap: () => context.go('/tenant/room'),
+            onTap: () => context.push('/tenant/room'),
           ),
           ListTile(
             leading: const Icon(Icons.report_problem_outlined),
             title: const Text('Complaints'),
-            onTap: () => context.go('/tenant/complaints'),
+            onTap: () => context.push('/tenant/complaints'),
           ),
           ListTile(
             leading: const Icon(Icons.room_service_outlined),
             title: const Text('Services & Amenities'),
             subtitle: const Text('Wi-Fi, water, lift operational health'),
-            onTap: () => context.go('/tenant/services'),
+            onTap: () => context.push('/tenant/services'),
           ),
           ListTile(
             leading: const Icon(Icons.bolt_outlined),
             title: const Text('Electricity & Submeters'),
             subtitle: const Text('Units consumed, tariff rates, occupant share'),
-            onTap: () => context.go('/tenant/electricity'),
+            onTap: () => context.push('/tenant/electricity'),
           ),
-          // Menus always-on; meal feedback flag only gates feedback API
-          ListTile(
-            leading: const Icon(Icons.restaurant_outlined),
-            title: const Text('Meals & menu'),
-            onTap: () => context.go('/tenant/meals'),
-          ),
+          if (features.messEnabled)
+            ListTile(
+              leading: const Icon(Icons.restaurant_outlined),
+              title: const Text('Meals & menu'),
+              onTap: () => context.push('/tenant/meals'),
+            ),
           if (features.laundryEnabled)
             ListTile(
               leading: const Icon(Icons.local_laundry_service_outlined),
               title: const Text('Laundry'),
-              onTap: () => context.go('/tenant/laundry'),
+              onTap: () => context.push('/tenant/laundry'),
             ),
           if (features.laundryEnabled)
             ListTile(
               leading: const Icon(Icons.local_laundry_service_outlined),
               title: const Text('Washing Machines'),
               subtitle: const Text('Claim, timer, release'),
-              onTap: () => context.go('/tenant/washing-machines'),
+              onTap: () => context.push('/tenant/washing-machines'),
             ),
           if (features.noticeBoardEnabled)
             ListTile(
               leading: const Icon(Icons.campaign_outlined),
               title: const Text('Notices'),
-              onTap: () => context.go('/tenant/notices'),
+              onTap: () => context.push('/tenant/notices'),
             ),
           if (features.leavesEnabled)
             ListTile(
               leading: const Icon(Icons.event_busy_outlined),
               title: const Text('Leave Applications'),
               subtitle: const Text('Apply for leave'),
-              onTap: () => context.go('/tenant/leaves'),
+              onTap: () => context.push('/tenant/leaves'),
             ),
           if (features.attendanceEnabled)
             ListTile(
               leading: const Icon(Icons.how_to_reg_outlined),
               title: const Text('Attendance'),
               subtitle: const Text('Check in / check out'),
-              onTap: () => context.go('/tenant/attendance'),
+              onTap: () => context.push('/tenant/attendance'),
             ),
           ListTile(
             leading: const Icon(Icons.notifications_outlined),
             title: const Text('Notifications'),
-            onTap: () => context.go('/tenant/notifications'),
+            onTap: () => context.push('/tenant/notifications'),
           ),
           if (features.visitorManagementEnabled) ...[
             const Divider(),

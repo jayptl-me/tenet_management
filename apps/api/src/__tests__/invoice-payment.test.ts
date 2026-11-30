@@ -7,6 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import mongoose from 'mongoose';
+import { Hono } from 'hono';
 import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
 import { User } from '../models/user.js';
@@ -16,8 +17,22 @@ import { Payment } from '../models/payment.js';
 import { generateSingleInvoice } from '../services/invoice.service.js';
 import { updateInvoicePaymentStatus } from '../services/payment-status.service.js';
 import { getPaymentsMonthSummary } from '../routes/payments.js';
+import tenantRoutes from '../routes/tenants.js';
+import { signAccessToken } from '../lib/jwt.js';
+import { globalErrorHandler } from '../middleware/errorHandler.js';
 
 type AnyDoc = Record<string, unknown>;
+
+function buildTenantTestApp() {
+  const app = new Hono();
+  app.onError(globalErrorHandler);
+  const api = new Hono().basePath('/api/v1');
+  api.route('/tenants', tenantRoutes);
+  app.route('/', api);
+  return app;
+}
+
+const tenantRouteApp = buildTenantTestApp();
 
 const floorCreate = Floor.create.bind(Floor) as unknown as (doc: AnyDoc) => Promise<AnyDoc>;
 const roomCreate = Room.create.bind(Room) as unknown as (doc: AnyDoc) => Promise<AnyDoc>;
@@ -70,7 +85,7 @@ async function seedActiveTenant(rent = 9000) {
 }
 
 describe('Invoice-Payment happy path', () => {
-  it('generateSingleInvoice creates invoice+pending payment; full pay marks invoice paid', async () => {
+  it('generateSingleInvoice creates draft invoice+open payment expectation; send then full pay marks invoice paid', async () => {
     const { tenant, rent } = await seedActiveTenant(9500);
     const month = '2026-03';
 
@@ -80,13 +95,16 @@ describe('Invoice-Payment happy path', () => {
     });
 
     expect(invoice).toBeTruthy();
-    expect(invoice.status).toBe('sent');
+    expect(invoice.status).toBe('draft');
     expect(invoice.month).toBe(month);
     expect(invoice.rentAmount).toBe(rent);
     // pre-save recomputes total from rent + electricity + other
     const reloaded = await Invoice.findById(invoice._id);
     expect(reloaded).toBeTruthy();
     expect((reloaded!.totalAmount as number) >= rent).toBe(true);
+
+    reloaded!.status = 'sent';
+    await reloaded!.save();
 
     const pending = await Payment.findOne({
       invoiceId: String(invoice._id),
@@ -110,6 +128,64 @@ describe('Invoice-Payment happy path', () => {
     const paidPayment = await Payment.findById(pending!._id);
     expect(paidPayment!.status).toBe('paid');
     expect(paidPayment!.paidAt).toBeTruthy();
+  });
+
+  it('tenant invoice list hides unissued drafts while admin can still see them', async () => {
+    const { tenant } = await seedActiveTenant(9200);
+    const invoice = await generateSingleInvoice({
+      tenantId: String(tenant._id),
+      month: '2026-05',
+    });
+    expect(invoice.status).toBe('draft');
+
+    const tenantToken = await signAccessToken({ sub: String(tenant.userId), role: 'tenant' });
+    const admin = await userCreate({
+      name: 'Invoice Admin',
+      email: `invoice-admin-${Date.now()}@example.com`,
+      phone: `+91955${String(Date.now()).slice(-7)}`,
+      passwordHash: 'dummyhash',
+      role: 'admin',
+      isActive: true,
+    });
+    const adminToken = await signAccessToken({ sub: String(admin._id), role: 'admin' });
+
+    const tenantDraftResponse = await tenantRouteApp.request(
+      `/api/v1/tenants/${tenant._id}/invoices`,
+      {
+        headers: { Authorization: `Bearer ${tenantToken}` },
+      },
+    );
+    expect(tenantDraftResponse.status).toBe(200);
+    const tenantDraftJson = (await tenantDraftResponse.json()) as AnyDoc;
+    expect(tenantDraftJson.data).toEqual([]);
+
+    const adminDraftResponse = await tenantRouteApp.request(
+      `/api/v1/tenants/${tenant._id}/invoices`,
+      {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      },
+    );
+    expect(adminDraftResponse.status).toBe(200);
+    const adminDraftJson = (await adminDraftResponse.json()) as AnyDoc;
+    expect(
+      (adminDraftJson.data as AnyDoc[]).some((row) => String(row._id) === String(invoice._id)),
+    ).toBe(true);
+
+    const reloaded = await Invoice.findById(invoice._id);
+    reloaded!.status = 'sent';
+    await reloaded!.save();
+
+    const tenantSentResponse = await tenantRouteApp.request(
+      `/api/v1/tenants/${tenant._id}/invoices`,
+      {
+        headers: { Authorization: `Bearer ${tenantToken}` },
+      },
+    );
+    expect(tenantSentResponse.status).toBe(200);
+    const tenantSentJson = (await tenantSentResponse.json()) as AnyDoc;
+    expect(
+      (tenantSentJson.data as AnyDoc[]).some((row) => String(row._id) === String(invoice._id)),
+    ).toBe(true);
   });
 
   it('partial payment leaves invoice partial', async () => {

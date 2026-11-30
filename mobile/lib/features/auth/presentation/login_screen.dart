@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/models/user.dart';
 import '../../../core/config/env.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/user_error_message.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 
@@ -177,9 +179,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 } catch (e) {
                                   setSheetState(() {
                                     sending = false;
-                                    localError = e
-                                        .toString()
-                                        .replaceFirst('Exception: ', '');
+                                    localError = userErrorMessage(e);
                                   });
                                 }
                               },
@@ -314,42 +314,44 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         : const Text('Sign in'),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _submitting
-                              ? null
-                              : () => _fillDemo(
-                                  'rahul@example.com',
-                                ),
-                          icon: const Icon(Icons.person_outline, size: 16),
-                          label: const Text('Demo tenant'),
+                  if (kDebugMode) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _submitting
+                                ? null
+                                : () => _fillDemo(
+                                    'rahul@example.com',
+                                  ),
+                            icon: const Icon(Icons.person_outline, size: 16),
+                            label: const Text('Demo tenant'),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _submitting
-                              ? null
-                              : () => _fillDemo(
-                                  'rajesh.sharma@example.com',
-                                ),
-                          icon: const Icon(Icons.family_restroom, size: 16),
-                          label: const Text('Demo guardian'),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _submitting
+                                ? null
+                                : () => _fillDemo(
+                                    'rajesh.sharma@example.com',
+                                  ),
+                            icon: const Icon(Icons.family_restroom, size: 16),
+                            label: const Text('Demo guardian'),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Demo accounts are seeded via: bun run seed:sample',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppTheme.mutedSoft,
-                        ),
-                  ),
-                  const SizedBox(height: 16),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Demo accounts are seeded via: bun run seed:sample',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppTheme.mutedSoft,
+                          ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   Text(
                     'Admins use the web admin panel. This app is for residents and guardians.',
                     textAlign: TextAlign.center,

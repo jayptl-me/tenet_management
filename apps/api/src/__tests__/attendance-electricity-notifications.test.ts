@@ -71,7 +71,7 @@ async function seedTestTenant() {
 
   const n = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const floor = await Floor.create({
-    floorNumber: 50 + (Date.now() % 40),
+    floorNumber: 50000 + Math.floor(Math.random() * 400000),
     label: `Test Floor ${n}`,
     totalRooms: 1,
   });
@@ -97,6 +97,9 @@ async function seedTestTenant() {
     moveInDate: new Date('2026-01-01'),
     monthlyRent: 8500,
     isActive: true,
+    verificationProfile: {
+      dob: new Date('1995-01-01T00:00:00.000Z'),
+    },
   });
   const adminUser = await User.create({
     name: 'Admin Tester',
@@ -131,6 +134,136 @@ async function seedTestTenant() {
 }
 
 describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
+  it('Attendance trust flow: adults self-report, minors require geofence and admin review', async () => {
+    // Current suite execution is inside the configured 5 AM-11 PM IST check-in window.
+    await AppConfig.findOneAndUpdate(
+      {},
+      {
+        $set: {
+          attendanceGeofence: {
+            latitude: 18.5204,
+            longitude: 73.8567,
+            radiusMeters: 150,
+            maxAccuracyMeters: 100,
+          },
+        },
+      },
+      { upsert: true },
+    );
+
+    const adult = await seedTestTenant();
+    const adultRes = await req('POST', '/api/v1/attendance/check-in', {
+      token: adult.tenantToken,
+      body: { tenantId: String(adult.tenant._id), method: 'app' },
+    });
+    expect(adultRes.status).toBe(201);
+    expect((adultRes.json.data as AnyDoc).verificationStatus).toBe('not_required');
+    expect((adultRes.json.data as AnyDoc).locationProof).toBeUndefined();
+
+    const minorSeed = await seedTestTenant();
+    await Tenant.findByIdAndUpdate(minorSeed.tenant._id, {
+      $set: { 'verificationProfile.dob': new Date('2012-01-01T00:00:00.000Z') },
+    });
+
+    const missingConsent = await req('POST', '/api/v1/attendance/check-in', {
+      token: minorSeed.tenantToken,
+      body: { tenantId: String(minorSeed.tenant._id), method: 'app' },
+    });
+    expect(missingConsent.status).toBe(403);
+    expect((missingConsent.json.error as AnyDoc).code).toBe('LOCATION_CONSENT_REQUIRED');
+
+    await Tenant.findByIdAndUpdate(minorSeed.tenant._id, {
+      $set: {
+        attendanceLocationConsent: {
+          version: 'attendance-geofence-v1',
+          givenAt: new Date(),
+        },
+      },
+    });
+
+    const missingLocation = await req('POST', '/api/v1/attendance/check-in', {
+      token: minorSeed.tenantToken,
+      body: { tenantId: String(minorSeed.tenant._id), method: 'app' },
+    });
+    expect(missingLocation.status).toBe(400);
+    expect((missingLocation.json.error as AnyDoc).code).toBe('LOCATION_REQUIRED');
+
+    const outside = await req('POST', '/api/v1/attendance/check-in', {
+      token: minorSeed.tenantToken,
+      body: {
+        tenantId: String(minorSeed.tenant._id),
+        method: 'app',
+        location: { latitude: 19.076, longitude: 72.8777, accuracyMeters: 20 },
+      },
+    });
+    expect(outside.status).toBe(403);
+    expect((outside.json.error as AnyDoc).code).toBe('OUTSIDE_ATTENDANCE_GEOFENCE');
+
+    const inaccurate = await req('POST', '/api/v1/attendance/check-in', {
+      token: minorSeed.tenantToken,
+      body: {
+        tenantId: String(minorSeed.tenant._id),
+        method: 'app',
+        location: { latitude: 18.5204, longitude: 73.8567, accuracyMeters: 2774481 },
+      },
+    });
+    expect(inaccurate.status).toBe(400);
+    expect((inaccurate.json.error as AnyDoc).code).toBe('LOCATION_ACCURACY_TOO_LOW');
+    expect((inaccurate.json.error as AnyDoc).message).toContain('front desk');
+
+    const inside = await req('POST', '/api/v1/attendance/check-in', {
+      token: minorSeed.tenantToken,
+      body: {
+        tenantId: String(minorSeed.tenant._id),
+        method: 'app',
+        location: {
+          latitude: 18.5204,
+          longitude: 73.8567,
+          accuracyMeters: 20,
+          capturedAt: '2026-05-10T10:00:00.000Z',
+        },
+      },
+    });
+    expect(inside.status).toBe(201);
+    const record = inside.json.data as AnyDoc;
+    expect(record.verificationStatus).toBe('pending_review');
+    expect((record.locationProof as AnyDoc).insideGeofence).toBe(true);
+    expect(record.locationProof).not.toHaveProperty('latitude');
+    expect(record.locationProof).not.toHaveProperty('longitude');
+
+    const checkout = await req('POST', '/api/v1/attendance/check-out', {
+      token: minorSeed.tenantToken,
+      body: {
+        tenantId: String(minorSeed.tenant._id),
+        location: { latitude: 18.5204, longitude: 73.8567, accuracyMeters: 20 },
+      },
+    });
+    expect(checkout.status).toBe(200);
+    const checkoutData = checkout.json.data as AnyDoc;
+    expect((checkoutData.locationProof as AnyDoc).insideGeofence).toBe(true);
+    expect((checkoutData.checkOutLocationProof as AnyDoc).insideGeofence).toBe(true);
+    expect(checkoutData.checkOutLocationProof).not.toHaveProperty('latitude');
+    expect(checkoutData.checkOutLocationProof).not.toHaveProperty('longitude');
+
+    const rejectedWithoutNotes = await req(
+      'POST',
+      `/api/v1/attendance/${String(record.id ?? record._id)}/verify`,
+      { token: minorSeed.adminToken, body: { decision: 'rejected' } },
+    );
+    expect(rejectedWithoutNotes.status).toBe(400);
+
+    const verified = await req(
+      'POST',
+      `/api/v1/attendance/${String(record.id ?? record._id)}/verify`,
+      {
+        token: minorSeed.adminToken,
+        body: { decision: 'verified', notes: 'Desk confirmed arrival' },
+      },
+    );
+    expect(verified.status).toBe(200);
+    expect((verified.json.data as AnyDoc).verificationStatus).toBe('verified');
+  });
+
   it('Attendance flow: check-in, check-out, summary, and manual recording', async () => {
     const { tenant, tenantToken, adminToken } = await seedTestTenant();
 
@@ -155,6 +288,7 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
     });
     expect(todayRes.status).toBe(200);
     expect(todayRes.json.success).toBe(true);
+    expect((todayRes.json.data as AnyDoc).summary).toHaveProperty('pendingReview');
 
     // 4. Admin manual attendance entry
     const manualRes = await req('POST', '/api/v1/attendance/manual', {

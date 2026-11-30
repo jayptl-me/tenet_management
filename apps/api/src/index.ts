@@ -53,7 +53,7 @@ app.use(
     },
     credentials: true,
     maxAge: 86400,
-    allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id'],
+    allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', 'Idempotency-Key'],
     exposeHeaders: ['X-Request-Id'],
   }),
 );

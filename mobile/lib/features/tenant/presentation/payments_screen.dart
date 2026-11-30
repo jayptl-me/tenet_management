@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/payment_receipt.dart';
 import '../../../core/network/open_bytes.dart';
+import '../../../core/utils/user_error_message.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/payment_receipt_card.dart';
 import '../../shared/widgets/portal_widgets.dart';
@@ -18,7 +19,8 @@ class TenantPaymentsScreen extends ConsumerStatefulWidget {
   final String? invoiceId;
 
   @override
-  ConsumerState<TenantPaymentsScreen> createState() => _TenantPaymentsScreenState();
+  ConsumerState<TenantPaymentsScreen> createState() =>
+      _TenantPaymentsScreenState();
 }
 
 class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
@@ -47,6 +49,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
   Map<String, dynamic>? _qr;
   bool _qrLoading = false;
   String? _qrError;
+  String? _utrError;
 
   @override
   void initState() {
@@ -96,9 +99,11 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
         repo.myInvoices(),
       ]);
       if (!mounted) return;
-      final open = results[1]
-          .where((i) => i['status'] != 'paid' && i['status'] != 'cancelled')
-          .toList();
+      final open = results[1].where((i) {
+        if (i['status'] == 'paid' || i['status'] == 'cancelled') return false;
+        final balance = (i['balance'] as num?)?.toDouble();
+        return balance == null || balance > 0.001;
+      }).toList();
       final preferred = _invoiceId;
       final preferredExists = preferred != null &&
           preferred.isNotEmpty &&
@@ -123,7 +128,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = userErrorMessage(e);
         _loading = false;
       });
     }
@@ -149,7 +154,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _qrError = e.toString().replaceFirst('Exception: ', '');
+        _qrError = userErrorMessage(e);
         _qrLoading = false;
       });
     }
@@ -215,8 +220,10 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     if (target == null) return;
     final id = target['_id']?.toString() ?? target['id']?.toString() ?? '';
     if (id.isEmpty) return;
-    setState(() => _invoiceId = id);
-    await _loadQr(id);
+    if (_invoiceId != id) {
+      setState(() => _invoiceId = id);
+      await _loadQr(id);
+    }
     _scrollToTop();
   }
 
@@ -235,22 +242,31 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
   }
 
   Future<void> _submitUtr() async {
-    if (_invoiceId == null || _utr.text.trim().length < 6) {
-      setState(() => _error = 'Select invoice and enter a valid UTR (min 6 chars).');
+    final utr = _utr.text.trim().toUpperCase();
+    if (_invoiceId == null) {
+      setState(() =>
+          _utrError = 'Choose the invoice you paid before submitting the UTR.');
+      return;
+    }
+    if (!RegExp(r'^[A-Z0-9]{6,22}$').hasMatch(utr)) {
+      setState(() => _utrError =
+          'Enter the 6-22 letter/number UTR exactly as shown in your UPI app.');
       return;
     }
     setState(() {
       _submitting = true;
       _error = null;
+      _utrError = null;
       _receipt = null;
       _receiptError = null;
     });
     try {
       final payment = await ref.read(tenantRepositoryProvider).submitUtr(
             invoiceId: _invoiceId!,
-            utrNumber: _utr.text,
-            screenshotUrl:
-                _screenshot.text.trim().isEmpty ? null : _screenshot.text.trim(),
+            utrNumber: utr,
+            screenshotUrl: _screenshot.text.trim().isEmpty
+                ? null
+                : _screenshot.text.trim(),
           );
       if (!mounted) return;
       _utr.clear();
@@ -260,7 +276,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _utrError = userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -278,7 +294,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
       setState(
         () => _receiptError =
             'The office did not return a receipt for this payment. '
-            'Pull to refresh to see it in the payment list.',
+                'Pull to refresh to see it in the payment list.',
       );
       return;
     }
@@ -289,7 +305,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
         setState(
           () => _receiptError =
               'The receipt for this payment is not available yet. '
-              'Pull to refresh to try again.',
+                  'Pull to refresh to try again.',
         );
         return;
       }
@@ -300,7 +316,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(
-        () => _receiptError = e.toString().replaceFirst('Exception: ', ''),
+        () => _receiptError = userErrorMessage(e),
       );
     }
   }
@@ -400,186 +416,206 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                       ),
                     ),
                   ],
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Pay via UPI',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      key: ValueKey(
-                        'pay-invoice-$_invoiceId-${_invoices.length}',
-                      ),
-                      initialValue: _invoiceId != null &&
-                              _invoices.any(
-                                (i) => i['_id']?.toString() == _invoiceId,
-                              )
-                          ? _invoiceId
-                          : null,
-                      decoration: const InputDecoration(labelText: 'Invoice'),
-                      items: _invoices
-                          .map(
-                            (i) {
-                              return DropdownMenuItem(
-                                value: i['_id']?.toString(),
-                                child: Text(
-                                  '${i['invoiceNumber'] ?? i['_id']} · ${_dueLabel(i)}',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              );
-                            },
-                          )
-                          .toList(),
-                      onChanged: (v) => _onInvoiceChanged(v),
-                    ),
-                    const SizedBox(height: 16),
-                    if (_invoiceId == null)
-                      const Text(
-                        'Select an open invoice to show the UPI QR.',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      )
-                    else if (_qrLoading)
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(16),
-                          child: CircularProgressIndicator(),
-                        ),
-                      )
-                    else if (_qrError != null)
-                      ErrorBanner(
-                        message: _qrError!,
-                        onRetry: _invoiceId == null
-                            ? null
-                            : () => _loadQr(_invoiceId!),
-                      )
-                    else if (_qr != null) ...[
-                      if (qrBytes != null)
-                        Center(
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .outlineVariant,
-                              ),
-                            ),
-                            child: Image.memory(
-                              qrBytes,
-                              width: 200,
-                              height: 200,
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                        ),
-                      const SizedBox(height: 12),
-                      _kv('Amount', formatMoney(_qr!['amount'] as num?)),
-                      _kv('Payee', _qr!['payeeName']?.toString() ?? '--'),
-                      _kv('UPI ID', _qr!['upiId']?.toString() ?? '--'),
-                      _kv(
-                        'Invoice',
-                        _qr!['invoiceNumber']?.toString() ?? '--',
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: FilledButton.tonal(
-                              onPressed: _openUpiDeepLink,
-                              child: const Text('Open UPI app'),
-                            ),
+                          Text(
+                            'Pay via UPI',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _copyUpiId,
-                              child: const Text('Copy UPI ID'),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<String>(
+                            key: ValueKey(
+                              'pay-invoice-$_invoiceId-${_invoices.length}',
                             ),
+                            initialValue: _invoiceId != null &&
+                                    _invoices.any(
+                                      (i) => i['_id']?.toString() == _invoiceId,
+                                    )
+                                ? _invoiceId
+                                : null,
+                            decoration:
+                                const InputDecoration(labelText: 'Invoice'),
+                            items: _invoices.map(
+                              (i) {
+                                return DropdownMenuItem(
+                                  value: i['_id']?.toString(),
+                                  child: Text(
+                                    '${i['invoiceNumber'] ?? i['_id']} · ${_dueLabel(i)}',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                );
+                              },
+                            ).toList(),
+                            onChanged: (v) => _onInvoiceChanged(v),
                           ),
+                          const SizedBox(height: 16),
+                          if (_invoiceId == null)
+                            const Text(
+                              'Select an open invoice to show the UPI QR.',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            )
+                          else if (_qrLoading)
+                            const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(16),
+                                child: CircularProgressIndicator(),
+                              ),
+                            )
+                          else if (_qrError != null)
+                            ErrorBanner(
+                              message: _qrError!,
+                              onRetry: _invoiceId == null
+                                  ? null
+                                  : () => _loadQr(_invoiceId!),
+                            )
+                          else if (_qr != null) ...[
+                            if (qrBytes != null)
+                              Center(
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .outlineVariant,
+                                    ),
+                                  ),
+                                  child: Image.memory(
+                                    qrBytes,
+                                    width: 200,
+                                    height: 200,
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 12),
+                            _kv('Amount', formatMoney(_qr!['amount'] as num?)),
+                            _kv('Payee', _qr!['payeeName']?.toString() ?? '--'),
+                            _kv('UPI ID', _qr!['upiId']?.toString() ?? '--'),
+                            _kv(
+                              'Invoice',
+                              _qr!['invoiceNumber']?.toString() ?? '--',
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: FilledButton.tonal(
+                                    onPressed: _openUpiDeepLink,
+                                    child: const Text('Open UPI app'),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: _copyUpiId,
+                                    child: const Text('Copy UPI ID'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Submit UPI UTR',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _utr,
-                      decoration: const InputDecoration(labelText: 'UTR / reference'),
-                      textCapitalization: TextCapitalization.characters,
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _screenshot,
-                      decoration: const InputDecoration(
-                        labelText: 'Screenshot URL (optional)',
-                        hintText: 'https://...',
-                        prefixIcon: Icon(Icons.link, size: 18),
+                  ),
+                  const SizedBox(height: 16),
+                  if (_invoiceId != null)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Submit UPI UTR',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _utr,
+                              decoration: const InputDecoration(
+                                  labelText: 'UTR / reference'),
+                              textCapitalization: TextCapitalization.characters,
+                              onChanged: (_) {
+                                if (_utrError != null) {
+                                  setState(() => _utrError = null);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _screenshot,
+                              decoration: const InputDecoration(
+                                labelText: 'Screenshot URL (optional)',
+                                hintText: 'https://...',
+                                prefixIcon: Icon(Icons.link, size: 18),
+                              ),
+                              keyboardType: TextInputType.url,
+                            ),
+                            const SizedBox(height: 12),
+                            if (_utrError != null) ...[
+                              ErrorBanner(message: _utrError!),
+                              const SizedBox(height: 12),
+                            ],
+                            FilledButton(
+                              onPressed: _submitting ? null : _submitUtr,
+                              child: _submitting
+                                  ? const SizedBox(
+                                      height: 18,
+                                      width: 18,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : const Text('Submit for verification'),
+                            ),
+                          ],
+                        ),
                       ),
-                      keyboardType: TextInputType.url,
                     ),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: _submitting ? null : _submitUtr,
-                      child: _submitting
-                          ? const SizedBox(
-                              height: 18,
-                              width: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Submit for verification'),
+                  const SizedBox(height: 16),
+                  if (_loading)
+                    const SkeletonList(cardCount: 2, height: 72)
+                  else if (_payments.isEmpty)
+                    EmptyState(
+                      message: 'No payments yet',
+                      hint: outstanding == null
+                          ? 'Nothing is due right now. No action needed.'
+                          : 'Pay the outstanding balance with the UPI QR above.',
+                      actionLabel: outstanding == null
+                          ? null
+                          : 'Pay the outstanding balance',
+                      onAction: _payOutstanding,
+                    )
+                  else
+                    ..._payments.map(
+                      (p) => ListCard(
+                        title: formatMoney(p['amount'] as num?),
+                        subtitle: (p['method']?.toString() ?? '--')
+                            .replaceAll('_', ' '),
+                        trailing:
+                            StatusChip(label: p['status']?.toString() ?? '--'),
+                        onTap: () => _showPaymentDetails(p),
+                      ),
                     ),
-                  ],
-                ),
+                ],
               ),
-            ),
-            const SizedBox(height: 16),
-            if (_loading)
-              const SkeletonList(cardCount: 2, height: 72)
-            else if (_payments.isEmpty)
-              EmptyState(
-                message: 'No payments yet',
-                hint: outstanding == null
-                    ? 'Nothing is due right now. No action needed.'
-                    : 'Pay the outstanding balance with the UPI QR above.',
-                actionLabel:
-                    outstanding == null ? null : 'Pay the outstanding balance',
-                onAction: _payOutstanding,
-              )
-            else
-              ..._payments.map(
-                (p) => ListCard(
-                  title: formatMoney(p['amount'] as num?),
-                  subtitle: (p['method']?.toString() ?? '--').replaceAll('_', ' '),
-                  trailing: StatusChip(label: p['status']?.toString() ?? '--'),
-                  onTap: () => _showPaymentDetails(p),
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }
@@ -668,7 +704,8 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                               icon: const Icon(Icons.copy, size: 16),
                               tooltip: 'Copy UTR',
                               onPressed: () async {
-                                await Clipboard.setData(ClipboardData(text: utr));
+                                await Clipboard.setData(
+                                    ClipboardData(text: utr));
                                 if (!ctx.mounted) return;
                                 ScaffoldMessenger.of(ctx).showSnackBar(
                                   SnackBar(content: Text('UTR copied: $utr')),
@@ -718,14 +755,25 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => const Center(child: CircularProgressIndicator()),
+      builder: (ctx) => const AlertDialog(
+        title: Text('Loading receipt'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Fetching your verified payment details.'),
+            SizedBox(height: 16),
+            LinearProgressIndicator(minHeight: 4),
+          ],
+        ),
+      ),
     );
     Map<String, dynamic>? raw;
     String? receiptError;
     try {
       raw = await ref.read(tenantRepositoryProvider).paymentReceipt(paymentId);
     } catch (e) {
-      receiptError = e.toString().replaceFirst('Exception: ', '');
+      receiptError = userErrorMessage(e);
     } finally {
       if (mounted) Navigator.pop(context);
     }
@@ -849,7 +897,8 @@ class _PendingPaymentCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.hourglass_top, size: 18, color: AppTheme.warningText),
+                const Icon(Icons.hourglass_top,
+                    size: 18, color: AppTheme.warningText),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

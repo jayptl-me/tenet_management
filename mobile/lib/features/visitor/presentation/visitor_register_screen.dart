@@ -6,6 +6,7 @@ import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'visitor_home_screen.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class VisitorRegisterScreen extends ConsumerStatefulWidget {
   const VisitorRegisterScreen({super.key});
@@ -18,7 +19,7 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _phone = TextEditingController();
-  final _purpose = TextEditingController(text: 'visit');
+  final _purpose = TextEditingController();
   DateTime _expected = DateTime.now().add(const Duration(hours: 2));
   bool _submitting = false;
   String? _error;
@@ -79,7 +80,7 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
             : e.message;
       });
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -122,7 +123,10 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _purpose,
-                decoration: const InputDecoration(labelText: 'Purpose'),
+                decoration: const InputDecoration(
+                  labelText: 'Purpose',
+                  hintText: 'Family visit, delivery, maintenance...',
+                ),
                 validator: (v) =>
                     v == null || v.trim().isEmpty ? 'Purpose required' : null,
               ),
