@@ -258,11 +258,12 @@ export default function ServiceDetailPage() {
    * A service belongs to a floor, so the residents it reaches are the
    * residents of that floor, read from the rooms the server holds.
    */
-  const { data: floorData } = useApiQuery<FloorRooms>(
+  const { data: floorData, error: floorError } = useApiQuery<FloorRooms>(
     SERVICE_FLOOR_KEY(id),
     `floors/${floorId}/rooms`,
     { enabled: Boolean(floorId) },
   );
+  const floorErrorMessage = errorMessage(floorError);
 
   /**
    * The write trail of this service.
@@ -271,11 +272,16 @@ export default function ServiceDetailPage() {
    * service and not of every service (apps/api/src/routes/audit.ts:19-24). The
    * server keeps the entries for 90 days.
    */
-  const { data: auditTrail } = useApiQuery<AuditEntry[]>(
+  const {
+    data: auditTrail,
+    isPending: auditPending,
+    error: auditError,
+  } = useApiQuery<AuditEntry[]>(
     SERVICE_AUDIT_KEY(id),
     `audit-logs?resource=service&resourceId=${id}&limit=20`,
     { enabled: Boolean(id) },
   );
+  const auditErrorMessage = errorMessage(auditError);
 
   const residents = useMemo<Resident[]>(() => {
     const list: Resident[] = [];
@@ -458,8 +464,8 @@ export default function ServiceDetailPage() {
             </>
           }
         >
-          {(error || errorMessage(queryError)) && (
-            <ErrorBanner message={error || errorMessage(queryError)} />
+          {(error || errorMessage(queryError) || floorErrorMessage) && (
+            <ErrorBanner message={error || errorMessage(queryError) || floorErrorMessage} />
           )}
 
           {writeResult && (
@@ -493,6 +499,10 @@ export default function ServiceDetailPage() {
             {floorId === undefined ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
                 This service is on no floor, so it reaches nobody.
+              </p>
+            ) : floorErrorMessage ? (
+              <p className="text-2xs font-semibold text-(--color-danger-700)">
+                {floorErrorMessage}
               </p>
             ) : residents.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
@@ -553,7 +563,15 @@ export default function ServiceDetailPage() {
               </span>
             }
           >
-            {!auditTrail || auditTrail.length === 0 ? (
+            {auditPending ? (
+              <p className="text-2xs font-medium text-(--color-text-secondary)">
+                reading the server...
+              </p>
+            ) : auditErrorMessage ? (
+              <p className="text-2xs font-semibold text-(--color-danger-700)">
+                {auditErrorMessage}
+              </p>
+            ) : !auditTrail || auditTrail.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
                 The server holds no write entry for this service in the entries it keeps (the
                 entries expire after 90 days).
