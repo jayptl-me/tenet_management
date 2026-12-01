@@ -158,11 +158,16 @@ export default function MenuDetailPage() {
    * The audit route filters by the record, so this is the trail of this day
    * and not of every day (apps/api/src/routes/audit.ts:13-52).
    */
-  const { data: auditTrail } = useApiQuery<AuditEntry[]>(
+  const {
+    data: auditTrail,
+    isPending: auditPending,
+    error: auditError,
+  } = useApiQuery<AuditEntry[]>(
     ['menus', 'audit', menu?._id ?? id],
     `audit-logs?resource=daily_menu&resourceId=${menu?._id ?? id}&limit=20`,
     { enabled: Boolean(menu?._id) },
   );
+  const auditErrorMessage = errorMessage(auditError);
 
   const isPast = menu ? menu.isActive === false : false;
   const emptySlots = menu ? emptySlotCount(menu) : 0;
@@ -493,7 +498,13 @@ export default function MenuDetailPage() {
 
           {/* The write trail. */}
           <DetailCard title="The write trail of this day" icon={<CalendarDays />}>
-            {auditTrail && auditTrail.length > 0 ? (
+            {auditPending ? (
+              <p className="text-sm font-medium text-(--color-text-muted)">
+                The server is reading the write trail...
+              </p>
+            ) : auditErrorMessage ? (
+              <p className="text-sm font-semibold text-(--color-danger-700)">{auditErrorMessage}</p>
+            ) : auditTrail && auditTrail.length > 0 ? (
               <Timeline
                 events={auditTrail.map((entry) => {
                   const who = entry.userId?.name ? `by ${entry.userId.name}` : null;
