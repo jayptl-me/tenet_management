@@ -46,7 +46,7 @@ const STATUS_OPTIONS = [
 export default function NewWashingMachinePage() {
   const form = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: { status: 'available', timerDuration: 50 },
+    defaultValues: { floorId: '', status: 'available', timerDuration: 50 },
   });
   const { register, control, formState } = form;
   const { errors } = formState;
