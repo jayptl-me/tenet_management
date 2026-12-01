@@ -172,8 +172,11 @@ function EnquiriesContent() {
   const enquiries = listBody?.data ?? [];
   const total = listBody?.meta.total ?? 0;
 
-  // Non-critical background stats failure stays silent, like before.
-  const { data: stats } = useApiQuery<IEnquiryStats>(ENQUIRIES_STATS_KEY, 'enquiries/stats');
+  const { data: stats, error: statsError } = useApiQuery<IEnquiryStats>(
+    ENQUIRIES_STATS_KEY,
+    'enquiries/stats',
+  );
+  const statsErrorMessage = errorMessage(statsError);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -352,6 +355,7 @@ function EnquiriesContent() {
       )}
 
       <ErrorBanner message={fetchErrorMessage || error} />
+      {!fetchErrorMessage && statsErrorMessage ? <ErrorBanner message={statsErrorMessage} /> : null}
 
       {/* ── Filter Bar ────────────────────────────────────────── */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -443,16 +447,20 @@ function EnquiriesContent() {
           },
         }}
         emptyState={
-          <EmptyState
-            icon={<MessageSquareMore className="h-12 w-12" />}
-            title="No enquiries found"
-            description={
-              search || statusFilter || sourceFilter || fromDate || toDate
-                ? 'Try adjusting your search or filters'
-                : 'When people reach out or walk in, record them here'
-            }
-            action={{ label: 'New Enquiry', onClick: () => router.push('/enquiries/new') }}
-          />
+          fetchErrorMessage ? (
+            <></>
+          ) : (
+            <EmptyState
+              icon={<MessageSquareMore className="h-12 w-12" />}
+              title="No enquiries found"
+              description={
+                search || statusFilter || sourceFilter || fromDate || toDate
+                  ? 'Try adjusting your search or filters'
+                  : 'When people reach out or walk in, record them here'
+              }
+              action={{ label: 'New Enquiry', onClick: () => router.push('/enquiries/new') }}
+            />
+          )
         }
         mobileCardRenderer={(row) => (
           <div className="space-y-2">
