@@ -42,6 +42,8 @@ export interface SelectProps extends Omit<
   options: SelectOption[];
   placeholder?: string;
   leftIcon?: React.ReactNode;
+  /** Direct value callback for controlled form libraries. */
+  onValueChange?: (value: string) => void;
   /** Compact metrics for dense filter bars (default 'md'). */
   size?: 'md' | 'compact';
 }
@@ -50,242 +52,230 @@ export interface SelectProps extends Omit<
 // Themed Radix Select with a hidden native <select> so react-hook-form
 // register() / reset() continue to work without Controller.
 
-export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  (
-    {
-      label,
-      error,
-      helperText,
-      hint,
-      options,
-      placeholder = 'Select...',
-      leftIcon,
-      size = 'md',
-      className,
-      id,
-      name,
-      value: valueProp,
-      defaultValue,
-      disabled,
-      required,
-      onChange,
-      onBlur,
-      ...rest
-    },
-    ref,
-  ) => {
-    const autoId = useId();
-    const selectId = id ?? label?.toLowerCase().replace(/\s+/g, '-') ?? autoId;
-    const nativeRef = useRef<HTMLSelectElement>(null);
-    useImperativeHandle(ref, () => nativeRef.current as HTMLSelectElement);
+export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) => {
+  const {
+    label,
+    error,
+    helperText,
+    hint,
+    options,
+    placeholder = 'Select...',
+    leftIcon,
+    size = 'md',
+    className,
+    id,
+    name,
+    value: valueProp,
+    defaultValue,
+    disabled,
+    required,
+    onChange,
+    onValueChange,
+    onBlur,
+    ...rest
+  } = props;
+  const autoId = useId();
+  const selectId = id ?? label?.toLowerCase().replace(/\s+/g, '-') ?? autoId;
+  const nativeRef = useRef<HTMLSelectElement>(null);
+  useImperativeHandle(ref, () => nativeRef.current as HTMLSelectElement);
 
-    const isControlled = valueProp !== undefined;
-    const [uncontrolled, setUncontrolled] = useState(String(defaultValue ?? ''));
+  const isControlled = Object.prototype.hasOwnProperty.call(props, 'value');
+  const [uncontrolled, setUncontrolled] = useState(String(defaultValue ?? ''));
 
-    // Sync from RHF reset() which sets native select value via ref
-    useEffect(() => {
+  // Sync from RHF reset() which sets native select value via ref
+  useEffect(() => {
+    const el = nativeRef.current;
+    if (!el) return;
+
+    if (isControlled) {
+      const next = String(valueProp ?? '');
+      if (el.value !== next) el.value = next;
+      return;
+    }
+
+    const sync = (val?: string) => {
+      const next = val !== undefined ? val : el.value;
+      setUncontrolled(next);
+    };
+
+    // Intercept programmatic assignment to el.value (e.g. from RHF reset())
+    const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    if (desc?.set) {
+      Object.defineProperty(el, 'value', {
+        get() {
+          return desc.get?.call(this);
+        },
+        set(v) {
+          desc.set?.call(this, v);
+          sync(String(v ?? ''));
+        },
+        configurable: true,
+      });
+    }
+
+    sync();
+    const changeHandler = () => sync();
+    el.addEventListener('change', changeHandler);
+    return () => {
+      el.removeEventListener('change', changeHandler);
+      if (desc) {
+        try {
+          Object.defineProperty(el, 'value', desc);
+        } catch {
+          // Ignore reset error on unmount
+        }
+      }
+    };
+  }, [isControlled, options, valueProp]);
+
+  const current = isControlled ? String(valueProp ?? '') : uncontrolled;
+  // Radix Select permits an empty root value; only empty item values use the sentinel.
+  const EMPTY = '__empty__';
+  const radixValue = current;
+
+  const emitNativeChange = useCallback(
+    (rawNext: string) => {
+      const next = rawNext === EMPTY ? '' : rawNext;
       const el = nativeRef.current;
-      if (!el) return;
-
-      if (isControlled) {
-        const next = String(valueProp ?? '');
-        if (el.value !== next) el.value = next;
-        return;
+      if (el) {
+        el.value = next;
       }
-
-      const sync = (val?: string) => {
-        const next = val !== undefined ? val : el.value;
-        setUncontrolled(next);
-      };
-
-      // Intercept programmatic assignment to el.value (e.g. from RHF reset())
-      const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
-      if (desc?.set) {
-        Object.defineProperty(el, 'value', {
-          get() {
-            return desc.get?.call(this);
-          },
-          set(v) {
-            desc.set?.call(this, v);
-            sync(String(v ?? ''));
-          },
-          configurable: true,
-        });
+      if (!isControlled) setUncontrolled(next);
+      if (onValueChange) onValueChange(next);
+      if (onChange) {
+        onChange({
+          target: { name, value: next, type: 'select-one' },
+          currentTarget: { name, value: next, type: 'select-one' },
+        } as unknown as React.ChangeEvent<HTMLSelectElement>);
       }
+    },
+    [EMPTY, isControlled, name, onChange, onValueChange],
+  );
 
-      sync();
-      const changeHandler = () => sync();
-      el.addEventListener('change', changeHandler);
-      return () => {
-        el.removeEventListener('change', changeHandler);
-        if (desc) {
-          try {
-            Object.defineProperty(el, 'value', desc);
-          } catch {
-            // Ignore reset error on unmount
-          }
-        }
-      };
-    }, [isControlled, options, valueProp]);
+  const selectedLabel = options.find((o) => o.value === current)?.label;
 
-    const current = isControlled ? String(valueProp ?? '') : uncontrolled;
-    // Radix Select forbids empty-string item values; map '' <-> sentinel
-    const EMPTY = '__empty__';
-    const radixValue = current === '' ? EMPTY : current;
+  return (
+    <div className="flex flex-col gap-1.5">
+      {label && (
+        <div className="flex items-center justify-between gap-2">
+          <label id={`${selectId}-label`} htmlFor={selectId} className={fieldLabelClass}>
+            {label}
+            {required ? <span className="ml-0.5 text-(--color-danger-600)">*</span> : null}
+          </label>
+          {hint && <span className={fieldHintClass}>{hint}</span>}
+        </div>
+      )}
 
-    const emitNativeChange = useCallback(
-      (rawNext: string) => {
-        const next = rawNext === EMPTY ? '' : rawNext;
-        const el = nativeRef.current;
-        if (el) {
-          el.value = next;
-        }
-        if (!isControlled) setUncontrolled(next);
-        if (onChange && el) {
-          const event = {
-            ...new Event('change', { bubbles: true }),
-            target: el,
-            currentTarget: el,
-          } as unknown as React.ChangeEvent<HTMLSelectElement>;
-          Object.defineProperty(event, 'target', {
-            writable: false,
-            value: el,
-          });
-          onChange(event);
-        } else if (onChange) {
-          onChange({
-            target: { name, value: next },
-          } as React.ChangeEvent<HTMLSelectElement>);
-        }
-      },
-      [EMPTY, isControlled, name, onChange],
-    );
-
-    const selectedLabel = options.find((o) => o.value === current)?.label;
-
-    return (
-      <div className="flex flex-col gap-1.5">
-        {label && (
-          <div className="flex items-center justify-between gap-2">
-            <label id={`${selectId}-label`} htmlFor={selectId} className={fieldLabelClass}>
-              {label}
-              {required ? <span className="ml-0.5 text-(--color-danger-600)">*</span> : null}
-            </label>
-            {hint && <span className={fieldHintClass}>{hint}</span>}
-          </div>
+      {/* Hidden native select for RHF register/ref/reset */}
+      <select
+        ref={nativeRef}
+        id={`${selectId}-native`}
+        name={name}
+        defaultValue={defaultValue}
+        disabled={disabled}
+        required={required}
+        onChange={(e) => {
+          if (!isControlled) setUncontrolled(e.target.value);
+          onChange?.(e);
+        }}
+        onBlur={onBlur}
+        className="pointer-events-none sr-only select-none"
+        style={{ userSelect: 'none' }}
+        tabIndex={-1}
+        aria-hidden="true"
+        {...rest}
+      >
+        {placeholder && (
+          <option value="" disabled>
+            {placeholder}
+          </option>
         )}
+        {options.map((opt) => (
+          <option key={opt.value} value={opt.value} disabled={opt.disabled}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
 
-        {/* Hidden native select for RHF register/ref/reset */}
-        <select
-          ref={nativeRef}
-          id={`${selectId}-native`}
-          name={name}
-          defaultValue={defaultValue}
-          disabled={disabled}
-          required={required}
-          onChange={(e) => {
-            if (!isControlled) setUncontrolled(e.target.value);
-            onChange?.(e);
-          }}
-          onBlur={onBlur}
-          className="pointer-events-none sr-only select-none"
-          style={{ userSelect: 'none' }}
-          tabIndex={-1}
-          aria-hidden="true"
-          {...rest}
-        >
-          {placeholder && (
-            <option value="" disabled>
-              {placeholder}
-            </option>
+      <RadixSelect.Root value={radixValue} onValueChange={emitNativeChange} disabled={disabled}>
+        <RadixSelect.Trigger
+          id={selectId}
+          aria-invalid={error ? true : undefined}
+          aria-labelledby={
+            label ? `${selectId}-label` : (rest['aria-labelledby'] as string | undefined)
+          }
+          aria-label={rest['aria-label'] || (!label ? placeholder || 'Select option' : undefined)}
+          className={clsx(
+            size === 'compact' ? fieldControlCompact : fieldControlBase,
+            'flex cursor-pointer items-center justify-between gap-2 text-left',
+            error ? fieldControlBorderError : fieldControlBorderOk,
+            'data-[placeholder]:text-(--color-text-muted)',
+            className,
           )}
-          {options.map((opt) => (
-            <option key={opt.value} value={opt.value} disabled={opt.disabled}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+        >
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            {leftIcon && (
+              <span className="shrink-0 text-(--color-text-muted) [&_svg]:h-4 [&_svg]:w-4">
+                {leftIcon}
+              </span>
+            )}
+            <span
+              title={selectedLabel ?? placeholder}
+              className={clsx('truncate', !current && 'text-(--color-text-muted)')}
+            >
+              {selectedLabel ?? placeholder}
+            </span>
+          </span>
+          <RadixSelect.Icon className="shrink-0 text-(--color-text-muted)">
+            <ChevronDown className="h-4 w-4" />
+          </RadixSelect.Icon>
+        </RadixSelect.Trigger>
 
-        <RadixSelect.Root value={radixValue} onValueChange={emitNativeChange} disabled={disabled}>
-          <RadixSelect.Trigger
-            id={selectId}
-            aria-invalid={error ? true : undefined}
-            aria-labelledby={
-              label ? `${selectId}-label` : (rest['aria-labelledby'] as string | undefined)
-            }
-            aria-label={rest['aria-label'] || (!label ? placeholder || 'Select option' : undefined)}
+        <RadixSelect.Portal>
+          <RadixSelect.Content
+            position="popper"
+            sideOffset={4}
             className={clsx(
-              size === 'compact' ? fieldControlCompact : fieldControlBase,
-              'flex cursor-pointer items-center justify-between gap-2 text-left',
-              error ? fieldControlBorderError : fieldControlBorderOk,
-              'data-[placeholder]:text-(--color-text-muted)',
-              className,
+              'z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden',
+              'rounded-[var(--radius-md)] border border-(--border-color)',
+              'bg-(--color-card-bg) shadow-[var(--shadow-lg)]',
             )}
           >
-            <span className="flex min-w-0 flex-1 items-center gap-2">
-              {leftIcon && (
-                <span className="shrink-0 text-(--color-text-muted) [&_svg]:h-4 [&_svg]:w-4">
-                  {leftIcon}
-                </span>
-              )}
-              <span
-                title={selectedLabel ?? placeholder}
-                className={clsx('truncate', !current && 'text-(--color-text-muted)')}
-              >
-                {selectedLabel ?? placeholder}
-              </span>
-            </span>
-            <RadixSelect.Icon className="shrink-0 text-(--color-text-muted)">
-              <ChevronDown className="h-4 w-4" />
-            </RadixSelect.Icon>
-          </RadixSelect.Trigger>
+            <RadixSelect.Viewport className="p-1">
+              {options.map((opt) => (
+                <RadixSelect.Item
+                  key={opt.value || EMPTY}
+                  value={opt.value === '' ? EMPTY : opt.value}
+                  disabled={opt.disabled}
+                  className={clsx(
+                    'relative flex cursor-pointer items-center rounded-[var(--radius-sm)] select-none',
+                    'py-2 pr-3 pl-8 text-sm font-medium',
+                    'text-(--color-text-primary) outline-none',
+                    'data-[highlighted]:bg-(--color-field-bg-hover)',
+                    'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+                  )}
+                >
+                  <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
+                    <RadixSelect.ItemIndicator>
+                      <Check className="h-3.5 w-3.5 text-(--color-brand-600)" />
+                    </RadixSelect.ItemIndicator>
+                  </span>
+                  <RadixSelect.ItemText>{opt.label}</RadixSelect.ItemText>
+                </RadixSelect.Item>
+              ))}
+            </RadixSelect.Viewport>
+          </RadixSelect.Content>
+        </RadixSelect.Portal>
+      </RadixSelect.Root>
 
-          <RadixSelect.Portal>
-            <RadixSelect.Content
-              position="popper"
-              sideOffset={4}
-              className={clsx(
-                'z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden',
-                'rounded-[var(--radius-md)] border border-(--border-color)',
-                'bg-(--color-card-bg) shadow-[var(--shadow-lg)]',
-              )}
-            >
-              <RadixSelect.Viewport className="p-1">
-                {options.map((opt) => (
-                  <RadixSelect.Item
-                    key={opt.value || EMPTY}
-                    value={opt.value === '' ? EMPTY : opt.value}
-                    disabled={opt.disabled}
-                    className={clsx(
-                      'relative flex cursor-pointer items-center rounded-[var(--radius-sm)] select-none',
-                      'py-2 pr-3 pl-8 text-sm font-medium',
-                      'text-(--color-text-primary) outline-none',
-                      'data-[highlighted]:bg-(--color-field-bg-hover)',
-                      'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-                    )}
-                  >
-                    <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
-                      <RadixSelect.ItemIndicator>
-                        <Check className="h-3.5 w-3.5 text-(--color-brand-600)" />
-                      </RadixSelect.ItemIndicator>
-                    </span>
-                    <RadixSelect.ItemText>{opt.label}</RadixSelect.ItemText>
-                  </RadixSelect.Item>
-                ))}
-              </RadixSelect.Viewport>
-            </RadixSelect.Content>
-          </RadixSelect.Portal>
-        </RadixSelect.Root>
-
-        {error && (
-          <p className={fieldErrorClass} role="alert">
-            {error}
-          </p>
-        )}
-        {helperText && !error && <p className={fieldHelperClass}>{helperText}</p>}
-      </div>
-    );
-  },
-);
+      {error && (
+        <p className={fieldErrorClass} role="alert">
+          {error}
+        </p>
+      )}
+      {helperText && !error && <p className={fieldHelperClass}>{helperText}</p>}
+    </div>
+  );
+});
 
 Select.displayName = 'Select';
