@@ -128,12 +128,12 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0106 | Money | admin-web | electricity | edit | success | RED | Not yet walked on this branch. | pending | none |
 | 0107 | Money | admin-web | electricity | edit | partial | RED | Not yet walked on this branch. | pending | none |
 | 0108 | Money | admin-web | electricity | edit | impossible | RED | Not yet walked on this branch. | pending | none |
-| 0109 | Money | admin-web | electricity | cancel | empty | RED | Not yet walked on this branch. | pending | none |
-| 0110 | Money | admin-web | electricity | cancel | loading | RED | Not yet walked on this branch. | pending | none |
-| 0111 | Money | admin-web | electricity | cancel | error | RED | Not yet walked on this branch. | pending | none |
-| 0112 | Money | admin-web | electricity | cancel | success | RED | Not yet walked on this branch. | pending | none |
-| 0113 | Money | admin-web | electricity | cancel | partial | RED | Not yet walked on this branch. | pending | none |
-| 0114 | Money | admin-web | electricity | cancel | impossible | RED | Not yet walked on this branch. | pending | none |
+| 0109 | Money | admin-web | electricity | cancel | empty | N/A | N/A: electricity has no cancel flow; its lifecycle is draft -> finalized -> distributed, with edit/delete refusal rules instead. | none | none |
+| 0110 | Money | admin-web | electricity | cancel | loading | N/A | N/A: electricity has no cancel flow; its lifecycle is draft -> finalized -> distributed, with edit/delete refusal rules instead. | none | none |
+| 0111 | Money | admin-web | electricity | cancel | error | N/A | N/A: electricity has no cancel flow; its lifecycle is draft -> finalized -> distributed, with edit/delete refusal rules instead. | none | none |
+| 0112 | Money | admin-web | electricity | cancel | success | N/A | N/A: electricity has no cancel flow; its lifecycle is draft -> finalized -> distributed, with edit/delete refusal rules instead. | none | none |
+| 0113 | Money | admin-web | electricity | cancel | partial | N/A | N/A: electricity has no cancel flow; its lifecycle is draft -> finalized -> distributed, with edit/delete refusal rules instead. | none | none |
+| 0114 | Money | admin-web | electricity | cancel | impossible | N/A | N/A: electricity has no cancel flow; its lifecycle is draft -> finalized -> distributed, with edit/delete refusal rules instead. | none | none |
 | 0115 | Money | admin-web | electricity | retire-delete | empty | RED | Not yet walked on this branch. | pending | none |
 | 0116 | Money | admin-web | electricity | retire-delete | loading | RED | Not yet walked on this branch. | pending | none |
 | 0117 | Money | admin-web | electricity | retire-delete | error | RED | Not yet walked on this branch. | pending | none |
