@@ -306,6 +306,9 @@ function VisitorsContent() {
   COUNT_KEYS.forEach((key, index) => {
     counts[key] = countQueries[index]?.data?.meta?.total ?? null;
   });
+  const countErrorMessage = countQueries
+    .map((countQuery) => errorMessage(countQuery.error))
+    .find((message) => message.length > 0);
 
   const refreshVisitors = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: VISITORS_KEY });
@@ -694,6 +697,7 @@ function VisitorsContent() {
       />
 
       <ErrorBanner message={errorMessage(queryError) || error} />
+      {!queryError && countErrorMessage ? <ErrorBanner message={countErrorMessage} /> : null}
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) px-4 py-3 text-xs font-semibold text-(--color-brand-900)">
@@ -801,8 +805,11 @@ function VisitorsContent() {
         }}
         emptyState={
           // The empty state answers the question the operator asked. An empty
-          // gate and an empty filter are not the same thing.
-          filtersActive ? (
+          // gate and an empty filter are not the same thing. A server failure is
+          // never rendered as either one.
+          queryError ? (
+            <></>
+          ) : filtersActive ? (
             <EmptyState
               icon={<DoorOpen className="h-10 w-10" />}
               title="No visitor in this view"
