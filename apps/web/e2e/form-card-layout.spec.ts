@@ -251,6 +251,112 @@ test.describe('shared form card layout', () => {
     expect(geometry!.labelHeight).toBeLessThanOrEqual(24);
   });
 
+  test('payment edit rail reports server money without a client-projected balance', async ({
+    page,
+  }) => {
+    const payment = {
+      _id: 'payment-edit-1',
+      amount: 8500,
+      method: 'upi',
+      type: 'rent',
+      status: 'pending',
+      tenantId: {
+        _id: 'tenant-1',
+        userId: { name: 'Amit Kumar' },
+        roomId: { _id: 'room-1', roomNumber: 'R04' },
+      },
+      invoiceId: { _id: 'invoice-1', invoiceNumber: 'INV-202612-004', month: '2026-12' },
+    };
+    await page.route('**://localhost:8000/api/v1/payments/payment-edit-1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: payment }),
+      });
+    });
+    await page.route('**://localhost:8000/api/v1/invoices/invoice-1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            _id: 'invoice-1',
+            invoiceNumber: 'INV-202612-004',
+            status: 'sent',
+            totalAmount: 8500,
+            balance: 5000,
+            paidAmount: 0,
+          },
+        }),
+      });
+    });
+
+    await page.goto('/payments/payment-edit-1/edit');
+
+    await expect(page.getByText(/Balance reported now/i)).toBeVisible();
+    await expect(page.getByText(/Projected balance after/i)).toHaveCount(0);
+    await expect(page.getByText(/Paid is set only through Verify/i)).toHaveCount(0);
+    await expect(page.getByText(/Paid is not editable here/i)).toBeVisible();
+    await expect(page.getByText(/above the balance the server reports/i)).toHaveCount(0);
+  });
+
+  test('missing payment error does not render an enabled edit form', async ({ page }) => {
+    await page.route('**://localhost:8000/api/v1/payments/payment-missing', async (route) => {
+      await route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: false, error: { message: 'Payment not found' } }),
+      });
+    });
+
+    await page.goto('/payments/payment-missing/edit');
+
+    await expect(page.getByText(/Payment could not be loaded/i)).toBeVisible();
+    await expect(page.getByText(/Payment not found/i).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Save Changes/i })).toHaveCount(0);
+    await expect(page.getByLabel(/Amount/i)).toHaveCount(0);
+  });
+
+  test('locked paid payment edit does not display a false pending status', async ({ page }) => {
+    const payment = {
+      _id: 'payment-paid-1',
+      amount: 6500,
+      method: 'cash',
+      type: 'rent',
+      status: 'paid',
+      tenantId: {
+        _id: 'tenant-1',
+        userId: { name: 'Priya Mehta' },
+        roomId: { _id: 'room-1', roomNumber: 'R02' },
+      },
+      invoiceId: { _id: 'invoice-1', invoiceNumber: 'INV-202606-002', month: '2026-06' },
+    };
+    await page.route('**://localhost:8000/api/v1/payments/payment-paid-1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: payment }),
+      });
+    });
+    await page.route('**://localhost:8000/api/v1/invoices/invoice-1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: { _id: 'invoice-1', status: 'paid', totalAmount: 6500, balance: 0 },
+        }),
+      });
+    });
+
+    await page.goto('/payments/payment-paid-1/edit');
+
+    await expect(page.getByText(/marked paid and cannot be edited/i)).toBeVisible();
+    await expect(page.getByLabel(/^Status$/i)).toHaveCount(0);
+    await expect(page.getByText(/Server-recorded status/i)).toBeVisible();
+  });
+
   test('created invoice opens the server-created record returned with id', async ({ page }) => {
     await mockInvoiceWorkspace(page);
 
