@@ -401,19 +401,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0379 | People | admin-web | enquiries | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0380 | People | admin-web | enquiries | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0381 | People | admin-web | enquiries | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0382 | People | admin-web | enquiries | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0382 | People | admin-web | enquiries | list | success | GREEN | SPINE: after the real enquiry write, opened the enquiry queue and verified the lead row renders. Enquiry spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-enquiries-list-success-light.png`; `docs/audit/captures/2026-12-01/people-admin-enquiries-list-success-dark.png` | none |
 | 0383 | People | admin-web | enquiries | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0384 | People | admin-web | enquiries | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0385 | People | admin-web | enquiries | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0386 | People | admin-web | enquiries | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0387 | People | admin-web | enquiries | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0388 | People | admin-web | enquiries | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0388 | People | admin-web | enquiries | detail | success | GREEN | SPINE: opened the server-created enquiry detail and verified contact, sharing, source and message content render. Enquiry spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-enquiry-detail-success-light.png`; `docs/audit/captures/2026-12-01/people-admin-enquiry-detail-success-dark.png` | none |
 | 0389 | People | admin-web | enquiries | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0390 | People | admin-web | enquiries | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0391 | People | admin-web | enquiries | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0392 | People | admin-web | enquiries | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0393 | People | admin-web | enquiries | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0394 | People | admin-web | enquiries | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0394 | People | admin-web | enquiries | create | success | GREEN | SPINE: walked New Enquiry end to end: entered prospect contact, requirement and message truth, saved through the real form, landed in the queue and re-read the lead from the server. Enquiry spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-enquiry-create-filled-light.png`; `docs/audit/captures/2026-12-01/people-admin-enquiry-create-filled-dark.png`; `docs/audit/captures/2026-12-01/people-admin-enquiry-create-success-list-light.png`; `docs/audit/captures/2026-12-01/people-admin-enquiry-create-success-list-dark.png` | none |
 | 0395 | People | admin-web | enquiries | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0396 | People | admin-web | enquiries | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0397 | People | admin-web | enquiries | edit | empty | RED | Not yet walked on this branch. | pending | none |
