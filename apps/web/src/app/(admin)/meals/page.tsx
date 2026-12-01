@@ -300,6 +300,8 @@ function MealsContent() {
   COUNT_KEYS.forEach((key, index) => {
     counts[key] = countQueries[index]?.data?.meta?.total ?? null;
   });
+  const countErrorMessage =
+    countQueries.map((query) => errorMessage(query.error)).find((message) => message !== '') ?? '';
 
   /**
    * The rollup of the server: one row per day and meal service, with the
@@ -315,10 +317,11 @@ function MealsContent() {
     summaryParams.set('dateTo', filters.date);
   }
   const summaryQuery = summaryParams.toString();
-  const { data: summaryRows = EMPTY_SUMMARY } = useApiQuery<SummaryRow[]>(
+  const { data: summaryRows = EMPTY_SUMMARY, error: summaryError } = useApiQuery<SummaryRow[]>(
     [...MEALS_SUMMARY_PREFIX, filters.date],
     summaryQuery === '' ? 'meals/feedback/summary' : `meals/feedback/summary?${summaryQuery}`,
   );
+  const summaryErrorMessage = errorMessage(summaryError);
 
   /** The day the ratings of the band belong to. */
   const serviceDay = useMemo(() => {
@@ -359,8 +362,10 @@ function MealsContent() {
     if (!service) {
       return {
         label,
-        value: 'not rated',
-        hint: 'the server reports no rating for this service',
+        value: summaryErrorMessage ? '—' : 'not rated',
+        hint: summaryErrorMessage
+          ? 'the server rollup is unavailable'
+          : 'the server reports no rating for this service',
         tone: 'default',
       };
     }
@@ -739,7 +744,9 @@ function MealsContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(queryError) || error} />
+      <ErrorBanner
+        message={errorMessage(queryError) || summaryErrorMessage || countErrorMessage || error}
+      />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) px-4 py-3 text-xs font-semibold text-(--color-brand-900)">
@@ -878,8 +885,8 @@ function MealsContent() {
         }}
         emptyState={
           // The empty state answers the question the operator asked. An empty
-          // filter is not the same as an empty ledger.
-          filtersActive ? (
+          // filter is not the same as an empty ledger, and a failed read is neither.
+          errorMessage(queryError) ? null : filtersActive ? (
             <EmptyState
               icon={<Utensils className="h-10 w-10" />}
               title="No rating in this view"
