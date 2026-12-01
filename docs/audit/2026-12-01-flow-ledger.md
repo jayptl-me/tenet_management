@@ -485,19 +485,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0463 | Home | admin-web | floors | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0464 | Home | admin-web | floors | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0465 | Home | admin-web | floors | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0466 | Home | admin-web | floors | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0466 | Home | admin-web | floors | list | success | GREEN | SPINE: after the real floor creation walk, opened the floor register and verified populated floor rows render. Floor spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/home-admin-floors-list-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-floors-list-success-dark.png` | none |
 | 0467 | Home | admin-web | floors | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0468 | Home | admin-web | floors | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0469 | Home | admin-web | floors | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0470 | Home | admin-web | floors | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0471 | Home | admin-web | floors | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0472 | Home | admin-web | floors | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0472 | Home | admin-web | floors | detail | success | GREEN | SPINE: opened the server-created floor detail and verified level, room and amenity content render. Floor spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/home-admin-floor-detail-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-floor-detail-success-dark.png` | none |
 | 0473 | Home | admin-web | floors | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0474 | Home | admin-web | floors | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0475 | Home | admin-web | floors | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0476 | Home | admin-web | floors | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0477 | Home | admin-web | floors | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0478 | Home | admin-web | floors | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0478 | Home | admin-web | floors | create | success | GREEN | SPINE: walked New Floor end to end with a unique label/level and initial capacity, saved through the real form and landed on the server-created floor detail. Floor spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/home-admin-floor-create-filled-light.png`; `docs/audit/captures/2026-12-01/home-admin-floor-create-filled-dark.png`; `docs/audit/captures/2026-12-01/home-admin-floor-create-success-detail-light.png`; `docs/audit/captures/2026-12-01/home-admin-floor-create-success-detail-dark.png` | none |
 | 0479 | Home | admin-web | floors | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0480 | Home | admin-web | floors | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0481 | Home | admin-web | floors | edit | empty | RED | Not yet walked on this branch. | pending | none |
