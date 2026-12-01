@@ -317,19 +317,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0295 | People | admin-web | attendance | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0296 | People | admin-web | attendance | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0297 | People | admin-web | attendance | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0298 | People | admin-web | attendance | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0298 | People | admin-web | attendance | list | success | GREEN | SPINE: after the real manual attendance write, opened the attendance register and verified populated rows render. Attendance spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-attendance-list-success-light.png`; `docs/audit/captures/2026-12-01/people-admin-attendance-list-success-dark.png` | none |
 | 0299 | People | admin-web | attendance | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0300 | People | admin-web | attendance | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0301 | People | admin-web | attendance | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0302 | People | admin-web | attendance | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0303 | People | admin-web | attendance | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0304 | People | admin-web | attendance | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0304 | People | admin-web | attendance | detail | success | GREEN | SPINE: opened the server-created attendance detail and verified resident, presence, time and method content render. Attendance spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-attendance-detail-success-light.png`; `docs/audit/captures/2026-12-01/people-admin-attendance-detail-success-dark.png` | none |
 | 0305 | People | admin-web | attendance | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0306 | People | admin-web | attendance | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0307 | People | admin-web | attendance | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0308 | People | admin-web | attendance | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0309 | People | admin-web | attendance | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0310 | People | admin-web | attendance | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0310 | People | admin-web | attendance | create | success | GREEN | SPINE: walked Mark attendance end to end: used a real resident/day, wrote check-in and check-out truth, saved through the real form and landed on the server-created record detail. Attendance spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-attendance-create-filled-light.png`; `docs/audit/captures/2026-12-01/people-admin-attendance-create-filled-dark.png`; `docs/audit/captures/2026-12-01/people-admin-attendance-create-success-detail-light.png`; `docs/audit/captures/2026-12-01/people-admin-attendance-create-success-detail-dark.png` | none |
 | 0311 | People | admin-web | attendance | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0312 | People | admin-web | attendance | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0313 | People | admin-web | attendance | edit | empty | RED | Not yet walked on this branch. | pending | none |
