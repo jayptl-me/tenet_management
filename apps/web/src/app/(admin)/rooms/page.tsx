@@ -400,6 +400,9 @@ function RoomsContent() {
   COUNT_KEYS.forEach((key, index) => {
     counts[key] = countQueries[index]?.data?.meta?.total ?? null;
   });
+  const countErrorMessage = countQueries
+    .map((countQuery) => errorMessage(countQuery.error))
+    .find((message) => message.length > 0);
 
   /**
    * The name of the floor in view, so the filter chip names a place and not an
@@ -824,6 +827,9 @@ function RoomsContent() {
       />
 
       <ErrorBanner message={errorMessage(queryError) || error} />
+      {!errorMessage(queryError) && countErrorMessage ? (
+        <ErrorBanner message={countErrorMessage} />
+      ) : null}
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
@@ -1131,8 +1137,11 @@ function RoomsContent() {
           }}
           emptyState={
             // The empty state answers the question the operator asked. An empty
-            // filter is not the same as an empty building.
-            filtersActive || availabilityFilter ? (
+            // filter is not the same as an empty building; a server failure is
+            // not an empty building either.
+            errorMessage(queryError) ? (
+              <></>
+            ) : filtersActive || availabilityFilter ? (
               <EmptyState
                 icon={<DoorOpen className="h-10 w-10" />}
                 title="No room in this view"
