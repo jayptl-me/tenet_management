@@ -1037,13 +1037,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1015 | Portal | flutter-tenant | home | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1016 | Portal | flutter-tenant | home | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1017 | Portal | flutter-tenant | home | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1018 | Portal | flutter-tenant | home | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1018 | Portal | flutter-tenant | home | detail | success | N/A | N/A: tenant home is a single aggregate dashboard; it has no detail route or detail state. | none | none |
 | 1019 | Portal | flutter-tenant | home | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1020 | Portal | flutter-tenant | home | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1021 | Portal | flutter-tenant | home | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1022 | Portal | flutter-tenant | home | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1023 | Portal | flutter-tenant | home | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1024 | Portal | flutter-tenant | home | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1024 | Portal | flutter-tenant | home | create | success | N/A | N/A: tenant home is read-only server aggregation; it has no create flow. | none | none |
 | 1025 | Portal | flutter-tenant | home | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1026 | Portal | flutter-tenant | home | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1027 | Portal | flutter-tenant | home | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1163,13 +1163,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1141 | Portal | flutter-tenant | visitors | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1142 | Portal | flutter-tenant | visitors | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1143 | Portal | flutter-tenant | visitors | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1144 | Portal | flutter-tenant | visitors | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1144 | Portal | flutter-tenant | visitors | detail | success | GREEN | SPINE: walked tenant visitors Register from the tenant tab into the server-created visitor status detail surface in both themes; server visitor truth verified. Tenant visitors happy walk: 4 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-visitors-detail-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-visitors-detail-success-dark.png` | none |
 | 1145 | Portal | flutter-tenant | visitors | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1146 | Portal | flutter-tenant | visitors | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1147 | Portal | flutter-tenant | visitors | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1148 | Portal | flutter-tenant | visitors | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1149 | Portal | flutter-tenant | visitors | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1150 | Portal | flutter-tenant | visitors | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1150 | Portal | flutter-tenant | visitors | create | success | GREEN | SPINE: walked tenant visitors Register create flow from the tenant tab in both themes; server visitor truth verified. Tenant visitors happy walk: 4 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-visitors-create-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-visitors-detail-success-dark.png` | none |
 | 1151 | Portal | flutter-tenant | visitors | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1152 | Portal | flutter-tenant | visitors | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1153 | Portal | flutter-tenant | visitors | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1247,7 +1247,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1225 | Portal | flutter-tenant | attendance | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1226 | Portal | flutter-tenant | attendance | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1227 | Portal | flutter-tenant | attendance | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1228 | Portal | flutter-tenant | attendance | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1228 | Portal | flutter-tenant | attendance | detail | success | N/A | N/A: attendance records render inline in grouped history; the portal has no attendance detail route or detail state. | none | none |
 | 1229 | Portal | flutter-tenant | attendance | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1230 | Portal | flutter-tenant | attendance | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1231 | Portal | flutter-tenant | attendance | create | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1331,13 +1331,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1309 | Portal | flutter-tenant | services | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1310 | Portal | flutter-tenant | services | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1311 | Portal | flutter-tenant | services | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1312 | Portal | flutter-tenant | services | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1312 | Portal | flutter-tenant | services | detail | success | N/A | N/A: service status renders inline on the services list; the portal has no service detail route or detail state. | none | none |
 | 1313 | Portal | flutter-tenant | services | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1314 | Portal | flutter-tenant | services | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1315 | Portal | flutter-tenant | services | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1316 | Portal | flutter-tenant | services | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1317 | Portal | flutter-tenant | services | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1318 | Portal | flutter-tenant | services | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1318 | Portal | flutter-tenant | services | create | success | N/A | N/A: tenants cannot create service records; the resident action is reporting a complaint, which is covered in the complaints flow. | none | none |
 | 1319 | Portal | flutter-tenant | services | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1320 | Portal | flutter-tenant | services | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1321 | Portal | flutter-tenant | services | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1373,13 +1373,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1351 | Portal | flutter-tenant | electricity | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1352 | Portal | flutter-tenant | electricity | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1353 | Portal | flutter-tenant | electricity | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1354 | Portal | flutter-tenant | electricity | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1354 | Portal | flutter-tenant | electricity | detail | success | N/A | N/A: electricity usage and bills render inline on the electricity screen; the portal has no electricity detail route or detail state. | none | none |
 | 1355 | Portal | flutter-tenant | electricity | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1356 | Portal | flutter-tenant | electricity | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1357 | Portal | flutter-tenant | electricity | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1358 | Portal | flutter-tenant | electricity | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1359 | Portal | flutter-tenant | electricity | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1360 | Portal | flutter-tenant | electricity | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1360 | Portal | flutter-tenant | electricity | create | success | N/A | N/A: tenants cannot create electricity meters, readings or bills; those are admin/server-owned records. | none | none |
 | 1361 | Portal | flutter-tenant | electricity | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1362 | Portal | flutter-tenant | electricity | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1363 | Portal | flutter-tenant | electricity | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1415,13 +1415,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1393 | Portal | flutter-tenant | meals | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1394 | Portal | flutter-tenant | meals | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1395 | Portal | flutter-tenant | meals | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1396 | Portal | flutter-tenant | meals | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1396 | Portal | flutter-tenant | meals | detail | success | N/A | N/A: daily menu and feedback render inline on the meals screen; the portal has no meal detail route or detail state. | none | none |
 | 1397 | Portal | flutter-tenant | meals | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1398 | Portal | flutter-tenant | meals | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1399 | Portal | flutter-tenant | meals | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1400 | Portal | flutter-tenant | meals | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1401 | Portal | flutter-tenant | meals | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1402 | Portal | flutter-tenant | meals | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1402 | Portal | flutter-tenant | meals | create | success | GREEN | SPINE: walked tenant meal feedback create flow with server-verified lunch feedback in both themes. Portal meal feedback happy walk: 3 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-meals-create-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-meals-create-success-dark.png` | none |
 | 1403 | Portal | flutter-tenant | meals | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1404 | Portal | flutter-tenant | meals | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1405 | Portal | flutter-tenant | meals | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1457,13 +1457,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1435 | Portal | flutter-tenant | notices | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1436 | Portal | flutter-tenant | notices | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1437 | Portal | flutter-tenant | notices | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1438 | Portal | flutter-tenant | notices | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1438 | Portal | flutter-tenant | notices | detail | success | GREEN | SPINE: walked tenant notice row to its detail dialog in both themes. Portal notice detail walk: 4 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-notice-detail-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-notice-detail-success-dark.png` | none |
 | 1439 | Portal | flutter-tenant | notices | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1440 | Portal | flutter-tenant | notices | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1441 | Portal | flutter-tenant | notices | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1442 | Portal | flutter-tenant | notices | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1443 | Portal | flutter-tenant | notices | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1444 | Portal | flutter-tenant | notices | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1444 | Portal | flutter-tenant | notices | create | success | N/A | N/A: tenants cannot create notices; notices are admin-published records. | none | none |
 | 1445 | Portal | flutter-tenant | notices | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1446 | Portal | flutter-tenant | notices | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1447 | Portal | flutter-tenant | notices | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1499,13 +1499,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1477 | Portal | flutter-tenant | laundry | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1478 | Portal | flutter-tenant | laundry | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1479 | Portal | flutter-tenant | laundry | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1480 | Portal | flutter-tenant | laundry | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1480 | Portal | flutter-tenant | laundry | detail | success | N/A | N/A: laundry bookings render inline on the laundry screen; the portal has no laundry detail route or detail state. | none | none |
 | 1481 | Portal | flutter-tenant | laundry | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1482 | Portal | flutter-tenant | laundry | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1483 | Portal | flutter-tenant | laundry | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1484 | Portal | flutter-tenant | laundry | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1485 | Portal | flutter-tenant | laundry | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1486 | Portal | flutter-tenant | laundry | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1486 | Portal | flutter-tenant | laundry | create | success | GREEN | SPINE: walked tenant laundry booking create flow with default tomorrow slot in both themes; server laundry booking truth verified. Portal laundry happy walk: 3 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-laundry-create-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-laundry-create-success-dark.png` | none |
 | 1487 | Portal | flutter-tenant | laundry | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1488 | Portal | flutter-tenant | laundry | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1489 | Portal | flutter-tenant | laundry | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1541,13 +1541,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1519 | Portal | flutter-tenant | washing-machines | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1520 | Portal | flutter-tenant | washing-machines | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1521 | Portal | flutter-tenant | washing-machines | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1522 | Portal | flutter-tenant | washing-machines | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1522 | Portal | flutter-tenant | washing-machines | detail | success | N/A | N/A: washing-machine state renders inline on the machine list; the portal has no machine detail route or detail state. | none | none |
 | 1523 | Portal | flutter-tenant | washing-machines | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1524 | Portal | flutter-tenant | washing-machines | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1525 | Portal | flutter-tenant | washing-machines | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1526 | Portal | flutter-tenant | washing-machines | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1527 | Portal | flutter-tenant | washing-machines | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1528 | Portal | flutter-tenant | washing-machines | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1528 | Portal | flutter-tenant | washing-machines | create | success | GREEN | SPINE: walked tenant washing-machine claim flow as the resident machine-use create action in both themes; server machine state verified. Portal washing-machine happy walk: 3 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-washing-machine-create-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-washing-machine-create-success-dark.png` | none |
 | 1529 | Portal | flutter-tenant | washing-machines | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1530 | Portal | flutter-tenant | washing-machines | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1531 | Portal | flutter-tenant | washing-machines | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1583,13 +1583,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1561 | Portal | flutter-tenant | room | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1562 | Portal | flutter-tenant | room | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1563 | Portal | flutter-tenant | room | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1564 | Portal | flutter-tenant | room | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1564 | Portal | flutter-tenant | room | detail | success | GREEN | SPINE: opened the tenant room detail surface as the primary room resource detail in both themes. Portal primary detail walk: 8 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-room-detail-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-room-detail-success-dark.png` | none |
 | 1565 | Portal | flutter-tenant | room | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1566 | Portal | flutter-tenant | room | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1567 | Portal | flutter-tenant | room | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1568 | Portal | flutter-tenant | room | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1569 | Portal | flutter-tenant | room | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1570 | Portal | flutter-tenant | room | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1570 | Portal | flutter-tenant | room | create | success | N/A | N/A: tenants cannot create rooms or bed assignments; those are admin-owned records. | none | none |
 | 1571 | Portal | flutter-tenant | room | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1572 | Portal | flutter-tenant | room | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1573 | Portal | flutter-tenant | room | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1625,13 +1625,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1603 | Portal | flutter-tenant | notifications | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1604 | Portal | flutter-tenant | notifications | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1605 | Portal | flutter-tenant | notifications | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1606 | Portal | flutter-tenant | notifications | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1606 | Portal | flutter-tenant | notifications | detail | success | N/A | N/A: notifications deep-link to their target records; the portal has no notification detail route or detail state. | none | none |
 | 1607 | Portal | flutter-tenant | notifications | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1608 | Portal | flutter-tenant | notifications | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1609 | Portal | flutter-tenant | notifications | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1610 | Portal | flutter-tenant | notifications | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1611 | Portal | flutter-tenant | notifications | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1612 | Portal | flutter-tenant | notifications | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1612 | Portal | flutter-tenant | notifications | create | success | N/A | N/A: tenants cannot create admin notifications; they only receive and open them. | none | none |
 | 1613 | Portal | flutter-tenant | notifications | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1614 | Portal | flutter-tenant | notifications | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1615 | Portal | flutter-tenant | notifications | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1667,13 +1667,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1645 | Portal | flutter-tenant | profile | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1646 | Portal | flutter-tenant | profile | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1647 | Portal | flutter-tenant | profile | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1648 | Portal | flutter-tenant | profile | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1648 | Portal | flutter-tenant | profile | detail | success | GREEN | SPINE: opened the tenant profile detail surface as the primary resident profile detail in both themes. Portal primary detail walk: 8 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-profile-detail-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-profile-detail-success-dark.png` | none |
 | 1649 | Portal | flutter-tenant | profile | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1650 | Portal | flutter-tenant | profile | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1651 | Portal | flutter-tenant | profile | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1652 | Portal | flutter-tenant | profile | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1653 | Portal | flutter-tenant | profile | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1654 | Portal | flutter-tenant | profile | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1654 | Portal | flutter-tenant | profile | create | success | N/A | N/A: a tenant profile is provisioned by admin; the resident portal has no profile create flow. | none | none |
 | 1655 | Portal | flutter-tenant | profile | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1656 | Portal | flutter-tenant | profile | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1657 | Portal | flutter-tenant | profile | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1709,13 +1709,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1687 | Portal | flutter-guardian | ward-home | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1688 | Portal | flutter-guardian | ward-home | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1689 | Portal | flutter-guardian | ward-home | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1690 | Portal | flutter-guardian | ward-home | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1690 | Portal | flutter-guardian | ward-home | detail | success | GREEN | SPINE: opened guardian ward-home as the primary ward detail surface in both themes. Portal primary detail walk: 8 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-guardian-ward-home-detail-success-light.png`; `docs/audit/captures/2026-12-01/portal-guardian-ward-home-detail-success-dark.png` | none |
 | 1691 | Portal | flutter-guardian | ward-home | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1692 | Portal | flutter-guardian | ward-home | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1693 | Portal | flutter-guardian | ward-home | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1694 | Portal | flutter-guardian | ward-home | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1695 | Portal | flutter-guardian | ward-home | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1696 | Portal | flutter-guardian | ward-home | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1696 | Portal | flutter-guardian | ward-home | create | success | N/A | N/A: guardians cannot create ward or tenant records; those are admin-provisioned records. | none | none |
 | 1697 | Portal | flutter-guardian | ward-home | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1698 | Portal | flutter-guardian | ward-home | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1699 | Portal | flutter-guardian | ward-home | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1751,13 +1751,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1729 | Portal | flutter-guardian | ward-attendance | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1730 | Portal | flutter-guardian | ward-attendance | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1731 | Portal | flutter-guardian | ward-attendance | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1732 | Portal | flutter-guardian | ward-attendance | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1732 | Portal | flutter-guardian | ward-attendance | detail | success | N/A | N/A: ward attendance renders inline as history; the guardian portal has no attendance detail route or detail state. | none | none |
 | 1733 | Portal | flutter-guardian | ward-attendance | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1734 | Portal | flutter-guardian | ward-attendance | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1735 | Portal | flutter-guardian | ward-attendance | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1736 | Portal | flutter-guardian | ward-attendance | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1737 | Portal | flutter-guardian | ward-attendance | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1738 | Portal | flutter-guardian | ward-attendance | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1738 | Portal | flutter-guardian | ward-attendance | create | success | N/A | N/A: guardians cannot create attendance records for a ward; attendance is tenant/front-desk owned. | none | none |
 | 1739 | Portal | flutter-guardian | ward-attendance | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1740 | Portal | flutter-guardian | ward-attendance | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1741 | Portal | flutter-guardian | ward-attendance | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1793,13 +1793,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1771 | Portal | flutter-guardian | ward-leaves | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1772 | Portal | flutter-guardian | ward-leaves | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1773 | Portal | flutter-guardian | ward-leaves | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1774 | Portal | flutter-guardian | ward-leaves | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1774 | Portal | flutter-guardian | ward-leaves | detail | success | N/A | N/A: ward leave applications render inline as history; the guardian portal has no leave detail route or detail state. | none | none |
 | 1775 | Portal | flutter-guardian | ward-leaves | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1776 | Portal | flutter-guardian | ward-leaves | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1777 | Portal | flutter-guardian | ward-leaves | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1778 | Portal | flutter-guardian | ward-leaves | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1779 | Portal | flutter-guardian | ward-leaves | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1780 | Portal | flutter-guardian | ward-leaves | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1780 | Portal | flutter-guardian | ward-leaves | create | success | N/A | N/A: guardians cannot create leave applications for a ward; leave applications are tenant-owned. | none | none |
 | 1781 | Portal | flutter-guardian | ward-leaves | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1782 | Portal | flutter-guardian | ward-leaves | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1783 | Portal | flutter-guardian | ward-leaves | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1835,13 +1835,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1813 | Portal | flutter-guardian | notices | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1814 | Portal | flutter-guardian | notices | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1815 | Portal | flutter-guardian | notices | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1816 | Portal | flutter-guardian | notices | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1816 | Portal | flutter-guardian | notices | detail | success | GREEN | SPINE: walked guardian notice row to its detail dialog in both themes. Portal notice detail walk: 4 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-guardian-notice-detail-success-light.png`; `docs/audit/captures/2026-12-01/portal-guardian-notice-detail-success-dark.png` | none |
 | 1817 | Portal | flutter-guardian | notices | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1818 | Portal | flutter-guardian | notices | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1819 | Portal | flutter-guardian | notices | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1820 | Portal | flutter-guardian | notices | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1821 | Portal | flutter-guardian | notices | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1822 | Portal | flutter-guardian | notices | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1822 | Portal | flutter-guardian | notices | create | success | N/A | N/A: guardians cannot create notices; notices are admin-published records. | none | none |
 | 1823 | Portal | flutter-guardian | notices | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1824 | Portal | flutter-guardian | notices | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1825 | Portal | flutter-guardian | notices | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1877,13 +1877,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1855 | Portal | flutter-guardian | profile-privacy | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1856 | Portal | flutter-guardian | profile-privacy | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1857 | Portal | flutter-guardian | profile-privacy | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1858 | Portal | flutter-guardian | profile-privacy | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1858 | Portal | flutter-guardian | profile-privacy | detail | success | GREEN | SPINE: opened guardian profile-privacy as the primary guardian profile detail surface in both themes. Portal primary detail walk: 8 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-guardian-profile-privacy-detail-success-light.png`; `docs/audit/captures/2026-12-01/portal-guardian-profile-privacy-detail-success-dark.png` | none |
 | 1859 | Portal | flutter-guardian | profile-privacy | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1860 | Portal | flutter-guardian | profile-privacy | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1861 | Portal | flutter-guardian | profile-privacy | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1862 | Portal | flutter-guardian | profile-privacy | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1863 | Portal | flutter-guardian | profile-privacy | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1864 | Portal | flutter-guardian | profile-privacy | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1864 | Portal | flutter-guardian | profile-privacy | create | success | N/A | N/A: a guardian profile is provisioned by admin; the guardian portal has no profile create flow. | none | none |
 | 1865 | Portal | flutter-guardian | profile-privacy | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1866 | Portal | flutter-guardian | profile-privacy | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1867 | Portal | flutter-guardian | profile-privacy | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1919,13 +1919,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1897 | Portal | flutter-visitor-desk | visitor-home | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1898 | Portal | flutter-visitor-desk | visitor-home | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1899 | Portal | flutter-visitor-desk | visitor-home | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1900 | Portal | flutter-visitor-desk | visitor-home | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1900 | Portal | flutter-visitor-desk | visitor-home | detail | success | GREEN | SPINE: walked visitor-home row into the visitor status detail surface in both themes. Visitor home detail walk: 2 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-visitor-home-detail-success-light.png`; `docs/audit/captures/2026-12-01/portal-visitor-home-detail-success-dark.png` | none |
 | 1901 | Portal | flutter-visitor-desk | visitor-home | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1902 | Portal | flutter-visitor-desk | visitor-home | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1903 | Portal | flutter-visitor-desk | visitor-home | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1904 | Portal | flutter-visitor-desk | visitor-home | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1905 | Portal | flutter-visitor-desk | visitor-home | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1906 | Portal | flutter-visitor-desk | visitor-home | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1906 | Portal | flutter-visitor-desk | visitor-home | create | success | N/A | N/A: visitor home is the visitor list; visitor creation is owned by the visitor-register flow. | none | none |
 | 1907 | Portal | flutter-visitor-desk | visitor-home | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1908 | Portal | flutter-visitor-desk | visitor-home | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1909 | Portal | flutter-visitor-desk | visitor-home | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1961,7 +1961,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1939 | Portal | flutter-visitor-desk | visitor-register | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1940 | Portal | flutter-visitor-desk | visitor-register | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1941 | Portal | flutter-visitor-desk | visitor-register | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1942 | Portal | flutter-visitor-desk | visitor-register | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1942 | Portal | flutter-visitor-desk | visitor-register | detail | success | N/A | N/A: visitor-register is itself the create form; it has no detail route or detail state. | none | none |
 | 1943 | Portal | flutter-visitor-desk | visitor-register | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1944 | Portal | flutter-visitor-desk | visitor-register | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1945 | Portal | flutter-visitor-desk | visitor-register | create | empty | RED | Not yet walked on this branch. | pending | none |
@@ -2009,7 +2009,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1987 | Portal | flutter-visitor-desk | visitor-status | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1988 | Portal | flutter-visitor-desk | visitor-status | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1989 | Portal | flutter-visitor-desk | visitor-status | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1990 | Portal | flutter-visitor-desk | visitor-status | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1990 | Portal | flutter-visitor-desk | visitor-status | create | success | N/A | N/A: visitor-status is a read-only status surface; visitor creation is owned by the visitor-register flow. | none | none |
 | 1991 | Portal | flutter-visitor-desk | visitor-status | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1992 | Portal | flutter-visitor-desk | visitor-status | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1993 | Portal | flutter-visitor-desk | visitor-status | edit | empty | RED | Not yet walked on this branch. | pending | none |
