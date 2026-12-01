@@ -687,101 +687,113 @@ export default function AttendanceDetailPage() {
                 <UserRound className="h-4 w-4 text-(--color-brand-600)" />
                 The days of this resident
               </h2>
-              <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                The {pattern.windowDays} days from {formatShortDate(pattern.windowStart)} to{' '}
-                {formatShortDate(pattern.windowEnd)}
-                {resident?.moveInDate
-                  ? `, the stay of the resident. The server holds ${pattern.total} record${
-                      pattern.total === 1 ? '' : 's'
-                    } for them in that window.`
-                  : '. The server holds the records it holds.'}
-              </p>
-
-              <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <PatternCount label="Present" value={pattern.present.length} tone="success" />
-                <PatternCount label="Absent" value={pattern.absences.length} tone="danger" />
-                <PatternCount label="On leave" value={pattern.leaveDays.length} tone="brand" />
-                <PatternCount
-                  label="Not returned"
-                  value={pattern.notReturned.length}
-                  tone="warning"
-                />
-              </dl>
-
-              <div className="mt-5 space-y-4">
-                <PatternGroup
-                  title="The days the resident was absent"
-                  empty="The resident has no absent day in this window."
-                  rows={pattern.absences.map((row) => ({
-                    key: row._id,
-                    date: row.date,
-                    detail:
-                      row.notes !== undefined && row.notes !== ''
-                        ? row.notes
-                        : 'no note on the record',
-                    href: `/attendance/${row._id}`,
-                  }))}
-                />
-                <PatternGroup
-                  title="The days the resident did not come back"
-                  empty="The resident has no not-returned day in this window."
-                  rows={pattern.notReturned.map((row) => {
-                    const checkIn = checkInOf(row);
-                    const checkOut = checkOutOf(row);
-                    const cameBack = checkIn !== null || checkOut !== null;
-                    return {
-                      key: row._id,
-                      date: row.date,
-                      detail: cameBack
-                        ? `the resident ${checkOut !== null ? `signed out at ${formatTime(checkOut)}` : `signed in at ${formatTime(checkIn)}`} - the mark and the times disagree`
-                        : 'nobody signed the resident in or out',
-                      href: `/attendance/${row._id}`,
-                      warning: cameBack,
-                    };
-                  })}
-                />
-                {pattern.cameBack.length > 0 && (
-                  <p className="text-2xs -mt-2 font-semibold text-(--color-warning-700)">
-                    {pattern.cameBack.length} of these days carry a sign-in or a sign-out: the
-                    resident came back and the mark still says they did not.
+              {historyQuery.isPending ? (
+                <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
+                  reading the server...
+                </p>
+              ) : errorMessage(historyQuery.error) ? (
+                <p className="text-2xs mt-1 font-medium text-(--color-danger-700)">
+                  {errorMessage(historyQuery.error)}
+                </p>
+              ) : (
+                <>
+                  <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
+                    The {pattern.windowDays} days from {formatShortDate(pattern.windowStart)} to{' '}
+                    {formatShortDate(pattern.windowEnd)}
+                    {resident?.moveInDate
+                      ? `, the stay of the resident. The server holds ${pattern.total} record${
+                          pattern.total === 1 ? '' : 's'
+                        } for them in that window.`
+                      : '. The server holds the records it holds.'}
                   </p>
-                )}
-                <PatternGroup
-                  title="The days the resident was on leave"
-                  empty="The resident has no leave day in this window."
-                  rows={pattern.leaveDays.map((row) => ({
-                    key: row._id,
-                    date: row.date,
-                    detail:
-                      row.notes !== undefined && row.notes !== ''
-                        ? row.notes
-                        : 'written by a leave approval',
-                    href: `/attendance/${row._id}`,
-                  }))}
-                />
-                <PatternGroup
-                  title="The days with a sign-in and no sign-out"
-                  empty="Every day of the window the resident signed in on was signed out on."
-                  rows={pattern.openDays.map((row) => ({
-                    key: row._id,
-                    date: row.date,
-                    detail: `in at ${formatTime(checkInOf(row))}, no sign out`,
-                    href: `/attendance/${row._id}`,
-                    warning: true,
-                  }))}
-                />
-                <PatternGroup
-                  title="The days nobody marked for this resident"
-                  empty="Every day of the window holds a record for this resident."
-                  rows={pattern.unmarked.map((day) => ({
-                    key: day,
-                    date: day,
-                    detail: 'no record at all for this resident',
-                    href: `/attendance/new?tenantId=${tenantId}&date=${day}`,
-                  }))}
-                  limit={8}
-                />
-              </div>
+
+                  <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <PatternCount label="Present" value={pattern.present.length} tone="success" />
+                    <PatternCount label="Absent" value={pattern.absences.length} tone="danger" />
+                    <PatternCount label="On leave" value={pattern.leaveDays.length} tone="brand" />
+                    <PatternCount
+                      label="Not returned"
+                      value={pattern.notReturned.length}
+                      tone="warning"
+                    />
+                  </dl>
+
+                  <div className="mt-5 space-y-4">
+                    <PatternGroup
+                      title="The days the resident was absent"
+                      empty="The resident has no absent day in this window."
+                      rows={pattern.absences.map((row) => ({
+                        key: row._id,
+                        date: row.date,
+                        detail:
+                          row.notes !== undefined && row.notes !== ''
+                            ? row.notes
+                            : 'no note on the record',
+                        href: `/attendance/${row._id}`,
+                      }))}
+                    />
+                    <PatternGroup
+                      title="The days the resident did not come back"
+                      empty="The resident has no not-returned day in this window."
+                      rows={pattern.notReturned.map((row) => {
+                        const checkIn = checkInOf(row);
+                        const checkOut = checkOutOf(row);
+                        const cameBack = checkIn !== null || checkOut !== null;
+                        return {
+                          key: row._id,
+                          date: row.date,
+                          detail: cameBack
+                            ? `the resident ${checkOut !== null ? `signed out at ${formatTime(checkOut)}` : `signed in at ${formatTime(checkIn)}`} - the mark and the times disagree`
+                            : 'nobody signed the resident in or out',
+                          href: `/attendance/${row._id}`,
+                          warning: cameBack,
+                        };
+                      })}
+                    />
+                    {pattern.cameBack.length > 0 && (
+                      <p className="text-2xs -mt-2 font-semibold text-(--color-warning-700)">
+                        {pattern.cameBack.length} of these days carry a sign-in or a sign-out: the
+                        resident came back and the mark still says they did not.
+                      </p>
+                    )}
+                    <PatternGroup
+                      title="The days the resident was on leave"
+                      empty="The resident has no leave day in this window."
+                      rows={pattern.leaveDays.map((row) => ({
+                        key: row._id,
+                        date: row.date,
+                        detail:
+                          row.notes !== undefined && row.notes !== ''
+                            ? row.notes
+                            : 'written by a leave approval',
+                        href: `/attendance/${row._id}`,
+                      }))}
+                    />
+                    <PatternGroup
+                      title="The days with a sign-in and no sign-out"
+                      empty="Every day of the window the resident signed in on was signed out on."
+                      rows={pattern.openDays.map((row) => ({
+                        key: row._id,
+                        date: row.date,
+                        detail: `in at ${formatTime(checkInOf(row))}, no sign out`,
+                        href: `/attendance/${row._id}`,
+                        warning: true,
+                      }))}
+                    />
+                    <PatternGroup
+                      title="The days nobody marked for this resident"
+                      empty="Every day of the window holds a record for this resident."
+                      rows={pattern.unmarked.map((day) => ({
+                        key: day,
+                        date: day,
+                        detail: 'no record at all for this resident',
+                        href: `/attendance/new?tenantId=${tenantId}&date=${day}`,
+                      }))}
+                      limit={8}
+                    />
+                  </div>
+                </>
+              )}
 
               <div className="text-2xs mt-5 space-y-1 border-t border-(--border-color) pt-3 font-medium text-(--color-text-muted)">
                 <p>
