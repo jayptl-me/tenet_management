@@ -653,19 +653,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0631 | Home | admin-web | laundry | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0632 | Home | admin-web | laundry | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0633 | Home | admin-web | laundry | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0634 | Home | admin-web | laundry | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0634 | Home | admin-web | laundry | list | success | GREEN | SPINE: after the real laundry booking walk, opened the slot queue and verified the created booking row renders with resident, time, items and status. Laundry spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/home-admin-laundry-list-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-laundry-list-success-dark.png` | none |
 | 0635 | Home | admin-web | laundry | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0636 | Home | admin-web | laundry | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0637 | Home | admin-web | laundry | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0638 | Home | admin-web | laundry | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0639 | Home | admin-web | laundry | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0640 | Home | admin-web | laundry | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0640 | Home | admin-web | laundry | detail | success | GREEN | SPINE: opened the server-created laundry slot and verified resident, slot time, items, status and note render. Laundry spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/home-admin-laundry-detail-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-laundry-detail-success-dark.png` | none |
 | 0641 | Home | admin-web | laundry | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0642 | Home | admin-web | laundry | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0643 | Home | admin-web | laundry | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0644 | Home | admin-web | laundry | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0645 | Home | admin-web | laundry | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0646 | Home | admin-web | laundry | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0646 | Home | admin-web | laundry | create | success | GREEN | SPINE: filled resident, slot date, slot time, items and note, booked the slot, and landed on the server-created detail. Laundry spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/home-admin-laundry-create-filled-light.png`; `docs/audit/captures/2026-12-01/home-admin-laundry-create-filled-dark.png`; `docs/audit/captures/2026-12-01/home-admin-laundry-create-success-detail-light.png`; `docs/audit/captures/2026-12-01/home-admin-laundry-create-success-detail-dark.png` | none |
 | 0647 | Home | admin-web | laundry | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0648 | Home | admin-web | laundry | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0649 | Home | admin-web | laundry | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -695,19 +695,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0673 | Home | admin-web | washing-machines | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0674 | Home | admin-web | washing-machines | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0675 | Home | admin-web | washing-machines | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0676 | Home | admin-web | washing-machines | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0676 | Home | admin-web | washing-machines | list | success | GREEN | SPINE: after the real machine registration walk, opened the machine list and verified the created machine renders in its floor group. Washing-machine spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/home-admin-washing-machines-list-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-washing-machines-list-success-dark.png` | none |
 | 0677 | Home | admin-web | washing-machines | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0678 | Home | admin-web | washing-machines | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0679 | Home | admin-web | washing-machines | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0680 | Home | admin-web | washing-machines | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0681 | Home | admin-web | washing-machines | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0682 | Home | admin-web | washing-machines | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0682 | Home | admin-web | washing-machines | detail | success | GREEN | SPINE: opened the server-created washing machine and verified number, label, floor, timer, status and notes render. Washing-machine spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/home-admin-washing-machine-detail-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-washing-machine-detail-success-dark.png` | none |
 | 0683 | Home | admin-web | washing-machines | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0684 | Home | admin-web | washing-machines | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0685 | Home | admin-web | washing-machines | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0686 | Home | admin-web | washing-machines | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0687 | Home | admin-web | washing-machines | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0688 | Home | admin-web | washing-machines | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0688 | Home | admin-web | washing-machines | create | success | GREEN | SPINE: filled floor, machine number, label, timer and notes, saved the machine, and landed on the list containing the server-created machine. Washing-machine spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/home-admin-washing-machine-create-filled-light.png`; `docs/audit/captures/2026-12-01/home-admin-washing-machine-create-filled-dark.png`; `docs/audit/captures/2026-12-01/home-admin-washing-machine-create-success-list-light.png`; `docs/audit/captures/2026-12-01/home-admin-washing-machine-create-success-list-dark.png` | none |
 | 0689 | Home | admin-web | washing-machines | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0690 | Home | admin-web | washing-machines | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0691 | Home | admin-web | washing-machines | edit | empty | RED | Not yet walked on this branch. | pending | none |
