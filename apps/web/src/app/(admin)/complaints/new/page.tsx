@@ -198,8 +198,8 @@ function ComplaintForm() {
             ...(photos.length > 0 ? { photos } : {}),
           },
         })
-        .json<{ success: boolean; data?: { _id?: string } }>();
-      const createdId = res.data?._id;
+        .json<{ success: boolean; data?: { _id?: string; id?: string } }>();
+      const createdId = res.data?._id ?? res.data?.id;
       router.push(createdId ? `/complaints/${createdId}` : '/complaints');
     } catch (err) {
       setSubmitError((await parseApiError(err)).message);
