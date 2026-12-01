@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -250,6 +250,13 @@ export default function ElectricityBillDetailPage() {
   const [acting, setActing] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const message = window.sessionStorage.getItem('electricity:image-upload-result');
+    if (!message) return;
+    window.sessionStorage.removeItem('electricity:image-upload-result');
+    setActionError(message);
+  }, []);
 
   const {
     data: bill = null,
