@@ -37,6 +37,7 @@ import { FormPage } from '@/components/ui/FormPage';
 import { ContentFrame } from '@/components/ui/ContentFrame';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import {
   buildPaymentReceipt,
   ReceiptDocument,
@@ -238,6 +239,7 @@ export default function PaymentDetailPage() {
   const [receipt, setReceipt] = useState<PaymentReceiptSource | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
+  const [voidOpen, setVoidOpen] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [copiedUtr, setCopiedUtr] = useState(false);
   // Outcome of the last write, as reported by the server.
@@ -333,6 +335,26 @@ export default function PaymentDetailPage() {
       window.setTimeout(() => setCopiedUtr(false), 1500);
     } catch {
       // Clipboard unavailable
+    }
+  };
+
+  const handleVoid = async () => {
+    if (!payment) return;
+    setActionLoading('void');
+    try {
+      const res = await api
+        .post(`payments/${payment._id}/void`, { json: {} })
+        .json<{ success: boolean; data?: { status?: string } }>();
+      setVoidOpen(false);
+      await refreshAfterMutation();
+      const serverStatus = res.data?.status?.replace(/_/g, ' ') ?? 'unknown';
+      setWriteResult(
+        `Void saved. Server status of the payment: ${serverStatus}. The invoice balance was re-read from the server.`,
+      );
+    } catch (err) {
+      toast.error((await parseApiError(err)).message);
+    } finally {
+      setActionLoading(null);
     }
   };
 
@@ -781,30 +803,7 @@ export default function PaymentDetailPage() {
                   variant="danger"
                   disabled={actionLoading === 'void'}
                   loading={actionLoading === 'void'}
-                  onClick={async () => {
-                    if (
-                      !window.confirm(
-                        'Void this paid payment? The amount returns to owed and the invoice balance is re-synced.',
-                      )
-                    ) {
-                      return;
-                    }
-                    setActionLoading('void');
-                    try {
-                      const res = await api
-                        .post(`payments/${payment._id}/void`, { json: {} })
-                        .json<{ success: boolean; data?: { status?: string } }>();
-                      await refreshAfterMutation();
-                      const serverStatus = res.data?.status?.replace(/_/g, ' ') ?? 'unknown';
-                      setWriteResult(
-                        `Void saved. Server status of the payment: ${serverStatus}. The invoice balance was re-read from the server.`,
-                      );
-                    } catch (err) {
-                      toast.error((await parseApiError(err)).message);
-                    } finally {
-                      setActionLoading(null);
-                    }
-                  }}
+                  onClick={() => setVoidOpen(true)}
                 >
                   <XCircle className="h-4 w-4" />
                   Void payment
@@ -892,6 +891,18 @@ export default function PaymentDetailPage() {
           />
         )}
       </Modal>
+
+      <ConfirmModal
+        open={voidOpen}
+        variant="danger"
+        title="Void this paid payment?"
+        message="The amount returns to owed and the invoice balance is re-synced from the server."
+        confirmLabel="Void payment"
+        cancelLabel="Keep payment"
+        loading={actionLoading === 'void'}
+        onConfirm={() => void handleVoid()}
+        onCancel={() => setVoidOpen(false)}
+      />
 
       {/* Verify modal (shared) */}
       <VerifyPaymentModal
