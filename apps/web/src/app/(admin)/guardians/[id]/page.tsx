@@ -186,17 +186,25 @@ export default function GuardianDetailPage() {
    * The server owns every number: GET /tenants/:id/dues is the same summary the resident reads
    * on their phone and the same one the checkout guard uses.
    */
-  const { data: ward, isPending: wardPending } = useApiQuery<WardTenant>(
-    [...WARD_KEY, wardId],
-    `tenants/${wardId}`,
-    { enabled: Boolean(wardId) },
-  );
-  const { data: dues, isPending: duesPending } = useApiQuery<WardDues>(
-    [...WARD_DUES_KEY, wardId],
-    `tenants/${wardId}/dues`,
-    { enabled: Boolean(wardId) },
-  );
-  const { data: invoices } = useApiBodyQuery<{ data: WardInvoice[] }>(
+  const {
+    data: ward,
+    isPending: wardPending,
+    error: wardError,
+  } = useApiQuery<WardTenant>([...WARD_KEY, wardId], `tenants/${wardId}`, {
+    enabled: Boolean(wardId),
+  });
+  const {
+    data: dues,
+    isPending: duesPending,
+    error: duesError,
+  } = useApiQuery<WardDues>([...WARD_DUES_KEY, wardId], `tenants/${wardId}/dues`, {
+    enabled: Boolean(wardId),
+  });
+  const {
+    data: invoices,
+    isPending: wardInvoicesPending,
+    error: wardInvoicesError,
+  } = useApiBodyQuery<{ data: WardInvoice[] }>(
     [...WARD_INVOICES_KEY, wardId],
     `tenants/${wardId}/invoices`,
     { enabled: Boolean(wardId) },
@@ -208,12 +216,20 @@ export default function GuardianDetailPage() {
    * A resident can have more than one person standing behind them. The server holds them all
    * under the resident, so the office sees the whole set from one place.
    */
-  const { data: wardContacts } = useApiBodyQuery<{ data: GuardianDetail[] }>(
+  const {
+    data: wardContacts,
+    isPending: wardContactsPending,
+    error: wardContactsError,
+  } = useApiBodyQuery<{ data: GuardianDetail[] }>(
     [...WARD_CONTACTS_KEY, wardId],
     `guardians?tenantId=${wardId}&limit=50`,
     { enabled: Boolean(wardId) },
   );
 
+  const wardErrorMessage = errorMessage(wardError);
+  const duesErrorMessage = errorMessage(duesError);
+  const wardInvoicesErrorMessage = errorMessage(wardInvoicesError);
+  const wardContactsErrorMessage = errorMessage(wardContactsError);
   const wardInvoiceRows = Array.isArray(invoices?.data) ? invoices.data : [];
   const contactRows = Array.isArray(wardContacts?.data) ? wardContacts.data : [];
   const otherContacts = contactRows.filter((row) => row._id !== id);
@@ -430,6 +446,10 @@ export default function GuardianDetailPage() {
                 <p className="mt-2 text-sm font-semibold text-(--color-text-muted)">
                   reading the server&apos;s dues...
                 </p>
+              ) : duesErrorMessage ? (
+                <p className="mt-2 text-sm font-semibold text-(--color-danger-700)">
+                  {duesErrorMessage}
+                </p>
               ) : reportedTotalDue === null ? (
                 <p className="mt-2 text-sm font-semibold text-(--color-text-muted)">Not reported</p>
               ) : (
@@ -454,11 +474,29 @@ export default function GuardianDetailPage() {
                 summary on their phone, and so does this contact.
               </p>
               <div className="text-2xs mt-3 space-y-1 font-medium text-(--color-text-secondary)">
-                <p>Open invoices: {duesPending ? 'reading' : String(openInvoices.length)}</p>
-                <p>Oldest open cycle: {duesPending ? 'reading' : (oldestCycle ?? 'none')}</p>
+                <p>
+                  Open invoices:{' '}
+                  {duesPending
+                    ? 'reading'
+                    : duesErrorMessage
+                      ? 'unavailable'
+                      : String(openInvoices.length)}
+                </p>
+                <p>
+                  Oldest open cycle:{' '}
+                  {duesPending
+                    ? 'reading'
+                    : duesErrorMessage
+                      ? 'unavailable'
+                      : (oldestCycle ?? 'none')}
+                </p>
                 <p>
                   Unresolved payments:{' '}
-                  {duesPending ? 'reading' : String(dues?.pendingPayments ?? 0)}
+                  {duesPending
+                    ? 'reading'
+                    : duesErrorMessage
+                      ? 'unavailable'
+                      : String(dues?.pendingPayments ?? 0)}
                 </p>
               </div>
               {wardId && (
@@ -575,6 +613,10 @@ export default function GuardianDetailPage() {
                   </p>
                   {wardPending ? (
                     <p className="text-sm text-(--color-text-muted)">Reading the resident...</p>
+                  ) : wardErrorMessage ? (
+                    <p className="text-sm font-medium text-(--color-danger-700)">
+                      {wardErrorMessage}
+                    </p>
                   ) : (
                     <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
                       {ward?.isActive === false
@@ -589,7 +631,13 @@ export default function GuardianDetailPage() {
 
           {/* ── The invoices behind the dues ── */}
           <DetailCard title="The invoices behind it" icon={<Receipt />}>
-            {wardInvoiceRows.length === 0 ? (
+            {wardInvoicesPending ? (
+              <p className="text-sm text-(--color-text-muted)">reading the server...</p>
+            ) : wardInvoicesErrorMessage ? (
+              <p className="text-sm font-medium text-(--color-danger-700)">
+                {wardInvoicesErrorMessage}
+              </p>
+            ) : wardInvoiceRows.length === 0 ? (
               <div className="space-y-2">
                 <p className="text-sm text-(--color-text-muted)">
                   The server holds no invoice for this resident.
@@ -658,7 +706,13 @@ export default function GuardianDetailPage() {
 
           {/* ── The other contacts of the same resident ── */}
           <DetailCard title="The other contacts of this resident" icon={<Users />}>
-            {otherContacts.length === 0 ? (
+            {wardContactsPending ? (
+              <p className="text-sm text-(--color-text-muted)">reading the server...</p>
+            ) : wardContactsErrorMessage ? (
+              <p className="text-sm font-medium text-(--color-danger-700)">
+                {wardContactsErrorMessage}
+              </p>
+            ) : otherContacts.length === 0 ? (
               <div className="space-y-2">
                 <p className="text-sm text-(--color-text-muted)">
                   No other contact stands behind this resident.
