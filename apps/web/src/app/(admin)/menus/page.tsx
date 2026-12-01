@@ -379,6 +379,7 @@ function MenusContent() {
   const weekErrorMessage = errorMessage(weekError);
   const searchErrorMessage = errorMessage(searchError);
   const weekReadFailed = weekErrorMessage !== '';
+  const searchReadFailed = searchErrorMessage !== '';
 
   const menusByDate = useMemo(() => {
     const map = new Map<string, MenuDayRecord>();
@@ -407,9 +408,9 @@ function MenusContent() {
         if (statusFilter === 'past') return date < today;
         return true;
       })
-      .filter((date) => (search === '' ? true : searchDates.has(date)))
+      .filter((date) => (search === '' || searchReadFailed ? true : searchDates.has(date)))
       .map((date) => toDayView(date, menusByDate.get(date) ?? null, today));
-  }, [weekDates, statusFilter, today, search, searchDates, menusByDate]);
+  }, [weekDates, statusFilter, today, search, searchReadFailed, searchDates, menusByDate]);
 
   /** The days outside the week in view that the search matched. */
   const otherMatches = useMemo(
