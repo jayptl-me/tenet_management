@@ -227,11 +227,16 @@ export default function WashingMachineDetailPage() {
    * that came before it lives in the audit trail of the record, and the server
    * keeps that trail for 90 days.
    */
-  const { data: eventsData, isPending: eventsLoading } = useApiQuery<AuditEvent[]>(
+  const {
+    data: eventsData,
+    isPending: eventsLoading,
+    error: eventsError,
+  } = useApiQuery<AuditEvent[]>(
     MACHINE_EVENTS_KEY(id),
     `audit-logs?resource=washing_machine&resourceId=${id}&limit=25`,
     { enabled: Boolean(id) },
   );
+  const eventsErrorMessage = errorMessage(eventsError);
   const events = Array.isArray(eventsData) ? eventsData : [];
 
   const error = errorMessage(queryError) || actionError;
@@ -603,6 +608,10 @@ export default function WashingMachineDetailPage() {
             <DetailCard title="The claims of this machine" icon={<History />}>
               {eventsLoading ? (
                 <TextSkeleton lines={3} />
+              ) : eventsErrorMessage ? (
+                <p className="text-sm font-semibold text-(--color-danger-700)">
+                  {eventsErrorMessage}
+                </p>
               ) : events.length > 0 ? (
                 <Timeline
                   events={events.map((event) => ({
