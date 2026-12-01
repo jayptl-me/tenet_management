@@ -569,19 +569,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0547 | Home | admin-web | menus | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0548 | Home | admin-web | menus | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0549 | Home | admin-web | menus | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0550 | Home | admin-web | menus | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0550 | Home | admin-web | menus | list | success | GREEN | SPINE: after the real menu planning walk, opened the menu board and verified planned day rows render. Menu spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/home-admin-menus-list-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-menus-list-success-dark.png` | none |
 | 0551 | Home | admin-web | menus | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0552 | Home | admin-web | menus | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0553 | Home | admin-web | menus | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0554 | Home | admin-web | menus | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0555 | Home | admin-web | menus | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0556 | Home | admin-web | menus | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0556 | Home | admin-web | menus | detail | success | GREEN | SPINE: opened the server-created menu day and verified date plus dish content render. Menu spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/home-admin-menu-detail-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-menu-detail-success-dark.png` | none |
 | 0557 | Home | admin-web | menus | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0558 | Home | admin-web | menus | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0559 | Home | admin-web | menus | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0560 | Home | admin-web | menus | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0561 | Home | admin-web | menus | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0562 | Home | admin-web | menus | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0562 | Home | admin-web | menus | create | success | GREEN | SPINE: walked Plan a day end to end for a future date, entered a real breakfast dish, saved through the real form and landed on the server-created day. Menu spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/home-admin-menu-create-filled-light.png`; `docs/audit/captures/2026-12-01/home-admin-menu-create-filled-dark.png`; `docs/audit/captures/2026-12-01/home-admin-menu-create-success-detail-light.png`; `docs/audit/captures/2026-12-01/home-admin-menu-create-success-detail-dark.png` | none |
 | 0563 | Home | admin-web | menus | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0564 | Home | admin-web | menus | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0565 | Home | admin-web | menus | edit | empty | RED | Not yet walked on this branch. | pending | none |
