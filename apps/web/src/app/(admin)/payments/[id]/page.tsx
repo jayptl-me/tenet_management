@@ -529,8 +529,8 @@ export default function PaymentDetailPage() {
             )}
             <StatusStepper domain="payment" current={payment.status} />
             <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-              Paid is set only through Verify: a payment becomes paid when an admin approves it, and
-              only then.
+              Paid is server truth: an office-recorded collection is verified when it is saved, and
+              a resident transfer becomes paid only when an admin verifies it.
             </p>
           </DetailCard>
 

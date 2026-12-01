@@ -83,4 +83,64 @@ test.describe('shared form card layout', () => {
 
     await expect(page.getByText(/select a target tenant/i)).toBeVisible();
   });
+
+  test('paid offline collection copy matches the server verification truth', async ({ page }) => {
+    const payment = {
+      _id: 'payment-1',
+      amount: 6500,
+      method: 'cash',
+      type: 'rent',
+      status: 'paid',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      paidAt: '2026-12-01T10:00:00.000Z',
+      dueDate: '2026-06-05T00:00:00.000Z',
+      tenantId: {
+        _id: 'tenant-1',
+        bedId: 'B',
+        user: { name: 'Priya Mehta', phone: '+919876543212' },
+        room: { _id: 'room-1', roomNumber: 'R02', floor: { label: 'Ground Floor' } },
+      },
+      invoiceId: { _id: 'invoice-1', invoiceNumber: 'INV-202606-002', month: '2026-06' },
+    };
+    await page.route('**://localhost:8000/api/v1/payments/payment-1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: payment }),
+      });
+    });
+    await page.route('**://localhost:8000/api/v1/audit-logs?**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: [] }),
+      });
+    });
+    await page.route('**://localhost:8000/api/v1/tenants/tenant-1/dues', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { totalDue: 0, unpaidInvoices: [] } }),
+      });
+    });
+    await page.route('**://localhost:8000/api/v1/invoices/invoice-1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: { _id: 'invoice-1', invoiceNumber: 'INV-202606-002', balance: 0, paidAmount: 6500 },
+        }),
+      });
+    });
+
+    await page.goto('/payments/payment-1');
+
+    await expect(
+      page.getByText(/office-recorded collection is verified when it is saved/i),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/resident transfer becomes paid only when an admin verifies it/i),
+    ).toBeVisible();
+  });
 });
