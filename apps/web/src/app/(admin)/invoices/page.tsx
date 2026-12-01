@@ -38,6 +38,7 @@ import { AgingBars, type AgingBucket } from '@/components/ui/AgingBars';
 import { TableActions } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LineChart } from '@/components/ui/LineChart';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
@@ -297,6 +298,7 @@ function InvoicesContent() {
     data: listBody,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchInvoices,
   } = useApiBodyQuery<InvoicesListBody>(
     INVOICES_LIST_KEY(page, perPage, filters),
     `invoices?${listParams.toString()}`,
@@ -900,120 +902,133 @@ function InvoicesContent() {
       {/* Aging + collection trend row lives under the table: it is analysis of
           the list, and above the table it pushed the first data row off the
           screen. */}
-      <DataTable
-        columns={columns}
-        data={invoices}
-        keyExtractor={(row: InvoiceRow) => row._id}
-        isLoading={isLoading}
-        selectable
-        selectedKeys={selectedKeys}
-        onSelectionChange={setSelectedKeys}
-        bulkActions={
-          <>
-            <Button size="sm" variant="outline" loading={bulkSending} onClick={handleBulkMarkSent}>
-              <Send className="h-3.5 w-3.5" />
-              Mark sent
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => void handleExportCsv()}>
-              <Download className="h-3.5 w-3.5" />
-              Export
-            </Button>
-            <Button size="sm" variant="danger" onClick={() => setBulkDeleteOpen(true)}>
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete
-            </Button>
-          </>
-        }
-        onRowClick={(row) => router.push(`/invoices/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: (p) => setPage(p),
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
-        emptyState={
-          // The empty state answers the question the operator asked. An empty
-          // filter is not the same as an empty ledger.
-          filters.status ? (
-            <EmptyState
-              icon={<Receipt className="h-10 w-10" />}
-              title={`No ${statusLabel} invoice in this view`}
-              description="The server reports no invoice for the filters above."
-              action={{
-                label: 'Back to the whole ledger',
-                onClick: () => {
-                  statusState.reset();
-                  setPage(1);
-                },
-              }}
-            />
-          ) : filters.month || filters.tenantId || filters.search ? (
-            <EmptyState
-              icon={<FileText className="h-10 w-10" />}
-              title="No invoice in this view"
-              description="The server reports no invoice for the filters above."
-              action={{
-                label: 'Clear the filters',
-                onClick: clearAllFilters,
-              }}
-            />
-          ) : (
-            <EmptyState
-              icon={<FileText className="h-10 w-10" />}
-              title="No invoices yet"
-              description="Issue the month bills for the active residents."
-              action={{ label: 'Generate Invoice', onClick: () => router.push('/invoices/new') }}
-            />
-          )
-        }
-        mobileCardRenderer={(row) => (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Link
-                href={`/invoices/${row._id}`}
-                onClick={(e) => e.stopPropagation()}
-                className="font-mono text-sm font-semibold text-(--color-brand-600) hover:underline"
+      {queryError ? (
+        <ErrorState
+          title="Invoices could not be loaded"
+          description={errorMessage(queryError)}
+          onRetry={() => void refetchInvoices()}
+        />
+      ) : (
+        <DataTable
+          columns={columns}
+          data={invoices}
+          keyExtractor={(row: InvoiceRow) => row._id}
+          isLoading={isLoading}
+          selectable
+          selectedKeys={selectedKeys}
+          onSelectionChange={setSelectedKeys}
+          bulkActions={
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                loading={bulkSending}
+                onClick={handleBulkMarkSent}
               >
-                {row.invoiceNumber}
-              </Link>
-              <StatusBadge
-                variant={statusToVariant(row.status)}
-                label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+                <Send className="h-3.5 w-3.5" />
+                Mark sent
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void handleExportCsv()}>
+                <Download className="h-3.5 w-3.5" />
+                Export
+              </Button>
+              <Button size="sm" variant="danger" onClick={() => setBulkDeleteOpen(true)}>
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete
+              </Button>
+            </>
+          }
+          onRowClick={(row) => router.push(`/invoices/${row._id}`)}
+          pagination={{
+            page,
+            perPage,
+            total,
+            onPageChange: (p) => setPage(p),
+            onPerPageChange: (pp) => {
+              setPerPage(pp);
+              setPage(1);
+            },
+          }}
+          emptyState={
+            // The empty state answers the question the operator asked. An empty
+            // filter is not the same as an empty ledger.
+            filters.status ? (
+              <EmptyState
+                icon={<Receipt className="h-10 w-10" />}
+                title={`No ${statusLabel} invoice in this view`}
+                description="The server reports no invoice for the filters above."
+                action={{
+                  label: 'Back to the whole ledger',
+                  onClick: () => {
+                    statusState.reset();
+                    setPage(1);
+                  },
+                }}
               />
-            </div>
-            <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
-              <span>{row.tenantId?.userId?.name ?? 'N/A'}</span>
-              <span>{row.month}</span>
-              <span>{fmtMoney(row.totalAmount)}</span>
-              {row.status === 'cancelled' ? (
-                <span className="font-semibold text-(--color-text-muted)">Not collectible</span>
-              ) : row.status === 'paid' ? (
-                <span className="font-semibold text-(--color-success-700)">Settled</span>
-              ) : typeof row.balance === 'number' ? (
-                <span className="font-semibold text-(--color-text-primary)">
-                  {fmtMoney(row.balance)} due
-                </span>
-              ) : (
-                <span className="font-semibold text-(--color-text-muted)">
-                  Balance not reported
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1 pt-1">
-              <TableActions
-                onView={() => router.push(`/invoices/${row._id}`)}
-                onEdit={() => router.push(`/invoices/${row._id}/edit`)}
-                showDelete={row.status !== 'paid'}
-                onDelete={row.status !== 'paid' ? () => setDeleteTarget(row) : undefined}
+            ) : filters.month || filters.tenantId || filters.search ? (
+              <EmptyState
+                icon={<FileText className="h-10 w-10" />}
+                title="No invoice in this view"
+                description="The server reports no invoice for the filters above."
+                action={{
+                  label: 'Clear the filters',
+                  onClick: clearAllFilters,
+                }}
               />
+            ) : (
+              <EmptyState
+                icon={<FileText className="h-10 w-10" />}
+                title="No invoices yet"
+                description="Issue the month bills for the active residents."
+                action={{ label: 'Generate Invoice', onClick: () => router.push('/invoices/new') }}
+              />
+            )
+          }
+          mobileCardRenderer={(row) => (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Link
+                  href={`/invoices/${row._id}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="font-mono text-sm font-semibold text-(--color-brand-600) hover:underline"
+                >
+                  {row.invoiceNumber}
+                </Link>
+                <StatusBadge
+                  variant={statusToVariant(row.status)}
+                  label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+                />
+              </div>
+              <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
+                <span>{row.tenantId?.userId?.name ?? 'N/A'}</span>
+                <span>{row.month}</span>
+                <span>{fmtMoney(row.totalAmount)}</span>
+                {row.status === 'cancelled' ? (
+                  <span className="font-semibold text-(--color-text-muted)">Not collectible</span>
+                ) : row.status === 'paid' ? (
+                  <span className="font-semibold text-(--color-success-700)">Settled</span>
+                ) : typeof row.balance === 'number' ? (
+                  <span className="font-semibold text-(--color-text-primary)">
+                    {fmtMoney(row.balance)} due
+                  </span>
+                ) : (
+                  <span className="font-semibold text-(--color-text-muted)">
+                    Balance not reported
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1 pt-1">
+                <TableActions
+                  onView={() => router.push(`/invoices/${row._id}`)}
+                  onEdit={() => router.push(`/invoices/${row._id}/edit`)}
+                  showDelete={row.status !== 'paid'}
+                  onDelete={row.status !== 'paid' ? () => setDeleteTarget(row) : undefined}
+                />
+              </div>
             </div>
-          </div>
-        )}
-      />
+          )}
+        />
+      )}
 
       {/* Aging + collection trend row: analysis of the list, so it sits under
           the table instead of pushing the first data row off the screen. */}

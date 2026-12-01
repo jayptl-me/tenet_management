@@ -438,6 +438,27 @@ test.describe('shared form card layout', () => {
     await expect(page.getByText(/No payments found/i)).toHaveCount(0);
   });
 
+  test('invoice ledger server failure does not render a false empty state', async ({ page }) => {
+    await page.route('**://localhost:8000/api/v1/invoices?**', async (route) => {
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: false,
+          error: { message: 'Invoice ledger failed in audit proof' },
+        }),
+      });
+    });
+
+    await page.goto('/invoices');
+
+    await expect(page.getByText(/Invoice ledger failed in audit proof/i).first()).toBeVisible({
+      timeout: 12000,
+    });
+    await expect(page.getByText(/Invoices could not be loaded/i)).toBeVisible();
+    await expect(page.getByText(/No invoices yet/i)).toHaveCount(0);
+  });
+
   test('created invoice opens the server-created record returned with id', async ({ page }) => {
     await mockInvoiceWorkspace(page);
 
