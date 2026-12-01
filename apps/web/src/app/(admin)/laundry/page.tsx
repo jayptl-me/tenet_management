@@ -241,6 +241,8 @@ function LaundryContent() {
 
   const slots = slotsBody?.data ?? [];
   const total = slotsBody?.meta?.total ?? 0;
+  const listErrorMessage = errorMessage(queryError);
+  const listReadFailed = listErrorMessage !== '';
   // The rows of the set in view, kept stable so the memos below do not
   // depend on a fresh array on every render.
   const viewRows = useMemo(() => setQuery.data?.rows ?? [], [setQuery.data?.rows]);
@@ -669,7 +671,7 @@ function LaundryContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(queryError) || error} />
+      <ErrorBanner message={listErrorMessage || error} />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) px-4 py-3 text-xs font-semibold text-(--color-brand-900)">
@@ -684,8 +686,10 @@ function LaundryContent() {
         metrics={[
           {
             label: 'Slots in view',
-            value: String(total),
-            hint: 'the server reports these for the filters',
+            value: listReadFailed ? '—' : String(total),
+            hint: listReadFailed
+              ? 'unavailable while the server read is failing'
+              : 'the server reports these for the filters',
             tone: 'brand',
           },
           {
@@ -806,8 +810,8 @@ function LaundryContent() {
         }}
         emptyState={
           // The empty state answers the question the operator asked. An empty
-          // filter is not the same as an empty module.
-          filtersActive ? (
+          // filter is not the same as an empty module, and a failed read is neither.
+          listReadFailed ? null : filtersActive ? (
             <EmptyState
               icon={<Shirt className="h-10 w-10" />}
               title="No slot in this view"
