@@ -851,7 +851,15 @@ export default function AttendanceDetailPage() {
               </span>
             }
           >
-            {!auditQuery.data || auditQuery.data.length === 0 ? (
+            {auditQuery.isPending ? (
+              <p className="text-2xs font-medium text-(--color-text-secondary)">
+                reading the server...
+              </p>
+            ) : errorMessage(auditQuery.error) ? (
+              <p className="text-2xs font-medium text-(--color-danger-700)">
+                {errorMessage(auditQuery.error)}
+              </p>
+            ) : !auditQuery.data || auditQuery.data.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
                 The server holds no write entry for this record in the entries it keeps (the entries
                 expire after 90 days).
