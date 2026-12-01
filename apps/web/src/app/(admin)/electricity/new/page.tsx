@@ -266,7 +266,9 @@ export default function NewElectricityPage() {
         } catch (uploadErr) {
           const parsedUpload = await parseApiError(uploadErr);
           // The bill exists; surface the upload problem without failing the flow.
-          setSubmitError(`Bill saved, but image upload failed: ${parsedUpload.message}`);
+          const message = `Bill saved, but image upload failed: ${parsedUpload.message}`;
+          setSubmitError(message);
+          window.sessionStorage.setItem('electricity:image-upload-result', message);
           router.push(`/electricity/${billId}`);
           return;
         }
