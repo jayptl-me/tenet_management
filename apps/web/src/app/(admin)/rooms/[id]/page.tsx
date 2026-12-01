@@ -219,11 +219,12 @@ export default function RoomDetailPage() {
    * not the rent on their record, so the room reads the residents it holds
    * from the resident list of the room.
    */
-  const { data: residents } = useApiQuery<TenantRow[]>(
+  const { data: residents, error: residentsError } = useApiQuery<TenantRow[]>(
     ROOM_RESIDENTS_KEY(id),
     `tenants?roomId=${id}&limit=100`,
     { enabled: Boolean(id) },
   );
+  const residentsErrorMessage = errorMessage(residentsError);
 
   const residentsById = useMemo(() => {
     const map = new Map<string, TenantRow>();
@@ -263,11 +264,16 @@ export default function RoomDetailPage() {
    * and not of every room (apps/api/src/routes/audit.ts:13-52). The server
    * keeps the entries for 90 days.
    */
-  const { data: auditTrail } = useApiQuery<AuditEntry[]>(
+  const {
+    data: auditTrail,
+    isPending: auditPending,
+    error: auditError,
+  } = useApiQuery<AuditEntry[]>(
     ROOM_AUDIT_KEY(id),
     `audit-logs?resource=room&resourceId=${id}&limit=20`,
     { enabled: Boolean(id) },
   );
+  const auditErrorMessage = errorMessage(auditError);
 
   const selectedCandidate = useMemo(
     () => (candidates ?? []).find((candidate) => candidate._id === assignTenantId) ?? null,
@@ -627,8 +633,8 @@ export default function RoomDetailPage() {
             </div>
           )}
 
-          {(actionError || errorMessage(queryError)) && (
-            <ErrorBanner message={actionError || errorMessage(queryError)} />
+          {(actionError || queryErrorMessage || residentsErrorMessage) && (
+            <ErrorBanner message={actionError || queryErrorMessage || residentsErrorMessage} />
           )}
 
           {/* The protagonist of this module: the shape of the room, one tile
@@ -912,7 +918,15 @@ export default function RoomDetailPage() {
               </span>
             }
           >
-            {!auditTrail || auditTrail.length === 0 ? (
+            {auditPending ? (
+              <p className="text-2xs font-medium text-(--color-text-secondary)">
+                reading the server...
+              </p>
+            ) : auditErrorMessage ? (
+              <p className="text-2xs font-semibold text-(--color-danger-700)">
+                {auditErrorMessage}
+              </p>
+            ) : !auditTrail || auditTrail.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
                 The server holds no write entry for this room in the entries it keeps (the entries
                 expire after 90 days).
