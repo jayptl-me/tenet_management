@@ -101,7 +101,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0079 | Money | admin-web | invoices | cross-link | empty | RED | Not yet walked on this branch. | pending | none |
 | 0080 | Money | admin-web | invoices | cross-link | loading | RED | Not yet walked on this branch. | pending | none |
 | 0081 | Money | admin-web | invoices | cross-link | error | RED | Not yet walked on this branch. | pending | none |
-| 0082 | Money | admin-web | invoices | cross-link | success | RED | Not yet walked on this branch. | pending | none |
+| 0082 | Money | admin-web | invoices | cross-link | success | GREEN | Walked the created draft invoice back from the duplicate wall, sent it from detail, and verified the server moved it to sent while resident dues changed from zero/open-none to ₹8,500/open-one. Capture walk assertions: 6 passed, 0 failed; Playwright chromium: 7 passed. | `docs/audit/captures/2026-12-01/money-admin-invoice-send-draft-before-light.png`; `docs/audit/captures/2026-12-01/money-admin-invoice-send-draft-before-dark.png`; `docs/audit/captures/2026-12-01/money-admin-invoice-send-success-light.png`; `docs/audit/captures/2026-12-01/money-admin-invoice-send-success-dark.png` | OPEN-001 |
 | 0083 | Money | admin-web | invoices | cross-link | partial | RED | Not yet walked on this branch. | pending | none |
 | 0084 | Money | admin-web | invoices | cross-link | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0085 | Money | admin-web | electricity | list | empty | RED | Not yet walked on this branch. | pending | none |
@@ -2043,7 +2043,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 
 ## Automated proof counts
 
-Latest focused Money admin proof at `82cf705`: Playwright chromium `7 passed` in `apps/web/e2e/form-card-layout.spec.ts`; real capture walk assertions `3 passed, 0 failed` for offline payment creation and `5 passed, 0 failed` for invoice creation. Lint and typecheck are rerun before commit of each proof batch; exact exits are in the corresponding session logs.
+Latest focused Money admin proof at `82cf705`: Playwright chromium `7 passed` in `apps/web/e2e/form-card-layout.spec.ts`; real capture walk assertions `3 passed, 0 failed` for offline payment creation and `6 passed, 0 failed` for invoice creation plus the draft-to-send transition. Lint and typecheck are rerun before commit of each proof batch; exact exits are in the corresponding session logs.
 
 ## Grade line
 
