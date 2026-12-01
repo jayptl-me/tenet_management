@@ -28,6 +28,7 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { FormCard } from '@/components/ui/FormCard';
 import { FormActions } from '@/components/ui/FormActions';
 import { FormSection, FormGrid } from '@/components/ui/FormSection';
@@ -147,12 +148,6 @@ export default function EditInvoicePage() {
   const electricityAmount = useWatch({ control, name: 'electricityAmount' });
   const otherCharges = useWatch({ control, name: 'otherCharges' });
 
-  const autoTotal = useMemo(() => {
-    return (
-      (Number(rentAmount) || 0) + (Number(electricityAmount) || 0) + (Number(otherCharges) || 0)
-    );
-  }, [rentAmount, electricityAmount, otherCharges]);
-
   const watched = useWatch({ control });
   const isDirty = useMemo(() => {
     if (initial.rentAmount == null) return false;
@@ -169,13 +164,7 @@ export default function EditInvoicePage() {
   const isPaidLocked = invoiceData?.status === 'paid';
   const guard = useUnsavedGuardState(isDirty && !isPaidLocked && !isSubmitting);
 
-  const originalTotal = invoiceData?.totalAmount ?? 0;
-  const totalDelta = autoTotal - originalTotal;
-  // The balance the server reports now. The page never derives a balance: the
-  // projection below is a projection from that number, and it is labelled as
-  // one.
   const reportedBalance = typeof invoiceData?.balance === 'number' ? invoiceData.balance : null;
-  const balanceAfter = reportedBalance == null ? null : Math.max(0, reportedBalance + totalDelta);
   const statusIsCancel = watched.status === 'cancelled';
   const statusIsSent = watched.status === 'sent';
 
@@ -226,261 +215,249 @@ export default function EditInvoicePage() {
       isLoading={isLoading}
       maxWidth="form"
     >
-      <div className="space-y-5">
-        {isPaidLocked && (
-          <div className="flex items-start gap-3 rounded-(--radius-lg) border border-(--color-warning-300) bg-(--color-warning-50) p-4">
-            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-(--color-warning-600)" />
-            <div className="text-sm font-semibold text-(--color-warning-800)">
-              <p>This invoice is paid and locked.</p>
-              <p className="mt-1 text-xs font-medium text-(--color-warning-700)">
-                Amounts, due date, and status cannot be edited. Void or adjust payments instead.
-              </p>
-            </div>
-          </div>
-        )}
-        {invoiceData?.status === 'partial' && (
-          <div className="flex items-start gap-3 rounded-(--radius-lg) border border-(--color-info-200) bg-(--color-info-50) p-4">
-            <CreditCard className="mt-0.5 h-5 w-5 shrink-0 text-(--color-brand-600)" />
-            <div className="text-sm font-semibold text-(--color-info-900)">
-              <p>This invoice is partially paid.</p>
-              <p className="mt-1 text-xs font-medium text-(--color-info-800)">
-                Amounts may still be adjusted; the paid and partial status is controlled by the
-                payments and cannot be set by hand.
-              </p>
-            </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-          <div className="space-y-5 xl:col-span-2">
-            {tenant && (
-              <div className={clsx(surfaceCardClass, 'p-4 sm:p-5')}>
-                <h3 className="mb-3 text-sm font-bold tracking-tight text-(--color-text-primary)">
-                  Tenant
-                </h3>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="flex min-h-10 items-center gap-2">
-                    <User className="h-4 w-4 shrink-0 text-(--color-brand-500)" />
-                    <span className="text-sm font-semibold text-(--color-text-primary)">
-                      {tenantDisplayName(tenant)}
-                    </span>
-                  </div>
-                  <div className="flex min-h-10 items-center gap-2">
-                    <Home className="h-4 w-4 shrink-0 text-(--color-brand-500)" />
-                    <span className="text-sm font-semibold text-(--color-text-primary)">
-                      Room {tenantRoomNumber(tenant)}
-                    </span>
-                  </div>
-                  {tenant.bedId && (
-                    <div className="flex min-h-10 items-center gap-2">
-                      <Hash className="h-4 w-4 shrink-0 text-(--color-brand-500)" />
-                      <span className="text-sm font-semibold text-(--color-text-primary)">
-                        Bed {tenant.bedId}
-                      </span>
-                    </div>
-                  )}
-                  {tenant.roomId?.floorId != null && typeof tenant.roomId.floorId === 'object' && (
-                    <div className="flex min-h-10 items-center gap-2">
-                      <Building className="h-4 w-4 shrink-0 text-(--color-brand-500)" />
-                      <span className="text-sm font-semibold text-(--color-text-primary)">
-                        {tenant.roomId.floorId.label ??
-                          (tenant.roomId.floorId.floorNumber != null
-                            ? `Floor ${tenant.roomId.floorId.floorNumber}`
-                            : 'Floor')}
-                      </span>
-                    </div>
-                  )}
-                </div>
+      {queryError ? (
+        <ErrorState title="Invoice could not be loaded" description={errorMessage(queryError)} />
+      ) : (
+        <div className="space-y-5">
+          {isPaidLocked && (
+            <div className="flex items-start gap-3 rounded-(--radius-lg) border border-(--color-warning-300) bg-(--color-warning-50) p-4">
+              <Lock className="mt-0.5 h-5 w-5 shrink-0 text-(--color-warning-600)" />
+              <div className="text-sm font-semibold text-(--color-warning-800)">
+                <p>This invoice is paid and locked.</p>
+                <p className="mt-1 text-xs font-medium text-(--color-warning-700)">
+                  Amounts, due date, and status cannot be edited. Void or adjust payments instead.
+                </p>
               </div>
-            )}
+            </div>
+          )}
+          {invoiceData?.status === 'partial' && (
+            <div className="flex items-start gap-3 rounded-(--radius-lg) border border-(--color-info-200) bg-(--color-info-50) p-4">
+              <CreditCard className="mt-0.5 h-5 w-5 shrink-0 text-(--color-brand-600)" />
+              <div className="text-sm font-semibold text-(--color-info-900)">
+                <p>This invoice is partially paid.</p>
+                <p className="mt-1 text-xs font-medium text-(--color-info-800)">
+                  Amounts may still be adjusted; the paid and partial status is controlled by the
+                  payments and cannot be set by hand.
+                </p>
+              </div>
+            </div>
+          )}
 
-            <FormCard
-              onSubmit={
-                isPaidLocked
-                  ? (e) => {
-                      e.preventDefault();
-                    }
-                  : handleSubmit(onSubmit)
-              }
-              footer={
-                <FormActions
-                  loading={isSubmitting}
-                  cancelHref={`/invoices/${id}`}
-                  submitLabel={isPaidLocked ? 'Locked (paid)' : 'Save Changes'}
-                  hideSubmit={isPaidLocked}
-                  divided={false}
-                />
-              }
-            >
-              <FormSection title="Line items" description="Amounts roll up into the total below">
-                <FormGrid cols={3}>
-                  <Input
-                    label="Rent amount"
-                    type="number"
-                    step="0.01"
-                    inputMode="decimal"
-                    disabled={isPaidLocked}
-                    error={errors.rentAmount?.message}
-                    leftIcon={<Banknote className="h-4 w-4" />}
-                    {...register('rentAmount')}
-                  />
-                  <Input
-                    label="Electricity"
-                    type="number"
-                    step="0.01"
-                    inputMode="decimal"
-                    disabled={isPaidLocked}
-                    error={errors.electricityAmount?.message}
-                    leftIcon={<Zap className="h-4 w-4" />}
-                    {...register('electricityAmount')}
-                  />
-                  <Input
-                    label="Other charges"
-                    type="number"
-                    step="0.01"
-                    inputMode="decimal"
-                    disabled={isPaidLocked}
-                    error={errors.otherCharges?.message}
-                    leftIcon={<Receipt className="h-4 w-4" />}
-                    {...register('otherCharges')}
-                  />
-                </FormGrid>
-                <div className={clsx(surfaceNestedClass, 'mt-4 p-4')}>
-                  <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                    <span className="text-sm font-semibold text-(--color-text-secondary)">
-                      Auto-calculated total
-                    </span>
-                    <span className="font-mono text-2xl font-bold tracking-tight text-(--color-text-primary) tabular-nums">
-                      {fmtMoney(autoTotal)}
-                    </span>
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+            <div className="space-y-5 xl:col-span-2">
+              {tenant && (
+                <div className={clsx(surfaceCardClass, 'p-4 sm:p-5')}>
+                  <h3 className="mb-3 text-sm font-bold tracking-tight text-(--color-text-primary)">
+                    Tenant
+                  </h3>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="flex min-h-10 items-center gap-2">
+                      <User className="h-4 w-4 shrink-0 text-(--color-brand-500)" />
+                      <span className="text-sm font-semibold text-(--color-text-primary)">
+                        {tenantDisplayName(tenant)}
+                      </span>
+                    </div>
+                    <div className="flex min-h-10 items-center gap-2">
+                      <Home className="h-4 w-4 shrink-0 text-(--color-brand-500)" />
+                      <span className="text-sm font-semibold text-(--color-text-primary)">
+                        Room {tenantRoomNumber(tenant)}
+                      </span>
+                    </div>
+                    {tenant.bedId && (
+                      <div className="flex min-h-10 items-center gap-2">
+                        <Hash className="h-4 w-4 shrink-0 text-(--color-brand-500)" />
+                        <span className="text-sm font-semibold text-(--color-text-primary)">
+                          Bed {tenant.bedId}
+                        </span>
+                      </div>
+                    )}
+                    {tenant.roomId?.floorId != null &&
+                      typeof tenant.roomId.floorId === 'object' && (
+                        <div className="flex min-h-10 items-center gap-2">
+                          <Building className="h-4 w-4 shrink-0 text-(--color-brand-500)" />
+                          <span className="text-sm font-semibold text-(--color-text-primary)">
+                            {tenant.roomId.floorId.label ??
+                              (tenant.roomId.floorId.floorNumber != null
+                                ? `Floor ${tenant.roomId.floorId.floorNumber}`
+                                : 'Floor')}
+                          </span>
+                        </div>
+                      )}
                   </div>
-                  {!isPaidLocked && totalDelta !== 0 && (
-                    <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-(--color-warning-700)">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                      {totalDelta > 0
-                        ? `Increases the bill by ${fmtMoney(totalDelta)}`
-                        : `Decreases the bill by ${fmtMoney(Math.abs(totalDelta))}`}
-                      {balanceAfter != null
-                        ? ` — the balance the server reports now (${fmtMoney(reportedBalance)}) would become ${fmtMoney(balanceAfter)}`
-                        : ' — the server has not reported a balance for this invoice, so the new one is unknown until it is saved'}
-                    </p>
-                  )}
                 </div>
-              </FormSection>
+              )}
 
-              <FormSection title="Due date" description="Payment due date for this invoice" divided>
-                <DatePicker
-                  label="Due date"
-                  disabled={isPaidLocked}
-                  error={errors.dueDate?.message}
-                  name="dueDate"
-                  value={watchedDueDate}
-                  onChange={(value) => setValue('dueDate', value, { shouldValidate: true })}
-                />
-              </FormSection>
+              <FormCard
+                onSubmit={
+                  isPaidLocked
+                    ? (e) => {
+                        e.preventDefault();
+                      }
+                    : handleSubmit(onSubmit)
+                }
+                footer={
+                  <FormActions
+                    loading={isSubmitting}
+                    cancelHref={`/invoices/${id}`}
+                    submitLabel={isPaidLocked ? 'Locked (paid)' : 'Save Changes'}
+                    hideSubmit={isPaidLocked}
+                    divided={false}
+                  />
+                }
+              >
+                <FormSection title="Line items" description="Amounts roll up into the total below">
+                  <FormGrid cols={3}>
+                    <Input
+                      label="Rent amount"
+                      type="number"
+                      step="0.01"
+                      inputMode="decimal"
+                      disabled={isPaidLocked}
+                      error={errors.rentAmount?.message}
+                      leftIcon={<Banknote className="h-4 w-4" />}
+                      {...register('rentAmount')}
+                    />
+                    <Input
+                      label="Electricity"
+                      type="number"
+                      step="0.01"
+                      inputMode="decimal"
+                      disabled={isPaidLocked}
+                      error={errors.electricityAmount?.message}
+                      leftIcon={<Zap className="h-4 w-4" />}
+                      {...register('electricityAmount')}
+                    />
+                    <Input
+                      label="Other charges"
+                      type="number"
+                      step="0.01"
+                      inputMode="decimal"
+                      disabled={isPaidLocked}
+                      error={errors.otherCharges?.message}
+                      leftIcon={<Receipt className="h-4 w-4" />}
+                      {...register('otherCharges')}
+                    />
+                  </FormGrid>
+                </FormSection>
 
-              {!isPaymentDriven && (
-                <FormSection title="Status" divided>
-                  <Select
-                    label="Invoice status"
-                    options={statusOptions}
-                    error={errors.status?.message}
-                    {...register('status')}
+                <FormSection
+                  title="Due date"
+                  description="Payment due date for this invoice"
+                  divided
+                >
+                  <DatePicker
+                    label="Due date"
+                    disabled={isPaidLocked}
+                    error={errors.dueDate?.message}
+                    name="dueDate"
+                    value={watchedDueDate}
+                    onChange={(value) => setValue('dueDate', value, { shouldValidate: true })}
                   />
                 </FormSection>
-              )}
-            </FormCard>
-          </div>
 
-          {/* Context rail */}
-          <div className="space-y-4 xl:col-span-1">
-            {invoiceData && (
-              <div className={clsx(surfaceCardClass, 'sticky top-6 space-y-4 p-5')}>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
-                    {invoiceData.invoiceNumber}
-                  </h3>
-                  <StatusBadge
-                    variant={statusToVariant(invoiceData.status)}
-                    label={invoiceData.status.replace(/_/g, ' ')}
-                  />
-                </div>
+                {!isPaymentDriven && (
+                  <FormSection title="Status" divided>
+                    <Select
+                      label="Invoice status"
+                      options={statusOptions}
+                      error={errors.status?.message}
+                      {...register('status')}
+                    />
+                  </FormSection>
+                )}
+              </FormCard>
+            </div>
 
-                <div className={clsx(surfaceNestedClass, 'text-13 space-y-2 p-3.5')}>
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-(--color-text-muted)">Month</span>
-                    <span className="font-semibold text-(--color-text-primary)">
-                      {invoiceData.month}
-                    </span>
+            {/* Context rail */}
+            <div className="space-y-4 xl:col-span-1">
+              {invoiceData && (
+                <div className={clsx(surfaceCardClass, 'sticky top-6 space-y-4 p-5')}>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
+                      {invoiceData.invoiceNumber}
+                    </h3>
+                    <StatusBadge
+                      variant={statusToVariant(invoiceData.status)}
+                      label={invoiceData.status.replace(/_/g, ' ')}
+                    />
                   </div>
-                  {typeof invoiceData.paidAmount === 'number' ? (
+
+                  <div className={clsx(surfaceNestedClass, 'text-13 space-y-2 p-3.5')}>
                     <div className="flex items-center justify-between">
-                      <span className="font-medium text-(--color-text-muted)">Settled</span>
-                      <span className="font-semibold text-(--color-success-600) tabular-nums">
-                        {fmtMoney(invoiceData.paidAmount)}
+                      <span className="font-medium text-(--color-text-muted)">Month</span>
+                      <span className="font-semibold text-(--color-text-primary)">
+                        {invoiceData.month}
                       </span>
                     </div>
-                  ) : null}
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-(--color-text-muted)">Balance</span>
-                    <span className="font-display text-base font-bold text-(--color-danger-600) tabular-nums">
-                      {reportedBalance == null ? 'Not reported' : fmtMoney(reportedBalance)}
-                    </span>
+                    {typeof invoiceData.paidAmount === 'number' ? (
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium text-(--color-text-muted)">Settled</span>
+                        <span className="font-semibold text-(--color-success-600) tabular-nums">
+                          {fmtMoney(invoiceData.paidAmount)}
+                        </span>
+                      </div>
+                    ) : null}
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-(--color-text-muted)">Balance</span>
+                      <span className="font-display text-base font-bold text-(--color-danger-600) tabular-nums">
+                        {reportedBalance == null ? 'Not reported' : fmtMoney(reportedBalance)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between border-t border-(--border-color) pt-2">
+                      <span className="font-medium text-(--color-text-muted)">Current total</span>
+                      <span className="font-semibold text-(--color-text-primary) tabular-nums">
+                        {fmtMoney(invoiceData.totalAmount)}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between border-t border-(--border-color) pt-2">
-                    <span className="font-medium text-(--color-text-muted)">Current total</span>
-                    <span className="font-semibold text-(--color-text-primary) tabular-nums">
-                      {fmtMoney(invoiceData.totalAmount)}
-                    </span>
-                  </div>
-                </div>
 
-                {isPaymentDriven && (
-                  <p className="text-2xs flex items-start gap-1.5 leading-relaxed font-medium text-(--color-text-muted)">
-                    <CreditCard className="mt-0.5 h-3 w-3 shrink-0" />
-                    Status is payment-driven for this invoice; it updates automatically when
-                    payments are verified.
-                  </p>
-                )}
+                  {isPaymentDriven && (
+                    <p className="text-2xs flex items-start gap-1.5 leading-relaxed font-medium text-(--color-text-muted)">
+                      <CreditCard className="mt-0.5 h-3 w-3 shrink-0" />
+                      Status is payment-driven for this invoice; it updates automatically when
+                      payments are verified.
+                    </p>
+                  )}
 
-                {/* What the save does to the resident. An edit moves what the
+                  {/* What the save does to the resident. An edit moves what the
                     resident owes, and the server tells them. */}
-                <div className="space-y-2 border-t border-(--border-color) pt-3">
-                  <p className="text-2xs tracking-label font-bold text-(--color-text-muted) uppercase">
-                    What this save does
-                  </p>
-                  <p className="text-2xs flex items-start gap-1.5 leading-relaxed font-medium text-(--color-text-secondary)">
-                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-(--color-warning-600)" />
-                    Changing the amounts moves what the resident owes. The server notifies the
-                    resident with the old and the new number.
-                  </p>
-                  {statusIsCancel && (
-                    <p className="text-2xs flex items-start gap-1.5 leading-relaxed font-medium text-(--color-danger-700)">
-                      <Bell className="mt-0.5 h-3 w-3 shrink-0" />
-                      Cancelling voids the bill and notifies the resident. The server refuses the
-                      cancel while the invoice still carries a balance.
+                  <div className="space-y-2 border-t border-(--border-color) pt-3">
+                    <p className="text-2xs tracking-label font-bold text-(--color-text-muted) uppercase">
+                      What this save does
                     </p>
-                  )}
-                  {statusIsSent && (
                     <p className="text-2xs flex items-start gap-1.5 leading-relaxed font-medium text-(--color-text-secondary)">
-                      <Bell className="mt-0.5 h-3 w-3 shrink-0" />
-                      Sending a draft does not notify the resident: only a moved amount and a
-                      cancellation do.
+                      <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-(--color-warning-600)" />
+                      Changing the amounts moves what the resident owes. The server notifies the
+                      resident with the old and the new number.
                     </p>
+                    {statusIsCancel && (
+                      <p className="text-2xs flex items-start gap-1.5 leading-relaxed font-medium text-(--color-danger-700)">
+                        <Bell className="mt-0.5 h-3 w-3 shrink-0" />
+                        Cancelling voids the bill and notifies the resident. The server refuses the
+                        cancel while the invoice still carries a balance.
+                      </p>
+                    )}
+                    {statusIsSent && (
+                      <p className="text-2xs flex items-start gap-1.5 leading-relaxed font-medium text-(--color-text-secondary)">
+                        <Bell className="mt-0.5 h-3 w-3 shrink-0" />
+                        Sending a draft does not notify the resident: only a moved amount and a
+                        cancellation do.
+                      </p>
+                    )}
+                  </div>
+
+                  {!isPaidLocked && isDirty && (
+                    <div className="flex items-start gap-2 rounded-(--radius-md) border border-(--color-info-200) bg-(--color-info-50) px-3 py-2 text-xs font-semibold text-(--color-info-800)">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      Unsaved changes — save or cancel before leaving.
+                    </div>
                   )}
                 </div>
-
-                {!isPaidLocked && isDirty && (
-                  <div className="flex items-start gap-2 rounded-(--radius-md) border border-(--color-info-200) bg-(--color-info-50) px-3 py-2 text-xs font-semibold text-(--color-info-800)">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    Unsaved changes — save or cancel before leaving.
-                  </div>
-                )}
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       <ConfirmModal
         open={guard.guardOpen}
