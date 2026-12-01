@@ -516,6 +516,60 @@ test.describe('shared form card layout', () => {
     await expect(page.getByRole('dialog').getByText(/Projected balance after/i)).toHaveCount(0);
   });
 
+  test('invoice edit keeps money truth server-side without projected totals', async ({ page }) => {
+    await page.route('**://localhost:8000/api/v1/invoices/invoice-edit-1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            _id: 'invoice-edit-1',
+            invoiceNumber: 'INV-202612-011',
+            month: '2026-12',
+            rentAmount: 8000,
+            electricityAmount: 0,
+            otherCharges: 500,
+            totalAmount: 8500,
+            paidAmount: 0,
+            balance: 8500,
+            dueDate: '2026-12-05T00:00:00.000Z',
+            status: 'sent',
+            tenantId: {
+              _id: 'tenant-1',
+              userId: { name: 'Vikram Rao' },
+              roomId: { roomNumber: 'R07' },
+            },
+          },
+        }),
+      });
+    });
+
+    await page.goto('/invoices/invoice-edit-1/edit');
+    await page.getByLabel(/Rent amount/i).fill('8100');
+
+    await expect(page.getByText(/Current total/i)).toBeVisible();
+    await expect(page.getByText(/Auto-calculated total/i)).toHaveCount(0);
+    await expect(page.getByText(/would become/i)).toHaveCount(0);
+    await expect(page.getByText(/server has not reported a balance/i)).toHaveCount(0);
+  });
+
+  test('missing invoice error does not render an enabled edit form', async ({ page }) => {
+    await page.route('**://localhost:8000/api/v1/invoices/invoice-missing', async (route) => {
+      await route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: false, error: { message: 'Invoice not found' } }),
+      });
+    });
+
+    await page.goto('/invoices/invoice-missing/edit');
+
+    await expect(page.getByText(/Invoice could not be loaded/i)).toBeVisible();
+    await expect(page.getByLabel(/Rent amount/i)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Save Changes/i })).toHaveCount(0);
+  });
+
   test('created invoice opens the server-created record returned with id', async ({ page }) => {
     await mockInvoiceWorkspace(page);
 
