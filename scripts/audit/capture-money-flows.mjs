@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+/* Capture the Money vertical on the running local admin app, light and dark. */
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+
+const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))('@playwright/test');
+
+const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
+const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
+const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
+mkdirSync(OUT, { recursive: true });
+
+const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
+const adminPassword = process.env.ADMIN_PASSWORD ?? 'Admin@123456';
+
+async function api(path, token) {
+  const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  return body.data ?? body;
+}
+
+async function loginToken() {
+  const res = await fetch(`${API}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: adminEmail, password: adminPassword }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(`login: HTTP ${res.status}`);
+  return body.data.accessToken;
+}
+
+async function shot(page, name, mode) {
+  await page.evaluate((m) => {
+    document.documentElement.setAttribute('data-mode', m);
+    localStorage.setItem('tenet-theme', JSON.stringify({ preset: 'saas', mode: m }));
+  }, mode);
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: `${OUT}/${name}-${mode}.png`, fullPage: false });
+}
+
+async function captureBoth(page, name) {
+  await shot(page, name, 'light');
+  await shot(page, name, 'dark');
+}
+
+async function openAndCapture(page, path, name, waitText) {
+  await page.goto(`${WEB}${path}`, { waitUntil: 'domcontentloaded' });
+  if (waitText) await page.getByText(new RegExp(waitText, 'i')).first().waitFor({ timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(900);
+  await captureBoth(page, name);
+}
+
+const token = await loginToken();
+const firstId = async (resource) => {
+  const rows = await api(`${resource}?limit=1`, token);
+  return Array.isArray(rows) ? rows[0]?._id : rows?.data?.[0]?._id ?? rows?.[0]?._id;
+};
+
+const ids = {
+  invoices: await firstId('invoices'),
+  payments: await firstId('payments'),
+  electricity: await firstId('electricity'),
+  assets: await firstId('assets'),
+};
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH ?? '/home/ubuntu/.local/bin/google-chrome' });
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+page.setDefaultTimeout(10000);
+await page.goto(`${WEB}/login`, { waitUntil: 'domcontentloaded' });
+await captureBoth(page, 'money-admin-login');
+await page.fill('input#email', adminEmail);
+await page.fill('input#password', adminPassword);
+await page.click('button[type="submit"]');
+await page.waitForURL(/dashboard/, { timeout: 15000 });
+await page.waitForTimeout(1000);
+
+const routes = [
+  ['/invoices', 'money-admin-invoices-list', 'Invoices'],
+  [`/invoices/${ids.invoices}`, 'money-admin-invoice-detail', 'Invoice'],
+  ['/invoices/new', 'money-admin-invoice-new-form', 'Invoice'],
+  ['/payments', 'money-admin-payments-list', 'Payments'],
+  [`/payments/${ids.payments}`, 'money-admin-payment-detail', 'Payment'],
+  ['/payments/new', 'money-admin-payment-new-form', 'payment'],
+  ['/electricity', 'money-admin-electricity-list', 'Electricity'],
+  [`/electricity/${ids.electricity}`, 'money-admin-electricity-detail', 'Electricity'],
+  ['/electricity/new', 'money-admin-electricity-new-form', 'Electricity'],
+  ['/assets', 'money-admin-assets-list', 'Assets'],
+  [`/assets/${ids.assets}`, 'money-admin-asset-detail', 'Asset'],
+  ['/assets/new', 'money-admin-asset-new-form', 'Asset'],
+];
+
+for (const [path, name, waitText] of routes) {
+  if (path.includes('undefined')) continue;
+  await openAndCapture(page, path, name, waitText);
+}
+
+// Error and impossible states that do not require mutating data.
+await openAndCapture(page, '/invoices/not-a-real-invoice', 'money-admin-invoice-detail-error', 'not found|error|Invoice');
+await openAndCapture(page, '/payments/not-a-real-payment', 'money-admin-payment-detail-error', 'not found|error|Payment');
+await openAndCapture(page, '/electricity/not-a-real-bill', 'money-admin-electricity-detail-error', 'not found|error|Electricity');
+await openAndCapture(page, '/assets/not-a-real-asset', 'money-admin-asset-detail-error', 'not found|error|Asset');
+
+// Client validation error proof on the two money write forms.
+await page.goto(`${WEB}/invoices/new`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1000);
+await page.locator('button[type="submit"]').last().click().catch(() => {});
+await page.waitForTimeout(500);
+await captureBoth(page, 'money-admin-invoice-new-validation-error');
+
+await page.goto(`${WEB}/payments/new`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1000);
+await page.locator('button[type="submit"]').last().click().catch(() => {});
+await page.waitForTimeout(500);
+await captureBoth(page, 'money-admin-payment-new-validation-error');
+await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+await page.waitForTimeout(250);
+await captureBoth(page, 'money-admin-payment-new-validation-error-bottom');
+
+console.log(JSON.stringify({ ok: true, ids, captures: routes.length * 2 + 12 }, null, 2));
+await browser.close();
