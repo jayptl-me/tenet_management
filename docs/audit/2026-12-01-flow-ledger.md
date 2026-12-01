@@ -443,19 +443,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0421 | Home | admin-web | rooms | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0422 | Home | admin-web | rooms | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0423 | Home | admin-web | rooms | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0424 | Home | admin-web | rooms | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0424 | Home | admin-web | rooms | list | success | GREEN | SPINE: after the real room creation walk, opened the room register and verified populated room rows render. Room spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/home-admin-rooms-list-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-rooms-list-success-dark.png` | none |
 | 0425 | Home | admin-web | rooms | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0426 | Home | admin-web | rooms | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0427 | Home | admin-web | rooms | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0428 | Home | admin-web | rooms | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0429 | Home | admin-web | rooms | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0430 | Home | admin-web | rooms | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0430 | Home | admin-web | rooms | detail | success | GREEN | SPINE: opened the server-created room detail and verified floor, bed, rent and sharing content render. Room spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/home-admin-room-detail-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-room-detail-success-dark.png` | none |
 | 0431 | Home | admin-web | rooms | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0432 | Home | admin-web | rooms | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0433 | Home | admin-web | rooms | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0434 | Home | admin-web | rooms | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0435 | Home | admin-web | rooms | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0436 | Home | admin-web | rooms | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0436 | Home | admin-web | rooms | create | success | GREEN | SPINE: walked New Room end to end with a unique room number, floor, sharing type and rent, saved through the real form, landed in the register and re-read the room from the server. Room spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/home-admin-room-create-filled-light.png`; `docs/audit/captures/2026-12-01/home-admin-room-create-filled-dark.png`; `docs/audit/captures/2026-12-01/home-admin-room-create-success-list-light.png`; `docs/audit/captures/2026-12-01/home-admin-room-create-success-list-dark.png` | none |
 | 0437 | Home | admin-web | rooms | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0438 | Home | admin-web | rooms | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0439 | Home | admin-web | rooms | edit | empty | RED | Not yet walked on this branch. | pending | none |
