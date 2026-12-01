@@ -287,8 +287,6 @@ function NewInvoiceForm() {
   // the server keeps one invoice per resident and month, so the write would be
   // refused by the database.
   const blockedByDuplicate = duplicate !== null;
-  const submitBlocked =
-    !tenantId || lineItems.length === 0 || blockedByDuplicate || duplicatePending;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -304,6 +302,12 @@ function NewInvoiceForm() {
     }
     if (lineItems.length === 0) {
       setSubmitError('Please add at least one line item to the invoice.');
+      return;
+    }
+    if (duplicatePending) {
+      setSubmitError(
+        'Still checking whether this resident already has an invoice for the month. Try again in a moment.',
+      );
       return;
     }
     if (blockedByDuplicate) {
@@ -850,7 +854,6 @@ function NewInvoiceForm() {
                   variant="primary"
                   className="w-full justify-center"
                   loading={isSubmitting}
-                  disabled={submitBlocked}
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   {blockedByDuplicate

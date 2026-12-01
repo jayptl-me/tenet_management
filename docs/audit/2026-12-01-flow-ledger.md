@@ -32,9 +32,9 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0010 | Money | admin-web | payments | detail | success | RED | Not yet walked on this branch. | pending | none |
 | 0011 | Money | admin-web | payments | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0012 | Money | admin-web | payments | detail | impossible | RED | Not yet walked on this branch. | pending | none |
-| 0013 | Money | admin-web | payments | create | empty | RED | Not yet walked on this branch. | pending | none |
+| 0013 | Money | admin-web | payments | create | empty | GREEN | Walked the empty Record Offline Payment form after fixing the shared FormCard footer; the footer stays in document order and no longer covers Audit & Remarks. Playwright chromium: 2 passed. | `docs/audit/captures/2026-12-01/money-admin-payment-new-form-light.png`; `docs/audit/captures/2026-12-01/money-admin-payment-new-form-dark.png` | none |
 | 0014 | Money | admin-web | payments | create | loading | RED | Not yet walked on this branch. | pending | none |
-| 0015 | Money | admin-web | payments | create | error | RED | Not yet walked on this branch. | pending | none |
+| 0015 | Money | admin-web | payments | create | error | GREEN | Empty submit now shows required tenant, invoice and amount errors; before-fix overlap was reproduced at 53.25 px and the fixed footer/layout regression passed in Playwright chromium: 2 passed. | `docs/audit/captures/2026-12-01/money-admin-payment-new-validation-error-light.png`; `docs/audit/captures/2026-12-01/money-admin-payment-new-validation-error-dark.png` | none |
 | 0016 | Money | admin-web | payments | create | success | RED | Not yet walked on this branch. | pending | none |
 | 0017 | Money | admin-web | payments | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0018 | Money | admin-web | payments | create | impossible | RED | Not yet walked on this branch. | pending | none |
@@ -74,9 +74,9 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0052 | Money | admin-web | invoices | detail | success | RED | Not yet walked on this branch. | pending | none |
 | 0053 | Money | admin-web | invoices | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0054 | Money | admin-web | invoices | detail | impossible | RED | Not yet walked on this branch. | pending | none |
-| 0055 | Money | admin-web | invoices | create | empty | RED | Not yet walked on this branch. | pending | none |
+| 0055 | Money | admin-web | invoices | create | empty | GREEN | Walked the empty Compose Invoice form after making the submit control live; the user now receives validation instead of a dead disabled button. Playwright chromium: 2 passed. | `docs/audit/captures/2026-12-01/money-admin-invoice-new-form-light.png`; `docs/audit/captures/2026-12-01/money-admin-invoice-new-form-dark.png` | none |
 | 0056 | Money | admin-web | invoices | create | loading | RED | Not yet walked on this branch. | pending | none |
-| 0057 | Money | admin-web | invoices | create | error | RED | Not yet walked on this branch. | pending | none |
+| 0057 | Money | admin-web | invoices | create | error | GREEN | Empty submit is enabled and shows the target-tenant validation error; Playwright chromium: 2 passed. | `docs/audit/captures/2026-12-01/money-admin-invoice-new-validation-error-light.png`; `docs/audit/captures/2026-12-01/money-admin-invoice-new-validation-error-dark.png` | none |
 | 0058 | Money | admin-web | invoices | create | success | RED | Not yet walked on this branch. | pending | none |
 | 0059 | Money | admin-web | invoices | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0060 | Money | admin-web | invoices | create | impossible | RED | Not yet walked on this branch. | pending | none |
