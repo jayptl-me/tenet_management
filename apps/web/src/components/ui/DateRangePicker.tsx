@@ -59,6 +59,11 @@ export function DateRangePicker({
           />
         </div>
       </div>
+      {fromDate && toDate && fromDate > toDate ? (
+        <span className="text-2xs font-semibold text-(--color-danger-700)">
+          From date must be on or before To date.
+        </span>
+      ) : null}
     </div>
   );
 }
