@@ -149,19 +149,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0127 | Money | admin-web | assets | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0128 | Money | admin-web | assets | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0129 | Money | admin-web | assets | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0130 | Money | admin-web | assets | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0130 | Money | admin-web | assets | list | success | GREEN | SPINE: opened the populated asset register and verified seeded/audit assets, stock and state content render. Asset spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/money-admin-assets-list-success-light.png`; `docs/audit/captures/2026-12-01/money-admin-assets-list-success-dark.png` | none |
 | 0131 | Money | admin-web | assets | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0132 | Money | admin-web | assets | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0133 | Money | admin-web | assets | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0134 | Money | admin-web | assets | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0135 | Money | admin-web | assets | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0136 | Money | admin-web | assets | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0136 | Money | admin-web | assets | detail | success | GREEN | SPINE: opened the server-written audit asset detail and verified identity, location, state and inventory content render. Asset spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/money-admin-asset-detail-success-light.png`; `docs/audit/captures/2026-12-01/money-admin-asset-detail-success-dark.png` | none |
 | 0137 | Money | admin-web | assets | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0138 | Money | admin-web | assets | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0139 | Money | admin-web | assets | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0140 | Money | admin-web | assets | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0141 | Money | admin-web | assets | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0142 | Money | admin-web | assets | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0142 | Money | admin-web | assets | create | success | GREEN | SPINE: walked Register an asset end to end with a real local write and landed on the server-created asset detail. Asset spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/money-admin-asset-create-filled-light.png`; `docs/audit/captures/2026-12-01/money-admin-asset-create-filled-dark.png`; `docs/audit/captures/2026-12-01/money-admin-asset-create-success-detail-light.png`; `docs/audit/captures/2026-12-01/money-admin-asset-create-success-detail-dark.png` | none |
 | 0143 | Money | admin-web | assets | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0144 | Money | admin-web | assets | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0145 | Money | admin-web | assets | edit | empty | RED | Not yet walked on this branch. | pending | none |
