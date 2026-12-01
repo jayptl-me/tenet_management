@@ -171,6 +171,15 @@ export async function parseApiError(error: unknown): Promise<ParsedError> {
     };
   }
 
+  // A page can translate a server failure into one human message and throw it
+  // as a plain Error; keep that message instead of hiding it behind the generic.
+  if (error instanceof Error && error.message) {
+    return {
+      code: 'ERROR',
+      message: error.message,
+    };
+  }
+
   // Generic fallback
   return {
     code: 'UNKNOWN_ERROR',
