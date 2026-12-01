@@ -214,11 +214,12 @@ export default function FloorDetailPage() {
     error: queryError,
   } = useApiQuery<FloorRecord>(FLOOR_KEY(id), `floors/${id}`, { enabled: Boolean(id) });
 
-  const { data: roomsData } = useApiQuery<FloorRoomsBody>(
+  const { data: roomsData, error: roomsError } = useApiQuery<FloorRoomsBody>(
     FLOOR_ROOMS_KEY(id),
     `floors/${id}/rooms`,
     { enabled: Boolean(id) },
   );
+  const roomsErrorMessage = errorMessage(roomsError);
 
   /**
    * The service rows of this floor.
@@ -228,17 +229,23 @@ export default function FloorDetailPage() {
    * row on this floor at all, which is a gap in the record and not a healthy
    * service.
    */
-  const { data: servicesData } = useApiQuery<FloorServicesBody>(
+  const { data: servicesData, error: servicesError } = useApiQuery<FloorServicesBody>(
     FLOOR_SERVICES_KEY(id),
     `services/floor/${id}/with-complaints`,
     { enabled: Boolean(id) },
   );
+  const servicesErrorMessage = errorMessage(servicesError);
 
-  const { data: auditEntries } = useApiQuery<AuditEntry[]>(
+  const {
+    data: auditEntries,
+    isPending: auditPending,
+    error: auditError,
+  } = useApiQuery<AuditEntry[]>(
     FLOOR_AUDIT_KEY(id),
     `audit-logs?resource=floor&resourceId=${encodeURIComponent(id)}&limit=20`,
     { enabled: Boolean(id) },
   );
+  const auditErrorMessage = errorMessage(auditError);
 
   const { data: machines } = useApiQuery<MachineListing[]>(
     MACHINES_KEY(id),
@@ -544,7 +551,9 @@ export default function FloorDetailPage() {
           }
         >
           <div className="space-y-6">
-            <ErrorBanner message={queryErrorMessage || error} />
+            <ErrorBanner
+              message={queryErrorMessage || error || roomsErrorMessage || servicesErrorMessage}
+            />
 
             {writeResult && (
               <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) px-4 py-3 text-xs font-semibold text-(--color-brand-900)">
@@ -606,7 +615,11 @@ export default function FloorDetailPage() {
                 </Button>
               }
             >
-              {rooms.length === 0 ? (
+              {roomsErrorMessage ? (
+                <p className="text-sm font-semibold text-(--color-danger-700)">
+                  {roomsErrorMessage}
+                </p>
+              ) : rooms.length === 0 ? (
                 <EmptyState
                   icon={<BedDouble className="h-10 w-10" />}
                   title="No rooms on this floor yet"
@@ -737,7 +750,13 @@ export default function FloorDetailPage() {
                 }}
               />
 
-              {services.length === 0 && (
+              {servicesErrorMessage && (
+                <p className="text-sm font-semibold text-(--color-danger-700)">
+                  {servicesErrorMessage}
+                </p>
+              )}
+
+              {!servicesErrorMessage && services.length === 0 && (
                 <p className="text-sm font-semibold text-(--color-text-muted)">
                   The server holds no service row for this floor. A floor that carries no service
                   cannot be reported as broken: the row has to exist first.
@@ -795,7 +814,15 @@ export default function FloorDetailPage() {
                 </Button>
               }
             >
-              {audit.length === 0 ? (
+              {auditPending ? (
+                <p className="text-sm font-semibold text-(--color-text-muted)">
+                  reading the server...
+                </p>
+              ) : auditErrorMessage ? (
+                <p className="text-sm font-semibold text-(--color-danger-700)">
+                  {auditErrorMessage}
+                </p>
+              ) : audit.length === 0 ? (
                 <p className="text-sm font-semibold text-(--color-text-muted)">
                   The server holds no entry for this floor yet. Every write on a floor writes one.
                 </p>
