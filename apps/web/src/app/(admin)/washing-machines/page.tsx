@@ -290,6 +290,8 @@ function WashingMachinesContent() {
 
   const machines = listBody?.data ?? EMPTY_MACHINES;
   const total = listBody?.meta?.total ?? 0;
+  const listErrorMessage = errorMessage(queryError);
+  const listReadFailed = listErrorMessage !== '';
 
   /**
    * The counts behind the state tabs.
@@ -315,6 +317,8 @@ function WashingMachinesContent() {
   COUNT_KEYS.forEach((key, index) => {
     counts[key] = countQueries[index]?.data?.meta?.total ?? null;
   });
+  const countErrorMessage =
+    countQueries.map((query) => errorMessage(query.error)).find((message) => message !== '') ?? '';
 
   /**
    * The name of the floor in view, so the filter chip names a place and not an
@@ -604,7 +608,7 @@ function WashingMachinesContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(queryError) || error} />
+      <ErrorBanner message={listErrorMessage || countErrorMessage || error} />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
@@ -619,8 +623,10 @@ function WashingMachinesContent() {
         metrics={[
           {
             label: 'Machines in view',
-            value: String(total),
-            hint: 'the server reports these for the filters',
+            value: listReadFailed ? '—' : String(total),
+            hint: listReadFailed
+              ? 'unavailable while the server read is failing'
+              : 'the server reports these for the filters',
             tone: 'brand',
           },
           {
@@ -637,7 +643,7 @@ function WashingMachinesContent() {
           },
           {
             label: 'Load running',
-            value: `${loadMinutes} min`,
+            value: listReadFailed ? '—' : `${loadMinutes} min`,
             hint: boardIsWhole
               ? 'left on the timers of the machines in this board'
               : 'left on the timers of the first 100 machines',
@@ -697,7 +703,7 @@ function WashingMachinesContent() {
 
       {isLoading ? (
         <BoardSkeleton />
-      ) : machines.length === 0 ? (
+      ) : listReadFailed ? null : machines.length === 0 ? (
         statusFilter || floorFilter ? (
           <EmptyState
             icon={<WashingMachine className="h-10 w-10" />}
