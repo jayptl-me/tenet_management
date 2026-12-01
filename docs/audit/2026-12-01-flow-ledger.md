@@ -1967,7 +1967,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1945 | Portal | flutter-visitor-desk | visitor-register | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1946 | Portal | flutter-visitor-desk | visitor-register | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1947 | Portal | flutter-visitor-desk | visitor-register | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1948 | Portal | flutter-visitor-desk | visitor-register | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1948 | Portal | flutter-visitor-desk | visitor-register | create | success | GREEN | SPINE: registered a real visitor through the Flutter Web visitor form and verified the new server record. Portal visitor happy walk: 3 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-visitor-register-create-filled-light.png`; `docs/audit/captures/2026-12-01/portal-visitor-register-create-success-light.png` | none |
 | 1949 | Portal | flutter-visitor-desk | visitor-register | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1950 | Portal | flutter-visitor-desk | visitor-register | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1951 | Portal | flutter-visitor-desk | visitor-register | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -2003,7 +2003,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1981 | Portal | flutter-visitor-desk | visitor-status | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1982 | Portal | flutter-visitor-desk | visitor-status | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1983 | Portal | flutter-visitor-desk | visitor-status | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1984 | Portal | flutter-visitor-desk | visitor-status | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1984 | Portal | flutter-visitor-desk | visitor-status | detail | success | GREEN | SPINE: opened the server-created visitor status route and verified it stayed on that visitor status screen in both themes. Portal visitor happy walk: 3 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-visitor-status-detail-success-light.png`; `docs/audit/captures/2026-12-01/portal-visitor-status-detail-success-dark.png` | none |
 | 1985 | Portal | flutter-visitor-desk | visitor-status | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1986 | Portal | flutter-visitor-desk | visitor-status | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1987 | Portal | flutter-visitor-desk | visitor-status | create | empty | RED | Not yet walked on this branch. | pending | none |
