@@ -236,7 +236,20 @@ if (invoiceTarget) {
     invoiceCreateWalk.passed += 1;
   else invoiceCreateWalk.failed += 1;
   await captureBoth(page, 'money-admin-invoice-create-filled');
+  await page.route('**/api/v1/invoices/generate-single', async (route) => {
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 1800));
+    await route.fulfill({ response });
+  });
   await page.getByRole('button', { name: /Issue Invoice/ }).click();
+  await page.waitForTimeout(250);
+  const submitBusy = await page
+    .getByRole('button', { name: /Issue Invoice/ })
+    .isDisabled()
+    .catch(() => false);
+  if (submitBusy) invoiceCreateWalk.passed += 1;
+  else invoiceCreateWalk.failed += 1;
+  await captureBoth(page, 'money-admin-invoice-create-loading');
   await page.waitForURL(/\/invoices\/[a-f0-9]+/i, { timeout: 15000 });
   await page.waitForTimeout(1000);
   if (/\/invoices\/[a-f0-9]+/i.test(page.url())) invoiceCreateWalk.passed += 1;
@@ -250,6 +263,20 @@ if (invoiceTarget) {
     invoiceCreateWalk.passed += 1;
   else invoiceCreateWalk.failed += 1;
   await captureBoth(page, 'money-admin-invoice-create-success');
+
+  // Impossible create: the same resident and month cannot receive a second
+  // invoice. The form must say so and link the existing record instead of
+  // offering a write that the server will refuse.
+  await page.goto(`${WEB}/invoices/new`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1000);
+  await page.getByText('Select an active tenant...').click();
+  await page.getByText(new RegExp(tenantName)).first().click();
+  await page.getByPlaceholder('YYYY-MM').fill(invoiceTarget.month);
+  await page.waitForTimeout(1500);
+  const duplicateText = (await page.locator('body').textContent()) ?? '';
+  if (/already has an invoice/i.test(duplicateText)) invoiceCreateWalk.passed += 1;
+  else invoiceCreateWalk.failed += 1;
+  await captureBoth(page, 'money-admin-invoice-create-impossible-duplicate');
 }
 
 console.log(
@@ -257,7 +284,7 @@ console.log(
     {
       ok: createWalk.failed === 0 && invoiceCreateWalk.failed === 0,
       ids,
-      captures: routes.length * 2 + 20,
+      captures: routes.length * 2 + 26,
       createWalk,
       invoiceCreateWalk,
     },
