@@ -357,6 +357,66 @@ test.describe('shared form card layout', () => {
     await expect(page.getByText(/Server-recorded status/i)).toBeVisible();
   });
 
+  test('void paid payment uses an accessible app confirmation instead of native chrome', async ({
+    page,
+  }) => {
+    const payment = {
+      _id: 'payment-void-1',
+      amount: 6500,
+      method: 'cash',
+      type: 'rent',
+      status: 'paid',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      tenantId: {
+        _id: 'tenant-1',
+        userId: { name: 'Priya Mehta' },
+        roomId: { _id: 'room-1', roomNumber: 'R02' },
+      },
+      invoiceId: { _id: 'invoice-1', invoiceNumber: 'INV-202606-002', month: '2026-06' },
+    };
+    await page.route('**://localhost:8000/api/v1/payments/payment-void-1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: payment }),
+      });
+    });
+    await page.route('**://localhost:8000/api/v1/audit-logs?**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: [] }),
+      });
+    });
+    await page.route('**://localhost:8000/api/v1/invoices/invoice-1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: { _id: 'invoice-1', status: 'paid', totalAmount: 6500, balance: 0 },
+        }),
+      });
+    });
+
+    let nativeDialog = false;
+    page.on('dialog', (dialog) => {
+      nativeDialog = true;
+      void dialog.dismiss();
+    });
+    await page.goto('/payments/payment-void-1');
+    await page
+      .getByRole('button', { name: /Void payment/i })
+      .first()
+      .click();
+
+    expect(nativeDialog).toBe(false);
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByText(/amount returns to owed/i)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
   test('created invoice opens the server-created record returned with id', async ({ page }) => {
     await mockInvoiceWorkspace(page);
 
