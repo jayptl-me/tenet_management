@@ -43,20 +43,18 @@ const roomEntrySchema = z.object({
   ratePerUnit: z.coerce.number().min(0, 'Rate must be >= 0'),
 });
 
-const formSchema = z
-  .object({
-    month: z.string().regex(/^\d{4}-\d{2}$/, 'Must be YYYY-MM format'),
-    totalBillAmount: z.coerce.number().min(0, 'Total bill amount cannot be negative'),
-    billImageUrl: z
-      .string()
-      .optional()
-      .or(z.literal(''))
-      .refine((v) => !v || /^https?:\/\//i.test(v), 'Must be a valid http(s) URL'),
-    notes: z.string().optional(),
-    varianceReason: z.string().max(500).optional(),
-    roomEntries: z.array(roomEntrySchema).min(1, 'At least one room entry is required'),
-  })
-;
+const formSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/, 'Must be YYYY-MM format'),
+  totalBillAmount: z.coerce.number().min(0, 'Total bill amount cannot be negative'),
+  billImageUrl: z
+    .string()
+    .optional()
+    .or(z.literal(''))
+    .refine((v) => !v || /^https?:\/\//i.test(v), 'Must be a valid http(s) URL'),
+  notes: z.string().optional(),
+  varianceReason: z.string().max(500).optional(),
+  roomEntries: z.array(roomEntrySchema).min(1, 'At least one room entry is required'),
+});
 
 type FormData = z.infer<typeof formSchema>;
 

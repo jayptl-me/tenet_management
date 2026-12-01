@@ -54,20 +54,18 @@ const roomEntrySchema = z.object({
   ratePerUnit: z.coerce.number().min(0, 'Rate must be >= 0'),
 });
 
-const formSchema = z
-  .object({
-    month: z.string().regex(/^\d{4}-\d{2}$/, 'Must be YYYY-MM format'),
-    totalBillAmount: z.coerce.number().min(0, 'Total bill amount cannot be negative'),
-    billImageUrl: z
-      .string()
-      .optional()
-      .or(z.literal(''))
-      .refine((v) => !v || /^https?:\/\//i.test(v), 'Must be a valid http(s) URL'),
-    notes: z.string().optional(),
-    varianceReason: z.string().max(500).optional(),
-    roomEntries: z.array(roomEntrySchema).min(1, 'At least one room entry is required'),
-  })
-;
+const formSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/, 'Must be YYYY-MM format'),
+  totalBillAmount: z.coerce.number().min(0, 'Total bill amount cannot be negative'),
+  billImageUrl: z
+    .string()
+    .optional()
+    .or(z.literal(''))
+    .refine((v) => !v || /^https?:\/\//i.test(v), 'Must be a valid http(s) URL'),
+  notes: z.string().optional(),
+  varianceReason: z.string().max(500).optional(),
+  roomEntries: z.array(roomEntrySchema).min(1, 'At least one room entry is required'),
+});
 
 type FormData = z.infer<typeof formSchema>;
 
@@ -398,11 +396,11 @@ export default function NewElectricityPage() {
                 }
               >
                 <div className="space-y-3">
-                    {(errors.roomEntries as { message?: string } | undefined)?.message && (
-                      <p className="rounded-(--radius-md) border border-(--color-danger-500) bg-(--color-danger-50) px-3 py-2 text-sm font-medium text-(--color-danger-700)">
-                        {(errors.roomEntries as { message?: string }).message}
-                      </p>
-                    )}
+                  {(errors.roomEntries as { message?: string } | undefined)?.message && (
+                    <p className="rounded-(--radius-md) border border-(--color-danger-500) bg-(--color-danger-50) px-3 py-2 text-sm font-medium text-(--color-danger-700)">
+                      {(errors.roomEntries as { message?: string }).message}
+                    </p>
+                  )}
                   {fields.map((field, idx) => {
                     const entry = entries?.[idx];
                     const units = entry

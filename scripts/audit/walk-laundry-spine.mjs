@@ -87,7 +87,13 @@ if (!slot?._id) throw new Error('laundry slot missing after create');
 await page.goto(`${WEB}/laundry`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
 text = (await page.locator('body').innerText()) ?? '';
-if (/Laundry/i.test(text) && /Audit Spine Tenant|Rahul Sharma|Priya Mehta/i.test(text) && text.includes(slotTime) && !/No laundry/i.test(text)) result.passed += 1;
+if (
+  /Laundry/i.test(text) &&
+  /Audit Spine Tenant|Rahul Sharma|Priya Mehta/i.test(text) &&
+  text.includes(slotTime) &&
+  !/No laundry/i.test(text)
+)
+  result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'home-admin-laundry-list-success');
 

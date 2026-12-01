@@ -88,7 +88,8 @@ if (!machine?._id) throw new Error('washing machine missing after create');
 await page.goto(`${WEB}/washing-machines`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
 text = (await page.locator('body').innerText()) ?? '';
-if (new RegExp(label, 'i').test(text) && /Machine|available|free to claim/i.test(text)) result.passed += 1;
+if (new RegExp(label, 'i').test(text) && /Machine|available|free to claim/i.test(text))
+  result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'home-admin-washing-machines-list-success');
 

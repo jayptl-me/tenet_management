@@ -50,7 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
 const token = await loginToken();
 const res = await fetch(`${API}/payments?status=paid&limit=1`, {
   headers: { authorization: `Bearer ${token}` },

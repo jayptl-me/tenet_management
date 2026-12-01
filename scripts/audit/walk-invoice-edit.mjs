@@ -50,8 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
-
 const token = await loginToken();
 async function apiData(path) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,9 +63,7 @@ let partialRows = await statusRows('partial');
 const sentRows = await statusRows('sent');
 const paidRows = await statusRows('paid');
 const successInvoice = partialRows[0] ?? sentRows[0] ?? paidRows[0];
-if (!successInvoice?._id || paidRows.length === 0)
-  throw new Error('need invoice detail fixtures');
-
+if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice detail fixtures');
 
 // Loading: hold the real invoice edit read.
 const target = sentRows[0] ?? partialRows[0];
@@ -89,7 +85,12 @@ await page.unroute(`**/api/v1/invoices/${target._id}`).catch(() => {});
 // Success: adjust a sent invoice through the real form, save, and verify the
 // detail route after the server write. The write is deterministic/idempotent.
 let text = (await page.locator('body').textContent()) ?? '';
-if (/Edit Invoice/i.test(text) && /Current total/i.test(text) && !/Auto-calculated total/i.test(text)) result.passed += 1;
+if (
+  /Edit Invoice/i.test(text) &&
+  /Current total/i.test(text) &&
+  !/Auto-calculated total/i.test(text)
+)
+  result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'money-admin-invoice-edit-success-form');
 await page.getByLabel(/Other charges/i).fill('600');
@@ -107,17 +108,21 @@ await page.goto(`${WEB}/invoices/000000000000000000000000/edit`, { waitUntil: 'd
 await page.waitForTimeout(2200);
 text = (await page.locator('body').textContent()) ?? '';
 const enabledInputs = await page.locator('input:not([disabled])').count();
-if (/invoice not found|error|could not be loaded/i.test(text) && enabledInputs < 4) result.passed += 1;
+if (/invoice not found|error|could not be loaded/i.test(text) && enabledInputs < 4)
+  result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'money-admin-invoice-edit-error-missing');
 
 // Partial: payment-driven status cannot be set by hand; a dirty edit is only a draft input.
 const partialPage = page;
-await partialPage.goto(`${WEB}/invoices/${partialRows[0]._id}/edit`, { waitUntil: 'domcontentloaded' });
+await partialPage.goto(`${WEB}/invoices/${partialRows[0]._id}/edit`, {
+  waitUntil: 'domcontentloaded',
+});
 await partialPage.waitForTimeout(1500);
 text = (await partialPage.locator('body').textContent()) ?? '';
 const statusControl = await partialPage.getByLabel(/Invoice status/i).count();
-if (/partially paid/i.test(text) && /payment-driven/i.test(text) && statusControl === 0) result.passed += 1;
+if (/partially paid/i.test(text) && /payment-driven/i.test(text) && statusControl === 0)
+  result.passed += 1;
 else result.failed += 1;
 await captureBoth(partialPage, 'money-admin-invoice-edit-partial-payment-driven');
 
@@ -126,7 +131,10 @@ await page.goto(`${WEB}/invoices/${paidRows[0]._id}/edit`, { waitUntil: 'domcont
 await page.waitForTimeout(1500);
 text = (await page.locator('body').textContent()) ?? '';
 const saveCount = await page.getByRole('button', { name: /Save Changes/i }).count();
-const rentDisabled = await page.getByLabel(/Rent amount/i).isDisabled().catch(() => false);
+const rentDisabled = await page
+  .getByLabel(/Rent amount/i)
+  .isDisabled()
+  .catch(() => false);
 if (/paid and locked/i.test(text) && saveCount === 0 && rentDisabled) result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'money-admin-invoice-edit-impossible-paid');

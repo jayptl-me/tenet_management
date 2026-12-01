@@ -50,8 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
-
 const token = await loginToken();
 async function apiData(path) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,33 +63,42 @@ let partialRows = await statusRows('partial');
 const sentRows = await statusRows('sent');
 const paidRows = await statusRows('paid');
 const successInvoice = partialRows[0] ?? sentRows[0] ?? paidRows[0];
-if (!successInvoice?._id || paidRows.length === 0)
-  throw new Error('need invoice detail fixtures');
-
+if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice detail fixtures');
 
 // Rooms spine: create one room if absent, then prove list/detail success.
-let rooms=await apiData('rooms?limit=100'); if(!Array.isArray(rooms)) rooms=[];
-let room=rooms.find(r=>r.roomNumber==='A99') ?? rooms[0];
-if(!rooms.some(r=>r.roomNumber==='A99')){
- const floors=await apiData('floors?limit=100'); const floor=floors.find(f=>f.label==='Audit Spine Floor') ?? floors[0];
- await page.goto(`${WEB}/rooms/new?floorId=${floor._id}`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
- await page.getByLabel(/Room number/i).fill('A99');
- await captureBoth(page,'home-admin-room-create-filled');
- await page.getByRole('button',{name:/Save Room/i}).click();
- await page.waitForURL('**/rooms',{timeout:10000}); await page.waitForTimeout(1800);
- let text=(await page.locator('body').innerText())??'';
- if(/Rooms/i.test(text)&&/A99/i.test(text)) result.passed+=1; else result.failed+=1;
- await captureBoth(page,'home-admin-room-create-success-list');
- rooms=await apiData('rooms?limit=100'); room=rooms.find(r=>r.roomNumber==='A99');
-}else result.passed+=1;
-if(!room?._id) throw new Error('room missing');
-await page.goto(`${WEB}/rooms`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
-let text=(await page.locator('body').innerText())??'';
-if(/Rooms/i.test(text)&&/A99|R01/i.test(text)&&!/No rooms/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'home-admin-rooms-list-success');
-await page.goto(`${WEB}/rooms/${room._id}`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1600);
-text=(await page.locator('body').innerText())??'';
-if(/A99|R01/i.test(text)&&/Floor|Bed|Rent|Sharing/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'home-admin-room-detail-success');
-console.log(JSON.stringify({ok:result.failed===0,roomSpineWalk:result},null,2));
-await browser.close(); if(result.failed) process.exit(1);
+let rooms = await apiData('rooms?limit=100');
+if (!Array.isArray(rooms)) rooms = [];
+let room = rooms.find((r) => r.roomNumber === 'A99') ?? rooms[0];
+if (!rooms.some((r) => r.roomNumber === 'A99')) {
+  const floors = await apiData('floors?limit=100');
+  const floor = floors.find((f) => f.label === 'Audit Spine Floor') ?? floors[0];
+  await page.goto(`${WEB}/rooms/new?floorId=${floor._id}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  await page.getByLabel(/Room number/i).fill('A99');
+  await captureBoth(page, 'home-admin-room-create-filled');
+  await page.getByRole('button', { name: /Save Room/i }).click();
+  await page.waitForURL('**/rooms', { timeout: 10000 });
+  await page.waitForTimeout(1800);
+  let text = (await page.locator('body').innerText()) ?? '';
+  if (/Rooms/i.test(text) && /A99/i.test(text)) result.passed += 1;
+  else result.failed += 1;
+  await captureBoth(page, 'home-admin-room-create-success-list');
+  rooms = await apiData('rooms?limit=100');
+  room = rooms.find((r) => r.roomNumber === 'A99');
+} else result.passed += 1;
+if (!room?._id) throw new Error('room missing');
+await page.goto(`${WEB}/rooms`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1800);
+let text = (await page.locator('body').innerText()) ?? '';
+if (/Rooms/i.test(text) && /A99|R01/i.test(text) && !/No rooms/i.test(text)) result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'home-admin-rooms-list-success');
+await page.goto(`${WEB}/rooms/${room._id}`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1600);
+text = (await page.locator('body').innerText()) ?? '';
+if (/A99|R01/i.test(text) && /Floor|Bed|Rent|Sharing/i.test(text)) result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'home-admin-room-detail-success');
+console.log(JSON.stringify({ ok: result.failed === 0, roomSpineWalk: result }, null, 2));
+await browser.close();
+if (result.failed) process.exit(1);

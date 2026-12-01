@@ -50,8 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
-
 const token = await loginToken();
 async function apiData(path) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,32 +63,45 @@ let partialRows = await statusRows('partial');
 const sentRows = await statusRows('sent');
 const paidRows = await statusRows('paid');
 const successInvoice = partialRows[0] ?? sentRows[0] ?? paidRows[0];
-if (!successInvoice?._id || paidRows.length === 0)
-  throw new Error('need invoice detail fixtures');
-
+if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice detail fixtures');
 
 // Floors spine: create one floor if absent, then prove list/detail success.
-let floors=await apiData('floors?limit=100'); if(!Array.isArray(floors)) floors=[];
-let floor=floors.find(f=>f.label==='Audit Spine Floor') ?? floors[0];
-if(!floors.some(f=>f.label==='Audit Spine Floor')){
- await page.goto(`${WEB}/floors/new`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
- await page.getByLabel(/Floor Label/i).fill('Audit Spine Floor');
- await captureBoth(page,'home-admin-floor-create-filled');
- await page.getByRole('button',{name:/Save Floor/i}).click();
- await page.waitForURL('**/floors/*',{timeout:10000}); await page.waitForTimeout(1600);
- let text=(await page.locator('body').innerText())??'';
- if(/Audit Spine Floor/i.test(text)&&/Level|Rooms|Amenit/i.test(text)) result.passed+=1; else result.failed+=1;
- await captureBoth(page,'home-admin-floor-create-success-detail');
- floor={_id:page.url().split('/').pop()};
-}else result.passed+=1;
-if(!floor?._id) throw new Error('floor missing');
-await page.goto(`${WEB}/floors`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1600);
-let text=(await page.locator('body').innerText())??'';
-if(/Floors/i.test(text)&&/Audit Spine Floor|Ground Floor/i.test(text)&&!/No floors/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'home-admin-floors-list-success');
-await page.goto(`${WEB}/floors/${floor._id}`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1600);
-text=(await page.locator('body').innerText())??'';
-if(/Audit Spine Floor|Ground Floor/i.test(text)&&/Level|Rooms|Amenit/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'home-admin-floor-detail-success');
-console.log(JSON.stringify({ok:result.failed===0,floorSpineWalk:result},null,2));
-await browser.close(); if(result.failed) process.exit(1);
+let floors = await apiData('floors?limit=100');
+if (!Array.isArray(floors)) floors = [];
+let floor = floors.find((f) => f.label === 'Audit Spine Floor') ?? floors[0];
+if (!floors.some((f) => f.label === 'Audit Spine Floor')) {
+  await page.goto(`${WEB}/floors/new`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  await page.getByLabel(/Floor Label/i).fill('Audit Spine Floor');
+  await captureBoth(page, 'home-admin-floor-create-filled');
+  await page.getByRole('button', { name: /Save Floor/i }).click();
+  await page.waitForURL('**/floors/*', { timeout: 10000 });
+  await page.waitForTimeout(1600);
+  let text = (await page.locator('body').innerText()) ?? '';
+  if (/Audit Spine Floor/i.test(text) && /Level|Rooms|Amenit/i.test(text)) result.passed += 1;
+  else result.failed += 1;
+  await captureBoth(page, 'home-admin-floor-create-success-detail');
+  floor = { _id: page.url().split('/').pop() };
+} else result.passed += 1;
+if (!floor?._id) throw new Error('floor missing');
+await page.goto(`${WEB}/floors`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1600);
+let text = (await page.locator('body').innerText()) ?? '';
+if (
+  /Floors/i.test(text) &&
+  /Audit Spine Floor|Ground Floor/i.test(text) &&
+  !/No floors/i.test(text)
+)
+  result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'home-admin-floors-list-success');
+await page.goto(`${WEB}/floors/${floor._id}`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1600);
+text = (await page.locator('body').innerText()) ?? '';
+if (/Audit Spine Floor|Ground Floor/i.test(text) && /Level|Rooms|Amenit/i.test(text))
+  result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'home-admin-floor-detail-success');
+console.log(JSON.stringify({ ok: result.failed === 0, floorSpineWalk: result }, null, 2));
+await browser.close();
+if (result.failed) process.exit(1);

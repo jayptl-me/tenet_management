@@ -50,8 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
-
 const token = await loginToken();
 async function apiData(path) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,33 +63,46 @@ let partialRows = await statusRows('partial');
 const sentRows = await statusRows('sent');
 const paidRows = await statusRows('paid');
 const successInvoice = partialRows[0] ?? sentRows[0] ?? paidRows[0];
-if (!successInvoice?._id || paidRows.length === 0)
-  throw new Error('need invoice detail fixtures');
-
+if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice detail fixtures');
 
 // Services spine: provision one floor service if absent, then prove list/detail success.
-const floors=await apiData('floors?limit=100'); const floor=floors.find(f=>f.label==='Audit Spine Floor') ?? floors[0];
-let services=await apiData('services?limit=100'); if(!Array.isArray(services)) services=[];
-let service=services.find(s=>s.floorId===floor._id && s.serviceType==='electricity') ?? services[0];
-if(!services.some(s=>s.floorId===floor._id && s.serviceType==='electricity')){
- await page.goto(`${WEB}/services/new?floorId=${floor._id}&serviceType=electricity`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
- await page.getByLabel(/^Note$/i).fill('Audit spine service provisioning');
- await captureBoth(page,'home-admin-service-create-filled');
- await page.getByRole('button',{name:/Provision the service/i}).click();
- await page.waitForURL('**/services**',{timeout:10000}); await page.waitForTimeout(1800);
- let text=(await page.locator('body').innerText())??'';
- if(/Services/i.test(text)&&/electricity|Audit Spine Floor/i.test(text)) result.passed+=1; else result.failed+=1;
- await captureBoth(page,'home-admin-service-create-success-list');
- services=await apiData('services?limit=100'); service=services.find(s=>s.floorId===floor._id && s.serviceType==='electricity');
-}else result.passed+=1;
-if(!service?._id) throw new Error('service missing');
-await page.goto(`${WEB}/services`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
-let text=(await page.locator('body').innerText())??'';
-if(/Services/i.test(text)&&/electricity|operational/i.test(text)&&!/No services/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'home-admin-services-list-success');
-await page.goto(`${WEB}/services/${service._id}`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1600);
-text=(await page.locator('body').innerText())??'';
-if(/electricity/i.test(text)&&/operational|Floor|State/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'home-admin-service-detail-success');
-console.log(JSON.stringify({ok:result.failed===0,serviceSpineWalk:result},null,2));
-await browser.close(); if(result.failed) process.exit(1);
+const floors = await apiData('floors?limit=100');
+const floor = floors.find((f) => f.label === 'Audit Spine Floor') ?? floors[0];
+let services = await apiData('services?limit=100');
+if (!Array.isArray(services)) services = [];
+let service =
+  services.find((s) => s.floorId === floor._id && s.serviceType === 'electricity') ?? services[0];
+if (!services.some((s) => s.floorId === floor._id && s.serviceType === 'electricity')) {
+  await page.goto(`${WEB}/services/new?floorId=${floor._id}&serviceType=electricity`, {
+    waitUntil: 'domcontentloaded',
+  });
+  await page.waitForTimeout(1800);
+  await page.getByLabel(/^Note$/i).fill('Audit spine service provisioning');
+  await captureBoth(page, 'home-admin-service-create-filled');
+  await page.getByRole('button', { name: /Provision the service/i }).click();
+  await page.waitForURL('**/services**', { timeout: 10000 });
+  await page.waitForTimeout(1800);
+  let text = (await page.locator('body').innerText()) ?? '';
+  if (/Services/i.test(text) && /electricity|Audit Spine Floor/i.test(text)) result.passed += 1;
+  else result.failed += 1;
+  await captureBoth(page, 'home-admin-service-create-success-list');
+  services = await apiData('services?limit=100');
+  service = services.find((s) => s.floorId === floor._id && s.serviceType === 'electricity');
+} else result.passed += 1;
+if (!service?._id) throw new Error('service missing');
+await page.goto(`${WEB}/services`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1800);
+let text = (await page.locator('body').innerText()) ?? '';
+if (/Services/i.test(text) && /electricity|operational/i.test(text) && !/No services/i.test(text))
+  result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'home-admin-services-list-success');
+await page.goto(`${WEB}/services/${service._id}`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1600);
+text = (await page.locator('body').innerText()) ?? '';
+if (/electricity/i.test(text) && /operational|Floor|State/i.test(text)) result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'home-admin-service-detail-success');
+console.log(JSON.stringify({ ok: result.failed === 0, serviceSpineWalk: result }, null, 2));
+await browser.close();
+if (result.failed) process.exit(1);

@@ -50,8 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
-
 const token = await loginToken();
 async function apiData(path) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,49 +63,66 @@ let partialRows = await statusRows('partial');
 const sentRows = await statusRows('sent');
 const paidRows = await statusRows('paid');
 const successInvoice = partialRows[0] ?? sentRows[0] ?? paidRows[0];
-if (!successInvoice?._id || paidRows.length === 0)
-  throw new Error('need invoice detail fixtures');
-
+if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice detail fixtures');
 
 // Invoice cross-links from detail to tenant and room, including target failure.
 const inv = partialRows[0] ?? sentRows[0] ?? paidRows[0];
 if (!inv?._id) throw new Error('need invoice crosslink fixture');
 await page.route(`**/api/v1/invoices/${inv._id}`, async (route) => {
-  const response=await route.fetch(); await new Promise(r=>setTimeout(r,1500)); await route.fulfill({response});
+  const response = await route.fetch();
+  await new Promise((r) => setTimeout(r, 1500));
+  await route.fulfill({ response });
 });
-await page.goto(`${WEB}/invoices/${inv._id}`,{waitUntil:'domcontentloaded'});
+await page.goto(`${WEB}/invoices/${inv._id}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(400);
-if(await page.locator('.animate-pulse').count()) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'money-admin-invoice-crosslink-loading');
-await page.waitForTimeout(1700); await page.unroute(`**/api/v1/invoices/${inv._id}`).catch(()=>{});
+if (await page.locator('.animate-pulse').count()) result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'money-admin-invoice-crosslink-loading');
+await page.waitForTimeout(1700);
+await page.unroute(`**/api/v1/invoices/${inv._id}`).catch(() => {});
 // success tenant target
 await page.locator('a[href^="/tenants/"]').first().click();
-await page.waitForURL('**/tenants/**',{timeout:8000}); await page.waitForTimeout(1200);
-let text=(await page.locator('body').textContent())??'';
-if(/Tenant|Resident|Room/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'money-admin-invoice-crosslink-tenant-target');
-await page.goBack(); await page.waitForTimeout(1400);
+await page.waitForURL('**/tenants/**', { timeout: 8000 });
+await page.waitForTimeout(1200);
+let text = (await page.locator('body').textContent()) ?? '';
+if (/Tenant|Resident|Room/i.test(text)) result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'money-admin-invoice-crosslink-tenant-target');
+await page.goBack();
+await page.waitForTimeout(1400);
 // partial chain: return to source then open room target
 await page.locator('a[href^="/rooms/"]').first().click();
-await page.waitForURL('**/rooms/**',{timeout:8000}); await page.waitForTimeout(1200);
-text=(await page.locator('body').textContent())??'';
-if(/Room|Bed|Floor/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'money-admin-invoice-crosslink-room-target');
+await page.waitForURL('**/rooms/**', { timeout: 8000 });
+await page.waitForTimeout(1200);
+text = (await page.locator('body').textContent()) ?? '';
+if (/Room|Bed|Floor/i.test(text)) result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'money-admin-invoice-crosslink-room-target');
 // error target: force tenant read failure after clicking the invoice resident link
-await page.goBack(); await page.waitForTimeout(1200);
-await page.route('**/api/v1/tenants/*',async route=>{
- if(route.request().method()==='GET') return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({success:false,error:{message:'Tenant missing in audit proof'}})});
- return route.continue();
+await page.goBack();
+await page.waitForTimeout(1200);
+await page.route('**/api/v1/tenants/*', async (route) => {
+  if (route.request().method() === 'GET')
+    return route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, error: { message: 'Tenant missing in audit proof' } }),
+    });
+  return route.continue();
 });
 await page.locator('a[href^="/tenants/"]').first().click();
 await page.waitForTimeout(2200);
-text=(await page.locator('body').textContent())??'';
-if(/Tenant missing in audit proof|could not be loaded|not found/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'money-admin-invoice-crosslink-error-target');
+text = (await page.locator('body').textContent()) ?? '';
+if (/Tenant missing in audit proof|could not be loaded|not found/i.test(text)) result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'money-admin-invoice-crosslink-error-target');
 // impossible: a missing invoice id has no cross-links to operate
-await page.goto(`${WEB}/invoices/000000000000000000000000`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1600);
-const linkCount=await page.locator('a[href^="/tenants/"],a[href^="/rooms/"]').count();
-if(linkCount===0) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'money-admin-invoice-crosslink-impossible-missing');
-console.log(JSON.stringify({ok:result.failed===0,invoiceCrosslinkWalk:result},null,2));
-await browser.close(); if(result.failed) process.exit(1);
+await page.goto(`${WEB}/invoices/000000000000000000000000`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1600);
+const linkCount = await page.locator('a[href^="/tenants/"],a[href^="/rooms/"]').count();
+if (linkCount === 0) result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'money-admin-invoice-crosslink-impossible-missing');
+console.log(JSON.stringify({ ok: result.failed === 0, invoiceCrosslinkWalk: result }, null, 2));
+await browser.close();
+if (result.failed) process.exit(1);

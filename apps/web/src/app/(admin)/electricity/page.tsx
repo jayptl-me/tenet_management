@@ -736,79 +736,79 @@ function ElectricityContent() {
       ) : (
         <DataTable
           columns={columns}
-        data={bills}
-        keyExtractor={(row: ElectricityBillRow) => row._id}
-        isLoading={isLoading}
-        onRowClick={(row) => router.push(`/electricity/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: (p) => setPage(p),
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
-        emptyState={
-          // The empty state answers the question the operator asked. An empty
-          // filter is not the same as an empty ledger.
-          statusFilter || monthFilter ? (
-            <EmptyState
-              icon={<Zap className="h-10 w-10" />}
-              title="No bill in this view"
-              description="The server reports no electricity bill for the filters above."
-              action={{
-                label: 'Clear the filters',
-                onClick: clearAllFilters,
-              }}
-            />
-          ) : (
-            <EmptyState
-              icon={<Zap className="h-10 w-10" />}
-              title="No electricity bill yet"
-              description="Record the month bill from the utility invoice: the readings go in per room."
-              action={{ label: 'Record Bill', onClick: () => router.push('/electricity/new') }}
-            />
-          )
-        }
+          data={bills}
+          keyExtractor={(row: ElectricityBillRow) => row._id}
+          isLoading={isLoading}
+          onRowClick={(row) => router.push(`/electricity/${row._id}`)}
+          pagination={{
+            page,
+            perPage,
+            total,
+            onPageChange: (p) => setPage(p),
+            onPerPageChange: (pp) => {
+              setPerPage(pp);
+              setPage(1);
+            },
+          }}
+          emptyState={
+            // The empty state answers the question the operator asked. An empty
+            // filter is not the same as an empty ledger.
+            statusFilter || monthFilter ? (
+              <EmptyState
+                icon={<Zap className="h-10 w-10" />}
+                title="No bill in this view"
+                description="The server reports no electricity bill for the filters above."
+                action={{
+                  label: 'Clear the filters',
+                  onClick: clearAllFilters,
+                }}
+              />
+            ) : (
+              <EmptyState
+                icon={<Zap className="h-10 w-10" />}
+                title="No electricity bill yet"
+                description="Record the month bill from the utility invoice: the readings go in per room."
+                action={{ label: 'Record Bill', onClick: () => router.push('/electricity/new') }}
+              />
+            )
+          }
           mobileCardRenderer={(row) => (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <Link
-                href={`/electricity/${row._id}`}
-                onClick={(event) => event.stopPropagation()}
-                className="text-sm font-semibold text-(--color-brand-600) hover:underline"
-              >
-                {row.month}
-              </Link>
-              <StatusBadge
-                variant={statusToVariant(row.status)}
-                label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
-              />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Link
+                  href={`/electricity/${row._id}`}
+                  onClick={(event) => event.stopPropagation()}
+                  className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                >
+                  {row.month}
+                </Link>
+                <StatusBadge
+                  variant={statusToVariant(row.status)}
+                  label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-(--color-text-muted)">
+                <span className="font-semibold text-(--color-text-primary)">
+                  {fmtMoney(row.totalBillAmount)}
+                </span>
+                <span>{row.roomEntries?.length ?? 0} room(s)</span>
+                <span>
+                  {typeof row.variance === 'number' && Math.abs(row.variance) > 0.5
+                    ? `does not add up: ${fmtMoney(row.variance)} apart`
+                    : 'the readings add up'}
+                </span>
+              </div>
+              <BillStateTrack status={row.status} />
+              <div className="flex items-center gap-1 pt-1">
+                <TableActions
+                  onView={() => router.push(`/electricity/${row._id}`)}
+                  showEdit={row.status === 'draft'}
+                  onEdit={() => router.push(`/electricity/${row._id}/edit`)}
+                  showDelete={row.status !== 'distributed'}
+                  onDelete={() => setDeleteTarget(row)}
+                />
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-(--color-text-muted)">
-              <span className="font-semibold text-(--color-text-primary)">
-                {fmtMoney(row.totalBillAmount)}
-              </span>
-              <span>{row.roomEntries?.length ?? 0} room(s)</span>
-              <span>
-                {typeof row.variance === 'number' && Math.abs(row.variance) > 0.5
-                  ? `does not add up: ${fmtMoney(row.variance)} apart`
-                  : 'the readings add up'}
-              </span>
-            </div>
-            <BillStateTrack status={row.status} />
-            <div className="flex items-center gap-1 pt-1">
-              <TableActions
-                onView={() => router.push(`/electricity/${row._id}`)}
-                showEdit={row.status === 'draft'}
-                onEdit={() => router.push(`/electricity/${row._id}/edit`)}
-                showDelete={row.status !== 'distributed'}
-                onDelete={() => setDeleteTarget(row)}
-              />
-            </div>
-          </div>
           )}
         />
       )}
