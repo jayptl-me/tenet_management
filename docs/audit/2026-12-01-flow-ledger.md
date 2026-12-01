@@ -191,19 +191,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0169 | People | admin-web | tenants | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0170 | People | admin-web | tenants | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0171 | People | admin-web | tenants | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0172 | People | admin-web | tenants | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0172 | People | admin-web | tenants | list | success | GREEN | SPINE: after the real tenant provisioning walk, opened the resident register and verified populated tenant rows render. Tenant spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-tenants-list-success-light.png`; `docs/audit/captures/2026-12-01/people-admin-tenants-list-success-dark.png` | none |
 | 0173 | People | admin-web | tenants | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0174 | People | admin-web | tenants | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0175 | People | admin-web | tenants | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0176 | People | admin-web | tenants | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0177 | People | admin-web | tenants | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0178 | People | admin-web | tenants | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0178 | People | admin-web | tenants | detail | success | GREEN | SPINE: opened the server-created tenant detail and verified identity plus room/bed/rent/phone content render. Tenant spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-tenant-detail-success-light.png`; `docs/audit/captures/2026-12-01/people-admin-tenant-detail-success-dark.png` | none |
 | 0179 | People | admin-web | tenants | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0180 | People | admin-web | tenants | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0181 | People | admin-web | tenants | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0182 | People | admin-web | tenants | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0183 | People | admin-web | tenants | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0184 | People | admin-web | tenants | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0184 | People | admin-web | tenants | create | success | GREEN | SPINE: walked New Tenant end to end against the replica-set local Mongo boundary: assigned a vacant bed, provisioned the portal account, saw the one-time credential state with the secret redacted in capture, and re-read the tenant from the server. Tenant spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-tenant-create-filled-light.png`; `docs/audit/captures/2026-12-01/people-admin-tenant-create-filled-dark.png`; `docs/audit/captures/2026-12-01/people-admin-tenant-create-credentials-redacted-light.png`; `docs/audit/captures/2026-12-01/people-admin-tenant-create-credentials-redacted-dark.png` | none |
 | 0185 | People | admin-web | tenants | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0186 | People | admin-web | tenants | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0187 | People | admin-web | tenants | edit | empty | RED | Not yet walked on this branch. | pending | none |
