@@ -3,7 +3,9 @@
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 
-const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))('@playwright/test');
+const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
+  '@playwright/test',
+);
 
 const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
 const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
@@ -47,7 +49,12 @@ async function captureBoth(page, name) {
 
 async function openAndCapture(page, path, name, waitText) {
   await page.goto(`${WEB}${path}`, { waitUntil: 'domcontentloaded' });
-  if (waitText) await page.getByText(new RegExp(waitText, 'i')).first().waitFor({ timeout: 10000 }).catch(() => {});
+  if (waitText)
+    await page
+      .getByText(new RegExp(waitText, 'i'))
+      .first()
+      .waitFor({ timeout: 10000 })
+      .catch(() => {});
   await page.waitForTimeout(900);
   await captureBoth(page, name);
 }
@@ -55,7 +62,7 @@ async function openAndCapture(page, path, name, waitText) {
 const token = await loginToken();
 const firstId = async (resource) => {
   const rows = await api(`${resource}?limit=1`, token);
-  return Array.isArray(rows) ? rows[0]?._id : rows?.data?.[0]?._id ?? rows?.[0]?._id;
+  return Array.isArray(rows) ? rows[0]?._id : (rows?.data?.[0]?._id ?? rows?.[0]?._id);
 };
 
 const ids = {
@@ -65,7 +72,10 @@ const ids = {
   assets: await firstId('assets'),
 };
 
-const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH ?? '/home/ubuntu/.local/bin/google-chrome' });
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.CHROME_PATH ?? '/home/ubuntu/.local/bin/google-chrome',
+});
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 page.setDefaultTimeout(10000);
 await page.goto(`${WEB}/login`, { waitUntil: 'domcontentloaded' });
@@ -97,26 +107,92 @@ for (const [path, name, waitText] of routes) {
 }
 
 // Error and impossible states that do not require mutating data.
-await openAndCapture(page, '/invoices/not-a-real-invoice', 'money-admin-invoice-detail-error', 'not found|error|Invoice');
-await openAndCapture(page, '/payments/not-a-real-payment', 'money-admin-payment-detail-error', 'not found|error|Payment');
-await openAndCapture(page, '/electricity/not-a-real-bill', 'money-admin-electricity-detail-error', 'not found|error|Electricity');
-await openAndCapture(page, '/assets/not-a-real-asset', 'money-admin-asset-detail-error', 'not found|error|Asset');
+await openAndCapture(
+  page,
+  '/invoices/not-a-real-invoice',
+  'money-admin-invoice-detail-error',
+  'not found|error|Invoice',
+);
+await openAndCapture(
+  page,
+  '/payments/not-a-real-payment',
+  'money-admin-payment-detail-error',
+  'not found|error|Payment',
+);
+await openAndCapture(
+  page,
+  '/electricity/not-a-real-bill',
+  'money-admin-electricity-detail-error',
+  'not found|error|Electricity',
+);
+await openAndCapture(
+  page,
+  '/assets/not-a-real-asset',
+  'money-admin-asset-detail-error',
+  'not found|error|Asset',
+);
 
 // Client validation error proof on the two money write forms.
 await page.goto(`${WEB}/invoices/new`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1000);
-await page.locator('button[type="submit"]').last().click().catch(() => {});
+await page
+  .locator('button[type="submit"]')
+  .last()
+  .click()
+  .catch(() => {});
 await page.waitForTimeout(500);
 await captureBoth(page, 'money-admin-invoice-new-validation-error');
 
 await page.goto(`${WEB}/payments/new`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1000);
-await page.locator('button[type="submit"]').last().click().catch(() => {});
+await page
+  .locator('button[type="submit"]')
+  .last()
+  .click()
+  .catch(() => {});
 await page.waitForTimeout(500);
 await captureBoth(page, 'money-admin-payment-new-validation-error');
 await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 await page.waitForTimeout(250);
 await captureBoth(page, 'money-admin-payment-new-validation-error-bottom');
 
-console.log(JSON.stringify({ ok: true, ids, captures: routes.length * 2 + 12 }, null, 2));
+// Create success: pick the first server-open invoice, select its resident in
+// the real form, let the server balance fill the amount, record the offline
+// collection and capture the detail the server returns.
+const openInvoices = await api('invoices?status=sent&limit=1', token);
+const openInvoice = Array.isArray(openInvoices) ? openInvoices[0] : null;
+let createWalk = { attempted: false, passed: 0, failed: 0, reason: 'no open sent invoice' };
+if (openInvoice) {
+  createWalk = { attempted: true, passed: 0, failed: 0, reason: '' };
+  const tenantName = openInvoice.tenantId?.userId?.name;
+  await page.goto(`${WEB}/payments/new`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1000);
+  await page.getByText('Search tenant by name or room...').click();
+  await page.getByText(new RegExp(tenantName)).first().click();
+  await page.waitForTimeout(1200);
+  await page.getByText(new RegExp(openInvoice.invoiceNumber)).first().click();
+  await page.waitForTimeout(1000);
+  const amount = Number(await page.locator('input[type="number"]').inputValue());
+  if (amount > 0) createWalk.passed += 1;
+  else createWalk.failed += 1;
+  await captureBoth(page, 'money-admin-payment-create-filled');
+  await page.getByRole('button', { name: /Record Payment/ }).click();
+  await page.waitForURL(/\/payments\/[a-f0-9]+/i, { timeout: 15000 });
+  await page.waitForTimeout(1000);
+  if (/\/payments\/[a-f0-9]+/i.test(page.url())) createWalk.passed += 1;
+  else createWalk.failed += 1;
+  const bodyText = (await page.locator('body').textContent()) ?? '';
+  if (/Payment Details/i.test(bodyText) && /Paid/i.test(bodyText)) createWalk.passed += 1;
+  else createWalk.failed += 1;
+  await captureBoth(page, 'money-admin-payment-create-success');
+}
+
+console.log(
+  JSON.stringify(
+    { ok: createWalk.failed === 0, ids, captures: routes.length * 2 + 16, createWalk },
+    null,
+    2,
+  ),
+);
 await browser.close();
+if (createWalk.attempted && createWalk.failed > 0) process.exit(1);
