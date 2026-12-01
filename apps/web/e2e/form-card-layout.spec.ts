@@ -417,6 +417,27 @@ test.describe('shared form card layout', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
+  test('payment ledger server failure does not render a false empty state', async ({ page }) => {
+    await page.route('**://localhost:8000/api/v1/payments?**', async (route) => {
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: false,
+          error: { message: 'Ledger failed in audit proof' },
+        }),
+      });
+    });
+
+    await page.goto('/payments');
+
+    await expect(page.getByText(/Ledger failed in audit proof/i).first()).toBeVisible({
+      timeout: 12000,
+    });
+    await expect(page.getByText(/Payments could not be loaded/i)).toBeVisible();
+    await expect(page.getByText(/No payments found/i)).toHaveCount(0);
+  });
+
   test('created invoice opens the server-created record returned with id', async ({ page }) => {
     await mockInvoiceWorkspace(page);
 
