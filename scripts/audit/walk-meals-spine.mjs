@@ -50,8 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
-
 const token = await loginToken();
 async function apiData(path) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,39 +63,53 @@ let partialRows = await statusRows('partial');
 const sentRows = await statusRows('sent');
 const paidRows = await statusRows('paid');
 const successInvoice = partialRows[0] ?? sentRows[0] ?? paidRows[0];
-if (!successInvoice?._id || paidRows.length === 0)
-  throw new Error('need invoice detail fixtures');
-
+if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice detail fixtures');
 
 // Meals spine: record one meal rating, then prove list/detail success.
-let meals=await apiData('meals/feedback?limit=100'); if(!Array.isArray(meals)) meals=[];
-let meal=meals.find(m=>/audit spine meal comment/i.test(m.comment??'')) ?? meals[0];
-if(true){
- await page.goto(`${WEB}/meals/new`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
- await page.getByRole('button',{name:/^Resident$/i}).click();
- await page.getByRole('option').first().click();
- await page.getByRole('button',{name:/^Date$/i}).click();
- await page.getByRole('button',{name:/^Today$/i}).click();
- await page.getByRole('combobox',{name:/^Meal$/i}).click();
- await page.keyboard.press('ArrowDown');
- await page.keyboard.press('Enter');
- await page.getByLabel(/^Comment$/i).fill('Audit spine meal comment');
- await captureBoth(page,'home-admin-meal-create-filled');
- await page.getByRole('button',{name:/Save the rating/i}).click();
- await page.waitForURL('**/meals',{timeout:10000}); await page.waitForTimeout(1800);
- let text=(await page.locator('body').innerText())??'';
- if(/Meal/i.test(text)&&/Audit spine meal comment|Breakfast/i.test(text)) result.passed+=1; else result.failed+=1;
- await captureBoth(page,'home-admin-meal-create-success-list');
- meals=await apiData('meals/feedback?limit=100'); meal=meals.find(m=>/audit spine meal comment/i.test(m.comment??''));
-}else result.passed+=1;
-if(!meal?._id) throw new Error('meal rating missing');
-await page.goto(`${WEB}/meals`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
-let text=(await page.locator('body').innerText())??'';
-if(/Meal/i.test(text)&&/Audit spine meal comment|Breakfast|rating/i.test(text)&&!/No meal/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'home-admin-meals-list-success');
-await page.goto(`${WEB}/meals/${meal._id}`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1600);
-text=(await page.locator('body').innerText())??'';
-if(/Audit spine meal comment/i.test(text)&&/Breakfast|rating|Resident/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'home-admin-meal-detail-success');
-console.log(JSON.stringify({ok:result.failed===0,mealSpineWalk:result},null,2));
-await browser.close(); if(result.failed) process.exit(1);
+let meals = await apiData('meals/feedback?limit=100');
+if (!Array.isArray(meals)) meals = [];
+let meal = meals.find((m) => /audit spine meal comment/i.test(m.comment ?? '')) ?? meals[0];
+if (true) {
+  await page.goto(`${WEB}/meals/new`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  await page.getByRole('button', { name: /^Resident$/i }).click();
+  await page.getByRole('option').first().click();
+  await page.getByRole('button', { name: /^Date$/i }).click();
+  await page.getByRole('button', { name: /^Today$/i }).click();
+  await page.getByRole('combobox', { name: /^Meal$/i }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByLabel(/^Comment$/i).fill('Audit spine meal comment');
+  await captureBoth(page, 'home-admin-meal-create-filled');
+  await page.getByRole('button', { name: /Save the rating/i }).click();
+  await page.waitForURL('**/meals', { timeout: 10000 });
+  await page.waitForTimeout(1800);
+  let text = (await page.locator('body').innerText()) ?? '';
+  if (/Meal/i.test(text) && /Audit spine meal comment|Breakfast/i.test(text)) result.passed += 1;
+  else result.failed += 1;
+  await captureBoth(page, 'home-admin-meal-create-success-list');
+  meals = await apiData('meals/feedback?limit=100');
+  meal = meals.find((m) => /audit spine meal comment/i.test(m.comment ?? ''));
+} else result.passed += 1;
+if (!meal?._id) throw new Error('meal rating missing');
+await page.goto(`${WEB}/meals`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1800);
+let text = (await page.locator('body').innerText()) ?? '';
+if (
+  /Meal/i.test(text) &&
+  /Audit spine meal comment|Breakfast|rating/i.test(text) &&
+  !/No meal/i.test(text)
+)
+  result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'home-admin-meals-list-success');
+await page.goto(`${WEB}/meals/${meal._id}`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1600);
+text = (await page.locator('body').innerText()) ?? '';
+if (/Audit spine meal comment/i.test(text) && /Breakfast|rating|Resident/i.test(text))
+  result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'home-admin-meal-detail-success');
+console.log(JSON.stringify({ ok: result.failed === 0, mealSpineWalk: result }, null, 2));
+await browser.close();
+if (result.failed) process.exit(1);

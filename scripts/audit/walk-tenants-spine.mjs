@@ -50,8 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
-
 const token = await loginToken();
 async function apiData(path) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,41 +63,66 @@ let partialRows = await statusRows('partial');
 const sentRows = await statusRows('sent');
 const paidRows = await statusRows('paid');
 const successInvoice = partialRows[0] ?? sentRows[0] ?? paidRows[0];
-if (!successInvoice?._id || paidRows.length === 0)
-  throw new Error('need invoice detail fixtures');
-
+if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice detail fixtures');
 
 // Tenants spine: create one resident if absent, then prove list/detail success.
-let tenants=await apiData('tenants?limit=100'); if(!Array.isArray(tenants)) tenants=[];
-const email='audit.spine.tenant@example.com';
-let tenant=tenants.find(t=>t.user?.email===email || t.email===email) ?? tenants[0];
-if(!tenants.some(t=>t.user?.email===email || t.email===email)){
- const rooms=await apiData('rooms?limit=100&isActive=true');
- const room=rooms.find(r=>(r.beds??[]).some(b=>!b.isOccupied));
- const bed=(room?.beds??[]).find(b=>!b.isOccupied)?.bedId;
- if(!room||!bed) throw new Error('need vacant room bed');
- const qs=new URLSearchParams({name:'Audit Spine Tenant',email,phone:'+919000000001',roomId:room._id,bedId:bed});
- await page.goto(`${WEB}/tenants/new?${qs}`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(2200);
- await captureBoth(page,'people-admin-tenant-create-filled');
- await page.getByRole('button',{name:/Save Tenant/i}).click();
- await page.waitForTimeout(2500);
- await page.getByRole('dialog').waitFor({timeout:12000});
- let text=(await page.locator('body').innerText())??'';
- if(/Tenant created/i.test(text)&&/temporary password/i.test(text)) result.passed+=1; else result.failed+=1;
- await page.locator('code').first().evaluate(el=>{el.textContent='REDACTED-CAPTURE';});
- await captureBoth(page,'people-admin-tenant-create-credentials-redacted');
- await page.getByRole('button',{name:/^Done$/i}).click();
- await page.waitForURL('**/tenants',{timeout:10000}); await page.waitForTimeout(1600);
- tenants=await apiData('tenants?limit=100'); tenant=tenants.find(t=>t.user?.email===email || t.email===email);
-}else result.passed+=1;
-if(!tenant?._id) throw new Error('tenant create did not re-read from server');
-await page.goto(`${WEB}/tenants`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
-let text=(await page.locator('body').innerText())??'';
-if(/Tenants|Residents/i.test(text)&&/Audit Spine Tenant|Rahul|Amit/i.test(text)&&!/No tenants/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'people-admin-tenants-list-success');
-await page.goto(`${WEB}/tenants/${tenant._id}`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
-text=(await page.locator('body').innerText())??'';
-if(/Audit Spine Tenant|Rahul|Amit/i.test(text)&&/Room|Bed|Rent|Phone/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'people-admin-tenant-detail-success');
-console.log(JSON.stringify({ok:result.failed===0,tenantSpineWalk:result},null,2));
-await browser.close(); if(result.failed) process.exit(1);
+let tenants = await apiData('tenants?limit=100');
+if (!Array.isArray(tenants)) tenants = [];
+const email = 'audit.spine.tenant@example.com';
+let tenant = tenants.find((t) => t.user?.email === email || t.email === email) ?? tenants[0];
+if (!tenants.some((t) => t.user?.email === email || t.email === email)) {
+  const rooms = await apiData('rooms?limit=100&isActive=true');
+  const room = rooms.find((r) => (r.beds ?? []).some((b) => !b.isOccupied));
+  const bed = (room?.beds ?? []).find((b) => !b.isOccupied)?.bedId;
+  if (!room || !bed) throw new Error('need vacant room bed');
+  const qs = new URLSearchParams({
+    name: 'Audit Spine Tenant',
+    email,
+    phone: '+919000000001',
+    roomId: room._id,
+    bedId: bed,
+  });
+  await page.goto(`${WEB}/tenants/new?${qs}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2200);
+  await captureBoth(page, 'people-admin-tenant-create-filled');
+  await page.getByRole('button', { name: /Save Tenant/i }).click();
+  await page.waitForTimeout(2500);
+  await page.getByRole('dialog').waitFor({ timeout: 12000 });
+  let text = (await page.locator('body').innerText()) ?? '';
+  if (/Tenant created/i.test(text) && /temporary password/i.test(text)) result.passed += 1;
+  else result.failed += 1;
+  await page
+    .locator('code')
+    .first()
+    .evaluate((el) => {
+      el.textContent = 'REDACTED-CAPTURE';
+    });
+  await captureBoth(page, 'people-admin-tenant-create-credentials-redacted');
+  await page.getByRole('button', { name: /^Done$/i }).click();
+  await page.waitForURL('**/tenants', { timeout: 10000 });
+  await page.waitForTimeout(1600);
+  tenants = await apiData('tenants?limit=100');
+  tenant = tenants.find((t) => t.user?.email === email || t.email === email);
+} else result.passed += 1;
+if (!tenant?._id) throw new Error('tenant create did not re-read from server');
+await page.goto(`${WEB}/tenants`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1800);
+let text = (await page.locator('body').innerText()) ?? '';
+if (
+  /Tenants|Residents/i.test(text) &&
+  /Audit Spine Tenant|Rahul|Amit/i.test(text) &&
+  !/No tenants/i.test(text)
+)
+  result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'people-admin-tenants-list-success');
+await page.goto(`${WEB}/tenants/${tenant._id}`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1800);
+text = (await page.locator('body').innerText()) ?? '';
+if (/Audit Spine Tenant|Rahul|Amit/i.test(text) && /Room|Bed|Rent|Phone/i.test(text))
+  result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'people-admin-tenant-detail-success');
+console.log(JSON.stringify({ ok: result.failed === 0, tenantSpineWalk: result }, null, 2));
+await browser.close();
+if (result.failed) process.exit(1);

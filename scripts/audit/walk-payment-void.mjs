@@ -73,10 +73,16 @@ await page.route(`**/api/v1/payments/${successTarget}/void`, async (route) => {
 });
 await page.goto(`${WEB}/payments/${successTarget}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1300);
-await page.getByRole('button', { name: /Void payment/i }).first().click();
+await page
+  .getByRole('button', { name: /Void payment/i })
+  .first()
+  .click();
 await page.waitForTimeout(400);
 await captureBoth(page, 'money-admin-payment-void-confirm');
-await page.getByRole('dialog').getByRole('button', { name: /Void payment/i }).click();
+await page
+  .getByRole('dialog')
+  .getByRole('button', { name: /Void payment/i })
+  .click();
 await page.waitForTimeout(300);
 await captureBoth(page, 'money-admin-payment-void-loading');
 await page.waitForTimeout(2200);
@@ -104,8 +110,14 @@ await page.route(`**/api/v1/payments/${errorTarget}/void`, async (route) => {
 });
 await page.goto(`${WEB}/payments/${errorTarget}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1300);
-await page.getByRole('button', { name: /Void payment/i }).first().click();
-await page.getByRole('dialog').getByRole('button', { name: /Void payment/i }).click();
+await page
+  .getByRole('button', { name: /Void payment/i })
+  .first()
+  .click();
+await page
+  .getByRole('dialog')
+  .getByRole('button', { name: /Void payment/i })
+  .click();
 await page.waitForTimeout(1000);
 const errorText = (await page.locator('body').textContent()) ?? '';
 if (/Void failed in audit proof/i.test(errorText) && !/Void saved/i.test(errorText))

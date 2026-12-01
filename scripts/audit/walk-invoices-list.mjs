@@ -116,7 +116,10 @@ await errorPage.route('**/api/v1/invoices?**', async (route) => {
   await route.fulfill({
     status: 500,
     contentType: 'application/json',
-    body: JSON.stringify({ success: false, error: { message: 'Invoice ledger failed in audit proof' } }),
+    body: JSON.stringify({
+      success: false,
+      error: { message: 'Invoice ledger failed in audit proof' },
+    }),
   });
 });
 await errorPage.goto(`${WEB}/login`, { waitUntil: 'domcontentloaded' });

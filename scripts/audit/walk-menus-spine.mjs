@@ -50,8 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
-
 const token = await loginToken();
 async function apiData(path) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,34 +63,43 @@ let partialRows = await statusRows('partial');
 const sentRows = await statusRows('sent');
 const paidRows = await statusRows('paid');
 const successInvoice = partialRows[0] ?? sentRows[0] ?? paidRows[0];
-if (!successInvoice?._id || paidRows.length === 0)
-  throw new Error('need invoice detail fixtures');
-
+if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice detail fixtures');
 
 // Menus spine: create one future day menu if absent, then prove list/detail success.
-const day='2026-12-02';
-let menus=await apiData('menus?limit=100'); if(!Array.isArray(menus)) menus=[];
-let menu=menus.find(m=>m.date===day) ?? menus[0];
-if(!menus.some(m=>m.date===day)){
- await page.goto(`${WEB}/menus/new?date=${day}`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
- await page.getByLabel(/Breakfast dish 1 name/i).fill('Audit Spine Poha');
- await page.getByLabel(/Breakfast dish 1 description/i).fill('Server-truth spine breakfast');
- await captureBoth(page,'home-admin-menu-create-filled');
- await page.getByRole('button',{name:/Save the day/i}).click();
- await page.waitForURL('**/menus/**',{timeout:10000}); await page.waitForTimeout(1800);
- let text=(await page.locator('body').innerText())??'';
- if(/Audit Spine Poha/i.test(text)&&/Breakfast|2 Dec|December/i.test(text)) result.passed+=1; else result.failed+=1;
- await captureBoth(page,'home-admin-menu-create-success-detail');
- menus=await apiData('menus?limit=100'); menu=menus.find(m=>m.date===day);
-}else result.passed+=1;
-if(!menu?._id) throw new Error('menu missing');
-await page.goto(`${WEB}/menus`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
-let text=(await page.locator('body').innerText())??'';
-if(/Menus|Meal/i.test(text)&&/2026|Dec|Audit Spine Poha/i.test(text)&&!/No menus/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'home-admin-menus-list-success');
-await page.goto(`${WEB}/menus/${menu._id}`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1600);
-text=(await page.locator('body').innerText())??'';
-if(/Audit Spine Poha/i.test(text)&&/Breakfast|December|Date/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'home-admin-menu-detail-success');
-console.log(JSON.stringify({ok:result.failed===0,menuSpineWalk:result},null,2));
-await browser.close(); if(result.failed) process.exit(1);
+const day = '2026-12-02';
+let menus = await apiData('menus?limit=100');
+if (!Array.isArray(menus)) menus = [];
+let menu = menus.find((m) => m.date === day) ?? menus[0];
+if (!menus.some((m) => m.date === day)) {
+  await page.goto(`${WEB}/menus/new?date=${day}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  await page.getByLabel(/Breakfast dish 1 name/i).fill('Audit Spine Poha');
+  await page.getByLabel(/Breakfast dish 1 description/i).fill('Server-truth spine breakfast');
+  await captureBoth(page, 'home-admin-menu-create-filled');
+  await page.getByRole('button', { name: /Save the day/i }).click();
+  await page.waitForURL('**/menus/**', { timeout: 10000 });
+  await page.waitForTimeout(1800);
+  let text = (await page.locator('body').innerText()) ?? '';
+  if (/Audit Spine Poha/i.test(text) && /Breakfast|2 Dec|December/i.test(text)) result.passed += 1;
+  else result.failed += 1;
+  await captureBoth(page, 'home-admin-menu-create-success-detail');
+  menus = await apiData('menus?limit=100');
+  menu = menus.find((m) => m.date === day);
+} else result.passed += 1;
+if (!menu?._id) throw new Error('menu missing');
+await page.goto(`${WEB}/menus`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1800);
+let text = (await page.locator('body').innerText()) ?? '';
+if (/Menus|Meal/i.test(text) && /2026|Dec|Audit Spine Poha/i.test(text) && !/No menus/i.test(text))
+  result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'home-admin-menus-list-success');
+await page.goto(`${WEB}/menus/${menu._id}`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1600);
+text = (await page.locator('body').innerText()) ?? '';
+if (/Audit Spine Poha/i.test(text) && /Breakfast|December|Date/i.test(text)) result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'home-admin-menu-detail-success');
+console.log(JSON.stringify({ ok: result.failed === 0, menuSpineWalk: result }, null, 2));
+await browser.close();
+if (result.failed) process.exit(1);

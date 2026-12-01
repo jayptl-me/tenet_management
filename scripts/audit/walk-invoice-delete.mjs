@@ -50,7 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
 const apiData = async (path) => {
   const token = await loginToken();
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -66,10 +65,7 @@ if (!target?._id || !paid?._id) throw new Error('need one sent and one paid invo
 
 async function openDeleteConfirm() {
   await page.goto(`${WEB}/invoices?status=sent`, { waitUntil: 'domcontentloaded' });
-  const firstDelete = page
-    .getByRole('row')
-    .getByRole('button', { name: 'Delete' })
-    .first();
+  const firstDelete = page.getByRole('row').getByRole('button', { name: 'Delete' }).first();
   await firstDelete.waitFor({ timeout: 10000 });
   await firstDelete.click();
   await page.getByText(/Delete Invoice/i).waitFor({ timeout: 5000 });
@@ -87,7 +83,10 @@ await page.route('**/api/v1/invoices/*', async (route) => {
   if (route.request().method() === 'DELETE') return; // never fulfills; browser close aborts it
   await route.continue();
 });
-await page.getByRole('dialog').getByRole('button', { name: /^Delete$/ }).click();
+await page
+  .getByRole('dialog')
+  .getByRole('button', { name: /^Delete$/ })
+  .click();
 await page.waitForTimeout(500);
 text = (await page.locator('body').textContent()) ?? '';
 if (/Delete Invoice/i.test(text)) result.passed += 1;
@@ -105,7 +104,10 @@ await page.route('**/api/v1/invoices/*', async (route) => {
     body: JSON.stringify({ success: false, error: { message: 'Delete failed in audit proof' } }),
   });
 });
-await page.getByRole('dialog').getByRole('button', { name: /^Delete$/ }).click();
+await page
+  .getByRole('dialog')
+  .getByRole('button', { name: /^Delete$/ })
+  .click();
 await page.waitForTimeout(1200);
 text = (await page.locator('body').textContent()) ?? '';
 if (/Delete failed in audit proof/i.test(text) && !/Deletion saved/i.test(text)) result.passed += 1;
@@ -115,10 +117,7 @@ await captureBoth(page, 'money-admin-invoice-delete-error');
 // Impossible: a paid invoice does not offer direct delete because verified money must be voided.
 await page.goto(`${WEB}/invoices?status=paid`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1600);
-const deleteCount = await page
-  .getByRole('row')
-  .getByRole('button', { name: 'Delete' })
-  .count();
+const deleteCount = await page.getByRole('row').getByRole('button', { name: 'Delete' }).count();
 if (deleteCount === 0) result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'money-admin-invoice-delete-impossible-paid');

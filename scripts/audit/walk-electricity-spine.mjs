@@ -50,8 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
-
 const token = await loginToken();
 async function apiData(path) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,43 +63,64 @@ let partialRows = await statusRows('partial');
 const sentRows = await statusRows('sent');
 const paidRows = await statusRows('paid');
 const successInvoice = partialRows[0] ?? sentRows[0] ?? paidRows[0];
-if (!successInvoice?._id || paidRows.length === 0)
-  throw new Error('need invoice detail fixtures');
-
+if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice detail fixtures');
 
 // Electricity spine: create one draft bill if absent, then prove list and detail success.
-let bills=await apiData('electricity?limit=5');
-if(!Array.isArray(bills)) bills=[];
-let bill=bills[0];
-if(!bill){
- const rooms=await apiData('rooms?limit=1&isActive=true'); const room=rooms[0]; if(!room) throw new Error('need room');
- await page.goto(`${WEB}/electricity/new`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1600);
- await page.getByLabel(/^Month$/i).fill('2027-01');
- await page.getByLabel(/Total bill amount/i).fill('800');
- await page.getByRole('button',{name:/^Room$/i}).first().click();
- await page.getByRole('option').first().click();
- await page.getByLabel(/Previous reading/i).first().fill('0');
- await page.getByLabel(/Current reading/i).first().fill('100');
- await page.getByLabel(/Rate\/unit/i).first().fill('8');
- await captureBoth(page,'money-admin-electricity-create-filled');
- await page.getByRole('button',{name:/Save as draft/i}).click();
- await page.waitForURL('**/electricity/*',{timeout:12000}); await page.waitForTimeout(1800);
- let text=(await page.locator('body').textContent())??'';
- if(/Electricity|Bill|Draft|2027-01/i.test(text)) result.passed+=1; else result.failed+=1;
- await captureBoth(page,'money-admin-electricity-create-success-detail');
- bill={_id:page.url().split('/').pop()};
-}else{
- result.passed+=1;
+let bills = await apiData('electricity?limit=5');
+if (!Array.isArray(bills)) bills = [];
+let bill = bills[0];
+if (!bill) {
+  const rooms = await apiData('rooms?limit=1&isActive=true');
+  const room = rooms[0];
+  if (!room) throw new Error('need room');
+  await page.goto(`${WEB}/electricity/new`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1600);
+  await page.getByLabel(/^Month$/i).fill('2027-01');
+  await page.getByLabel(/Total bill amount/i).fill('800');
+  await page
+    .getByRole('button', { name: /^Room$/i })
+    .first()
+    .click();
+  await page.getByRole('option').first().click();
+  await page
+    .getByLabel(/Previous reading/i)
+    .first()
+    .fill('0');
+  await page
+    .getByLabel(/Current reading/i)
+    .first()
+    .fill('100');
+  await page
+    .getByLabel(/Rate\/unit/i)
+    .first()
+    .fill('8');
+  await captureBoth(page, 'money-admin-electricity-create-filled');
+  await page.getByRole('button', { name: /Save as draft/i }).click();
+  await page.waitForURL('**/electricity/*', { timeout: 12000 });
+  await page.waitForTimeout(1800);
+  let text = (await page.locator('body').textContent()) ?? '';
+  if (/Electricity|Bill|Draft|2027-01/i.test(text)) result.passed += 1;
+  else result.failed += 1;
+  await captureBoth(page, 'money-admin-electricity-create-success-detail');
+  bill = { _id: page.url().split('/').pop() };
+} else {
+  result.passed += 1;
 }
 // list success
-await page.goto(`${WEB}/electricity`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
-let text=(await page.locator('body').textContent())??'';
-if(/Electricity/i.test(text)&&/2027-01|R0|Draft/i.test(text)&&!/No electricity/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'money-admin-electricity-list-success');
+await page.goto(`${WEB}/electricity`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1800);
+let text = (await page.locator('body').textContent()) ?? '';
+if (/Electricity/i.test(text) && /2027-01|R0|Draft/i.test(text) && !/No electricity/i.test(text))
+  result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'money-admin-electricity-list-success');
 // detail success
-await page.goto(`${WEB}/electricity/${bill._id}`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
-text=(await page.locator('body').textContent())??'';
-if(/Electricity|Bill/i.test(text)&&/Draft|2027-01|Room/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'money-admin-electricity-detail-success');
-console.log(JSON.stringify({ok:result.failed===0,electricitySpineWalk:result},null,2));
-await browser.close(); if(result.failed) process.exit(1);
+await page.goto(`${WEB}/electricity/${bill._id}`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1800);
+text = (await page.locator('body').textContent()) ?? '';
+if (/Electricity|Bill/i.test(text) && /Draft|2027-01|Room/i.test(text)) result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'money-admin-electricity-detail-success');
+console.log(JSON.stringify({ ok: result.failed === 0, electricitySpineWalk: result }, null, 2));
+await browser.close();
+if (result.failed) process.exit(1);

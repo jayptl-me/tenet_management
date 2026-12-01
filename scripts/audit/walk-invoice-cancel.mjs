@@ -50,8 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
-
 const token = await loginToken();
 async function apiData(path) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,9 +63,7 @@ let partialRows = await statusRows('partial');
 const sentRows = await statusRows('sent');
 const paidRows = await statusRows('paid');
 const successInvoice = partialRows[0] ?? sentRows[0] ?? paidRows[0];
-if (!successInvoice?._id || paidRows.length === 0)
-  throw new Error('need invoice detail fixtures');
-
+if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice detail fixtures');
 
 // Invoice cancel states. Error and confirmation are non-destructive; success
 // uses one disposable local sent invoice whose amounts are first zeroed.
@@ -86,8 +82,14 @@ async function apiPut(path, json) {
 }
 async function openCancel(invoiceId) {
   await page.goto(`${WEB}/invoices/${invoiceId}`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /^Cancel invoice$/i }).first().waitFor({ timeout: 10000 });
-  await page.getByRole('button', { name: /^Cancel invoice$/i }).first().click();
+  await page
+    .getByRole('button', { name: /^Cancel invoice$/i })
+    .first()
+    .waitFor({ timeout: 10000 });
+  await page
+    .getByRole('button', { name: /^Cancel invoice$/i })
+    .first()
+    .click();
   await page.getByRole('dialog').waitFor({ timeout: 5000 });
 }
 
@@ -103,7 +105,10 @@ await page.route(`**/api/v1/invoices/${target._id}`, async (route) => {
   }
   await route.continue();
 });
-await page.getByRole('dialog').getByRole('button', { name: /^Cancel invoice$/i }).click();
+await page
+  .getByRole('dialog')
+  .getByRole('button', { name: /^Cancel invoice$/i })
+  .click();
 await page.waitForTimeout(450);
 const loadingText = (await page.locator('body').textContent()) ?? '';
 if (/cancelling|loading|cancel invoice/i.test(loadingText)) result.passed += 1;
@@ -138,7 +143,10 @@ await apiPut(`invoices/${target._id}`, {
   status: 'sent',
 });
 await openCancel(target._id);
-await page.getByRole('dialog').getByRole('button', { name: /^Cancel invoice$/i }).click();
+await page
+  .getByRole('dialog')
+  .getByRole('button', { name: /^Cancel invoice$/i })
+  .click();
 await page.waitForTimeout(2200);
 const reread = await apiData(`invoices/${target._id}`);
 text = (await page.locator('body').textContent()) ?? '';

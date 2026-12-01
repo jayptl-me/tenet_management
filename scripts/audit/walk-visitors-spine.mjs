@@ -50,8 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
-
 const token = await loginToken();
 async function apiData(path) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,37 +63,47 @@ let partialRows = await statusRows('partial');
 const sentRows = await statusRows('sent');
 const paidRows = await statusRows('paid');
 const successInvoice = partialRows[0] ?? sentRows[0] ?? paidRows[0];
-if (!successInvoice?._id || paidRows.length === 0)
-  throw new Error('need invoice detail fixtures');
-
+if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice detail fixtures');
 
 // Visitors spine: create one expected visitor if absent, then prove list/detail success.
-let visitors=await apiData('visitors?limit=100'); if(!Array.isArray(visitors)) visitors=[];
-let visitor=visitors.find(v=>v.visitorName==='Audit Spine Visitor') ?? visitors[0];
-if(!visitors.some(v=>v.visitorName==='Audit Spine Visitor')){
- await page.goto(`${WEB}/visitors/new`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1800);
- await page.getByRole('button',{name:/^Tenant$/i}).click();
- await page.getByRole('option').first().click();
- await page.getByLabel(/Visitor name/i).fill('Audit Spine Visitor');
- await page.getByLabel(/Visitor phone/i).fill('+919000000003');
- await page.getByLabel(/^Purpose$/i).fill('Family Visit');
- const tomorrow=new Date(Date.now()+86400000); const stamp=`${tomorrow.getFullYear()}-${String(tomorrow.getMonth()+1).padStart(2,'0')}-${String(tomorrow.getDate()).padStart(2,'0')}T10:00`;
- await page.getByLabel(/Expected arrival/i).fill(stamp);
- await captureBoth(page,'people-admin-visitor-create-filled');
- await page.getByRole('button',{name:/Register Visitor/i}).click();
- await page.waitForURL('**/visitors/*',{timeout:10000}); await page.waitForTimeout(1600);
- let text=(await page.locator('body').innerText())??'';
- if(/Audit Spine Visitor/i.test(text)&&/Family Visit|expected/i.test(text)) result.passed+=1; else result.failed+=1;
- await captureBoth(page,'people-admin-visitor-create-success-detail');
- visitor={_id:page.url().split('/').pop()};
-}else result.passed+=1;
-await page.goto(`${WEB}/visitors`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1600);
-let text=(await page.locator('body').innerText())??'';
-if(/Visitors/i.test(text)&&/Audit Spine Visitor/i.test(text)&&!/No visitors/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'people-admin-visitors-list-success');
-await page.goto(`${WEB}/visitors/${visitor._id}`,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1600);
-text=(await page.locator('body').innerText())??'';
-if(/Audit Spine Visitor/i.test(text)&&/Family Visit|Expected|Phone|Tenant/i.test(text)) result.passed+=1; else result.failed+=1;
-await captureBoth(page,'people-admin-visitor-detail-success');
-console.log(JSON.stringify({ok:result.failed===0,visitorSpineWalk:result},null,2));
-await browser.close(); if(result.failed) process.exit(1);
+let visitors = await apiData('visitors?limit=100');
+if (!Array.isArray(visitors)) visitors = [];
+let visitor = visitors.find((v) => v.visitorName === 'Audit Spine Visitor') ?? visitors[0];
+if (!visitors.some((v) => v.visitorName === 'Audit Spine Visitor')) {
+  await page.goto(`${WEB}/visitors/new`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  await page.getByRole('button', { name: /^Tenant$/i }).click();
+  await page.getByRole('option').first().click();
+  await page.getByLabel(/Visitor name/i).fill('Audit Spine Visitor');
+  await page.getByLabel(/Visitor phone/i).fill('+919000000003');
+  await page.getByLabel(/^Purpose$/i).fill('Family Visit');
+  const tomorrow = new Date(Date.now() + 86400000);
+  const stamp = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}T10:00`;
+  await page.getByLabel(/Expected arrival/i).fill(stamp);
+  await captureBoth(page, 'people-admin-visitor-create-filled');
+  await page.getByRole('button', { name: /Register Visitor/i }).click();
+  await page.waitForURL('**/visitors/*', { timeout: 10000 });
+  await page.waitForTimeout(1600);
+  let text = (await page.locator('body').innerText()) ?? '';
+  if (/Audit Spine Visitor/i.test(text) && /Family Visit|expected/i.test(text)) result.passed += 1;
+  else result.failed += 1;
+  await captureBoth(page, 'people-admin-visitor-create-success-detail');
+  visitor = { _id: page.url().split('/').pop() };
+} else result.passed += 1;
+await page.goto(`${WEB}/visitors`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1600);
+let text = (await page.locator('body').innerText()) ?? '';
+if (/Visitors/i.test(text) && /Audit Spine Visitor/i.test(text) && !/No visitors/i.test(text))
+  result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'people-admin-visitors-list-success');
+await page.goto(`${WEB}/visitors/${visitor._id}`, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1600);
+text = (await page.locator('body').innerText()) ?? '';
+if (/Audit Spine Visitor/i.test(text) && /Family Visit|Expected|Phone|Tenant/i.test(text))
+  result.passed += 1;
+else result.failed += 1;
+await captureBoth(page, 'people-admin-visitor-detail-success');
+console.log(JSON.stringify({ ok: result.failed === 0, visitorSpineWalk: result }, null, 2));
+await browser.close();
+if (result.failed) process.exit(1);
