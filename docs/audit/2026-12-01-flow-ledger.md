@@ -1205,13 +1205,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1183 | Portal | flutter-tenant | leaves | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1184 | Portal | flutter-tenant | leaves | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1185 | Portal | flutter-tenant | leaves | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1186 | Portal | flutter-tenant | leaves | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1186 | Portal | flutter-tenant | leaves | detail | success | N/A | N/A: tenant leave applications render inline on the leave list; the portal has no leave detail route or detail state. | none | none |
 | 1187 | Portal | flutter-tenant | leaves | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1188 | Portal | flutter-tenant | leaves | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1189 | Portal | flutter-tenant | leaves | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1190 | Portal | flutter-tenant | leaves | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1191 | Portal | flutter-tenant | leaves | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1192 | Portal | flutter-tenant | leaves | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1192 | Portal | flutter-tenant | leaves | create | success | GREEN | SPINE: applied for real leave through the Flutter Web bottom-sheet form, verified the server-written pending leave row, and captured the resulting resident list state. Portal leave happy walk: 3 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-leave-create-filled-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-leave-create-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-leave-create-success-dark.png` | none |
 | 1193 | Portal | flutter-tenant | leaves | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1194 | Portal | flutter-tenant | leaves | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1195 | Portal | flutter-tenant | leaves | edit | empty | RED | Not yet walked on this branch. | pending | none |
