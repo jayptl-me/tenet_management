@@ -233,19 +233,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0211 | People | admin-web | guardians | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0212 | People | admin-web | guardians | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0213 | People | admin-web | guardians | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0214 | People | admin-web | guardians | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0214 | People | admin-web | guardians | list | success | GREEN | SPINE: after the real guardian provisioning walk, opened the guardian register and verified populated rows render. Guardian spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-guardians-list-success-light.png`; `docs/audit/captures/2026-12-01/people-admin-guardians-list-success-dark.png` | none |
 | 0215 | People | admin-web | guardians | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0216 | People | admin-web | guardians | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0217 | People | admin-web | guardians | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0218 | People | admin-web | guardians | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0219 | People | admin-web | guardians | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0220 | People | admin-web | guardians | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0220 | People | admin-web | guardians | detail | success | GREEN | SPINE: opened the server-created guardian detail and verified contact, relation and ward content render. Guardian spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-guardian-detail-success-light.png`; `docs/audit/captures/2026-12-01/people-admin-guardian-detail-success-dark.png` | none |
 | 0221 | People | admin-web | guardians | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0222 | People | admin-web | guardians | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0223 | People | admin-web | guardians | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0224 | People | admin-web | guardians | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0225 | People | admin-web | guardians | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0226 | People | admin-web | guardians | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0226 | People | admin-web | guardians | create | success | GREEN | SPINE: walked New Guardian end to end: selected a resident, entered contact truth, provisioned the portal account, saw the one-time credential state with the secret redacted in capture, and re-read the guardian from the server. Guardian spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-guardian-create-filled-light.png`; `docs/audit/captures/2026-12-01/people-admin-guardian-create-filled-dark.png`; `docs/audit/captures/2026-12-01/people-admin-guardian-create-credentials-redacted-light.png`; `docs/audit/captures/2026-12-01/people-admin-guardian-create-credentials-redacted-dark.png` | none |
 | 0227 | People | admin-web | guardians | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0228 | People | admin-web | guardians | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0229 | People | admin-web | guardians | edit | empty | RED | Not yet walked on this branch. | pending | none |
