@@ -351,13 +351,10 @@ export default function TenantDetailPage() {
   const recentPayments = asRows(paymentsQuery.data).slice(0, 5);
   const recentInvoices = asRows(invoicesQuery.data).slice(0, 5);
   const recentComplaints = asRows(complaintsQuery.data).slice(0, 5);
-  const relatedError =
-    guardiansQuery.isError &&
-    paymentsQuery.isError &&
-    invoicesQuery.isError &&
-    complaintsQuery.isError
-      ? 'Could not load related records'
-      : '';
+  const guardiansError = errorMessage(guardiansQuery.error);
+  const paymentsError = errorMessage(paymentsQuery.error);
+  const invoicesError = errorMessage(invoicesQuery.error);
+  const complaintsError = errorMessage(complaintsQuery.error);
 
   const invoiceEvents: StayCalendarEvent[] = asRows(invoicesQuery.data)
     .filter((r) => typeof r.month === 'string' && /^\d{4}-\d{2}$/.test(r.month))
@@ -1099,8 +1096,10 @@ export default function TenantDetailPage() {
           {/* ── The related records ── */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <DetailCard title="Guardians" icon={<Users />}>
-              {relatedError && guardians.length === 0 ? (
-                <p className="text-sm text-(--color-text-muted)">{relatedError}</p>
+              {guardiansQuery.isPending ? (
+                <p className="text-sm text-(--color-text-muted)">reading the server...</p>
+              ) : guardiansError ? (
+                <p className="text-sm font-medium text-(--color-danger-700)">{guardiansError}</p>
               ) : guardians.length === 0 ? (
                 <div className="space-y-2">
                   <p className="text-sm text-(--color-text-muted)">No guardians linked.</p>
@@ -1147,7 +1146,11 @@ export default function TenantDetailPage() {
             </DetailCard>
 
             <DetailCard title="Recent payments" icon={<CreditCard />}>
-              {recentPayments.length === 0 ? (
+              {paymentsQuery.isPending ? (
+                <p className="text-sm text-(--color-text-muted)">reading the server...</p>
+              ) : paymentsError ? (
+                <p className="text-sm font-medium text-(--color-danger-700)">{paymentsError}</p>
+              ) : recentPayments.length === 0 ? (
                 <div className="space-y-2">
                   <p className="text-sm text-(--color-text-muted)">No payments yet.</p>
                   <Button
@@ -1186,7 +1189,11 @@ export default function TenantDetailPage() {
             </DetailCard>
 
             <DetailCard title="Recent invoices" icon={<Receipt />}>
-              {recentInvoices.length === 0 ? (
+              {invoicesQuery.isPending ? (
+                <p className="text-sm text-(--color-text-muted)">reading the server...</p>
+              ) : invoicesError ? (
+                <p className="text-sm font-medium text-(--color-danger-700)">{invoicesError}</p>
+              ) : recentInvoices.length === 0 ? (
                 <div className="space-y-2">
                   <p className="text-sm text-(--color-text-muted)">No invoices yet.</p>
                   <Button
@@ -1243,7 +1250,11 @@ export default function TenantDetailPage() {
             </DetailCard>
 
             <DetailCard title="Recent complaints" icon={<AlertTriangle />}>
-              {recentComplaints.length === 0 ? (
+              {complaintsQuery.isPending ? (
+                <p className="text-sm text-(--color-text-muted)">reading the server...</p>
+              ) : complaintsError ? (
+                <p className="text-sm font-medium text-(--color-danger-700)">{complaintsError}</p>
+              ) : recentComplaints.length === 0 ? (
                 <p className="text-sm text-(--color-text-muted)">No complaints.</p>
               ) : (
                 <div className="space-y-2">
