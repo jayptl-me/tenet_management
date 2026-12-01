@@ -466,6 +466,9 @@ function AttendanceContent() {
   COUNT_KEYS.forEach((key, index) => {
     counts[key] = countQueries[index]?.data?.meta.total ?? null;
   });
+  const countErrorMessage = countQueries
+    .map((countQuery) => errorMessage(countQuery.error))
+    .find((message) => message.length > 0);
 
   /**
    * The records of the day in view, read in full.
@@ -558,6 +561,17 @@ function AttendanceContent() {
     }
     return missing;
   }, [serverToday, unrosteredQuery.data]);
+
+  const dayRecordsErrorMessage = errorMessage(dayRecordsQuery.error);
+  const rosterErrorMessage = errorMessage(rosterQuery.error);
+  const summaryErrorMessage = errorMessage(summaryQuery.error);
+  const calendarSummaryErrorMessage = errorMessage(calendarSummaryQuery.error);
+  const unrosteredErrorMessage = errorMessage(unrosteredQuery.error);
+  const boardErrorMessage =
+    dayRecordsErrorMessage ||
+    rosterErrorMessage ||
+    summaryErrorMessage ||
+    calendarSummaryErrorMessage;
 
   /**
    * The residents with no record for the day in view.
@@ -1008,6 +1022,8 @@ function AttendanceContent() {
       />
 
       <ErrorBanner message={errorMessage(listError) || error} />
+      {!listError && countErrorMessage ? <ErrorBanner message={countErrorMessage} /> : null}
+      {boardErrorMessage ? <ErrorBanner message={boardErrorMessage} /> : null}
 
       {writeResult !== '' && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
@@ -1043,21 +1059,31 @@ function AttendanceContent() {
           },
           {
             label: 'Records on this day',
-            value: String(dayRecordTotal),
-            hint: 'the server holds these records for this day',
-            tone: 'default',
+            value: dayRecordsErrorMessage ? 'unavailable' : String(dayRecordTotal),
+            hint: dayRecordsErrorMessage
+              ? 'the server could not answer this count'
+              : 'the server holds these records for this day',
+            tone: dayRecordsErrorMessage ? 'warning' : 'default',
           },
           {
             label: 'Not marked',
-            value: String(notMarked.length),
-            hint: `of ${rosterTotal} active residents in the building`,
-            tone: notMarked.length > 0 ? 'warning' : 'success',
+            value: boardErrorMessage ? 'unavailable' : String(notMarked.length),
+            hint: boardErrorMessage
+              ? 'the server could not answer this count'
+              : `of ${rosterTotal} active residents in the building`,
+            tone: boardErrorMessage ? 'warning' : notMarked.length > 0 ? 'warning' : 'success',
           },
           {
             label: 'Days never rostered',
-            value: String(unrosteredDays.length),
-            hint: `of the last ${UNROSTERED_WINDOW_DAYS} days hold no record at all`,
-            tone: unrosteredDays.length > 0 ? 'warning' : 'success',
+            value: unrosteredErrorMessage ? 'unavailable' : String(unrosteredDays.length),
+            hint: unrosteredErrorMessage
+              ? 'the server could not answer this count'
+              : `of the last ${UNROSTERED_WINDOW_DAYS} days hold no record at all`,
+            tone: unrosteredErrorMessage
+              ? 'warning'
+              : unrosteredDays.length > 0
+                ? 'warning'
+                : 'success',
           },
         ]}
       >
@@ -1168,14 +1194,18 @@ function AttendanceContent() {
               <div>
                 <h2 className="font-display flex items-center gap-2 text-sm font-bold text-(--color-text-primary)">
                   <UserX className="h-4 w-4 text-(--color-warning-600)" />
-                  {notMarked.length === 0
-                    ? `Every active resident has a record for ${dayLabel}`
-                    : `${notMarked.length} resident${notMarked.length === 1 ? '' : 's'} nobody marked for ${dayLabel}`}
+                  {boardErrorMessage
+                    ? `The server could not answer who is unmarked for ${dayLabel}`
+                    : notMarked.length === 0
+                      ? `Every active resident has a record for ${dayLabel}`
+                      : `${notMarked.length} resident${notMarked.length === 1 ? '' : 's'} nobody marked for ${dayLabel}`}
                 </h2>
                 <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                  {rosterTotal === 0
-                    ? 'The server reports no active resident in the building.'
-                    : `The server holds ${rosterTotal} active resident${rosterTotal === 1 ? '' : 's'} and ${dayRecordTotal} record${dayRecordTotal === 1 ? '' : 's'} for this day. A resident with no record for the day is a resident nobody marked.`}
+                  {boardErrorMessage
+                    ? boardErrorMessage
+                    : rosterTotal === 0
+                      ? 'The server reports no active resident in the building.'
+                      : `The server holds ${rosterTotal} active resident${rosterTotal === 1 ? '' : 's'} and ${dayRecordTotal} record${dayRecordTotal === 1 ? '' : 's'} for this day. A resident with no record for the day is a resident nobody marked.`}
                 </p>
                 {dayCounts !== null && (
                   <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
@@ -1208,7 +1238,12 @@ function AttendanceContent() {
               </div>
             </div>
 
-            {notMarked.length === 0 ? (
+            {boardErrorMessage ? (
+              <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
+                Nothing is marked from an incomplete server answer. Read the error above and try
+                again before writing the day.
+              </p>
+            ) : notMarked.length === 0 ? (
               <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
                 Nothing to mark. The day holds a record for every active resident.
               </p>
@@ -1364,7 +1399,9 @@ function AttendanceContent() {
           },
         }}
         emptyState={
-          filtersActive ? (
+          listError ? (
+            <></>
+          ) : filtersActive ? (
             <EmptyState
               icon={<ClipboardCheck className="h-10 w-10" />}
               title="No record in this view"
