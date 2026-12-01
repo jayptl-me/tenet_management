@@ -275,19 +275,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0253 | People | admin-web | visitors | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0254 | People | admin-web | visitors | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0255 | People | admin-web | visitors | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0256 | People | admin-web | visitors | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0256 | People | admin-web | visitors | list | success | GREEN | SPINE: after the real visitor registration walk, opened the visitor register and verified the expected guest row renders. Visitor spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-visitors-list-success-light.png`; `docs/audit/captures/2026-12-01/people-admin-visitors-list-success-dark.png` | none |
 | 0257 | People | admin-web | visitors | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0258 | People | admin-web | visitors | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0259 | People | admin-web | visitors | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0260 | People | admin-web | visitors | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0261 | People | admin-web | visitors | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0262 | People | admin-web | visitors | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0262 | People | admin-web | visitors | detail | success | GREEN | SPINE: opened the server-created visitor pass detail and verified guest, host, phone, purpose and schedule content render. Visitor spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-visitor-detail-success-light.png`; `docs/audit/captures/2026-12-01/people-admin-visitor-detail-success-dark.png` | none |
 | 0263 | People | admin-web | visitors | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0264 | People | admin-web | visitors | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0265 | People | admin-web | visitors | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0266 | People | admin-web | visitors | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0267 | People | admin-web | visitors | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0268 | People | admin-web | visitors | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0268 | People | admin-web | visitors | create | success | GREEN | SPINE: walked Register Visitor end to end: selected a resident host, entered guest contact/purpose/schedule truth, saved through the real form and landed on the server-created pass detail. Visitor spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/people-admin-visitor-create-filled-light.png`; `docs/audit/captures/2026-12-01/people-admin-visitor-create-filled-dark.png`; `docs/audit/captures/2026-12-01/people-admin-visitor-create-success-detail-light.png`; `docs/audit/captures/2026-12-01/people-admin-visitor-create-success-detail-dark.png` | none |
 | 0269 | People | admin-web | visitors | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0270 | People | admin-web | visitors | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0271 | People | admin-web | visitors | edit | empty | RED | Not yet walked on this branch. | pending | none |
