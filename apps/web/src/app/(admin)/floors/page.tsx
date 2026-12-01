@@ -168,6 +168,7 @@ function FloorsContent() {
     isPending: isLoading,
     error: queryError,
   } = useApiQuery<FloorOverviewRow[]>(FLOORS_KEY, 'floors/overview');
+  const queryErrorMessage = errorMessage(queryError);
 
   /**
    * The building, as the server reports it.
@@ -394,7 +395,7 @@ function FloorsContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(queryError) || error} />
+      <ErrorBanner message={queryErrorMessage || error} />
 
       {deleteResult && (
         <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3 text-xs font-semibold text-(--color-warning-800)">
@@ -490,7 +491,7 @@ function FloorsContent() {
         </div>
       ) : viewMode === 'cards' ? (
         visibleFloors.length === 0 ? (
-          floors.length === 0 ? (
+          queryErrorMessage ? null : floors.length === 0 ? (
             <EmptyState
               icon={<Building2 className="h-10 w-10" />}
               title="No floors yet"
@@ -532,7 +533,9 @@ function FloorsContent() {
           isLoading={isLoading}
           onRowClick={(row) => router.push(`/floors/${row._id}`)}
           emptyState={
-            filtersActive ? (
+            queryErrorMessage ? (
+              <></>
+            ) : filtersActive ? (
               <EmptyState
                 icon={<Building2 className="h-10 w-10" />}
                 title="No floor in this view"
