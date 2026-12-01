@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const AUTH_STORAGE_KEY = 'pg-auth-storage';
 
@@ -17,6 +17,54 @@ const adminSession = {
   },
   version: 0,
 };
+
+const invoiceTenant = {
+  _id: 'tenant-1',
+  user: { name: 'Neha Gupta', phone: '+919876543216' },
+  userId: { name: 'Neha Gupta', phone: '+919876543216' },
+  room: { roomNumber: 'R08' },
+  roomId: { roomNumber: 'R08' },
+  monthlyRent: 8000,
+  isActive: true,
+};
+
+async function mockInvoiceWorkspace(page: Page) {
+  await page.route('**://localhost:8000/api/v1/tenants?**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: [invoiceTenant], meta: { total: 1 } }),
+    });
+  });
+  await page.route('**://localhost:8000/api/v1/tenants/tenant-1', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: invoiceTenant }),
+    });
+  });
+  await page.route('**://localhost:8000/api/v1/tenants/tenant-1/dues', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { totalDue: 0, unpaidInvoices: [] } }),
+    });
+  });
+  await page.route('**://localhost:8000/api/v1/invoices?**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: [], meta: { total: 0 } }),
+    });
+  });
+  await page.route('**://localhost:8000/api/v1/electricity/share?**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: null }),
+    });
+  });
+}
 
 test.describe('shared form card layout', () => {
   test.beforeEach(async ({ page }) => {
@@ -142,5 +190,109 @@ test.describe('shared form card layout', () => {
     await expect(
       page.getByText(/resident transfer becomes paid only when an admin verifies it/i),
     ).toBeVisible();
+  });
+
+  test('invoice creation copy says the server creates a draft', async ({ page }) => {
+    await page.goto('/invoices/new');
+
+    await expect(page.getByText(/server issues the invoice as draft/i)).toBeVisible();
+    await expect(page.getByText(/send it from the invoice detail when ready/i)).toBeVisible();
+  });
+
+  test('invoice truth copy keeps each sentence in one inline flow', async ({ page }) => {
+    await page.goto('/invoices/new');
+    await expect(page.getByText(/server issues/i)).toBeVisible();
+
+    const structure = await page.evaluate(() => {
+      const paragraph = [...document.querySelectorAll('p')].find((node) =>
+        node.textContent?.includes('The server issues'),
+      );
+      if (!paragraph) return null;
+      return {
+        directStrong: [...paragraph.children].some((node) => node.tagName === 'STRONG'),
+        inlineWrappers: [...paragraph.children].filter((node) => node.tagName === 'SPAN').length,
+      };
+    });
+
+    expect(structure).not.toBeNull();
+    expect(structure!.directStrong).toBe(false);
+    expect(structure!.inlineWrappers).toBeGreaterThan(0);
+  });
+
+  test('invoice summary amount never overlaps its label', async ({ page }) => {
+    await mockInvoiceWorkspace(page);
+    await page.goto('/invoices/new');
+    await page.getByText('Select an active tenant...').click();
+    await page
+      .getByText(/Neha Gupta/)
+      .first()
+      .click();
+    await expect(page.getByText(/Resident is charged/i)).toBeVisible();
+
+    const geometry = await page.evaluate(() => {
+      const label = [...document.querySelectorAll('span')].find(
+        (node) => node.textContent?.trim() === 'Resident is charged',
+      );
+      const amount = label?.parentElement?.querySelector('.text-2xl');
+      if (!label || !amount) return null;
+      const a = label.getBoundingClientRect();
+      const b = amount.getBoundingClientRect();
+      return {
+        overlapX: Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)),
+        overlapY: Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)),
+        labelRight: a.right,
+        amountLeft: b.left,
+        labelHeight: a.height,
+      };
+    });
+
+    expect(geometry).not.toBeNull();
+    expect(Math.min(geometry!.overlapX, geometry!.overlapY)).toBe(0);
+    expect(geometry!.labelHeight).toBeLessThanOrEqual(24);
+  });
+
+  test('created invoice opens the server-created record returned with id', async ({ page }) => {
+    await mockInvoiceWorkspace(page);
+
+    await page.route('**://localhost:8000/api/v1/invoices/generate-single', async (route) => {
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: { id: 'invoice-created', invoiceNumber: 'INV-202612-010', status: 'draft' },
+        }),
+      });
+    });
+    await page.route('**://localhost:8000/api/v1/invoices/invoice-created', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            _id: 'invoice-created',
+            invoiceNumber: 'INV-202612-010',
+            status: 'draft',
+            month: '2026-12',
+            totalAmount: 8000,
+            rentAmount: 8000,
+            lineItems: [{ description: 'Room Rent (2026-12)', amount: 8000 }],
+            payments: [],
+          },
+        }),
+      });
+    });
+
+    await page.goto('/invoices/new');
+    await page.getByText('Select an active tenant...').click();
+    await page
+      .getByText(/Neha Gupta/)
+      .first()
+      .click();
+    await expect(page.getByLabel(/Item 1 description/i)).toHaveValue(/Room Rent/);
+    await page.getByRole('button', { name: /Issue Invoice/ }).click();
+
+    await expect(page).toHaveURL(/\/invoices\/invoice-created/);
   });
 });

@@ -331,7 +331,7 @@ function NewInvoiceForm() {
 
       const res = await api.post('invoices/generate-single', { json: payload }).json<{
         success: boolean;
-        data?: { _id?: string; invoiceNumber?: string; status?: string };
+        data?: { _id?: string; id?: string; invoiceNumber?: string; status?: string };
       }>();
 
       // The invoice exists because the server wrote it. Re-read the invoice
@@ -341,7 +341,7 @@ function NewInvoiceForm() {
         queryClient.invalidateQueries({ queryKey: PAYMENTS_SUMMARY_PREFIX }),
         queryClient.invalidateQueries({ queryKey: TENANT_DUES_KEY(tenantId) }),
       ]);
-      const createdId = res.data?._id;
+      const createdId = res.data?._id ?? res.data?.id;
       router.push(createdId ? `/invoices/${createdId}` : '/invoices');
     } catch (err) {
       setSubmitError((await parseApiError(err)).message);
@@ -808,11 +808,11 @@ function NewInvoiceForm() {
                 </div>
 
                 <div className="border-t border-(--border-color) pt-3">
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-display text-sm font-bold text-(--color-text-primary)">
+                  <div>
+                    <span className="font-display block text-sm font-bold text-(--color-text-primary)">
                       Resident is charged
                     </span>
-                    <span className="font-display text-2xl font-extrabold text-(--color-brand-600) tabular-nums">
+                    <span className="font-display mt-1 block text-2xl font-extrabold text-(--color-brand-600) tabular-nums">
                       {fmtMoney(totalInvoiceAmount)}
                     </span>
                   </div>
@@ -828,22 +828,31 @@ function NewInvoiceForm() {
               <div className="text-2xs mt-4 space-y-2 rounded-(--radius-md) border border-(--border-color) bg-(--color-surface-sunken) p-3 font-medium text-(--color-text-secondary)">
                 <p className="flex items-start gap-1.5">
                   <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-(--color-success-600)" />
-                  The server issues the invoice as <strong>sent</strong>, not as a draft.
+                  <span>
+                    The server issues the invoice as <strong>draft</strong>. Send it from the
+                    invoice detail when ready.
+                  </span>
                 </p>
                 <p className="flex items-start gap-1.5">
                   <Scale className="mt-0.5 h-3 w-3 shrink-0 text-(--color-brand-600)" />
-                  It opens one pending UPI obligation of {fmtMoney(totalInvoiceAmount)} for the
-                  resident.
+                  <span>
+                    It opens one pending UPI obligation of {fmtMoney(totalInvoiceAmount)} for the
+                    resident.
+                  </span>
                 </p>
                 <p className="flex items-start gap-1.5">
                   <Bell className="mt-0.5 h-3 w-3 shrink-0 text-(--color-brand-600)" />
-                  It notifies the resident with the invoice number, the amount and the due date.
+                  <span>
+                    It notifies the resident with the invoice number, the amount and the due date.
+                  </span>
                 </p>
                 {residentPendingPayments ? (
                   <p className="flex items-start gap-1.5">
                     <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-(--color-warning-600)" />
-                    The resident already carries {residentPendingPayments} open payment
-                    obligation(s).
+                    <span>
+                      The resident already carries {residentPendingPayments} open payment
+                      obligation(s).
+                    </span>
                   </p>
                 ) : null}
               </div>
