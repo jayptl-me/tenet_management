@@ -841,7 +841,18 @@ export default function LeaveDetailPage() {
                       {attendanceRows.map((row) => (
                         <tr key={row._id ?? row.date} className="border-b border-(--border-color)">
                           <td className="px-3 py-2 text-xs font-semibold text-(--color-text-primary)">
-                            {row.date ? formatShort(row.date) : '-'}
+                            {row._id ? (
+                              <Link
+                                href={`/attendance/${row._id}`}
+                                className="text-(--color-brand-600) underline-offset-2 hover:underline"
+                              >
+                                {row.date ? formatShort(row.date) : '-'}
+                              </Link>
+                            ) : row.date ? (
+                              formatShort(row.date)
+                            ) : (
+                              '-'
+                            )}
                           </td>
                           <td className="px-3 py-2 text-xs font-semibold text-(--color-text-primary)">
                             {attendanceLabel(row.status)}
