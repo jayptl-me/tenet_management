@@ -32,6 +32,16 @@ const adminSession = {
 
 test.describe('Admin session survives a full page load', () => {
   test.beforeEach(async ({ page }) => {
+    await page.route('**/auth/refresh', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: { accessToken: 'mock_valid_admin_token', refreshToken: 'mock_valid_refresh_token' },
+        }),
+      });
+    });
     await page.addInitScript(
       (payload: { key: string; value: string }) => {
         localStorage.setItem(payload.key, payload.value);
