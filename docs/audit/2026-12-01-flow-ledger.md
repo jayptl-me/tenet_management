@@ -1031,7 +1031,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1009 | Portal | flutter-tenant | home | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1010 | Portal | flutter-tenant | home | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1011 | Portal | flutter-tenant | home | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1012 | Portal | flutter-tenant | home | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1012 | Portal | flutter-tenant | home | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real home screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-home-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-home-list-success-dark.png` | none |
 | 1013 | Portal | flutter-tenant | home | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1014 | Portal | flutter-tenant | home | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1015 | Portal | flutter-tenant | home | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1073,7 +1073,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1051 | Portal | flutter-tenant | invoices | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1052 | Portal | flutter-tenant | invoices | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1053 | Portal | flutter-tenant | invoices | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1054 | Portal | flutter-tenant | invoices | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1054 | Portal | flutter-tenant | invoices | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real invoices screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-invoices-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-invoices-list-success-dark.png` | none |
 | 1055 | Portal | flutter-tenant | invoices | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1056 | Portal | flutter-tenant | invoices | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1057 | Portal | flutter-tenant | invoices | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1115,7 +1115,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1093 | Portal | flutter-tenant | payments | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1094 | Portal | flutter-tenant | payments | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1095 | Portal | flutter-tenant | payments | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1096 | Portal | flutter-tenant | payments | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1096 | Portal | flutter-tenant | payments | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real payments screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-payments-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-payments-list-success-dark.png` | none |
 | 1097 | Portal | flutter-tenant | payments | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1098 | Portal | flutter-tenant | payments | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1099 | Portal | flutter-tenant | payments | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1157,7 +1157,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1135 | Portal | flutter-tenant | visitors | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1136 | Portal | flutter-tenant | visitors | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1137 | Portal | flutter-tenant | visitors | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1138 | Portal | flutter-tenant | visitors | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1138 | Portal | flutter-tenant | visitors | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real visitors screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-visitors-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-visitors-list-success-dark.png` | none |
 | 1139 | Portal | flutter-tenant | visitors | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1140 | Portal | flutter-tenant | visitors | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1141 | Portal | flutter-tenant | visitors | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1199,7 +1199,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1177 | Portal | flutter-tenant | leaves | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1178 | Portal | flutter-tenant | leaves | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1179 | Portal | flutter-tenant | leaves | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1180 | Portal | flutter-tenant | leaves | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1180 | Portal | flutter-tenant | leaves | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real leaves screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-leaves-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-leaves-list-success-dark.png` | none |
 | 1181 | Portal | flutter-tenant | leaves | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1182 | Portal | flutter-tenant | leaves | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1183 | Portal | flutter-tenant | leaves | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1241,7 +1241,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1219 | Portal | flutter-tenant | attendance | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1220 | Portal | flutter-tenant | attendance | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1221 | Portal | flutter-tenant | attendance | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1222 | Portal | flutter-tenant | attendance | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1222 | Portal | flutter-tenant | attendance | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real attendance screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-attendance-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-attendance-list-success-dark.png` | none |
 | 1223 | Portal | flutter-tenant | attendance | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1224 | Portal | flutter-tenant | attendance | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1225 | Portal | flutter-tenant | attendance | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1283,7 +1283,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1261 | Portal | flutter-tenant | complaints | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1262 | Portal | flutter-tenant | complaints | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1263 | Portal | flutter-tenant | complaints | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1264 | Portal | flutter-tenant | complaints | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1264 | Portal | flutter-tenant | complaints | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real complaints screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-complaints-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-complaints-list-success-dark.png` | none |
 | 1265 | Portal | flutter-tenant | complaints | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1266 | Portal | flutter-tenant | complaints | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1267 | Portal | flutter-tenant | complaints | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1325,7 +1325,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1303 | Portal | flutter-tenant | services | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1304 | Portal | flutter-tenant | services | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1305 | Portal | flutter-tenant | services | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1306 | Portal | flutter-tenant | services | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1306 | Portal | flutter-tenant | services | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real services screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-services-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-services-list-success-dark.png` | none |
 | 1307 | Portal | flutter-tenant | services | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1308 | Portal | flutter-tenant | services | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1309 | Portal | flutter-tenant | services | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1367,7 +1367,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1345 | Portal | flutter-tenant | electricity | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1346 | Portal | flutter-tenant | electricity | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1347 | Portal | flutter-tenant | electricity | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1348 | Portal | flutter-tenant | electricity | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1348 | Portal | flutter-tenant | electricity | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real electricity screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-electricity-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-electricity-list-success-dark.png` | none |
 | 1349 | Portal | flutter-tenant | electricity | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1350 | Portal | flutter-tenant | electricity | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1351 | Portal | flutter-tenant | electricity | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1409,7 +1409,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1387 | Portal | flutter-tenant | meals | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1388 | Portal | flutter-tenant | meals | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1389 | Portal | flutter-tenant | meals | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1390 | Portal | flutter-tenant | meals | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1390 | Portal | flutter-tenant | meals | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real meals screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-meals-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-meals-list-success-dark.png` | none |
 | 1391 | Portal | flutter-tenant | meals | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1392 | Portal | flutter-tenant | meals | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1393 | Portal | flutter-tenant | meals | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1451,7 +1451,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1429 | Portal | flutter-tenant | notices | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1430 | Portal | flutter-tenant | notices | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1431 | Portal | flutter-tenant | notices | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1432 | Portal | flutter-tenant | notices | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1432 | Portal | flutter-tenant | notices | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real notices screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-notices-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-notices-list-success-dark.png` | none |
 | 1433 | Portal | flutter-tenant | notices | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1434 | Portal | flutter-tenant | notices | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1435 | Portal | flutter-tenant | notices | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1493,7 +1493,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1471 | Portal | flutter-tenant | laundry | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1472 | Portal | flutter-tenant | laundry | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1473 | Portal | flutter-tenant | laundry | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1474 | Portal | flutter-tenant | laundry | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1474 | Portal | flutter-tenant | laundry | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real laundry screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-laundry-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-laundry-list-success-dark.png` | none |
 | 1475 | Portal | flutter-tenant | laundry | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1476 | Portal | flutter-tenant | laundry | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1477 | Portal | flutter-tenant | laundry | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1535,7 +1535,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1513 | Portal | flutter-tenant | washing-machines | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1514 | Portal | flutter-tenant | washing-machines | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1515 | Portal | flutter-tenant | washing-machines | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1516 | Portal | flutter-tenant | washing-machines | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1516 | Portal | flutter-tenant | washing-machines | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real washing-machines screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-washing-machines-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-washing-machines-list-success-dark.png` | none |
 | 1517 | Portal | flutter-tenant | washing-machines | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1518 | Portal | flutter-tenant | washing-machines | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1519 | Portal | flutter-tenant | washing-machines | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1577,7 +1577,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1555 | Portal | flutter-tenant | room | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1556 | Portal | flutter-tenant | room | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1557 | Portal | flutter-tenant | room | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1558 | Portal | flutter-tenant | room | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1558 | Portal | flutter-tenant | room | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real room screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-room-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-room-list-success-dark.png` | none |
 | 1559 | Portal | flutter-tenant | room | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1560 | Portal | flutter-tenant | room | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1561 | Portal | flutter-tenant | room | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1619,7 +1619,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1597 | Portal | flutter-tenant | notifications | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1598 | Portal | flutter-tenant | notifications | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1599 | Portal | flutter-tenant | notifications | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1600 | Portal | flutter-tenant | notifications | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1600 | Portal | flutter-tenant | notifications | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real notifications screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-notifications-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-notifications-list-success-dark.png` | none |
 | 1601 | Portal | flutter-tenant | notifications | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1602 | Portal | flutter-tenant | notifications | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1603 | Portal | flutter-tenant | notifications | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1661,7 +1661,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1639 | Portal | flutter-tenant | profile | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1640 | Portal | flutter-tenant | profile | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1641 | Portal | flutter-tenant | profile | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1642 | Portal | flutter-tenant | profile | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1642 | Portal | flutter-tenant | profile | list | success | GREEN | SPINE: signed in as the seeded tenant on Flutter Web, deep-linked to the real profile screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Portal tenant spine walk: 64 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-profile-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-profile-list-success-dark.png` | none |
 | 1643 | Portal | flutter-tenant | profile | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1644 | Portal | flutter-tenant | profile | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1645 | Portal | flutter-tenant | profile | detail | empty | RED | Not yet walked on this branch. | pending | none |
