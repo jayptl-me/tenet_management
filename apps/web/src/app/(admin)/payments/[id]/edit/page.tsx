@@ -21,6 +21,7 @@ import { FormActions } from '@/components/ui/FormActions';
 import { FormSection, FormGrid, FormFullWidth } from '@/components/ui/FormSection';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 import { useUnsavedGuardState } from '@/hooks/useUnsavedGuard';
 import { clsx } from 'clsx';
@@ -177,10 +178,6 @@ export default function EditPaymentPage() {
     { enabled: Boolean(invoiceHref) },
   );
   const invoiceBalance = typeof invoiceMoney?.balance === 'number' ? invoiceMoney.balance : null;
-  const editedAmount = Number(watched.amount) || 0;
-  const projectedBalance =
-    invoiceBalance == null ? null : Math.max(0, invoiceBalance - editedAmount);
-  const overBalance = invoiceBalance != null && editedAmount > invoiceBalance + 0.001;
 
   const onSubmit = async (data: FormData) => {
     if (isPaidLocked) return;
@@ -212,7 +209,7 @@ export default function EditPaymentPage() {
         descriptionParts.length > 0 ? descriptionParts.join(' · ') : 'Update payment details'
       }
       backHref={`/payments/${id}`}
-      error={submitError || errorMessage(queryError)}
+      error={submitError}
       isLoading={isLoading}
       maxWidth="form"
     >
@@ -235,244 +232,252 @@ export default function EditPaymentPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <div className="xl:col-span-2">
-          <FormCard
-            onSubmit={
-              isPaidLocked
-                ? (e) => {
-                    e.preventDefault();
-                  }
-                : handleSubmit(onSubmit)
-            }
-            footer={
-              isPaidLocked ? (
-                <FormActions
-                  loading={false}
-                  cancelHref={`/payments/${id}`}
-                  cancelLabel="Back to detail"
-                  hideSubmit
-                  divided={false}
-                />
-              ) : (
-                <FormActions
-                  loading={isSubmitting}
-                  cancelHref={`/payments/${id}`}
-                  submitLabel="Save Changes"
-                  divided={false}
-                />
-              )
-            }
-          >
-            <fieldset disabled={isPaidLocked} className="min-w-0 space-y-0 disabled:opacity-70">
-              <FormSection
-                title="Payment details"
-                description="Amount, method, and payment category"
-              >
-                <FormGrid>
-                  <Input
-                    label="Amount (₹)"
-                    type="number"
-                    step="0.01"
-                    error={errors.amount?.message}
-                    {...register('amount')}
+      {queryError ? (
+        <ErrorState title="Payment could not be loaded" description={errorMessage(queryError)} />
+      ) : (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+          <div className="xl:col-span-2">
+            <FormCard
+              onSubmit={
+                isPaidLocked
+                  ? (e) => {
+                      e.preventDefault();
+                    }
+                  : handleSubmit(onSubmit)
+              }
+              footer={
+                isPaidLocked ? (
+                  <FormActions
+                    loading={false}
+                    cancelHref={`/payments/${id}`}
+                    cancelLabel="Back to detail"
+                    hideSubmit
+                    divided={false}
                   />
-                  <Select
-                    label="Method"
-                    options={[
-                      { value: 'cash', label: 'Cash' },
-                      { value: 'bank_transfer', label: 'Bank transfer' },
-                      { value: 'upi', label: 'UPI' },
-                      { value: 'other', label: 'Other' },
-                    ]}
-                    error={errors.method?.message}
-                    {...register('method')}
-                  />
-                  <Select
-                    label="Type"
-                    options={[
-                      { value: 'rent', label: 'Rent' },
-                      { value: 'deposit', label: 'Deposit' },
-                      { value: 'electricity', label: 'Electricity' },
-                      { value: 'laundry', label: 'Laundry' },
-                      { value: 'other', label: 'Other' },
-                    ]}
-                    error={errors.type?.message}
-                    {...register('type')}
-                  />
-                </FormGrid>
-              </FormSection>
-
-              <FormSection
-                title="Status and notes"
-                description="Verification state and optional remarks"
-                divided
-              >
-                <FormGrid>
-                  <div>
-                    <Select
-                      label="Status"
-                      options={[
-                        { value: 'pending', label: 'Pending' },
-                        { value: 'pending_verification', label: 'Pending verification' },
-                        { value: 'overdue', label: 'Overdue' },
-                        { value: 'cancelled', label: 'Cancelled' },
-                      ]}
-                      error={errors.status?.message}
-                      helperText="Paid is set only through Verify on the detail page"
-                      {...register('status')}
-                    />
-                    {watched.status && STATUS_HELP[watched.status] && (
-                      <p className="text-12 mt-1.5 flex items-start gap-1.5 font-medium text-(--color-text-secondary)">
-                        <History className="mt-0.5 h-3 w-3 shrink-0" />
-                        {STATUS_HELP[watched.status]}
-                      </p>
-                    )}
-                  </div>
-                  <FormFullWidth>
-                    <Textarea
-                      label="Notes"
-                      rows={3}
-                      placeholder="Optional notes..."
-                      error={errors.notes?.message}
-                      {...register('notes')}
-                    />
-                  </FormFullWidth>
-                </FormGrid>
-              </FormSection>
-            </fieldset>
-          </FormCard>
-        </div>
-
-        {/* Context rail */}
-        <div className="space-y-4 xl:col-span-1">
-          {context && (
-            <div className={clsx(surfaceCardClass, 'sticky top-6 space-y-4 p-5')}>
-              <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
-                Linked records
-              </h3>
-
-              <div className={clsx(surfaceNestedClass, 'space-y-2.5 p-3.5')}>
-                {tenantId ? (
-                  <Link
-                    href={`/tenants/${tenantId}`}
-                    className="flex items-center gap-2 text-sm font-bold text-(--color-brand-600) hover:underline"
-                  >
-                    <User className="h-4 w-4 shrink-0" />
-                    {tenantName}
-                  </Link>
                 ) : (
-                  <span className="flex items-center gap-2 text-sm font-bold text-(--color-text-primary)">
-                    <User className="h-4 w-4 shrink-0" />
-                    {tenantName}
-                  </span>
-                )}
-                {roomNumber &&
-                  (roomId ? (
+                  <FormActions
+                    loading={isSubmitting}
+                    cancelHref={`/payments/${id}`}
+                    submitLabel="Save Changes"
+                    divided={false}
+                  />
+                )
+              }
+            >
+              <fieldset disabled={isPaidLocked} className="min-w-0 space-y-0 disabled:opacity-70">
+                <FormSection
+                  title="Payment details"
+                  description="Amount, method, and payment category"
+                >
+                  <FormGrid>
+                    <Input
+                      label="Amount (₹)"
+                      type="number"
+                      step="0.01"
+                      error={errors.amount?.message}
+                      {...register('amount')}
+                    />
+                    <Select
+                      label="Method"
+                      options={[
+                        { value: 'cash', label: 'Cash' },
+                        { value: 'bank_transfer', label: 'Bank transfer' },
+                        { value: 'upi', label: 'UPI' },
+                        { value: 'other', label: 'Other' },
+                      ]}
+                      error={errors.method?.message}
+                      {...register('method')}
+                    />
+                    <Select
+                      label="Type"
+                      options={[
+                        { value: 'rent', label: 'Rent' },
+                        { value: 'deposit', label: 'Deposit' },
+                        { value: 'electricity', label: 'Electricity' },
+                        { value: 'laundry', label: 'Laundry' },
+                        { value: 'other', label: 'Other' },
+                      ]}
+                      error={errors.type?.message}
+                      {...register('type')}
+                    />
+                  </FormGrid>
+                </FormSection>
+
+                <FormSection
+                  title="Status and notes"
+                  description="Verification state and optional remarks"
+                  divided
+                >
+                  <FormGrid>
+                    <div>
+                      {isPaidLocked ? (
+                        <div>
+                          <span className="text-sm font-semibold text-(--color-text-primary)">
+                            Server-recorded status
+                          </span>
+                          <div className="mt-2">
+                            <StatusBadge
+                              variant={statusToVariant(context?.status ?? 'paid')}
+                              label="paid"
+                            />
+                          </div>
+                          <p className="text-12 mt-1.5 font-medium text-(--color-text-secondary)">
+                            Paid is the server-recorded state of this payment.
+                          </p>
+                        </div>
+                      ) : (
+                        <>
+                          <Select
+                            label="Status"
+                            options={[
+                              { value: 'pending', label: 'Pending' },
+                              { value: 'pending_verification', label: 'Pending verification' },
+                              { value: 'overdue', label: 'Overdue' },
+                              { value: 'cancelled', label: 'Cancelled' },
+                            ]}
+                            error={errors.status?.message}
+                            helperText="Paid is not editable here; resident transfers are verified on detail"
+                            {...register('status')}
+                          />
+                          {watched.status && STATUS_HELP[watched.status] && (
+                            <p className="text-12 mt-1.5 flex items-start gap-1.5 font-medium text-(--color-text-secondary)">
+                              <History className="mt-0.5 h-3 w-3 shrink-0" />
+                              {STATUS_HELP[watched.status]}
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    <FormFullWidth>
+                      <Textarea
+                        label="Notes"
+                        rows={3}
+                        placeholder="Optional notes..."
+                        error={errors.notes?.message}
+                        {...register('notes')}
+                      />
+                    </FormFullWidth>
+                  </FormGrid>
+                </FormSection>
+              </fieldset>
+            </FormCard>
+          </div>
+
+          {/* Context rail */}
+          <div className="space-y-4 xl:col-span-1">
+            {context && (
+              <div className={clsx(surfaceCardClass, 'sticky top-6 space-y-4 p-5')}>
+                <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
+                  Linked records
+                </h3>
+
+                <div className={clsx(surfaceNestedClass, 'space-y-2.5 p-3.5')}>
+                  {tenantId ? (
                     <Link
-                      href={`/rooms/${roomId}`}
-                      className="flex items-center gap-2 text-xs font-semibold text-(--color-brand-600) hover:underline"
+                      href={`/tenants/${tenantId}`}
+                      className="flex items-center gap-2 text-sm font-bold text-(--color-brand-600) hover:underline"
                     >
-                      <Home className="h-3.5 w-3.5 shrink-0" />
-                      Room {roomNumber}
+                      <User className="h-4 w-4 shrink-0" />
+                      {tenantName}
                     </Link>
                   ) : (
-                    <span className="flex items-center gap-2 text-xs font-semibold text-(--color-text-secondary)">
-                      <Home className="h-3.5 w-3.5 shrink-0" />
-                      Room {roomNumber}
+                    <span className="flex items-center gap-2 text-sm font-bold text-(--color-text-primary)">
+                      <User className="h-4 w-4 shrink-0" />
+                      {tenantName}
                     </span>
-                  ))}
-                {invoiceHref && (
-                  <Link
-                    href={`/invoices/${invoiceHref}`}
-                    className="flex items-center gap-2 font-mono text-xs font-bold text-(--color-brand-600) hover:underline"
-                  >
-                    <Receipt className="h-3.5 w-3.5 shrink-0" />
-                    {invoiceLabel}
-                  </Link>
-                )}
-                {typeof context.amount === 'number' && (
-                  <span className="flex items-center gap-2 text-xs font-semibold text-(--color-text-secondary) tabular-nums">
-                    <Hash className="h-3.5 w-3.5 shrink-0" />₹
-                    {context.amount.toLocaleString('en-IN')}
-                    {context.method ? ` via ${context.method.replace(/_/g, ' ')}` : ''}
-                  </span>
-                )}
-                {context.utrNumber && (
-                  <span className="text-2xs block font-mono font-bold text-(--color-text-muted)">
-                    UTR {context.utrNumber}
-                  </span>
-                )}
-              </div>
+                  )}
+                  {roomNumber &&
+                    (roomId ? (
+                      <Link
+                        href={`/rooms/${roomId}`}
+                        className="flex items-center gap-2 text-xs font-semibold text-(--color-brand-600) hover:underline"
+                      >
+                        <Home className="h-3.5 w-3.5 shrink-0" />
+                        Room {roomNumber}
+                      </Link>
+                    ) : (
+                      <span className="flex items-center gap-2 text-xs font-semibold text-(--color-text-secondary)">
+                        <Home className="h-3.5 w-3.5 shrink-0" />
+                        Room {roomNumber}
+                      </span>
+                    ))}
+                  {invoiceHref && (
+                    <Link
+                      href={`/invoices/${invoiceHref}`}
+                      className="flex items-center gap-2 font-mono text-xs font-bold text-(--color-brand-600) hover:underline"
+                    >
+                      <Receipt className="h-3.5 w-3.5 shrink-0" />
+                      {invoiceLabel}
+                    </Link>
+                  )}
+                  {typeof context.amount === 'number' && (
+                    <span className="flex items-center gap-2 text-xs font-semibold text-(--color-text-secondary) tabular-nums">
+                      <Hash className="h-3.5 w-3.5 shrink-0" />₹
+                      {context.amount.toLocaleString('en-IN')}
+                      {context.method ? ` via ${context.method.replace(/_/g, ' ')}` : ''}
+                    </span>
+                  )}
+                  {context.utrNumber && (
+                    <span className="text-2xs block font-mono font-bold text-(--color-text-muted)">
+                      UTR {context.utrNumber}
+                    </span>
+                  )}
+                </div>
 
-              <div>
-                <p className="text-2xs tracking-label mb-1.5 font-bold text-(--color-text-muted) uppercase">
-                  Current status
-                </p>
-                <StatusBadge
-                  variant={statusToVariant(context.status)}
-                  label={context.status.replace(/_/g, ' ')}
-                />
-              </div>
+                <div>
+                  <p className="text-2xs tracking-label mb-1.5 font-bold text-(--color-text-muted) uppercase">
+                    Current status
+                  </p>
+                  <StatusBadge
+                    variant={statusToVariant(context.status)}
+                    label={context.status.replace(/_/g, ' ')}
+                  />
+                </div>
 
-              {/* The impact of the amount on the bill this payment settles. The
-                  balance is the server's; the page never derives one. */}
-              <div className={clsx(surfaceNestedClass, 'space-y-2 p-3.5')}>
-                <p className="text-2xs tracking-label font-bold text-(--color-text-muted) uppercase">
-                  Impact on the invoice
-                </p>
-                {invoiceMoney?.status && (
+                {/* The impact on the bill this payment settles. The balance is
+                  the server's; the page never derives a projected one. */}
+                <div className={clsx(surfaceNestedClass, 'space-y-2 p-3.5')}>
+                  <p className="text-2xs tracking-label font-bold text-(--color-text-muted) uppercase">
+                    Impact on the invoice
+                  </p>
+                  {invoiceMoney?.status && (
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-(--color-text-muted)">Invoice status</span>
+                      <StatusBadge
+                        variant={statusToVariant(invoiceMoney.status)}
+                        label={invoiceMoney.status.replace(/_/g, ' ')}
+                      />
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-(--color-text-muted)">Invoice status</span>
-                    <StatusBadge
-                      variant={statusToVariant(invoiceMoney.status)}
-                      label={invoiceMoney.status.replace(/_/g, ' ')}
-                    />
+                    <span className="font-medium text-(--color-text-muted)">Invoice total</span>
+                    <span className="tabular-nums">
+                      {typeof invoiceMoney?.totalAmount === 'number'
+                        ? fmtMoney(invoiceMoney.totalAmount)
+                        : 'Not reported'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-(--color-text-muted)">
+                      Balance reported now
+                    </span>
+                    <span className="font-bold text-(--color-danger-700) tabular-nums">
+                      {invoiceBalance == null ? 'Not reported' : fmtMoney(invoiceBalance)}
+                    </span>
+                  </div>
+                </div>
+
+                {!isPaidLocked && isDirty && (
+                  <div className="flex items-start gap-2 rounded-(--radius-md) border border-(--color-info-200) bg-(--color-info-50) px-3 py-2 text-xs font-semibold text-(--color-info-800)">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    Unsaved changes — save or cancel before leaving.
                   </div>
                 )}
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-(--color-text-muted)">Invoice total</span>
-                  <span className="tabular-nums">
-                    {typeof invoiceMoney?.totalAmount === 'number'
-                      ? fmtMoney(invoiceMoney.totalAmount)
-                      : 'Not reported'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-(--color-text-muted)">
-                    Balance reported now
-                  </span>
-                  <span className="font-bold text-(--color-danger-700) tabular-nums">
-                    {invoiceBalance == null ? 'Not reported' : fmtMoney(invoiceBalance)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 border-t border-(--border-color) pt-2 text-xs">
-                  <span className="font-medium text-(--color-text-muted)">
-                    Projected balance after, from the balance reported now
-                  </span>
-                  <span className="font-bold text-(--color-text-primary) tabular-nums">
-                    {projectedBalance == null ? 'Needs server balance' : fmtMoney(projectedBalance)}
-                  </span>
-                </div>
-                {overBalance && (
-                  <p className="text-2xs flex items-start gap-1.5 font-semibold text-(--color-warning-700)">
-                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-                    This amount is above the balance the server reports. The edit route accepts any
-                    amount above zero, so the invoice would read as settled.
-                  </p>
-                )}
               </div>
-
-              {!isPaidLocked && isDirty && (
-                <div className="flex items-start gap-2 rounded-(--radius-md) border border-(--color-info-200) bg-(--color-info-50) px-3 py-2 text-xs font-semibold text-(--color-info-800)">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  Unsaved changes — save or cancel before leaving.
-                </div>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <ConfirmModal
         open={guard.guardOpen}
