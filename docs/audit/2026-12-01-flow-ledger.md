@@ -1121,13 +1121,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1099 | Portal | flutter-tenant | payments | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1100 | Portal | flutter-tenant | payments | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1101 | Portal | flutter-tenant | payments | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1102 | Portal | flutter-tenant | payments | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1102 | Portal | flutter-tenant | payments | detail | success | GREEN | SPINE: opened the server-issued latest receipt after the real UTR submission and verified server truth for tenant, room, invoice, method, type, UTR, amount and pending-verification status. Portal payment happy walk: 3 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-payment-create-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-payment-create-success-dark.png` | none |
 | 1103 | Portal | flutter-tenant | payments | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1104 | Portal | flutter-tenant | payments | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1105 | Portal | flutter-tenant | payments | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1106 | Portal | flutter-tenant | payments | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1107 | Portal | flutter-tenant | payments | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1108 | Portal | flutter-tenant | payments | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1108 | Portal | flutter-tenant | payments | create | success | GREEN | SPINE: submitted a real unique UPI UTR through the Flutter Web payment form, verified the server-written pending payment row, and captured the issued receipt state. Portal payment happy walk: 3 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-payment-create-filled-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-payment-create-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-payment-create-success-dark.png` | none |
 | 1109 | Portal | flutter-tenant | payments | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1110 | Portal | flutter-tenant | payments | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1111 | Portal | flutter-tenant | payments | edit | empty | RED | Not yet walked on this branch. | pending | none |
