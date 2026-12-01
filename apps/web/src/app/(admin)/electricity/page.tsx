@@ -16,6 +16,7 @@ import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { PageBand } from '@/components/ui/PageBand';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -330,6 +331,7 @@ function ElectricityContent() {
     data: listBody,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchElectricityBills,
   } = useApiBodyQuery<ElectricityListBody>(
     [...ELECTRICITY_PREFIX, 'list', page, perPage, statusFilter, monthFilter],
     `electricity?${listParams.toString()}`,
@@ -725,8 +727,15 @@ function ElectricityContent() {
         </div>
       </PageBand>
 
-      <DataTable
-        columns={columns}
+      {queryError ? (
+        <ErrorState
+          title="Electricity bills could not be loaded"
+          description={errorMessage(queryError)}
+          onRetry={() => void refetchElectricityBills()}
+        />
+      ) : (
+        <DataTable
+          columns={columns}
         data={bills}
         keyExtractor={(row: ElectricityBillRow) => row._id}
         isLoading={isLoading}
@@ -763,7 +772,7 @@ function ElectricityContent() {
             />
           )
         }
-        mobileCardRenderer={(row) => (
+          mobileCardRenderer={(row) => (
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <Link
@@ -800,8 +809,9 @@ function ElectricityContent() {
               />
             </div>
           </div>
-        )}
-      />
+          )}
+        />
+      )}
 
       {/* What the columns mean. A ledger is read fast, and a number nobody can
           place is a number nobody trusts. */}
