@@ -192,11 +192,16 @@ export default function MealFeedbackDetailPage() {
    * and not of every rating (apps/api/src/routes/audit.ts:19-20). The server
    * keeps the entries for 90 days.
    */
-  const { data: auditTrail } = useApiQuery<AuditEntry[]>(
+  const {
+    data: auditTrail,
+    isPending: auditPending,
+    error: auditError,
+  } = useApiQuery<AuditEntry[]>(
     MEAL_AUDIT_KEY(id),
     `audit-logs?resource=meal_feedback&resourceId=${id}&limit=20`,
     { enabled: Boolean(id) },
   );
+  const auditErrorMessage = errorMessage(auditError);
 
   /**
    * Answer the rating from where it stands.
@@ -472,7 +477,15 @@ export default function MealFeedbackDetailPage() {
               </span>
             }
           >
-            {!auditTrail || auditTrail.length === 0 ? (
+            {auditPending ? (
+              <p className="text-2xs font-medium text-(--color-text-secondary)">
+                The server is reading the write trail...
+              </p>
+            ) : auditErrorMessage ? (
+              <p className="text-2xs font-semibold text-(--color-danger-700)">
+                {auditErrorMessage}
+              </p>
+            ) : !auditTrail || auditTrail.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
                 The server holds no write entry for this rating in the entries it keeps (the entries
                 expire after 90 days). A rating the resident left in the portal writes no entry at
