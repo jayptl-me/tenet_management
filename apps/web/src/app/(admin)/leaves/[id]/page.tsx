@@ -309,7 +309,11 @@ export default function LeaveDetailPage() {
   }, [notifications, id]);
 
   /** The write trail of this leave. The server keeps the entries for 90 days. */
-  const { data: auditTrail } = useApiQuery<AuditEntry[]>(
+  const {
+    data: auditTrail,
+    isPending: auditPending,
+    error: auditError,
+  } = useApiQuery<AuditEntry[]>(
     ['leaves', 'audit', id],
     `audit-logs?resource=leave_application&resourceId=${encodeURIComponent(id)}&limit=20`,
     { enabled: !!id },
@@ -607,7 +611,15 @@ export default function LeaveDetailPage() {
               </DetailCard>
 
               <DetailCard title="The write trail" icon={<ListChecks />}>
-                {auditTrail && auditTrail.length > 0 ? (
+                {auditPending ? (
+                  <p className="text-sm font-medium text-(--color-text-secondary)">
+                    reading the server...
+                  </p>
+                ) : errorMessage(auditError) ? (
+                  <p className="text-sm font-medium text-(--color-danger-700)">
+                    {errorMessage(auditError)}
+                  </p>
+                ) : auditTrail && auditTrail.length > 0 ? (
                   <ol className="space-y-2">
                     {auditTrail.map((entry) => (
                       <li
