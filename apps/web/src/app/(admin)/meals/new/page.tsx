@@ -53,7 +53,14 @@ export default function NewMealFeedbackPage() {
     formState: { errors, isSubmitting },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: { rating: 3, comment: '', categories: ['taste'] },
+    defaultValues: {
+      tenantId: '',
+      date: '',
+      mealType: 'breakfast',
+      rating: 3,
+      comment: '',
+      categories: ['taste'],
+    },
   });
   const watchedDate = useWatch({ control, name: 'date' }) ?? '';
   const err = errors as Record<string, { message?: string }>;
