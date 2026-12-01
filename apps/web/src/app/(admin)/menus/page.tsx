@@ -376,6 +376,9 @@ function MenusContent() {
 
   const weekMenus = weekBody?.data ?? EMPTY_MENUS;
   const searchMenus = searchBody?.data ?? EMPTY_MENUS;
+  const weekErrorMessage = errorMessage(weekError);
+  const searchErrorMessage = errorMessage(searchError);
+  const weekReadFailed = weekErrorMessage !== '';
 
   const menusByDate = useMemo(() => {
     const map = new Map<string, MenuDayRecord>();
@@ -503,8 +506,8 @@ function MenusContent() {
 
   // While the week is on its way the page must not claim the week is empty.
   const nothingPlannedYet =
-    !isLoading && totalMenus === 0 && weekMenus.length === 0 && search === '';
-  const weekHasNoMenu = !isLoading && weekMenus.length === 0 && search === '';
+    !isLoading && !weekReadFailed && totalMenus === 0 && weekMenus.length === 0 && search === '';
+  const weekHasNoMenu = !isLoading && !weekReadFailed && weekMenus.length === 0 && search === '';
   const gridIsEmpty = gridDays.length === 0;
 
   return (
@@ -520,32 +523,40 @@ function MenusContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(weekError) || errorMessage(searchError)} />
+      <ErrorBanner message={weekErrorMessage || searchErrorMessage} />
 
       <PageBand
         metrics={[
           {
             label: 'Days in view',
-            value: String(gridDays.length),
-            hint: `of the ${weekDates.length} days of the week of ${shortDate(weekStart)}`,
+            value: weekReadFailed ? '—' : String(gridDays.length),
+            hint: weekReadFailed
+              ? 'unavailable while the server read is failing'
+              : `of the ${weekDates.length} days of the week of ${shortDate(weekStart)}`,
             tone: 'brand',
           },
           {
             label: 'Days to plan',
-            value: String(daysToPlan),
-            hint: 'the server holds no menu for these days',
+            value: weekReadFailed ? '—' : String(daysToPlan),
+            hint: weekReadFailed
+              ? 'unavailable while the server read is failing'
+              : 'the server holds no menu for these days',
             tone: daysToPlan > 0 ? 'warning' : 'success',
           },
           {
             label: 'Slots to fill',
-            value: String(slotsToFill),
-            hint: 'a meal slot of a planned day that holds no dish',
+            value: weekReadFailed ? '—' : String(slotsToFill),
+            hint: weekReadFailed
+              ? 'unavailable while the server read is failing'
+              : 'a meal slot of a planned day that holds no dish',
             tone: slotsToFill > 0 ? 'warning' : 'success',
           },
           {
             label: 'Dishes on the board',
-            value: String(dishesOnBoard),
-            hint: 'every dish of the days in view',
+            value: weekReadFailed ? '—' : String(dishesOnBoard),
+            hint: weekReadFailed
+              ? 'unavailable while the server read is failing'
+              : 'every dish of the days in view',
             tone: 'default',
           },
         ]}
@@ -626,7 +637,7 @@ function MenusContent() {
         <p className="text-sm font-medium text-(--color-text-muted)">
           The server is loading the week of {shortDate(weekStart)}...
         </p>
-      ) : nothingPlannedYet ? (
+      ) : weekReadFailed ? null : nothingPlannedYet ? (
         <EmptyState
           icon={<ClipboardList className="h-10 w-10" />}
           title="No menu is planned yet"
