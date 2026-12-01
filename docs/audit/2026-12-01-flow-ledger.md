@@ -1253,7 +1253,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1231 | Portal | flutter-tenant | attendance | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1232 | Portal | flutter-tenant | attendance | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1233 | Portal | flutter-tenant | attendance | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1234 | Portal | flutter-tenant | attendance | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1234 | Portal | flutter-tenant | attendance | create | success | GREEN | SPINE: walked tenant self check-in create flow in both themes with server attendance truth verified. The local API was explicitly run with PG_TIMEZONE=UTC for this proof because the real IST check-in window was closed at the midnight run hour; no production or money state was touched. Portal attendance happy walk: 3 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-attendance-create-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-attendance-create-success-dark.png` | none |
 | 1235 | Portal | flutter-tenant | attendance | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1236 | Portal | flutter-tenant | attendance | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1237 | Portal | flutter-tenant | attendance | edit | empty | RED | Not yet walked on this branch. | pending | none |
