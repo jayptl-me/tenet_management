@@ -2,7 +2,7 @@
  * Comprehensive tests for Attendance, Electricity Billing, Notifications, and Audit export logging.
  * Verifies strict logical execution, edge cases, and state transitions.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Hono } from 'hono';
 import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
@@ -16,6 +16,17 @@ import attendanceRoutes from '../routes/attendance.js';
 import electricityRoutes from '../routes/electricity.js';
 import notificationRoutes from '../routes/notifications.js';
 import auditRoutes from '../routes/audit.js';
+
+// The flow assertions must not depend on the wall-clock hour of the machine
+// running the suite. Keep the timezone date helpers real and pin only the
+// business-hour read inside the 5 AM-11 PM check-in window.
+vi.mock('../lib/dates.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/dates.js')>();
+  return {
+    ...actual,
+    currentHourInTZ: () => 12,
+  };
+});
 
 type AnyDoc = Record<string, unknown>;
 

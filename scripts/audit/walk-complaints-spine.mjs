@@ -1,5 +1,14 @@
 #!/usr/bin/env node
-import { adminPage, apiData, captureBoth, expectText, finishSpine, loginToken, spineResult, WEB } from './spine-lib.mjs';
+import {
+  adminPage,
+  apiData,
+  captureBoth,
+  expectText,
+  finishSpine,
+  loginToken,
+  spineResult,
+  WEB,
+} from './spine-lib.mjs';
 
 const token = await loginToken();
 const { browser, page } = await adminPage();

@@ -50,8 +50,6 @@ await page.fill('input#password', adminPassword);
 await page.click('button[type="submit"]');
 await page.waitForURL(/dashboard/, { timeout: 15000 });
 
-
-
 const token = await loginToken();
 async function apiData(path) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,8 +63,7 @@ let partialRows = await statusRows('partial');
 const sentRows = await statusRows('sent');
 const paidRows = await statusRows('paid');
 const successInvoice = partialRows[0] ?? sentRows[0] ?? paidRows[0];
-if (!successInvoice?._id || paidRows.length === 0)
-  throw new Error('need invoice detail fixtures');
+if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice detail fixtures');
 
 // Loading: hold the real invoice detail read and capture the designed skeleton.
 await page.route(`**/api/v1/invoices/${successInvoice._id}`, async (route) => {
@@ -98,14 +95,27 @@ await captureBoth(page, 'money-admin-invoice-detail-success');
 // Partial: use an existing partial invoice when one exists; otherwise record
 // half of a sent invoice through the real modal once, then re-read the server.
 let partialInvoice = partialRows[0];
-const receiptProofExists = existsSync(`${OUT}/money-admin-invoice-detail-partial-receipt-light.png`);
+const receiptProofExists = existsSync(
+  `${OUT}/money-admin-invoice-detail-partial-receipt-light.png`,
+);
 if (!partialInvoice || (!receiptProofExists && partialInvoice.balance >= 2)) {
-  const seed = partialInvoice ?? sentRows.find((row) => typeof row.balance === 'number' && row.balance >= 2000);
+  const seed =
+    partialInvoice ??
+    sentRows.find((row) => typeof row.balance === 'number' && row.balance >= 2000);
   if (!seed) throw new Error('need a sent invoice with enough balance to create partial proof');
   await page.goto(`${WEB}/invoices/${seed._id}`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /Record Payment/i }).first().waitFor({ timeout: 10000 });
-  await page.getByRole('button', { name: /Record Payment/i }).first().click();
-  await page.getByRole('dialog').getByText(/Balance Due/i).waitFor({ timeout: 5000 });
+  await page
+    .getByRole('button', { name: /Record Payment/i })
+    .first()
+    .waitFor({ timeout: 10000 });
+  await page
+    .getByRole('button', { name: /Record Payment/i })
+    .first()
+    .click();
+  await page
+    .getByRole('dialog')
+    .getByText(/Balance Due/i)
+    .waitFor({ timeout: 5000 });
   const amount = partialInvoice ? 1 : Math.floor((seed.balance / 2) * 100) / 100;
   await page.locator('#modal-payment-amount').fill(String(amount));
   await captureBoth(page, 'money-admin-invoice-detail-partial-record-form');
@@ -118,7 +128,8 @@ if (!partialInvoice || (!receiptProofExists && partialInvoice.balance >= 2)) {
   await page.getByRole('dialog').getByText('Close', { exact: true }).click();
   await page.waitForTimeout(2200);
   const reread = await apiData(`invoices/${seed._id}`);
-  if (reread.status !== 'partial') throw new Error(`expected partial invoice, got ${reread.status}`);
+  if (reread.status !== 'partial')
+    throw new Error(`expected partial invoice, got ${reread.status}`);
   partialInvoice = reread;
 }
 await page.goto(`${WEB}/invoices/${partialInvoice._id}`, { waitUntil: 'domcontentloaded' });

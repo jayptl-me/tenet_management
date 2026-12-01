@@ -2,7 +2,9 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, statSync } from 'node:fs';
 
-const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))('@playwright/test');
+const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
+  '@playwright/test',
+);
 const OUT = 'docs/audit/captures/2026-12-01';
 mkdirSync(OUT, { recursive: true });
 const base = process.env.PORTAL_BASE_URL ?? 'http://localhost:8080';
@@ -40,7 +42,10 @@ async function login(page) {
   await page.waitForTimeout(2500);
 }
 const browser = await chromium.launch({ headless: true });
-const light = await browser.newContext({ viewport: { width: 900, height: 900 }, colorScheme: 'light' });
+const light = await browser.newContext({
+  viewport: { width: 900, height: 900 },
+  colorScheme: 'light',
+});
 const lightPage = await light.newPage();
 await login(lightPage);
 const state = await light.storageState();
@@ -53,7 +58,11 @@ for (const [slug, path, hash] of routes) {
   pass(`tenant-${slug}-light-capture`, statSync(file).size > 10000, `${statSync(file).size} bytes`);
 }
 await light.close();
-const dark = await browser.newContext({ viewport: { width: 900, height: 900 }, colorScheme: 'dark', storageState: state });
+const dark = await browser.newContext({
+  viewport: { width: 900, height: 900 },
+  colorScheme: 'dark',
+  storageState: state,
+});
 const darkPage = await dark.newPage();
 for (const [slug, path, hash] of routes) {
   await darkPage.goto(`${base}/#${path}`, { waitUntil: 'domcontentloaded' });
@@ -66,5 +75,14 @@ for (const [slug, path, hash] of routes) {
 await dark.close();
 await browser.close();
 const failed = failures.length;
-console.log(JSON.stringify({ ok: failed === 0, portalTenantSpineWalk: { attempted: true, passed, failed, notes: failures } }, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      ok: failed === 0,
+      portalTenantSpineWalk: { attempted: true, passed, failed, notes: failures },
+    },
+    null,
+    2,
+  ),
+);
 process.exit(failed ? 1 : 0);
