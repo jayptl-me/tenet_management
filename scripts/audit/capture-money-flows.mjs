@@ -214,6 +214,7 @@ if (Array.isArray(activeTenants)) {
     }
   }
 }
+let createdInvoicePath = '';
 let invoiceCreateWalk = {
   attempted: false,
   passed: 0,
@@ -252,6 +253,7 @@ if (invoiceTarget) {
   await captureBoth(page, 'money-admin-invoice-create-loading');
   await page.waitForURL(/\/invoices\/[a-f0-9]+/i, { timeout: 15000 });
   await page.waitForTimeout(1000);
+  createdInvoicePath = new URL(page.url()).pathname;
   if (/\/invoices\/[a-f0-9]+/i.test(page.url())) invoiceCreateWalk.passed += 1;
   else invoiceCreateWalk.failed += 1;
   const invoiceBodyText = (await page.locator('body').textContent()) ?? '';
@@ -277,6 +279,21 @@ if (invoiceTarget) {
   if (/already has an invoice/i.test(duplicateText)) invoiceCreateWalk.passed += 1;
   else invoiceCreateWalk.failed += 1;
   await captureBoth(page, 'money-admin-invoice-create-impossible-duplicate');
+
+  // Draft-to-sent transition: return to the invoice the server created and
+  // send it through the detail action. This is the resident-facing boundary:
+  // before it the bill is office draft; after it the resident may pay it.
+  if (createdInvoicePath) {
+    await page.goto(`${WEB}${createdInvoicePath}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await captureBoth(page, 'money-admin-invoice-send-draft-before');
+    await page.getByRole('button', { name: /Send invoice/i }).click();
+    await page.waitForTimeout(1600);
+    const sentText = (await page.locator('body').textContent()) ?? '';
+    if (/Invoice sent/i.test(sentText) && /sent/i.test(sentText)) invoiceCreateWalk.passed += 1;
+    else invoiceCreateWalk.failed += 1;
+    await captureBoth(page, 'money-admin-invoice-send-success');
+  }
 }
 
 console.log(
@@ -284,7 +301,7 @@ console.log(
     {
       ok: createWalk.failed === 0 && invoiceCreateWalk.failed === 0,
       ids,
-      captures: routes.length * 2 + 26,
+      captures: routes.length * 2 + 30,
       createWalk,
       invoiceCreateWalk,
     },
