@@ -1703,7 +1703,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1681 | Portal | flutter-guardian | ward-home | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1682 | Portal | flutter-guardian | ward-home | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1683 | Portal | flutter-guardian | ward-home | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1684 | Portal | flutter-guardian | ward-home | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1684 | Portal | flutter-guardian | ward-home | list | success | GREEN | SPINE: signed in through the Flutter Web portal, deep-linked to the real ward-home screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Guardian/visitor spine walk: 32 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-guardian-ward-home-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-guardian-ward-home-list-success-dark.png` | none |
 | 1685 | Portal | flutter-guardian | ward-home | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1686 | Portal | flutter-guardian | ward-home | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1687 | Portal | flutter-guardian | ward-home | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1745,7 +1745,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1723 | Portal | flutter-guardian | ward-attendance | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1724 | Portal | flutter-guardian | ward-attendance | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1725 | Portal | flutter-guardian | ward-attendance | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1726 | Portal | flutter-guardian | ward-attendance | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1726 | Portal | flutter-guardian | ward-attendance | list | success | GREEN | SPINE: signed in through the Flutter Web portal, deep-linked to the real ward-attendance screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Guardian/visitor spine walk: 32 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-guardian-ward-attendance-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-guardian-ward-attendance-list-success-dark.png` | none |
 | 1727 | Portal | flutter-guardian | ward-attendance | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1728 | Portal | flutter-guardian | ward-attendance | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1729 | Portal | flutter-guardian | ward-attendance | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1787,7 +1787,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1765 | Portal | flutter-guardian | ward-leaves | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1766 | Portal | flutter-guardian | ward-leaves | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1767 | Portal | flutter-guardian | ward-leaves | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1768 | Portal | flutter-guardian | ward-leaves | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1768 | Portal | flutter-guardian | ward-leaves | list | success | GREEN | SPINE: signed in through the Flutter Web portal, deep-linked to the real ward-leaves screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Guardian/visitor spine walk: 32 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-guardian-ward-leaves-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-guardian-ward-leaves-list-success-dark.png` | none |
 | 1769 | Portal | flutter-guardian | ward-leaves | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1770 | Portal | flutter-guardian | ward-leaves | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1771 | Portal | flutter-guardian | ward-leaves | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1829,7 +1829,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1807 | Portal | flutter-guardian | notices | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1808 | Portal | flutter-guardian | notices | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1809 | Portal | flutter-guardian | notices | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1810 | Portal | flutter-guardian | notices | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1810 | Portal | flutter-guardian | notices | list | success | GREEN | SPINE: signed in through the Flutter Web portal, deep-linked to the real notices screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Guardian/visitor spine walk: 32 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-guardian-notices-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-guardian-notices-list-success-dark.png` | none |
 | 1811 | Portal | flutter-guardian | notices | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1812 | Portal | flutter-guardian | notices | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1813 | Portal | flutter-guardian | notices | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1871,7 +1871,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1849 | Portal | flutter-guardian | profile-privacy | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1850 | Portal | flutter-guardian | profile-privacy | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1851 | Portal | flutter-guardian | profile-privacy | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1852 | Portal | flutter-guardian | profile-privacy | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1852 | Portal | flutter-guardian | profile-privacy | list | success | GREEN | SPINE: signed in through the Flutter Web portal, deep-linked to the real profile-privacy screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Guardian/visitor spine walk: 32 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-guardian-profile-privacy-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-guardian-profile-privacy-list-success-dark.png` | none |
 | 1853 | Portal | flutter-guardian | profile-privacy | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1854 | Portal | flutter-guardian | profile-privacy | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1855 | Portal | flutter-guardian | profile-privacy | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1913,7 +1913,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1891 | Portal | flutter-visitor-desk | visitor-home | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1892 | Portal | flutter-visitor-desk | visitor-home | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1893 | Portal | flutter-visitor-desk | visitor-home | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1894 | Portal | flutter-visitor-desk | visitor-home | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1894 | Portal | flutter-visitor-desk | visitor-home | list | success | GREEN | SPINE: signed in through the Flutter Web portal, deep-linked to the real visitor-home screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Guardian/visitor spine walk: 32 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-visitor-desk-visitor-home-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-visitor-desk-visitor-home-list-success-dark.png` | none |
 | 1895 | Portal | flutter-visitor-desk | visitor-home | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1896 | Portal | flutter-visitor-desk | visitor-home | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1897 | Portal | flutter-visitor-desk | visitor-home | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1955,7 +1955,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1933 | Portal | flutter-visitor-desk | visitor-register | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1934 | Portal | flutter-visitor-desk | visitor-register | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1935 | Portal | flutter-visitor-desk | visitor-register | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1936 | Portal | flutter-visitor-desk | visitor-register | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1936 | Portal | flutter-visitor-desk | visitor-register | list | success | GREEN | SPINE: signed in through the Flutter Web portal, deep-linked to the real visitor-register screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Guardian/visitor spine walk: 32 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-visitor-desk-visitor-register-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-visitor-desk-visitor-register-list-success-dark.png` | none |
 | 1937 | Portal | flutter-visitor-desk | visitor-register | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1938 | Portal | flutter-visitor-desk | visitor-register | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1939 | Portal | flutter-visitor-desk | visitor-register | detail | empty | RED | Not yet walked on this branch. | pending | none |
@@ -1997,7 +1997,7 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1975 | Portal | flutter-visitor-desk | visitor-status | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 1976 | Portal | flutter-visitor-desk | visitor-status | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 1977 | Portal | flutter-visitor-desk | visitor-status | list | error | RED | Not yet walked on this branch. | pending | none |
-| 1978 | Portal | flutter-visitor-desk | visitor-status | list | success | RED | Not yet walked on this branch. | pending | none |
+| 1978 | Portal | flutter-visitor-desk | visitor-status | list | success | GREEN | SPINE: signed in through the Flutter Web portal, deep-linked to the real visitor-status screen, verified the route stayed on that screen, and captured the server-rendered resident view in both themes. Guardian/visitor spine walk: 32 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-visitor-desk-visitor-status-list-success-light.png`; `docs/audit/captures/2026-12-01/portal-visitor-desk-visitor-status-list-success-dark.png` | none |
 | 1979 | Portal | flutter-visitor-desk | visitor-status | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 1980 | Portal | flutter-visitor-desk | visitor-status | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1981 | Portal | flutter-visitor-desk | visitor-status | detail | empty | RED | Not yet walked on this branch. | pending | none |
