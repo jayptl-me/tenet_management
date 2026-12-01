@@ -56,17 +56,7 @@ const formSchema = z
     varianceReason: z.string().max(500).optional(),
     roomEntries: z.array(roomEntrySchema).min(1, 'At least one room entry is required'),
   })
-  .refine((data) => data.roomEntries.every((e) => e.currentReading >= e.previousReading), {
-    message: 'Current reading must be >= previous reading for all entries',
-    path: ['roomEntries'],
-  })
-  .refine(
-    (data) => {
-      const ids = data.roomEntries.map((e) => e.roomId);
-      return new Set(ids).size === ids.length;
-    },
-    { message: 'Each room can only appear once', path: ['roomEntries'] },
-  );
+;
 
 type FormData = z.infer<typeof formSchema>;
 
@@ -192,6 +182,17 @@ export default function EditElectricityPage() {
           ? 'Finalized bills cannot be edited. The server refuses the write.'
           : 'Distributed bills cannot be edited. The server refuses the write.',
       );
+      return;
+    }
+
+    if ((data.roomEntries ?? []).some((entry) => entry.currentReading < entry.previousReading)) {
+      setSubmitError('Current reading must be >= previous reading for all entries.');
+      return;
+    }
+
+    const roomIds = (data.roomEntries ?? []).map((entry) => entry.roomId);
+    if (new Set(roomIds).size !== roomIds.length) {
+      setSubmitError('Each room can only appear once.');
       return;
     }
 
@@ -353,6 +354,11 @@ export default function EditElectricityPage() {
                   }
                 >
                   <div className="space-y-3">
+                    {(errors.roomEntries as { message?: string } | undefined)?.message && (
+                      <p className="rounded-(--radius-md) border border-(--color-danger-500) bg-(--color-danger-50) px-3 py-2 text-sm font-medium text-(--color-danger-700)">
+                        {(errors.roomEntries as { message?: string }).message}
+                      </p>
+                    )}
                     {fields.length === 0 && (
                       <p className="rounded-(--radius-md) border border-dashed border-(--border-color) px-4 py-8 text-center text-sm text-(--color-text-secondary)">
                         No room readings yet. Click &quot;Add room&quot; to begin.
