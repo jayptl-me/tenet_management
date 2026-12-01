@@ -264,11 +264,12 @@ export default function AssetDetailPage() {
    * and not of every asset (apps/api/src/routes/audit.ts:13-52). The server
    * keeps the entries for 90 days.
    */
-  const { data: auditTrail } = useApiQuery<AuditEntry[]>(
+  const { data: auditTrail, error: auditError } = useApiQuery<AuditEntry[]>(
     ASSET_AUDIT_KEY(id),
     `audit-logs?resource=asset&resourceId=${id}&limit=20`,
     { enabled: Boolean(id) },
   );
+  const auditErrorMessage = errorMessage(auditError);
 
   /**
    * The register, to show what lives where this asset lives.
@@ -1002,7 +1003,11 @@ export default function AssetDetailPage() {
               </span>
             }
           >
-            {!auditTrail || auditTrail.length === 0 ? (
+            {auditErrorMessage ? (
+              <p className="text-2xs font-medium text-(--color-danger-700)">
+                The write entries could not be read: {auditErrorMessage}
+              </p>
+            ) : !auditTrail || auditTrail.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
                 {
                   'The server holds no write entry for this asset in the entries it keeps (the entries expire after 90 days).'
