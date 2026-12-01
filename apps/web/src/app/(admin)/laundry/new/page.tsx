@@ -1,7 +1,7 @@
 'use client';
 
 import { useForm, Controller, useWatch } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { UserRound, CalendarDays, Package, Info } from 'lucide-react';
 import { api } from '@/lib/api';

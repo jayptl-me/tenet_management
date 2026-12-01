@@ -611,19 +611,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0589 | Home | admin-web | meals | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0590 | Home | admin-web | meals | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0591 | Home | admin-web | meals | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0592 | Home | admin-web | meals | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0592 | Home | admin-web | meals | list | success | GREEN | SPINE: after the real meal feedback walk, opened the feedback list and verified the server-created rating renders. Meal spine walk: 3 passed, 0 failed; controlled Select regression: 1 passed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/home-admin-meals-list-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-meals-list-success-dark.png` | none |
 | 0593 | Home | admin-web | meals | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0594 | Home | admin-web | meals | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0595 | Home | admin-web | meals | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0596 | Home | admin-web | meals | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0597 | Home | admin-web | meals | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0598 | Home | admin-web | meals | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0598 | Home | admin-web | meals | detail | success | GREEN | SPINE: opened the server-created meal feedback detail and verified resident, day, meal, rating and comment render. Meal spine walk: 3 passed, 0 failed; controlled Select regression: 1 passed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/home-admin-meal-detail-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-meal-detail-success-dark.png` | none |
 | 0599 | Home | admin-web | meals | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0600 | Home | admin-web | meals | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0601 | Home | admin-web | meals | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0602 | Home | admin-web | meals | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0603 | Home | admin-web | meals | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0604 | Home | admin-web | meals | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0604 | Home | admin-web | meals | create | success | GREEN | SPINE: filled resident, day, meal, rating and comment, saved the rating, and landed on the feedback list containing the server-created row. Meal spine walk: 3 passed, 0 failed; controlled Select regression: 1 passed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/home-admin-meal-create-filled-light.png`; `docs/audit/captures/2026-12-01/home-admin-meal-create-filled-dark.png`; `docs/audit/captures/2026-12-01/home-admin-meal-create-success-list-light.png`; `docs/audit/captures/2026-12-01/home-admin-meal-create-success-list-dark.png` | none |
 | 0605 | Home | admin-web | meals | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0606 | Home | admin-web | meals | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0607 | Home | admin-web | meals | edit | empty | RED | Not yet walked on this branch. | pending | none |

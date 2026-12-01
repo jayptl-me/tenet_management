@@ -2,7 +2,7 @@
 
 import { useParams } from 'next/navigation';
 import { useForm, Controller } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { Info, User } from 'lucide-react';
 import { api } from '@/lib/api';

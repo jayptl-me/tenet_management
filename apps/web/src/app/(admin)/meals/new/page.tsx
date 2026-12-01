@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm, Controller, useWatch } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { CheckCircle2, TriangleAlert, Info } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -129,7 +129,7 @@ export default function NewMealFeedbackPage() {
                   label="Meal"
                   options={MEAL_OPTIONS}
                   value={field.value}
-                  onChange={field.onChange}
+                  onValueChange={field.onChange}
                   error={errors.mealType?.message}
                 />
               )}
