@@ -484,6 +484,7 @@ function GuardiansContent() {
         <TableActions
           onView={() => router.push(`/guardians/${row._id}`)}
           onEdit={() => router.push(`/guardians/${row._id}/edit`)}
+          showDelete={row.isActive}
           onDelete={() => setDeleteTarget(row)}
         />
       ),
@@ -660,6 +661,7 @@ function GuardiansContent() {
                 <TableActions
                   onView={() => router.push(`/guardians/${row._id}`)}
                   onEdit={() => router.push(`/guardians/${row._id}/edit`)}
+                  showDelete={row.isActive}
                   onDelete={() => setDeleteTarget(row)}
                 />
               </div>
