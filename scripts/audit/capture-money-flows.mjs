@@ -215,6 +215,7 @@ if (Array.isArray(activeTenants)) {
   }
 }
 let createdInvoicePath = '';
+let createdInvoiceId = '';
 let invoiceCreateWalk = {
   attempted: false,
   passed: 0,
@@ -254,6 +255,7 @@ if (invoiceTarget) {
   await page.waitForURL(/\/invoices\/[a-f0-9]+/i, { timeout: 15000 });
   await page.waitForTimeout(1000);
   createdInvoicePath = new URL(page.url()).pathname;
+  createdInvoiceId = createdInvoicePath.split('/').pop() ?? '';
   if (/\/invoices\/[a-f0-9]+/i.test(page.url())) invoiceCreateWalk.passed += 1;
   else invoiceCreateWalk.failed += 1;
   const invoiceBodyText = (await page.locator('body').textContent()) ?? '';
@@ -296,14 +298,89 @@ if (invoiceTarget) {
   }
 }
 
+// Payment edit flow: a system-created pending obligation linked to the invoice
+// above is edited only in its notes. Loading, dirty/partial, save success,
+// missing-record error, and paid-lock impossible states are separate captures.
+let paymentEditWalk = {
+  attempted: false,
+  passed: 0,
+  failed: 0,
+  reason: '',
+};
+const pendingPayments = createdInvoiceId
+  ? await api('payments?status=pending&limit=50', token).catch(() => [])
+  : [];
+const paymentEditTarget = (Array.isArray(pendingPayments) ? pendingPayments : []).find((row) => {
+  const linked = row?.invoiceId;
+  const linkedId = typeof linked === 'string' ? linked : (linked?._id ?? '');
+  return String(linkedId) === createdInvoiceId;
+});
+
+if (paymentEditTarget?._id) {
+  paymentEditWalk.attempted = true;
+  const editId = String(paymentEditTarget._id);
+  let holdFirstPaymentRead = true;
+  await page.route(`**/api/v1/payments/${editId}`, async (route) => {
+    if (route.request().method() === 'GET' && holdFirstPaymentRead) {
+      holdFirstPaymentRead = false;
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 2400));
+      await route.fulfill({ response });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto(`${WEB}/payments/${editId}/edit`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(500);
+  await captureBoth(page, 'money-admin-payment-edit-loading');
+  await page.getByLabel(/Notes/i).waitFor({ timeout: 10000 });
+  const editNote = `Audit edit walk 2026-12-01 ${Date.now()}`;
+  await page.getByLabel(/Notes/i).fill(editNote);
+  await captureBoth(page, 'money-admin-payment-edit-partial');
+  await page.getByRole('button', { name: /Save Changes/i }).click();
+  await page.waitForURL(new RegExp(`/payments/${editId}$`), { timeout: 15000 });
+  await page.waitForTimeout(1000);
+  const editedText = (await page.locator('body').textContent()) ?? '';
+  if (editedText.includes(editNote)) paymentEditWalk.passed += 1;
+  else paymentEditWalk.failed += 1;
+  await captureBoth(page, 'money-admin-payment-edit-success');
+
+  await page.goto(`${WEB}/payments/aaaaaaaaaaaaaaaaaaaaaaaa/edit`, {
+    waitUntil: 'domcontentloaded',
+  });
+  await page.waitForTimeout(1400);
+  const missingText = (await page.locator('body').textContent()) ?? '';
+  if (/not found|failed|error/i.test(missingText)) paymentEditWalk.passed += 1;
+  else paymentEditWalk.failed += 1;
+  await captureBoth(page, 'money-admin-payment-edit-error-missing');
+
+  const paidRows = await api('payments?status=paid&limit=1', token).catch(() => []);
+  const paidId = Array.isArray(paidRows) ? paidRows[0]?._id : null;
+  if (paidId) {
+    await page.goto(`${WEB}/payments/${paidId}/edit`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1400);
+    const lockedText = (await page.locator('body').textContent()) ?? '';
+    if (/marked paid and cannot be edited/i.test(lockedText)) paymentEditWalk.passed += 1;
+    else paymentEditWalk.failed += 1;
+    await captureBoth(page, 'money-admin-payment-edit-impossible-paid-locked');
+  } else {
+    paymentEditWalk.failed += 1;
+    paymentEditWalk.reason = 'no paid payment for locked-state proof';
+  }
+} else {
+  paymentEditWalk.reason = 'no pending payment linked to the created invoice';
+}
+
 console.log(
   JSON.stringify(
     {
       ok: createWalk.failed === 0 && invoiceCreateWalk.failed === 0,
       ids,
-      captures: routes.length * 2 + 30,
+      captures: routes.length * 2 + 40,
       createWalk,
       invoiceCreateWalk,
+      paymentEditWalk,
     },
     null,
     2,
@@ -312,3 +389,4 @@ console.log(
 await browser.close();
 if (createWalk.attempted && createWalk.failed > 0) process.exit(1);
 if (invoiceCreateWalk.attempted && invoiceCreateWalk.failed > 0) process.exit(1);
+if (paymentEditWalk.attempted && paymentEditWalk.failed > 0) process.exit(1);
