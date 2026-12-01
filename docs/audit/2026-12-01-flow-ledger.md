@@ -737,19 +737,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0715 | Comms and ops | admin-web | complaints | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0716 | Comms and ops | admin-web | complaints | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0717 | Comms and ops | admin-web | complaints | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0718 | Comms and ops | admin-web | complaints | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0718 | Comms and ops | admin-web | complaints | list | success | GREEN | SPINE: after the real complaint filing walk, opened the complaint register and verified the created complaint row renders. Complaint spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-complaints-list-success-light.png`; `docs/audit/captures/2026-12-01/comms-admin-complaints-list-success-dark.png` | none |
 | 0719 | Comms and ops | admin-web | complaints | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0720 | Comms and ops | admin-web | complaints | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0721 | Comms and ops | admin-web | complaints | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0722 | Comms and ops | admin-web | complaints | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0723 | Comms and ops | admin-web | complaints | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0724 | Comms and ops | admin-web | complaints | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0724 | Comms and ops | admin-web | complaints | detail | success | GREEN | SPINE: opened the server-created complaint and verified title, description, category, priority and status render. Complaint spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-complaint-detail-success-light.png`; `docs/audit/captures/2026-12-01/comms-admin-complaint-detail-success-dark.png` | none |
 | 0725 | Comms and ops | admin-web | complaints | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0726 | Comms and ops | admin-web | complaints | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0727 | Comms and ops | admin-web | complaints | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0728 | Comms and ops | admin-web | complaints | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0729 | Comms and ops | admin-web | complaints | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0730 | Comms and ops | admin-web | complaints | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0730 | Comms and ops | admin-web | complaints | create | success | GREEN | SPINE: filled tenant, category, title and description, submitted the complaint, fixed the Mongoose id boundary that dropped the created detail route, and landed on the server-created complaint. Complaint spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-complaint-create-filled-light.png`; `docs/audit/captures/2026-12-01/comms-admin-complaint-create-filled-dark.png`; `docs/audit/captures/2026-12-01/comms-admin-complaint-create-success-detail-light.png`; `docs/audit/captures/2026-12-01/comms-admin-complaint-create-success-detail-dark.png` | none |
 | 0731 | Comms and ops | admin-web | complaints | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0732 | Comms and ops | admin-web | complaints | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0733 | Comms and ops | admin-web | complaints | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -779,19 +779,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0757 | Comms and ops | admin-web | notices | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0758 | Comms and ops | admin-web | notices | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0759 | Comms and ops | admin-web | notices | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0760 | Comms and ops | admin-web | notices | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0760 | Comms and ops | admin-web | notices | list | success | GREEN | SPINE: after the real notice posting walk, opened the notice board and verified the created notice row renders. Notice spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-notices-list-success-light.png`; `docs/audit/captures/2026-12-01/comms-admin-notices-list-success-dark.png` | none |
 | 0761 | Comms and ops | admin-web | notices | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0762 | Comms and ops | admin-web | notices | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0763 | Comms and ops | admin-web | notices | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0764 | Comms and ops | admin-web | notices | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0765 | Comms and ops | admin-web | notices | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0766 | Comms and ops | admin-web | notices | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0766 | Comms and ops | admin-web | notices | detail | success | GREEN | SPINE: opened the server-created notice and verified title, content, audience and pinned state render. Notice spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-notice-detail-success-light.png`; `docs/audit/captures/2026-12-01/comms-admin-notice-detail-success-dark.png` | none |
 | 0767 | Comms and ops | admin-web | notices | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0768 | Comms and ops | admin-web | notices | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0769 | Comms and ops | admin-web | notices | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0770 | Comms and ops | admin-web | notices | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0771 | Comms and ops | admin-web | notices | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0772 | Comms and ops | admin-web | notices | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0772 | Comms and ops | admin-web | notices | create | success | GREEN | SPINE: filled title and content for all tenants, posted the notice, and landed on the list containing the server-created notice. Notice spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-notice-create-filled-light.png`; `docs/audit/captures/2026-12-01/comms-admin-notice-create-filled-dark.png`; `docs/audit/captures/2026-12-01/comms-admin-notice-create-success-list-light.png`; `docs/audit/captures/2026-12-01/comms-admin-notice-create-success-list-dark.png` | none |
 | 0773 | Comms and ops | admin-web | notices | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0774 | Comms and ops | admin-web | notices | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0775 | Comms and ops | admin-web | notices | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -821,19 +821,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0799 | Comms and ops | admin-web | notifications | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0800 | Comms and ops | admin-web | notifications | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0801 | Comms and ops | admin-web | notifications | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0802 | Comms and ops | admin-web | notifications | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0802 | Comms and ops | admin-web | notifications | list | success | GREEN | SPINE: after the real broadcast walk with external push disabled, opened notification history and verified the created broadcast row renders. Notification spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-notifications-list-success-light.png`; `docs/audit/captures/2026-12-01/comms-admin-notifications-list-success-dark.png` | none |
 | 0803 | Comms and ops | admin-web | notifications | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0804 | Comms and ops | admin-web | notifications | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0805 | Comms and ops | admin-web | notifications | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0806 | Comms and ops | admin-web | notifications | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0807 | Comms and ops | admin-web | notifications | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0808 | Comms and ops | admin-web | notifications | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0808 | Comms and ops | admin-web | notifications | detail | success | GREEN | SPINE: opened the server-created broadcast and verified title, message, audience, type and recipient truth render. Notification spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-notification-detail-success-light.png`; `docs/audit/captures/2026-12-01/comms-admin-notification-detail-success-dark.png` | none |
 | 0809 | Comms and ops | admin-web | notifications | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0810 | Comms and ops | admin-web | notifications | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0811 | Comms and ops | admin-web | notifications | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0812 | Comms and ops | admin-web | notifications | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0813 | Comms and ops | admin-web | notifications | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0814 | Comms and ops | admin-web | notifications | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0814 | Comms and ops | admin-web | notifications | create | success | GREEN | SPINE: filled title and message for all tenants, disabled external push for the local proof, sent the broadcast, and verified the server-reported delivery result. Notification spine walk: 3 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-notification-create-filled-light.png`; `docs/audit/captures/2026-12-01/comms-admin-notification-create-filled-dark.png`; `docs/audit/captures/2026-12-01/comms-admin-notification-create-success-compose-light.png`; `docs/audit/captures/2026-12-01/comms-admin-notification-create-success-compose-dark.png` | none |
 | 0815 | Comms and ops | admin-web | notifications | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0816 | Comms and ops | admin-web | notifications | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0817 | Comms and ops | admin-web | notifications | edit | empty | RED | Not yet walked on this branch. | pending | none |
