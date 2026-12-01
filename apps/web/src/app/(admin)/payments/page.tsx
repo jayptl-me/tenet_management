@@ -33,6 +33,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TableActions } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { FilterChips } from '@/components/ui/FilterChips';
@@ -301,6 +302,7 @@ function PaymentsContent() {
     data: listBody,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchPayments,
   } = useApiBodyQuery<PaymentsListBody>(
     PAYMENTS_LIST_KEY(page, perPage, filters, statusFilter),
     `payments?${listParams.toString()}`,
@@ -879,156 +881,164 @@ function PaymentsContent() {
         </div>
       </PageBand>
 
-      <DataTable
-        columns={columns}
-        data={payments}
-        keyExtractor={(row) => row._id}
-        isLoading={isLoading}
-        onRowClick={(row) => router.push(`/payments/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: setPage,
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
-        emptyState={
-          // The empty state answers the question the operator asked. An empty
-          // verification queue is good news and says so; an empty ledger says
-          // what to do next.
-          statusFilter === 'pending_verification' ? (
-            <EmptyState
-              icon={<CheckCircle2 className="h-10 w-10" />}
-              title="The verification queue is empty"
-              description="No payment in this view is waiting for a UTR check."
-              action={{
-                label: 'Back to the whole ledger',
-                onClick: () => {
-                  statusState.reset();
-                  setPage(1);
-                },
-              }}
-            />
-          ) : statusFilter ? (
-            <EmptyState
-              icon={<Receipt className="h-10 w-10" />}
-              title={`No ${statusLabel} payment in this view`}
-              description="The server reports no payment for the filters above."
-              action={{
-                label: 'Back to the whole ledger',
-                onClick: () => {
-                  statusState.reset();
-                  setPage(1);
-                },
-              }}
-            />
-          ) : (
-            <EmptyState
-              icon={<Receipt className="h-10 w-10" />}
-              title="No payments found"
-              description="Record an offline payment or wait for UPI submissions."
-              action={{
-                label: 'Record Payment',
-                onClick: () => router.push('/payments/new'),
-              }}
-            />
-          )
-        }
-        mobileCardRenderer={(row) => {
-          const tenantId = tenantIdOf(row.tenantId);
-          const invoiceId = invoiceIdOf(row.invoiceId);
-          const invoiceText = invoiceNumberOf(row);
-          return (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                {tenantId ? (
-                  <Link
-                    href={`/tenants/${tenantId}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="text-sm font-semibold text-(--color-brand-600) hover:underline"
-                  >
-                    {tenantDisplayName(row.tenantId)}
-                  </Link>
-                ) : (
-                  <span className="text-sm font-semibold text-(--color-text-primary)">
-                    {tenantDisplayName(row.tenantId)}
+      {queryError ? (
+        <ErrorState
+          title="Payments could not be loaded"
+          description={errorMessage(queryError)}
+          onRetry={() => void refetchPayments()}
+        />
+      ) : (
+        <DataTable
+          columns={columns}
+          data={payments}
+          keyExtractor={(row) => row._id}
+          isLoading={isLoading}
+          onRowClick={(row) => router.push(`/payments/${row._id}`)}
+          pagination={{
+            page,
+            perPage,
+            total,
+            onPageChange: setPage,
+            onPerPageChange: (pp) => {
+              setPerPage(pp);
+              setPage(1);
+            },
+          }}
+          emptyState={
+            // The empty state answers the question the operator asked. An empty
+            // verification queue is good news and says so; an empty ledger says
+            // what to do next.
+            statusFilter === 'pending_verification' ? (
+              <EmptyState
+                icon={<CheckCircle2 className="h-10 w-10" />}
+                title="The verification queue is empty"
+                description="No payment in this view is waiting for a UTR check."
+                action={{
+                  label: 'Back to the whole ledger',
+                  onClick: () => {
+                    statusState.reset();
+                    setPage(1);
+                  },
+                }}
+              />
+            ) : statusFilter ? (
+              <EmptyState
+                icon={<Receipt className="h-10 w-10" />}
+                title={`No ${statusLabel} payment in this view`}
+                description="The server reports no payment for the filters above."
+                action={{
+                  label: 'Back to the whole ledger',
+                  onClick: () => {
+                    statusState.reset();
+                    setPage(1);
+                  },
+                }}
+              />
+            ) : (
+              <EmptyState
+                icon={<Receipt className="h-10 w-10" />}
+                title="No payments found"
+                description="Record an offline payment or wait for UPI submissions."
+                action={{
+                  label: 'Record Payment',
+                  onClick: () => router.push('/payments/new'),
+                }}
+              />
+            )
+          }
+          mobileCardRenderer={(row) => {
+            const tenantId = tenantIdOf(row.tenantId);
+            const invoiceId = invoiceIdOf(row.invoiceId);
+            const invoiceText = invoiceNumberOf(row);
+            return (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  {tenantId ? (
+                    <Link
+                      href={`/tenants/${tenantId}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                    >
+                      {tenantDisplayName(row.tenantId)}
+                    </Link>
+                  ) : (
+                    <span className="text-sm font-semibold text-(--color-text-primary)">
+                      {tenantDisplayName(row.tenantId)}
+                    </span>
+                  )}
+                  <StatusBadge
+                    variant={statusToVariant(row.status)}
+                    label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+                  />
+                </div>
+                <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
+                  <span className="font-semibold text-(--color-text-primary)">
+                    {fmtMoney(row.amount)}
                   </span>
+                  <span className="capitalize">
+                    {row.method ? row.method.replace(/_/g, ' ') : 'N/A'}
+                  </span>
+                  <span>
+                    {new Date(row.paidAt || row.createdAt).toLocaleDateString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                    })}
+                  </span>
+                </div>
+                {row.utrNumber && (
+                  <p className="text-2xs font-mono font-bold text-(--color-brand-700)">
+                    {row.utrNumber}
+                  </p>
                 )}
-                <StatusBadge
-                  variant={statusToVariant(row.status)}
-                  label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
-                />
-              </div>
-              <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
-                <span className="font-semibold text-(--color-text-primary)">
-                  {fmtMoney(row.amount)}
-                </span>
-                <span className="capitalize">
-                  {row.method ? row.method.replace(/_/g, ' ') : 'N/A'}
-                </span>
-                <span>
-                  {new Date(row.paidAt || row.createdAt).toLocaleDateString('en-IN', {
-                    day: '2-digit',
-                    month: 'short',
-                  })}
-                </span>
-              </div>
-              {row.utrNumber && (
-                <p className="text-2xs font-mono font-bold text-(--color-brand-700)">
-                  {row.utrNumber}
-                </p>
-              )}
-              {invoiceId && (
-                <Link
-                  href={`/invoices/${invoiceId}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-2xs block font-mono text-(--color-brand-600) hover:underline"
-                >
-                  {invoiceText || invoiceId.slice(-6)}
-                </Link>
-              )}
-              <div className="flex items-center gap-1 pt-1">
-                <TableActions
-                  onView={() => router.push(`/payments/${row._id}`)}
-                  onEdit={() => router.push(`/payments/${row._id}/edit`)}
-                  showDelete={false}
-                  extra={
-                    row.status === 'pending_verification'
-                      ? [
-                          {
-                            label: 'Verify',
-                            icon: <ShieldCheck className="h-3.5 w-3.5" />,
-                            onClick: () => {
-                              const inv = row.invoiceId;
-                              setVerifyTarget({
-                                _id: row._id,
-                                tenantName: tenantDisplayName(row.tenantId),
-                                roomNumber: tenantRoomNumber(row.tenantId),
-                                amount: row.amount,
-                                utrNumber: row.utrNumber,
-                                screenshotUrl: row.screenshotUrl,
-                                paidAt: row.paidAt,
-                                createdAt: row.createdAt,
-                                status: row.status,
-                                invoiceNumber:
-                                  inv && typeof inv === 'object'
-                                    ? (inv.invoiceNumber ?? undefined)
-                                    : undefined,
-                              });
+                {invoiceId && (
+                  <Link
+                    href={`/invoices/${invoiceId}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-2xs block font-mono text-(--color-brand-600) hover:underline"
+                  >
+                    {invoiceText || invoiceId.slice(-6)}
+                  </Link>
+                )}
+                <div className="flex items-center gap-1 pt-1">
+                  <TableActions
+                    onView={() => router.push(`/payments/${row._id}`)}
+                    onEdit={() => router.push(`/payments/${row._id}/edit`)}
+                    showDelete={false}
+                    extra={
+                      row.status === 'pending_verification'
+                        ? [
+                            {
+                              label: 'Verify',
+                              icon: <ShieldCheck className="h-3.5 w-3.5" />,
+                              onClick: () => {
+                                const inv = row.invoiceId;
+                                setVerifyTarget({
+                                  _id: row._id,
+                                  tenantName: tenantDisplayName(row.tenantId),
+                                  roomNumber: tenantRoomNumber(row.tenantId),
+                                  amount: row.amount,
+                                  utrNumber: row.utrNumber,
+                                  screenshotUrl: row.screenshotUrl,
+                                  paidAt: row.paidAt,
+                                  createdAt: row.createdAt,
+                                  status: row.status,
+                                  invoiceNumber:
+                                    inv && typeof inv === 'object'
+                                      ? (inv.invoiceNumber ?? undefined)
+                                      : undefined,
+                                });
+                              },
                             },
-                          },
-                        ]
-                      : undefined
-                  }
-                />
+                          ]
+                        : undefined
+                    }
+                  />
+                </div>
               </div>
-            </div>
-          );
-        }}
-      />
+            );
+          }}
+        />
+      )}
 
       <ConfirmModal
         open={!!deleteTarget}
