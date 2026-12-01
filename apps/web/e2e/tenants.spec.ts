@@ -39,6 +39,17 @@ const tenantRow = {
 
 test.describe('Admin Tenant Management & Onboarding Flow', () => {
   test.beforeEach(async ({ page }) => {
+    await page.route('**/auth/refresh', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: { accessToken: 'mock_valid_admin_token', refreshToken: 'mock_valid_refresh_token' },
+        }),
+      });
+    });
+
     // Seed the authenticated admin state in the persisted auth store.
     await page.addInitScript(
       (payload: { key: string; value: string }) => {
