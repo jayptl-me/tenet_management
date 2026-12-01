@@ -1079,13 +1079,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1057 | Portal | flutter-tenant | invoices | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1058 | Portal | flutter-tenant | invoices | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1059 | Portal | flutter-tenant | invoices | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1060 | Portal | flutter-tenant | invoices | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1060 | Portal | flutter-tenant | invoices | detail | success | GREEN | SPINE: signed in as the seeded tenant, deep-linked to a real server invoice detail route, and verified the invoice detail screen stayed on that server invoice in both themes. Portal invoice detail walk: 4 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-invoice-detail-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-invoice-detail-success-dark.png` | none |
 | 1061 | Portal | flutter-tenant | invoices | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1062 | Portal | flutter-tenant | invoices | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1063 | Portal | flutter-tenant | invoices | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1064 | Portal | flutter-tenant | invoices | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1065 | Portal | flutter-tenant | invoices | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1066 | Portal | flutter-tenant | invoices | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1066 | Portal | flutter-tenant | invoices | create | success | N/A | N/A: tenants cannot create invoices; invoice creation is an admin-only money flow already covered on admin-web. | none | none |
 | 1067 | Portal | flutter-tenant | invoices | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1068 | Portal | flutter-tenant | invoices | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1069 | Portal | flutter-tenant | invoices | edit | empty | RED | Not yet walked on this branch. | pending | none |
