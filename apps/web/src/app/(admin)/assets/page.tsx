@@ -621,6 +621,7 @@ function AssetsContent() {
         <TableActions
           onView={() => router.push(`/assets/${row._id}`)}
           onEdit={() => router.push(`/assets/${row._id}/edit`)}
+          showDelete={row.status !== 'retired'}
           onDelete={() => setDeleteTarget(row)}
         />
       ),
