@@ -138,8 +138,8 @@ export default function NewLeavePage() {
     try {
       const res = await api
         .post('leaves', { json: data })
-        .json<{ success: boolean; data?: { _id?: string } }>();
-      const createdId = res.data?._id;
+        .json<{ success: boolean; data?: { _id?: string; id?: string } }>();
+      const createdId = res.data?._id ?? res.data?.id;
       router.push(createdId ? `/leaves/${createdId}` : '/leaves');
     } catch (err) {
       // The server's answer is the one that matters: it refuses an overlapping

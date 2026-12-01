@@ -359,19 +359,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0337 | People | admin-web | leaves | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0338 | People | admin-web | leaves | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0339 | People | admin-web | leaves | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0340 | People | admin-web | leaves | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0340 | People | admin-web | leaves | list | success | GREEN | SPINE: after the real leave filing walk, opened the leave queue and verified pending rows render. Leave spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed; typecheck exit 0; lint exit 0. | `docs/audit/captures/2026-12-01/people-admin-leaves-list-success-light.png`; `docs/audit/captures/2026-12-01/people-admin-leaves-list-success-dark.png` | none |
 | 0341 | People | admin-web | leaves | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0342 | People | admin-web | leaves | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0343 | People | admin-web | leaves | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0344 | People | admin-web | leaves | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0345 | People | admin-web | leaves | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0346 | People | admin-web | leaves | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0346 | People | admin-web | leaves | detail | success | GREEN | SPINE: opened the server-created leave detail and verified resident, window, reason and pending state render. Leave spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed; typecheck exit 0; lint exit 0. | `docs/audit/captures/2026-12-01/people-admin-leave-detail-success-light.png`; `docs/audit/captures/2026-12-01/people-admin-leave-detail-success-dark.png` | none |
 | 0347 | People | admin-web | leaves | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0348 | People | admin-web | leaves | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0349 | People | admin-web | leaves | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0350 | People | admin-web | leaves | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0351 | People | admin-web | leaves | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0352 | People | admin-web | leaves | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0352 | People | admin-web | leaves | create | success | GREEN | SPINE: walked Record a leave end to end. The first walk exposed a real boundary defect: POST returned `id`, the form only read `_id`, so it fell back to the list and `/leaves/leaves` showed a blank validation error. Fixed the form to accept either server key, re-walked with a non-overlapping leave, and landed on the server-created detail. Leave spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed; typecheck exit 0; lint exit 0. | `docs/audit/captures/2026-12-01/people-admin-leave-create-filled-light.png`; `docs/audit/captures/2026-12-01/people-admin-leave-create-filled-dark.png`; `docs/audit/captures/2026-12-01/people-admin-leave-create-success-detail-light.png`; `docs/audit/captures/2026-12-01/people-admin-leave-create-success-detail-dark.png` | none |
 | 0353 | People | admin-web | leaves | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0354 | People | admin-web | leaves | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0355 | People | admin-web | leaves | edit | empty | RED | Not yet walked on this branch. | pending | none |
