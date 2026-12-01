@@ -125,7 +125,6 @@ export function RecordPaymentModal({
   }
 
   const amount = Number(amountInput) || 0;
-  const remainingAfter = balance != null ? Math.max(0, balance - amount) : null;
   const isOverpay = balance != null && amount > balance + 0.001;
 
   const quickAmounts =
@@ -395,23 +394,6 @@ export function RecordPaymentModal({
             placeholder="Cheque number, counter remark, or offline receipt reference..."
           />
         </div>
-
-        {/* Projection of the current snapshot, not a promise about the server */}
-        {remainingAfter != null && (
-          <div className="flex items-center justify-between border-t border-(--border-color) pt-3 text-xs">
-            <span className="font-medium text-(--color-text-muted)">
-              Projected balance after this payment, from the balance reported now:
-            </span>
-            <span
-              className={clsx(
-                'font-bold tabular-nums',
-                remainingAfter === 0 ? 'text-(--color-success-600)' : 'text-(--color-text-primary)',
-              )}
-            >
-              {fmtMoney(remainingAfter)}
-            </span>
-          </div>
-        )}
 
         {/* Actions */}
         <div className="flex justify-end gap-2 border-t border-(--border-color) pt-2">

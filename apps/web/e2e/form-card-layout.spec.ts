@@ -459,6 +459,63 @@ test.describe('shared form card layout', () => {
     await expect(page.getByText(/No invoices yet/i)).toHaveCount(0);
   });
 
+  test('invoice payment modal does not project a client-side balance', async ({ page }) => {
+    await page.route('**://localhost:8000/api/v1/invoices/invoice-partial', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            _id: 'invoice-partial',
+            invoiceNumber: 'INV-202612-010',
+            tenantId: {
+              _id: 'tenant-1',
+              userId: { name: 'Vikram Rao', phone: '+919876543210' },
+              roomId: { _id: 'room-1', roomNumber: 'R07' },
+            },
+            month: '2026-12',
+            lineItems: [{ description: 'Room Rent (2026-12)', amount: 8000 }],
+            rentAmount: 8000,
+            electricityAmount: 0,
+            otherCharges: 0,
+            totalAmount: 8000,
+            paidAmount: 4000,
+            balance: 4000,
+            status: 'sent',
+            dueDate: '2026-12-05T00:00:00.000Z',
+            createdAt: '2026-12-01T10:00:00.000Z',
+            payments: [],
+          },
+        }),
+      });
+    });
+    await page.route('**://localhost:8000/api/v1/tenants/tenant-1/dues', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { totalDue: 4000, unpaidInvoices: [] } }),
+      });
+    });
+    await page.route('**://localhost:8000/api/v1/audit-logs?**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: [] }),
+      });
+    });
+
+    await page.goto('/invoices/invoice-partial');
+    await page
+      .getByRole('button', { name: /Record Payment/i })
+      .first()
+      .click();
+
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('dialog').getByText(/Balance Due/i)).toBeVisible();
+    await expect(page.getByRole('dialog').getByText(/Projected balance after/i)).toHaveCount(0);
+  });
+
   test('created invoice opens the server-created record returned with id', async ({ page }) => {
     await mockInvoiceWorkspace(page);
 
