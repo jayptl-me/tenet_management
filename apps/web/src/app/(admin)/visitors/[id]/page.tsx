@@ -292,7 +292,11 @@ export default function VisitorDetailPage() {
    * and not of every pass (apps/api/src/routes/audit.ts:13-52). The server
    * keeps the entries for 90 days.
    */
-  const { data: auditTrail } = useApiQuery<AuditEntry[]>(
+  const {
+    data: auditTrail,
+    isPending: auditPending,
+    error: auditError,
+  } = useApiQuery<AuditEntry[]>(
     VISITOR_AUDIT_KEY(id),
     `audit-logs?resource=visitor&resourceId=${id}&limit=20`,
     { enabled: Boolean(id) },
@@ -353,6 +357,7 @@ export default function VisitorDetailPage() {
   const hostBed = visitor?.tenant?.bedId;
   const hostFloor = visitor?.tenant?.room?.floor?.label;
   const hostStay = hostRoom ? `Room ${hostRoom}${hostBed ? ` · Bed ${hostBed}` : ''}` : 'No room';
+  const auditErrorMessage = errorMessage(auditError);
   const trail = auditTrail ?? EMPTY_TRAIL;
   const residentLines = useMemo(() => residentLinesOf(trail), [trail]);
 
@@ -418,7 +423,15 @@ export default function VisitorDetailPage() {
               {/* What the resident was told. The server decides what a resident
                   hears, and this is the proof of what it did. */}
               <DetailCard title="What the resident was told" icon={<MessageCircle />}>
-                {residentLines.length === 0 ? (
+                {auditPending ? (
+                  <p className="text-2xs font-medium text-(--color-text-secondary)">
+                    reading the server...
+                  </p>
+                ) : auditErrorMessage ? (
+                  <p className="text-2xs font-medium text-(--color-danger-700)">
+                    {auditErrorMessage}
+                  </p>
+                ) : residentLines.length === 0 ? (
                   <p className="text-2xs font-medium text-(--color-text-secondary)">
                     The server holds no write entry for this pass in the entries it keeps (the
                     entries expire after 90 days), so there is nothing to read here yet.
@@ -465,7 +478,15 @@ export default function VisitorDetailPage() {
                   </span>
                 }
               >
-                {trail.length === 0 ? (
+                {auditPending ? (
+                  <p className="text-2xs font-medium text-(--color-text-secondary)">
+                    reading the server...
+                  </p>
+                ) : auditErrorMessage ? (
+                  <p className="text-2xs font-medium text-(--color-danger-700)">
+                    {auditErrorMessage}
+                  </p>
+                ) : trail.length === 0 ? (
                   <p className="text-2xs font-medium text-(--color-text-secondary)">
                     The server holds no write entry for this pass in the entries it keeps (the
                     entries expire after 90 days).
