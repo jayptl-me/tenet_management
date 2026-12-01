@@ -531,6 +531,9 @@ function LeavesContent() {
   COUNT_KEYS.forEach((key, index) => {
     counts[key] = countQueries[index]?.data?.meta?.total ?? null;
   });
+  const countErrorMessage = countQueries
+    .map((countQuery) => errorMessage(countQuery.error))
+    .find((message) => message.length > 0);
 
   /**
    * The days the pending requests cover.
@@ -852,6 +855,9 @@ function LeavesContent() {
       />
 
       <ErrorBanner message={errorMessage(queryError) || errorMessage(pendingError) || error} />
+      {!queryError && !pendingError && countErrorMessage ? (
+        <ErrorBanner message={countErrorMessage} />
+      ) : null}
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) px-4 py-3 text-xs font-semibold text-(--color-brand-900)">
@@ -952,7 +958,7 @@ function LeavesContent() {
         <div className="space-y-3">
           {isPendingLoading ? (
             <p className="text-xs font-semibold text-(--color-text-muted)">Loading the queue...</p>
-          ) : rows.length === 0 ? (
+          ) : pendingError ? null : rows.length === 0 ? (
             filtersActive ? (
               <EmptyState
                 icon={<CalendarClock className="h-10 w-10" />}
@@ -1001,7 +1007,9 @@ function LeavesContent() {
             },
           }}
           emptyState={
-            filtersActive ? (
+            queryError ? (
+              <></>
+            ) : filtersActive ? (
               <EmptyState
                 icon={<CalendarClock className="h-10 w-10" />}
                 title="No leave matches these filters"
