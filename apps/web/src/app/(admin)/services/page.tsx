@@ -261,10 +261,12 @@ function ServicesContent() {
 
   // The floors of the building and their service health, computed by the
   // server (apps/api/src/routes/floors.ts:97-172).
-  const { data: floorRows = EMPTY_FLOORS, error: floorsError } = useApiQuery<FloorOverview[]>(
-    FLOORS_OVERVIEW_KEY,
-    'floors/overview',
-  );
+  const {
+    data: floorRows = EMPTY_FLOORS,
+    isPending: floorsPending,
+    error: floorsError,
+  } = useApiQuery<FloorOverview[]>(FLOORS_OVERVIEW_KEY, 'floors/overview');
+  const floorsErrorMessage = errorMessage(floorsError);
 
   // The catalog of the services a floor carries. Only the per floor
   // definitions are floor services; a room only amenity never becomes a floor
@@ -287,6 +289,7 @@ function ServicesContent() {
   });
 
   const rows = serviceSet?.rows ?? EMPTY_ROWS;
+  const servicesErrorMessage = errorMessage(servicesError);
 
   // The state filter and the service filter live in the address bar too.
   const statusState = useUrlState<string>('status', {
@@ -606,7 +609,7 @@ function ServicesContent() {
   ];
 
   const filtersActive = Boolean(statusFilter || floorFilter || serviceTypeFilter);
-  const isLoading = setPending || (floorRows === EMPTY_FLOORS && floorsError === null);
+  const isLoading = setPending || floorsPending;
 
   return (
     <div className="space-y-4">
@@ -633,7 +636,7 @@ function ServicesContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(floorsError) || errorMessage(servicesError) || error} />
+      <ErrorBanner message={floorsErrorMessage || servicesErrorMessage || error} />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) px-4 py-3 text-xs font-semibold text-(--color-brand-900)">
@@ -765,7 +768,7 @@ function ServicesContent() {
           Reading the service rows of the building...
         </div>
       ) : visibleBoard.length === 0 ? (
-        filtersActive ? (
+        floorsErrorMessage || servicesErrorMessage ? null : filtersActive ? (
           <EmptyState
             icon={<Wrench className="h-10 w-10" />}
             title="No service in this view"
