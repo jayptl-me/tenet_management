@@ -863,19 +863,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0841 | Comms and ops | admin-web | audit-logs | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0842 | Comms and ops | admin-web | audit-logs | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0843 | Comms and ops | admin-web | audit-logs | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0844 | Comms and ops | admin-web | audit-logs | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0844 | Comms and ops | admin-web | audit-logs | list | success | GREEN | SPINE: opened the audit register and verified action/resource rows from the real CRUD walks render. Ops spine walk: 6 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-audit-logs-list-success-light.png`; `docs/audit/captures/2026-12-01/comms-admin-audit-logs-list-success-dark.png` | none |
 | 0845 | Comms and ops | admin-web | audit-logs | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0846 | Comms and ops | admin-web | audit-logs | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0847 | Comms and ops | admin-web | audit-logs | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0848 | Comms and ops | admin-web | audit-logs | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0849 | Comms and ops | admin-web | audit-logs | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0850 | Comms and ops | admin-web | audit-logs | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0850 | Comms and ops | admin-web | audit-logs | detail | success | GREEN | SPINE: opened an audit row inspector and verified action, resource, actor, timestamp and metadata truth render. Ops spine walk: 6 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-audit-log-detail-success-light.png`; `docs/audit/captures/2026-12-01/comms-admin-audit-log-detail-success-dark.png` | none |
 | 0851 | Comms and ops | admin-web | audit-logs | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0852 | Comms and ops | admin-web | audit-logs | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0853 | Comms and ops | admin-web | audit-logs | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0854 | Comms and ops | admin-web | audit-logs | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0855 | Comms and ops | admin-web | audit-logs | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0856 | Comms and ops | admin-web | audit-logs | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0856 | Comms and ops | admin-web | audit-logs | create | success | N/A | N/A: audit entries are server-written by other actions; there is no user-facing audit-log create flow. | none | none |
 | 0857 | Comms and ops | admin-web | audit-logs | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0858 | Comms and ops | admin-web | audit-logs | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0859 | Comms and ops | admin-web | audit-logs | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -905,19 +905,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0883 | Comms and ops | admin-web | export | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0884 | Comms and ops | admin-web | export | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0885 | Comms and ops | admin-web | export | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0886 | Comms and ops | admin-web | export | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0886 | Comms and ops | admin-web | export | list | success | GREEN | SPINE: opened Data Export and verified the export catalog and tenant export control render. Ops spine walk: 6 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-export-list-success-light.png`; `docs/audit/captures/2026-12-01/comms-admin-export-list-success-dark.png` | none |
 | 0887 | Comms and ops | admin-web | export | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0888 | Comms and ops | admin-web | export | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0889 | Comms and ops | admin-web | export | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0890 | Comms and ops | admin-web | export | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0891 | Comms and ops | admin-web | export | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0892 | Comms and ops | admin-web | export | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0892 | Comms and ops | admin-web | export | detail | success | N/A | N/A: export is a single catalog/action screen; it has no detail route or detail state. | none | none |
 | 0893 | Comms and ops | admin-web | export | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0894 | Comms and ops | admin-web | export | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0895 | Comms and ops | admin-web | export | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0896 | Comms and ops | admin-web | export | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0897 | Comms and ops | admin-web | export | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0898 | Comms and ops | admin-web | export | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0898 | Comms and ops | admin-web | export | create | success | GREEN | SPINE: ran the real Tenants CSV export and verified the exported-success state after the browser download completed. Ops spine walk: 6 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-export-create-success-light.png`; `docs/audit/captures/2026-12-01/comms-admin-export-create-success-dark.png` | none |
 | 0899 | Comms and ops | admin-web | export | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0900 | Comms and ops | admin-web | export | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0901 | Comms and ops | admin-web | export | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -947,19 +947,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0925 | Comms and ops | admin-web | dashboard | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0926 | Comms and ops | admin-web | dashboard | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0927 | Comms and ops | admin-web | dashboard | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0928 | Comms and ops | admin-web | dashboard | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0928 | Comms and ops | admin-web | dashboard | list | success | GREEN | SPINE: opened the dashboard and verified its server-fed building, money, bills and complaint sections render. Ops spine walk: 6 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-dashboard-list-success-light.png`; `docs/audit/captures/2026-12-01/comms-admin-dashboard-list-success-dark.png` | none |
 | 0929 | Comms and ops | admin-web | dashboard | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0930 | Comms and ops | admin-web | dashboard | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0931 | Comms and ops | admin-web | dashboard | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0932 | Comms and ops | admin-web | dashboard | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0933 | Comms and ops | admin-web | dashboard | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0934 | Comms and ops | admin-web | dashboard | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0934 | Comms and ops | admin-web | dashboard | detail | success | N/A | N/A: dashboard is a single aggregate screen; it has no detail route or detail state. | none | none |
 | 0935 | Comms and ops | admin-web | dashboard | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0936 | Comms and ops | admin-web | dashboard | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0937 | Comms and ops | admin-web | dashboard | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0938 | Comms and ops | admin-web | dashboard | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0939 | Comms and ops | admin-web | dashboard | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0940 | Comms and ops | admin-web | dashboard | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0940 | Comms and ops | admin-web | dashboard | create | success | N/A | N/A: dashboard is read-only server aggregation; it has no create flow. | none | none |
 | 0941 | Comms and ops | admin-web | dashboard | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0942 | Comms and ops | admin-web | dashboard | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0943 | Comms and ops | admin-web | dashboard | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -989,19 +989,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0967 | Comms and ops | admin-web | settings | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0968 | Comms and ops | admin-web | settings | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0969 | Comms and ops | admin-web | settings | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0970 | Comms and ops | admin-web | settings | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0970 | Comms and ops | admin-web | settings | list | success | GREEN | SPINE: opened Settings and verified the settings categories and save controls render without mutating configuration. Ops spine walk: 6 passed, 0 failed; Playwright chromium: 27 passed. | `docs/audit/captures/2026-12-01/comms-admin-settings-list-success-light.png`; `docs/audit/captures/2026-12-01/comms-admin-settings-list-success-dark.png` | none |
 | 0971 | Comms and ops | admin-web | settings | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0972 | Comms and ops | admin-web | settings | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0973 | Comms and ops | admin-web | settings | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0974 | Comms and ops | admin-web | settings | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0975 | Comms and ops | admin-web | settings | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0976 | Comms and ops | admin-web | settings | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0976 | Comms and ops | admin-web | settings | detail | success | N/A | N/A: settings is a single categorized form surface; it has no detail route or detail state. | none | none |
 | 0977 | Comms and ops | admin-web | settings | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0978 | Comms and ops | admin-web | settings | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0979 | Comms and ops | admin-web | settings | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0980 | Comms and ops | admin-web | settings | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0981 | Comms and ops | admin-web | settings | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0982 | Comms and ops | admin-web | settings | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0982 | Comms and ops | admin-web | settings | create | success | N/A | N/A: settings edits existing configuration; it has no create flow. | none | none |
 | 0983 | Comms and ops | admin-web | settings | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0984 | Comms and ops | admin-web | settings | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0985 | Comms and ops | admin-web | settings | edit | empty | RED | Not yet walked on this branch. | pending | none |
