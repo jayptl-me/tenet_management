@@ -107,19 +107,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0085 | Money | admin-web | electricity | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0086 | Money | admin-web | electricity | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0087 | Money | admin-web | electricity | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0088 | Money | admin-web | electricity | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0088 | Money | admin-web | electricity | list | success | GREEN | SPINE: after walking a real draft bill creation, opened the populated electricity ledger and verified the bill/month/room content is listed. Electricity spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/money-admin-electricity-list-success-light.png`; `docs/audit/captures/2026-12-01/money-admin-electricity-list-success-dark.png` | none |
 | 0089 | Money | admin-web | electricity | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0090 | Money | admin-web | electricity | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0091 | Money | admin-web | electricity | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0092 | Money | admin-web | electricity | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0093 | Money | admin-web | electricity | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0094 | Money | admin-web | electricity | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0094 | Money | admin-web | electricity | detail | success | GREEN | SPINE: opened the server-created draft electricity bill detail and verified the month, draft state and room reading content render. Electricity spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/money-admin-electricity-detail-success-light.png`; `docs/audit/captures/2026-12-01/money-admin-electricity-detail-success-dark.png` | none |
 | 0095 | Money | admin-web | electricity | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0096 | Money | admin-web | electricity | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0097 | Money | admin-web | electricity | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0098 | Money | admin-web | electricity | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0099 | Money | admin-web | electricity | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0100 | Money | admin-web | electricity | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0100 | Money | admin-web | electricity | create | success | GREEN | SPINE: walked the real New Electricity Bill form end to end: selected a room, entered matching readings and total, saved as draft, and landed on the server-created bill detail. Electricity spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/money-admin-electricity-create-filled-light.png`; `docs/audit/captures/2026-12-01/money-admin-electricity-create-filled-dark.png`; `docs/audit/captures/2026-12-01/money-admin-electricity-create-success-detail-light.png`; `docs/audit/captures/2026-12-01/money-admin-electricity-create-success-detail-dark.png` | none |
 | 0101 | Money | admin-web | electricity | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0102 | Money | admin-web | electricity | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0103 | Money | admin-web | electricity | edit | empty | RED | Not yet walked on this branch. | pending | none |
