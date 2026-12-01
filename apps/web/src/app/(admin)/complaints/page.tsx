@@ -342,7 +342,10 @@ function ComplaintsContent() {
   if (fromDate) kanbanParams.set('fromDate', fromDate);
   if (toDate) kanbanParams.set('toDate', toDate);
 
-  const { data: statsBody } = useApiQuery<ComplaintStats>(COMPLAINTS_STATS_KEY, 'complaints/stats');
+  const { data: statsBody, error: statsError } = useApiQuery<ComplaintStats>(
+    COMPLAINTS_STATS_KEY,
+    'complaints/stats',
+  );
 
   const tableQuery = useApiBodyQuery<ComplaintsListBody>(
     [
@@ -382,6 +385,9 @@ function ComplaintsContent() {
   const total = activeQuery.data?.meta.total ?? 0;
   const isLoading = activeQuery.isPending;
   const fetchErrorMessage = errorMessage(activeQuery.error);
+  const listReadFailed = fetchErrorMessage !== '';
+  const statsErrorMessage = errorMessage(statsError);
+  const statsUnavailable = statsErrorMessage !== '';
   const stats = statsBody ?? null;
 
   const handleQuickResolve = async (
@@ -773,7 +779,7 @@ function ComplaintsContent() {
         }
       />
 
-      <ErrorBanner message={fetchErrorMessage || error} />
+      <ErrorBanner message={fetchErrorMessage || statsErrorMessage || error} />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
@@ -785,7 +791,7 @@ function ComplaintsContent() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Open Tickets"
-          value={stats?.byStatus.open ?? 0}
+          value={statsUnavailable || listReadFailed ? '—' : (stats?.byStatus.open ?? 0)}
           icon={<AlertCircle className="h-5 w-5" />}
           variant="warning"
           selected={statusFilter === 'open'}
@@ -793,7 +799,7 @@ function ComplaintsContent() {
         />
         <StatCard
           title="In Progress"
-          value={stats?.byStatus.in_progress ?? 0}
+          value={statsUnavailable || listReadFailed ? '—' : (stats?.byStatus.in_progress ?? 0)}
           icon={<Clock className="h-5 w-5" />}
           variant="brand"
           selected={statusFilter === 'in_progress'}
@@ -801,7 +807,7 @@ function ComplaintsContent() {
         />
         <StatCard
           title="Resolved"
-          value={stats?.byStatus.resolved ?? 0}
+          value={statsUnavailable || listReadFailed ? '—' : (stats?.byStatus.resolved ?? 0)}
           icon={<CheckCircle2 className="h-5 w-5" />}
           variant="success"
           selected={statusFilter === 'resolved'}
@@ -809,7 +815,7 @@ function ComplaintsContent() {
         />
         <StatCard
           title="Dismissed"
-          value={stats?.byStatus.dismissed ?? 0}
+          value={statsUnavailable || listReadFailed ? '—' : (stats?.byStatus.dismissed ?? 0)}
           icon={<MessageSquareWarning className="h-5 w-5" />}
           variant="default"
           selected={statusFilter === 'dismissed'}
@@ -980,20 +986,22 @@ function ComplaintsContent() {
             },
           }}
           emptyState={
-            <EmptyState
-              icon={<MessageSquareWarning className="h-12 w-12" />}
-              title="No complaints found"
-              description={
-                hasActiveFilters
-                  ? 'No complaints match the selected filters. Try clearing filters.'
-                  : 'File your first complaint to get started'
-              }
-              action={
-                hasActiveFilters
-                  ? { label: 'Reset Filters', onClick: handleClearFilters }
-                  : { label: 'New Complaint', onClick: () => router.push('/complaints/new') }
-              }
-            />
+            listReadFailed ? null : (
+              <EmptyState
+                icon={<MessageSquareWarning className="h-12 w-12" />}
+                title="No complaints found"
+                description={
+                  hasActiveFilters
+                    ? 'No complaints match the selected filters. Try clearing filters.'
+                    : 'File your first complaint to get started'
+                }
+                action={
+                  hasActiveFilters
+                    ? { label: 'Reset Filters', onClick: handleClearFilters }
+                    : { label: 'New Complaint', onClick: () => router.push('/complaints/new') }
+                }
+              />
+            )
           }
           mobileCardRenderer={(row) => (
             <div className="space-y-2">
