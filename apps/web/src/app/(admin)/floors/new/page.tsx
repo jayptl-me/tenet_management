@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm, useWatch } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import {
   Building2,
@@ -192,7 +192,7 @@ export default function NewFloorPage() {
     handleSubmit,
     setValue,
     formState: { errors, isSubmitting },
-  } = useForm({
+  } = useForm<FloorFormValues>({
     resolver: zodResolver(schema),
     defaultValues: formValues,
     values: formValues,

@@ -1,7 +1,7 @@
 'use client';
 
 import { useForm, Controller } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { Info, Settings2, WashingMachine } from 'lucide-react';
 import { api } from '@/lib/api';

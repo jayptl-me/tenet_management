@@ -3,7 +3,7 @@
 import { useParams } from 'next/navigation';
 import { useMemo } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { Clock, Shirt, UserRound, Hash, Info, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api';
