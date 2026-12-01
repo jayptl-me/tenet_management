@@ -67,17 +67,7 @@ const formSchema = z
     varianceReason: z.string().max(500).optional(),
     roomEntries: z.array(roomEntrySchema).min(1, 'At least one room entry is required'),
   })
-  .refine((data) => data.roomEntries.every((e) => e.currentReading >= e.previousReading), {
-    message: 'Current reading must be >= previous reading for all entries',
-    path: ['roomEntries'],
-  })
-  .refine(
-    (data) => {
-      const ids = data.roomEntries.map((e) => e.roomId);
-      return new Set(ids).size === ids.length;
-    },
-    { message: 'Each room can only appear once', path: ['roomEntries'] },
-  );
+;
 
 type FormData = z.infer<typeof formSchema>;
 
@@ -220,6 +210,17 @@ export default function NewElectricityPage() {
 
   const onSubmit = async (data: FormData) => {
     setSubmitError('');
+
+    if ((data.roomEntries ?? []).some((entry) => entry.currentReading < entry.previousReading)) {
+      setSubmitError('Current reading must be >= previous reading for all entries.');
+      return;
+    }
+
+    const roomIds = (data.roomEntries ?? []).map((entry) => entry.roomId);
+    if (new Set(roomIds).size !== roomIds.length) {
+      setSubmitError('Each room can only appear once.');
+      return;
+    }
 
     const roomSum = (data.roomEntries ?? []).reduce((sum, entry) => {
       const units = Math.max(0, (entry.currentReading || 0) - (entry.previousReading || 0));
@@ -397,6 +398,11 @@ export default function NewElectricityPage() {
                 }
               >
                 <div className="space-y-3">
+                    {(errors.roomEntries as { message?: string } | undefined)?.message && (
+                      <p className="rounded-(--radius-md) border border-(--color-danger-500) bg-(--color-danger-50) px-3 py-2 text-sm font-medium text-(--color-danger-700)">
+                        {(errors.roomEntries as { message?: string }).message}
+                      </p>
+                    )}
                   {fields.map((field, idx) => {
                     const entry = entries?.[idx];
                     const units = entry
