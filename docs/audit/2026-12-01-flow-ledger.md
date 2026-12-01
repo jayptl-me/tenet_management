@@ -1289,13 +1289,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 1267 | Portal | flutter-tenant | complaints | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 1268 | Portal | flutter-tenant | complaints | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 1269 | Portal | flutter-tenant | complaints | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 1270 | Portal | flutter-tenant | complaints | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 1270 | Portal | flutter-tenant | complaints | detail | success | GREEN | SPINE: opened the server-created complaint detail route and verified it stayed on the complaint detail screen. Portal complaint happy walk: 3 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-complaint-detail-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-complaint-detail-success-dark.png` | none |
 | 1271 | Portal | flutter-tenant | complaints | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 1272 | Portal | flutter-tenant | complaints | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1273 | Portal | flutter-tenant | complaints | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 1274 | Portal | flutter-tenant | complaints | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 1275 | Portal | flutter-tenant | complaints | create | error | RED | Not yet walked on this branch. | pending | none |
-| 1276 | Portal | flutter-tenant | complaints | create | success | RED | Not yet walked on this branch. | pending | none |
+| 1276 | Portal | flutter-tenant | complaints | create | success | GREEN | SPINE: raised a real complaint through the Flutter Web bottom-sheet form, verified it in server truth, and captured the resulting list state. Portal complaint happy walk: 3 passed, 0 failed; flutter test: 49 passed. | `docs/audit/captures/2026-12-01/portal-tenant-complaint-create-filled-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-complaint-create-success-light.png`; `docs/audit/captures/2026-12-01/portal-tenant-complaint-create-success-dark.png` | none |
 | 1277 | Portal | flutter-tenant | complaints | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 1278 | Portal | flutter-tenant | complaints | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 1279 | Portal | flutter-tenant | complaints | edit | empty | RED | Not yet walked on this branch. | pending | none |
