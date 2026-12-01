@@ -2,7 +2,7 @@
 
 Goal: build every feature flow on both surfaces end to end, walk every user flow, fix every small gap, retest, and prove light and dark with captures. Merge nothing.
 
-Repo: `jayptl-me/tenet_management`. Base branch: `dj/features`. Lane branch: `agent/flow-e2e-20261201`. Baseline sha: `cf52c38fa13138922092ef859eb59f876abb0b67`.
+Repo: `jayptl-me/tenet_management`. Base branch: `dj/features`. Lane branch: `agent/flow-e2e-20261201-v2`. Baseline sha: `cf52c38fa13138922092ef859eb59f876abb0b67`.
 
 Method: one row is one feature x one flow x one state on one surface. A row starts RED until the running app was walked as the owning role, light and dark captures exist, and the automated proof for that area is recorded. OPEN is reserved for product decisions only.
 
@@ -29,13 +29,13 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0007 | Money | admin-web | payments | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0008 | Money | admin-web | payments | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0009 | Money | admin-web | payments | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0010 | Money | admin-web | payments | detail | success | GREEN | Walked a paid offline payment detail end to end; fixed the truth copy because office-recorded cash is verified when saved while resident UTR still needs admin verification. Playwright chromium: 3 passed. | `docs/audit/captures/2026-12-01/money-admin-payment-detail-light.png`; `docs/audit/captures/2026-12-01/money-admin-payment-detail-dark.png` | none |
+| 0010 | Money | admin-web | payments | detail | success | GREEN | Walked a paid offline payment detail end to end; fixed the truth copy because office-recorded cash is verified when saved while resident UTR still needs admin verification. Playwright chromium: 7 passed. | `docs/audit/captures/2026-12-01/money-admin-payment-detail-light.png`; `docs/audit/captures/2026-12-01/money-admin-payment-detail-dark.png` | none |
 | 0011 | Money | admin-web | payments | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0012 | Money | admin-web | payments | detail | impossible | RED | Not yet walked on this branch. | pending | none |
-| 0013 | Money | admin-web | payments | create | empty | GREEN | Walked the empty Record Offline Payment form after fixing the shared FormCard footer; the footer stays in document order and no longer covers Audit & Remarks. Playwright chromium: 3 passed. | `docs/audit/captures/2026-12-01/money-admin-payment-new-form-light.png`; `docs/audit/captures/2026-12-01/money-admin-payment-new-form-dark.png` | none |
+| 0013 | Money | admin-web | payments | create | empty | GREEN | Walked the empty Record Offline Payment form after fixing the shared FormCard footer; the footer stays in document order and no longer covers Audit & Remarks. Playwright chromium: 7 passed. | `docs/audit/captures/2026-12-01/money-admin-payment-new-form-light.png`; `docs/audit/captures/2026-12-01/money-admin-payment-new-form-dark.png` | none |
 | 0014 | Money | admin-web | payments | create | loading | RED | Not yet walked on this branch. | pending | none |
-| 0015 | Money | admin-web | payments | create | error | GREEN | Empty submit now shows required tenant, invoice and amount errors; before-fix overlap was reproduced at 53.25 px and the fixed footer/layout regression passed in Playwright chromium: 3 passed. | `docs/audit/captures/2026-12-01/money-admin-payment-new-validation-error-light.png`; `docs/audit/captures/2026-12-01/money-admin-payment-new-validation-error-dark.png` | none |
-| 0016 | Money | admin-web | payments | create | success | GREEN | Real admin walk selected Amit Kumar, INV-202606-003, accepted the server-filled amount, recorded the offline cash payment and landed on its paid detail. Capture walk assertions: 3 passed, 0 failed; Playwright chromium: 3 passed. | `docs/audit/captures/2026-12-01/money-admin-payment-create-filled-light.png`; `docs/audit/captures/2026-12-01/money-admin-payment-create-filled-dark.png`; `docs/audit/captures/2026-12-01/money-admin-payment-create-success-light.png`; `docs/audit/captures/2026-12-01/money-admin-payment-create-success-dark.png` | none |
+| 0015 | Money | admin-web | payments | create | error | GREEN | Empty submit now shows required tenant, invoice and amount errors; before-fix overlap was reproduced at 53.25 px and the fixed footer/layout regression passed in Playwright chromium: 7 passed. | `docs/audit/captures/2026-12-01/money-admin-payment-new-validation-error-light.png`; `docs/audit/captures/2026-12-01/money-admin-payment-new-validation-error-dark.png` | none |
+| 0016 | Money | admin-web | payments | create | success | GREEN | Real admin walk selected Amit Kumar, INV-202606-003, accepted the server-filled amount, recorded the offline cash payment and landed on its paid detail. Capture walk assertions: 3 passed, 0 failed; Playwright chromium: 7 passed. | `docs/audit/captures/2026-12-01/money-admin-payment-create-filled-light.png`; `docs/audit/captures/2026-12-01/money-admin-payment-create-filled-dark.png`; `docs/audit/captures/2026-12-01/money-admin-payment-create-success-light.png`; `docs/audit/captures/2026-12-01/money-admin-payment-create-success-dark.png` | none |
 | 0017 | Money | admin-web | payments | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0018 | Money | admin-web | payments | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0019 | Money | admin-web | payments | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -74,10 +74,10 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0052 | Money | admin-web | invoices | detail | success | RED | Not yet walked on this branch. | pending | none |
 | 0053 | Money | admin-web | invoices | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0054 | Money | admin-web | invoices | detail | impossible | RED | Not yet walked on this branch. | pending | none |
-| 0055 | Money | admin-web | invoices | create | empty | GREEN | Walked the empty Compose Invoice form after making the submit control live; the user now receives validation instead of a dead disabled button. Playwright chromium: 3 passed. | `docs/audit/captures/2026-12-01/money-admin-invoice-new-form-light.png`; `docs/audit/captures/2026-12-01/money-admin-invoice-new-form-dark.png` | none |
+| 0055 | Money | admin-web | invoices | create | empty | GREEN | Walked the empty Compose Invoice form after making the submit control live; the user now receives validation instead of a dead disabled button. Playwright chromium: 7 passed. | `docs/audit/captures/2026-12-01/money-admin-invoice-new-form-light.png`; `docs/audit/captures/2026-12-01/money-admin-invoice-new-form-dark.png` | none |
 | 0056 | Money | admin-web | invoices | create | loading | RED | Not yet walked on this branch. | pending | none |
-| 0057 | Money | admin-web | invoices | create | error | GREEN | Empty submit is enabled and shows the target-tenant validation error; Playwright chromium: 3 passed. | `docs/audit/captures/2026-12-01/money-admin-invoice-new-validation-error-light.png`; `docs/audit/captures/2026-12-01/money-admin-invoice-new-validation-error-dark.png` | none |
-| 0058 | Money | admin-web | invoices | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0057 | Money | admin-web | invoices | create | error | GREEN | Empty submit is enabled and shows the target-tenant validation error; Playwright chromium: 7 passed. | `docs/audit/captures/2026-12-01/money-admin-invoice-new-validation-error-light.png`; `docs/audit/captures/2026-12-01/money-admin-invoice-new-validation-error-dark.png` | none |
+| 0058 | Money | admin-web | invoices | create | success | GREEN | Real admin walk selected Vikram Rao for 2026-12, used the server-seeded rent line, issued the invoice and landed on the created draft detail after fixing the missing `id` navigation fallback. Also fixed the draft-truth copy, fragmented inline copy and squeezed summary amount. Capture walk assertions: 3 passed, 0 failed; Playwright chromium: 7 passed. | `docs/audit/captures/2026-12-01/money-admin-invoice-create-filled-light.png`; `docs/audit/captures/2026-12-01/money-admin-invoice-create-filled-dark.png`; `docs/audit/captures/2026-12-01/money-admin-invoice-create-success-light.png`; `docs/audit/captures/2026-12-01/money-admin-invoice-create-success-dark.png` | OPEN-001 |
 | 0059 | Money | admin-web | invoices | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0060 | Money | admin-web | invoices | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0061 | Money | admin-web | invoices | edit | empty | RED | Not yet walked on this branch. | pending | none |
@@ -2039,11 +2039,11 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 
 ## OPEN product decisions
 
-None yet.
+- OPEN-001 (owner: Jay): a newly generated draft invoice opens a pending UPI payment expectation and shows a balance on the invoice detail, while the tenant dues endpoint still reports total dues as zero until the invoice is sent. Decide whether draft invoices should create obligations, count in dues, or stay inert until sent.
 
 ## Automated proof counts
 
-Not run yet in this pass.
+Latest focused Money admin proof at `82cf705`: Playwright chromium `7 passed` in `apps/web/e2e/form-card-layout.spec.ts`; real capture walk assertions `3 passed, 0 failed` for offline payment creation and `3 passed, 0 failed` for invoice creation. Lint and typecheck are rerun before commit of each proof batch; exact exits are in the corresponding session logs.
 
 ## Grade line
 

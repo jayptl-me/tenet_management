@@ -187,12 +187,84 @@ if (openInvoice) {
   await captureBoth(page, 'money-admin-payment-create-success');
 }
 
+// Invoice create success: find a resident and billing month for which the
+// server reports no invoice, let the resident's rent seed the line item, issue
+// the invoice through the real form and land on the created record.
+function addMonth(month, offset) {
+  const [year, mon] = month.split('-').map(Number);
+  const d = new Date(year, mon - 1 + offset, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+function currentBillingMonth() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+const activeTenants = await api('tenants?isActive=true&limit=20', token);
+let invoiceTarget = null;
+if (Array.isArray(activeTenants)) {
+  for (let offset = 0; offset < 8 && !invoiceTarget; offset += 1) {
+    const month = addMonth(currentBillingMonth(), offset);
+    for (const tenant of activeTenants) {
+      const existing = await api(`invoices?tenantId=${tenant._id}&month=${month}&limit=1`, token);
+      if (Array.isArray(existing) && existing.length === 0) {
+        invoiceTarget = { tenant, month };
+        break;
+      }
+    }
+  }
+}
+let invoiceCreateWalk = {
+  attempted: false,
+  passed: 0,
+  failed: 0,
+  reason: 'no free tenant/month pair',
+};
+if (invoiceTarget) {
+  invoiceCreateWalk = { attempted: true, passed: 0, failed: 0, reason: '' };
+  const tenantName = invoiceTarget.tenant.userId?.name ?? invoiceTarget.tenant.user?.name;
+  await page.goto(`${WEB}/invoices/new`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1000);
+  await page.getByText('Select an active tenant...').click();
+  await page.getByText(new RegExp(tenantName)).first().click();
+  await page.getByPlaceholder('YYYY-MM').fill(invoiceTarget.month);
+  await page.waitForTimeout(1500);
+  const lineDescriptions = await page
+    .locator('input[placeholder*="Description"]')
+    .evaluateAll((nodes) => nodes.map((node) => node.value));
+  if (lineDescriptions.some((value) => value.includes(invoiceTarget.month)))
+    invoiceCreateWalk.passed += 1;
+  else invoiceCreateWalk.failed += 1;
+  await captureBoth(page, 'money-admin-invoice-create-filled');
+  await page.getByRole('button', { name: /Issue Invoice/ }).click();
+  await page.waitForURL(/\/invoices\/[a-f0-9]+/i, { timeout: 15000 });
+  await page.waitForTimeout(1000);
+  if (/\/invoices\/[a-f0-9]+/i.test(page.url())) invoiceCreateWalk.passed += 1;
+  else invoiceCreateWalk.failed += 1;
+  const invoiceBodyText = (await page.locator('body').textContent()) ?? '';
+  if (
+    /Invoice/i.test(invoiceBodyText) &&
+    /draft/i.test(invoiceBodyText) &&
+    /Send invoice/i.test(invoiceBodyText)
+  )
+    invoiceCreateWalk.passed += 1;
+  else invoiceCreateWalk.failed += 1;
+  await captureBoth(page, 'money-admin-invoice-create-success');
+}
+
 console.log(
   JSON.stringify(
-    { ok: createWalk.failed === 0, ids, captures: routes.length * 2 + 16, createWalk },
+    {
+      ok: createWalk.failed === 0 && invoiceCreateWalk.failed === 0,
+      ids,
+      captures: routes.length * 2 + 20,
+      createWalk,
+      invoiceCreateWalk,
+    },
     null,
     2,
   ),
 );
 await browser.close();
 if (createWalk.attempted && createWalk.failed > 0) process.exit(1);
+if (invoiceCreateWalk.attempted && invoiceCreateWalk.failed > 0) process.exit(1);
