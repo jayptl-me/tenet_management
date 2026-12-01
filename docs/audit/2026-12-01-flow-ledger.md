@@ -527,19 +527,19 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 | 0505 | Home | admin-web | services | list | empty | RED | Not yet walked on this branch. | pending | none |
 | 0506 | Home | admin-web | services | list | loading | RED | Not yet walked on this branch. | pending | none |
 | 0507 | Home | admin-web | services | list | error | RED | Not yet walked on this branch. | pending | none |
-| 0508 | Home | admin-web | services | list | success | RED | Not yet walked on this branch. | pending | none |
+| 0508 | Home | admin-web | services | list | success | GREEN | SPINE: after the real service provisioning walk, opened the service board and verified populated floor-service rows render. Service spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/home-admin-services-list-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-services-list-success-dark.png` | none |
 | 0509 | Home | admin-web | services | list | partial | RED | Not yet walked on this branch. | pending | none |
 | 0510 | Home | admin-web | services | list | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0511 | Home | admin-web | services | detail | empty | RED | Not yet walked on this branch. | pending | none |
 | 0512 | Home | admin-web | services | detail | loading | RED | Not yet walked on this branch. | pending | none |
 | 0513 | Home | admin-web | services | detail | error | RED | Not yet walked on this branch. | pending | none |
-| 0514 | Home | admin-web | services | detail | success | RED | Not yet walked on this branch. | pending | none |
+| 0514 | Home | admin-web | services | detail | success | GREEN | SPINE: opened the server-created service detail and verified floor, type and operational state render. Service spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/home-admin-service-detail-success-light.png`; `docs/audit/captures/2026-12-01/home-admin-service-detail-success-dark.png` | none |
 | 0515 | Home | admin-web | services | detail | partial | RED | Not yet walked on this branch. | pending | none |
 | 0516 | Home | admin-web | services | detail | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0517 | Home | admin-web | services | create | empty | RED | Not yet walked on this branch. | pending | none |
 | 0518 | Home | admin-web | services | create | loading | RED | Not yet walked on this branch. | pending | none |
 | 0519 | Home | admin-web | services | create | error | RED | Not yet walked on this branch. | pending | none |
-| 0520 | Home | admin-web | services | create | success | RED | Not yet walked on this branch. | pending | none |
+| 0520 | Home | admin-web | services | create | success | GREEN | SPINE: walked Provision a service end to end against the audit floor, saved through the real form, landed on the server-filtered board and re-read the provisioned row from the server. Service spine walk: 3 passed, 0 failed; Playwright chromium: 16 passed. | `docs/audit/captures/2026-12-01/home-admin-service-create-filled-light.png`; `docs/audit/captures/2026-12-01/home-admin-service-create-filled-dark.png`; `docs/audit/captures/2026-12-01/home-admin-service-create-success-list-light.png`; `docs/audit/captures/2026-12-01/home-admin-service-create-success-list-dark.png` | none |
 | 0521 | Home | admin-web | services | create | partial | RED | Not yet walked on this branch. | pending | none |
 | 0522 | Home | admin-web | services | create | impossible | RED | Not yet walked on this branch. | pending | none |
 | 0523 | Home | admin-web | services | edit | empty | RED | Not yet walked on this branch. | pending | none |
