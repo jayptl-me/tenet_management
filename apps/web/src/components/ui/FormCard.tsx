@@ -25,13 +25,12 @@ export interface FormCardProps {
 // ── Component ──────────────────────────────────────────
 
 /**
- * Elevated form container with optional header and sticky-style footer.
+ * Elevated form container with optional header and footer.
  * Uses CSS variable surfaces so all theme presets render correctly.
  *
- * The card clips with `overflow-clip`, never `overflow-hidden`: `hidden` makes
- * the card a scroll container, and a sticky footer then has no travel against
- * the viewport - the Save button scrolled away with the form. `clip` keeps the
- * rounded-corner clipping and stays out of the sticky business.
+ * The footer stays in document order. A viewport-sticky footer can cover the
+ * final label or field before the operator has scrolled, which makes the end
+ * of long forms read as broken.
  */
 export function FormCard({
   title,
@@ -63,7 +62,7 @@ export function FormCard({
       <div className="px-5 py-5 sm:px-6 sm:py-6">{children}</div>
 
       {footer && (
-        <div className="sticky bottom-0 z-[1] border-t border-(--border-color) bg-(--color-card-bg) px-5 py-4 shadow-[0_-4px_12px_rgba(0,0,0,0.04)] sm:px-6">
+        <div className="border-t border-(--border-color) bg-(--color-card-bg) px-5 py-4 sm:px-6">
           {footer}
         </div>
       )}
