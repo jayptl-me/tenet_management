@@ -61,7 +61,14 @@ for (const route of modules) {
 }
 
 async function captureReasonModal(route, buttonName, captureName) {
-  const rowId = detailIds[route];
+  let rowId = detailIds[route];
+  if (route === 'rooms') {
+    const rows = rowsOf(await apiData(token, 'rooms?limit=50'));
+    const activeVacant = rows.find(
+      (row) => row.isActive !== false && !(row.beds ?? []).some((bed) => bed.isOccupied),
+    );
+    rowId = activeVacant?._id ?? activeVacant?.id ?? rowId;
+  }
   const path = rowId ? `/${route}/${rowId}` : `/${route}`;
   if (!rowId) {
     failures.push({
@@ -93,7 +100,32 @@ if (modules.includes('rooms')) {
 if (modules.includes('tenants')) {
   await captureReasonModal('tenants', /^Archive resident$/, 'batch-admin-tenants-archive-reason');
 }
+
+async function captureElectricityEvidence() {
+  const rowId = detailIds.electricity;
+  const path = rowId ? `/electricity/${rowId}` : '/electricity';
+  const captureName = 'batch-admin-electricity-evidence';
+  if (!rowId) {
+    failures.push({ name: captureName, path, message: 'no populated electricity row' });
+    return;
+  }
+  try {
+    await page.goto(`${WEB}${path}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1800);
+    await page.getByText('Earlier bill files', { exact: true }).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await captureBoth(page, captureName);
+    shots += 2;
+    console.log(`captured ${captureName}`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    failures.push({ name: captureName, path, message });
+    console.error(`FAILED ${captureName}: ${message}`);
+  }
+}
+
 if (modules.includes('electricity')) {
+  await captureElectricityEvidence();
   await captureReasonModal(
     'electricity',
     /^Clear link$/,
