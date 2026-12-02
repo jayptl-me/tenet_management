@@ -985,6 +985,39 @@ if (activeRooms.length > 0) {
       },
     },
   );
+
+  const nextMonthYear = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
+  const nextMonthNumber = (now.getMonth() + 1) % 12;
+  const nextMonth = `${nextMonthYear}-${String(nextMonthNumber + 1).padStart(2, '0')}`;
+  const draftEntries = roomEntries.map((entry) => ({ ...entry }));
+  const draftTotal = draftEntries.reduce((sum, row) => sum + row.amount, 0);
+  await db.collection('electricitybills').updateOne(
+    { month: nextMonth },
+    {
+      $set: {
+        month: nextMonth,
+        totalBillAmount: draftTotal,
+        computedRoomTotal: draftTotal,
+        variance: 0,
+        varianceReason: '',
+        roomEntries: draftEntries,
+        status: 'draft',
+        notes: 'Draft meter reading prepared for the next billing cycle',
+        archivedAt: null,
+        billImageUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+        billImagePublicId: 'electricity/capture/draft-month-bill',
+        previousBillImages: [
+          {
+            url: 'https://res.cloudinary.com/demo/image/upload/balloons.jpg',
+            publicId: 'electricity/capture/draft-superseded-bill',
+            archivedAt: now,
+            archiveReason: 'Superseded by the clearer meter photo',
+          },
+        ],
+      },
+    },
+    { upsert: true },
+  );
 }
 
 inserted.enquiries = (await ensure(
