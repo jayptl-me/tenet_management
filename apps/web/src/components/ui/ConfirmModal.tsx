@@ -137,8 +137,11 @@ export function ConfirmModal({
                   htmlFor="confirm-modal-reason"
                   className="text-12 font-semibold tracking-[0.08em] text-(--color-text-muted) uppercase"
                 >
-                  {reasonLabel}
+                  {reasonLabel} <span className="normal-case">(required)</span>
                 </label>
+                <p className="text-2xs mt-1 font-medium text-(--color-text-muted)">
+                  Kept with the archived record and its audit entry.
+                </p>
                 <textarea
                   id="confirm-modal-reason"
                   value={reason}

@@ -14,6 +14,7 @@ function rowsOf(data) {
 const endpoints = {
   visitors: 'visitors',
   guardians: 'guardians',
+  electricity: 'electricity?status=draft',
 };
 
 const token = await loginToken();
@@ -39,7 +40,8 @@ for (const route of modules) {
   const endpoint = endpoints[route] ?? route;
   let row;
   try {
-    row = rowsOf(await apiData(token, `${endpoint}?limit=20`))[0];
+    const joiner = endpoint.includes('?') ? '&' : '?';
+    row = rowsOf(await apiData(token, `${endpoint}${joiner}limit=20`))[0];
   } catch (error) {
     failures.push({
       name: route,
