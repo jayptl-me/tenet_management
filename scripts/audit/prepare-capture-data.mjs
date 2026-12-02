@@ -1084,9 +1084,19 @@ if (billedRooms.length > 0) {
         ];
         const totalAmount = Math.round((rentAmount + otherCharges + share) * 100) / 100;
         const status = existingInvoice?.status === 'paid' ? 'partial' : 'sent';
-        const invoiceNumber =
-          existingInvoice?.invoiceNumber ??
-          `INV-${currentMonth.replace('-', '')}-${String(invoiceSequence++).padStart(3, '0')}`;
+        let invoiceNumber = existingInvoice?.invoiceNumber;
+        if (!invoiceNumber) {
+          const prefix = `INV-${currentMonth.replace('-', '')}-`;
+          for (let sequence = 1; sequence < 1000; sequence += 1) {
+            const candidate = `${prefix}${String(sequence).padStart(3, '0')}`;
+            const taken = await db.collection('invoices').findOne({ invoiceNumber: candidate });
+            if (!taken) {
+              invoiceNumber = candidate;
+              break;
+            }
+          }
+        }
+        invoiceSequence += 1;
         await db.collection('invoices').updateOne(
           { tenantId: tenant._id, month: currentMonth },
           {
@@ -1114,6 +1124,18 @@ if (billedRooms.length > 0) {
       }
     }
   }
+
+  await db.collection('payments').updateMany(
+    { month: currentMonth, amount: { $lte: 1 }, status: { $ne: 'cancelled' } },
+    {
+      $set: {
+        status: 'cancelled',
+        voidedAt: now,
+        voidReason: 'Proof payment of one rupee kept out of capture money state',
+        updatedAt: now,
+      },
+    },
+  );
 
   const [currentYear, currentMonthNumber] = currentMonth.split('-').map(Number);
   const previousMonthYear = currentMonthNumber === 1 ? currentYear - 1 : currentYear;
