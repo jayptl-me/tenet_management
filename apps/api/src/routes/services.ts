@@ -105,7 +105,7 @@ async function enrichWithComplaintCounts(
         openComplaintCount += countByRoomCat.get(`${roomId}:${cat}`) ?? 0;
       }
     }
-    return { ...svc, openComplaintCount };
+    return { ...svc, openComplaintCount, complaintCategories: categories };
   });
 }
 

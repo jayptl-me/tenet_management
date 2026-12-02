@@ -10,6 +10,8 @@ import { Hono } from 'hono';
 import mongoose from 'mongoose';
 import { User } from '../models/user.js';
 import { AppConfig } from '../models/appConfig.js';
+import { Asset } from '../models/asset.js';
+import { AuditLog } from '../models/auditLog.js';
 import { signAccessToken } from '../lib/jwt.js';
 import { todayInTZ } from '../lib/dates.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
@@ -569,6 +571,20 @@ describe('Module HTTP e2e matrix (real routes)', () => {
 
         const list = await req('GET', '/api/v1/services', { token: adminToken });
         log('services', 'list', list.status === 200);
+
+        const floorList = await req('GET', `/api/v1/services/floor/${floorId}/with-complaints`, {
+          token: adminToken,
+        });
+        const floorServices = ((floorList.json.data as Json | undefined)?.services as Json[]) ?? [];
+        const wifi = floorServices.find((row) => row.serviceType === 'wifi');
+        log(
+          'services',
+          'resident complaint category truth',
+          floorList.status === 200 &&
+            Array.isArray(wifi?.complaintCategories) &&
+            (wifi?.complaintCategories as unknown[]).includes('wifi'),
+          `status=${floorList.status}`,
+        );
       }
       return id;
     })();

@@ -134,11 +134,13 @@ class _TenantComplaintsScreenState
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openRaiseComplaintSheet(),
-        icon: const Icon(Icons.add_task),
-        label: const Text('Raise Issue'),
-      ),
+      floatingActionButton: _rows.isEmpty && _error == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _openRaiseComplaintSheet(),
+              icon: const Icon(Icons.add_task),
+              label: const Text('Raise Issue'),
+            ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -154,21 +156,21 @@ class _TenantComplaintsScreenState
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  _buildFilterChip('all', 'All (${_rows.length})'),
+                  _buildFilterChip('all', 'All ${_rows.length}'),
                   const SizedBox(width: 8),
                   _buildFilterChip(
                     'open',
-                    'Active (${_rows.where((c) => c['status'] == 'open' || c['status'] == 'in_progress').length})',
+                    'Active ${_rows.where((c) => c['status'] == 'open' || c['status'] == 'in_progress').length}',
                   ),
                   const SizedBox(width: 8),
                   _buildFilterChip(
                     'resolved',
-                    'Resolved (${_rows.where((c) => c['status'] == 'resolved').length})',
+                    'Resolved ${_rows.where((c) => c['status'] == 'resolved').length}',
                   ),
                   const SizedBox(width: 8),
                   _buildFilterChip(
                     'dismissed',
-                    'Dismissed (${_rows.where((c) => c['status'] == 'dismissed').length})',
+                    'Closed ${_rows.where((c) => c['status'] == 'dismissed').length}',
                   ),
                 ],
               ),
