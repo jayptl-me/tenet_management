@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { modalContent } from '@/lib/animations';
@@ -17,7 +17,9 @@ interface ConfirmModalProps {
   cancelLabel?: string;
   variant?: 'danger' | 'warning' | 'info';
   loading?: boolean;
-  onConfirm: () => void;
+  requireReason?: boolean;
+  reasonLabel?: string;
+  onConfirm: (reason?: string) => void;
   onCancel: () => void;
 }
 
@@ -45,10 +47,18 @@ export function ConfirmModal({
   cancelLabel = 'Cancel',
   variant = 'danger',
   loading = false,
+  requireReason = false,
+  reasonLabel = 'Reason',
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
   const panelRef = useModalFocusTrap<HTMLDivElement>(open);
+  const [reason, setReason] = useState('');
+  const reasonMissing = requireReason && reason.trim().length === 0;
+
+  useEffect(() => {
+    if (open) setReason('');
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -121,12 +131,37 @@ export function ConfirmModal({
               </button>
             </div>
 
+            {requireReason && (
+              <div className="mt-5">
+                <label
+                  htmlFor="confirm-modal-reason"
+                  className="text-12 font-semibold tracking-[0.08em] text-(--color-text-muted) uppercase"
+                >
+                  {reasonLabel}
+                </label>
+                <textarea
+                  id="confirm-modal-reason"
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  rows={3}
+                  maxLength={500}
+                  placeholder="Write the operational reason the office should keep with this record"
+                  className="text-14 mt-2 w-full resize-none rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-field-bg) px-3 py-2 text-(--color-text-primary) transition-colors outline-none focus:border-(--color-brand-500)"
+                />
+              </div>
+            )}
+
             {/* Actions */}
             <div className="mt-6 flex items-center justify-end gap-3">
               <Button variant="outline" onClick={onCancel} disabled={loading}>
                 {cancelLabel}
               </Button>
-              <Button variant={confirmVariant[variant]} onClick={onConfirm} loading={loading}>
+              <Button
+                variant={confirmVariant[variant]}
+                onClick={() => onConfirm(reason.trim() || undefined)}
+                loading={loading}
+                disabled={reasonMissing}
+              >
                 {confirmLabel}
               </Button>
             </div>

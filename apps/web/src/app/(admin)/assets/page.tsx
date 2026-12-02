@@ -16,6 +16,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
@@ -303,13 +304,13 @@ function AssetsContent() {
    * update entry in the audit log and sends no message: nobody is told that the
    * item left the register.
    */
-  const handleRetire = async () => {
+  const handleRetire = async (reason?: string) => {
     if (!deleteTarget) return;
     const retired = deleteTarget;
     setDeleting(true);
     setError('');
     try {
-      await api.delete(`assets/${retired._id}`).json();
+      await api.delete(`assets/${retired._id}${archiveReasonQuery(reason)}`).json();
       setDeleteTarget(null);
       // Re-read the office: the list, the band and the status column below
       // show the state the office actually holds.
@@ -944,6 +945,7 @@ function AssetsContent() {
         title="Retire this asset"
         message={retireMessage}
         confirmLabel="Retire it"
+        requireReason
         loading={deleting}
         onConfirm={handleRetire}
         onCancel={() => setDeleteTarget(null)}

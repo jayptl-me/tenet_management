@@ -20,6 +20,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson, type ApiQueryError } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -435,11 +436,11 @@ export default function AttendanceDetailPage() {
     };
   })();
 
-  const handleDelete = async () => {
+  const handleDelete = async (reason?: string) => {
     if (!id) return;
     setIsDeleting(true);
     try {
-      await api.delete(`attendance/${id}`).json();
+      await api.delete(`attendance/${id}${archiveReasonQuery(reason)}`).json();
       // The day, the month calendar and the resident history all lose the day.
       queryClient.invalidateQueries({ queryKey: ['attendance'] });
       router.push('/attendance');
@@ -908,8 +909,9 @@ export default function AttendanceDetailPage() {
             title="Archive the attendance record"
             message={`Archive the attendance record of ${tenantName} for ${formatShortDate(record.date)}? The day leaves the active history and day counts, the office keeps the archived record and audit entry, and no message is sent.`}
             confirmLabel="Archive the record"
+            requireReason
             loading={isDeleting}
-            onConfirm={() => void handleDelete()}
+            onConfirm={(reason) => void handleDelete(reason)}
             onCancel={() => setConfirmDeleteOpen(false)}
           />
         </div>

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, ShieldCheck, Search, Info, UserRound } from 'lucide-react';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryData } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
@@ -329,12 +330,12 @@ function GuardiansContent() {
     guardians.find((row) => (row.tenant?._id ?? row.tenantId) === wardFilter)?.tenant?.user?.name ??
     (wardFilter ? `Resident ${wardFilter.slice(-6)}` : '');
 
-  const handleDeactivate = async () => {
+  const handleDeactivate = async (reason?: string) => {
     if (!deleteTarget) return;
     setDeleting(true);
     setError('');
     try {
-      await api.delete(`guardians/${deleteTarget._id}`).json();
+      await api.delete(`guardians/${deleteTarget._id}${archiveReasonQuery(reason)}`).json();
       setWriteResult(
         `The contact "${deleteTarget.name}" is switched off. The office kept the record, set the active flag to false, switched off the portal login of that person and wrote a delete entry in the audit log. The resident was not told and the guardian was not told.`,
       );
@@ -706,6 +707,7 @@ function GuardiansContent() {
         title="Switch the contact off"
         message={`The office keeps the record of "${deleteTarget?.name ?? ''}", sets its active flag to false, switches off the portal login of that person and writes a delete entry in the audit log. The resident is not told and the guardian is not told. You can switch the contact back on from the record at any time.`}
         confirmLabel="Switch it off"
+        requireReason
         loading={deleting}
         onConfirm={handleDeactivate}
         onCancel={() => setDeleteTarget(null)}

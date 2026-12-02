@@ -5,6 +5,7 @@ import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/reac
 import Link from 'next/link';
 import { Plus, Users, Download, Search, Info } from 'lucide-react';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryData, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
@@ -426,15 +427,17 @@ function TenantsContent() {
     (row) => !row.documents?.isVerified && (row.documents?.idUrl || row.documents?.photoUrl),
   ).length;
 
-  const handleDelete = async () => {
+  const handleDelete = async (reason?: string) => {
     if (!deleteTarget) return;
     setDeleting(true);
     setError('');
     try {
-      await api.delete(`tenants/${deleteTarget._id}`).json();
+      await api.delete(`tenants/${deleteTarget._id}${archiveReasonQuery(reason)}`).json();
       setDeleteTarget(null);
       await queryClient.invalidateQueries({ queryKey: TENANTS_LIST_KEY });
-      setWriteResult('Deletion saved. The office no longer lists this resident.');
+      setWriteResult(
+        'Archived. The record is kept for audit and no longer appears in the resident list.',
+      );
     } catch (err) {
       setError((await parseApiError(err)).message);
     } finally {
@@ -929,13 +932,14 @@ function TenantsContent() {
 
       <ConfirmModal
         open={!!deleteTarget}
-        title="Delete Tenant Permanently"
+        title="Archive the resident"
         message={
           deleteTarget?.user?.name
             ? `Permanently delete "${deleteTarget.user.name}" and ALL associated records: payments, invoices, complaints, visitors, guardians (including their portal logins), laundry slots, meal feedback, attendance, and leaves. Their bed is freed and their login is disabled. This cannot be undone - prefer Check Out for normal move-outs.`
             : 'Permanently delete this tenant and ALL associated records (payments, invoices, complaints, visitors, guardians, attendance, leaves)? Their bed is freed and their login is disabled. This cannot be undone.'
         }
-        confirmLabel="Delete Permanently"
+        confirmLabel="Archive the resident"
+        requireReason
         loading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
