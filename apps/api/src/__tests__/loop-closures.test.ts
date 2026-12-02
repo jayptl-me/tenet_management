@@ -511,6 +511,84 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     expect(row.isArchived).toBe(true);
   });
 
+  it('a cancelled payment does not lock its UTR against resubmission', async () => {
+    await seedAdmin();
+    const { residentToken, tenantId } = await seedResident('utr-resubmit');
+    const invoiceId = await seedInvoice(tenantId, '2026-10', 9000);
+    await seedPayment(tenantId, invoiceId, 9000, '2026-10', 'cancelled', 'UTRCANCEL001');
+
+    const res = await req('POST', '/api/v1/payments/submit-utr', residentToken, {
+      invoiceId,
+      utrNumber: 'UTRCANCEL001',
+    });
+    expect(res.status).toBe(201);
+
+    const rows = await Payment.find({ invoiceId, utrNumber: 'UTRCANCEL001' }).lean();
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.status).sort()).toEqual(['cancelled', 'pending_verification']);
+  });
+
+  it('an active payment still locks its UTR against duplicate submission', async () => {
+    await seedAdmin();
+    const { residentToken, tenantId } = await seedResident('utr-active-lock');
+    const invoiceId = await seedInvoice(tenantId, '2026-11', 9000);
+    await seedPayment(tenantId, invoiceId, 9000, '2026-11', 'pending_verification', 'UTRACTIVE001');
+
+    const res = await req('POST', '/api/v1/payments/submit-utr', residentToken, {
+      invoiceId,
+      utrNumber: 'UTRACTIVE001',
+    });
+    expect(res.status).toBe(409);
+  });
+
+  it('two simultaneous cash collections cannot over-collect one invoice', async () => {
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-race');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000);
+    const payload = {
+      tenantId,
+      invoiceId,
+      amount: 9000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+    };
+
+    const [first, second] = await Promise.all([
+      req('POST', '/api/v1/payments/offline', adminToken, payload),
+      req('POST', '/api/v1/payments/offline', adminToken, payload),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([201, 409]);
+
+    const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
+    expect(paidRows).toHaveLength(1);
+    const invoice = (await Invoice.findById(invoiceId).lean()) as unknown as AnyDoc;
+    expect(invoice.status).toBe('paid');
+    expect(invoice.outstandingBalance).toBe(0);
+  });
+
+  it('reconciliation reports invoice drift without repairing it', async () => {
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('reconcile');
+    const driftedId = await seedInvoice(tenantId, '2027-01', 9000);
+    const cleanId = await seedInvoice(tenantId, '2027-02', 9000);
+    await Invoice.findByIdAndUpdate(driftedId, { outstandingBalance: 1000 });
+
+    const res = await req('GET', '/api/v1/payments/reconciliation', adminToken);
+    expect(res.status).toBe(200);
+    const data = res.json.data as Record<string, unknown>;
+    expect(data.checked).toBe(2);
+    expect(data.driftCount).toBe(1);
+    const rows = data.rows as Array<Record<string, unknown>>;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.invoiceId).toBe(driftedId);
+    expect(rows[0]!.computedBalance).toBe(9000);
+    expect(rows[0]!.storedOutstandingBalance).toBe(1000);
+    expect(rows.some((row) => row.invoiceId === cleanId)).toBe(false);
+
+    const stillDrifted = (await Invoice.findById(driftedId).lean()) as unknown as AnyDoc;
+    expect(stillDrifted.outstandingBalance).toBe(1000);
+  });
+
   it('visitor delete archives the pass instead of erasing it', async () => {
     const { adminToken } = await seedAdmin();
     const { tenantId } = await seedResident('archive-visitor');
