@@ -23,6 +23,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
+  bool _submittingFeedback = false;
   String _mealType = 'lunch';
   int _rating = 4;
   final _comment = TextEditingController();
@@ -131,16 +132,20 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
       if (!mounted) return;
       setState(() => _feedbackHistory = rows);
     } on ApiException catch (e) {
-      if (e.isFeatureDisabled && mounted) {
+      if (!mounted) return;
+      if (e.isFeatureDisabled) {
         setState(() => _featureDisabled = true);
+      } else {
+        setState(() => _error = userErrorMessage(e));
       }
-    } catch (_) {
-      // best-effort
+    } catch (e) {
+      if (mounted) setState(() => _error = userErrorMessage(e));
     }
   }
 
   Future<void> _submitFeedback() async {
     final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    setState(() => _submittingFeedback = true);
     try {
       await ref.read(tenantRepositoryProvider).submitMealFeedback(
             date: date,
@@ -163,6 +168,8 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
       }
     } catch (e) {
       setState(() => _error = userErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _submittingFeedback = false);
     }
   }
 
@@ -451,8 +458,17 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                         ),
                         const SizedBox(height: 14),
                         FilledButton(
-                          onPressed: _submitFeedback,
-                          child: const Text('Submit feedback'),
+                          onPressed:
+                              _submittingFeedback ? null : _submitFeedback,
+                          child: _submittingFeedback
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text('Submit feedback'),
                         ),
                       ],
                     ),
