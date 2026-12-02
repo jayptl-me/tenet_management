@@ -2207,7 +2207,7 @@ Pinned capture proof now exists in `docs/audit/captures/2026-12-03-archive-integ
 | invoices | generation | billing month before move-in | GREEN on lane | server rejects pre-stay invoice month |
 | guardians | invoice rows | period legibility | GREEN on lane | billing month renders in words |
 | enquiries | edit | unknown stored source | GREEN on lane | invalid legacy value is read-only and is not overwritten; seed uses phone_call |
-| dashboard/attendance | today | one house day | PARTIAL | dashboard and attendance calendar render Asia/Kolkata/house day consistently; full visual proof pending |
+| dashboard/attendance | today | one house day | GREEN on lane | dashboard date is server-authored house time and attendance calendar rings the server today; visual proof pending |
 | floors | service health | open complaints | GREEN on lane | floor health counts service open complaints instead of claiming all OK |
 | floors | rent summary | printed room rent sum | GREEN on lane | floor rent sums all rooms the floor page prints and labels room count |
 | floors | edit counters | washing machines | GREEN on lane | edit rail reads same washing-machines endpoint as detail |

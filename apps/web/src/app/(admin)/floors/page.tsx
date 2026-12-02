@@ -606,7 +606,7 @@ function FloorsContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Floor rent /mo</strong> is the sum of
-          the monthly rent of the active rooms of that floor, one rent per room and not per bed.
+          the monthly rent of the rooms printed for that floor, one rent per room and not per bed.
           What a resident owes is raised from the rent on their own record.
         </p>
         <p>
