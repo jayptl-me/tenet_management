@@ -11,6 +11,10 @@ export interface INotificationDocument extends Document {
   /** Permanent recipient set so portal history survives mark-read (F1). */
   recipientUserIds: Schema.Types.ObjectId[];
   unreadBy: Schema.Types.ObjectId[];
+  isArchived?: boolean;
+  archivedAt?: Date | null;
+  archivedBy?: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   sentAt: Date;
   createdAt: Date;
 }
@@ -69,6 +73,10 @@ const notificationSchema = new Schema<INotificationDocument>(
       ref: 'User',
       default: [],
     },
+    isArchived: { type: Boolean, default: false },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
     sentAt: {
       type: Date,
       default: Date.now,
@@ -94,6 +102,7 @@ notificationSchema.index({ type: 1 });
 notificationSchema.index({ targetType: 1 });
 notificationSchema.index({ unreadBy: 1 });
 notificationSchema.index({ recipientUserIds: 1 });
+notificationSchema.index({ isArchived: 1, sentAt: -1 });
 
 export const Notification: Model<INotificationDocument> = model<INotificationDocument>(
   'Notification',

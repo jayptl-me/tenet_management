@@ -9,7 +9,7 @@ import {
   markAsRead,
   markAllAsRead,
   listNotifications,
-  deleteNotification,
+  archiveNotification,
   serializeNotification,
 } from '../services/notification.service.js';
 import { Notification } from '../models/notification.js';
@@ -263,28 +263,41 @@ notifRoutes.patch('/:id/read', async (c) => {
   });
 });
 
+// ── GET /api/v1/notifications/:id ────────────────────────
+// Admin can audit one retained notification by id, including an archived one.
+notifRoutes.get('/:id', adminOnly, async (c) => {
+  const user = c.get('user');
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid notification ID');
+  const doc = await Notification.findById(id);
+  if (!doc) return notFound(c, 'Notification');
+  return c.json({ success: true, data: serializeNotification(doc, user.sub) });
+});
+
 // ── DELETE /api/v1/notifications/:id ─────────────────────
+// DELETE is the transport verb; the lifecycle is archive, never hard-delete.
 notifRoutes.delete('/:id', adminOnly, async (c) => {
   const user = c.get('user');
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid notification ID');
 
-  const result = await deleteNotification(id);
+  const result = await archiveNotification(id, user.sub, c.req.query('reason')?.trim());
 
-  if (result.deletedCount === 0) {
+  if (!result.found) {
     return notFound(c, 'Notification');
   }
 
   await writeAuditLog({
     userId: user.sub,
-    action: 'delete',
+    action: 'archive',
     resource: 'notification',
     resourceId: id,
+    details: { alreadyArchived: result.alreadyArchived },
   });
 
   return c.json({
     success: true,
-    message: 'Notification deleted',
+    data: { message: 'Notification archived', archived: true },
   });
 });
 

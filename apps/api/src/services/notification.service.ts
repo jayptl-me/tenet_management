@@ -161,6 +161,7 @@ export async function createNotification(
 export async function getUnreadCount(userId: string): Promise<number> {
   return NotifModel.countDocuments({
     unreadBy: new mongoose.Types.ObjectId(userId),
+    isArchived: { $ne: true },
   });
 }
 
@@ -198,16 +199,26 @@ export async function markAllAsRead(userId: string): Promise<{ modifiedCount: nu
 }
 
 /**
- * Delete a single notification by ID (admin only).
+ * Archive a single notification by ID (admin only). The record stays readable
+ * by id for audit, but leaves every inbox and unread count.
  */
-export async function deleteNotification(
+export async function archiveNotification(
   notificationId: string,
-): Promise<{ deletedCount: number }> {
-  const result = await NotifModel.deleteOne({ _id: notificationId });
-  if (result.deletedCount > 0) {
+  archivedBy: string,
+  reason?: string,
+): Promise<{ found: boolean; alreadyArchived: boolean }> {
+  const doc = await NotifModel.findById(notificationId);
+  if (!doc) return { found: false, alreadyArchived: false };
+  const alreadyArchived = doc.isArchived === true;
+  if (!alreadyArchived) {
+    doc.isArchived = true;
+    doc.archivedAt = new Date();
+    doc.archivedBy = new mongoose.Types.ObjectId(archivedBy);
+    doc.archiveReason = reason?.slice(0, 500) || 'Archived by admin';
+    await doc.save();
     void broadcastBadgesUpdate();
   }
-  return { deletedCount: result.deletedCount };
+  return { found: true, alreadyArchived };
 }
 
 export function serializeNotification(
@@ -257,7 +268,7 @@ export async function listNotifications(
   options?: ListNotificationOptions,
 ): Promise<{ notifications: Record<string, unknown>[]; total: number }> {
   const objectId = new mongoose.Types.ObjectId(userId);
-  const filter: Record<string, any> = {};
+  const filter: Record<string, any> = { isArchived: { $ne: true } };
 
   const wantUnreadOnly =
     options?.status === 'unread' || (options?.unreadOnly === true && options?.status !== 'all');

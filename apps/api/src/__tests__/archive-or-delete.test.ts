@@ -10,10 +10,12 @@ import { Room } from '../models/room.js';
 import { DailyMenu } from '../models/dailyMenu.js';
 import { AuditLog } from '../models/auditLog.js';
 import { LaundrySlot } from '../models/laundrySlot.js';
+import { Notification } from '../models/notification.js';
 import noticeRoutes from '../routes/notices.js';
 import floorRoutes from '../routes/floors.js';
 import menuRoutes from '../routes/menus.js';
 import laundryRoutes from '../routes/laundry.js';
+import notificationRoutes from '../routes/notifications.js';
 
 type Json = Record<string, unknown>;
 type AnyDoc = Record<string, unknown>;
@@ -26,6 +28,7 @@ api.route('/notices', noticeRoutes);
 api.route('/floors', floorRoutes);
 api.route('/menus', menuRoutes);
 api.route('/laundry-slots', laundryRoutes);
+api.route('/notifications', notificationRoutes);
 app.route('/', api);
 
 async function req(method: string, path: string, token: string) {
@@ -127,5 +130,45 @@ describe('archiveOrDelete route policy', () => {
     expect((res.json.data as Json).message).toBe('Laundry slot archived');
     const stored = await LaundrySlot.collection.findOne({ _id: slot._id });
     expect(stored?.archivedAt).toBeInstanceOf(Date);
+  });
+
+  it('archives a notification, keeps it readable by id, and removes it from inboxes', async () => {
+    const admin = await user('admin');
+    const resident = await user('tenant');
+    const notification = await Notification.create({
+      targetType: 'individual',
+      targetIds: [resident.id],
+      title: 'Rent receipt ready',
+      body: 'The office has recorded your payment receipt.',
+      type: 'announcement',
+      recipientUserIds: [new mongoose.Types.ObjectId(resident.id)],
+      unreadBy: [new mongoose.Types.ObjectId(resident.id)],
+    });
+
+    const before = await req('GET', '/api/v1/notifications', resident.token);
+    expect(
+      (before.json.data as AnyDoc[]).some((row) => String(row.id) === String(notification._id)),
+    ).toBe(true);
+
+    const del = await req('DELETE', `/api/v1/notifications/${notification._id}`, admin.token);
+    expect(del.status).toBe(200);
+    expect((del.json.data as Json).message).toBe('Notification archived');
+
+    const stored = await Notification.collection.findOne({ _id: notification._id });
+    expect(stored?.isArchived).toBe(true);
+    expect(stored?.archivedAt).toBeInstanceOf(Date);
+
+    const detail = await req('GET', `/api/v1/notifications/${notification._id}`, admin.token);
+    expect(detail.status).toBe(200);
+    const after = await req('GET', '/api/v1/notifications', resident.token);
+    expect(
+      (after.json.data as AnyDoc[]).some((row) => String(row.id) === String(notification._id)),
+    ).toBe(false);
+    const audit = await AuditLog.collection.findOne({
+      action: 'archive',
+      resource: 'notification',
+      resourceId: String(notification._id),
+    });
+    expect(audit).not.toBeNull();
   });
 });
