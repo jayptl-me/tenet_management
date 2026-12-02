@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 
 const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
   '@playwright/test',
@@ -10,6 +11,28 @@ export const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
 export const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
 export const adminPassword = process.env.ADMIN_PASSWORD ?? 'Admin@123456';
 mkdirSync(OUT, { recursive: true });
+
+const DEVELOPER_COPY = /apps\/api\/src|\b(?:GET|POST|PUT|PATCH|DELETE) \/|\b[Tt]he server\b/;
+let buildVerified = false;
+export function verifyCaptureBuild() {
+  if (buildVerified) return;
+  const receipt = `${OUT}/BUILD.txt`;
+  if (!existsSync(receipt)) throw new Error(`capture build receipt missing: ${receipt}`);
+  const sha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
+  const text = readFileSync(receipt, 'utf8');
+  if (!text.includes(`sha: ${sha}`)) {
+    throw new Error(`capture build receipt is for another sha; expected ${sha}`);
+  }
+  buildVerified = true;
+}
+async function assertRenderedCopy(page, name, mode) {
+  const text = await page
+    .locator('body')
+    .innerText()
+    .catch(() => '');
+  const match = DEVELOPER_COPY.exec(text);
+  if (match) throw new Error(`${name}-${mode} renders developer copy: ${match[0]}`);
+}
 
 export async function loginToken() {
   const res = await fetch(`${API}/auth/login`, {
@@ -30,11 +53,14 @@ export async function apiData(token, path) {
 }
 
 async function shot(page, name, mode) {
+  verifyCaptureBuild();
+  await assertRenderedCopy(page, name, mode);
   await page.evaluate((m) => {
     document.documentElement.setAttribute('data-mode', m);
     localStorage.setItem('tenet-theme', JSON.stringify({ preset: 'saas', mode: m }));
   }, mode);
   await page.waitForTimeout(350);
+  await assertRenderedCopy(page, name, mode);
   await page.screenshot({ path: `${OUT}/${name}-${mode}.png`, fullPage: false });
 }
 export async function captureBoth(page, name) {
