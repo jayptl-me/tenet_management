@@ -189,7 +189,7 @@ const visitorTenantPopulate = {
 };
 
 visitors.get('/', authGuard, adminOnly, async (c) => {
-  const filter: Record<string, unknown> = { isArchived: { $ne: true } };
+  const filter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
 
   const status = c.req.query('status');
   if (status) filter.status = status;
@@ -241,7 +241,9 @@ visitors.get('/my', authGuard, tenantOnly, async (c) => {
     return notFound(c, 'Active tenant profile');
   }
 
-  const raw = await Visitor.find(safeFilter({ tenantId: tenant._id, isArchived: { $ne: true } }))
+  const raw = await Visitor.find(
+    safeFilter({ tenantId: tenant._id, isArchived: { $ne: true }, archivedAt: null }),
+  )
     .sort({ createdAt: -1 })
     .lean();
 
