@@ -223,6 +223,81 @@ const tenants = await db
   .find({ isActive: true })
   .sort({ moveInDate: 1 })
   .toArray();
+const rooms = await db
+  .collection('rooms')
+  .find({ isActive: { $ne: false } })
+  .sort({ roomNumber: 1 })
+  .toArray();
+
+// Captures must show a plausible house, not a wall of residents who all moved
+// in on the seed day. Stagger active stays across six months, deterministically.
+for (const [index, tenant] of tenants.entries()) {
+  const moveIn = new Date();
+  moveIn.setUTCDate(1);
+  moveIn.setUTCMonth(moveIn.getUTCMonth() - (5 - (index % 6)));
+  moveIn.setUTCDate(3 + (index % 18));
+  await db
+    .collection('tenants')
+    .updateOne({ _id: tenant._id }, { $set: { moveInDate: moveIn, moveOutDate: null } });
+}
+
+// A few departed residents give the six-month chart real history. They are
+// inactive and hold no bed now, but their stay rows remain on file.
+const departedCaptureResidents = [
+  ['Kavya Nair', 'kavya.nair@example.com', '+919876543221', 5, 3],
+  ['Manav Joshi', 'manav.joshi@example.com', '+919876543222', 4, 2],
+  ['Ishaan Bose', 'ishaan.bose@example.com', '+919876543223', 3, 1],
+];
+for (const [
+  index,
+  [name, email, phone, inMonthsAgo, outMonthsAgo],
+] of departedCaptureResidents.entries()) {
+  const room = rooms[index % Math.max(1, rooms.length)];
+  if (!room) continue;
+  const moveIn = new Date();
+  moveIn.setUTCDate(1);
+  moveIn.setUTCMonth(moveIn.getUTCMonth() - inMonthsAgo);
+  moveIn.setUTCDate(5 + index);
+  const moveOut = new Date();
+  moveOut.setUTCDate(1);
+  moveOut.setUTCMonth(moveOut.getUTCMonth() - outMonthsAgo);
+  moveOut.setUTCDate(12 + index);
+  let user = await db.collection('users').findOne({ email });
+  if (!user) {
+    const result = await db.collection('users').insertOne({
+      name,
+      email,
+      phone,
+      passwordHash: 'password123',
+      role: 'tenant',
+      isActive: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+    user = { _id: result.insertedId };
+  } else {
+    await db.collection('users').updateOne({ _id: user._id }, { $set: { name, isActive: false } });
+  }
+  await db.collection('tenants').updateOne(
+    { userId: user._id },
+    {
+      $set: {
+        roomId: room._id,
+        bedId: room.beds?.[0]?.bedId ?? 'A',
+        moveInDate: moveIn,
+        moveOutDate: moveOut,
+        monthlyRent: room.monthlyRent ?? 6500,
+        depositPaid: 5000,
+        isActive: false,
+        archivedAt: null,
+        isArchived: false,
+        updatedAt: now,
+      },
+      $setOnInsert: { createdAt: now },
+    },
+    { upsert: true },
+  );
+}
 const admin = await db.collection('users').findOne({ role: 'admin' });
 const inserted = {};
 

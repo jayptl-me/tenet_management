@@ -61,7 +61,7 @@ function FloorScrollRow({
       {/* Floor Subheader */}
       <div className="flex items-center justify-between border-b border-(--border-color)/60 pb-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-13 font-bold tracking-tight text-(--color-text-primary)">
+          <span className="text-13 font-mono font-bold tracking-tight text-(--color-text-primary)">
             {group.label}
           </span>
           <span className="text-10 rounded-full bg-(--color-surface-100) px-2 py-0.5 font-bold text-(--color-text-muted)">
@@ -134,10 +134,10 @@ function FloorScrollRow({
               {/* Room Title + Occupancy Tag */}
               <div>
                 <div className="flex items-center justify-between gap-1.5">
-                  <span className="font-mono text-13 font-bold tracking-tight text-(--color-text-primary) transition-colors group-hover:text-(--color-brand-600)">
+                  <span className="text-13 font-mono font-bold tracking-tight text-(--color-text-primary) transition-colors group-hover:text-(--color-brand-600)">
                     Room {room.roomNumber}
                   </span>
-                  <span className="inline-flex items-center gap-1 text-10 font-bold tracking-tight text-(--color-text-secondary)">
+                  <span className="text-10 inline-flex items-center gap-1 font-bold tracking-tight text-(--color-text-secondary)">
                     <span
                       className={clsx(
                         'h-1.5 w-1.5 rounded-full',

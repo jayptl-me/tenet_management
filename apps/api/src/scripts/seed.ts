@@ -220,6 +220,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       dob: new Date('1998-04-12T00:00:00.000Z'),
       bedIdx: 0,
       roomIdx: 0,
+      moveInMonthsAgo: 5,
     },
     {
       name: 'Priya Mehta',
@@ -228,6 +229,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       dob: new Date(Date.now() - 16 * 365.25 * 24 * 60 * 60 * 1000),
       bedIdx: 1,
       roomIdx: 1,
+      moveInMonthsAgo: 4,
     },
     {
       name: 'Amit Kumar',
@@ -236,6 +238,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       dob: new Date('1997-09-20T00:00:00.000Z'),
       bedIdx: 0,
       roomIdx: 3,
+      moveInMonthsAgo: 3,
     },
     {
       name: 'Sneha Patel',
@@ -244,6 +247,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       dob: new Date('1999-02-14T00:00:00.000Z'),
       bedIdx: 1,
       roomIdx: 4,
+      moveInMonthsAgo: 2,
     },
     {
       name: 'Vikram Rao',
@@ -252,6 +256,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       dob: new Date('1996-11-05T00:00:00.000Z'),
       bedIdx: 0,
       roomIdx: 6,
+      moveInMonthsAgo: 1,
     },
     {
       name: 'Neha Gupta',
@@ -260,6 +265,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       dob: new Date('2000-07-22T00:00:00.000Z'),
       bedIdx: 1,
       roomIdx: 7,
+      moveInMonthsAgo: 0,
     },
   ];
 
@@ -281,7 +287,12 @@ async function seedSampleData(adminId: string): Promise<void> {
       userId: user._id,
       roomId: room._id,
       bedId: room.beds[data.bedIdx].bedId,
-      moveInDate: new Date('2025-06-01'),
+      moveInDate: (() => {
+        const d = new Date();
+        d.setMonth(d.getMonth() - data.moveInMonthsAgo);
+        d.setDate(3 + data.roomIdx);
+        return d;
+      })(),
       depositPaid: 5000,
       monthlyRent: room.monthlyRent,
       isActive: true,
@@ -308,6 +319,51 @@ async function seedSampleData(adminId: string): Promise<void> {
     tenantPairs.push({ userId: user.id, tenantId: tenant.id });
   }
   logger.info({ count: sampleTenants.length }, 'Tenants + Users seeded');
+
+  // A plausible stay history needs departures too: these residents no longer
+  // occupy a bed, but their stays overlap earlier months of the dashboard chart.
+  const departedResidents = [
+    ['Kavya Nair', 'kavya.nair@example.com', '+919876543221', 2, 0, 5, 3],
+    ['Manav Joshi', 'manav.joshi@example.com', '+919876543222', 5, 0, 4, 2],
+    ['Ishaan Bose', 'ishaan.bose@example.com', '+919876543223', 7, 0, 3, 1],
+  ] as const;
+  for (const [
+    name,
+    email,
+    phone,
+    roomIdx,
+    bedIdx,
+    inMonthsAgo,
+    outMonthsAgo,
+  ] of departedResidents) {
+    const room = rooms[roomIdx];
+    if (!room) continue;
+    const moveIn = new Date();
+    moveIn.setMonth(moveIn.getMonth() - inMonthsAgo);
+    moveIn.setDate(6 + roomIdx);
+    const moveOut = new Date();
+    moveOut.setMonth(moveOut.getMonth() - outMonthsAgo);
+    moveOut.setDate(12 + roomIdx);
+    const user = await User.create({
+      name,
+      email,
+      phone,
+      passwordHash: 'password123',
+      role: 'tenant',
+      isActive: false,
+    });
+    await Tenant.create({
+      userId: user._id,
+      roomId: room._id,
+      bedId: room.beds[bedIdx]?.bedId ?? 'A',
+      moveInDate: moveIn,
+      moveOutDate: moveOut,
+      depositPaid: 5000,
+      monthlyRent: room.monthlyRent,
+      isActive: false,
+      emergencyContact: { name: `${name}'s Parent`, phone: '+919876543300', relation: 'parent' },
+    });
+  }
 
   // ── Invoices ────────────────────────────────────────
   const month = '2026-06';

@@ -5,7 +5,7 @@ import type { ChangeEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Plus, CheckCircle, XCircle, Shirt, Download, Info, TriangleAlert } from 'lucide-react';
+import { Plus, CheckCircle, XCircle, Shirt, Download, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
@@ -346,7 +346,7 @@ function LaundryContent() {
       const res = await api
         .post(`laundry-slots/${slot._id}/cancel`, { json: {} })
         .json<{ success: boolean; data: LaundryRow }>();
-      const committed = res?.data?.status ?? 'cancelled';
+      void res;
       const name = slot.tenant?.user?.name ?? 'The resident';
       setWriteResult(
         `Cancelled the slot of ${name} on ${slot.slotDate} at ${slot.slotTime}. The place is free again and the resident was not told.`,
@@ -668,10 +668,14 @@ function LaundryContent() {
           },
           {
             label: 'Busiest time',
-            value: busiest && busiest.rows.length >= CAPACITY - 1 ? `${busiest.rows.length} of ${CAPACITY} places` : '-',
-            hint: busiest && busiest.rows.length >= CAPACITY - 1
-              ? `${formatDay(busiest.day)} at ${busiest.time} - ${CAPACITY - busiest.rows.length} free`
-              : 'shown when a time is nearly full',
+            value:
+              busiest && busiest.rows.length >= CAPACITY - 1
+                ? `${busiest.rows.length} of ${CAPACITY} places`
+                : '-',
+            hint:
+              busiest && busiest.rows.length >= CAPACITY - 1
+                ? `${formatDay(busiest.day)} at ${busiest.time} - ${CAPACITY - busiest.rows.length} free`
+                : 'shown when a time is nearly full',
             tone: busiest && busiest.rows.length >= CAPACITY ? 'warning' : 'default',
           },
         ]}
