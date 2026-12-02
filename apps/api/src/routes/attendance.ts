@@ -346,9 +346,7 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
     existing.method = body.method;
     existing.verificationStatus = verificationStateForActor(authUser?.role, residentClass);
     existing.verifiedBy =
-      authUser?.role === 'admin'
-        ? (authUser.sub as unknown as typeof existing.verifiedBy)
-        : null;
+      authUser?.role === 'admin' ? (authUser.sub as unknown as typeof existing.verifiedBy) : null;
     existing.verifiedAt = authUser?.role === 'admin' ? new Date() : null;
     if (locationProof) existing.locationProof = locationProof as typeof existing.locationProof;
     await existing.save();
