@@ -818,6 +818,40 @@ if (tenants.length >= 3 && admin) {
     },
     { upsert: true },
   );
+  const dish = (name, description = '', category = 'main') => ({ name, description, category });
+  const weeklyPlans = [
+    ['Upma', 'Tea', 'Chole chawal', 'Curd', 'Mixed veg', 'Dal fry', 'Steamed rice', 'Banana'],
+    ['Aloo paratha', 'Curd', 'Veg pulao', 'Raita', 'Chana masala', 'Roti', 'Jeera rice', 'Tea'],
+    ['Idli sambar', 'Tea', 'Dal makhani', 'Jeera rice', 'Roti', 'Bhindi fry', 'Rice', 'Kheer'],
+    ['Poha', 'Tea', 'Kadhi chawal', 'Salad', 'Aloo gobi', 'Roti', 'Dal fry', 'Rice'],
+    ['Paratha', 'Curd', 'Rajma chawal', 'Salad', 'Palak paneer', 'Roti', 'Jeera rice', 'Fruit'],
+    ['Upma', 'Tea', 'Veg biryani', 'Raita', 'Dal tadka', 'Roti', 'Steamed rice', 'Pakoda'],
+  ];
+  for (const [index, plan] of weeklyPlans.entries()) {
+    const menuDate = new Date();
+    menuDate.setUTCDate(menuDate.getUTCDate() + index + 1);
+    const date = menuDate.toISOString().slice(0, 10);
+    await db.collection('dailymenus').updateOne(
+      { date },
+      {
+        $set: {
+          date,
+          meals: {
+            breakfast: [dish(plan[0], 'Fresh in the morning'), dish(plan[1], '', 'drink')],
+            lunch: [dish(plan[2], 'With salad'), dish(plan[3], '', 'side')],
+            dinner: [dish(plan[4]), dish(plan[5]), dish(plan[6])],
+            snacks: [dish(plan[7], 'With evening tea', 'snack')],
+          },
+          archivedAt: null,
+          archivedBy: null,
+          archiveReason: '',
+        },
+        $setOnInsert: { createdAt: now },
+      },
+      { upsert: true },
+    );
+  }
+
   await db.collection('laundryslots').updateOne(
     { tenantId: tenants[0]._id, slotDate: today, slotTime: '18:30' },
     {
