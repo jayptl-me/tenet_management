@@ -271,6 +271,7 @@ for (const [
       passwordHash: 'password123',
       role: 'tenant',
       isActive: false,
+      ntfyTopic: `capture-departed-${index + 1}`,
       createdAt: now,
       updatedAt: now,
     });
