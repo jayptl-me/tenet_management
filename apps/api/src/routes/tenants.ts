@@ -1513,7 +1513,7 @@ router.get('/:id/complaints', authGuard, async (c) => {
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
 
-  const complaints = await Complaint.find(safeFilter({ tenantId: id })).lean();
+  const complaints = await Complaint.find(safeFilter({ tenantId: id, archivedAt: null })).lean();
   return c.json({ success: true, data: complaints });
 });
 
@@ -2194,7 +2194,7 @@ router.get('/:id/activity', authGuard, async (c) => {
   }
 
   // 3. Complaints filed
-  const complaints = await Complaint.find(safeFilter({ tenantId: id }))
+  const complaints = await Complaint.find(safeFilter({ tenantId: id, archivedAt: null }))
     .select('title status createdAt')
     .sort({ createdAt: -1 })
     .lean();

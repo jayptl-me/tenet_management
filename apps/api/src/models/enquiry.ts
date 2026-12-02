@@ -11,6 +11,9 @@ export interface IEnquiryDocument extends Document {
   source: string;
   notes?: string;
   convertedTenantId?: Schema.Types.ObjectId | string;
+  archivedAt: Date | null;
+  archivedBy: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -64,6 +67,21 @@ const enquirySchema = new Schema<IEnquiryDocument>(
       type: Schema.Types.ObjectId,
       ref: 'Tenant',
       default: null,
+    },
+    archivedAt: {
+      type: Date,
+      default: null,
+    },
+    archivedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    archiveReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
     },
   },
   {

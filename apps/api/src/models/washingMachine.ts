@@ -12,6 +12,9 @@ export interface IWashingMachineDocument extends Document {
   timerEndsAt: Date | null;
   lastUsedAt: Date | null;
   notes: string;
+  archivedAt: Date | null;
+  archivedBy: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -68,6 +71,21 @@ const washingMachineSchema = new Schema<IWashingMachineDocument>(
       maxlength: [500, 'Notes cannot exceed 500 characters'],
       default: '',
     },
+    archivedAt: {
+      type: Date,
+      default: null,
+    },
+    archivedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    archiveReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
+    },
   },
   {
     timestamps: true,
@@ -85,7 +103,14 @@ const washingMachineSchema = new Schema<IWashingMachineDocument>(
 );
 
 // Compound unique: one machine number per floor
-washingMachineSchema.index({ floorId: 1, machineNumber: 1 }, { unique: true });
+washingMachineSchema.index(
+  { floorId: 1, machineNumber: 1 },
+  {
+    unique: true,
+    name: 'active_floor_machine_number_unique',
+    partialFilterExpression: { archivedAt: null },
+  },
+);
 washingMachineSchema.index({ floorId: 1, status: 1 });
 washingMachineSchema.index({ currentUserId: 1 });
 washingMachineSchema.index({ timerEndsAt: 1 });

@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import { Hono } from 'hono';
+import mongoose from 'mongoose';
+import { signAccessToken } from '../lib/jwt.js';
+import { globalErrorHandler } from '../middleware/errorHandler.js';
+import { User } from '../models/user.js';
+import { NoticePost } from '../models/noticePost.js';
+import { Floor } from '../models/floor.js';
+import { Room } from '../models/room.js';
+import { DailyMenu } from '../models/dailyMenu.js';
+import { LaundrySlot } from '../models/laundrySlot.js';
+import noticeRoutes from '../routes/notices.js';
+import floorRoutes from '../routes/floors.js';
+import menuRoutes from '../routes/menus.js';
+import laundryRoutes from '../routes/laundry.js';
+
+type Json = Record<string, unknown>;
+type AnyDoc = Record<string, unknown>;
+const createUser = User.create.bind(User) as unknown as (doc: AnyDoc) => Promise<AnyDoc>;
+
+const app = new Hono();
+app.onError(globalErrorHandler);
+const api = new Hono().basePath('/api/v1');
+api.route('/notices', noticeRoutes);
+api.route('/floors', floorRoutes);
+api.route('/menus', menuRoutes);
+api.route('/laundry-slots', laundryRoutes);
+app.route('/', api);
+
+async function req(method: string, path: string, token: string) {
+  const res = await app.request(path, { method, headers: { Authorization: `Bearer ${token}` } });
+  return { status: res.status, json: (await res.json()) as Json };
+}
+
+let n = 0;
+async function user(role: 'admin' | 'tenant') {
+  n += 1;
+  const doc = await createUser({
+    name: `Archive ${role} ${n}`,
+    email: `archive-${role}-${n}@example.com`,
+    phone: `+9196${String(10000000 + n).slice(-8)}`,
+    passwordHash: 'dummyhash',
+    role,
+    isActive: true,
+  });
+  return {
+    id: String(doc._id),
+    token: await signAccessToken({ sub: String(doc._id), role }),
+  };
+}
+
+describe('archiveOrDelete route policy', () => {
+  it('archives a published notice, keeps it readable to admin, and removes it from the resident feed', async () => {
+    const admin = await user('admin');
+    const resident = await user('tenant');
+    const notice = await NoticePost.create({
+      title: 'Water maintenance window',
+      content: 'Water will be off for one hour tomorrow morning.',
+      authorId: new mongoose.Types.ObjectId(admin.id),
+      targetType: 'all',
+    });
+
+    const before = await req('GET', '/api/v1/notices', resident.token);
+    expect(
+      (before.json.data as AnyDoc[]).some((row) => String(row._id) === String(notice._id)),
+    ).toBe(true);
+
+    const del = await req('DELETE', `/api/v1/notices/${notice._id}`, admin.token);
+    expect(del.status).toBe(200);
+    expect((del.json.data as Json).message).toBe('Notice archived');
+
+    const stored = await NoticePost.collection.findOne({ _id: notice._id });
+    expect(stored?.archivedAt).toBeInstanceOf(Date);
+    const detail = await req('GET', `/api/v1/notices/${notice._id}`, admin.token);
+    expect(detail.status).toBe(200);
+    const after = await req('GET', '/api/v1/notices', resident.token);
+    expect(
+      (after.json.data as AnyDoc[]).some((row) => String(row._id) === String(notice._id)),
+    ).toBe(false);
+  });
+
+  it('refuses to delete a floor that still holds active rooms', async () => {
+    const admin = await user('admin');
+    const floor = await Floor.create({ floorNumber: 91, label: 'Archive floor', totalRooms: 1 });
+    await Room.create({
+      roomNumber: 'A901',
+      floorId: floor._id,
+      sharingType: 2,
+      monthlyRent: 8000,
+      beds: Room.generateBeds(2),
+      isActive: true,
+    });
+    const res = await req('DELETE', `/api/v1/floors/${floor._id}`, admin.token);
+    expect(res.status).toBe(409);
+    expect((res.json.error as Json).message).toContain('room record');
+    expect(await Floor.findById(floor._id)).not.toBeNull();
+  });
+
+  it('deletes a future draft menu and audits the removal', async () => {
+    const admin = await user('admin');
+    const date = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const menu = await DailyMenu.create({ date, meals: { breakfast: [], lunch: [], dinner: [] } });
+    const res = await req('DELETE', `/api/v1/menus/${menu._id}`, admin.token);
+    expect(res.status).toBe(200);
+    expect((res.json.data as Json).message).toBe('Daily menu deleted');
+    expect(await DailyMenu.findById(menu._id)).toBeNull();
+  });
+
+  it('archives a booked laundry slot instead of destroying its history', async () => {
+    const admin = await user('admin');
+    const slot = await LaundrySlot.create({
+      tenantId: new mongoose.Types.ObjectId(),
+      slotDate: '2026-12-03',
+      slotTime: '10:00',
+      status: 'booked',
+    });
+    const res = await req('DELETE', `/api/v1/laundry-slots/${slot._id}`, admin.token);
+    expect(res.status).toBe(200);
+    expect((res.json.data as Json).message).toBe('Laundry slot archived');
+    const stored = await LaundrySlot.collection.findOne({ _id: slot._id });
+    expect(stored?.archivedAt).toBeInstanceOf(Date);
+  });
+});
