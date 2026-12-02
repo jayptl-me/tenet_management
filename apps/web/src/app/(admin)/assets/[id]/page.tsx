@@ -580,7 +580,7 @@ export default function AssetDetailPage() {
                   <DetailRow label="Count on hand" value={String(asset.quantity ?? 0)} />
                   <DetailRow
                     label="Low stock threshold"
-                    value={String(asset.lowStockThreshold ?? 0)}
+                    value={asset.lowStockThreshold ? String(asset.lowStockThreshold) : 'Not set'}
                   />
                   <DetailRow label="Added" value={formatDateTime(asset.createdAt)} />
                   <DetailRow label="Last updated" value={formatDateTime(asset.updatedAt)} />
@@ -840,9 +840,9 @@ export default function AssetDetailPage() {
                   {low ? 'Below its threshold' : 'Stock is fine'}
                 </p>
                 <p className="text-2xs mt-1 font-medium text-(--color-text-muted)">
-                  {asset.lowStockThreshold == null
-                    ? `${asset.quantity ?? 0} on hand; no low-stock threshold is set`
-                    : `${asset.quantity ?? 0} on hand against a threshold of ${asset.lowStockThreshold}`}
+                  {asset.lowStockThreshold
+                    ? `${asset.quantity ?? 0} on hand against a threshold of ${asset.lowStockThreshold}`
+                    : `${asset.quantity ?? 0} on hand; no low-stock threshold is set`}
                 </p>
               </div>
             </div>
