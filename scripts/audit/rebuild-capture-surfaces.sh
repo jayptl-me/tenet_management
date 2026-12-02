@@ -17,7 +17,7 @@ for port in 3000 8080; do
   if [ -n "$pids" ]; then kill $pids 2>/dev/null || true; fi
 done
 sleep 2
-rm -rf apps/web/.next
+if [ -d apps/web/.next ]; then mv apps/web/.next "/tmp/tenet-next-backup-$SHA-$(date +%s)"; fi
 (cd apps/web && bun run build)
 (cd apps/web && nohup bun run start >/tmp/tenet-capture-admin.log 2>&1 & echo $! >/tmp/tenet-capture-admin.pid)
 for i in $(seq 1 90); do
@@ -36,7 +36,7 @@ done
   echo "sha: $SHA"
   echo "source_sha: $SOURCE_SHA"
   echo "built_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo "admin_command: rm -rf apps/web/.next && (cd apps/web && bun run build) && (cd apps/web && bun run start)"
+  echo "admin_command: mv apps/web/.next /tmp/tenet-next-backup-<sha>-<time> && (cd apps/web && bun run build) && (cd apps/web && bun run start)"
   echo "portal_command: (cd mobile && flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1) && python3 -m http.server 8080 --directory mobile/build/web"
   echo "admin_pid: $(cat /tmp/tenet-capture-admin.pid)"
   echo "portal_pid: $(cat /tmp/tenet-capture-portal.pid)"
