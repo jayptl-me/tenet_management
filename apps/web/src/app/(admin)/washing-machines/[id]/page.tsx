@@ -164,20 +164,20 @@ function eventDescription(event: AuditEvent): string {
   const duration = detailNumber(event.details, 'duration');
   if (action === 'claim') {
     const minutes = duration === null ? '' : ` for ${duration} minutes`;
-    return `${actor} claimed the machine${minutes}. The server stamped the claim and the timer on it.`;
+    return `${actor} claimed the machine${minutes}.`;
   }
   if (action === 'release') {
-    return `${actor} released the claim. The server set the machine free to claim and cleared the claim.`;
+    return `${actor} released the claim. The machine is free to claim.`;
   }
   const status = detailString(event.details, 'status');
   if (status !== null) {
-    return `${actor} set the state to ${statusLabel(status)}. The server cleared the claim on the machine.`;
+    return `${actor} set the state to ${statusLabel(status)}. The claim was cleared.`;
   }
   if (event.action === 'create') {
-    return `${actor} registered the machine. The server wrote it on its floor.`;
+    return `${actor} registered the machine on its floor.`;
   }
   if (event.action === 'delete') {
-    return `${actor} deleted the machine. The server removed the record.`;
+    return `${actor} removed the machine from the register.`;
   }
   return `${actor} wrote the machine.`;
 }
@@ -261,14 +261,14 @@ export default function WashingMachineDetailPage() {
           .post(`washing-machines/${machine._id}/release`)
           .json<{ success: boolean; data: MachineDetail }>();
         setWriteResult(
-          `${machineName(machine)} reads ${statusLabel(res.data.status)} now, the server says. The claim was cleared. The resident was not told: they see the machine free the next time they open the app.`,
+          `${machineName(machine)} is now ${statusLabel(res.data.status)}. The claim was cleared. The resident was not told.`,
         );
       } else {
         const res = await api
           .put(`washing-machines/${machine._id}`, { json: { status: pending } })
           .json<{ success: boolean; data: MachineDetail }>();
         setWriteResult(
-          `${machineName(machine)} reads ${statusLabel(res.data.status)} now, the server says. The claim on it was cleared. The residents of the floor were not told: they read the machine list themselves.`,
+          `${machineName(machine)} is now ${statusLabel(res.data.status)}. The claim was cleared. The residents were not told.`,
         );
       }
       setPending(null);
@@ -288,7 +288,7 @@ export default function WashingMachineDetailPage() {
         title="Washing machine"
         description="The machine could not be read"
         backHref="/washing-machines"
-        error={error || 'The server has no washing machine with that id.'}
+        error={error || 'No washing machine found for this reference.'}
         maxWidth="full"
       />
     );
@@ -306,7 +306,7 @@ export default function WashingMachineDetailPage() {
       return {
         title: 'Release the machine',
         message:
-          'The server sets the machine back to free to claim and clears the claim, so a resident of the floor can take it right away. It writes an update entry in the audit log. ' +
+          'Release the machine and clear the claim so a resident of the floor can take it right away. This is logged in the audit trail. ' +
           (holder
             ? `The resident who held it (${holder}) is not told: they see the machine free the next time they open the app.`
             : 'The resident who held it is not told: they see the machine free the next time they open the app.'),
@@ -318,7 +318,7 @@ export default function WashingMachineDetailPage() {
       return {
         title: 'Report the machine as down',
         message:
-          'The server writes the state down and clears the claim on the machine, so nobody can claim it until it is brought back. It writes an update entry in the audit log. ' +
+          'Mark the machine down and clear the claim, so nobody can claim it until it is brought back. This is logged in the audit trail. ' +
           (holder
             ? `The resident holding it (${holder}) loses the machine right away and is not told: they meet the refusal when they try to claim it.`
             : 'The residents of the floor are not told: they meet the refusal when they try to claim it.'),
@@ -329,7 +329,7 @@ export default function WashingMachineDetailPage() {
     return {
       title: 'Bring the machine back into the pool',
       message:
-        'The server writes the state free to claim and clears any claim on the machine, so a resident of the floor can claim it right away. It writes an update entry in the audit log. The residents of the floor are not told: they read the machine list themselves.',
+        'Bring the machine back as free to claim and clear any claim. The residents of the floor are not told; they read the machine list themselves.',
       confirmLabel: 'Bring it back',
       variant: 'warning' as const,
     };
@@ -387,7 +387,7 @@ export default function WashingMachineDetailPage() {
         <ContentFrame
           rail={
             <>
-              {/* The machine itself: the numbers the server holds for it. */}
+              {/* The machine itself: the recorded numbers for it. */}
               <DetailCard title="The machine" icon={<WashingMachine />}>
                 <DetailList>
                   <DetailRow label="Machine number" value={`#${machine.machineNumber}`} />
@@ -470,8 +470,7 @@ export default function WashingMachineDetailPage() {
                 ) : (
                   <p className="text-sm font-medium text-(--color-text-secondary)">
                     Nobody holds this machine right now. A resident of the floor claims it from
-                    their own machine list, and the server refuses a claim on a machine that is not
-                    free to claim.
+                    their own machine list. A machine that is not free cannot be claimed.
                   </p>
                 )}
               </DetailCard>
@@ -479,15 +478,15 @@ export default function WashingMachineDetailPage() {
               {/* What the residents are told, and what they are not. */}
               <DetailCard title="What the residents are told" icon={<Clock />}>
                 <p className="text-2xs leading-relaxed font-medium text-(--color-text-secondary)">
-                  Nothing. The server sends no message for a claim, a release or a state change. The
-                  residents are pulled, not pushed: they read the machine list of their own floor
-                  right before they claim, and a claim on a machine that is not free to claim is
-                  refused. That list is the channel of this module.
+                  Nothing. No message is sent for a claim, release or state change. Residents read
+                  the machine list of their own floor right before they claim, and a claim on a
+                  machine that is not free to claim is refused. That list is the channel of this
+                  module.
                 </p>
               </DetailCard>
 
               {/* The office actions of this module, on the page of the machine
-                  they act on, with the rule the server applies to each. */}
+                  they act on, with what each action does. */}
               <DetailCard title="The office can act here" icon={<Wrench />}>
                 <div className="space-y-3">
                   <div>
@@ -495,8 +494,7 @@ export default function WashingMachineDetailPage() {
                       Release a claim that is stuck
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      The server sets the machine free to claim and clears the claim, whatever the
-                      timer says. The resident is not told.
+                      Releasing clears the claim whatever the timer says. The resident is not told.
                     </p>
                   </div>
                   <div>
@@ -504,9 +502,8 @@ export default function WashingMachineDetailPage() {
                       Report a machine as down
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      The server writes the state down and clears the claim, so the machine leaves
-                      the pool a resident claims from. The residents are not told: they meet the
-                      refusal.
+                      Marking it down clears the claim and removes it from the pool. Residents are
+                      not told; they meet the refusal.
                     </p>
                   </div>
                   <div>
@@ -514,8 +511,8 @@ export default function WashingMachineDetailPage() {
                       Bring a machine back
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      The server writes the state free to claim and clears any claim, so the machine
-                      joins the pool again. The residents are not told: they read the list.
+                      Bringing it back clears any claim and returns it to the pool. Residents are
+                      not told; they read the list.
                     </p>
                   </div>
                   <div>
@@ -523,8 +520,7 @@ export default function WashingMachineDetailPage() {
                       Write a claim yourself
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      The server refuses it. A claim is written by a resident, and only a resident:
-                      the claim route answers anyone else with a refusal.
+                      Only a resident can write a claim. Anyone else is refused.
                     </p>
                   </div>
                 </div>
@@ -596,8 +592,7 @@ export default function WashingMachineDetailPage() {
                   </p>
                   <p className="text-2xs mt-1 font-medium text-(--color-text-muted)">
                     A claim holds the machine for {machine.timerDuration ?? 0} minutes unless the
-                    resident picks a shorter window. The server releases it on its own when the
-                    window runs out.
+                    resident picks a shorter window. It is released when the window runs out.
                   </p>
                 </div>
               </div>
@@ -624,13 +619,13 @@ export default function WashingMachineDetailPage() {
                 />
               ) : (
                 <p className="text-sm font-medium text-(--color-text-muted)">
-                  The server holds no entry for this machine yet. A claim, a release and a state
-                  change are all written here as they happen.
+                  No entry exists for this machine yet. Claims, releases and state changes appear
+                  here as they happen.
                 </p>
               )}
               <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                The trail is the server&apos;s and it is deleted after 90 days. The record of the
-                machine holds the claim that runs now; everything before it is here.
+                The audit trail is kept deliberately. The machine record holds the active claim;
+                everything before it is here.
               </p>
             </DetailCard>
 

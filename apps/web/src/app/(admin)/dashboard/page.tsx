@@ -221,15 +221,15 @@ const STATUS_PRIORITY: Record<string, number> = {
 // The prose of the panels lives here, so that it is read as one piece and
 // not as a paragraph of a screen.
 
-const ACT_NOW_NOTE = `Every link opens the list it names, already filtered. Every count is the server's own count of that list.`;
+const ACT_NOW_NOTE = `Every link opens the list it names, already filtered. Every count covers that list.`;
 
-const MONEY_NOTE = `Collected is what the server reports as paid for the bills of the month it names. Billed is the gross total of the invoices it raised for that month, before anything was paid against them. A payment that is still waiting for its verification is not counted as collected.`;
+const MONEY_NOTE = `Collected is the amount paid against the bills of the named month. Billed is the gross total raised for that month before payments. A payment waiting for verification is not collected.`;
 
 const BILLS_NOTE = `A bill that is not paid is a resident who owes money: the row opens the bills of that state for the month, so the office can chase them.`;
 
-const LEGEND_TRUTH = `Every number on this page is the server's own count, read from GET /dashboard/stats. The dashboard has no filters: it is the whole building, and it says which day and which month it is showing.`;
+const LEGEND_TRUTH = `Every number on this page covers the whole building. The dashboard has no filters, and it names the day and month it is showing.`;
 
-const LEGEND_MONEY = `The money covers the month the server names. Collected is what the server reports as paid for the bills of that month; billed is the gross total it raised for that month, before anything was paid against it. The ledger cannot be filtered by billing month from a link, so the money opens the whole ledger.`;
+const LEGEND_MONEY = `The money covers the named month. Collected is paid against its bills; billed is the gross total raised before payments. The money opens the whole ledger.`;
 
 const LEGEND_BEDS = `The bed map counts the beds of the rooms in service. The occupancy history counts the residents whose stay overlaps each month, so the two are not the same measure and the panel says which is which.`;
 
@@ -593,14 +593,14 @@ export default function DashboardPage() {
     {
       label: 'Open complaints',
       value: String(openComplaints),
-      hint: 'the server holds them as open',
+      hint: 'currently open',
       tone: openComplaints > 0 ? 'danger' : 'success',
       onClick: openOpenComplaints,
     },
     {
       label: 'New leads',
       value: String(newLeads),
-      hint: 'enquiries the server holds as new',
+      hint: 'new enquiries',
       tone: newLeads > 0 ? 'warning' : 'success',
       onClick: openNewLeads,
     },
@@ -611,7 +611,7 @@ export default function DashboardPage() {
       {/* ── Header ─────────────────────────────────────────────────── */}
       <PageHeader
         title="Dashboard"
-        description={`${todayLabel} · the whole building, no filters · the server answered at ${answeredAt || 'the first load'}`}
+        description={`${todayLabel} · the whole building, no filters · updated ${answeredAt || 'on first load'}`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" disabled={isRefreshing} onClick={handleRefresh}>
@@ -652,7 +652,7 @@ export default function DashboardPage() {
             <PanelEmpty
               icon={<BedDouble className="h-10 w-10" />}
               title="No room in service"
-              description="The server holds no active room, so it holds no bed either."
+              description="No active room or bed is registered."
               action={{
                 label: 'Open the rooms',
                 onClick: () => router.push('/rooms'),
@@ -672,7 +672,7 @@ export default function DashboardPage() {
             <PanelEmpty
               icon={<Users className="h-10 w-10" />}
               title="No stay history yet"
-              description="The server has no resident record with a move-in date to place in a month."
+              description="No resident record has a move-in date for this view."
               action={{
                 label: 'Open the residents',
                 onClick: () => router.push('/tenants'),
@@ -716,7 +716,7 @@ export default function DashboardPage() {
             <PanelEmpty
               icon={<IndianRupee className="h-10 w-10" />}
               title="No money recorded yet"
-              description="The server holds no payment and no invoice for the last six months."
+              description="No payment or invoice exists for the last six months."
               action={{
                 label: 'Open the ledger',
                 onClick: () => router.push('/payments'),
@@ -746,7 +746,7 @@ export default function DashboardPage() {
         <Surface as="div" variant="card" padding="md" className="flex flex-col">
           <PanelHeader
             title={`Bills of ${monthShort}`}
-            subtitle="every bill the server holds for this month, by what it is waiting for"
+            subtitle="every bill for this month, by what it is waiting for"
             actionLabel="Open the bills"
             onAction={() => router.push(`/invoices?month=${month}`)}
           />
@@ -798,7 +798,7 @@ export default function DashboardPage() {
             <PanelEmpty
               icon={<CheckCircle2 className="h-10 w-10" />}
               title="No complaint logged"
-              description="The server holds no complaint for this building."
+              description="No complaint exists for this building."
               action={{
                 label: 'Open the complaint board',
                 onClick: () => router.push('/complaints'),
@@ -825,7 +825,7 @@ export default function DashboardPage() {
           <Surface as="div" variant="card" padding="md">
             <PanelHeader
               title="What the residents complain about"
-              subtitle="every complaint the server holds, by its category"
+              subtitle="every complaint, by category"
               actionLabel="Open the categories"
               onAction={() => router.push('/complaints')}
             />
@@ -847,7 +847,7 @@ export default function DashboardPage() {
           <Surface as="div" variant="card" padding="md">
             <PanelHeader
               title="The complaints just raised"
-              subtitle={`the ${stats.recent.complaints.length} most recent complaints the server holds`}
+              subtitle={`the ${stats.recent.complaints.length} most recent complaints`}
               actionLabel="Open the board"
               onAction={() => router.push('/complaints')}
             />
@@ -855,7 +855,7 @@ export default function DashboardPage() {
               <PanelEmpty
                 icon={<CheckCircle2 className="h-10 w-10" />}
                 title="Nothing was raised"
-                description="The server holds no complaint."
+                description="No complaint exists."
                 action={{
                   label: 'Log a complaint',
                   onClick: () => router.push('/complaints/new'),
@@ -940,7 +940,7 @@ export default function DashboardPage() {
             <PanelEmpty
               icon={<Wifi className="h-10 w-10" />}
               title="No service row yet"
-              description="The server holds no service status for any floor."
+              description="No floor service status is recorded."
               action={{
                 label: 'Open the service board',
                 onClick: () => router.push('/services'),
@@ -1043,7 +1043,7 @@ export default function DashboardPage() {
           <Surface as="div" variant="card" padding="md">
             <PanelHeader
               title="Meals"
-              subtitle="the rating the server holds for each meal, day by day over the last 14 days"
+              subtitle="meal ratings day by day over the last 14 days"
               actionLabel="Open the meals"
               onAction={() => router.push('/meals')}
             />
@@ -1051,7 +1051,7 @@ export default function DashboardPage() {
               <PanelEmpty
                 icon={<UtensilsCrossed className="h-10 w-10" />}
                 title="No meal feedback in the last 14 days"
-                description="The server holds no rating for any meal of that window."
+                description="No meal rating exists for that window."
                 action={{
                   label: 'Open the meals',
                   onClick: () => router.push('/meals'),
@@ -1089,7 +1089,7 @@ export default function DashboardPage() {
               <PanelEmpty
                 icon={<PhoneCall className="h-10 w-10" />}
                 title="No enquiry yet"
-                description="The server holds no enquiry for this building."
+                description="No enquiry exists for this building."
                 action={{
                   label: 'Open the leads',
                   onClick: () => router.push('/enquiries'),
@@ -1139,7 +1139,7 @@ export default function DashboardPage() {
           <Surface as="div" variant="card" padding="md">
             <PanelHeader
               title="Complaints by day this month"
-              subtitle="every complaint the server holds for the days of this month; a day opens that day"
+              subtitle="every complaint for this month; a day opens that day"
               actionLabel="Open the board"
               onAction={() => router.push('/complaints')}
             />
