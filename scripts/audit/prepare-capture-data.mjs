@@ -651,6 +651,17 @@ if (tenants.length >= 3 && admin) {
     else await db.collection('noticeposts').insertOne({ ...row, createdAt });
   }
 
+  await db.collection('noticeposts').updateMany(
+    { title: { $in: ['Monthly Maintenance - June 15'] }, archivedAt: null },
+    {
+      $set: {
+        archivedAt: now,
+        archivedBy: admin._id,
+        archiveReason: 'Past notice kept out of the current capture board',
+      },
+    },
+  );
+
   const arrival = new Date();
   arrival.setHours(15, 10, 0, 0);
   const departure = new Date();
