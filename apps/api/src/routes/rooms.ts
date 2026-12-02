@@ -814,7 +814,7 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
   if (activeCount > 0) {
     return conflict(
       c,
-      `Cannot delete room: ${activeCount} active tenant(s) still occupy this room. Please check them out first.`,
+      `Cannot archive room: ${activeCount} active tenant(s) still occupy this room. Please check them out first.`,
       'ACTIVE_TENANTS',
     );
   }
@@ -832,7 +832,7 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
 
   await writeAuditLog({
     userId: user.sub,
-    action: 'delete',
+    action: 'archive',
     resource: 'room',
     resourceId: id,
     details: {
