@@ -256,8 +256,9 @@ class TenantRepository {
       final data = await _api.getJson('tenants/$tenantId', parse: (d) => d);
       if (data is Map) return Map<String, dynamic>.from(data);
       return null;
-    } catch (_) {
-      return null;
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
     }
   }
 
