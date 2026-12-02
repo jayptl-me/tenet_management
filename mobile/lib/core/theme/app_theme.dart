@@ -129,6 +129,28 @@ class AppTheme {
       brandDark = Color(0xFF115E59),
       surface = Color(0xFFF8FAFC),
       card = Color(0xFFFFFFFF);
+
+  /// Warning surfaces must stay inside the active light or dark theme. The
+  /// dark variant keeps the warning hue but puts it on the theme card instead
+  /// of leaving a cream light-mode panel inside a dark screen.
+  static ({Color bg, Color text, Color border}) warningBannerColors(
+    BuildContext context,
+  ) {
+    if (Theme.of(context).brightness == Brightness.dark) {
+      final tokens = tokensOf(context);
+      return (
+        bg: Color.alphaBlend(warning.withValues(alpha: 0.14), tokens.card),
+        text: warningDark,
+        border: warningDark.withValues(alpha: 0.45),
+      );
+    }
+    return (
+      bg: warningSoft,
+      text: warningText,
+      border: warning.withValues(alpha: 0.35),
+    );
+  }
+
   static List<PortalThemeTokens> themes(Brightness b) =>
       [for (final s in _specs) _tokens(s, b)];
   static PortalThemeTokens tokensOf(BuildContext context) =>

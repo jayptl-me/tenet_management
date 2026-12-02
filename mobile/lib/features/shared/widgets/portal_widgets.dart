@@ -7,6 +7,9 @@ import '../../../core/theme/app_theme.dart';
 String humanStatusLabel(Object? value) {
   final raw = value?.toString().trim() ?? '';
   if (raw.isEmpty || raw == '--') return '--';
+  if (raw.replaceAll('-', '_').toLowerCase() == 'pending_verification') {
+    return 'Awaiting verification';
+  }
   return raw
       .replaceAll('-', '_')
       .split('_')
