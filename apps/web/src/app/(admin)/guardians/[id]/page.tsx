@@ -276,8 +276,8 @@ export default function GuardianDetailPage() {
       await refreshAfterWrite();
       setWriteResult(
         nextActive
-          ? 'The contact is live again. The server reports the guardian as active and the portal login of that person works again. The person was not told: they find out when they sign in.'
-          : 'The contact is switched off. The server kept the record, set the active flag to false, switched off the portal login of that person and wrote an update entry in the audit log. The resident was not told and the guardian was not told.',
+          ? 'The contact is live again and their portal login works. They were not told; they find out when they sign in.'
+          : 'The contact is switched off and their portal login is off. Neither the resident nor the guardian was told.',
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -292,7 +292,7 @@ export default function GuardianDetailPage() {
         title="Guardian Details"
         description="View guardian information"
         backHref="/guardians"
-        error={loadError || 'The server holds no guardian with that id.'}
+        error={loadError || 'No guardian found for this reference.'}
         maxWidth="full"
       />
     );
@@ -432,7 +432,7 @@ export default function GuardianDetailPage() {
               </DetailList>
             </div>
 
-            {/* The money number of the record: the server's dues summary for the
+            {/* The money number of the record: the dues summary for the
                 resident this contact pays for. */}
             <div className={`${surfaceCardClass} p-5`}>
               <p className="tracking-label text-xs font-semibold text-(--color-text-muted) uppercase">
@@ -444,7 +444,7 @@ export default function GuardianDetailPage() {
                 </p>
               ) : duesPending ? (
                 <p className="mt-2 text-sm font-semibold text-(--color-text-muted)">
-                  reading the server&apos;s dues...
+                  loading dues...
                 </p>
               ) : duesErrorMessage ? (
                 <p className="mt-2 text-sm font-semibold text-(--color-danger-700)">
@@ -465,13 +465,13 @@ export default function GuardianDetailPage() {
               )}
               {unknownBalance && (
                 <p className="text-2xs mt-1 font-semibold text-(--color-warning-700)">
-                  The server holds an open invoice whose total it does not know. That amount is
-                  outstanding, never zero, and it is missing from the sum above.
+                  One open invoice has no reported total. That amount is outstanding, never zero,
+                  and is missing from the sum above.
                 </p>
               )}
               <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-                The server&apos;s dues summary for {residentName}. The resident reads the same
-                summary on their phone, and so does this contact.
+                Dues summary for {residentName}. The resident and this contact read the same
+                summary.
               </p>
               <div className="text-2xs mt-3 space-y-1 font-medium text-(--color-text-secondary)">
                 <p>
@@ -532,9 +532,8 @@ export default function GuardianDetailPage() {
             {!guardian.tenant ? (
               <div className="space-y-2">
                 <p className="text-sm text-(--color-text-muted)">
-                  This contact has no resident on its record. The server holds a resident id on
-                  every guardian, so the resident it points at was deleted without this contact
-                  being switched off.
+                  This contact has no resident on its record. The linked resident is missing while
+                  this contact is still active.
                 </p>
                 <p className="text-2xs font-medium text-(--color-text-muted)">
                   The contact keeps its name, its number and its history. The office decides what to
@@ -609,7 +608,7 @@ export default function GuardianDetailPage() {
                   <p className="text-2xs font-medium text-(--color-text-muted)">
                     The money of this resident belongs to the ledger: the bills are raised from the
                     rent on the resident record and the payments are recorded against the bill. What
-                    this page shows is what the resident owes, read from the server.
+                    this page shows what the resident owes.
                   </p>
                   {wardPending ? (
                     <p className="text-sm text-(--color-text-muted)">Reading the resident...</p>
@@ -620,8 +619,8 @@ export default function GuardianDetailPage() {
                   ) : (
                     <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
                       {ward?.isActive === false
-                        ? 'The stay of this resident is over: the server keeps no open invoice for a resident whose stay is over, so nothing is owed here.'
-                        : 'The resident is in house. The bills below are the ones the server holds for them.'}
+                        ? 'The stay of this resident is over, so nothing is owed here.'
+                        : 'The resident is in house. Their bills are below.'}
                     </p>
                   )}
                 </div>
@@ -632,7 +631,7 @@ export default function GuardianDetailPage() {
           {/* ── The invoices behind the dues ── */}
           <DetailCard title="The invoices behind it" icon={<Receipt />}>
             {wardInvoicesPending ? (
-              <p className="text-sm text-(--color-text-muted)">reading the server...</p>
+              <p className="text-sm text-(--color-text-muted)">loading...</p>
             ) : wardInvoicesErrorMessage ? (
               <p className="text-sm font-medium text-(--color-danger-700)">
                 {wardInvoicesErrorMessage}
@@ -640,7 +639,7 @@ export default function GuardianDetailPage() {
             ) : wardInvoiceRows.length === 0 ? (
               <div className="space-y-2">
                 <p className="text-sm text-(--color-text-muted)">
-                  The server holds no invoice for this resident.
+                  No invoice exists for this resident.
                 </p>
                 {wardId && (
                   <Button
@@ -696,9 +695,8 @@ export default function GuardianDetailPage() {
                   </Link>
                 ))}
                 <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-                  The balance of each invoice is the server&apos;s own number (the settled sum of
-                  the paid payments against the total). An invoice whose total the server does not
-                  know carries no balance: it is outstanding, never settled.
+                  The balance of each invoice is the settled payments against its total. An invoice
+                  with no reported total is outstanding, never settled.
                 </p>
               </div>
             )}
@@ -707,7 +705,7 @@ export default function GuardianDetailPage() {
           {/* ── The other contacts of the same resident ── */}
           <DetailCard title="The other contacts of this resident" icon={<Users />}>
             {wardContactsPending ? (
-              <p className="text-sm text-(--color-text-muted)">reading the server...</p>
+              <p className="text-sm text-(--color-text-muted)">loading...</p>
             ) : wardContactsErrorMessage ? (
               <p className="text-sm font-medium text-(--color-danger-700)">
                 {wardContactsErrorMessage}
@@ -775,8 +773,8 @@ export default function GuardianDetailPage() {
                 events={calendarEvents}
               />
               <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                The stay starts on the move-in date the server holds. The marks are the bills of
-                this resident on their due date.
+                The stay starts on the resident's move-in date. The marks are their bills on the due
+                date.
               </p>
             </DetailCard>
           )}
@@ -841,7 +839,7 @@ export default function GuardianDetailPage() {
       <ConfirmModal
         open={confirming}
         title="Switch the contact off"
-        message={`The server keeps the record of "${guardian?.name ?? ''}", sets its active flag to false, switches off the portal login of that person and writes an update entry in the audit log. The resident is not told and the guardian is not told. You can switch the contact back on from this page at any time.`}
+        message={`Switch off "${guardian?.name ?? ''}"? The record is kept, their portal login is switched off, and neither the resident nor the guardian is told. You can switch the contact back on here at any time.`}
         confirmLabel="Switch it off"
         loading={working}
         onConfirm={() => void handleToggleActive(false)}

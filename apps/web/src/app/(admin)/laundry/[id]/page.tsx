@@ -110,19 +110,19 @@ const LADDER = [
   {
     key: 'booked',
     label: 'Booked',
-    route: 'POST /laundry-slots',
+    route: 'booked',
     who: 'the resident or the office',
   },
   {
     key: 'confirmed',
     label: 'Confirmed',
-    route: 'PUT /laundry-slots/:id',
+    route: 'office update',
     who: 'the office',
   },
   {
     key: 'completed',
     label: 'Completed',
-    route: 'PUT /laundry-slots/:id',
+    route: 'office update',
     who: 'the office',
   },
 ];
@@ -130,7 +130,7 @@ const LADDER = [
 const BRANCH = {
   key: 'cancelled',
   label: 'Cancelled',
-  route: 'POST /laundry-slots/:id/cancel',
+  route: 'cancelled',
   who: 'the resident or the office',
 };
 
@@ -320,8 +320,8 @@ export default function LaundryDetailPage() {
       const name = slot.tenant?.user?.name ?? 'the resident';
       setWriteResult(
         committed === 'confirmed'
-          ? `The server set the slot of ${name} on ${slot.slotDate} at ${slot.slotTime} to confirmed and pushed a service update to ${name}: "Your laundry slot on ${slot.slotDate} at ${slot.slotTime} is confirmed. Please bring your laundry at that time." A push that fails is logged by the server and never undoes the write.`
-          : `The server set the slot of ${name} on ${slot.slotDate} at ${slot.slotTime} to completed and wrote an update entry in the audit log. It sends no message: the resident is not told that the slot was closed.`,
+          ? `Confirmed the slot of ${name} on ${slot.slotDate} at ${slot.slotTime}. ${name} was told to bring the laundry at that time.`
+          : `Completed the slot of ${name} on ${slot.slotDate} at ${slot.slotTime}. The resident was not told.`,
       );
       refresh();
     } catch (err) {
@@ -349,7 +349,7 @@ export default function LaundryDetailPage() {
       const committed = res?.data?.status ?? 'cancelled';
       const name = slot.tenant?.user?.name ?? 'the resident';
       setWriteResult(
-        `The server set the slot of ${name} on ${slot.slotDate} at ${slot.slotTime} to ${committed} and wrote an update entry in the audit log. It sends no message: the resident is not told, and the place at that time is free again.`,
+        `Cancelled the slot of ${name} on ${slot.slotDate} at ${slot.slotTime}. The resident was not told, and the place is free again.`,
       );
       setCancelOpen(false);
       refresh();
@@ -366,7 +366,7 @@ export default function LaundryDetailPage() {
         title="Laundry slot"
         description="The booking of a resident at a time"
         backHref="/laundry"
-        error={queryErrorMessage || 'The server reports no laundry slot for this id.'}
+        error={queryErrorMessage || 'No laundry slot found for this reference.'}
         maxWidth="full"
       />
     );
@@ -555,9 +555,8 @@ export default function LaundryDetailPage() {
                 ) : (
                   <div className="space-y-2">
                     <p className="text-2xs font-medium text-(--color-text-secondary)">
-                      The server holds no message about this slot in the last 100 service updates it
-                      lists. The server sends one message only when a slot is confirmed
-                      (apps/api/src/routes/laundry.ts:436-443): a slot that was booked and never
+                      No message about this slot appears in the recent service updates. Residents
+                      are told only when a slot is confirmed; a slot that was booked and never
                       confirmed leaves the resident with no time to come down.
                     </p>
                     <p className="text-2xs font-medium text-(--color-text-muted)">
@@ -645,8 +644,8 @@ export default function LaundryDetailPage() {
             )}
 
             <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-              A closed slot can only be reopened to booked: the server refuses every other move out
-              of completed or cancelled (apps/api/src/routes/laundry.ts:359-374).
+              A closed slot can only be reopened to booked. Completed or cancelled slots cannot move
+              anywhere else.
             </p>
           </DetailCard>
 
@@ -663,7 +662,7 @@ export default function LaundryDetailPage() {
           >
             {queue.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The server holds no booking at {slot.slotTime} on {slot.slotDate}.
+                No booking exists at {slot.slotTime} on {slot.slotDate}.
               </p>
             ) : (
               <ul className="space-y-1.5">
@@ -693,8 +692,8 @@ export default function LaundryDetailPage() {
             )}
             <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
               The record holds no machine: a slot is a place in the queue of that time, and the
-              server counts five places per date and time (apps/api/src/routes/laundry.ts:274-292).
-              The machines of the house are a separate pool and live on the washing machines page.
+              office counts five places per date and time. The machines of the house are a separate
+              pool and live on the washing machines page.
             </p>
           </DetailCard>
 
@@ -711,7 +710,7 @@ export default function LaundryDetailPage() {
           >
             {auditPending ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The server is reading the write trail...
+                Loading the write trail...
               </p>
             ) : auditErrorMessage ? (
               <p className="text-2xs font-semibold text-(--color-danger-700)">
@@ -719,8 +718,7 @@ export default function LaundryDetailPage() {
               </p>
             ) : !auditTrail || auditTrail.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The server holds no write entry for this slot in the entries it keeps (the entries
-                expire after 90 days).
+                No write entry is recorded for this slot.
               </p>
             ) : (
               <ul className="space-y-2">
@@ -759,9 +757,8 @@ export default function LaundryDetailPage() {
           {/* The truth about the write the office wants to make. */}
           <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-muted)">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            Confirming the slot is the one write that reaches the resident. The server refuses to
-            write a slot whose day has passed (apps/api/src/routes/laundry.ts:376-381), so a slot of
-            yesterday cannot be closed or corrected: move it to today or later first.
+            Confirming the slot is the one write that reaches the resident. A slot whose day has
+            passed cannot be closed or corrected; move it to today or later first.
           </p>
 
           <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-muted)">
@@ -781,7 +778,7 @@ export default function LaundryDetailPage() {
       <ConfirmModal
         open={cancelOpen}
         title="Give the place up"
-        message={`The server sets the slot of ${residentName} on ${slot?.slotDate ?? ''} at ${slot?.slotTime ?? ''} to cancelled and writes an update entry in the audit log. The place at that time is free again and the resident is not told: tell them at the desk.`}
+        message={`Cancel the slot of ${residentName} on ${slot?.slotDate ?? ''} at ${slot?.slotTime ?? ''}? The place is free again and the resident is not told; tell them at the desk.`}
         confirmLabel="Give the place up"
         loading={busy}
         onConfirm={() => void handleCancel()}
