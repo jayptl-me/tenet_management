@@ -669,7 +669,7 @@ function VisitorsContent() {
       header: 'Who they visit',
       className: 'min-w-44 whitespace-nowrap',
       accessor: (row) => (
-        <div className="whitespace-nowrap text-xs font-semibold text-(--color-text-primary)">
+        <div className="text-xs font-semibold whitespace-nowrap text-(--color-text-primary)">
           {row.tenant?._id ? (
             <Link
               href={`/tenants/${row.tenant._id}`}
