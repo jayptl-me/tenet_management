@@ -87,7 +87,7 @@ class _GuardianLeavesScreenState extends ConsumerState<GuardianLeavesScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      if (_rows.isEmpty)
+                      if (_rows.isEmpty && _error == null)
                         const EmptyState(
                           message:
                               'No shared leave applications. Adult residents can choose whether leave details are visible here.',
