@@ -2155,6 +2155,17 @@ The tenant remainder was walked from `/tmp/tenant-remaining-captures` before edi
 
 Automated checks before capture: API typecheck exit 0; module HTTP suite exit 0 (`Test Files 1 passed (1)`, `Tests 1 passed (1)`), including the new resident complaint-category truth assertion; `flutter analyze` exit 0 (`No issues found!`); Flutter suite exit 0 (`66 passed`). Iterative visual capture passed 16/16 in `/tmp/tenant-remaining-after-fixes`; this batch is lane-only and `dj/features` remains held at `43dcec0f2913b48b014426f5212fb176c62d4330`.
 
+## 3 December 2026 - tenant portal second correction batch (lane only, not landed)
+
+The first re-walk of the committed tenant remainder found three visible truth/craft defects and one cross-screen state defect:
+
+- Meals: the seven-day selector still clipped both `Today` and the numeric dates inside `ChoiceChip`s. The selector now uses fixed two-line day cards whose labels cannot clip, and the selected day is carried in `?day=` so refresh, back, deep link and share reopen the same day.
+- Complaints: the filter row could clip `Closed`; it now wraps instead of sideways-clipping. The active filter is carried in `?status=`, and priority/category metadata reads as person-facing words (`High`, `Wi-Fi`) rather than raw uppercase or lowercase keys.
+- Electricity: the selected month is carried in `?month=` so a monthly reading can be refreshed, linked and shared without losing its state.
+- Profile/notices: `PG admin` is now `PG manager`, `View Room & Roommates Hub` is now `View room and roommates`, and the seeded welcome notice drops the exclamation mark. Capture preparation migrates the existing seeded notice title instead of duplicating it.
+
+Automated proof before capture: `flutter analyze` exit 0 (`No issues found!`); Flutter suite exit 0 (`66 passed`); API typecheck exit 0. Pinned recapture is pending at the exact commit for this batch; the batch is lane-only and `dj/features` remains held at `43dcec0f2913b48b014426f5212fb176c62d4330`.
+
 ## 3 December 2026 - archive-integrity correction batch (lane only, not landed)
 
 Independent review of the landed no-delete work found five archive-integrity defects. This batch is the lane correction, in Jay's order:

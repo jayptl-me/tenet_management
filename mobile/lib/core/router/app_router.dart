@@ -160,7 +160,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         path: '/tenant/complaints',
         builder: (_, state) {
           final category = state.uri.queryParameters['category'];
-          return TenantComplaintsScreen(initialCategory: category);
+          final filter = state.uri.queryParameters['status'];
+          return TenantComplaintsScreen(
+              initialCategory: category, initialFilter: filter);
         },
       ),
       GoRoute(
@@ -172,7 +174,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/tenant/meals',
-        builder: (_, __) => const TenantMealsScreen(),
+        builder: (_, state) => TenantMealsScreen(
+          initialDayOffset:
+              int.tryParse(state.uri.queryParameters['day'] ?? ''),
+        ),
       ),
       GoRoute(
         path: '/tenant/laundry',
@@ -196,7 +201,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/tenant/electricity',
-        builder: (_, __) => const TenantElectricityScreen(),
+        builder: (_, state) => TenantElectricityScreen(
+          initialMonth: state.uri.queryParameters['month'],
+        ),
       ),
       GoRoute(
         path: '/tenant/leaves',

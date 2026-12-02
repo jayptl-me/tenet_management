@@ -480,7 +480,7 @@ async function seedSampleData(adminId: string): Promise<void> {
   // ── Notice Posts ────────────────────────────────────
   await NoticePost.insertMany([
     {
-      title: 'Welcome to Sunrise PG!',
+      title: 'Welcome to Sunrise PG',
       content:
         'We are thrilled to have you here. Please read the PG rules posted on the notice board.',
       pinned: true,
