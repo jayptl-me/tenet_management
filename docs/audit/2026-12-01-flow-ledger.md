@@ -2091,3 +2091,7 @@ Latest tenant washing-machine design proof: design walk 7 passed, 0 failed; acti
 ## Grade line
 
 `b4c1da7455e9302240e79ec69fd0d5f2e85df0e0`: GREEN fresh-clone receipt at `docs/audit/receipts/b4c1da7455e9302240e79ec69fd0d5f2e85df0e0.md`; API 181/181, Flutter 54/54. Landing and visual audit remain separate gates.
+
+## 2 December 2026 - focused guardian/visitor certification capture
+
+The guardian/visitor round is captured from the graded product source `b4c1da7455e9302240e79ec69fd0d5f2e85df0e0`; every batch `BUILD.txt` names that exact source sha. The batch is intentionally focused rather than a full 73-screen pass: guardian portal 5 screens (10 light/dark images), visitor desk 4 screens (8), tenant portal 8 screens (16), and the changed admin visitors module 4 screens (8). `CAPTURES.txt` in each batch records the sha256 and byte count of every generated PNG, including deterministic screenshots whose bytes did not change from the prior batch. Pair check over these focused captures: 21 light/dark pairs, 0 byte-identical light/dark pairs, 0 missing dark pairs. Capture runner results: admin visitors `shots: 8, failures: []`; visitor desk `failures: []`; tenant portal `passed: 16, failed: 0`; guardian portal `passed: 10, failed: 0`.
