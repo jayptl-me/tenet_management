@@ -1,0 +1,14 @@
+capture_manifest_sha: b4c1da7455e9302240e79ec69fd0d5f2e85df0e0
+captured_at: 2026-12-02T17:16:00Z
+capture_command: focused certification batch (admin visitors, visitor desk, tenant portal, guardian portal)
+
+batch-guardian-notices-dark.png sha256:8396f1744b70917dae58823d8102e4e1aa1931d24c62095098d8b6cdf3612ff3 bytes:36041
+batch-guardian-notices-light.png sha256:45ad5b2e87db304db76079d96e7ddde9b9d65392cfdeb1ea7391bf859bc88e70 bytes:36048
+batch-guardian-profile-dark.png sha256:c83b0d26f2f1ce140f3489fd505cfb4fafec27763623f026d83555b7bd7d6c95 bytes:50868
+batch-guardian-profile-light.png sha256:c02f1c5a2b5018e701d2a65e674364c84f58791e40d9947a4ee1b76a9886eea2 bytes:51861
+batch-guardian-ward-attendance-dark.png sha256:9723c6c9682186409a02ef194bf7d73d095cefd885046392401572720a09df78 bytes:39128
+batch-guardian-ward-attendance-light.png sha256:55c3cb4cd36fe6dd90671ee53777aaabb462950d895102d5285111e8ebae510d bytes:38955
+batch-guardian-ward-home-dark.png sha256:9b29a2f3a236fd5ab1b515680438adf05fa150eb9062fca355876e2254578716 bytes:78588
+batch-guardian-ward-home-light.png sha256:35d3d4ef8161d2aee7ee14f692e32fb0390d9ccb58ad37eda816a732e11c2458 bytes:77930
+batch-guardian-ward-leaves-dark.png sha256:b4f1ce65a20aae74977b86fb7e21267f9db5369dd70421131ffe5a5b01f09dd7 bytes:35732
+batch-guardian-ward-leaves-light.png sha256:3262d852d96b617921bda8bc8773118a012ab6f9de5a8ea109850aac8549adf7 bytes:35231
