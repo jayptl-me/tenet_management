@@ -215,7 +215,7 @@
   --color-on-info-solid: #ffffff;
 
   /* ── Vivid on-fill ink (charts & icons on the 500 fills) ── */
-  --color-on-brand: #ffffff;
+  --color-on-brand: #000000;
   --color-on-danger: #18181b;
   --color-on-success: #18181b;
   --color-on-warning: #18181b;
@@ -520,7 +520,7 @@
   --color-on-info-solid: #ffffff;
 
   /* ── Vivid on-fill ink (charts & icons on the 500 fills) ── */
-  --color-on-brand: #ffffff;
+  --color-on-brand: #000000;
   --color-on-danger: #18181b;
   --color-on-success: #18181b;
   --color-on-warning: #18181b;

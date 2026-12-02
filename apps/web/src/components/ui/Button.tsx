@@ -30,8 +30,8 @@ const variantStyles: Record<ButtonVariant, string> = {
     'bg-(--color-brand-500) text-(--color-on-brand)',
     'border border-(--color-brand-600)',
     'shadow-[var(--shadow-button)]',
-    'hover:bg-(--color-brand-600) hover:shadow-[var(--shadow-md)]',
-    'active:bg-(--color-brand-700) active:scale-[0.98]',
+    'hover:shadow-[var(--shadow-md)]',
+    'active:bg-(--color-brand-500) active:scale-[0.98]',
     focusRing,
   ].join(' '),
   secondary: [

@@ -97,7 +97,7 @@ function NotificationsContent() {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState<'compose' | 'history'>(
-    tabParam === 'history' ? 'history' : 'compose',
+    tabParam === 'compose' ? 'compose' : 'history',
   );
   const [prevTabParam, setPrevTabParam] = useState<string | null>(tabParam);
 
