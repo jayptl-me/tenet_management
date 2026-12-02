@@ -409,7 +409,7 @@ function AuditLogsContent() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Audit Logs"
+        title="Audit trail"
         description="Track all admin actions across the system"
         action={
           <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={isExporting}>
@@ -431,8 +431,8 @@ function AuditLogsContent() {
           value={searchState.text}
           onChange={(e) => searchState.onChange(e.target.value)}
           leftIcon={<Search className="h-4 w-4" />}
-          aria-label="Search audit logs"
-          className="w-full sm:w-55"
+          aria-label="Search audit trail"
+          className="w-full sm:w-80"
         />
 
         <Select
@@ -502,7 +502,7 @@ function AuditLogsContent() {
         emptyState={
           <EmptyState
             icon={<ScrollText className="h-12 w-12" />}
-            title="No audit logs yet"
+            title="No audit entries yet"
             description="Audit logs will appear here as actions are performed"
           />
         }
