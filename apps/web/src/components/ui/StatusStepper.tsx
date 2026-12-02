@@ -24,9 +24,15 @@ export interface StatusStepperProps {
   className?: string;
 }
 
-/** The tooltip of a step: who moves the record there and through which route. */
+/** The tooltip of a step: who moves the record there. */
+function actorWords(actor: string): string {
+  if (actor === 'tenant') return 'the resident';
+  if (actor === 'admin') return 'the office';
+  if (actor === 'system') return 'the system';
+  return actor;
+}
 function stepTitle(step: LifecycleStep): string {
-  return `${step.endpoint} (${step.actor})`;
+  return `${step.label} · ${actorWords(step.actor)}`;
 }
 
 /**
@@ -149,7 +155,7 @@ export function StatusStepper({ domain, current, size = 'full', className }: Sta
               {branch.label} - the record left the normal path at {anchor.label}.
             </p>
             <p className="text-11 mt-0.5 font-semibold text-(--color-danger-700)">
-              {branch.endpoint} ({branch.actor})
+              {actorWords(branch.actor)}
             </p>
           </div>
         </div>
