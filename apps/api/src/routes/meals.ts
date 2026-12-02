@@ -15,6 +15,7 @@ import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType } from '@pg/types';
 import { publishEvent } from '../lib/eventBus.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 
 const meals = new Hono();
 meals.use('*', requireFeature('messEnabled'), requireFeature('messFeedbackEnabled'));
@@ -242,7 +243,7 @@ meals.post(
 
 // ── GET /meals/feedback/summary ─────────────────────────
 meals.get('/feedback/summary', authGuard, adminOnly, async (c) => {
-  const matchFilter: Record<string, unknown> = {};
+  const matchFilter: Record<string, unknown> = { archivedAt: null };
 
   const dateFrom = c.req.query('dateFrom');
   const dateTo = c.req.query('dateTo');
@@ -296,12 +297,15 @@ meals.get('/feedback/my', authGuard, tenantOnly, async (c) => {
   const skip = (page - 1) * limit;
 
   const [data, total] = await Promise.all([
-    MealFeedback.find({ tenantId: tenant._id } as Record<string, unknown>)
+    MealFeedback.find({ tenantId: tenant._id, archivedAt: null } as Record<string, unknown>)
       .sort({ date: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),
-    MealFeedback.countDocuments({ tenantId: tenant._id } as Record<string, unknown>),
+    MealFeedback.countDocuments({ tenantId: tenant._id, archivedAt: null } as Record<
+      string,
+      unknown
+    >),
   ]);
 
   return c.json({
@@ -370,7 +374,7 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
   const { sort, order, skip, limit, page } = pagination;
 
   const [data, total] = await Promise.all([
-    MealFeedback.find(filter as Record<string, unknown>)
+    MealFeedback.find({ ...filter, archivedAt: null } as Record<string, unknown>)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
@@ -386,7 +390,7 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
         ],
       })
       .lean(),
-    MealFeedback.countDocuments(filter as Record<string, unknown>),
+    MealFeedback.countDocuments({ ...filter, archivedAt: null } as Record<string, unknown>),
   ]);
 
   return c.json({
@@ -517,15 +521,15 @@ meals.put(
 meals.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = c.req.param('id');
   if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid meal feedback ID');
-  const feedback = await MealFeedback.findByIdAndDelete(id);
+  const feedback = await MealFeedback.findById(id);
   if (!feedback) return notFound(c, 'Meal feedback');
 
   const adminUserId = (c.get('user') as { sub?: string })?.sub ?? 'system';
-  await writeAuditLog({
+  await archiveOrDelete(feedback, {
+    everPublished: true,
+    reason: c.req.query('reason'),
     userId: adminUserId,
-    action: 'delete',
     resource: 'meal_feedback',
-    resourceId: id,
     details: {
       date: (feedback as { date?: string }).date,
       mealType: (feedback as { mealType?: string }).mealType,
@@ -535,7 +539,7 @@ meals.delete('/:id', authGuard, adminOnly, async (c) => {
     userAgent: c.req.header('user-agent'),
   });
 
-  return c.json({ success: true, data: { message: 'Meal feedback deleted' } });
+  return c.json({ success: true, data: { message: 'Meal feedback archived' } });
 });
 
 export default meals;

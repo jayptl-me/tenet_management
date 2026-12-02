@@ -11,6 +11,7 @@ import { Guardian } from '../models/guardian.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { createNotification } from '../services/notification.service.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 
 const notices = new Hono();
 notices.use('*', requireFeature('noticeBoardEnabled'));
@@ -125,13 +126,13 @@ notices.get('/', authGuard, async (c) => {
     }
 
     const [data, total] = await Promise.all([
-      NoticePost.find(filter)
+      NoticePost.find({ ...filter, archivedAt: null })
         .sort({ pinned: -1, createdAt: -1 })
         .skip(pagination.skip)
         .limit(pagination.limit)
         .populate('author', 'name email')
         .lean(),
-      NoticePost.countDocuments(filter),
+      NoticePost.countDocuments({ ...filter, archivedAt: null }),
     ]);
 
     return c.json({
@@ -171,13 +172,13 @@ notices.get('/', authGuard, async (c) => {
 
   const { page, limit, skip } = parsePagination(c);
   const [data, total] = await Promise.all([
-    NoticePost.find({ $or: orConditions })
+    NoticePost.find({ $or: orConditions, archivedAt: null })
       .sort({ pinned: -1, createdAt: -1 })
       .skip(skip)
       .limit(limit)
       .populate('author', 'name email')
       .lean(),
-    NoticePost.countDocuments({ $or: orConditions }),
+    NoticePost.countDocuments({ $or: orConditions, archivedAt: null }),
   ]);
 
   return c.json({
@@ -280,17 +281,17 @@ notices.delete('/:id', authGuard, adminOnly, async (c) => {
   if (!id) return badRequest(c, 'Invalid notice ID');
 
   const user = c.get('user');
-  const notice = await NoticePost.findByIdAndDelete(id);
+  const notice = await NoticePost.findById(id);
   if (!notice) return notFound(c, 'Notice');
 
-  await writeAuditLog({
+  await archiveOrDelete(notice, {
+    everPublished: true,
+    reason: c.req.query('reason'),
     userId: user.sub,
-    action: 'delete',
     resource: 'notice',
-    resourceId: id,
   });
 
-  return c.json({ success: true, data: { message: 'Notice deleted' } });
+  return c.json({ success: true, data: { message: 'Notice archived' } });
 });
 
 export default notices;

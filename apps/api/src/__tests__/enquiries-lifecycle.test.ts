@@ -79,7 +79,7 @@ describe('Enquiry Management & Tenant Conversion Lifecycle', () => {
     return { status: res.status, body: parsed };
   }
 
-  it('handles full enquiry journey: submit -> review -> contact -> convert to tenant -> delete', async () => {
+  it('handles full enquiry journey: submit -> review -> contact -> convert to tenant -> archive', async () => {
     const { token: adminToken } = await setupAdmin();
 
     // 1. Public user submits enquiry
@@ -146,11 +146,15 @@ describe('Enquiry Management & Tenant Conversion Lifecycle', () => {
     expect(enquiryAfterConvert).not.toBeNull();
     expect(enquiryAfterConvert!.status).toBe('converted');
 
-    // 7. Admin deletes enquiry
+    // 7. Admin archives enquiry; the conversion history stays readable by id
     const deleteRes = await jsonReq('DELETE', `/api/v1/enquiries/${enquiryId}`, adminToken);
     expect(deleteRes.status).toBe(200);
 
-    const checkDeleted = await Enquiry.findById(enquiryId).lean();
-    expect(checkDeleted).toBeNull();
+    const checkArchived = await Enquiry.collection.findOne({ _id: enquiryAfterConvert!._id });
+    expect(checkArchived?.archivedAt).toBeInstanceOf(Date);
+    const listAfterArchive = await jsonReq('GET', '/api/v1/enquiries', adminToken);
+    expect(
+      (listAfterArchive.body.data as Json[]).some((e) => String(e._id ?? e.id) === enquiryId),
+    ).toBe(false);
   });
 });

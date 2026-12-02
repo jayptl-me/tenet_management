@@ -8,6 +8,7 @@ import { notFound, badRequest, parseId, parsePagination } from '../lib/routeUtil
 import { Enquiry } from '../models/enquiry.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 
 const enquiries = new Hono();
 
@@ -117,9 +118,15 @@ enquiries.post('/', publicLimiter, zValidator('json', createEnquirySchema), asyn
 // ── GET /enquiries/stats ────────────────────────────────
 enquiries.get('/stats', authGuard, adminOnly, async (c) => {
   const [statusCounts, sourceCounts, total] = await Promise.all([
-    Enquiry.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-    Enquiry.aggregate([{ $group: { _id: '$source', count: { $sum: 1 } } }]),
-    Enquiry.countDocuments(),
+    Enquiry.aggregate([
+      { $match: { archivedAt: null } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    Enquiry.aggregate([
+      { $match: { archivedAt: null } },
+      { $group: { _id: '$source', count: { $sum: 1 } } },
+    ]),
+    Enquiry.countDocuments({ archivedAt: null }),
   ]);
 
   const byStatus: Record<string, number> = { new: 0, contacted: 0, converted: 0, lost: 0 };
@@ -195,13 +202,13 @@ enquiries.get('/', authGuard, adminOnly, async (c) => {
   }
 
   const [data, total] = await Promise.all([
-    Enquiry.find(filter)
+    Enquiry.find({ ...filter, archivedAt: null })
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
       .populate(convertedTenantPopulate)
       .lean(),
-    Enquiry.countDocuments(filter as Record<string, unknown>),
+    Enquiry.countDocuments({ ...filter, archivedAt: null } as Record<string, unknown>),
   ]);
 
   return c.json({
@@ -341,7 +348,7 @@ enquiries.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid enquiry ID');
 
-  const enquiry = await Enquiry.findByIdAndDelete(id);
+  const enquiry = await Enquiry.findById(id);
   if (!enquiry) return notFound(c, 'Enquiry');
 
   void broadcastBadgesUpdate();
@@ -349,18 +356,18 @@ enquiries.delete('/:id', authGuard, adminOnly, async (c) => {
   const authUser = c.get('user') as { sub?: string; id?: string } | undefined;
   const userId = authUser?.sub ?? authUser?.id;
   if (userId) {
-    void writeAuditLog({
+    await archiveOrDelete(enquiry, {
+      everPublished: true,
+      reason: c.req.query('reason'),
       userId,
-      action: 'delete',
       resource: 'enquiry',
-      resourceId: id,
       details: { name: enquiry.name, phone: enquiry.phone },
       ip: c.req.header('x-forwarded-for') || c.req.header('cf-connecting-ip'),
       userAgent: c.req.header('user-agent'),
     });
   }
 
-  return c.json({ success: true, data: { message: 'Enquiry deleted' } });
+  return c.json({ success: true, data: { message: 'Enquiry archived' } });
 });
 
 export default enquiries;

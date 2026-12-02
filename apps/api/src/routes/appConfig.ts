@@ -14,9 +14,9 @@ const appConfig = new Hono();
 
 async function getReferencedAmenityKeys(): Promise<Set<string>> {
   const [floorKeys, roomKeys, serviceKeys] = await Promise.all([
-    Floor.distinct('amenityCounts.amenityKey'),
+    Floor.distinct('amenityCounts.amenityKey', { archivedAt: null }),
     Room.distinct('roomAmenities.amenityKey'),
-    ServiceStatus.distinct('serviceType'),
+    ServiceStatus.distinct('serviceType', { archivedAt: null }),
   ]);
   return new Set(
     [...floorKeys, ...roomKeys, ...serviceKeys].filter(

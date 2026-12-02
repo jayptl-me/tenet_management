@@ -13,6 +13,7 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { publishEvent } from '../lib/eventBus.js';
 import { createNotification } from '../services/notification.service.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 
 const complaints = new Hono();
 
@@ -155,8 +156,14 @@ function assertComplaintTransition(from: string, to: string): string | null {
 // ── GET /complaints/stats ───────────────────────────────
 complaints.get('/stats', authGuard, adminOnly, async (c) => {
   const [statusCounts, categoryCounts] = await Promise.all([
-    Complaint.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-    Complaint.aggregate([{ $group: { _id: '$category', count: { $sum: 1 } } }]),
+    Complaint.aggregate([
+      { $match: { archivedAt: null } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    Complaint.aggregate([
+      { $match: { archivedAt: null } },
+      { $group: { _id: '$category', count: { $sum: 1 } } },
+    ]),
   ]);
 
   const byStatus: Record<string, number> = { open: 0, in_progress: 0, resolved: 0, dismissed: 0 };
@@ -184,7 +191,10 @@ complaints.get('/my', authGuard, tenantOnly, async (c) => {
     return notFound(c, 'Tenant profile');
   }
 
-  const data = await Complaint.find({ tenantId: tenant._id } as Record<string, unknown>)
+  const data = await Complaint.find({ tenantId: tenant._id, archivedAt: null } as Record<
+    string,
+    unknown
+  >)
     .sort({ createdAt: -1 })
     .populate(complaintStayPopulate)
     .lean();
@@ -396,13 +406,13 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
   const { sort, order, skip, limit, page } = pagination;
 
   const [data, total] = await Promise.all([
-    Complaint.find(filter as Record<string, unknown>)
+    Complaint.find({ ...filter, archivedAt: null } as Record<string, unknown>)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
       .populate(complaintStayPopulate)
       .lean(),
-    Complaint.countDocuments(filter as Record<string, unknown>),
+    Complaint.countDocuments({ ...filter, archivedAt: null } as Record<string, unknown>),
   ]);
 
   return c.json({
@@ -671,15 +681,15 @@ complaints.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid complaint ID');
 
-  const complaint = await Complaint.findByIdAndDelete(id);
+  const complaint = await Complaint.findById(id);
   if (!complaint) return notFound(c, 'Complaint');
 
   const adminId = c.get('user').sub;
-  await writeAuditLog({
+  await archiveOrDelete(complaint, {
+    everPublished: true,
+    reason: c.req.query('reason'),
     userId: adminId,
-    action: 'delete',
     resource: 'complaint',
-    resourceId: id,
     details: {
       title: complaint.title,
       category: complaint.category,
@@ -689,11 +699,11 @@ complaints.delete('/:id', authGuard, adminOnly, async (c) => {
 
   publishEvent('complaint_updated', {
     complaintId: id,
-    deleted: true,
+    archived: true,
   });
   void broadcastBadgesUpdate();
 
-  return c.json({ success: true, data: { message: 'Complaint deleted' } });
+  return c.json({ success: true, data: { message: 'Complaint archived' } });
 });
 
 export default complaints;

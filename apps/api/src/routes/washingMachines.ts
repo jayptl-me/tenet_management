@@ -18,6 +18,7 @@ import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { requireFeature } from '../middleware/featureFlags.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 
 const washingMachines = new Hono();
 washingMachines.use('*', requireFeature('laundryEnabled'));
@@ -115,6 +116,8 @@ washingMachines.get('/', authGuard, async (c) => {
     filter.floorId = tenantFloorId;
   }
 
+  filter.archivedAt = null;
+
   const pagination = parsePagination(c);
   const { skip, limit, page } = pagination;
 
@@ -175,7 +178,7 @@ washingMachines.get('/floor/:floorId', authGuard, async (c) => {
   const floor = await Floor.findById(floorId).lean();
   if (!floor) return notFound(c, 'Floor');
 
-  const data = await WashingMachine.find(safeFilter({ floorId }))
+  const data = await WashingMachine.find(safeFilter({ floorId, archivedAt: null }))
     .sort({ machineNumber: 1 })
     .populate({
       path: 'currentUser',
@@ -508,17 +511,15 @@ washingMachines.delete('/:id', authGuard, adminOnly, async (c) => {
     );
   }
 
-  await WashingMachine.findByIdAndDelete(id);
-
-  await writeAuditLog({
+  await archiveOrDelete(machine, {
+    everPublished: true,
+    reason: c.req.query('reason'),
     userId: c.get('user').sub,
-    action: 'delete',
     resource: 'washing_machine',
-    resourceId: id,
     details: { machineNumber: machine.machineNumber },
   });
 
-  return c.json({ success: true, data: { message: 'Washing machine deleted' } });
+  return c.json({ success: true, data: { message: 'Washing machine archived' } });
 });
 
 export default washingMachines;
