@@ -592,7 +592,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                   const SizedBox(height: 16),
                   if (_loading)
                     const SkeletonList(cardCount: 2, height: 72)
-                  else if (_payments.isEmpty)
+                  else if (_payments.isEmpty && _error == null)
                     EmptyState(
                       message: 'No payments yet',
                       hint: outstanding == null
