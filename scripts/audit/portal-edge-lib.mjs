@@ -8,7 +8,7 @@ export const PORTAL = process.env.PORTAL_BASE_URL ?? 'http://localhost:8080';
 export const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
 mkdirSync(OUT, { recursive: true });
 
-const FIXTURE_COPY = /\baudit\s+(?!logs\b|trail\b)|cross empty|\b\d{13}\b/i;
+const FIXTURE_COPY = /\bAudit\s|cross empty|\b\d{13}\b/;
 const DEVELOPER_COPY = /apps\/api\/src|\b(?:GET|POST|PUT|PATCH|DELETE) \/|\b[Tt]he server\b/;
 let buildVerified = false;
 export function verifyCaptureBuild() {
