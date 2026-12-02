@@ -19,10 +19,20 @@ const routes = [
   ['profile', '/tenant/profile'],
 ];
 
+const now = new Date();
 const browser = await chromium.launch({ headless: true });
 const result = portalResult();
 try {
   const state = await portalLoginState(browser);
+  const previousMonthDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  previousMonthDate.setUTCMonth(previousMonthDate.getUTCMonth() - 1);
+  const previousMonth = previousMonthDate.toISOString().slice(0, 7);
+  routes.push(
+    ['complaints-filtered', '/tenant/complaints?status=resolved'],
+    ['meals-tomorrow', '/tenant/meals?day=1'],
+    ['electricity-previous-month', `/tenant/electricity?month=${previousMonth}`],
+  );
+
   for (const [slug, path] of routes) {
     try {
       await captureBothModes(browser, state, path, `batch-tenant-${slug}`);
