@@ -484,14 +484,24 @@ router.get('/:id', authGuard, async (c) => {
         .lean();
 
       const tenantNameMap = new Map<string, string>();
+      const tenantDetailMap = new Map<string, { moveInDate?: unknown; monthlyRent?: unknown }>();
       for (const t of tenants) {
-        const tenantDoc = t as unknown as { _id: string; userId?: { name?: string } | null };
+        const tenantDoc = t as unknown as {
+          _id: string;
+          userId?: { name?: string } | null;
+          moveInDate?: unknown;
+          monthlyRent?: unknown;
+        };
         const tenantId = tenantDoc._id.toString();
         const userName =
           tenantDoc?.userId && typeof tenantDoc.userId === 'object'
             ? (tenantDoc.userId as { name: string }).name
             : 'Unknown';
         tenantNameMap.set(tenantId, userName);
+        tenantDetailMap.set(tenantId, {
+          moveInDate: tenantDoc.moveInDate,
+          monthlyRent: tenantDoc.monthlyRent,
+        });
       }
 
       (room as unknown as Record<string, unknown>).beds = room.beds.map(
@@ -500,6 +510,8 @@ router.get('/:id', authGuard, async (c) => {
           return {
             ...bed,
             tenantName: bedTenantId ? (tenantNameMap.get(bedTenantId) ?? null) : null,
+            tenantMoveInDate: bedTenantId ? tenantDetailMap.get(bedTenantId)?.moveInDate : null,
+            tenantMonthlyRent: bedTenantId ? tenantDetailMap.get(bedTenantId)?.monthlyRent : null,
           };
         },
       );
