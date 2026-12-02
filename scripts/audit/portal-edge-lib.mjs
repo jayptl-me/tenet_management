@@ -60,8 +60,19 @@ export async function openPortal(browser, state, mode, path, setup) {
 export async function semantics(page) {
   return (
     await page
-      .locator('flt-semantics [aria-label]')
-      .evaluateAll((xs) => xs.map((x) => x.getAttribute('aria-label') || '').filter(Boolean))
+      .locator('flt-semantics')
+      .evaluateAll((xs) => {
+        const out = [];
+        for (const x of xs) {
+          const label = (x.getAttribute('aria-label') || '').trim();
+          if (label) out.push(label);
+          if (!x.querySelector('flt-semantics')) {
+            const text = (x.textContent || '').trim();
+            if (text && text !== label) out.push(text);
+          }
+        }
+        return [...new Set(out)];
+      })
       .catch(() => [])
   ).join('\n');
 }
