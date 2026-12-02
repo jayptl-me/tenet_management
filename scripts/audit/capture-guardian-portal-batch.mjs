@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+/* Capture the guardian portal's populated screens against the pinned build. */
+import {
+  captureBothModes,
+  chromium,
+  finishPortal,
+  PORTAL,
+  portalResult,
+} from './portal-edge-lib.mjs';
+
+const routes = [
+  ['ward-home', '/guardian'],
+  ['ward-attendance', '/guardian/attendance'],
+  ['ward-leaves', '/guardian/leaves'],
+  ['notices', '/guardian/notices'],
+  ['profile', '/guardian/profile'],
+];
+
+const browser = await chromium.launch({ headless: true });
+const result = portalResult();
+async function guardianLoginState() {
+  const context = await browser.newContext({
+    viewport: { width: 900, height: 900 },
+    colorScheme: 'light',
+  });
+  const page = await context.newPage();
+  await page.goto(`${PORTAL}/#/login`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(7500);
+  await page.mouse.click(535, 590);
+  await page.waitForTimeout(500);
+  await page.mouse.click(445, 542);
+  await page.waitForURL('**/#/guardian', { timeout: 25000 });
+  await page.waitForTimeout(1500);
+  const state = await context.storageState();
+  await context.close();
+  return state;
+}
+
+try {
+  const state = await guardianLoginState();
+  for (const [slug, path] of routes) {
+    try {
+      await captureBothModes(browser, state, path, `batch-guardian-${slug}`);
+      result.passed += 2;
+      console.log(`captured batch-guardian-${slug}`);
+    } catch (error) {
+      result.failed += 1;
+      result.notes.push(`${slug}: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(
+        `FAILED batch-guardian-${slug}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+} finally {
+  await finishPortal(browser, result, 'guardianPortalCapture');
+}
