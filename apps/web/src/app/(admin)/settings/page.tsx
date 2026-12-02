@@ -679,7 +679,8 @@ export default function SettingsPage() {
         </div>
         <div className="flex items-center gap-3">
           {isDirty && (
-            <span className="rounded-full border border-(--color-warning-300) bg-(--color-warning-100) px-2.5 py-1 text-xs font-bold text-(--color-warning-800)">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--color-warning-800)">
+              <span aria-hidden className="h-2 w-2 rounded-full bg-(--color-warning-500)" />
               Unsaved changes
             </span>
           )}
@@ -705,7 +706,7 @@ export default function SettingsPage() {
       <div
         role="tablist"
         aria-label="Settings categories"
-        className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-(--radius-xl) border border-(--border-color) bg-(--color-field-bg) p-1.5 shadow-(--shadow-xs)"
+        className="flex flex-wrap gap-1.5 rounded-(--radius-xl) border border-(--border-color) bg-(--color-field-bg) p-1.5 shadow-(--shadow-xs)"
       >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.key;
@@ -762,13 +763,9 @@ export default function SettingsPage() {
                   label="Logo URL"
                   value={config.logoUrl}
                   onChange={(e) => update({ logoUrl: e.target.value })}
-                  placeholder="Cloudinary URL for logo"
+                  placeholder="Image address for the logo"
                   error={logoUrlError}
-                  helperText={
-                    logoUrlError
-                      ? undefined
-                      : 'Full https:// URL, e.g. https://res.cloudinary.com/...'
-                  }
+                  helperText={logoUrlError ? undefined : 'Use the full image address.'}
                 />
                 {logoPreview && (
                   <div className="flex items-center gap-3">
@@ -795,13 +792,9 @@ export default function SettingsPage() {
                   label="Hero Image URL"
                   value={config.heroImageUrl}
                   onChange={(e) => update({ heroImageUrl: e.target.value })}
-                  placeholder="Cloudinary URL for hero background"
+                  placeholder="Image address for the hero background"
                   error={heroUrlError}
-                  helperText={
-                    heroUrlError
-                      ? undefined
-                      : 'Full https:// URL, e.g. https://res.cloudinary.com/...'
-                  }
+                  helperText={heroUrlError ? undefined : 'Use the full image address.'}
                 />
                 {heroPreview && (
                   <div className="flex items-center gap-3">
@@ -1316,7 +1309,7 @@ export default function SettingsPage() {
         {activeTab === 'security' &&
           renderSection(
             'Security & Attendance Verification',
-            'Configure attendance geofencing and update administrator password credentials',
+            'Set attendance location rules and change the administrator password',
             <div className="space-y-6">
               <div className="rounded-(--radius-lg) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) p-4">
                 <h4 className="font-display text-sm font-bold text-(--color-text-primary)">

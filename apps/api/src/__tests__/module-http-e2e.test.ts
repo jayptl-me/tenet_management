@@ -910,6 +910,19 @@ describe('Module HTTP e2e matrix (real routes)', () => {
 
       const audit = await req('GET', '/api/v1/audit-logs', { token: adminToken });
       log('audit', 'list', audit.status === 200 && Array.isArray(audit.json.data));
+
+      const auditSearch = await req('GET', '/api/v1/audit-logs?search=E2E%20Admin&limit=5', {
+        token: adminToken,
+      });
+      const searchRows = Array.isArray(auditSearch.json.data) ? auditSearch.json.data : [];
+      log(
+        'audit',
+        'search matches the person who acted',
+        auditSearch.status === 200 &&
+          searchRows.length > 0 &&
+          searchRows.every((row) => (row as Json)?.userId?.name === 'E2E Admin'),
+        `status=${auditSearch.status} rows=${searchRows.length}`,
+      );
     }
 
     // ── Tenant checkout lifecycle (after dues cleared) ───

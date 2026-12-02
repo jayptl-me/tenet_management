@@ -5,6 +5,7 @@ import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { parsePagination, safeFilter } from '../lib/routeUtils.js';
 import { AuditLog } from '../models/auditLog.js';
+import { User } from '../models/user.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
 const audit = new Hono();
@@ -20,12 +21,29 @@ audit.get('/', authGuard, adminOnly, async (c) => {
   const userId = c.req.query('userId');
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
+  const search = c.req.query('search')?.trim();
 
   const filter: Record<string, unknown> = {};
   if (action) filter.action = action;
   if (resource) filter.resource = resource;
   if (resourceId) filter.resourceId = resourceId;
   if (userId) filter.userId = userId;
+
+  if (search) {
+    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = { $regex: escaped, $options: 'i' };
+    const users = await User.find({
+      $or: [{ name: regex }, { email: regex }],
+    })
+      .select('_id')
+      .lean();
+    filter.$or = [
+      { action: regex },
+      { resource: regex },
+      { ip: regex },
+      { userId: { $in: users.map((user) => user._id) } },
+    ];
+  }
 
   if (fromDate || toDate) {
     const timestampFilter: Record<string, unknown> = {};

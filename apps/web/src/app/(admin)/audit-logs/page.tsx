@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { Suspense, useState, useEffect } from 'react';
 import { ScrollText, Eye, X, Download, Loader2, Search, RotateCcw } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { modalContent } from '@/lib/animations';
@@ -13,12 +13,12 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { Select } from '@/components/ui/Select';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
+import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 
 interface AuditLogRow {
   _id: string;
@@ -103,21 +103,104 @@ const ACTION_LABELS: Record<
   reconcile: { label: 'Reconciled', variant: 'info' },
 };
 
+function actionDotClass(variant: 'info' | 'success' | 'danger' | 'warning' | 'neutral') {
+  if (variant === 'success') return 'bg-(--color-success-500)';
+  if (variant === 'warning') return 'bg-(--color-warning-500)';
+  if (variant === 'danger') return 'bg-(--color-danger-500)';
+  if (variant === 'info') return 'bg-(--color-brand-500)';
+  return 'bg-(--color-text-muted)';
+}
+
+function ActionWord({ action, label }: { action: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--color-text-secondary)">
+      <span
+        aria-hidden
+        className={`h-2 w-2 rounded-full ${actionDotClass(actionVariant(action))}`}
+      />
+      {label}
+    </span>
+  );
+}
+
+function actionVariant(action: string): 'info' | 'success' | 'danger' | 'warning' | 'neutral' {
+  return ACTION_LABELS[action]?.variant ?? 'neutral';
+}
+
+function resourceLabel(resource: string) {
+  return (
+    RESOURCE_OPTIONS.find((option) => option.value === resource)?.label ??
+    resource.replace(/_/g, ' ')
+  );
+}
+
+function humanDetailKey(key: string) {
+  return key.replace(/[._-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function detailScalar(value: unknown): string {
+  if (value === null || value === undefined || value === '') return 'Not recorded';
+  if (typeof value === 'string') {
+    if (/^[a-f\d]{24}$/i.test(value)) return 'record reference';
+    return value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return `${value.length} item${value.length === 1 ? '' : 's'}`;
+  return 'recorded detail';
+}
+
+function detailEntries(
+  details: Record<string, unknown>,
+  prefix = '',
+  depth = 0,
+): { label: string; value: string }[] {
+  const rows: { label: string; value: string }[] = [];
+  for (const [key, value] of Object.entries(details)) {
+    const path = prefix ? `${prefix} ${key}` : key;
+    if (
+      value !== null &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      depth < 2 &&
+      !(value instanceof Date)
+    ) {
+      rows.push(...detailEntries(value as Record<string, unknown>, path, depth + 1));
+    } else {
+      rows.push({ label: humanDetailKey(path), value: detailScalar(value) });
+    }
+  }
+  return rows;
+}
+
 const AUDIT_LOGS_LIST_KEY = ['audit-logs', 'list'] as const;
 // Stable empty fallback: `?? []` would allocate a fresh array on every render
 // while the query is pending, breaking referential stability for useMemo deps.
 const EMPTY_LOGS: AuditLogRow[] = [];
 
-export default function AuditLogsPage() {
+function AuditLogsContent() {
   const [isExporting, setIsExporting] = useState(false);
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
-  const [actionFilter, setActionFilter] = useState('');
-  const [resourceFilter, setResourceFilter] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [userIdFilter, setUserIdFilter] = useState('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const pageState = useUrlState<string>('page', { defaultValue: '1' });
+  const perPageState = useUrlState<string>('perPage', { defaultValue: '25' });
+  const actionState = useUrlState<string>('action', { defaultValue: '' });
+  const resourceState = useUrlState<string>('resource', { defaultValue: '' });
+  const fromState = useUrlState<string>('from', { defaultValue: '' });
+  const toState = useUrlState<string>('to', { defaultValue: '' });
+  const searchState = useUrlSearch('search');
+  const { write: writeUrl } = useUrlStateWriter();
+  const page = Math.max(1, Number(pageState.value) || 1);
+  const perPage = Math.max(1, Number(perPageState.value) || 25);
+  const actionFilter = actionState.value;
+  const resourceFilter = resourceState.value;
+  const searchQuery = searchState.value;
+  const fromDate = fromState.value;
+  const toDate = toState.value;
+  const setPage = (next: number) => writeUrl({ page: next === 1 ? null : String(next) });
+  const setPerPage = (next: number) =>
+    writeUrl({ perPage: next === 25 ? null : String(next), page: null });
+  const setActionFilter = (next: string) => writeUrl({ action: next || null, page: null });
+  const setResourceFilter = (next: string) => writeUrl({ resource: next || null, page: null });
+  const setFromDate = (next: string) => writeUrl({ from: next || null, page: null });
+  const setToDate = (next: string) => writeUrl({ to: next || null, page: null });
   const [error, setError] = useState('');
   const [selectedLog, setSelectedLog] = useState<AuditLogRow | null>(null);
   const [availableActions, setAvailableActions] = useState<string[]>(DEFAULT_ACTIONS);
@@ -141,7 +224,7 @@ export default function AuditLogsPage() {
   params.set('limit', String(perPage));
   if (actionFilter) params.set('action', actionFilter);
   if (resourceFilter) params.set('resource', resourceFilter);
-  if (userIdFilter.trim()) params.set('userId', userIdFilter.trim());
+  if (searchQuery.trim()) params.set('search', searchQuery.trim());
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);
 
@@ -156,7 +239,7 @@ export default function AuditLogsPage() {
       perPage,
       actionFilter,
       resourceFilter,
-      userIdFilter,
+      searchQuery,
       fromDate,
       toDate,
     ],
@@ -175,7 +258,7 @@ export default function AuditLogsPage() {
       params.set('limit', '1000');
       if (actionFilter) params.set('action', actionFilter);
       if (resourceFilter) params.set('resource', resourceFilter);
-      if (userIdFilter.trim()) params.set('userId', userIdFilter.trim());
+      if (searchQuery.trim()) params.set('search', searchQuery.trim());
       if (fromDate) params.set('fromDate', fromDate);
       if (toDate) params.set('toDate', toDate);
 
@@ -238,9 +321,7 @@ export default function AuditLogsPage() {
   };
 
   const handleClearDates = () => {
-    setFromDate('');
-    setToDate('');
-    setPage(1);
+    writeUrl({ from: null, to: null, page: null });
   };
 
   const formatAction = (action: string) => {
@@ -250,49 +331,18 @@ export default function AuditLogsPage() {
     );
   };
 
-  const formatActionVariant = (
-    action: string,
-  ): 'info' | 'success' | 'danger' | 'warning' | 'neutral' => {
-    return ACTION_LABELS[action]?.variant ?? 'neutral';
-  };
-
-  // Client-side quick filter on current page
-  const filteredLogs = useMemo(() => {
-    if (!searchQuery.trim()) return logs;
-    const q = searchQuery.toLowerCase().trim();
-    return logs.filter((row) => {
-      const resourceMatch = row.resource?.toLowerCase().includes(q);
-      const resourceIdMatch = row.resourceId?.toLowerCase().includes(q);
-      const userNameMatch = row.userId?.name?.toLowerCase().includes(q);
-      const userEmailMatch = row.userId?.email?.toLowerCase().includes(q);
-      const ipMatch = row.ip?.toLowerCase().includes(q);
-      const actionMatch = row.action?.toLowerCase().includes(q);
-      return (
-        resourceMatch ||
-        resourceIdMatch ||
-        userNameMatch ||
-        userEmailMatch ||
-        ipMatch ||
-        actionMatch
-      );
-    });
-  }, [logs, searchQuery]);
-
   const columns: DataTableColumn<AuditLogRow>[] = [
     {
       header: 'Action',
-      accessor: (row) => (
-        <StatusBadge variant={formatActionVariant(row.action)} label={formatAction(row.action)} />
-      ),
+      accessor: (row) => <ActionWord action={row.action} label={formatAction(row.action)} />,
     },
     {
       header: 'Resource',
       accessor: (row) => (
         <div>
-          <span className="font-semibold text-(--color-text-primary)">{row.resource}</span>
-          <p className="text-3xs font-mono text-(--color-text-muted)">
-            {row.resourceId?.slice(0, 12)}…
-          </p>
+          <span className="font-semibold text-(--color-text-primary)">
+            {resourceLabel(row.resource)}
+          </span>
         </div>
       ),
     },
@@ -377,9 +427,9 @@ export default function AuditLogsPage() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <Input
-          placeholder="Search IP, user, ID..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search user, action or resource..."
+          value={searchState.text}
+          onChange={(e) => searchState.onChange(e.target.value)}
           leftIcon={<Search className="h-4 w-4" />}
           aria-label="Search audit logs"
           className="w-full sm:w-55"
@@ -411,16 +461,6 @@ export default function AuditLogsPage() {
           className="w-full sm:w-[190px]"
           aria-label="Filter by resource"
         />
-        <Input
-          placeholder="Filter by user ID..."
-          value={userIdFilter}
-          onChange={(e) => {
-            setUserIdFilter(e.target.value);
-            setPage(1);
-          }}
-          aria-label="Filter by user ID"
-          className="w-full font-mono text-xs sm:w-50"
-        />
         <DateRangePicker
           fromDate={fromDate}
           toDate={toDate}
@@ -445,7 +485,7 @@ export default function AuditLogsPage() {
 
       <DataTable
         columns={columns}
-        data={filteredLogs}
+        data={logs}
         keyExtractor={(row: AuditLogRow) => row._id}
         isLoading={isLoading}
         onRowClick={(row) => setSelectedLog(row)}
@@ -469,10 +509,7 @@ export default function AuditLogsPage() {
         mobileCardRenderer={(row) => (
           <div className="cursor-pointer space-y-2" onClick={() => setSelectedLog(row)}>
             <div className="flex items-center justify-between">
-              <StatusBadge
-                variant={formatActionVariant(row.action)}
-                label={formatAction(row.action)}
-              />
+              <ActionWord action={row.action} label={formatAction(row.action)} />
               <span className="text-2xs font-mono text-(--color-text-muted)">
                 {new Date(row.timestamp).toLocaleDateString('en-IN', {
                   day: '2-digit',
@@ -483,8 +520,9 @@ export default function AuditLogsPage() {
               </span>
             </div>
             <div className="flex items-center gap-2 text-xs text-(--color-text-muted)">
-              <span className="font-semibold text-(--color-text-primary)">{row.resource}</span>
-              <span className="text-3xs font-mono">{row.resourceId?.slice(0, 12)}…</span>
+              <span className="font-semibold text-(--color-text-primary)">
+                {resourceLabel(row.resource)}
+              </span>
             </div>
             <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
               <span>{row.userId?.name ?? 'System'}</span>
@@ -519,8 +557,8 @@ export default function AuditLogsPage() {
             >
               <div className="flex items-center justify-between border-b border-b-(--border-color) pb-4">
                 <div className="flex items-center gap-2">
-                  <StatusBadge
-                    variant={formatActionVariant(selectedLog.action)}
+                  <ActionWord
+                    action={selectedLog.action}
                     label={formatAction(selectedLog.action)}
                   />
                   <h3 className="text-base font-semibold text-(--color-text-primary)">
@@ -559,10 +597,7 @@ export default function AuditLogsPage() {
                   <div>
                     <span className="text-xs text-(--color-text-muted)">Resource</span>
                     <p className="font-semibold text-(--color-text-primary)">
-                      {selectedLog.resource}
-                    </p>
-                    <p className="font-mono text-xs text-(--color-text-muted)">
-                      ID: {selectedLog.resourceId}
+                      {resourceLabel(selectedLog.resource)}
                     </p>
                   </div>
                   <div>
@@ -590,9 +625,16 @@ export default function AuditLogsPage() {
                 {selectedLog.details && Object.keys(selectedLog.details).length > 0 && (
                   <div>
                     <span className="text-xs text-(--color-text-muted)">Action Details</span>
-                    <pre className="mt-1 max-h-48 overflow-auto rounded-(--radius-md) border border-(--border-color) bg-(--color-surface-100) p-3 font-mono text-xs text-(--color-text-primary)">
-                      {JSON.stringify(selectedLog.details, null, 2)}
-                    </pre>
+                    <div className="mt-1 max-h-48 space-y-2 overflow-auto rounded-(--radius-md) border border-(--border-color) bg-(--color-surface-100) p-3">
+                      {detailEntries(selectedLog.details).map((entry) => (
+                        <div key={entry.label} className="grid grid-cols-[140px_1fr] gap-3 text-xs">
+                          <span className="text-(--color-text-muted)">{entry.label}</span>
+                          <span className="break-words text-(--color-text-primary)">
+                            {entry.value}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -607,5 +649,15 @@ export default function AuditLogsPage() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+export default function AuditLogsPage() {
+  return (
+    <Suspense
+      fallback={<div className="p-6 text-sm text-(--color-text-muted)">Loading audit trail…</div>}
+    >
+      <AuditLogsContent />
+    </Suspense>
   );
 }
