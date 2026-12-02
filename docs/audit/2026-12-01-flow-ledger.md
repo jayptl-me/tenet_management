@@ -2059,7 +2059,7 @@ Round-1 money pass, landed not yet audited: cancelled invoices now persist `canc
 
 ## 2026-12-02 visual-truth addendum
 
-Pinned-admin audit follow-up, landed not yet audited: dark fallback now defines `--border-color`, dashboard room codes render in mono and occupancy status is dot plus word, laundry drops the engineer-facing explanatory paragraphs and only surfaces busiest time when nearly full, and attendance detail collapses the noisy day-by-day absence list behind a disclosure with a human summary line. Token-completeness guard, seeded stay history, self-grade, landing and recapture remain open.
+Pinned-admin audit follow-up, landed not yet audited: dark fallback now defines `--border-color`, dashboard room codes render in mono and occupancy status is dot plus word, laundry drops the engineer-facing explanatory paragraphs and only surfaces busiest time when nearly full, and attendance detail collapses the noisy day-by-day absence list behind a disclosure with a human summary line. The theme-token guard now fails when a theme-dependent token used by admin code is absent from any theme dark block, with its control fixture proving the missing-token path; semantic surface aliases are defined in every theme. Seed and capture preparation now stagger active move-ins across six months and keep a few inactive departed residents on file, so the six-month chart has stay history. Self-grade, landing and recapture remain open.
 
 ## OPEN product decisions
 

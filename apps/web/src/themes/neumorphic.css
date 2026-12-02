@@ -233,6 +233,8 @@
   --badge-dot: 6px;
   --color-page-bg: var(--color-surface-50);
   --color-card-bg: var(--color-surface-100);
+  --color-surface: var(--color-card-bg);
+  --color-surface-sunken: var(--color-field-bg);
   --color-elevated: var(--color-surface-100);
   --color-field-bg: var(--color-surface-50);
   --color-field-bg-hover: var(--color-surface-100);
@@ -524,6 +526,8 @@
   --badge-dot: 6px;
   --color-page-bg: var(--color-surface-50);
   --color-card-bg: var(--color-surface-100);
+  --color-surface: var(--color-card-bg);
+  --color-surface-sunken: var(--color-field-bg);
   --color-elevated: var(--color-surface-100);
   --color-field-bg: var(--color-surface-50);
   --color-field-bg-hover: var(--color-surface-200);
