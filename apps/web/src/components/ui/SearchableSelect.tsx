@@ -86,6 +86,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
     sublabelFn,
   ];
   const [prevFetchInputs, setPrevFetchInputs] = useState<ReadonlyArray<unknown>>(fetchInputs);
+  const attemptedSelectedFetch = useRef<string>('');
 
   // Push static options into state and prime the endpoint fetch while
   // rendering (guarded render-time adjustments instead of synchronous
@@ -151,6 +152,46 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
       cancelled = true;
     };
   }, [endpoint, valueKey, dataPath, staticOptions, labelKey, sublabelFn]);
+
+  // A record can predate the current list page or sit outside the options the
+  // endpoint returns. Fetch the selected row itself once so the stored value
+  // renders as its real label instead of an empty control.
+  useEffect(() => {
+    if (staticOptions || !endpoint || !value || isLoading) return;
+    if (options.some((opt) => opt.value === value)) return;
+    const attemptKey = `${endpoint}/${value}`;
+    if (attemptedSelectedFetch.current === attemptKey) return;
+    attemptedSelectedFetch.current = attemptKey;
+    let cancelled = false;
+    api
+      .get(attemptKey)
+      .json<unknown>()
+      .then((res) => {
+        if (cancelled) return;
+        const record = getByPath(res, dataPath) as T | undefined;
+        if (!record || typeof record !== 'object') return;
+        const rawVal = (record as Record<string, unknown>)[valueKey];
+        const val = typeof rawVal === 'string' || typeof rawVal === 'number' ? String(rawVal) : '';
+        if (!val) return;
+        const lbl =
+          typeof labelKey === 'function'
+            ? labelKey(record)
+            : String(
+                (record as Record<string, unknown>)[labelKey] ??
+                  (record as Record<string, unknown>).name ??
+                  val,
+              );
+        setOptions((current) =>
+          current.some((opt) => opt.value === val)
+            ? current
+            : [...current, { value: val, label: lbl }],
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [staticOptions, endpoint, value, isLoading, options, dataPath, valueKey, labelKey]);
 
   // Filter options based on search
   const filtered = options.filter(
@@ -228,7 +269,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
             <span className="flex-1 truncate">{value ? selectedLabel : placeholder}</span>
           )}
           <div className="flex shrink-0 items-center gap-1">
-            {clearable && value && (
+            {clearable && value && !disabled && (
               <span
                 role="button"
                 tabIndex={0}

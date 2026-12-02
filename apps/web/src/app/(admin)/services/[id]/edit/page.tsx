@@ -14,10 +14,8 @@ import { FormActions } from '@/components/ui/FormActions';
 import { FormCard } from '@/components/ui/FormCard';
 import { FormGrid, FormSection } from '@/components/ui/FormSection';
 import { FormPage } from '@/components/ui/FormPage';
-import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
-import { floorLabel } from '@/lib/resource-select-presets';
 import type { AmenityDefinition } from '@pg/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
@@ -116,8 +114,6 @@ export default function EditServicePage() {
     [appConfig],
   );
 
-  const floorId = floorIdOf(service);
-
   /**
    * Save the record.
    *
@@ -193,18 +189,15 @@ export default function EditServicePage() {
         >
           <FormSection title="The service" description="The floor, the service type and the state">
             <FormGrid>
-              <ResourceSelect
-                label="Floor"
-                endpoint="floors"
-                value={floorId}
-                onChange={() => undefined}
-                placeholder="Select floor..."
-                valueKey="_id"
-                labelKey={floorLabel}
-                dataPath="data"
-                helperText="The floor of a service cannot be changed: the office keeps the row on its floor"
-                disabled
-              />
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-semibold text-(--color-text-primary)">Floor</span>
+                <div className="rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) px-3 py-2.5 text-sm font-semibold text-(--color-text-primary)">
+                  {service?.floor?.label ?? 'Stored floor'}
+                </div>
+                <p className="text-xs text-(--color-text-muted)">
+                  The floor of a service cannot be changed: the office keeps the row on its floor.
+                </p>
+              </div>
               <Controller
                 name="serviceType"
                 control={control}

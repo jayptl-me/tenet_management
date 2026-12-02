@@ -174,8 +174,8 @@ export default function EditLaundrySlotPage() {
               office compares the date the save carries with its own today and refuses the whole
               write when the day has passed. A slot of a day that is gone cannot be closed or
               corrected until you move it to today or later. It also refuses a second booking by the
-              same resident for the same date and time (DUPLICATE_SLOT), and it refuses a move out
-              of a closed slot that does not land on booked.
+              same resident for the same date and time, and it refuses a move out of a closed slot
+              that does not land on booked.
             </p>
           </div>
         </DetailCard>

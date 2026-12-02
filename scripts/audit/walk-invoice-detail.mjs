@@ -98,7 +98,7 @@ let partialInvoice = partialRows[0];
 const receiptProofExists = existsSync(
   `${OUT}/money-admin-invoice-detail-partial-receipt-light.png`,
 );
-if (!partialInvoice || (!receiptProofExists && partialInvoice.balance >= 2)) {
+if (!partialInvoice) {
   const seed =
     partialInvoice ??
     sentRows.find((row) => typeof row.balance === 'number' && row.balance >= 2000);
@@ -116,7 +116,7 @@ if (!partialInvoice || (!receiptProofExists && partialInvoice.balance >= 2)) {
     .getByRole('dialog')
     .getByText(/Balance Due/i)
     .waitFor({ timeout: 5000 });
-  const amount = partialInvoice ? 1 : Math.floor((seed.balance / 2) * 100) / 100;
+  const amount = Math.floor((seed.balance / 2) * 100) / 100;
   await page.locator('#modal-payment-amount').fill(String(amount));
   await captureBoth(page, 'money-admin-invoice-detail-partial-record-form');
   await page

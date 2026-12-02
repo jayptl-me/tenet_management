@@ -223,10 +223,7 @@ export default function NewMealFeedbackPage() {
           <ul className="text-2xs mt-2 space-y-1.5 font-medium text-(--color-text-secondary)">
             <li className="flex items-start gap-2">
               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
-              <span>
-                A day that has not happened yet (FUTURE_DATE_INVALID) and a resident the office does
-                not know.
-              </span>
+              <span>A day that has not happened yet and a resident the office does not know.</span>
             </li>
             <li className="flex items-start gap-2">
               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
