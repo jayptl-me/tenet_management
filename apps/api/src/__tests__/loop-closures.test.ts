@@ -28,6 +28,7 @@ import { signAccessToken } from '../lib/jwt.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
 import { invalidateFeatureFlagCache } from '../middleware/featureFlags.js';
 import paymentRoutes from '../routes/payments.js';
+import invoiceRoutes from '../routes/invoices.js';
 import leaveRoutes from '../routes/leaves.js';
 import tenantRoutes from '../routes/tenants.js';
 import attendanceRoutes from '../routes/attendance.js';
@@ -42,6 +43,7 @@ function buildApp() {
   app.onError(globalErrorHandler);
   const api = new Hono().basePath('/api/v1');
   api.route('/payments', paymentRoutes);
+  api.route('/invoices', invoiceRoutes);
   api.route('/leaves', leaveRoutes);
   api.route('/tenants', tenantRoutes);
   api.route('/attendance', attendanceRoutes);
@@ -301,6 +303,34 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     expect(mine[0]!.type).toBe('payment_reminder');
     expect(String(mine[0]!.body)).toContain('voided');
     expect(String(mine[0]!.body)).toContain('recorded against the wrong invoice');
+
+    const row = (await Payment.findById(paymentId).lean()) as unknown as AnyDoc;
+    expect(row.status).toBe('cancelled');
+    expect(row.voidedBy).toBeTruthy();
+    expect(row.voidedAt).toBeTruthy();
+    expect(row.voidReason).toBe('recorded against the wrong invoice');
+  });
+
+  it('a cancelled invoice keeps its amount and records who cancelled it and when', async () => {
+    const { adminId, adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('invoice-cancel');
+    const invoiceId = await seedInvoice(tenantId, '2026-03', 9000);
+    await seedPayment(tenantId, invoiceId, 9000, '2026-03', 'paid');
+
+    const res = await req('PUT', `/api/v1/invoices/${invoiceId}`, adminToken, {
+      status: 'cancelled',
+    });
+    expect(res.status).toBe(200);
+
+    const data = res.json.data as AnyDoc;
+    expect(data.totalAmount).toBe(9000);
+    expect(data.cancelledAt).toBeTruthy();
+    expect((data.cancelledBy as AnyDoc | undefined)?.name).toBe('Loop Admin');
+
+    const row = (await Invoice.findById(invoiceId).lean()) as unknown as AnyDoc;
+    expect(row.totalAmount).toBe(9000);
+    expect(String(row.cancelledBy)).toBe(adminId);
+    expect(row.cancelledAt).toBeTruthy();
   });
 
   it('an issued invoice notifies the resident that it exists', async () => {

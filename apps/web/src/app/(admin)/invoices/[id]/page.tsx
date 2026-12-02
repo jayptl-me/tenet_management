@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -138,6 +138,8 @@ interface InvoiceDetail {
   /** Server-computed amount still due. Absent when the office did not report one. */
   balance?: number | null;
   status: string;
+  cancelledBy?: { name?: string } | string;
+  cancelledAt?: string;
   dueDate?: string;
   createdAt: string;
   updatedAt?: string;
@@ -466,23 +468,26 @@ export default function InvoiceDetailPage() {
   // A cancelled invoice cannot be collected: the office refuses a payment on
   // it, so the page must not offer a collectible-looking balance.
   const isCancelled = invoice?.status === 'cancelled';
+  const cancelledByName =
+    invoice?.cancelledBy && typeof invoice.cancelledBy !== 'string'
+      ? (invoice.cancelledBy.name ?? null)
+      : null;
+  const cancellationCopy = isCancelled
+    ? `Cancelled${cancelledByName ? ` by ${cancelledByName}` : ' by the office'}${
+        invoice?.cancelledAt ? ` on ${formatDate(invoice.cancelledAt)}` : ''
+      }. The amount stays on record but is not collectible.`
+    : '';
   const isPaid = invoice?.status === 'paid';
   const isCollectible =
     invoice != null && invoice.status !== 'paid' && invoice.status !== 'cancelled';
 
-  // The payment progress needs both server numbers. Without them the page
-  // says so instead of claiming 0%.
-  const payProgress =
-    invoice && typeof invoice.paidAmount === 'number' && invoice.totalAmount > 0
-      ? Math.min(100, Math.round((invoice.paidAmount / invoice.totalAmount) * 100))
-      : null;
   const paymentHistory = invoice?.payments?.filter((payment) => payment.status !== 'pending') ?? [];
   const paymentCopy = !invoice
     ? ''
     : reportedBalance === 0
       ? 'Paid in full'
       : typeof invoice.paidAmount === 'number' && invoice.paidAmount > 0
-        ? `${payProgress ?? 0}% paid · ${formatMoneyOrNotReported(reportedBalance)} remaining`
+        ? `${formatCurrency(invoice.paidAmount)} received · ${formatMoneyOrNotReported(reportedBalance)} remaining`
         : 'No payment received';
   const dueCopy = !invoice?.dueDate
     ? 'No due date set'
@@ -623,7 +628,7 @@ export default function InvoiceDetailPage() {
               value={isCancelled ? 'Not collectible' : formatMoneyOrNotReported(reportedBalance)}
               subtitle={
                 isCancelled
-                  ? 'this invoice was cancelled'
+                  ? cancellationCopy
                   : reportedBalance == null
                     ? 'not reported'
                     : reportedBalance > 0
@@ -834,8 +839,7 @@ export default function InvoiceDetailPage() {
                   </div>
                   {isCancelled && (
                     <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                      This invoice was cancelled, so it is not collectible. The office refuses a
-                      payment against it.
+                      {cancellationCopy} The office refuses a payment against it.
                     </p>
                   )}
                   {isPaid && (
@@ -1115,25 +1119,28 @@ export default function InvoiceDetailPage() {
               <div className="border-t border-(--border-color) px-6 py-4">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-2xs tracking-label font-bold text-(--color-text-muted) uppercase">
-                    Payment progress
+                    Payment record
                   </p>
                   <p className="text-xs font-bold text-(--color-text-primary) tabular-nums">
-                    {payProgress != null ? `${payProgress}%` : 'Not reported'}
+                    {typeof invoice.paidAmount === 'number'
+                      ? formatCurrency(invoice.paidAmount)
+                      : 'Not reported'}
                   </p>
                 </div>
-                {payProgress != null ? (
-                  <div
-                    className="mt-2 h-2 overflow-hidden rounded-(--radius-full) bg-(--chart-track)"
-                    role="progressbar"
-                    aria-valuenow={payProgress}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-label="Payment progress"
-                  >
-                    <div
-                      className="h-full w-(--pay-progress) rounded-(--radius-full) bg-(--color-success-500) transition-all duration-500"
-                      style={{ '--pay-progress': `${payProgress}%` } as CSSProperties}
-                    />
+                {typeof invoice.paidAmount === 'number' ? (
+                  <div className="mt-2 space-y-1 text-xs font-semibold text-(--color-text-secondary)">
+                    <div className="flex items-center justify-between gap-3">
+                      <span>Received</span>
+                      <span className="tabular-nums">{formatCurrency(invoice.paidAmount)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span>Still due</span>
+                      <span className="tabular-nums">
+                        {isCancelled
+                          ? 'Not collectible'
+                          : formatMoneyOrNotReported(reportedBalance)}
+                      </span>
+                    </div>
                   </div>
                 ) : (
                   <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">

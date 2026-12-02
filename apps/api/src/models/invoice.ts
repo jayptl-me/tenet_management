@@ -21,6 +21,8 @@ export interface IInvoiceDocument extends Document {
   /** Due date for payment; defaults to 5th of billing month (or next month if past). */
   dueDate: Date | null;
   status: 'draft' | 'sent' | 'paid' | 'partial' | 'overdue' | 'cancelled';
+  cancelledBy?: Schema.Types.ObjectId | null;
+  cancelledAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -95,6 +97,15 @@ const invoiceSchema = new Schema<IInvoiceDocument>(
       type: String,
       enum: ['draft', 'sent', 'paid', 'partial', 'overdue', 'cancelled'],
       default: 'draft',
+    },
+    cancelledBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    cancelledAt: {
+      type: Date,
+      default: null,
     },
   },
   {

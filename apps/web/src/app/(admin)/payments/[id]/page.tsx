@@ -108,6 +108,9 @@ interface PaymentDetail {
   screenshotUrl?: string;
   utrNumber?: string;
   verifiedBy?: { name?: string } | string;
+  voidedBy?: { name?: string } | string;
+  voidedAt?: string;
+  voidReason?: string;
 }
 
 interface AuditEvent {
@@ -185,6 +188,25 @@ function formatType(type: string) {
 
 function formatStatusLabel(status: string) {
   return status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function paymentStatusLabel(
+  payment: Pick<PaymentDetail, 'status' | 'voidedAt' | 'voidedBy' | 'voidReason' | 'notes'>,
+): string {
+  const reversed =
+    payment.status === 'cancelled' &&
+    Boolean(
+      payment.voidedAt ??
+      payment.voidedBy ??
+      payment.voidReason ??
+      payment.notes?.includes('Void:'),
+    );
+  return reversed ? 'Reversed' : formatStatusLabel(payment.status);
+}
+
+function personName(value: { name?: string } | string | undefined): string | null {
+  if (!value || typeof value === 'string') return null;
+  return value.name ?? null;
 }
 
 function auditTitle(event: AuditEvent): string {
@@ -424,6 +446,12 @@ export default function PaymentDetailPage() {
   // The last verification the office refused. A rejected payment goes back to
   // pending with its UTR cleared, so without this the record looks exactly
   // like one that was never submitted.
+  const reversed = paymentStatusLabel(payment ?? { status: '' }) === 'Reversed';
+  const reversedBy = personName(payment?.voidedBy);
+  const reversalCopy = reversed
+    ? `Reversed${reversedBy ? ` by ${reversedBy}` : ' by the office'}${payment?.voidedAt ? ` on ${formatDateTime(payment.voidedAt)}` : ''}. The amount is due again.`
+    : null;
+
   const rejection = events.find(
     (event) => event.action === 'payment_verify' && event.details?.approved === false,
   );
@@ -477,7 +505,7 @@ export default function PaymentDetailPage() {
       }
       badge={
         payment ? (
-          <StatusBadge variant={statusVariant} label={formatStatusLabel(payment.status)} />
+          <StatusBadge variant={statusVariant} label={paymentStatusLabel(payment)} />
         ) : undefined
       }
     >
@@ -542,8 +570,8 @@ export default function PaymentDetailPage() {
                     The last verification was rejected on {formatDate(rejection.timestamp)}.
                   </p>
                   <p className="text-2xs mt-0.5 font-medium text-(--color-danger-700)">
-                    The office sent the payment back to {formatStatusLabel(payment.status)} and
-                    cleared the UTR, so the resident has to send it again.
+                    The office sent the payment back to {paymentStatusLabel(payment)} and cleared
+                    the UTR, so the resident has to send it again.
                     {rejectionNote ? ` Reason: ${rejectionNote}` : ''}
                   </p>
                 </div>
@@ -645,10 +673,7 @@ export default function PaymentDetailPage() {
                 <DetailRow
                   label="Status"
                   value={
-                    <StatusBadge
-                      variant={statusVariant}
-                      label={formatStatusLabel(payment.status)}
-                    />
+                    <StatusBadge variant={statusVariant} label={paymentStatusLabel(payment)} />
                   }
                 />
                 {/* The invoice of every payment, not only of the ones that
@@ -679,6 +704,10 @@ export default function PaymentDetailPage() {
                   }
                 />
                 <DetailRow label="Recorded" value={formatDateTime(payment.createdAt)} />
+                {reversed && <DetailRow label="Reversal" value={reversalCopy} />}
+                {payment?.voidReason && (
+                  <DetailRow label="Reversal reason" value={payment.voidReason} />
+                )}
               </DetailList>
             </DetailCard>
 
@@ -824,7 +853,7 @@ export default function PaymentDetailPage() {
                 variant="outline"
                 onClick={() => {
                   const phone = payment.tenant?.user?.phone ?? '';
-                  const text = `Payment of ${formatCurrency(payment.amount)} received. Status: ${formatStatusLabel(payment.status)}`;
+                  const text = `Payment of ${formatCurrency(payment.amount)} received. Status: ${paymentStatusLabel(payment)}`;
                   const url = generateWhatsAppUrl(phone, text);
                   if (phone) window.open(url, '_blank', 'noopener,noreferrer');
                 }}
