@@ -25,6 +25,9 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
   List<Map<String, dynamic>> _complaints = [];
   int _unreadCount = 0;
   Map<String, dynamic>? _profile;
+  Map<String, dynamic>? _todayMenu;
+  List<Map<String, dynamic>> _laundrySlots = [];
+  List<Map<String, dynamic>> _todayAttendance = [];
 
   // Outstanding dues come from their own endpoint and are loaded separately,
   // so a dues failure never blanks the rest of the home screen.
@@ -53,11 +56,19 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
         profileFuture = Future.value(null);
       }
 
+      final today = DateTime.now();
+      final todayKey =
+          '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
       final results = await Future.wait([
         repo.myInvoices(),
         repo.myComplaints(),
         repo.unreadNotificationCount().catchError((_) => 0),
         profileFuture,
+        repo.todayMenu().catchError((_) => null),
+        repo.laundrySlots().catchError((_) => <Map<String, dynamic>>[]),
+        repo
+            .myAttendance(fromDate: todayKey, toDate: todayKey, limit: 5)
+            .catchError((_) => <Map<String, dynamic>>[]),
       ]);
       if (!mounted) return;
       setState(() {
@@ -66,6 +77,11 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
             (results[1] as List<Map<String, dynamic>>).take(5).toList();
         _unreadCount = results[2] as int;
         _profile = results[3] as Map<String, dynamic>?;
+        _todayMenu = results[4] as Map<String, dynamic>?;
+        _laundrySlots = (results[5] as List<Map<String, dynamic>>)
+            .where((slot) => slot['slotDate']?.toString() == todayKey)
+            .toList();
+        _todayAttendance = results[6] as List<Map<String, dynamic>>;
         _loading = false;
       });
     } catch (e) {
@@ -117,7 +133,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
             icon: Badge(
               isLabelVisible: _unreadCount > 0,
               label: Text(
-                _unreadCount > 99 ? '99+' : '$_unreadCount',
+                _unreadCount > 9 ? '9+' : '$_unreadCount',
                 style: const TextStyle(fontSize: 10),
               ),
               child: const Icon(Icons.notifications_outlined),
@@ -212,6 +228,8 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
               ErrorBanner(message: _error!, onRetry: _load),
               const SizedBox(height: 12),
             ],
+            _buildTodayCard(context),
+            const SizedBox(height: 16),
             _buildDuesCard(context),
             const SizedBox(height: 16),
             Wrap(
@@ -372,6 +390,87 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
     );
   }
 
+  Widget _buildTodayCard(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final meals = _todayMenu?['meals'];
+    final dinnerItems = meals is Map && meals['dinner'] is List
+        ? (meals['dinner'] as List)
+            .map((item) =>
+                item is Map ? item['name']?.toString() ?? '' : item.toString())
+            .where((name) => name.trim().isNotEmpty)
+            .join(', ')
+        : '';
+    final laundry = _laundrySlots.isEmpty
+        ? 'No laundry slot today'
+        : 'Laundry at ${_laundrySlots.first['slotTime'] ?? '--'}';
+    final attendance = _todayAttendance.isEmpty
+        ? 'No attendance mark yet'
+        : 'Marked ${(_todayAttendance.first['status'] ?? 'present').toString().replaceAll('_', ' ')}';
+    final dinner = dinnerItems.isEmpty
+        ? 'Dinner menu not published'
+        : 'Dinner: $dinnerItems';
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'TODAY',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _todayLine(
+                context, Icons.dinner_dining_outlined, dinner, '/tenant/meals'),
+            _todayLine(context, Icons.local_laundry_service_outlined, laundry,
+                '/tenant/laundry'),
+            _todayLine(context, Icons.fact_check_outlined, attendance,
+                '/tenant/attendance'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _todayLine(
+    BuildContext context,
+    IconData icon,
+    String text,
+    String route,
+  ) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => context.push(route),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              ),
+            ),
+            Icon(Icons.chevron_right,
+                size: 18, color: colorScheme.onSurfaceVariant),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// The outstanding balance card. This is the number the resident came for,
   /// and it comes from the server (`GET tenants/me/dues`), never from a local
   /// sum of invoice totals.
@@ -505,24 +604,12 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                 ),
               ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () => context.go('/tenant/dues'),
-                    child: const Text('View dues'),
-                  ),
-                ),
-                if (totalDue > 0) ...[
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => context.go('/tenant/payments'),
-                      child: const Text('Pay now'),
-                    ),
-                  ),
-                ],
-              ],
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => context.go('/tenant/dues'),
+                child: const Text('View dues'),
+              ),
             ),
           ],
         ),
