@@ -11,6 +11,20 @@ const uri = process.env.MONGODB_URI ?? 'mongodb://localhost:27017/pg_management?
 const fixtureText =
   /\baudit\b|\bcross empty\b|\bedge\b|\bcheckout\b|portal meal feedback|\b\d{13}\b/i;
 const now = new Date();
+const captureTimeZone = process.env.PG_TIMEZONE ?? 'Asia/Kolkata';
+const captureDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: captureTimeZone,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+function captureDateString(date = new Date()) {
+  return captureDateFormatter.format(date);
+}
+function captureMonthString(date = new Date()) {
+  return captureDateString(date).slice(0, 7);
+}
+
 const archiveReason = 'Proof fixture kept out of capture data';
 
 function hasFixtureText(value) {
@@ -504,7 +518,7 @@ for (const floor of floors) {
 }
 
 if (tenants.length >= 3 && admin) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = captureDateString();
   const visitorTime = new Date();
   visitorTime.setHours(17, 30, 0, 0);
   const visitors = [
@@ -830,7 +844,7 @@ if (tenants.length >= 3 && admin) {
   for (const [index, plan] of weeklyPlans.entries()) {
     const menuDate = new Date();
     menuDate.setUTCDate(menuDate.getUTCDate() + index + 1);
-    const date = menuDate.toISOString().slice(0, 10);
+    const date = captureDateString(menuDate);
     await db.collection('dailymenus').updateOne(
       { date },
       {
@@ -973,7 +987,7 @@ const activeRooms = await db
   .sort({ roomNumber: 1 })
   .limit(3)
   .toArray();
-const currentMonth = new Date().toISOString().slice(0, 7);
+const currentMonth = captureMonthString();
 await db
   .collection('electricitybills')
   .updateMany(
@@ -1030,9 +1044,10 @@ if (activeRooms.length > 0) {
     },
   );
 
-  const previousMonthYear = now.getFullYear() - (now.getMonth() === 0 ? 1 : 0);
-  const previousMonthNumber = (now.getMonth() + 11) % 12;
-  const previousMonth = `${previousMonthYear}-${String(previousMonthNumber + 1).padStart(2, '0')}`;
+  const [currentYear, currentMonthNumber] = currentMonth.split('-').map(Number);
+  const previousMonthYear = currentMonthNumber === 1 ? currentYear - 1 : currentYear;
+  const previousMonthNumber = currentMonthNumber === 1 ? 12 : currentMonthNumber - 1;
+  const previousMonth = `${previousMonthYear}-${String(previousMonthNumber).padStart(2, '0')}`;
   const previousEntries = activeRooms.map((room, index) => {
     const units = 38 + index * 6;
     const ratePerUnit = 9;
@@ -1067,9 +1082,9 @@ if (activeRooms.length > 0) {
     { upsert: true },
   );
 
-  const nextMonthYear = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
-  const nextMonthNumber = (now.getMonth() + 1) % 12;
-  const nextMonth = `${nextMonthYear}-${String(nextMonthNumber + 1).padStart(2, '0')}`;
+  const nextMonthYear = currentMonthNumber === 12 ? currentYear + 1 : currentYear;
+  const nextMonthNumber = currentMonthNumber === 12 ? 1 : currentMonthNumber + 1;
+  const nextMonth = `${nextMonthYear}-${String(nextMonthNumber).padStart(2, '0')}`;
   const draftEntries = roomEntries.map((entry) => ({ ...entry }));
   const draftTotal = draftEntries.reduce((sum, row) => sum + row.amount, 0);
   await db.collection('electricitybills').updateOne(
