@@ -7,7 +7,12 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
 const root = process.argv[2] ?? process.env.CAPTURE_ROOT ?? 'docs/audit/captures/2026-12-01';
-const batches = ['admin', 'visitor', 'tenant', 'guardian'];
+const batches = process.env.CAPTURE_BATCHES?.split(',').filter(Boolean) ?? [
+  'admin',
+  'visitor',
+  'tenant',
+  'guardian',
+];
 const sha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
 const capturedAt = new Date().toISOString();
 const failures = [];
