@@ -2113,3 +2113,5 @@ Round 2 on the guardian/visitor/tenant evidence found one evidence-system blocke
 - Roommate directory initials now use the same two-letter initials as the bed blueprint cards.
 
 Local checks before commit: web typecheck exit 0; Flutter analyze exit 0 (`No issues found!`); `check:copy` exit 0 (`7 finding(s) in 6 file(s); 7 excused by the baseline, 0 new`); `check:archive-actions` exit 0; `check:theme-tokens` exit 0; web lint exit 0 with pre-existing warnings. Fresh-clone grade, exact-sha capture and landing are still owed.
+
+Correction inside the same round before landing: the first exact-sha visual check showed the visitor action column still overflowing at 1440px and visitor names still carrying accent colour. The row now uses one labelled Actions menu (gate action first, then View, Edit and Archive), the host and room-bed fact stays on one line, and visitor names use normal ink. Web typecheck exit 0 after the correction.

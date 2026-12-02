@@ -1,10 +1,23 @@
 'use client';
 
-import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Plus, DoorOpen, Download, Search, LogIn, LogOut, Ban, CheckCircle2 } from 'lucide-react';
+import {
+  Plus,
+  DoorOpen,
+  Download,
+  Search,
+  LogIn,
+  LogOut,
+  Ban,
+  CheckCircle2,
+  ChevronDown,
+  Eye,
+  Pencil,
+  Archive,
+} from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
@@ -17,7 +30,7 @@ import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { statusToVariant } from '@/components/ui/StatusBadge';
 import type { StatusVariant } from '@pg/types';
-import { TableActions, type TableAction } from '@/components/ui/TableActions';
+import type { TableAction } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PageBand } from '@/components/ui/PageBand';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -73,6 +86,64 @@ interface GateWriteResult {
     actualDeparture?: string;
     expectedArrival?: string;
   };
+}
+
+// ── Row actions ───────────────────────────────────────────────────────
+
+function VisitorActionsMenu({ actions }: { actions: TableAction[] }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative inline-block text-left">
+      <Button
+        variant="outline"
+        size="xs"
+        onClick={(event) => {
+          event.stopPropagation();
+          setOpen((value) => !value);
+        }}
+        aria-expanded={open}
+        aria-haspopup="menu"
+      >
+        Actions
+        <ChevronDown className="h-3.5 w-3.5" />
+      </Button>
+      {open ? (
+        <div
+          role="menu"
+          className="absolute right-0 z-30 mt-1 w-48 overflow-hidden rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) shadow-(--shadow-lg)"
+        >
+          {actions.map((action) => (
+            <button
+              key={action.label}
+              type="button"
+              role="menuitem"
+              disabled={action.disabled}
+              onClick={(event) => {
+                event.stopPropagation();
+                setOpen(false);
+                action.onClick();
+              }}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-(--color-text-primary) hover:bg-(--color-field-bg) disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {action.icon}
+              <span>{action.label}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -544,13 +615,13 @@ function VisitorsContent() {
     const actions: TableAction[] = [];
     if (row.status === 'expected') {
       actions.push({
-        label: 'Mark arrived',
+        label: 'Mark in',
         icon: <LogIn className="h-3.5 w-3.5 text-(--color-success-600)" />,
         onClick: () => void handleGateAction(row, 'arrive'),
         disabled: busy,
       });
       actions.push({
-        label: 'Refuse the visit',
+        label: 'Refuse',
         icon: <Ban className="h-3.5 w-3.5 text-(--color-danger-600)" />,
         onClick: () => void handleGateAction(row, 'cancel'),
         disabled: busy,
@@ -558,7 +629,7 @@ function VisitorsContent() {
     }
     if (row.status === 'arrived') {
       actions.push({
-        label: 'Mark departed',
+        label: 'Mark out',
         icon: <LogOut className="h-3.5 w-3.5 text-(--color-brand-600)" />,
         onClick: () => void handleGateAction(row, 'depart'),
         disabled: busy,
@@ -566,7 +637,7 @@ function VisitorsContent() {
     }
     if (row.status === 'cancelled') {
       actions.push({
-        label: 'Re-approve the visit',
+        label: 'Reapprove',
         icon: <CheckCircle2 className="h-3.5 w-3.5 text-(--color-success-600)" />,
         onClick: () => void handleGateAction(row, 'approve'),
         disabled: busy,
@@ -578,13 +649,13 @@ function VisitorsContent() {
   const columns: DataTableColumn<VisitorRow>[] = [
     {
       header: 'Visitor',
-      className: 'min-w-40',
+      className: 'min-w-36',
       accessor: (row) => (
         <div>
           <Link
             href={`/visitors/${row._id}`}
             onClick={(e) => e.stopPropagation()}
-            className="font-semibold text-(--color-brand-600) hover:underline"
+            className="font-semibold text-(--color-text-primary) hover:underline"
           >
             {row.name}
           </Link>
@@ -596,41 +667,39 @@ function VisitorsContent() {
     },
     {
       header: 'Who they visit',
-      className: 'min-w-52 whitespace-nowrap',
+      className: 'min-w-44 whitespace-nowrap',
       accessor: (row) => (
-        <div>
+        <div className="whitespace-nowrap text-xs font-semibold text-(--color-text-primary)">
           {row.tenant?._id ? (
             <Link
               href={`/tenants/${row.tenant._id}`}
               onClick={(e) => e.stopPropagation()}
-              className="font-semibold text-(--color-text-primary) hover:underline"
+              className="hover:underline"
             >
               {row.tenant.user?.name ?? 'View the resident'}
             </Link>
           ) : (
             <span className="text-(--color-text-muted)">No resident</span>
           )}
-          <div className="text-2xs text-(--color-text-muted)">
-            {row.tenant?.room?._id ? (
+          {row.tenant?.room?._id ? (
+            <>
+              {' · '}
               <Link
                 href={`/rooms/${row.tenant.room._id}`}
                 onClick={(e) => e.stopPropagation()}
-                className="font-mono font-semibold text-(--color-text-primary) hover:underline"
+                className="font-mono hover:underline"
               >
-                Room {row.tenant.room.roomNumber ?? '—'}
+                {row.tenant.room.roomNumber ?? '—'}
+                {row.tenant?.bedId ? ` / Bed ${row.tenant.bedId}` : ''}
               </Link>
-            ) : (
-              <span>No room</span>
-            )}
-            {row.tenant?.bedId ? ` · Bed ${row.tenant.bedId}` : ''}
-            {row.tenant?.room?.floor?.label ? ` · ${row.tenant.room.floor.label}` : ''}
-          </div>
+            </>
+          ) : null}
         </div>
       ),
     },
     {
       header: 'Expected',
-      className: 'min-w-40 whitespace-nowrap',
+      className: 'min-w-36 whitespace-nowrap',
       accessor: (row) => {
         const expected = expectedWindow(row.expectedArrival);
         return (
@@ -648,7 +717,7 @@ function VisitorsContent() {
     },
     {
       header: 'Gate stamp',
-      className: 'min-w-36 whitespace-nowrap',
+      className: 'min-w-32 whitespace-nowrap',
       accessor: (row) => {
         if (row.status === 'arrived') {
           return (
@@ -683,16 +752,27 @@ function VisitorsContent() {
     },
     {
       header: 'Actions',
-      className: 'min-w-64 whitespace-nowrap',
+      className: 'min-w-28 whitespace-nowrap',
       accessor: (row) => (
-        <TableActions
-          onView={() => router.push(`/visitors/${row._id}`)}
-          onEdit={() => router.push(`/visitors/${row._id}/edit`)}
-          onDelete={() => setDeleteTarget(row)}
-          deleteLabel="Archive"
-          extra={gateActionsOf(row)}
-          size="sm"
-          compact={false}
+        <VisitorActionsMenu
+          actions={[
+            ...gateActionsOf(row),
+            {
+              label: 'View',
+              icon: <Eye className="h-3.5 w-3.5" />,
+              onClick: () => router.push(`/visitors/${row._id}`),
+            },
+            {
+              label: 'Edit',
+              icon: <Pencil className="h-3.5 w-3.5" />,
+              onClick: () => router.push(`/visitors/${row._id}/edit`),
+            },
+            {
+              label: 'Archive',
+              icon: <Archive className="h-3.5 w-3.5" />,
+              onClick: () => setDeleteTarget(row),
+            },
+          ]}
         />
       ),
     },
@@ -884,7 +964,7 @@ function VisitorsContent() {
                 <Link
                   href={`/visitors/${row._id}`}
                   onClick={(e) => e.stopPropagation()}
-                  className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                  className="text-sm font-semibold text-(--color-text-primary) hover:underline"
                 >
                   {row.name}
                 </Link>
@@ -928,12 +1008,25 @@ function VisitorsContent() {
                 Expected {formatDateTime(row.expectedArrival)} · {gate.label}
               </div>
               <div className="flex items-center gap-1 pt-1">
-                <TableActions
-                  onView={() => router.push(`/visitors/${row._id}`)}
-                  onEdit={() => router.push(`/visitors/${row._id}/edit`)}
-                  onDelete={() => setDeleteTarget(row)}
-                  deleteLabel="Archive"
-                  extra={gateActionsOf(row)}
+                <VisitorActionsMenu
+                  actions={[
+                    ...gateActionsOf(row),
+                    {
+                      label: 'View',
+                      icon: <Eye className="h-3.5 w-3.5" />,
+                      onClick: () => router.push(`/visitors/${row._id}`),
+                    },
+                    {
+                      label: 'Edit',
+                      icon: <Pencil className="h-3.5 w-3.5" />,
+                      onClick: () => router.push(`/visitors/${row._id}/edit`),
+                    },
+                    {
+                      label: 'Archive',
+                      icon: <Archive className="h-3.5 w-3.5" />,
+                      onClick: () => setDeleteTarget(row),
+                    },
+                  ]}
                 />
               </div>
             </div>
