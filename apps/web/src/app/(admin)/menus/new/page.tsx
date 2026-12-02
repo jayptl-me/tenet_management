@@ -228,8 +228,7 @@ function MenuForm() {
             </li>
             <li>
               <strong className="text-(--color-text-primary)">What the office refuses.</strong> A
-              date that is already past (PAST_DATE), and a second menu for a date that already has
-              one (DUPLICATE_MENU).
+              date that is already past, and a second menu for a date that already has one.
             </li>
             <li>
               <strong className="text-(--color-text-primary)">An empty row is not saved.</strong> A

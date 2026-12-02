@@ -581,8 +581,8 @@ function TenantForm() {
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                   <span>
                     The bed you pick is marked occupied in that room and the room&apos;s occupancy
-                    count is updated. The office refuses a bed that is already taken (BED_OCCUPIED),
-                    and it refuses a room that is not active.
+                    count is updated. The office refuses a bed that is already taken, and it refuses
+                    a room that is not active.
                   </span>
                 </li>
                 <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
