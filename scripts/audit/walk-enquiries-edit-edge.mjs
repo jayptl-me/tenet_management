@@ -85,7 +85,7 @@ await page.waitForTimeout(2800);
 text = await textOf(page);
 check(
   'enquiries-edit-success-readback',
-  text.includes(note) && text.includes('Audit Spine Enquiry'),
+  text.includes(note) && text.includes('Ishita Verma'),
   `url=${page.url()}\n${text.slice(0, 1800)}`,
 );
 await captureBoth(page, 'people-admin-enquiries-edit-success');

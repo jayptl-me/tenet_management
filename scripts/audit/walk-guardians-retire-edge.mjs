@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
 const G = '6b0eff156451557b52b3e42f';
-const SEARCH = 'Audit Spine Guardian';
+const SEARCH = 'Rohan Kapoor';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
   ok ? result.passed++ : (result.failed++, result.notes.push(`${n}: ${notes}`));

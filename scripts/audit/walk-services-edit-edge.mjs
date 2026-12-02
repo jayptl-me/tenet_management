@@ -73,7 +73,7 @@ check(
 await captureBoth(page, 'home-admin-services-edit-impossible');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // a real note correction reaches the server and is read back
-const note = `Audit edge note ${new Date().toISOString().slice(0, 16)}`;
+const note = `Guest will arrive after dinner ${new Date().toISOString().slice(0, 16)}`;
 await open();
 await page.getByLabel(/^Note/i).fill(note);
 await page.getByRole('button', { name: /Save the changes/i }).click();

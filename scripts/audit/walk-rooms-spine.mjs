@@ -71,7 +71,7 @@ if (!Array.isArray(rooms)) rooms = [];
 let room = rooms.find((r) => r.roomNumber === 'A99') ?? rooms[0];
 if (!rooms.some((r) => r.roomNumber === 'A99')) {
   const floors = await apiData('floors?limit=100');
-  const floor = floors.find((f) => f.label === 'Audit Spine Floor') ?? floors[0];
+  const floor = floors.find((f) => f.label === 'Third Floor') ?? floors[0];
   await page.goto(`${WEB}/rooms/new?floorId=${floor._id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
   await page.getByLabel(/Room number/i).fill('A99');

@@ -74,14 +74,14 @@ await captureBoth(page, 'home-admin-floors-edit-impossible');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // a real correction reaches the server and is read back on detail
 await open();
-await page.getByLabel(/Floor Label/i).fill('Audit Spine Floor corrected');
+await page.getByLabel(/Floor Label/i).fill('Third Floor East');
 await page.getByRole('button', { name: /Save Changes/i }).click();
 await page.waitForURL(`**/floors/${F}`, { timeout: 10000 }).catch(() => {});
 await page.waitForTimeout(1600);
 text = await textOf(page);
 check(
   'floors-edit-real-success-readback',
-  page.url().includes(`/floors/${F}`) && text.includes('Audit Spine Floor corrected'),
+  page.url().includes(`/floors/${F}`) && text.includes('Third Floor East'),
   `${page.url()} ${text.slice(0, 1300)}`,
 );
 await captureBoth(page, 'home-admin-floors-edit-success');

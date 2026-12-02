@@ -107,7 +107,7 @@ shots = await captureBothModes(
 check(
   result,
   'tenant-meals-partial-visible',
-  shots.lightText.includes('Audit Spine Poha') &&
+  shots.lightText.includes('Poha with peanuts') &&
     /temporarily unavailable|forced weekly menu failure|500|unable/i.test(shots.lightText),
   shots.lightText.slice(0, 2000),
 );

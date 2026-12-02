@@ -73,14 +73,14 @@ let menu = menus.find((m) => m.date === day) ?? menus[0];
 if (!menus.some((m) => m.date === day)) {
   await page.goto(`${WEB}/menus/new?date=${day}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
-  await page.getByLabel(/Breakfast dish 1 name/i).fill('Audit Spine Poha');
+  await page.getByLabel(/Breakfast dish 1 name/i).fill('Poha with peanuts');
   await page.getByLabel(/Breakfast dish 1 description/i).fill('Server-truth spine breakfast');
   await captureBoth(page, 'home-admin-menu-create-filled');
   await page.getByRole('button', { name: /Save the day/i }).click();
   await page.waitForURL('**/menus/**', { timeout: 10000 });
   await page.waitForTimeout(1800);
   let text = (await page.locator('body').innerText()) ?? '';
-  if (/Audit Spine Poha/i.test(text) && /Breakfast|2 Dec|December/i.test(text)) result.passed += 1;
+  if (/Poha with peanuts/i.test(text) && /Breakfast|2 Dec|December/i.test(text)) result.passed += 1;
   else result.failed += 1;
   await captureBoth(page, 'home-admin-menu-create-success-detail');
   menus = await apiData('menus?limit=100');
@@ -90,14 +90,14 @@ if (!menu?._id) throw new Error('menu missing');
 await page.goto(`${WEB}/menus`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
 let text = (await page.locator('body').innerText()) ?? '';
-if (/Menus|Meal/i.test(text) && /2026|Dec|Audit Spine Poha/i.test(text) && !/No menus/i.test(text))
+if (/Menus|Meal/i.test(text) && /2026|Dec|Poha with peanuts/i.test(text) && !/No menus/i.test(text))
   result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'home-admin-menus-list-success');
 await page.goto(`${WEB}/menus/${menu._id}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1600);
 text = (await page.locator('body').innerText()) ?? '';
-if (/Audit Spine Poha/i.test(text) && /Breakfast|December|Date/i.test(text)) result.passed += 1;
+if (/Poha with peanuts/i.test(text) && /Breakfast|December|Date/i.test(text)) result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'home-admin-menu-detail-success');
 console.log(JSON.stringify({ ok: result.failed === 0, menuSpineWalk: result }, null, 2));

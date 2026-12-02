@@ -18,7 +18,7 @@ async function fillValid() {
   await page.getByRole('button', { name: /^Floor$/i }).click();
   await page.getByRole('option').first().click();
   await page.getByLabel(/^Machine Number$/i).fill(String(80 + Math.floor(Math.random() * 15)));
-  await page.getByLabel(/^Label \(optional\)$/i).fill('Audit edge machine');
+  await page.getByLabel(/^Label \(optional\)$/i).fill('Utility machine');
 }
 await page.route('**/api/v1/washing-machines', (r) =>
   r.request().method() === 'POST'

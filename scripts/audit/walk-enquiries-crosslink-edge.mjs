@@ -23,7 +23,7 @@ const editCount = await page.getByRole('button', { name: /Edit/i }).count();
 const convertCount = await page.getByRole('button', { name: /Convert to Tenant/i }).count();
 check(
   'enquiries-crosslink-success-actions',
-  editCount > 0 && convertCount > 0 && text.includes('Audit Spine Enquiry'),
+  editCount > 0 && convertCount > 0 && text.includes('Ishita Verma'),
   `edit=${editCount} convert=${convertCount}\n${text.slice(0, 1600)}`,
 );
 await captureBoth(page, 'people-admin-enquiries-crosslink-success');
@@ -40,7 +40,7 @@ check(
     (await page
       .getByLabel(/Full name/i)
       .inputValue()
-      .catch(() => '')) === 'Audit Spine Enquiry',
+      .catch(() => '')) === 'Ishita Verma',
   `url=${page.url()}\n${text.slice(0, 1400)}`,
 );
 // loading never exposes false actions or missing state

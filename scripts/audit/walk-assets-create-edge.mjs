@@ -18,7 +18,7 @@ async function fillValidAsset(page, suffix) {
   await page.getByLabel(/^Name$/i).fill(`Edge Asset ${suffix}`);
   await page.getByRole('combobox', { name: /Category/i }).click();
   await page.getByRole('option', { name: /Appliance/i }).click();
-  await page.getByLabel(/Location/i).fill('Edge proof storage');
+  await page.getByLabel(/Location/i).fill('Store room');
 }
 const { browser, page } = await adminPage();
 

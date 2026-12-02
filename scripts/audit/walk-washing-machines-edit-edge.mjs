@@ -71,7 +71,7 @@ check(
 );
 await captureBoth(page, 'home-admin-washing-machines-edit-impossible');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
-const label = `Audit edge machine ${new Date().toISOString().slice(11, 16)}`;
+const label = `Utility machine ${new Date().toISOString().slice(11, 16)}`;
 await open();
 await page.getByLabel(/^Label/i).fill(label);
 await page.getByRole('button', { name: /Save Changes/i }).click();

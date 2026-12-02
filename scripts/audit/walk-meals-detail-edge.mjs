@@ -60,7 +60,7 @@ await open();
 text = await textOf(page);
 check(
   'meals-detail-partial-visible',
-  text.includes('forced meal audit failure') && text.includes('Audit spine meal comment'),
+  text.includes('forced meal audit failure') && text.includes('Lunch was fresh and warm'),
   text.slice(0, 2400),
 );
 await captureBoth(page, 'home-admin-meals-detail-partial');

@@ -63,7 +63,7 @@ await open(V, 6500);
 text = await textOf(page);
 check(
   'visitor-detail-partial-audit-visible',
-  text.includes('Audit Spine Visitor') && text.includes('forced visitor audit failure'),
+  text.includes('Farah Khan') && text.includes('forced visitor audit failure'),
   text.slice(0, 1800),
 );
 await captureBoth(page, 'people-admin-visitors-detail-partial');

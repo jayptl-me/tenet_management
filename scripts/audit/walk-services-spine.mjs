@@ -67,7 +67,7 @@ if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice
 
 // Services spine: provision one floor service if absent, then prove list/detail success.
 const floors = await apiData('floors?limit=100');
-const floor = floors.find((f) => f.label === 'Audit Spine Floor') ?? floors[0];
+const floor = floors.find((f) => f.label === 'Third Floor') ?? floors[0];
 let services = await apiData('services?limit=100');
 if (!Array.isArray(services)) services = [];
 let service =
@@ -77,13 +77,13 @@ if (!services.some((s) => s.floorId === floor._id && s.serviceType === 'electric
     waitUntil: 'domcontentloaded',
   });
   await page.waitForTimeout(1800);
-  await page.getByLabel(/^Note$/i).fill('Audit spine service provisioning');
+  await page.getByLabel(/^Note$/i).fill('Routine service provisioning');
   await captureBoth(page, 'home-admin-service-create-filled');
   await page.getByRole('button', { name: /Provision the service/i }).click();
   await page.waitForURL('**/services**', { timeout: 10000 });
   await page.waitForTimeout(1800);
   let text = (await page.locator('body').innerText()) ?? '';
-  if (/Services/i.test(text) && /electricity|Audit Spine Floor/i.test(text)) result.passed += 1;
+  if (/Services/i.test(text) && /electricity|Third Floor/i.test(text)) result.passed += 1;
   else result.failed += 1;
   await captureBoth(page, 'home-admin-service-create-success-list');
   services = await apiData('services?limit=100');

@@ -14,7 +14,7 @@ const { browser, page } = await adminPage();
 async function openConfirm() {
   await page.goto('http://localhost:3000/enquiries', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(4200);
-  const row = page.locator('tr', { hasText: 'Audit Spine Enquiry' }).first();
+  const row = page.locator('tr', { hasText: 'Ishita Verma' }).first();
   await row.getByRole('button', { name: /^Delete$/i }).click();
   await page.waitForTimeout(700);
 }

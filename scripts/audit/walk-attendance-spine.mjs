@@ -69,25 +69,34 @@ if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice
 let records = await apiData('attendance?limit=100');
 if (!Array.isArray(records)) records = [];
 const tenants = await apiData('tenants?limit=100&isActive=true');
-const tenant = tenants.find((t) => t.user?.name === 'Audit Spine Tenant') ?? tenants[0];
+const tenant = tenants.find((t) => t.user?.name === 'Aarav Kapoor') ?? tenants[0];
 const day = '2026-12-01';
 let record =
-  records.find((r) => r.tenantId === tenant._id && String(r.date ?? '').startsWith(day)) ??
-  records[0];
-if (!records.some((r) => r.tenantId === tenant._id && String(r.date ?? '').startsWith(day))) {
+  records.find(
+    (r) =>
+      String(r.tenantId?._id ?? r.tenantId) === String(tenant._id) &&
+      String(r.date ?? '').startsWith(day),
+  ) ?? records[0];
+if (
+  !records.some(
+    (r) =>
+      String(r.tenantId?._id ?? r.tenantId) === String(tenant._id) &&
+      String(r.date ?? '').startsWith(day),
+  )
+) {
   await page.goto(`${WEB}/attendance/new?tenantId=${tenant._id}&date=${day}`, {
     waitUntil: 'domcontentloaded',
   });
   await page.waitForTimeout(2000);
   await page.getByLabel(/Check-in Time/i).fill('09:00');
   await page.getByLabel(/Check-out Time/i).fill('18:00');
-  await page.getByLabel(/Notes/i).fill('Audit spine manual attendance');
+  await page.getByLabel(/Notes/i).fill('Night shift sign-in');
   await captureBoth(page, 'people-admin-attendance-create-filled');
   await page.getByRole('button', { name: /Write the record/i }).click();
   await page.waitForURL('**/attendance/*', { timeout: 10000 });
   await page.waitForTimeout(1600);
   let text = (await page.locator('body').innerText()) ?? '';
-  if (/Audit Spine Tenant|Rahul|Amit/i.test(text) && /present|09:00|18:00/i.test(text))
+  if (/Aarav Kapoor|Rahul|Amit/i.test(text) && /present|09:00|18:00/i.test(text))
     result.passed += 1;
   else result.failed += 1;
   await captureBoth(page, 'people-admin-attendance-create-success-detail');
@@ -99,7 +108,7 @@ await page.waitForTimeout(1800);
 let text = (await page.locator('body').innerText()) ?? '';
 if (
   /Attendance/i.test(text) &&
-  /Audit Spine Tenant|Rahul|Amit|present/i.test(text) &&
+  /Aarav Kapoor|Rahul|Amit|present/i.test(text) &&
   !/No attendance/i.test(text)
 )
   result.passed += 1;
@@ -108,8 +117,7 @@ await captureBoth(page, 'people-admin-attendance-list-success');
 await page.goto(`${WEB}/attendance/${record._id}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1600);
 text = (await page.locator('body').innerText()) ?? '';
-if (/Audit Spine Tenant|Rahul|Amit/i.test(text) && /present|check|method/i.test(text))
-  result.passed += 1;
+if (/Aarav Kapoor|Rahul|Amit/i.test(text) && /present|check|method/i.test(text)) result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'people-admin-attendance-detail-success');
 console.log(JSON.stringify({ ok: result.failed === 0, attendanceSpineWalk: result }, null, 2));
