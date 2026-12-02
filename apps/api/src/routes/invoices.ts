@@ -552,6 +552,7 @@ invoices.get('/:id', authGuard, async (c) => {
         },
       ],
     })
+    .populate('cancelledBy', 'name')
     .lean() as unknown);
 
   if (!invoiceRaw) return notFound(c, 'Invoice');
@@ -777,6 +778,10 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
   if (body.lineItems !== undefined) invoice.lineItems = body.lineItems;
   if (body.dueDate !== undefined) invoice.dueDate = new Date(body.dueDate);
   if (body.status !== undefined) invoice.status = body.status;
+  if (body.status === 'cancelled' && currentStatus !== 'cancelled') {
+    invoice.set('cancelledBy', new mongoose.Types.ObjectId(adminId));
+    invoice.cancelledAt = new Date();
+  }
 
   // When amounts change without explicit lineItems, rebuild line items so PDF stays in sync
   if (
@@ -917,6 +922,7 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
         { path: 'roomId', select: 'roomNumber floorId' },
       ],
     })
+    .populate('cancelledBy', 'name')
     .lean();
 
   await writeAuditLog({
@@ -952,6 +958,7 @@ invoices.get('/:id/pdf', authGuard, async (c) => {
         },
       ],
     })
+    .populate('cancelledBy', 'name')
     .lean() as unknown);
 
   if (!invoiceRaw) return notFound(c, 'Invoice');

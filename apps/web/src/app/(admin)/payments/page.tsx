@@ -67,6 +67,9 @@ interface PaymentRow {
   screenshotUrl?: string;
   invoiceNumber?: string;
   invoiceId?: string | { _id?: string; invoiceNumber?: string; month?: string };
+  voidedBy?: { name?: string } | string;
+  voidedAt?: string;
+  voidReason?: string;
 }
 
 interface PaymentMonthSummary {
@@ -663,7 +666,13 @@ function PaymentsContent() {
       accessor: (row) => (
         <StatusBadge
           variant={statusToVariant(row.status)}
-          label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+          label={
+            row.status === 'cancelled' && (row.voidedAt ?? row.voidedBy ?? row.voidReason)
+              ? 'reversed'
+              : row.status
+                ? row.status.replace(/_/g, ' ')
+                : 'Unknown'
+          }
         />
       ),
     },
@@ -949,7 +958,13 @@ function PaymentsContent() {
                   )}
                   <StatusBadge
                     variant={statusToVariant(row.status)}
-                    label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+                    label={
+                      row.status === 'cancelled' && (row.voidedAt ?? row.voidedBy ?? row.voidReason)
+                        ? 'reversed'
+                        : row.status
+                          ? row.status.replace(/_/g, ' ')
+                          : 'Unknown'
+                    }
                   />
                 </div>
                 <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
