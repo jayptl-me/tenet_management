@@ -2233,3 +2233,13 @@ Pinned capture proof now exists in `docs/audit/captures/2026-12-03-archive-integ
 | admin shell | clipping      | footer/cards under floating create control | GREEN on lane | global content frame now reserves bottom space; table horizontal scrolling remains; visual capture pending                           |
 
 Automated proof: API typecheck exit 0; web typecheck exit 0; full API suite exit 0 (`Test Files 30 passed (30)`, `Tests 186 passed (186)`). Flutter tests NOT RUN because no mobile file changed. Browser proof NOT RUN yet: Jay ordered these fixes before the next full capture batch.
+## 2026-12-03 final pre-capture copy/proof correction — lane only, not yet audited
+
+| feature       | flow        | state                                  | status        | proof                                                                                                                                              |
+| ------------- | ----------- | -------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| assets        | detail      | raw service_update event key           | GREEN on lane | detail copy now says the office sends a service update; exact reviewer line closed                                                                 |
+| notifications | list/new    | byte-identical proof images            | GREEN on lane | list defaults to history while /notifications/new remains the compose entry, so the two pages render different truths                              |
+| notifications | detail      | raw broadcast/target ObjectIds          | GREEN on lane | broadcast header no longer prints the database id and target chips no longer print raw account keys                                                |
+| admin shell   | primary ink | amber/brand button contrast below 4.5:1 | GREEN on lane | static theme test proves every theme's on-brand ink clears WCAG AA on the primary fill; dynamic custom brand ink chooses the readable black/white side |
+
+Automated proof: web typecheck exit 0; web unit suite exit 0 (`28 pass`, `0 fail`); focused brand contrast suite exit 0 (`2 pass`, `0 fail`); web lint exit 0 with pre-existing warnings only; product-copy guard exit 0 with 0 new findings; theme-token guard exit 0. Browser proof NOT RUN yet: the final one-sha batch is still to be recaptured after this correction.

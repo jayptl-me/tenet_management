@@ -210,7 +210,7 @@
   --color-on-info-solid: #ffffff;
 
   /* -- Vivid on-fill ink (solid fills, primary buttons) -- */
-  --color-on-brand: #ffffff;
+  --color-on-brand: #000000;
   --color-on-danger: #ffffff;
   --color-on-success: #ffffff;
   --color-on-warning: #ffffff;
@@ -507,7 +507,7 @@
   --color-on-info-solid: #ffffff;
 
   /* -- Vivid on-fill ink (solid fills, primary buttons) -- */
-  --color-on-brand: #ffffff;
+  --color-on-brand: #000000;
   --color-on-danger: #ffffff;
   --color-on-success: #ffffff;
   --color-on-warning: #ffffff;

@@ -112,7 +112,7 @@ export default function NotificationDetailPage() {
   return (
     <FormPage
       title={notification?.title ?? 'Notification Details'}
-      description={notification ? `Broadcast ID: ${notifId}` : undefined}
+      description={notification ? 'Broadcast record' : undefined}
       backHref="/notifications?tab=history"
       isLoading={isLoading}
       maxWidth="full"
@@ -177,18 +177,6 @@ export default function NotificationDetailPage() {
                     </span>
                   )}
                 </div>
-                {notification.targetIds?.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {notification.targetIds.map((tid) => (
-                      <span
-                        key={tid}
-                        className="text-2xs rounded-md border border-(--border-color) bg-(--color-field-bg) px-2 py-0.5 font-mono text-(--color-text-secondary)"
-                      >
-                        {tid}
-                      </span>
-                    ))}
-                  </div>
-                )}
               </div>
             </DetailCard>
           </div>

@@ -208,7 +208,7 @@
   --color-on-info-solid: #ffffff;
 
   /* ── Vivid on-fill ink (charts & icons on the 500 fills) ── */
-  --color-on-brand: #ffffff;
+  --color-on-brand: #000000;
   --color-on-danger: #1e1f28;
   --color-on-success: #1e1f28;
   --color-on-warning: #1e1f28;
