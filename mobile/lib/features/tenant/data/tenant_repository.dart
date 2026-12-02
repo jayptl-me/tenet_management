@@ -339,13 +339,9 @@ class TenantRepository {
 
   // ── Invoice detail ──────────────────────────────────────
   Future<Map<String, dynamic>?> invoiceDetail(String invoiceId) async {
-    try {
-      final data = await _api.getJson('invoices/$invoiceId', parse: (d) => d);
-      if (data is Map) return Map<String, dynamic>.from(data);
-      return null;
-    } catch (_) {
-      return null;
-    }
+    final data = await _api.getJson('invoices/$invoiceId', parse: (d) => d);
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return null;
   }
 
   // ── Meal feedback history ───────────────────────────────
@@ -456,7 +452,8 @@ class TenantRepository {
   // ── Notifications ───────────────────────────────────────
   /// Unread count from `GET notifications/unread-count`.
   Future<int> unreadNotificationCount() async {
-    final data = await _api.getJson('notifications/unread-count', parse: (d) => d);
+    final data =
+        await _api.getJson('notifications/unread-count', parse: (d) => d);
     if (data is Map) {
       final count = data['count'];
       if (count is int) return count;
@@ -536,7 +533,8 @@ class TenantRepository {
   }
 
   /// Claim a washing machine (sets timer).
-  Future<void> claimWashingMachine(String machineId, {int? timerDuration}) async {
+  Future<void> claimWashingMachine(String machineId,
+      {int? timerDuration}) async {
     await _api.postJson(
       'washing-machines/$machineId/claim',
       body: {
@@ -572,17 +570,13 @@ class TenantRepository {
   // -- Electricity Submeter Readings -----------------------
   /// Fetch room submeter readings and tenant share calculation.
   Future<Map<String, dynamic>?> myElectricityReadings({String? month}) async {
-    try {
-      final data = await _api.getJson(
-        'electricity/my',
-        query: {if (month != null && month.isNotEmpty) 'month': month},
-        parse: (d) => d,
-      );
-      if (data is Map) return Map<String, dynamic>.from(data);
-      return null;
-    } catch (_) {
-      return null;
-    }
+    final data = await _api.getJson(
+      'electricity/my',
+      query: {if (month != null && month.isNotEmpty) 'month': month},
+      parse: (d) => d,
+    );
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return null;
   }
 
   /// Raw auth/me response (for tenantId resolution).
