@@ -8,7 +8,8 @@ const { MongoClient } = mongoose.mongo;
 const { ObjectId } = mongoose.Types;
 
 const uri = process.env.MONGODB_URI ?? 'mongodb://localhost:27017/pg_management?replicaSet=rs0';
-const fixtureText = /\baudit\b|\bcross empty\b|\bedge\b|\bcheckout\b|\b\d{13}\b/i;
+const fixtureText =
+  /\baudit\b|\bcross empty\b|\bedge\b|\bcheckout\b|portal meal feedback|\b\d{13}\b/i;
 const now = new Date();
 const archiveReason = 'Proof fixture kept out of capture data';
 
@@ -97,11 +98,27 @@ for (const collection of [
   'noticeposts',
   'mealfeedbacks',
   'dailymenus',
+  'electricitybills',
   'floors',
   'guardians',
   'notifications',
 ])
   archived[collection] = await archiveMatches(db, collection);
+
+// The old proof room is retired from proof use and reads as believable stock.
+await db.collection('rooms').updateMany(
+  { roomNumber: 'A99' },
+  {
+    $set: {
+      roomNumber: 'R99',
+      isActive: false,
+      description: 'Out of service while the floor is repaired',
+    },
+  },
+);
+await db
+  .collection('rooms')
+  .updateMany({ roomNumber: { $not: /^R\d\d$/ }, isActive: true }, { $set: { isActive: false } });
 
 const floors = await db
   .collection('floors')
@@ -237,6 +254,71 @@ if (tenants.length >= 3 && admin) {
     ? 1
     : 0;
 }
+
+const activeRooms = await db
+  .collection('rooms')
+  .find({ roomNumber: /^R\d\d$/, isActive: true })
+  .sort({ roomNumber: 1 })
+  .limit(3)
+  .toArray();
+const currentMonth = new Date().toISOString().slice(0, 7);
+await db
+  .collection('electricitybills')
+  .updateMany(
+    { month: { $ne: currentMonth }, archivedAt: null },
+    { $set: { archivedAt: now, isArchived: true, archiveReason } },
+  );
+if (activeRooms.length > 0) {
+  const roomEntries = activeRooms.map((room, index) => {
+    const units = 42 + index * 7;
+    const ratePerUnit = 9;
+    return {
+      roomId: room._id,
+      previousReading: 1200 + index * 130,
+      currentReading: 1200 + index * 130 + units,
+      unitsConsumed: units,
+      ratePerUnit,
+      amount: units * ratePerUnit,
+    };
+  });
+  const computedRoomTotal = roomEntries.reduce((sum, row) => sum + row.amount, 0);
+  inserted.electricity = (await ensure(
+    'electricitybills',
+    { month: currentMonth },
+    {
+      month: currentMonth,
+      totalBillAmount: computedRoomTotal,
+      computedRoomTotal,
+      variance: 0,
+      varianceReason: '',
+      roomEntries,
+      status: 'distributed',
+      notes: 'Meter reading for this month',
+      archivedAt: null,
+    },
+  ))
+    ? 1
+    : 0;
+}
+
+inserted.enquiries = (await ensure(
+  'enquiries',
+  { name: 'Ishita Verma' },
+  {
+    name: 'Ishita Verma',
+    phone: '+919876501240',
+    email: 'ishita.verma@example.com',
+    message: 'Asking about a twin-sharing room for next month',
+    status: 'new',
+    source: 'phone',
+    notes: '',
+    archivedAt: null,
+    archivedBy: null,
+    archiveReason: '',
+  },
+))
+  ? 1
+  : 0;
 
 console.log(
   JSON.stringify(
