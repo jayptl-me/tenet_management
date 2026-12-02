@@ -302,6 +302,33 @@ for (const [
     { upsert: true },
   );
 }
+// Inactive residents are departed history, not current occupants waiting for a
+// bed. Give any inactive stay with no checkout a plausible move-out date so the
+// six-month chart and resident counts do not count proof rows as current residents.
+{
+  const inactiveStays = await db
+    .collection('tenants')
+    .find({ isActive: false, moveOutDate: null })
+    .sort({ createdAt: 1 })
+    .toArray();
+  for (const [index, tenant] of inactiveStays.entries()) {
+    const moveIn = tenant.moveInDate ? new Date(tenant.moveInDate) : new Date(now);
+    const moveOut = new Date(moveIn);
+    moveOut.setUTCDate(moveOut.getUTCDate() + 45 + (index % 80));
+    if (moveOut >= now) {
+      moveOut.setTime(now.getTime());
+      moveOut.setUTCDate(moveOut.getUTCDate() - (2 + (index % 20)));
+    }
+    if (moveOut <= moveIn) {
+      moveOut.setTime(moveIn.getTime());
+      moveOut.setUTCDate(moveOut.getUTCDate() + 30);
+    }
+    await db
+      .collection('tenants')
+      .updateOne({ _id: tenant._id }, { $set: { moveOutDate: moveOut, updatedAt: now } });
+  }
+}
+
 // Occupancy is written twice: once on the resident and once on the room bed.
 // Rebuild it as one truth before any capture. Every active resident receives
 // exactly one free bed; inactive or departed residents never occupy a bed, and
@@ -555,6 +582,75 @@ if (tenants.length >= 3 && admin) {
     );
   }
 
+  // The emergency contact on the resident record is the same person the
+  // guardian portal signs in as: one name and one phone number in every view.
+  const activeGuardianLinks = await db
+    .collection('guardians')
+    .find({
+      tenantId: { $in: tenants.map((tenant) => tenant._id) },
+      isActive: true,
+      archivedAt: null,
+      isArchived: { $ne: true },
+    })
+    .toArray();
+  for (const link of activeGuardianLinks) {
+    await db.collection('tenants').updateOne(
+      { _id: link.tenantId },
+      {
+        $set: {
+          'emergencyContact.name': link.name,
+          'emergencyContact.phone': link.phone,
+          'emergencyContact.relation': link.relation || 'guardian',
+          updatedAt: now,
+        },
+      },
+    );
+  }
+
+  // A real notice board has a small number of current posts, each with its
+  // posting date. Proof notifications stay in the notification tray, but the
+  // board itself reads like the house.
+  const noticeRows = [
+    [
+      'Water maintenance on Thursday morning',
+      'Water will be off from 10:00 to 11:30 on Thursday for pump maintenance. Please keep enough water filled the night before.',
+      true,
+      1,
+    ],
+    [
+      'December rent receipts are being verified',
+      'If you have sent rent by UPI, submit the UTR in the payments screen. The office verifies receipts every evening.',
+      false,
+      3,
+    ],
+    [
+      'Terrace closes at 22:30',
+      'Please leave the terrace by 22:30 so the night watch can lock the stairwell on time.',
+      false,
+      12,
+    ],
+  ];
+  for (const [title, content, pinned, ageDays] of noticeRows) {
+    const createdAt = new Date(now);
+    createdAt.setUTCDate(createdAt.getUTCDate() - ageDays);
+    const existing = await db.collection('noticeposts').findOne({ title });
+    const row = {
+      title,
+      content,
+      pinned,
+      authorId: admin._id,
+      targetType: 'all',
+      targetIds: [],
+      archivedAt: null,
+      archivedBy: null,
+      archiveReason: '',
+      updatedAt: now,
+    };
+    if (existing)
+      await db.collection('noticeposts').updateOne({ _id: existing._id }, { $set: row });
+    else await db.collection('noticeposts').insertOne({ ...row, createdAt });
+  }
+
   const arrival = new Date();
   arrival.setHours(15, 10, 0, 0);
   const departure = new Date();
@@ -571,6 +667,71 @@ if (tenants.length >= 3 && admin) {
       { visitorName: 'Nisha Rao', archivedAt: null },
       { $set: { status: 'departed', actualArrival: arrival, actualDeparture: departure } },
     );
+
+  // Visitor names repeat in real life, but the capture house needs one visible
+  // pass per person so every view of that pass carries the same host and state.
+  // Earlier proof runs already wrote duplicate realistic-looking rows; archive
+  // the duplicates in place and keep one canonical pass for each visitor.
+  const passRegistration = new Date();
+  passRegistration.setHours(14, 45, 0, 0);
+  const canonicalPasses = [
+    ['Kabir Malhotra', tenants[0], 'Family visit', '+919876501231', 'arrived', arrival, null],
+    ['Nisha Rao', tenants[1], 'Dinner with Priya', '+919876501232', 'departed', arrival, departure],
+    ['Meera Iyer', tenants[2], 'Weekend visit', '+919876501233', 'cancelled', null, null],
+    ['Arjun Shah', tenants[0], 'College admission visit', '+919876501234', 'expected', null, null],
+  ];
+  for (const [
+    visitorName,
+    tenant,
+    purpose,
+    visitorPhone,
+    status,
+    checkIn,
+    checkOut,
+  ] of canonicalPasses) {
+    const rows = await db
+      .collection('visitors')
+      .find({ visitorName, archivedAt: null, isArchived: { $ne: true } })
+      .sort({ createdAt: -1 })
+      .toArray();
+    const canonical =
+      rows.find((row) => String(row.tenantId) === String(tenant._id)) ?? rows[0] ?? null;
+    const duplicateIds = rows
+      .filter((row) => String(row._id) !== String(canonical?._id))
+      .map((row) => row._id);
+    if (duplicateIds.length) {
+      await db.collection('visitors').updateMany(
+        { _id: { $in: duplicateIds } },
+        {
+          $set: {
+            archivedAt: now,
+            isArchived: true,
+            archiveReason: 'Duplicate capture pass kept out of capture data',
+          },
+        },
+      );
+    }
+    const passData = {
+      tenantId: tenant._id,
+      visitorName,
+      visitorPhone,
+      purpose,
+      expectedArrival: visitorTime,
+      actualArrival: checkIn,
+      actualDeparture: checkOut,
+      status,
+      approvedBy: admin._id,
+      isArchived: false,
+      archivedAt: null,
+      archivedBy: null,
+      archiveReason: '',
+      createdAt: passRegistration,
+      updatedAt: now,
+    };
+    if (canonical)
+      await db.collection('visitors').updateOne({ _id: canonical._id }, { $set: passData });
+    else await db.collection('visitors').insertOne(passData);
+  }
 
   inserted.attendance = 0;
   const attendanceRows = [

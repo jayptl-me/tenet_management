@@ -153,23 +153,55 @@ class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
                         )
                       else
                         ..._rows.map(
-                          (n) => ListCard(
-                            title: n['title']?.toString() ?? 'Notice',
-                            subtitle: n['content']?.toString() ??
-                                n['body']?.toString(),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (n['pinned'] == true)
-                                  const Padding(
-                                    padding: EdgeInsets.only(right: 4),
-                                    child: StatusChip(label: 'Pinned'),
-                                  ),
-                                const Icon(Icons.chevron_right, size: 20),
-                              ],
-                            ),
-                            onTap: () => _showNoticeDetail(context, n),
-                          ),
+                          (n) {
+                            final created = DateTime.tryParse(
+                              n['createdAt']?.toString() ?? '',
+                            );
+                            final posted =
+                                created == null ? null : formatDate(created);
+                            final isOlder = created != null &&
+                                DateTime.now().difference(created).inDays > 30;
+                            final body = n['content']?.toString() ??
+                                n['body']?.toString() ??
+                                '';
+                            return ListCard(
+                              title: n['title']?.toString() ?? 'Notice',
+                              subtitleWidget: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (posted != null)
+                                    Text(
+                                      isOlder
+                                          ? 'Posted $posted · older notice'
+                                          : 'Posted $posted',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.muted,
+                                      ),
+                                    ),
+                                  if (body.isNotEmpty)
+                                    Text(
+                                      body,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                ],
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (n['pinned'] == true)
+                                    const Padding(
+                                      padding: EdgeInsets.only(right: 4),
+                                      child: StatusChip(label: 'Pinned'),
+                                    ),
+                                  const Icon(Icons.chevron_right, size: 20),
+                                ],
+                              ),
+                              onTap: () => _showNoticeDetail(context, n),
+                            );
+                          },
                         ),
                     ],
                   ),
