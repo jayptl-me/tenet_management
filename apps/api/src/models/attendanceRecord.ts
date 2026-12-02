@@ -13,6 +13,10 @@ export interface IAttendanceRecordDocument extends Document {
   verifiedBy: Schema.Types.ObjectId | null;
   verifiedAt: Date | null;
   verificationNotes?: string;
+  isArchived?: boolean;
+  archivedAt?: Date | null;
+  archivedBy?: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   locationProof?: {
     distanceMeters?: number;
     accuracyMeters?: number;
@@ -87,6 +91,10 @@ const attendanceRecordSchema = new Schema<IAttendanceRecordDocument>(
       maxlength: [500, 'Verification notes cannot exceed 500 characters'],
       default: '',
     },
+    isArchived: { type: Boolean, default: false },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
     locationProof: {
       distanceMeters: { type: Number, min: 0 },
       accuracyMeters: { type: Number, min: 0 },

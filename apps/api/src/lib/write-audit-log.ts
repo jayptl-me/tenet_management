@@ -16,7 +16,10 @@ export type AuditAction =
   | 'notification_send'
   | 'visitor_approve'
   | 'export'
-  | 'reconcile';
+  | 'reconcile'
+  | 'archive'
+  | 'void'
+  | 'withdraw';
 
 export interface WriteAuditLogParams {
   userId: string;

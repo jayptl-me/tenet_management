@@ -21,6 +21,8 @@ import { Tenant } from '../models/tenant.js';
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { LeaveApplication } from '../models/leaveApplication.js';
+import { AttendanceRecord } from '../models/attendanceRecord.js';
+import { Visitor } from '../models/visitor.js';
 import { Notification } from '../models/notification.js';
 import { signAccessToken } from '../lib/jwt.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
@@ -28,6 +30,8 @@ import { invalidateFeatureFlagCache } from '../middleware/featureFlags.js';
 import paymentRoutes from '../routes/payments.js';
 import leaveRoutes from '../routes/leaves.js';
 import tenantRoutes from '../routes/tenants.js';
+import attendanceRoutes from '../routes/attendance.js';
+import visitorRoutes from '../routes/visitors.js';
 import { generateSingleInvoice } from '../services/invoice.service.js';
 
 type Json = Record<string, unknown>;
@@ -40,6 +44,8 @@ function buildApp() {
   api.route('/payments', paymentRoutes);
   api.route('/leaves', leaveRoutes);
   api.route('/tenants', tenantRoutes);
+  api.route('/attendance', attendanceRoutes);
+  api.route('/visitors', visitorRoutes);
   app.route('/', api);
   return app;
 }
@@ -273,6 +279,10 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     expect(mine[0]!.type).toBe('payment_reminder');
     expect(String(mine[0]!.body)).toContain('UTR not found in the bank statement');
     expect(dataOf(mine[0]!).invoiceId).toBe(invoiceId);
+
+    const row = (await Payment.findById(paymentId).lean()) as unknown as AnyDoc;
+    expect(row.status).toBe('rejected');
+    expect(row.utrNumber).toBe('UTRREJ001');
   });
 
   it('a voided payment notifies the resident that the money is due again', async () => {
@@ -388,5 +398,137 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     const res = await req('GET', '/api/v1/payments/pending-verification', adminToken);
     expect(res.status).toBe(400);
     expect(res.json.success).toBe(false);
+  });
+
+  it('a settled payment cannot be un-paid or have its evidence erased', async () => {
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('terminal');
+    const invoiceId = await seedInvoice(tenantId, '2026-06', 9000);
+    const paymentId = await seedPayment(tenantId, invoiceId, 9000, '2026-06', 'paid', 'UTRPAID001');
+
+    const res = await req('POST', `/api/v1/payments/${paymentId}/verify`, adminToken, {
+      approved: false,
+      notes: 'late rejection attempt',
+    });
+    expect(res.status).toBe(422);
+
+    const row = (await Payment.findById(paymentId).lean()) as unknown as AnyDoc;
+    expect(row.status).toBe('paid');
+    expect(row.utrNumber).toBe('UTRPAID001');
+    expect(row.paidAt).toBeTruthy();
+  });
+
+  it('two concurrent verification decisions cannot both win', async () => {
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('race');
+    const invoiceId = await seedInvoice(tenantId, '2026-07', 9000);
+    const paymentId = await seedPayment(
+      tenantId,
+      invoiceId,
+      9000,
+      '2026-07',
+      'pending_verification',
+      'UTRRACE001',
+    );
+
+    const [approve, reject] = await Promise.all([
+      req('POST', `/api/v1/payments/${paymentId}/verify`, adminToken, { approved: true }),
+      req('POST', `/api/v1/payments/verify-utr/${paymentId}`, adminToken, {
+        status: 'rejected',
+        notes: 'bank reference mismatch',
+      }),
+    ]);
+    expect([approve.status, reject.status].sort()).toEqual([200, 422]);
+
+    const row = (await Payment.findById(paymentId).lean()) as unknown as AnyDoc;
+    expect(['paid', 'rejected']).toContain(row.status);
+    expect(row.utrNumber).toBe('UTRRACE001');
+  });
+
+  it('voiding a payment requires a reason', async () => {
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('void-reason');
+    const invoiceId = await seedInvoice(tenantId, '2026-08', 9000);
+    const paymentId = await seedPayment(tenantId, invoiceId, 9000, '2026-08', 'paid');
+
+    const res = await req('POST', `/api/v1/payments/${paymentId}/void`, adminToken, {});
+    expect(res.status).toBe(400);
+
+    const row = (await Payment.findById(paymentId).lean()) as unknown as AnyDoc;
+    expect(row.status).toBe('paid');
+  });
+
+  it('tenant archival closes access but preserves money and history rows', async () => {
+    const { adminToken } = await seedAdmin();
+    const { residentId, tenantId } = await seedResident('archive-tenant');
+    const invoiceId = await seedInvoice(tenantId, '2026-09', 9000);
+    const paymentId = await seedPayment(tenantId, invoiceId, 9000, '2026-09', 'pending');
+    const leaveId = await seedLeave(tenantId);
+
+    const res = await req('DELETE', `/api/v1/tenants/${tenantId}`, adminToken);
+    expect(res.status).toBe(200);
+
+    const tenant = (await Tenant.findById(tenantId).lean()) as unknown as AnyDoc;
+    const user = (await User.findById(residentId).lean()) as unknown as AnyDoc;
+    expect(tenant).toBeTruthy();
+    expect(tenant.isActive).toBe(false);
+    expect(user.isActive).toBe(false);
+    expect(await Payment.countDocuments({ _id: paymentId })).toBe(1);
+    expect(await Invoice.countDocuments({ _id: invoiceId })).toBe(1);
+    expect(await LeaveApplication.countDocuments({ _id: leaveId })).toBe(1);
+  });
+
+  it('leave delete withdraws the application instead of erasing it', async () => {
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('archive-leave');
+    const leaveId = await seedLeave(tenantId);
+
+    const res = await req('DELETE', `/api/v1/leaves/${leaveId}`, adminToken);
+    expect(res.status).toBe(200);
+
+    const row = (await LeaveApplication.findById(leaveId).lean()) as unknown as AnyDoc;
+    expect(row).toBeTruthy();
+    expect(row.status).toBe('cancelled');
+  });
+
+  it('attendance delete archives the record instead of erasing it', async () => {
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('archive-attendance');
+    const record = await AttendanceRecord.create({
+      tenantId,
+      date: '2026-08-04',
+      status: 'present',
+      method: 'manual',
+      checkIn: new Date('2026-08-04T09:00:00.000Z'),
+    });
+    const recordId = String(record._id);
+
+    const res = await req('DELETE', `/api/v1/attendance/${recordId}`, adminToken);
+    expect(res.status).toBe(200);
+
+    const row = (await AttendanceRecord.findById(recordId).lean()) as unknown as AnyDoc;
+    expect(row).toBeTruthy();
+    expect(row.isArchived).toBe(true);
+  });
+
+  it('visitor delete archives the pass instead of erasing it', async () => {
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('archive-visitor');
+    const visitor = await Visitor.create({
+      tenantId,
+      visitorName: 'Archive Visitor',
+      visitorPhone: '+919876543210',
+      purpose: 'Family visit',
+      expectedArrival: new Date('2026-08-05T10:00:00.000Z'),
+      status: 'expected',
+    });
+    const visitorId = String(visitor._id);
+
+    const res = await req('DELETE', `/api/v1/visitors/${visitorId}`, adminToken);
+    expect(res.status).toBe(200);
+
+    const row = (await Visitor.findById(visitorId).lean()) as unknown as AnyDoc;
+    expect(row).toBeTruthy();
+    expect(row.isArchived).toBe(true);
   });
 });

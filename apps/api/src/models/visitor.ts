@@ -11,6 +11,10 @@ export interface IVisitorDocument extends Document {
   actualDeparture: Date | null;
   status: string;
   approvedBy: Schema.Types.ObjectId | null;
+  isArchived?: boolean;
+  archivedAt?: Date | null;
+  archivedBy?: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -61,6 +65,10 @@ const visitorSchema = new Schema<IVisitorDocument>(
       ref: 'User',
       default: null,
     },
+    isArchived: { type: Boolean, default: false },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
   },
   {
     timestamps: true,

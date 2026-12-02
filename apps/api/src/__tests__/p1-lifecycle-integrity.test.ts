@@ -451,7 +451,7 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     expect(cancelArrived.status).toBe(409);
   });
 
-  it('P1-T2/P1-G1: tenant DELETE deactivates linked guardian User accounts', async () => {
+  it('P1-T2/P1-G1: tenant DELETE archives linked guardians and deactivates guardian users', async () => {
     const { token } = await makeAdminToken();
     const floor = await floorCreate({
       floorNumber: 940 + (Date.now() % 15),
@@ -517,12 +517,13 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     const guardianDoc = await Guardian.findOne({
       tenantId: tenant._id,
     } as Record<string, unknown>).lean();
-    expect(guardianDoc).toBeNull();
+    expect(guardianDoc).toBeTruthy();
+    expect(guardianDoc?.isActive).toBe(false);
 
     const gUserAfter = await User.findById(gUser._id).lean();
     expect(gUserAfter).toBeTruthy();
     expect(gUserAfter?.isActive).toBe(false);
-    expect(String(gUserAfter?.email ?? '')).toMatch(/^deleted-guardian:/);
+    expect(String(gUserAfter?.email ?? '')).toBe(String(gUser.email));
   });
 
   it('CMP-authz: tenant cannot GET another tenant complaint by id', async () => {

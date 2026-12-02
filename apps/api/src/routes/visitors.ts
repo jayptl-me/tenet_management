@@ -189,7 +189,7 @@ const visitorTenantPopulate = {
 };
 
 visitors.get('/', authGuard, adminOnly, async (c) => {
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { isArchived: { $ne: true } };
 
   const status = c.req.query('status');
   if (status) filter.status = status;
@@ -241,7 +241,7 @@ visitors.get('/my', authGuard, tenantOnly, async (c) => {
     return notFound(c, 'Active tenant profile');
   }
 
-  const raw = await Visitor.find(safeFilter({ tenantId: tenant._id }))
+  const raw = await Visitor.find(safeFilter({ tenantId: tenant._id, isArchived: { $ne: true } }))
     .sort({ createdAt: -1 })
     .lean();
 
@@ -621,23 +621,38 @@ visitors.put('/:id', authGuard, adminOnly, zValidator('json', updateVisitorSchem
   });
 });
 
-// ── DELETE /visitors/:id ────────────────────────────────
+// ── DELETE /visitors/:id — archive visitor pass ─────────
 visitors.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = c.req.param('id');
   if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid visitor ID');
   const user = c.get('user');
-  const visitor = await Visitor.findByIdAndDelete(id);
+  const visitor = await Visitor.findById(id);
   if (!visitor) return notFound(c, 'Visitor');
+
+  if (!visitor.isArchived) {
+    visitor.isArchived = true;
+    visitor.archivedAt = new Date();
+    visitor.archivedBy = user.sub as unknown as typeof visitor.archivedBy;
+    visitor.archiveReason = c.req.query('reason')?.trim().slice(0, 500) || 'Archived by admin';
+    await visitor.save();
+  }
 
   await writeAuditLog({
     userId: user.sub,
-    action: 'delete',
+    action: 'archive',
     resource: 'visitor',
     resourceId: id,
-    details: { visitorName: visitor.visitorName, phone: visitor.visitorPhone },
+    details: {
+      visitorName: visitor.visitorName,
+      phone: visitor.visitorPhone,
+      status: visitor.status,
+    },
   });
 
-  return c.json({ success: true, data: { message: 'Visitor deleted' } });
+  return c.json({
+    success: true,
+    data: { message: 'Visitor pass archived', archived: true },
+  });
 });
 
 export default visitors;
