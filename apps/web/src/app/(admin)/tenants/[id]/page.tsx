@@ -27,7 +27,7 @@ import {
   Scale,
   Check,
   Route,
-  Trash2,
+  Archive,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
@@ -999,7 +999,7 @@ export default function TenantDetailPage() {
                 </Button>
               )}
               <Button variant="outline" onClick={() => setDeleteTarget(tenant)}>
-                <Trash2 className="h-4 w-4" /> Delete resident
+                <Archive className="h-4 w-4" /> Archive resident
               </Button>
             </div>
             <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
