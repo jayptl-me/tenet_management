@@ -328,6 +328,16 @@ for (const [
   }));
 
   const takeBed = (tenant, preferredRoomId, preferredBedId) => {
+    // Fill a partially occupied room before opening another one, so shared-room
+    // captures really show roommates instead of one isolated resident per room.
+    for (const state of roomStates) {
+      const occupied = state.beds.some((candidate) => candidate.heldBy);
+      const bed = state.beds.find((candidate) => !candidate.heldBy);
+      if (occupied && bed) {
+        bed.heldBy = tenant._id;
+        return { room: state.room, bed };
+      }
+    }
     const preferred = roomStates.find(
       (state) => String(state.room._id) === String(preferredRoomId),
     );
