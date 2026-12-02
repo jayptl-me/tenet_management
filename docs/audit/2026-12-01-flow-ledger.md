@@ -2269,3 +2269,9 @@ Automated proof: web typecheck exit 0; web unit suite exit 0 (`28 pass`, `0 fail
 | capture coverage | integrity   | missing/duplicate/unclaimed files | landed, not yet audited | manifest exit 0: 100 screens, 200 images, 0 missing pair halves, 0 byte-identical light/dark pairs, 0 unclaimed images           |
 | exact build      | receipt     | one product sha                   | landed, not yet audited | every surface `BUILD.txt` names sha/source_sha `a9bcaad13c05a2cacf7e72f0759d632505e1945f`, built `2026-12-02T22:26:15Z`          |
 | exact grade      | receipt     | fresh-clone checks                | landed, not yet audited | `docs/audit/receipts/a9bcaad13c05a2cacf7e72f0759d632505e1945f.md`: API 30/30 files and 186/186 tests, Flutter 78/78, all exits 0 |
+
+## 2026-12-03 floor-rent reading correction — lane only, not yet audited
+
+| feature | flow   | state                            | status        | proof                                                                                                                                                                                                                                                                |
+| ------- | ------ | -------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| floors  | detail | floor rent read as one room rent | GREEN on lane | raw `/floors/:id/rooms` payload already sums the same array the cards print: Ground Floor rents 8,000 + 6,500 + 5,000 + 8,500 = 28,000, `rentRoomCount: 4`; cards now print sharing and rent on separate lines, so the occupancy digit cannot visually join the rent |
