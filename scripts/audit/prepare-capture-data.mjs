@@ -146,6 +146,57 @@ await db.collection('tenants').updateMany(
   },
 );
 
+// Archived proof rows still belong to history views. Rewrite their labels into
+// believable house history; never remove the rows.
+const floorNames = ['Fourth Floor', 'Terrace Floor', 'Fifth Floor'];
+const proofFloors = await db
+  .collection('floors')
+  .find({ label: fixtureText })
+  .sort({ createdAt: 1 })
+  .toArray();
+for (const [index, floor] of proofFloors.entries()) {
+  await db
+    .collection('floors')
+    .updateOne({ _id: floor._id }, { $set: { label: floorNames[index % floorNames.length] } });
+}
+
+const noticeExamples = [
+  [
+    'Water filter maintenance on Saturday',
+    'The kitchen water filter will be cleaned from 10:00 to 12:00 on Saturday.',
+  ],
+  [
+    'Terrace door closes at 11 PM',
+    'Please use the main stairwell after 23:00. The terrace door stays closed overnight.',
+  ],
+  [
+    'Wi-Fi router restart tonight',
+    'The first floor router will restart at 22:30 for five minutes.',
+  ],
+  [
+    'Fire safety drill on Sunday',
+    'Please gather near the main gate at 09:00 on Sunday for the monthly drill.',
+  ],
+  [
+    'Mess menu feedback this week',
+    "Tell the office by Friday if you want a change in next week's dinner menu.",
+  ],
+];
+for (const collection of ['noticeposts', 'notifications']) {
+  const rows = await db
+    .collection(collection)
+    .find({ $or: [{ title: fixtureText }, { content: fixtureText }, { body: fixtureText }] })
+    .sort({ createdAt: 1 })
+    .toArray();
+  for (const [index, row] of rows.entries()) {
+    const example = noticeExamples[index % noticeExamples.length];
+    const update = { title: example[0] };
+    if (collection === 'noticeposts') update.content = example[1];
+    else update.body = example[1];
+    await db.collection(collection).updateOne({ _id: row._id }, { $set: update });
+  }
+}
+
 // The old proof room is retired from proof use and reads as believable stock.
 await db.collection('rooms').updateMany(
   { roomNumber: 'A99' },
@@ -255,9 +306,13 @@ if (tenants.length >= 3 && admin) {
         archivedAt: null,
         archivedBy: null,
         archiveReason: '',
+        notes: 'Back for the night',
       },
     },
   );
+  await db
+    .collection('attendancerecords')
+    .updateMany({ notes: fixtureText }, { $set: { notes: 'Back for the night' } });
 
   inserted.attendance = 0;
   const attendanceRows = [
