@@ -124,6 +124,7 @@ for (const collection of [
   'noticeposts',
   'mealfeedbacks',
   'dailymenus',
+  'servicestatuses',
   'electricitybills',
   'floors',
   'guardians',
