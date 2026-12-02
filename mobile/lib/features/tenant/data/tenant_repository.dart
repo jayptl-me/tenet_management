@@ -218,16 +218,12 @@ class TenantRepository {
 
   /// Weekly menus schedule (`GET menus`).
   Future<List<Map<String, dynamic>>> weeklyMenus() async {
-    try {
-      final data = await _api.getJson(
-        'menus',
-        query: {'limit': '14'},
-        parse: (d) => d,
-      );
-      return _asMapList(data);
-    } catch (_) {
-      return const [];
-    }
+    final data = await _api.getJson(
+      'menus',
+      query: {'limit': '14'},
+      parse: (d) => d,
+    );
+    return _asMapList(data);
   }
 
   Future<void> submitMealFeedback({

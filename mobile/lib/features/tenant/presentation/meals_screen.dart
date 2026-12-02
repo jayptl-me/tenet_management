@@ -44,8 +44,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   DateTime get _selectedDate =>
       DateTime.now().add(Duration(days: _selectedDayOffset));
 
-  String get _selectedDateStr =>
-      DateFormat('yyyy-MM-dd').format(_selectedDate);
+  String get _selectedDateStr => DateFormat('yyyy-MM-dd').format(_selectedDate);
 
   Map<String, dynamic>? get _activeMenu {
     if (_selectedDayOffset == 0 && _menu != null) {
@@ -67,14 +66,27 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
     });
     try {
       final repo = ref.read(tenantRepositoryProvider);
-      final results = await Future.wait([
-        repo.todayMenu().catchError((_) => null),
-        repo.weeklyMenus().catchError((_) => <Map<String, dynamic>>[]),
+      Map<String, dynamic>? today;
+      var weekly = <Map<String, dynamic>>[];
+      Object? firstError;
+      await Future.wait([
+        repo.todayMenu().then((value) {
+          today = value;
+        }).catchError((error) {
+          firstError ??= error;
+        }),
+        repo.weeklyMenus().then((value) {
+          weekly = value;
+        }).catchError((error) {
+          firstError ??= error;
+        }),
       ]);
       if (!mounted) return;
+      final loadError = firstError;
       setState(() {
-        _menu = results[0] as Map<String, dynamic>?;
-        _weeklyMenus = results[1] as List<Map<String, dynamic>>;
+        _menu = today;
+        _weeklyMenus = weekly;
+        _error = loadError == null ? null : userErrorMessage(loadError);
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -115,8 +127,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
 
   Future<void> _loadFeedbackHistory() async {
     try {
-      final rows =
-          await ref.read(tenantRepositoryProvider).myMealFeedback();
+      final rows = await ref.read(tenantRepositoryProvider).myMealFeedback();
       if (!mounted) return;
       setState(() => _feedbackHistory = rows);
     } on ApiException catch (e) {
@@ -194,15 +205,15 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                   final d = DateTime.now().add(Duration(days: i));
                   final isSelected = _selectedDayOffset == i;
                   final isToday = i == 0;
-                  final label = isToday ? 'Today' : DateFormat('E, d').format(d);
+                  final label =
+                      isToday ? 'Today' : DateFormat('E, d').format(d);
                   return ChoiceChip(
-                    avatar: isToday
-                        ? const Icon(Icons.today, size: 16)
-                        : null,
+                    avatar: isToday ? const Icon(Icons.today, size: 16) : null,
                     label: Text(
                       label,
                       style: TextStyle(
-                        fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                        fontWeight:
+                            isSelected ? FontWeight.w800 : FontWeight.w600,
                       ),
                     ),
                     selected: isSelected,
@@ -229,7 +240,8 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                     const SizedBox(height: 2),
                     Text(
                       _selectedDayOffset == 0
-                          ? DateFormat('EEEE, d MMMM yyyy').format(DateTime.now())
+                          ? DateFormat('EEEE, d MMMM yyyy')
+                              .format(DateTime.now())
                           : 'Weekly rotating menu schedule',
                       style: const TextStyle(
                         color: AppTheme.muted,
@@ -244,7 +256,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
             const SizedBox(height: 12),
             if (_loading)
               const SkeletonList(cardCount: 3, height: 95)
-            else if (meals == null)
+            else if (meals == null && _error == null)
               EmptyState(
                 message: _selectedDayOffset == 0
                     ? 'No menu published for today'
@@ -253,13 +265,15 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                     'Nothing to do here.',
                 icon: Icons.restaurant_menu_outlined,
               )
-            else
+            else if (meals != null)
               ...['breakfast', 'lunch', 'snacks', 'dinner'].map((slot) {
                 final slotData = meals[slot];
                 // API shape: meals.<slot> is a List of {name, description?, category?}.
                 final List<String> itemsList = slotData is List
                     ? slotData
-                        .map((e) => e is Map ? (e['name']?.toString() ?? '') : e.toString())
+                        .map((e) => e is Map
+                            ? (e['name']?.toString() ?? '')
+                            : e.toString())
                         .where((e) => e.trim().isNotEmpty)
                         .toList()
                     : <String>[];
@@ -276,7 +290,10 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .primary
+                                    .withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Icon(
@@ -313,9 +330,13 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                             runSpacing: 6,
                             children: itemsList.map((item) {
                               return Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 5),
                                 decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest
+                                      .withValues(alpha: 0.4),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
@@ -337,7 +358,8 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
             if (_selectedDayOffset == 0) ...[
               if (_featureDisabled || !feedbackEnabled)
                 const FeatureDisabledWidget(
-                  message: 'Meal feedback is not enabled. Menus remain available when the mess service is enabled.',
+                  message:
+                      'Meal feedback is not enabled. Menus remain available when the mess service is enabled.',
                 )
               else ...[
                 Card(
@@ -348,7 +370,8 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                       children: [
                         const Text(
                           'Submit today\'s feedback',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                          style: TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 16),
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
@@ -384,7 +407,8 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                             'service'
                           ].map((cat) {
                             return FilterChip(
-                              label: Text(cat[0].toUpperCase() + cat.substring(1)),
+                              label:
+                                  Text(cat[0].toUpperCase() + cat.substring(1)),
                               selected: _selectedCategories.contains(cat),
                               onSelected: (selected) {
                                 setState(() {
@@ -402,8 +426,11 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Rating:', style: TextStyle(fontWeight: FontWeight.w600)),
-                            Text('$_rating / 5 stars', style: const TextStyle(fontWeight: FontWeight.w800)),
+                            const Text('Rating:',
+                                style: TextStyle(fontWeight: FontWeight.w600)),
+                            Text('$_rating / 5 stars',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800)),
                           ],
                         ),
                         Slider(
@@ -418,7 +445,8 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                           controller: _comment,
                           decoration: const InputDecoration(
                             labelText: 'Comment (optional)',
-                            hintText: 'Share any details about quality or taste...',
+                            hintText:
+                                'Share any details about quality or taste...',
                           ),
                         ),
                         const SizedBox(height: 14),
@@ -464,7 +492,8 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                   padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      const Icon(Icons.schedule, color: AppTheme.muted, size: 20),
+                      const Icon(Icons.schedule,
+                          color: AppTheme.muted, size: 20),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -487,4 +516,3 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
     );
   }
 }
-
