@@ -81,7 +81,12 @@ class _TenantNotificationsScreenState
         }).toList();
       });
     } catch (_) {
-      // best-effort
+      if (mounted) {
+        setState(() => _error = 'Unable to mark notification read');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to mark notification read')),
+        );
+      }
     }
   }
 
@@ -97,7 +102,12 @@ class _TenantNotificationsScreenState
         const SnackBar(content: Text('All notifications marked as read')),
       );
     } catch (_) {
-      // best-effort
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Unable to mark all notifications read')),
+        );
+      }
     }
   }
 
@@ -119,7 +129,8 @@ class _TenantNotificationsScreenState
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -150,7 +161,8 @@ class _TenantNotificationsScreenState
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: '$title\n\n$body'));
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Notification copied to clipboard')),
+                  const SnackBar(
+                      content: Text('Notification copied to clipboard')),
                 );
               },
               icon: const Icon(Icons.copy, size: 16),
@@ -182,7 +194,9 @@ class _TenantNotificationsScreenState
 
     if (type == 'emergency') {
       _showNotificationDialog(n);
-    } else if (type == 'payment_reminder' && invoiceId != null && invoiceId.isNotEmpty) {
+    } else if (type == 'payment_reminder' &&
+        invoiceId != null &&
+        invoiceId.isNotEmpty) {
       context.go('/tenant/invoices/$invoiceId');
     } else if (type == 'payment_verified') {
       context.go('/tenant/payments');
@@ -233,7 +247,7 @@ class _TenantNotificationsScreenState
                     ErrorBanner(message: _error!, onRetry: _load),
                     const SizedBox(height: 12),
                   ],
-                  if (_notifications.isEmpty)
+                  if (_notifications.isEmpty && _error == null)
                     const EmptyState(
                       message: 'No notifications',
                       hint: 'Updates about your stay, payments and requests '
@@ -247,11 +261,15 @@ class _TenantNotificationsScreenState
 
                       return Card(
                         margin: const EdgeInsets.only(bottom: 10),
-                        color: isEmergency ? AppTheme.danger.withValues(alpha: 0.04) : null,
+                        color: isEmergency
+                            ? AppTheme.danger.withValues(alpha: 0.04)
+                            : null,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                           side: BorderSide(
-                            color: isEmergency ? AppTheme.danger : cs.outlineVariant,
+                            color: isEmergency
+                                ? AppTheme.danger
+                                : cs.outlineVariant,
                             width: isEmergency ? 1.5 : 0.5,
                           ),
                         ),
@@ -269,7 +287,9 @@ class _TenantNotificationsScreenState
                                   width: 8,
                                   height: 8,
                                   decoration: BoxDecoration(
-                                    color: isEmergency ? AppTheme.danger : cs.primary,
+                                    color: isEmergency
+                                        ? AppTheme.danger
+                                        : cs.primary,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
@@ -277,7 +297,8 @@ class _TenantNotificationsScreenState
                               if (isEmergency) ...[
                                 Container(
                                   margin: const EdgeInsets.only(right: 6),
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 5, vertical: 1.5),
                                   decoration: BoxDecoration(
                                     color: AppTheme.danger,
                                     borderRadius: BorderRadius.circular(4),
