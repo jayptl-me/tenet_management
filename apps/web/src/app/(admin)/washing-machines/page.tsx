@@ -5,6 +5,7 @@ import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/reac
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Archive,
   Building2,
   Download,
   Info,
@@ -12,7 +13,6 @@ import {
   Plus,
   RotateCcw,
   Timer,
-  Trash2,
   TriangleAlert,
   User,
   WashingMachine,
@@ -378,7 +378,7 @@ function WashingMachinesContent() {
           .json<{ success: boolean; data: MachineRow }>();
         const holder = pending.machine.currentUser?.name;
         setWriteResult(
-          `${machineName(pending.machine)} reads ${statusLabel(res.data.status)} now, the server says. ` +
+          `${machineName(pending.machine)} is now ${statusLabel(res.data.status)}. ` +
             (holder
               ? `The claim of ${holder} was cleared. The resident was not told: they see the machine free the next time they open the app.`
               : 'The claim on it was cleared. The resident was not told: they see the machine free the next time they open the app.'),
@@ -386,7 +386,7 @@ function WashingMachinesContent() {
       } else if (pending.kind === 'delete') {
         await api.delete(`washing-machines/${pending.machine._id}`).json();
         setWriteResult(
-          `${machineName(pending.machine)} is gone, the server says. The record and the audit entry stay. The residents of the floor were not told: they see the machine missing in their own list.`,
+          `${machineName(pending.machine)} was archived. The record and audit entry stay, and residents no longer see it in their machine list.`,
         );
       } else {
         const res = await api
@@ -394,7 +394,7 @@ function WashingMachinesContent() {
           .json<{ success: boolean; data: MachineRow }>();
         const holder = pending.machine.currentUser?.name;
         setWriteResult(
-          `${machineName(pending.machine)} reads ${statusLabel(res.data.status)} now, the server says. ` +
+          `${machineName(pending.machine)} is now ${statusLabel(res.data.status)}. ` +
             (holder
               ? `The claim of ${holder} was cleared. The residents of the floor were not told: they read the machine list themselves.`
               : 'No claim was on it. The residents of the floor were not told: they read the machine list themselves.'),
@@ -441,7 +441,7 @@ function WashingMachinesContent() {
       }
 
       if (rows.length === 0) {
-        setWriteResult('Nothing to export: the server reports no machine for these filters.');
+        setWriteResult('Nothing to export: no machines match these filters.');
         return;
       }
 
@@ -492,8 +492,8 @@ function WashingMachinesContent() {
 
       setWriteResult(
         rows.length < reportedTotal
-          ? `Export written with ${rows.length} of the ${reportedTotal} machines the server reports: the file stops at the last page the server returns.`
-          : `Export written with all ${rows.length} machines the server reports for these filters.`,
+          ? `Exported ${rows.length} of ${reportedTotal} machines. Narrow the filters or export again for the remaining pages.`
+          : `Exported ${rows.length} machines for these filters.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -546,7 +546,7 @@ function WashingMachinesContent() {
       return {
         title: 'Release the machine',
         message:
-          'The server sets the machine back to free to claim and clears the claim, so a resident of the floor can take it right away. It writes an update entry in the audit log. ' +
+          'Release the machine and clear its claim so a resident of the floor can take it right away. The office writes an audit entry. ' +
           (holder
             ? `The resident who held it (${holder}) is not told: they see the machine free the next time they open the app.`
             : 'The resident who held it is not told: they see the machine free the next time they open the app.'),
@@ -558,7 +558,7 @@ function WashingMachinesContent() {
       return {
         title: 'Report the machine as down',
         message:
-          'The server writes the state down and clears the claim on the machine, so nobody can claim it until it is brought back. It writes an update entry in the audit log. ' +
+          'Report the machine as down and clear its claim, so nobody can claim it until it is brought back. The office writes an audit entry. ' +
           (holder
             ? `The resident holding it (${holder}) loses the machine right away and is not told: they meet the refusal when they try to claim it.`
             : 'The residents of the floor are not told: they meet the refusal when they try to claim it.'),
@@ -570,16 +570,16 @@ function WashingMachinesContent() {
       return {
         title: 'Bring the machine back into the pool',
         message:
-          'The server writes the state free to claim and clears any claim on the machine, so a resident of the floor can claim it right away. It writes an update entry in the audit log. The residents of the floor are not told: they read the machine list themselves.',
+          'Bring the machine back as free to claim and clear any claim on it. The office writes an audit entry. Residents are not told; they read the machine list themselves.',
         confirmLabel: 'Bring it back',
         variant: 'warning' as const,
       };
     }
     return {
-      title: 'Delete the machine',
+      title: 'Archive the machine',
       message:
-        'The server deletes the machine record and writes a delete entry in the audit log. It refuses while the machine is running, so release the claim first. The residents of the floor are not told: they see the machine missing in their own list.',
-      confirmLabel: 'Delete it',
+        'Archive the machine record. The office keeps the archived record and audit entry, and residents no longer see it in their machine list. Release the claim first if it is running.',
+      confirmLabel: 'Archive it',
       variant: 'danger' as const,
     };
   })();
@@ -625,8 +625,8 @@ function WashingMachinesContent() {
             label: 'Machines in view',
             value: listReadFailed ? '—' : String(total),
             hint: listReadFailed
-              ? 'unavailable while the server read is failing'
-              : 'the server reports these for the filters',
+              ? 'unavailable while the machine list cannot be loaded'
+              : 'matching the filters',
             tone: 'brand',
           },
           {
@@ -695,9 +695,8 @@ function WashingMachinesContent() {
       {!boardIsWhole && (
         <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-secondary)">
           <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
-          The board draws the first {machines.length} of the {total} machines the server reports for
-          these filters: the server serves at most 100 machines in one page. Narrow the set with the
-          floor filter to see it whole.
+          The board shows the first {machines.length} of {total} matching machines. Narrow the set
+          with the floor filter to see the whole board.
         </p>
       )}
 
@@ -708,14 +707,14 @@ function WashingMachinesContent() {
           <EmptyState
             icon={<WashingMachine className="h-10 w-10" />}
             title="No machine in this view"
-            description="The server reports no machine for the filters above. Clear them to see the whole building."
+            description="No machines match the filters above. Clear them to see the whole building."
             action={{ label: 'Clear the filters', onClick: clearAllFilters }}
           />
         ) : (
           <EmptyState
             icon={<WashingMachine className="h-10 w-10" />}
             title="No washing machine is registered yet"
-            description="Register the first one: the server writes it on a floor with its own timer length, and from that moment the residents of that floor can claim it from their own machine list. The residents are not told: they read the list themselves."
+            description="Register the first machine on a floor with its timer length. From that moment residents of that floor can claim it from their machine list."
             action={{
               label: 'Register a machine',
               onClick: () => router.push('/washing-machines/new'),
@@ -856,10 +855,10 @@ function WashingMachinesContent() {
                           variant="ghost"
                           size="xs"
                           onClick={() => setPending({ kind: 'delete', machine })}
-                          title="Delete the machine"
-                          aria-label="Delete the machine"
+                          title="Archive the machine"
+                          aria-label="Archive the machine"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <Archive className="h-3 w-3" />
                         </Button>
                       </div>
                     </article>
@@ -888,10 +887,10 @@ function WashingMachinesContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Who acts here.</strong> A resident
-          claims a machine: the server refuses a claim from anyone but a tenant, so the office never
-          writes the state running. The office releases a claim, reports a machine down and brings
-          it back. Nobody is messaged by any of those writes: the residents read the machine list
-          themselves, right before they claim.
+          claims a machine: only a tenant may claim one, so the office never writes the state
+          running. The office releases a claim, reports a machine down and brings it back. Nobody is
+          messaged by any of those writes: the residents read the machine list themselves, right
+          before they claim.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">The counts.</strong> Every count in the

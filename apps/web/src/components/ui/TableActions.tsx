@@ -1,6 +1,6 @@
 'use client';
 
-import { Eye, Pencil, Trash2 } from 'lucide-react';
+import { Archive, Eye, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 /**
@@ -27,6 +27,8 @@ interface TableActionsProps {
   /** Show "Delete" action (default true). */
   showDelete?: boolean;
   onDelete?: () => void;
+  /** Accessible name of the destructive action. */
+  deleteLabel?: string;
   /** Extra actions rendered after defaults. */
   extra?: TableAction[];
   /** Size of action buttons (default 'icon'). */
@@ -42,6 +44,7 @@ export function TableActions({
   onEdit,
   showDelete = true,
   onDelete,
+  deleteLabel = 'Delete',
   extra,
   size = 'icon',
   compact = true,
@@ -87,12 +90,16 @@ export function TableActions({
             e.stopPropagation();
             onDelete();
           }}
-          title="Delete"
-          aria-label="Delete"
+          title={deleteLabel}
+          aria-label={deleteLabel}
           className="text-(--color-danger-600)"
         >
-          <Trash2 className="h-3.5 w-3.5" />
-          {!compact && <span className="text-xs">Delete</span>}
+          {deleteLabel === 'Delete' ? (
+            <Trash2 className="h-3.5 w-3.5" />
+          ) : (
+            <Archive className="h-3.5 w-3.5" />
+          )}
+          {!compact && <span className="text-xs">{deleteLabel}</span>}
         </Button>
       )}
       {extra?.map((action, idx) => (

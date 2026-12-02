@@ -316,8 +316,8 @@ function LaundryContent() {
       const name = slot.tenant?.user?.name ?? 'The resident';
       setWriteResult(
         committed === 'confirmed'
-          ? `The server set the slot of ${name} on ${slot.slotDate} at ${slot.slotTime} to confirmed and pushed a service update to ${name}: "Your laundry slot on ${slot.slotDate} at ${slot.slotTime} is confirmed. Please bring your laundry at that time." A push that fails is logged by the server and never undoes the write.`
-          : `The server set the slot of ${name} on ${slot.slotDate} at ${slot.slotTime} to completed and wrote an update entry in the audit log. It sends no message: the resident is not told that the slot was closed.`,
+          ? `Confirmed the slot of ${name} on ${slot.slotDate} at ${slot.slotTime} and told the resident to bring their laundry at that time.`
+          : `Completed the slot of ${name} on ${slot.slotDate} at ${slot.slotTime}. The closure was written to the audit trail; the resident was not told.`,
       );
       refresh();
     } catch (err) {
@@ -344,7 +344,7 @@ function LaundryContent() {
       const committed = res?.data?.status ?? 'cancelled';
       const name = slot.tenant?.user?.name ?? 'The resident';
       setWriteResult(
-        `The server set the slot of ${name} on ${slot.slotDate} at ${slot.slotTime} to ${committed} and wrote an update entry in the audit log. It sends no message: the resident is not told, and the place at that time is free again.`,
+        `Cancelled the slot of ${name} on ${slot.slotDate} at ${slot.slotTime}. The place is free again and the resident was not told.`,
       );
       refresh();
     } catch (err) {
@@ -361,7 +361,7 @@ function LaundryContent() {
     try {
       await api.delete(`laundry-slots/${deleteTarget._id}`).json();
       setWriteResult(
-        `The server removed the slot of ${deleteTarget.tenant?.user?.name ?? 'the resident'} on ${deleteTarget.slotDate} at ${deleteTarget.slotTime} and wrote a delete entry in the audit log. The record is gone: it is not a cancellation and the resident is not told.`,
+        `Archived the slot of ${deleteTarget.tenant?.user?.name ?? 'the resident'} on ${deleteTarget.slotDate} at ${deleteTarget.slotTime}. The office keeps the archived record and audit entry; the resident was not told.`,
       );
       setDeleteTarget(null);
       refresh();
@@ -389,7 +389,7 @@ function LaundryContent() {
       const { rows, reportedTotal } = await fetchAllSlots(params);
 
       if (rows.length === 0) {
-        setWriteResult('Nothing to export: the server reports no slot for these filters.');
+        setWriteResult('Nothing to export: no slots match these filters.');
         return;
       }
 
@@ -442,8 +442,8 @@ function LaundryContent() {
 
       setWriteResult(
         rows.length < reportedTotal
-          ? `The export carries ${rows.length} of the ${reportedTotal} slots the server reports for these filters: the walk stops at the last page the server returns, so the file is short of the whole set.`
-          : `The export carries all ${rows.length} slots the server reports for these filters.`,
+          ? `Exported ${rows.length} of ${reportedTotal} slots. Narrow the filters or export again for the remaining pages.`
+          : `Exported ${rows.length} slots for these filters.`,
       );
     } catch (err) {
       setError(await serverMessage(err));
@@ -580,9 +580,7 @@ function LaundryContent() {
               {taken} of {CAPACITY} taken
             </span>
             <div className="text-2xs text-(--color-text-muted)">
-              {taken >= CAPACITY
-                ? 'the time is full: the server refuses another booking'
-                : `${CAPACITY - taken} place(s) free`}
+              {taken >= CAPACITY ? 'the time is full' : `${CAPACITY - taken} place(s) free`}
             </div>
           </div>
         );
@@ -650,6 +648,7 @@ function LaundryContent() {
             onView={() => router.push(`/laundry/${row._id}`)}
             onEdit={() => router.push(`/laundry/${row._id}/edit`)}
             onDelete={() => setDeleteTarget(row)}
+            deleteLabel="Archive"
           />
         </div>
       ),
@@ -688,8 +687,8 @@ function LaundryContent() {
             label: 'Slots in view',
             value: listReadFailed ? '—' : String(total),
             hint: listReadFailed
-              ? 'unavailable while the server read is failing'
-              : 'the server reports these for the filters',
+              ? 'unavailable while the slot list cannot be loaded'
+              : 'matching the filters',
             tone: 'brand',
           },
           {
@@ -753,7 +752,7 @@ function LaundryContent() {
               dayState.setValue(serverToday());
               setPage(1);
             }}
-            title="The day the server calls today"
+            title="Today"
           >
             Today
           </Button>
@@ -815,7 +814,7 @@ function LaundryContent() {
             <EmptyState
               icon={<Shirt className="h-10 w-10" />}
               title="No slot in this view"
-              description="The server reports no slot for the filters above. The places of the other days are not on this screen."
+              description="No slots match the filters above. Slots on other days are not shown."
               action={{ label: 'Clear the filters', onClick: clearAllFilters }}
             />
           ) : (
@@ -928,10 +927,9 @@ function LaundryContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Places at this time</strong> is the load
-          of a slot time against the capacity the server enforces: five bookings that are not
-          cancelled (apps/api/src/routes/laundry.ts:274-292). A slot that is already done still
-          holds its place, a cancelled one does not, and the count does not change with the status
-          filter.
+          of a slot time against the capacity of five bookings that are not cancelled A slot that is
+          already done still holds its place, a cancelled one does not, and the count does not
+          change with the status filter.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Busiest time</strong> is the slot time
@@ -940,16 +938,16 @@ function LaundryContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Confirm</strong> is the one write that
-          reaches the resident: the server pushes a service update with the date and the time of the
-          slot. Completing a slot and cancelling it reach nobody.
+          reaches the resident: confirmation sends the date and time of the slot. Completing a slot
+          and cancelling it reach nobody.
         </p>
       </div>
 
       <ConfirmModal
         open={!!deleteTarget}
-        title="Delete the laundry slot"
-        message={`The server removes the record of ${deleteTarget?.tenant?.user?.name ?? 'the resident'} on ${deleteTarget?.slotDate ?? ''} at ${deleteTarget?.slotTime ?? ''} for good and writes a delete entry in the audit log. This is not a cancellation: the record is gone, the resident is not told, and the place at that time is free again. Cancelling the slot keeps the record and the trail.`}
-        confirmLabel="Delete the slot"
+        title="Archive the laundry slot"
+        message={`Archive the slot of ${deleteTarget?.tenant?.user?.name ?? 'the resident'} on ${deleteTarget?.slotDate ?? ''} at ${deleteTarget?.slotTime ?? ''}? The office keeps the archived record and audit entry, the resident is not told, and the place at that time is free again. Cancelling the slot keeps it visible in history.`}
+        confirmLabel="Archive the slot"
         loading={deleting}
         onConfirm={() => void handleDelete()}
         onCancel={() => setDeleteTarget(null)}
