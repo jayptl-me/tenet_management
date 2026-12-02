@@ -11,4 +11,10 @@ Every theme ships in light and dark; the user chooses the theme. Soft Clay is th
 | Sage & Sand    | #F2F4EC, #FBFCF7, #243024, #6E7A66, #5F7A52, #FFFFFF, #DDE3D3  | #161A14, #1E231A, #E8EDE2, #A3B096, #8FA97E, #10160E, #2C3526 | 16; pill tabs                       |
 | Bold Amber     | #FFFDF6, #FFFFFF, #111111, #555555, #D97706, #111111, #111111  | #111111, #1A1A1A, #F5F5F5, #A0A0A0, #F59E0B, #111111, #F5F5F5 | 4; 2px border; uppercase labels     |
 
-Status: shipped in the Flutter portal theme contract and settings picker.
+## Laundry machines
+
+Product: residents claim and track shared laundry machines. Character: calm, domestic, exact. World: a utility room of enamel, timers, numbered machines and a small queue. Moment: the machine itself, drawn as our own vector object with a state ring and a live countdown when the server provides one. Signature: a mono `free at` / `yours until` line. Pattern: machine object with a live timer, designed safe.
+
+Machine truth comes only from the model: `status`, `currentUserId`, `claimedAt`, `timerDuration` and `timerEndsAt`. When `timerEndsAt` is null, the interface shows the state only and never invents a countdown. One accent is used once for the real claim action; status is a small dot plus words, never a saturated pill stack or full-width colour bar.
+
+Status: six-theme contract and settings picker shipped; laundry-machine direction commissioned for the tenant portal.
