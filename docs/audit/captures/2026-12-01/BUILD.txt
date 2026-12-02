@@ -1,0 +1,6 @@
+sha: 0d270a17dc87935970bfbe206af0d5f50383148f
+built_at: 2026-12-02T15:20:42Z
+admin_command: rm -rf apps/web/.next && (cd apps/web && bun run build) && (cd apps/web && bun run start)
+portal_command: (cd mobile && flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1) && python3 -m http.server 8080 --directory mobile/build/web
+admin_pid: 864430
+portal_pid: 864860
