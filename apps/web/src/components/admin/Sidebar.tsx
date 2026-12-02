@@ -177,7 +177,7 @@ const navSections: NavSection[] = [
         featureFlag: 'attendanceEnabled',
       },
       { href: '/export', label: 'Export', icon: <FileSpreadsheet className="h-4 w-4" /> },
-      { href: '/audit-logs', label: 'Audit Logs', icon: <ScrollText className="h-4 w-4" /> },
+      { href: '/audit-logs', label: 'Audit trail', icon: <ScrollText className="h-4 w-4" /> },
     ],
   },
 ];
