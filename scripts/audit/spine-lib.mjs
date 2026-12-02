@@ -12,7 +12,7 @@ export const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
 export const adminPassword = process.env.ADMIN_PASSWORD ?? 'Admin@123456';
 mkdirSync(OUT, { recursive: true });
 
-const FIXTURE_COPY = /\bAudit\s|cross empty|\b\d{13}\b/;
+const FIXTURE_COPY = /\bAudit\s+(?!Logs\b)|cross empty|\b\d{13}\b/;
 const DEVELOPER_COPY = /apps\/api\/src|\b(?:GET|POST|PUT|PATCH|DELETE) \/|\b[Tt]he server\b/;
 let buildVerified = false;
 export function verifyCaptureBuild() {
