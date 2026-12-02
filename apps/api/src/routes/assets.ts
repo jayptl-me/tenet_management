@@ -161,7 +161,7 @@ assets.get('/', authGuard, adminOnly, async (c) => {
   const status = c.req.query('status');
   const search = c.req.query('search');
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { archivedAt: null };
   if (category) {
     if (!['furniture', 'appliance', 'electronics', 'cleaning', 'other'].includes(category)) {
       return badRequest(c, 'Invalid category filter', 'INVALID_CATEGORY');
@@ -211,6 +211,7 @@ assets.get('/', authGuard, adminOnly, async (c) => {
 // ── GET /assets/low-stock ───────────────────────────────
 assets.get('/low-stock', authGuard, adminOnly, async (c) => {
   const data = await Asset.find({
+    archivedAt: null,
     lowStockThreshold: { $gt: 0 },
     $expr: { $lte: ['$quantity', '$lowStockThreshold'] },
   })
@@ -226,6 +227,7 @@ assets.get('/service-due', authGuard, adminOnly, async (c) => {
   const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
   const data = await Asset.find({
+    archivedAt: null,
     nextServiceDate: { $ne: null, $lte: thirtyDaysFromNow },
     status: { $ne: 'retired' },
   } as Record<string, unknown>)

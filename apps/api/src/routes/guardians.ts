@@ -266,7 +266,7 @@ guardians.get('/', authGuard, adminOnly, async (c) => {
   const search = c.req.query('search');
   const tenantIdQ = c.req.query('tenantId');
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { archivedAt: null };
   if (search) {
     filter.name = { $regex: search, $options: 'i' };
   }

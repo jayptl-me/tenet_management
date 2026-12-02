@@ -334,7 +334,7 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { archivedAt: null };
   if (status) filter.status = status;
   if (tenantId) filter.tenantId = tenantId;
   if (fromDate && toDate) {
@@ -423,7 +423,7 @@ leaves.get('/my', authGuard, tenantOnly, async (c) => {
   const tenantId = (tenant as unknown as Record<string, unknown>)._id?.toString();
   const skip = (page - 1) * limit;
 
-  const filter = safeFilter({ tenantId });
+  const filter = safeFilter({ tenantId, archivedAt: null });
 
   const [data, total] = await Promise.all([
     LeaveApplication.find(filter)
