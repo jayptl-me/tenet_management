@@ -1228,6 +1228,7 @@ electricity.post('/:id/image', authGuard, adminOnly, async (c) => {
       public_id: string;
     };
 
+    const replacedPreviousImage = Boolean(bill.billImageUrl);
     if (bill.billImageUrl) {
       bill.previousBillImages = [
         ...(bill.previousBillImages ?? []),
@@ -1246,10 +1247,15 @@ electricity.post('/:id/image', authGuard, adminOnly, async (c) => {
     const user = c.get('user');
     await writeAuditLog({
       userId: user.sub,
-      action: 'update',
+      action: replacedPreviousImage ? 'archive' : 'update',
       resource: 'electricity',
       resourceId: id,
-      details: { billImageUploaded: true, url: result.secure_url },
+      details: {
+        billImageUploaded: true,
+        url: result.secure_url,
+        previousImageArchived: replacedPreviousImage,
+        reason: replacedPreviousImage ? 'Replaced by a new bill image' : undefined,
+      },
     });
 
     logger.info({ billId: id, url: result.secure_url }, 'Electricity bill image uploaded');
@@ -1452,11 +1458,12 @@ electricity.delete('/:id/image', authGuard, adminOnly, async (c) => {
   const user = c.get('user');
   await writeAuditLog({
     userId: user.sub,
-    action: 'update',
+    action: 'archive',
     resource: 'electricity',
     resourceId: id,
     details: {
       billImageRemoved: true,
+      billImageLinkCleared: true,
       reason: c.req.query('reason')?.trim().slice(0, 500) || 'Bill image link cleared',
     },
   });
