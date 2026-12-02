@@ -205,9 +205,12 @@ export default function EditFloorPage() {
     const counts = floor?.amenityCounts ?? [];
     for (const amenity of perFloorAmenities) {
       values[amenity.key] = counts.find((count) => count.amenityKey === amenity.key)?.count ?? 0;
+      if (amenity.key.includes('washing_machine') && machines) {
+        values[amenity.key] = machines.length;
+      }
     }
     return values;
-  }, [floor, perFloorAmenities]);
+  }, [floor, perFloorAmenities, machines]);
 
   const {
     register,
@@ -450,6 +453,7 @@ export default function EditFloorPage() {
                         error={
                           (errors as Record<string, { message?: string }>)[amenity.key]?.message
                         }
+                        disabled={amenity.key.includes('washing_machine')}
                         onChange={(next) =>
                           setValue(amenity.key, next, { shouldValidate: true, shouldDirty: true })
                         }
@@ -471,7 +475,8 @@ export default function EditFloorPage() {
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                 <span>
                   The office writes the label, the level and the amenity counts of this floor, and
-                  it writes an update entry in the audit log with the fields that moved.
+                  it writes an update entry in the audit log with the fields that moved. The
+                  washing-machine count is read from the machine register, not typed here.
                 </span>
               </li>
               <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">

@@ -1244,7 +1244,8 @@ inserted.enquiries = (await ensure(
     }
   }
   for (const [tenantId, month] of earliestByTenant) {
-    const tenant = await db.collection('tenants').findOne({ _id: tenantId });
+    const tenantObjectId = ObjectId.isValid(tenantId) ? new ObjectId(tenantId) : tenantId;
+    const tenant = await db.collection('tenants').findOne({ _id: tenantObjectId });
     if (!tenant?.moveInDate) continue;
     const moveIn = new Date(tenant.moveInDate);
     const moveInMonth = `${moveIn.getUTCFullYear()}-${String(moveIn.getUTCMonth() + 1).padStart(2, '0')}`;

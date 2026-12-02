@@ -143,7 +143,7 @@ export function QuickCreate() {
       {/* FAB trigger button */}
       <button
         onClick={() => setOpen(true)}
-        className="fixed right-6 bottom-6 z-40 flex h-14 w-14 items-center justify-center rounded-[var(--radius-lg)] bg-(--color-brand-500) text-(--color-on-brand) shadow-[var(--shadow-md)] transition-all duration-[var(--transition-duration)] hover:bg-(--color-brand-600) active:scale-95"
+        className="fixed right-6 bottom-6 z-40 hidden h-14 w-14 items-center justify-center rounded-[var(--radius-lg)] bg-(--color-brand-500) text-(--color-on-brand) shadow-[var(--shadow-md)] transition-all duration-[var(--transition-duration)] hover:shadow-[var(--shadow-lg)] active:scale-95 min-[1650px]:flex"
         title="Quick Create (Cmd+N)"
         aria-label="Quick Create (Cmd+N)"
       >

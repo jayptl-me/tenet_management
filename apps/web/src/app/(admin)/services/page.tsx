@@ -816,7 +816,7 @@ function ServicesContent() {
                         label={floor.stats.services.down > 0 ? 'Service down' : 'Degraded'}
                       />
                     ) : (
-                      <StatusBadge variant="success" label="All working" />
+                      <StatusBadge variant="success" label="No outage" />
                     )}
                   </div>
                   <div className="text-2xs flex flex-wrap items-center gap-3 font-semibold text-(--color-text-muted)">
