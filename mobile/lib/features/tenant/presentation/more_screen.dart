@@ -43,7 +43,8 @@ class TenantMoreScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.bolt_outlined),
             title: const Text('Electricity & Submeters'),
-            subtitle: const Text('Units consumed, tariff rates, occupant share'),
+            subtitle:
+                const Text('Units consumed, tariff rates, occupant share'),
             onTap: () => context.push('/tenant/electricity'),
           ),
           if (features.messEnabled)
@@ -85,6 +86,12 @@ class TenantMoreScreen extends ConsumerWidget {
               subtitle: const Text('Check in / check out'),
               onTap: () => context.push('/tenant/attendance'),
             ),
+          ListTile(
+            leading: const Icon(Icons.settings_outlined),
+            title: const Text('Settings'),
+            subtitle: const Text('Theme and portal preferences'),
+            onTap: () => context.push('/tenant/settings'),
+          ),
           ListTile(
             leading: const Icon(Icons.notifications_outlined),
             title: const Text('Notifications'),

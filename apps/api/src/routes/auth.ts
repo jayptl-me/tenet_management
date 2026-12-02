@@ -285,6 +285,30 @@ auth.get('/me', authGuard, async (c) => {
   return c.json({ success: true, data: publicData });
 });
 
+// ── PATCH /auth/theme ───────────────────────────────────
+
+auth.patch('/theme', authGuard, async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const allowed = new Set([
+    'softClay',
+    'calmTeal',
+    'warmEditorial',
+    'softNeumorph',
+    'sageSand',
+    'boldAmber',
+  ]);
+  const themePreference = typeof body.themePreference === 'string' ? body.themePreference : '';
+  if (!allowed.has(themePreference)) {
+    return c.json(
+      { success: false, error: { code: 'INVALID_THEME', message: 'Unknown theme preference.' } },
+      400,
+    );
+  }
+  const authUser = c.get('user');
+  await User.findByIdAndUpdate(authUser.sub, { themePreference });
+  return c.json({ success: true, data: { themePreference } });
+});
+
 // ── POST /auth/forgot-password ───────────────────────────
 
 auth.post(

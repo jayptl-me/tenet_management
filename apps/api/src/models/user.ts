@@ -14,6 +14,7 @@ export interface IUserDocument extends Document {
   ntfyTopic: string;
   isActive: boolean;
   profilePhoto?: string;
+  themePreference?: string;
   tenantId?: string;
   guardianId?: string;
   passwordResetToken?: string;
@@ -78,6 +79,11 @@ const userSchema = new Schema<IUserDocument, IUserModel>(
     },
     profilePhoto: {
       type: String,
+    },
+    themePreference: {
+      type: String,
+      enum: ['softClay', 'calmTeal', 'warmEditorial', 'softNeumorph', 'sageSand', 'boldAmber'],
+      default: 'softClay',
     },
     tenantId: {
       type: String,
