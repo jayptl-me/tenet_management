@@ -8,6 +8,7 @@ export const PORTAL = process.env.PORTAL_BASE_URL ?? 'http://localhost:8080';
 export const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
 mkdirSync(OUT, { recursive: true });
 
+const FIXTURE_COPY = /audit spine|cross empty|\b\d{13}\b/i;
 const DEVELOPER_COPY = /apps\/api\/src|\b(?:GET|POST|PUT|PATCH|DELETE) \/|\b[Tt]he server\b/;
 let buildVerified = false;
 export function verifyCaptureBuild() {
@@ -103,6 +104,8 @@ export async function capturePortal(page, name, mode) {
   const rendered = await semantics(page);
   const match = DEVELOPER_COPY.exec(rendered);
   if (match) throw new Error(`${name}-${mode} renders developer copy: ${match[0]}`);
+  const fixture = FIXTURE_COPY.exec(rendered);
+  if (fixture) throw new Error(`${name}-${mode} renders proof fixture data: ${fixture[0]}`);
   const file = `${OUT}/${name}-${mode}.png`;
   await page.screenshot({ path: file, fullPage: true });
   return statSync(file).size;

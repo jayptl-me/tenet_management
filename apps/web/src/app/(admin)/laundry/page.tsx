@@ -517,13 +517,13 @@ function LaundryContent() {
             <Link
               href={`/tenants/${row.tenant._id}`}
               onClick={(e) => e.stopPropagation()}
-              className="font-semibold text-(--color-brand-600) hover:underline"
+              className="font-semibold text-(--color-text-primary) hover:underline"
             >
               {row.tenant.user?.name ?? 'View the resident'}
             </Link>
             <div className="text-2xs text-(--color-text-muted)">
-              Room {row.tenant?.room?.roomNumber ?? 'unknown'}
-              {row.tenant?.bedId ? ` · Bed ${row.tenant.bedId}` : ''}
+              {row.tenant?.room?.roomNumber ?? 'Unknown room'}
+              {row.tenant?.bedId ? ` · ${row.tenant.bedId}` : ''}
               {row.tenant?.room?.floor?.label ? ` · ${row.tenant.room.floor.label}` : ''}
             </div>
           </div>
@@ -545,55 +545,21 @@ function LaundryContent() {
       accessor: (row) => `${row.items ?? 1}`,
     },
     {
-      header: 'Places at this time',
+      header: 'Status',
       accessor: (row) => {
-        if (row.status === 'cancelled') {
-          return (
-            <div>
-              <span className="text-(--color-text-muted)">holds no place</span>
-              <div className="text-2xs text-(--color-text-muted)">
-                a cancelled slot does not take a place
-              </div>
-            </div>
-          );
-        }
-        if (setQuery.isError) {
-          return (
-            <div>
-              <span className="text-(--color-text-muted)">not reported</span>
-              <div className="text-2xs text-(--color-text-muted)">
-                the whole set could not be read
-              </div>
-            </div>
-          );
-        }
-        const taken = placesOf(row);
+        const tone =
+          row.status === 'completed'
+            ? 'bg-(--color-success-500)'
+            : row.status === 'cancelled'
+              ? 'bg-(--color-text-muted)'
+              : 'bg-(--color-warning-500)';
         return (
-          <div>
-            <span
-              className={
-                taken >= CAPACITY
-                  ? 'font-semibold text-(--color-warning-700)'
-                  : 'font-semibold text-(--color-text-primary)'
-              }
-            >
-              {taken} of {CAPACITY} taken
-            </span>
-            <div className="text-2xs text-(--color-text-muted)">
-              {taken >= CAPACITY ? 'the time is full' : `${CAPACITY - taken} place(s) free`}
-            </div>
-          </div>
+          <span className="inline-flex items-center gap-2 text-xs font-semibold text-(--color-text-primary)">
+            <span aria-hidden className={`h-2 w-2 rounded-full ${tone}`} />
+            {row.status.charAt(0).toUpperCase() + row.status.slice(1)}
+          </span>
         );
       },
-    },
-    {
-      header: 'Status',
-      accessor: (row) => (
-        <StatusBadge
-          variant={statusToVariant(row.status)}
-          label={row.status.charAt(0).toUpperCase() + row.status.slice(1)}
-        />
-      ),
     },
     {
       header: 'Actions',
@@ -612,6 +578,7 @@ function LaundryContent() {
               aria-label="Confirm the slot and tell the resident"
             >
               <CheckCircle className="h-4 w-4 text-(--color-success-600)" />
+              Confirm
             </Button>
           )}
           {row.status === 'confirmed' && (
@@ -627,6 +594,7 @@ function LaundryContent() {
               aria-label="Close the slot as used"
             >
               <CheckCircle className="h-4 w-4 text-(--color-brand-600)" />
+              Complete
             </Button>
           )}
           {(row.status === 'booked' || row.status === 'confirmed') && (
@@ -641,7 +609,8 @@ function LaundryContent() {
               title="Give the place up"
               aria-label="Give the place up"
             >
-              <XCircle className="h-4 w-4 text-(--color-danger-500)" />
+              <XCircle className="h-4 w-4 text-(--color-text-muted)" />
+              Cancel
             </Button>
           )}
           <TableActions
@@ -649,6 +618,7 @@ function LaundryContent() {
             onEdit={() => router.push(`/laundry/${row._id}/edit`)}
             onDelete={() => setDeleteTarget(row)}
             deleteLabel="Archive"
+            compact={false}
           />
         </div>
       ),
@@ -861,8 +831,8 @@ function LaundryContent() {
               </span>
             </div>
             <div className="text-2xs text-(--color-text-muted)">
-              Room {row.tenant?.room?.roomNumber ?? 'unknown'}
-              {row.tenant?.bedId ? ` · Bed ${row.tenant.bedId}` : ''}
+              {row.tenant?.room?.roomNumber ?? 'Unknown room'}
+              {row.tenant?.bedId ? ` · ${row.tenant.bedId}` : ''}
             </div>
             <div className="flex items-center gap-1 pt-1">
               {row.status === 'booked' && (
