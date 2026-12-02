@@ -92,7 +92,9 @@ export function TableActions({
           }}
           title={deleteLabel}
           aria-label={deleteLabel}
-          className="text-(--color-danger-600)"
+          className={
+            deleteLabel === 'Delete' ? 'text-(--color-danger-600)' : 'text-(--color-text-muted)'
+          }
         >
           {deleteLabel === 'Delete' ? (
             <Trash2 className="h-3.5 w-3.5" />

@@ -16,7 +16,6 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
-import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TableActions } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PageBand } from '@/components/ui/PageBand';
@@ -68,6 +67,12 @@ interface LaundryListBody {
  * of places a slot time holds.
  */
 const CAPACITY = 5;
+
+function statusDotTone(status: string): string {
+  if (status === 'completed') return 'bg-(--color-success-500)';
+  if (status === 'cancelled') return 'bg-(--color-text-muted)';
+  return 'bg-(--color-warning-500)';
+}
 
 /** The page size the server clamps every list to (apps/api/src/lib/routeUtils.ts:16). */
 const MAX_PAGE_SIZE = 100;
@@ -547,15 +552,9 @@ function LaundryContent() {
     {
       header: 'Status',
       accessor: (row) => {
-        const tone =
-          row.status === 'completed'
-            ? 'bg-(--color-success-500)'
-            : row.status === 'cancelled'
-              ? 'bg-(--color-text-muted)'
-              : 'bg-(--color-warning-500)';
         return (
           <span className="inline-flex items-center gap-2 text-xs font-semibold text-(--color-text-primary)">
-            <span aria-hidden className={`h-2 w-2 rounded-full ${tone}`} />
+            <span aria-hidden className={`h-2 w-2 rounded-full ${statusDotTone(row.status)}`} />
             {row.status.charAt(0).toUpperCase() + row.status.slice(1)}
           </span>
         );
@@ -577,7 +576,7 @@ function LaundryContent() {
               title="Confirm the slot and tell the resident"
               aria-label="Confirm the slot and tell the resident"
             >
-              <CheckCircle className="h-4 w-4 text-(--color-success-600)" />
+              <CheckCircle className="h-4 w-4 text-(--color-brand-600)" />
               Confirm
             </Button>
           )}
@@ -803,7 +802,7 @@ function LaundryContent() {
                 <Link
                   href={`/tenants/${row.tenant._id}`}
                   onClick={(e) => e.stopPropagation()}
-                  className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                  className="text-sm font-semibold text-(--color-text-primary) hover:underline"
                 >
                   {row.tenant.user?.name ?? 'View the resident'}
                 </Link>
@@ -812,23 +811,21 @@ function LaundryContent() {
                   Unknown resident
                 </span>
               )}
-              <StatusBadge
-                variant={statusToVariant(row.status)}
-                label={row.status.charAt(0).toUpperCase() + row.status.slice(1)}
-              />
+              <span className="inline-flex items-center gap-2 text-xs font-semibold text-(--color-text-primary)">
+                <span aria-hidden className={`h-2 w-2 rounded-full ${statusDotTone(row.status)}`} />
+                {row.status.charAt(0).toUpperCase() + row.status.slice(1)}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-xs text-(--color-text-muted)">
               <span>
                 {formatDay(row.slotDate)} at {row.slotTime}
               </span>
               <span>{row.items ?? 1} items</span>
-              <span>
-                {row.status === 'cancelled'
-                  ? 'holds no place'
-                  : setQuery.isError
-                    ? 'places not reported'
-                    : `${placesOf(row)} of ${CAPACITY} places taken`}
-              </span>
+              {row.status === 'cancelled' ? (
+                <span>holds no place</span>
+              ) : !setQuery.isError && placesOf(row) >= CAPACITY - 1 ? (
+                <span>{`${placesOf(row)} of ${CAPACITY} places taken`}</span>
+              ) : null}
             </div>
             <div className="text-2xs text-(--color-text-muted)">
               {row.tenant?.room?.roomNumber ?? 'Unknown room'}
@@ -846,7 +843,8 @@ function LaundryContent() {
                   }}
                   title="Confirm the slot and tell the resident"
                 >
-                  <CheckCircle className="h-4 w-4 text-(--color-success-600)" />
+                  <CheckCircle className="h-4 w-4 text-(--color-brand-600)" />
+                  Confirm
                 </Button>
               )}
               {row.status === 'confirmed' && (
@@ -861,6 +859,7 @@ function LaundryContent() {
                   title="Close the slot as used"
                 >
                   <CheckCircle className="h-4 w-4 text-(--color-brand-600)" />
+                  Complete
                 </Button>
               )}
               {(row.status === 'booked' || row.status === 'confirmed') && (
@@ -874,13 +873,16 @@ function LaundryContent() {
                   }}
                   title="Give the place up"
                 >
-                  <XCircle className="h-4 w-4 text-(--color-danger-500)" />
+                  <XCircle className="h-4 w-4 text-(--color-text-muted)" />
+                  Cancel
                 </Button>
               )}
               <TableActions
                 onView={() => router.push(`/laundry/${row._id}`)}
                 onEdit={() => router.push(`/laundry/${row._id}/edit`)}
-                showDelete={false}
+                onDelete={() => setDeleteTarget(row)}
+                deleteLabel="Archive"
+                compact={false}
               />
             </div>
           </div>
@@ -894,12 +896,6 @@ function LaundryContent() {
           <Info className="mr-1 inline h-3 w-3" />
           Every filter of this page lives in the address bar, so a day, a resident or a status is a
           link that can be shared and cited.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Places at this time</strong> is the load
-          of a slot time against the capacity of five bookings that are not cancelled A slot that is
-          already done still holds its place, a cancelled one does not, and the count does not
-          change with the status filter.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Busiest time</strong> is the slot time
