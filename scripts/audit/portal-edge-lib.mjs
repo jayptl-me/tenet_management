@@ -46,9 +46,11 @@ export async function portalLoginState(browser) {
   const page = await context.newPage();
   await page.goto(`${PORTAL}/#/login`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(7500);
-  await page.mouse.click(360, 590);
-  await page.waitForTimeout(500);
-  await page.mouse.click(445, 542);
+  await page.mouse.click(450, 442);
+  await page.keyboard.type('rahul@example.com');
+  await page.mouse.click(450, 501);
+  await page.keyboard.type('password123');
+  await page.mouse.click(450, 578);
   await page.waitForURL('**/#/tenant', { timeout: 25000 });
   await page.waitForTimeout(1500);
   const state = await context.storageState();

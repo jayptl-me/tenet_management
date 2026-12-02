@@ -26,9 +26,11 @@ async function guardianLoginState() {
   const page = await context.newPage();
   await page.goto(`${PORTAL}/#/login`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(7500);
-  await page.mouse.click(535, 590);
-  await page.waitForTimeout(500);
-  await page.mouse.click(445, 542);
+  await page.mouse.click(450, 442);
+  await page.keyboard.type('rajesh.sharma@example.com');
+  await page.mouse.click(450, 501);
+  await page.keyboard.type('password123');
+  await page.mouse.click(450, 578);
   await page.waitForURL('**/#/guardian', { timeout: 25000 });
   await page.waitForTimeout(1500);
   const state = await context.storageState();
