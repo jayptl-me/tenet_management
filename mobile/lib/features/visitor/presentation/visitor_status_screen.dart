@@ -123,10 +123,16 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
         _visitor?['name']?.toString() ??
         'Visitor';
     final id = _visitor?['_id']?.toString() ?? widget.visitorId ?? '';
-    final passCode = id.length > 6 ? id.substring(id.length - 6).toUpperCase() : id.toUpperCase();
-    final tenant = _visitor?['tenantId'] is Map ? _visitor!['tenantId'] as Map : null;
-    final hostName = tenant?['user'] is Map ? tenant!['user']['name']?.toString() : null;
-    final hostRoom = tenant?['room'] is Map ? tenant!['room']['roomNumber']?.toString() : null;
+    final passCode = id.length > 6
+        ? id.substring(id.length - 6).toUpperCase()
+        : id.toUpperCase();
+    final tenant =
+        _visitor?['tenantId'] is Map ? _visitor!['tenantId'] as Map : null;
+    final hostName =
+        tenant?['user'] is Map ? tenant!['user']['name']?.toString() : null;
+    final hostRoom = tenant?['room'] is Map
+        ? tenant!['room']['roomNumber']?.toString()
+        : null;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -142,7 +148,7 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
             OutlinedButton.icon(
-              onPressed: () => context.go('/tenant/visitors'),
+              onPressed: () => context.go('/visitor'),
               icon: const Icon(Icons.people_outline, size: 16),
               label: const Text('All visitors'),
             ),
@@ -161,6 +167,10 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
         Align(
           alignment: Alignment.centerRight,
           child: FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(112, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+            ),
             onPressed: _loading
                 ? null
                 : () {
@@ -209,13 +219,13 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                           Icon(Icons.badge_outlined,
                               color: cs.primary, size: 20),
                           const SizedBox(width: 6),
-                          const Text(
+                          Text(
                             'DIGITAL VISITOR PASS',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 1.1,
-                              color: AppTheme.muted,
+                              color: AppTheme.tokensOf(context).muted,
                             ),
                           ),
                         ],
@@ -315,12 +325,16 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                     ),
                     child: Column(
                       children: [
-                        _passRow('Purpose', _visitor?['purpose']?.toString() ?? 'Visit'),
-                        _passRow('Expected Arrival', formatDate(_visitor?['expectedArrival'])),
+                        _passRow('Purpose',
+                            _visitor?['purpose']?.toString() ?? 'Visit'),
+                        _passRow('Expected Arrival',
+                            formatDate(_visitor?['expectedArrival'])),
                         if (_visitor?['actualArrival'] != null)
-                          _passRow('Checked In', formatDate(_visitor?['actualArrival'])),
+                          _passRow('Checked In',
+                              formatDate(_visitor?['actualArrival'])),
                         if (_visitor?['actualDeparture'] != null)
-                          _passRow('Checked Out', formatDate(_visitor?['actualDeparture'])),
+                          _passRow('Checked Out',
+                              formatDate(_visitor?['actualDeparture'])),
                         if (hostName != null || hostRoom != null)
                           _passRow(
                             'Host Resident',
@@ -335,7 +349,10 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest
+                            .withValues(alpha: 0.45),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Text(
@@ -344,17 +361,29 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: _actionLoading ? null : () => _action('cancel'),
-                      icon: const Icon(Icons.cancel_outlined),
-                      label: Text(_actionLoading ? 'Cancelling...' : 'Cancel pass'),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(156, 38),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                        onPressed:
+                            _actionLoading ? null : () => _action('cancel'),
+                        icon: const Icon(Icons.cancel_outlined),
+                        label: Text(
+                            _actionLoading ? 'Cancelling...' : 'Cancel pass'),
+                      ),
                     ),
                   ],
                   if (status == 'arrived')
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest
+                            .withValues(alpha: 0.45),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Text(
@@ -366,7 +395,10 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest
+                            .withValues(alpha: 0.45),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
@@ -401,9 +433,9 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
-              color: AppTheme.muted,
+              color: AppTheme.tokensOf(context).muted,
               fontWeight: FontWeight.w600,
             ),
           ),
