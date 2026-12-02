@@ -67,7 +67,7 @@ for (const batch of batches) {
     [
       `capture_manifest_sha: ${sha}`,
       `captured_at: ${capturedAt}`,
-      `capture_command: exact-sha four-surface certification batch`,
+      `capture_command: exact-sha ${batches.join('+')} certification batch`,
       `screens: ${screens.length}`,
       `images: ${images}`,
       `unclaimed_legacy_images_present_not_evidence: ${Math.max(0, stale)}`,
