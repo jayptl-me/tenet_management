@@ -9,7 +9,6 @@ import {
   Wand2,
   Download,
   Send,
-  Trash2,
   TrendingUp,
   ArrowDownRight,
   ArrowUpRight,
@@ -28,7 +27,6 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
-import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Modal } from '@/components/ui/Modal';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { FilterChips } from '@/components/ui/FilterChips';
@@ -258,12 +256,10 @@ function InvoicesContent() {
 
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
-  // Mutation (delete/export) failures; list failures come from the query.
+  // Mutation (send/export) failures; list failures come from the query.
   const [error, setError] = useState('');
   // Outcome of the last write, as reported by the server.
   const [writeResult, setWriteResult] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<InvoiceRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   // Bulk Generate state
@@ -274,8 +270,6 @@ function InvoicesContent() {
 
   // Bulk Actions
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
-  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  const [bulkDeleteLoading, setBulkDeleteLoading] = useState(false);
 
   const filters = useMemo<LedgerFilters>(
     () => ({
@@ -378,21 +372,6 @@ function InvoicesContent() {
     ]);
   }, [queryClient]);
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`invoices/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      await refreshAfterMutation();
-      setWriteResult('Deletion saved. The server no longer lists this invoice.');
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   const handleBulkMarkSent = async () => {
     if (bulkSending) return;
     setBulkSending(true);
@@ -415,28 +394,6 @@ function InvoicesContent() {
       `Mark sent: ${ok} invoice(s) confirmed by the server, ${failed} rejected. The list below shows the server status.`,
     );
     setBulkSending(false);
-  };
-
-  const handleBulkDelete = async () => {
-    setBulkDeleteLoading(true);
-    const keys = [...selectedKeys];
-    let ok = 0;
-    let failed = 0;
-    for (const id of keys) {
-      try {
-        await api.delete(`invoices/${id}`).json();
-        ok += 1;
-      } catch {
-        failed += 1;
-      }
-    }
-    setBulkDeleteLoading(false);
-    setBulkDeleteOpen(false);
-    setSelectedKeys(new Set());
-    await refreshAfterMutation();
-    setWriteResult(
-      `Delete: ${ok} invoice(s) removed by the server, ${failed} kept (paid or has payments).`,
-    );
   };
 
   const handleBulkGenerate = async () => {
@@ -755,8 +712,7 @@ function InvoicesContent() {
         <TableActions
           onView={() => router.push(`/invoices/${row._id}`)}
           onEdit={() => router.push(`/invoices/${row._id}/edit`)}
-          showDelete={row.status !== 'paid'}
-          onDelete={row.status !== 'paid' ? () => setDeleteTarget(row) : undefined}
+          showDelete={false}
         />
       ),
       className: 'w-[130px]',
@@ -932,10 +888,6 @@ function InvoicesContent() {
                 <Download className="h-3.5 w-3.5" />
                 Export
               </Button>
-              <Button size="sm" variant="danger" onClick={() => setBulkDeleteOpen(true)}>
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </Button>
             </>
           }
           onRowClick={(row) => router.push(`/invoices/${row._id}`)}
@@ -1021,8 +973,7 @@ function InvoicesContent() {
                 <TableActions
                   onView={() => router.push(`/invoices/${row._id}`)}
                   onEdit={() => router.push(`/invoices/${row._id}/edit`)}
-                  showDelete={row.status !== 'paid'}
-                  onDelete={row.status !== 'paid' ? () => setDeleteTarget(row) : undefined}
+                  showDelete={false}
                 />
               </div>
             </div>
@@ -1186,27 +1137,6 @@ function InvoicesContent() {
           )}
         </div>
       </Modal>
-
-      {/* Bulk delete confirm */}
-      <ConfirmModal
-        open={bulkDeleteOpen}
-        title={`Delete ${selectedKeys.size} invoice(s)?`}
-        message="Paid invoices and invoices with payment records cannot be deleted and will be skipped. This cannot be undone for the rest."
-        confirmLabel={`Delete ${selectedKeys.size}`}
-        loading={bulkDeleteLoading}
-        onConfirm={handleBulkDelete}
-        onCancel={() => setBulkDeleteOpen(false)}
-      />
-
-      {/* Single delete confirm */}
-      <ConfirmModal
-        open={!!deleteTarget}
-        title="Delete Invoice"
-        message="Are you sure you want to delete this invoice? This action cannot be undone, and the resident is not notified by the server when the record is removed."
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
-      />
     </div>
   );
 }

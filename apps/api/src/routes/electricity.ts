@@ -14,6 +14,7 @@ import { Tenant } from '../models/tenant.js';
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { generateSingleInvoice } from '../services/invoice.service.js';
+import { updateInvoicePaymentStatus } from '../services/payment-status.service.js';
 import { createNotification } from '../services/notification.service.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { logger } from '../lib/logger.js';
@@ -1284,6 +1285,151 @@ electricity.post('/:id/image', authGuard, adminOnly, async (c) => {
   }
 });
 
+// ── POST /electricity/:id/void ──────────────────────────
+// Void the bill without deleting it. Draft/finalized bills are closed. A
+// distributed bill can be reversed only while no paid or partial invoice still
+// carries its electricity charge; open charges are removed and open payment
+// rows are re-synced to the new server balance. The bill remains as evidence.
+electricity.post(
+  '/:id/void',
+  authGuard,
+  adminOnly,
+  zValidator('json', z.strictObject({ notes: z.string().max(500).optional() })),
+  async (c) => {
+    const id = parseId(c.req.param('id'));
+    if (!id) return badRequest(c, 'Invalid bill ID');
+    const body = c.req.valid('json');
+
+    const bill = await ElectricityBill.findById(id);
+    if (!bill) return notFound(c, 'Electricity bill');
+    if (bill.status === 'voided') {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'BILL_ALREADY_VOIDED',
+            message: 'This electricity bill is already voided.',
+          },
+        },
+        422,
+      );
+    }
+
+    const month = String(bill.month ?? '');
+    let reversedInvoices = 0;
+    const residentNotifications: Array<{ userId: string; invoiceNumber: string }> = [];
+
+    if (bill.status === 'distributed') {
+      const settled = await Invoice.find(
+        safeFilter({
+          month,
+          electricityAmount: { $gt: 0 },
+          status: { $in: ['paid', 'partial'] },
+        }),
+      )
+        .select('invoiceNumber status')
+        .lean();
+      if (settled.length > 0) {
+        return c.json(
+          {
+            success: false,
+            error: {
+              code: 'BILL_HAS_SETTLED_CHARGES',
+              message:
+                'This distributed electricity bill cannot be reversed because paid or partially paid invoices already carry its charge. Reverse those payments through the payment ledger first.',
+            },
+          },
+          409,
+        );
+      }
+
+      const invoices = await Invoice.find(safeFilter({ month, electricityAmount: { $gt: 0 } }));
+      for (const invoice of invoices) {
+        const tenant = await Tenant.findById(invoice.tenantId).select('userId').lean();
+        invoice.electricityAmount = 0;
+        invoice.lineItems = (invoice.lineItems ?? []).filter(
+          (item) => !String(item.description).toLowerCase().startsWith('electricity'),
+        );
+        await invoice.save();
+
+        const openPayments = await Payment.find(
+          safeFilter({
+            invoiceId: invoice._id,
+            status: { $in: ['pending', 'pending_verification'] },
+          }),
+        );
+        if (invoice.totalAmount <= 0.01 && invoice.status !== 'cancelled') {
+          invoice.status = 'cancelled';
+          await invoice.save();
+        }
+        for (const payment of openPayments) {
+          if (invoice.totalAmount <= 0.01 || invoice.status === 'cancelled') {
+            payment.status = 'cancelled';
+          } else {
+            payment.amount = invoice.totalAmount;
+          }
+          await payment.save();
+        }
+        await updateInvoicePaymentStatus(String(invoice._id));
+        reversedInvoices++;
+        if (tenant?.userId) {
+          residentNotifications.push({
+            userId: String(tenant.userId),
+            invoiceNumber: String(invoice.invoiceNumber ?? ''),
+          });
+        }
+      }
+    }
+
+    const note = body.notes?.trim();
+    if (note) {
+      const existing = bill.notes?.trim() ?? '';
+      bill.notes = existing ? `${existing} | Void: ${note}` : `Void: ${note}`;
+    }
+    bill.status = 'voided';
+    await bill.save();
+
+    const user = c.get('user');
+    await writeAuditLog({
+      userId: user.sub,
+      action: 'update',
+      resource: 'electricity',
+      resourceId: id,
+      details: {
+        voided: true,
+        month,
+        reversedInvoices,
+        notes: body.notes,
+      },
+    });
+
+    for (const notification of residentNotifications) {
+      createNotification({
+        targetType: 'individual',
+        targetIds: [notification.userId],
+        title: `Electricity charge reversed — ${month}`,
+        body: `The electricity charge on invoice ${notification.invoiceNumber} for ${month} was reversed by the PG office. Check your invoice for the current balance.`,
+        type: 'electricity_bill',
+        data: { month, billId: id, invoiceNumber: notification.invoiceNumber },
+      }).catch((err) => {
+        logger.error({ err, month, billId: id }, 'Electricity reversal notification failed');
+      });
+    }
+
+    return c.json({
+      success: true,
+      data: {
+        bill,
+        reversedInvoices,
+        message:
+          bill.status === 'voided'
+            ? `Bill voided. ${reversedInvoices} invoice(s) had the electricity charge reversed; the bill record remains in the ledger.`
+            : 'Bill voided; the bill record remains in the ledger.',
+      },
+    });
+  },
+);
+
 // ── DELETE /electricity/:id/image — clear the bill image ──
 electricity.delete('/:id/image', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
@@ -1313,38 +1459,20 @@ electricity.delete('/:id/image', authGuard, adminOnly, async (c) => {
 });
 
 // ── DELETE /electricity/:id ─────────────────────────────
+// Hard deletion is disabled for money records. Use POST /electricity/:id/void
+// so the bill and its audit trail remain.
 electricity.delete('/:id', authGuard, adminOnly, async (c) => {
-  const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid bill ID');
-
-  const bill = await ElectricityBill.findById(id).lean();
-  if (!bill) return notFound(c, 'Electricity bill');
-
-  if (bill.status === 'distributed') {
-    throw billAlreadyDistributedError();
-  }
-
-  await ElectricityBill.findByIdAndDelete(id);
-
-  // Remove the uploaded bill image from Cloudinary when present
-  const billDoc = bill as { billImagePublicId?: string | null };
-  if (billDoc.billImagePublicId) {
-    await deleteCloudinaryAsset(billDoc.billImagePublicId);
-  }
-
-  const user = c.get('user');
-  await writeAuditLog({
-    userId: user.sub,
-    action: 'delete',
-    resource: 'electricity',
-    resourceId: id,
-    details: {
-      month: String((bill as { month?: string }).month ?? ''),
-      totalBillAmount: (bill as { totalBillAmount?: number }).totalBillAmount,
+  return c.json(
+    {
+      success: false,
+      error: {
+        code: 'HARD_DELETE_DISABLED',
+        message:
+          'Electricity bills cannot be deleted. Void the bill instead; the record and audit trail must remain.',
+      },
     },
-  });
-
-  return c.json({ success: true, data: { message: 'Electricity bill deleted' } });
+    410,
+  );
 });
 
 export default electricity;

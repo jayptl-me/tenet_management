@@ -1412,61 +1412,21 @@ payments.post(
 );
 
 // ── DELETE /payments/:id ────────────────────────────────
+// Hard deletion is disabled for money records. A payment is evidence of money
+// moved or promised; corrections use POST /payments/:id/void so the row and
+// its audit trail stay on the ledger.
 payments.delete('/:id', authGuard, adminOnly, async (c) => {
-  const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid payment ID');
-
-  const payment = await Payment.findById(id);
-  if (!payment) return notFound(c, 'Payment');
-
-  // Check if payment is verified (paid) - only allow delete of unverified payments
-  if (payment.status === 'paid') {
-    return c.json(
-      {
-        success: false,
-        error: {
-          code: 'PAYMENT_VERIFIED',
-          message: 'Cannot delete verified payments. Void the payment instead.',
-        },
+  return c.json(
+    {
+      success: false,
+      error: {
+        code: 'HARD_DELETE_DISABLED',
+        message:
+          'Payment records cannot be deleted. Void a paid payment or cancel an open payment instead; the record and audit trail must remain.',
       },
-      422,
-    );
-  }
-
-  const invoiceId = String(payment.invoiceId);
-  const deletedAmount = (payment.amount as number) ?? 0;
-  const deletedMonth = String(payment.month ?? '');
-  await Payment.findByIdAndDelete(id);
-
-  // Update invoice payment status after deletion
-  await updateInvoicePaymentStatus(invoiceId);
-
-  const user = c.get('user');
-  await writeAuditLog({
-    userId: user.sub,
-    action: 'delete',
-    resource: 'payment',
-    resourceId: id,
-    details: {
-      invoiceId,
-      amount: payment.amount,
-      status: payment.status,
     },
-  });
-
-  // The resident's payment record is gone. A UTR number and its screenshot
-  // are the evidence that money moved, so the resident hears it from the
-  // server instead of finding a vanished row later.
-  await notifyTenantOfPayment(payment.tenantId, {
-    title: 'Payment record removed',
-    body:
-      `The payment record of Rs. ${deletedAmount.toFixed(2)} for ${deletedMonth} was removed ` +
-      `from your account. If you have already paid, please contact the PG office.`,
-    type: 'payment_reminder',
-    data: { paymentId: id, invoiceId },
-  });
-
-  return c.json({ success: true, data: { message: 'Payment deleted' } });
+    410,
+  );
 });
 
 export default payments;

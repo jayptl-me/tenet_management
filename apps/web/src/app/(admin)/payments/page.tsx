@@ -35,7 +35,6 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { PageBand } from '@/components/ui/PageBand';
@@ -246,12 +245,10 @@ function PaymentsContent() {
 
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
-  // Mutation (delete/export) failures; list failures come from the query.
+  // Mutation (verification/export) failures; list failures come from the query.
   const [error, setError] = useState('');
   // Outcome of the last write, as reported by the server.
   const [writeResult, setWriteResult] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<PaymentRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [verifyTarget, setVerifyTarget] = useState<VerifyPaymentTarget | null>(null);
   const [verifying, setVerifying] = useState(false);
@@ -373,21 +370,6 @@ function PaymentsContent() {
     filters.fromDate !== '' ||
     filters.toDate !== '';
   const countScopeHint = hasFilters ? 'in the filtered set' : 'all payments';
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`payments/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      await refreshAfterMutation();
-      setWriteResult('Deletion saved. The server no longer lists this payment.');
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   /**
    * The CSV export of the filtered set.
@@ -700,8 +682,7 @@ function PaymentsContent() {
         <TableActions
           onView={() => router.push(`/payments/${row._id}`)}
           onEdit={() => router.push(`/payments/${row._id}/edit`)}
-          onDelete={row.status === 'paid' ? undefined : () => setDeleteTarget(row)}
-          showDelete={row.status !== 'paid'}
+          showDelete={false}
           extra={
             row.status === 'pending_verification'
               ? [
@@ -1039,16 +1020,6 @@ function PaymentsContent() {
           }}
         />
       )}
-
-      <ConfirmModal
-        open={!!deleteTarget}
-        title="Delete payment?"
-        message="This cannot be undone. Paid payments may be blocked by the API."
-        confirmLabel="Delete"
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
-      />
 
       <VerifyPaymentModal
         target={verifyTarget}
