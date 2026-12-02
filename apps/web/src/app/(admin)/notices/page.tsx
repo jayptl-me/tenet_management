@@ -64,6 +64,8 @@ export default function NoticesPage() {
     `notices?${params.toString()}`,
   );
 
+  const listErrorMessage = errorMessage(queryError);
+  const listReadFailed = listErrorMessage !== '';
   const notices = data?.data ?? [];
   const total = data?.meta.total ?? 0;
 
@@ -184,7 +186,7 @@ export default function NoticesPage() {
           </div>
         }
       />
-      <ErrorBanner message={errorMessage(queryError) || error} />
+      <ErrorBanner message={listErrorMessage || error} />
       <div className="flex flex-col gap-3 sm:flex-row">
         <Input
           placeholder="Search by title..."
@@ -228,12 +230,14 @@ export default function NoticesPage() {
           },
         }}
         emptyState={
-          <EmptyState
-            icon={<Megaphone className="h-12 w-12" />}
-            title="No notices yet"
-            description="Post your first announcement to get started"
-            action={{ label: 'Post Notice', onClick: () => router.push('/notices/new') }}
-          />
+          listReadFailed ? null : (
+            <EmptyState
+              icon={<Megaphone className="h-12 w-12" />}
+              title="No notices yet"
+              description="Post your first announcement to get started"
+              action={{ label: 'Post Notice', onClick: () => router.push('/notices/new') }}
+            />
+          )
         }
         mobileCardRenderer={(row) => (
           <div className="space-y-2">
