@@ -431,8 +431,7 @@ export default function VisitorDetailPage() {
                   </p>
                 ) : residentLines.length === 0 ? (
                   <p className="text-2xs font-medium text-(--color-text-secondary)">
-                    No write entry is recorded for this pass in the entries kept (the entries expire
-                    after 90 days), so there is nothing to read here yet.
+                    No resident message is recorded for this pass yet.
                   </p>
                 ) : (
                   <ul className="space-y-2">
@@ -467,15 +466,7 @@ export default function VisitorDetailPage() {
               {/* The write trail of the pass: the proof of what the office did
                   to it, and the only place a change that reached nobody shows
                   up. */}
-              <DetailCard
-                title="Office actions on this pass"
-                icon={<FileText />}
-                action={
-                  <span className="text-2xs font-semibold text-(--color-text-muted)">
-                    latest entries
-                  </span>
-                }
-              >
+              <DetailCard title="Office actions on this pass" icon={<FileText />}>
                 {auditPending ? (
                   <p className="text-2xs font-medium text-(--color-text-secondary)">loading...</p>
                 ) : auditErrorMessage ? (
@@ -484,8 +475,7 @@ export default function VisitorDetailPage() {
                   </p>
                 ) : trail.length === 0 ? (
                   <p className="text-2xs font-medium text-(--color-text-secondary)">
-                    No write entry is recorded for this pass in the entries kept (the entries expire
-                    after 90 days).
+                    No office action is recorded for this pass in the audit trail.
                   </p>
                 ) : (
                   <ul className="space-y-2">
