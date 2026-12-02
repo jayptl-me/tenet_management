@@ -668,10 +668,10 @@ function LaundryContent() {
           },
           {
             label: 'Busiest time',
-            value: busiest ? `${busiest.rows.length} of ${CAPACITY} places` : '-',
-            hint: busiest
+            value: busiest && busiest.rows.length >= CAPACITY - 1 ? `${busiest.rows.length} of ${CAPACITY} places` : '-',
+            hint: busiest && busiest.rows.length >= CAPACITY - 1
               ? `${formatDay(busiest.day)} at ${busiest.time} - ${CAPACITY - busiest.rows.length} free`
-              : 'not reported',
+              : 'shown when a time is nearly full',
             tone: busiest && busiest.rows.length >= CAPACITY ? 'warning' : 'default',
           },
         ]}
@@ -889,19 +889,8 @@ function LaundryContent() {
         )}
       />
 
-      {/* What the columns and the numbers mean. A slot time is a queue, and a
-          number nobody can place is a number nobody trusts. */}
+      {/* The one write whose consequence is not obvious. */}
       <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
-        <p>
-          <Info className="mr-1 inline h-3 w-3" />
-          Every filter of this page lives in the address bar, so a day, a resident or a status is a
-          link that can be shared and cited.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Busiest time</strong> is the slot time
-          of the set that carries the most places, and the number of places still free there. It is
-          read over the whole set, not over the page on screen.
-        </p>
         <p>
           <strong className="text-(--color-text-secondary)">Confirm</strong> is the one write that
           reaches the resident: confirmation sends the date and time of the slot. Completing a slot

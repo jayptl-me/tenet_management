@@ -2057,6 +2057,10 @@ Live counts are recomputed when rows change. Initial rows are RED because they a
 
 Round-1 money pass, landed not yet audited: cancelled invoices now persist `cancelledBy` and `cancelledAt`, keep `totalAmount`, and the admin detail names who cancelled the bill and when instead of only hiding collectability. Voided payments now persist `voidedBy`, `voidedAt` and `voidReason`; admin list/detail surfaces read a voided paid payment as a reversal, with the amount due again, rather than as an ordinary cancellation. The invoice detail no longer derives or displays a client-side payment percentage; it shows the office-reported received amount and balance. Proof on the working tree before commit: focused API loop-closure suite 21/21 passed; API typecheck exit 0; web typecheck exit 0; web lint exit 0 with existing warnings; `check:copy` exit 0 (`7 finding(s) in 6 file(s); 7 excused by the baseline, 0 new`); `check:archive-actions` exit 0. Money-screen recapture is still owed before any visual row can be green.
 
+## 2026-12-02 visual-truth addendum
+
+Pinned-admin audit follow-up, landed not yet audited: dark fallback now defines `--border-color`, dashboard room codes render in mono and occupancy status is dot plus word, laundry drops the engineer-facing explanatory paragraphs and only surfaces busiest time when nearly full, and attendance detail collapses the noisy day-by-day absence list behind a disclosure with a human summary line. Token-completeness guard, seeded stay history, self-grade, landing and recapture remain open.
+
 ## OPEN product decisions
 
 - OPEN-001 (owner: Jay): a newly generated draft invoice opens a pending UPI payment expectation and shows a balance on the invoice detail, while the tenant dues endpoint still reports total dues as zero until the invoice is sent. Decide whether draft invoices should create obligations, count in dues, or stay inert until sent.
