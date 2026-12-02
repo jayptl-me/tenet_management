@@ -68,6 +68,7 @@ for (const [route, endpoint] of modules) {
     });
   }
   let row = rows[0];
+  const rowId = row?._id ?? row?.id;
   if (route === 'rooms') row = rows.find((item) => /^R\d\d$/.test(item.roomNumber ?? '')) ?? row;
   if (route === 'meals') row = rows.find((item) => item.tenantId) ?? row;
 
