@@ -537,7 +537,7 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
     return badRequest(c, 'toDate must be YYYY-MM-DD');
   }
 
-  const filter: Record<string, unknown> = { isArchived: { $ne: true } };
+  const filter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
   if (status) {
     if (!['present', 'absent', 'on_leave', 'not_returned'].includes(status)) {
       return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
@@ -638,7 +638,9 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
 attendance.get('/today', authGuard, adminOnly, async (c) => {
   const date = today();
 
-  const records = await AttendanceRecord.find(safeFilter({ date, isArchived: { $ne: true } }))
+  const records = await AttendanceRecord.find(
+    safeFilter({ date, isArchived: { $ne: true }, archivedAt: null }),
+  )
     .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
     .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
     .populate('recordedBy', 'name')
@@ -700,7 +702,11 @@ attendance.get('/my', authGuard, async (c) => {
   const tenantId = (tenant as unknown as Record<string, unknown>)._id?.toString();
   const skip = (page - 1) * limit;
 
-  const filterBase: Record<string, unknown> = { tenantId, isArchived: { $ne: true } };
+  const filterBase: Record<string, unknown> = {
+    tenantId,
+    isArchived: { $ne: true },
+    archivedAt: null,
+  };
   if (status) filterBase.status = status;
   if (fromDate !== undefined || toDate !== undefined) {
     const range: Record<string, string> = {};
@@ -774,6 +780,7 @@ attendance.get('/summary', authGuard, async (c) => {
   const filterBase: Record<string, unknown> = {
     date: { $gte: fromDate, $lte: toDate },
     isArchived: { $ne: true },
+    archivedAt: null,
   };
   if (tenantId) filterBase.tenantId = tenantId;
   const rows = await AttendanceRecord.find(safeFilter(filterBase))
