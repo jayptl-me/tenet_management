@@ -39,6 +39,9 @@ jobs:
       # that renders below 10px, and on a hardcoded px dimension where a token does the job.
       # It has its own step so a green lint cannot hide a red scale.
       - run: bun run check:type-scale
+      # Product copy speaks to the office, not about the mechanism. The baseline is a ratchet:
+      # every rewrite lowers it, and no file may add developer copy back.
+      - run: bun run check:copy
 
   contracts:
     runs-on: ubuntu-latest
