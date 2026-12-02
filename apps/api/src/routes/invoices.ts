@@ -751,6 +751,22 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
   if (body.month !== undefined || body.tenantId !== undefined) {
     const checkMonth = body.month ?? invoice.month;
     const checkTenantId = body.tenantId ?? String(invoice.tenantId);
+    const tenantForMonth = await tenantFindOne({ _id: checkTenantId });
+    const moveIn = (tenantForMonth as { moveInDate?: string | Date } | null)?.moveInDate;
+    if (moveIn) {
+      const moveInDate = new Date(moveIn);
+      if (!Number.isNaN(moveInDate.getTime())) {
+        const moveInMonth = `${moveInDate.getFullYear()}-${String(moveInDate.getMonth() + 1).padStart(2, '0')}`;
+        if (checkMonth < moveInMonth) {
+          return badRequest(
+            c,
+            `Invoice month ${checkMonth} is before the resident moved in (${moveInMonth}). Choose a billing month inside the stay.`,
+            'INVOICE_BEFORE_MOVE_IN',
+          );
+        }
+      }
+    }
+
     const exists = await Invoice.findOne(
       safeFilter({
         tenantId: new mongoose.Types.ObjectId(checkTenantId),

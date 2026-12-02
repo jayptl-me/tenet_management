@@ -277,7 +277,7 @@ assets.post('/', authGuard, adminOnly, zValidator('json', createAssetSchema), as
     quantity: number;
   };
 
-  void writeAuditLog({
+  await writeAuditLog({
     userId: user.sub,
     action: 'create',
     resource: 'asset',
@@ -328,7 +328,7 @@ assets.put('/:id', authGuard, adminOnly, zValidator('json', updateAssetSchema), 
 
   if (!asset) return notFound(c, 'Asset');
 
-  void writeAuditLog({
+  await writeAuditLog({
     userId: user.sub,
     action: 'update',
     resource: 'asset',

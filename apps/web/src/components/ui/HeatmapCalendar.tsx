@@ -129,93 +129,78 @@ export function HeatmapCalendar({
 
       {/* ── Calendar Matrix ──────────────────────────────── */}
       <div className="flex justify-center">
-        <div className="flex items-start gap-2.5">
-          {/* Day of Week Axis */}
-          <div className="text-10 flex flex-col gap-1.5 pt-0.5 font-semibold text-(--color-text-muted)">
-            {DAY_LABELS.map((label, idx) => (
-              <span
-                key={label}
+        <div className="grid grid-cols-7 gap-1.5">
+          {DAY_LABELS.map((label) => (
+            <span
+              key={label}
+              className="text-10 flex h-5 items-center justify-center font-semibold text-(--color-text-muted)"
+            >
+              {label}
+            </span>
+          ))}
+          {weeks.flat().map((cell, cellIdx) => {
+            if (!cell.inMonth) {
+              return (
+                <div
+                  key={`pad-${cellIdx}`}
+                  className="h-6 w-6 rounded-xs bg-transparent opacity-0"
+                  aria-hidden="true"
+                />
+              );
+            }
+
+            const level = heatmapLevel(cell.count, computedMax);
+            const isClickable = Boolean(onDayClick && cell.count > 0);
+            const fillColor = colors[level] ?? colors[0];
+            const isEmpty = cell.count === 0;
+
+            return (
+              <button
+                key={cell.date}
+                type="button"
+                disabled={!isClickable}
+                onClick={() => onDayClick?.(cell.date, cell.count)}
+                onMouseEnter={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const containerRect = e.currentTarget
+                    .closest('[role="region"]')
+                    ?.getBoundingClientRect();
+                  if (!containerRect) return;
+
+                  setActiveTooltip({
+                    date: cell.date,
+                    formattedDate: cell.formattedDate,
+                    count: cell.count,
+                    x: rect.left - containerRect.left + rect.width / 2,
+                    y: rect.top - containerRect.top,
+                  });
+                }}
+                onMouseLeave={() => setActiveTooltip(null)}
                 className={clsx(
-                  'text-10 flex h-6 items-center justify-end pr-1',
-                  idx === 1 || idx === 3 || idx === 5 ? 'invisible' : '',
+                  'text-10 relative flex h-6 w-6 items-center justify-center rounded-xs font-semibold transition-all duration-150',
+                  isEmpty
+                    ? 'cursor-default border border-(--border-color)/80 bg-(--color-surface-100) text-(--color-text-muted)'
+                    : clsx(
+                        colorScale === 'danger'
+                          ? 'text-(--color-on-danger)'
+                          : 'text-(--color-on-brand)',
+                        'cursor-pointer shadow-[var(--shadow-xs)] hover:scale-110 hover:shadow-[var(--shadow-sm)] focus:ring-2 focus:ring-(--color-brand-400) focus:outline-none',
+                      ),
                 )}
-                aria-hidden="true"
+                style={{ backgroundColor: fillColor }}
+                aria-label={`${cell.formattedDate}: ${cell.count} incidents`}
               >
-                {label}
-              </span>
-            ))}
-          </div>
-
-          {/* Week Columns */}
-          <div className="flex items-center gap-1.5">
-            {weeks.map((week, weekIdx) => (
-              <div key={`week-${weekIdx}`} className="flex flex-col gap-1.5">
-                {week.map((cell, dayIdx) => {
-                  if (!cell.inMonth) {
-                    return (
-                      <div
-                        key={`pad-${weekIdx}-${dayIdx}`}
-                        className="h-6 w-6 rounded-xs bg-transparent opacity-0"
-                        aria-hidden="true"
-                      />
-                    );
-                  }
-
-                  const level = heatmapLevel(cell.count, computedMax);
-                  const isClickable = Boolean(onDayClick && cell.count > 0);
-                  const fillColor = colors[level] ?? colors[0];
-                  const isEmpty = cell.count === 0;
-
-                  return (
-                    <button
-                      key={cell.date}
-                      type="button"
-                      disabled={!isClickable}
-                      onClick={() => onDayClick?.(cell.date, cell.count)}
-                      onMouseEnter={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const containerRect = e.currentTarget
-                          .closest('[role="region"]')
-                          ?.getBoundingClientRect();
-                        if (!containerRect) return;
-
-                        setActiveTooltip({
-                          date: cell.date,
-                          formattedDate: cell.formattedDate,
-                          count: cell.count,
-                          x: rect.left - containerRect.left + rect.width / 2,
-                          y: rect.top - containerRect.top,
-                        });
-                      }}
-                      onMouseLeave={() => setActiveTooltip(null)}
-                      className={clsx(
-                        'text-10 relative flex h-6 w-6 items-center justify-center rounded-xs font-semibold transition-all duration-150',
-                        isEmpty
-                          ? 'cursor-default border border-(--border-color)/80 bg-(--color-surface-100) text-(--color-text-muted)'
-                          : clsx(
-                              colorScale === 'danger'
-                                ? 'text-(--color-on-danger)'
-                                : 'text-(--color-on-brand)',
-                              'cursor-pointer shadow-[var(--shadow-xs)] hover:scale-110 hover:shadow-[var(--shadow-sm)] focus:ring-2 focus:ring-(--color-brand-400) focus:outline-none',
-                            ),
-                      )}
-                      style={{ backgroundColor: fillColor }}
-                      aria-label={`${cell.formattedDate}: ${cell.count} incidents`}
-                    >
-                      <span
-                        className={clsx(
-                          'text-10 tabular-nums',
-                          isEmpty ? 'opacity-40' : 'font-bold opacity-90',
-                        )}
-                      >
-                        {cell.day}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
+                <span
+                  className={clsx(
+                    'text-10 tabular-nums',
+                    isEmpty ? 'opacity-40' : 'font-bold opacity-90',
+                  )}
+                >
+                  {cell.day}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
