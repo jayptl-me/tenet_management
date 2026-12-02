@@ -14,10 +14,15 @@ export function verifyCaptureBuild() {
   if (buildVerified) return;
   const receipt = `${OUT}/BUILD.txt`;
   if (!existsSync(receipt)) throw new Error(`capture build receipt missing: ${receipt}`);
-  const sha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
+  const sourceSha = execSync(
+    'git log -1 --format=%H -- apps/web/src mobile/lib apps/api/src packages',
+    {
+      encoding: 'utf8',
+    },
+  ).trim();
   const text = readFileSync(receipt, 'utf8');
-  if (!text.includes(`sha: ${sha}`)) {
-    throw new Error(`capture build receipt is for another sha; expected ${sha}`);
+  if (!text.includes(`source_sha: ${sourceSha}`) && !text.includes(`sha: ${sourceSha}`)) {
+    throw new Error(`capture build receipt is for another product sha; expected ${sourceSha}`);
   }
   buildVerified = true;
 }
