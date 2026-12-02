@@ -337,7 +337,7 @@ function GuardiansContent() {
     try {
       await api.delete(`guardians/${deleteTarget._id}${archiveReasonQuery(reason)}`).json();
       setWriteResult(
-        `The contact "${deleteTarget.name}" is switched off. The office kept the record, set the active flag to false, switched off the portal login of that person and wrote an archive entry in the audit log. The resident was not told and the guardian was not told.`,
+        `The contact "${deleteTarget.name}" is archived. The office kept the record, switched off the portal login of that person and wrote an archive entry in the audit log. The resident was not told and the guardian was not told.`,
       );
       setDeleteTarget(null);
       await queryClient.invalidateQueries({ queryKey: GUARDIANS_LIST_KEY });
@@ -704,9 +704,9 @@ function GuardiansContent() {
 
       <ConfirmModal
         open={!!deleteTarget}
-        title="Switch the contact off"
-        message={`The office keeps the record of "${deleteTarget?.name ?? ''}", sets its active flag to false, switches off the portal login of that person and writes an archive entry in the audit log. The resident is not told and the guardian is not told. You can switch the contact back on from the record at any time.`}
-        confirmLabel="Switch it off"
+        title="Archive the contact"
+        message={`Archive the contact of "${deleteTarget?.name ?? ''}"? It leaves the active contact list, the portal login of that person is switched off, and the office keeps the archived record, its reason and its audit entry. For a temporary break in contact, use the switch on the guardian record instead.`}
+        confirmLabel="Archive the contact"
         requireReason
         loading={deleting}
         onConfirm={handleDeactivate}
