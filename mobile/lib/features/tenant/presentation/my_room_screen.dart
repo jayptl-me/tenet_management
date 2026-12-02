@@ -373,7 +373,13 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                         ? 'Me'
                         : isOccupied
                             ? (tenantName != null && tenantName.isNotEmpty
-                                ? tenantName[0].toUpperCase()
+                                ? tenantName
+                                    .trim()
+                                    .split(RegExp(r'\s+'))
+                                    .where((x) => x.isNotEmpty)
+                                    .take(2)
+                                    .map((x) => x[0].toUpperCase())
+                                    .join()
                                 : 'R')
                             : '-',
                     style: TextStyle(
