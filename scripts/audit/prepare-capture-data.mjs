@@ -135,7 +135,10 @@ for (const collection of [
 // Proof walks wrote edge notes into genuine seed residents. Sanitise those notes
 // and restore the resident rather than archiving the house's demo tenant.
 await db.collection('tenants').updateMany(
-  { 'verificationProfile.identificationMark': fixtureText },
+  {
+    _id: { $nin: fixtureTenantIds },
+    'verificationProfile.identificationMark': fixtureText,
+  },
   {
     $set: {
       'verificationProfile.identificationMark': 'Small scar on the left forearm',
@@ -299,6 +302,100 @@ for (const [
     { upsert: true },
   );
 }
+// Occupancy is written twice: once on the resident and once on the room bed.
+// Rebuild it as one truth before any capture. Every active resident receives
+// exactly one free bed; inactive or departed residents never occupy a bed, and
+// beds with no resident stay vacant. Rows are corrected in place, never removed.
+{
+  const captureTenants = await db
+    .collection('tenants')
+    .find({ isActive: true, archivedAt: null, isArchived: { $ne: true } })
+    .sort({ moveInDate: 1, createdAt: 1 })
+    .toArray();
+  const captureRooms = await db
+    .collection('rooms')
+    .find({ isActive: { $ne: false } })
+    .sort({ roomNumber: 1 })
+    .toArray();
+  const roomStates = captureRooms.map((room) => ({
+    room,
+    beds: (room.beds ?? []).map((bed) => ({
+      ...bed,
+      isOccupied: false,
+      tenantId: null,
+      heldBy: null,
+    })),
+  }));
+
+  const takeBed = (tenant, preferredRoomId, preferredBedId) => {
+    const preferred = roomStates.find(
+      (state) => String(state.room._id) === String(preferredRoomId),
+    );
+    if (preferred) {
+      const bed = preferred.beds.find(
+        (candidate) => candidate.bedId === preferredBedId && !candidate.heldBy,
+      );
+      if (bed) {
+        bed.heldBy = tenant._id;
+        return { room: preferred.room, bed };
+      }
+      const sameRoomBed = preferred.beds.find((candidate) => !candidate.heldBy);
+      if (sameRoomBed) {
+        sameRoomBed.heldBy = tenant._id;
+        return { room: preferred.room, bed: sameRoomBed };
+      }
+    }
+    for (const state of roomStates) {
+      const bed = state.beds.find((candidate) => !candidate.heldBy);
+      if (bed) {
+        bed.heldBy = tenant._id;
+        return { room: state.room, bed };
+      }
+    }
+    return null;
+  };
+
+  const unplaced = [];
+  for (const tenant of captureTenants) {
+    const taken = takeBed(tenant, tenant.roomId, tenant.bedId);
+    if (!taken) {
+      unplaced.push(String(tenant._id));
+      continue;
+    }
+    taken.bed.isOccupied = true;
+    taken.bed.tenantId = tenant._id;
+    await db.collection('tenants').updateOne(
+      { _id: tenant._id },
+      {
+        $set: {
+          roomId: taken.room._id,
+          bedId: taken.bed.bedId,
+          moveOutDate: null,
+          updatedAt: now,
+        },
+      },
+    );
+  }
+  for (const state of roomStates) {
+    const beds = state.beds.map(({ heldBy: _heldBy, ...bed }) => bed);
+    await db.collection('rooms').updateOne(
+      { _id: state.room._id },
+      {
+        $set: {
+          beds,
+          occupancyCount: beds.filter((bed) => bed.isOccupied).length,
+          updatedAt: now,
+        },
+      },
+    );
+  }
+  if (unplaced.length) {
+    console.warn(
+      `capture occupancy warning: ${unplaced.length} active resident(s) have no free bed`,
+    );
+  }
+}
+
 // Resident notification trays must feel like a house, not a proof run. Keep
 // only the newest two notifications unread for each resident or guardian; the older
 // rows remain in history as read. Inactive people count too: one inactive proof
