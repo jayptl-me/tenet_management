@@ -446,8 +446,8 @@ export default function EditRoomPage() {
               )}
             </div>
             <Input
-              label="Monthly rent (₹)"
-              aria-label="Monthly rent in Rupees"
+              label="Standard bed rent (₹/mo)"
+              aria-label="Standard bed rent in Rupees per month"
               type="number"
               inputMode="decimal"
               leftIcon={<Banknote className="h-4 w-4" />}

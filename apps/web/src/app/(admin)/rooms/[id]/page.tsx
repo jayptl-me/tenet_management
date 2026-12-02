@@ -501,7 +501,7 @@ export default function RoomDetailPage() {
                     }
                   />
                   <DetailRow label="Sharing type" value={`${room.sharingType} sharing`} />
-                  <DetailRow label="Rent of the room" value={`${fmtMoney(room.monthlyRent)}/mo`} />
+                  <DetailRow label="Standard bed rent" value={`${fmtMoney(room.monthlyRent)}/mo`} />
                   <DetailRow
                     label="Beds taken"
                     value={`${occupiedBeds.length} of ${beds.length}`}

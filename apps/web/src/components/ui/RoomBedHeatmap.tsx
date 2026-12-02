@@ -151,7 +151,8 @@ function FloorScrollRow({
                 </div>
 
                 <p className="text-11 mt-0.5 font-medium text-(--color-text-muted)">
-                  {room.sharingType} Sharing · ₹{room.monthlyRent.toLocaleString('en-IN')}/mo
+                  {room.sharingType} sharing · bed rent ₹{room.monthlyRent.toLocaleString('en-IN')}
+                  /mo
                 </p>
               </div>
 
@@ -164,7 +165,7 @@ function FloorScrollRow({
                       title={
                         bed.isOccupied
                           ? `Bed ${bed.bedId}: Occupied by ${bed.tenantName ?? 'Tenant'}`
-                          : `Bed ${bed.bedId}: Vacant (₹${room.monthlyRent.toLocaleString('en-IN')}/mo)`
+                          : `Bed ${bed.bedId}: Vacant (bed rent ₹${room.monthlyRent.toLocaleString('en-IN')}/mo)`
                       }
                       className={clsx(
                         'text-10 flex h-6 flex-1 items-center justify-center rounded-[var(--radius-sm)] font-bold transition-all',
