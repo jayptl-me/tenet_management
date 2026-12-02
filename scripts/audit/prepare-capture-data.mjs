@@ -268,6 +268,7 @@ if (tenants.length >= 3 && admin) {
     ['Kabir Malhotra', '+919876501231', 'Family visit', tenants[0]],
     ['Nisha Rao', '+919876501232', 'Dinner with Priya', tenants[1]],
     ['Meera Iyer', '+919876501233', 'Weekend visit', tenants[2]],
+    ['Arjun Shah', '+919876501234', 'College admission visit', tenants[0]],
   ];
   inserted.visitors = 0;
   for (const [visitorName, visitorPhone, purpose, tenant] of visitors) {
@@ -313,6 +314,23 @@ if (tenants.length >= 3 && admin) {
   await db
     .collection('attendancerecords')
     .updateMany({ notes: fixtureText }, { $set: { notes: 'Back for the night' } });
+
+  const arrival = new Date();
+  arrival.setHours(15, 10, 0, 0);
+  const departure = new Date();
+  departure.setHours(18, 5, 0, 0);
+  await db
+    .collection('visitors')
+    .updateOne(
+      { visitorName: 'Kabir Malhotra' },
+      { $set: { status: 'arrived', actualArrival: arrival, actualDeparture: null } },
+    );
+  await db
+    .collection('visitors')
+    .updateOne(
+      { visitorName: 'Nisha Rao' },
+      { $set: { status: 'departed', actualArrival: arrival, actualDeparture: departure } },
+    );
 
   inserted.attendance = 0;
   const attendanceRows = [
