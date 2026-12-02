@@ -399,6 +399,17 @@ for (const [
       },
     );
   }
+  const inactiveRooms = await db.collection('rooms').find({ isActive: false }).toArray();
+  for (const room of inactiveRooms) {
+    const beds = (room.beds ?? []).map((bed) => ({
+      ...bed,
+      isOccupied: false,
+      tenantId: null,
+    }));
+    await db
+      .collection('rooms')
+      .updateOne({ _id: room._id }, { $set: { beds, occupancyCount: 0, updatedAt: now } });
+  }
   if (unplaced.length) {
     console.warn(
       `capture occupancy warning: ${unplaced.length} active resident(s) have no free bed`,
