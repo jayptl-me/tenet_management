@@ -60,7 +60,7 @@ async function clickLabel(page, label) {
 const state = await guardianLoginState();
 for (const [label, slug, expected, marker] of [
   ['Ward Attendance', 'attendance', '#/guardian/attendance', 'In:'],
-  ['PG Notices', 'notices', '#/guardian/notices', 'Welcome to Sunrise PG!'],
+  ['PG Notices', 'notices', '#/guardian/notices', 'Welcome to Sunrise PG'],
 ]) {
   const texts = [];
   for (const mode of ['light', 'dark']) {

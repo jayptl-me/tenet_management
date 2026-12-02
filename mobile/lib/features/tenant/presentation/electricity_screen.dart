@@ -9,7 +9,9 @@ import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
 
 class TenantElectricityScreen extends ConsumerStatefulWidget {
-  const TenantElectricityScreen({super.key});
+  const TenantElectricityScreen({super.key, this.initialMonth});
+
+  final String? initialMonth;
 
   @override
   ConsumerState<TenantElectricityScreen> createState() =>
@@ -59,7 +61,13 @@ class _TenantElectricityScreenState
       setState(() {
         _roomNumber = data['roomNumber']?.toString();
         _readings = parsed;
-        _selectedIndex = 0;
+        final requestedMonth = widget.initialMonth;
+        final requestedIndex = requestedMonth == null
+            ? -1
+            : parsed.indexWhere(
+                (reading) => reading['month']?.toString() == requestedMonth,
+              );
+        _selectedIndex = requestedIndex >= 0 ? requestedIndex : 0;
         _loading = false;
       });
     } catch (e) {
@@ -162,7 +170,14 @@ class _TenantElectricityScreenState
                         label: Text(month),
                         selected: isSelected,
                         onSelected: (selected) {
-                          if (selected) setState(() => _selectedIndex = i);
+                          if (!selected) return;
+                          setState(() => _selectedIndex = i);
+                          final selectedMonth = item['month']?.toString();
+                          context.go(
+                            selectedMonth == null || i == 0
+                                ? '/tenant/electricity'
+                                : '/tenant/electricity?month=$selectedMonth',
+                          );
                         },
                       );
                     },

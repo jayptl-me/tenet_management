@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/config/app_features.dart';
 import '../../../core/network/api_exception.dart';
@@ -10,7 +11,9 @@ import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
 
 class TenantMealsScreen extends ConsumerStatefulWidget {
-  const TenantMealsScreen({super.key});
+  const TenantMealsScreen({super.key, this.initialDayOffset});
+
+  final int? initialDayOffset;
 
   @override
   ConsumerState<TenantMealsScreen> createState() => _TenantMealsScreenState();
@@ -34,6 +37,10 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   @override
   void initState() {
     super.initState();
+    final initialDay = widget.initialDayOffset;
+    if (initialDay != null && initialDay >= 0 && initialDay <= 6) {
+      _selectedDayOffset = initialDay;
+    }
     Future.microtask(_load);
   }
 
@@ -216,18 +223,67 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                   final d = DateTime.now().add(Duration(days: i));
                   final isSelected = _selectedDayOffset == i;
                   final isToday = i == 0;
-                  final label = isToday ? 'Today' : DateFormat('E d').format(d);
-                  return ChoiceChip(
-                    avatar: isToday ? const Icon(Icons.today, size: 16) : null,
-                    label: Text(
-                      label,
-                      style: TextStyle(
-                        fontWeight:
-                            isSelected ? FontWeight.w800 : FontWeight.w600,
+                  final dayName = isToday ? 'Today' : DateFormat('E').format(d);
+                  final dayNumber = DateFormat('d').format(d);
+                  final fg = isSelected
+                      ? Colors.white
+                      : Theme.of(context).colorScheme.onSurface;
+                  return Material(
+                    color: isSelected
+                        ? AppTheme.brand
+                        : Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        setState(() => _selectedDayOffset = i);
+                        context.go(
+                            i == 0 ? '/tenant/meals' : '/tenant/meals?day=$i');
+                      },
+                      child: Container(
+                        width: 64,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppTheme.brand
+                                : Theme.of(context).colorScheme.outlineVariant,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              dayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: fg,
+                                fontSize: 12,
+                                fontWeight: isSelected
+                                    ? FontWeight.w800
+                                    : FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              dayNumber,
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: isSelected
+                                    ? Colors.white.withValues(alpha: 0.86)
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    selected: isSelected,
-                    onSelected: (_) => setState(() => _selectedDayOffset = i),
                   );
                 },
               ),

@@ -610,7 +610,17 @@ if (tenants.length >= 3 && admin) {
   // A real notice board has a small number of current posts, each with its
   // posting date. Proof notifications stay in the notification tray, but the
   // board itself reads like the house.
+  await db
+    .collection('noticeposts')
+    .updateMany({ title: 'Welcome to Sunrise PG!' }, { $set: { title: 'Welcome to Sunrise PG' } });
+
   const noticeRows = [
+    [
+      'Welcome to Sunrise PG',
+      'We are glad to have you here. Please read the PG rules posted on the notice board.',
+      true,
+      1,
+    ],
     [
       'Water maintenance on Thursday morning',
       'Water will be off from 10:00 to 11:30 on Thursday for pump maintenance. Please keep enough water filled the night before.',
