@@ -1,0 +1,8 @@
+sha: e45428a2b020ce6078f99d5cf625fafd7e83ddf5
+source_sha: e45428a2b020ce6078f99d5cf625fafd7e83ddf5
+built_at: 2026-12-02T19:13:43Z
+admin_command: mv apps/web/.next /tmp/tenet-next-backup-<sha>-<time> && (cd apps/web && bun run build) && (cd apps/web && bun run start)
+portal_command: (cd mobile && flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1) && python3 -m http.server 8080 --directory mobile/build/web
+admin_pid: 1132598
+portal_pid: 1133204
+screens: batch-guardian-notices,batch-guardian-profile,batch-guardian-ward-attendance,batch-guardian-ward-home,batch-guardian-ward-leaves
