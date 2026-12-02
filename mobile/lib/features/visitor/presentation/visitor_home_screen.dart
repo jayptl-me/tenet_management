@@ -96,10 +96,12 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Pre-register guests. The front desk verifies arrival and departure.',
-            style:
-                TextStyle(color: AppTheme.muted, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              color: AppTheme.tokensOf(context).muted,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 12),
           if (_error != null) ErrorBanner(message: _error!, onRetry: _load),
