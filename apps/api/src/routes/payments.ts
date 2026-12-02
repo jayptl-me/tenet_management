@@ -355,6 +355,7 @@ payments.get('/', authGuard, adminOnly, async (c) => {
         ],
       })
       .populate('invoiceId')
+      .populate('voidedBy', 'name')
       .lean() as unknown,
     paymentCountDocs(filter as Record<string, unknown>),
   ]);
@@ -1232,6 +1233,7 @@ payments.get('/:id/receipt', authGuard, async (c) => {
       },
     })
     .populate('invoiceId')
+    .populate('voidedBy', 'name')
     .lean() as unknown);
 
   if (!paymentRaw) return notFound(c, 'Payment');
@@ -1297,6 +1299,7 @@ payments.get('/:id', authGuard, async (c) => {
       },
     })
     .populate('invoiceId')
+    .populate('voidedBy', 'name')
     .lean() as unknown);
 
   if (!paymentRaw) return notFound(c, 'Payment');
@@ -1547,7 +1550,15 @@ payments.post(
       : `Void: ${body.notes}`;
     const voided = await Payment.findOneAndUpdate(
       safeFilter({ _id: id, status: 'paid' }),
-      { $set: { status: 'cancelled', notes: voidNotes } },
+      {
+        $set: {
+          status: 'cancelled',
+          notes: voidNotes,
+          voidedBy: new mongoose.Types.ObjectId(adminId),
+          voidedAt: new Date(),
+          voidReason: body.notes,
+        },
+      },
       { returnDocument: 'after' },
     ).lean();
     if (!voided) {

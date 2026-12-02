@@ -19,6 +19,9 @@ export interface IPaymentDocument extends Document {
    */
   idempotencyKey?: string;
   verifiedBy?: Schema.Types.ObjectId | null;
+  voidedBy?: Schema.Types.ObjectId | null;
+  voidedAt?: Date | null;
+  voidReason?: string;
   screenshotUrl?: string;
   notes?: string;
   createdAt: Date;
@@ -91,6 +94,21 @@ const paymentSchema = new Schema<IPaymentDocument>(
       type: Schema.Types.ObjectId,
       ref: 'User',
       default: null,
+    },
+    voidedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    voidedAt: {
+      type: Date,
+      default: null,
+    },
+    voidReason: {
+      type: String,
+      trim: true,
+      maxlength: [500, 'Void reason cannot exceed 500 characters'],
+      default: '',
     },
     screenshotUrl: {
       type: String,
