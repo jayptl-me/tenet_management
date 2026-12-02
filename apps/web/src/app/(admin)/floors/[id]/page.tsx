@@ -148,6 +148,12 @@ function serviceLabel(key: string, label?: string): string {
  * The audit entry is the proof of what the office did. The details the server
  * wrote with it are what the office is told.
  */
+const FLOOR_FIELD_LABELS: Record<string, string> = {
+  label: 'label',
+  floorNumber: 'level',
+  totalRooms: 'room count',
+};
+
 function auditSummary(entry: AuditEntry): string {
   const details = entry.details ?? {};
   if (entry.action === 'create') {
@@ -155,7 +161,7 @@ function auditSummary(entry: AuditEntry): string {
     const rooms = typeof details.totalRooms === 'number' ? details.totalRooms : null;
     return `The floor was created${level !== null ? ` as level ${level}` : ''}${
       rooms !== null ? ` with a room count of ${rooms}` : ''
-    }. The server seeded a service status for every per-floor amenity definition it holds.`;
+    }. Service tracking was set up for the floor.`;
   }
   if (entry.action === 'update') {
     const fields = Array.isArray(details.updatedFields) ? details.updatedFields : [];
@@ -163,16 +169,18 @@ function auditSummary(entry: AuditEntry): string {
     if (reseeded) {
       const touched = typeof details.floorsTouched === 'number' ? details.floorsTouched : 0;
       const created = typeof details.rowsCreated === 'number' ? details.rowsCreated : 0;
-      return `The server seeded the missing service rows of the building: ${created} row(s) across ${touched} floor(s). It writes this entry against every floor, not against one.`;
+      return `Missing service rows were added across the building: ${created} row(s) across ${touched} floor(s). This entry is written against every floor.`;
     }
-    return `The floor was updated. The server wrote an update entry with the fields that moved${
-      fields.length > 0 ? `: ${fields.join(', ')}` : ''
-    }. It recounts the rooms of the floors that moved.`;
+    return `The floor was updated${
+      fields.length > 0
+        ? `: changed ${fields.map((field) => FLOOR_FIELD_LABELS[String(field)] ?? 'details').join(', ')}`
+        : ''
+    }. Room counts were refreshed.`;
   }
   if (entry.action === 'delete') {
-    return 'The floor was deleted. The server removed the floor row and the service rows that belonged to it.';
+    return 'The floor and its service rows were removed.';
   }
-  return `The server wrote a ${entry.action} entry for this floor.`;
+  return `A ${entry.action} entry was written for this floor.`;
 }
 
 const FLOOR_KEY = (id: string) => ['floors', id] as const;
@@ -356,10 +364,7 @@ export default function FloorDetailPage() {
         })
         .json();
       setWriteResult(
-        `${label} is now tracked on this floor. The server created the service row with the status ` +
-          `operational, stamped it with the office and the time and wrote a create entry in the ` +
-          `audit log under the service. It tells nobody: a row that was missing is a row nobody had ` +
-          `reported.`,
+        `${label} is now tracked on this floor as operational. Nobody was told because this row was missing rather than reported broken.`,
       );
       refresh();
       setServicesEpoch((epoch) => epoch + 1);
@@ -385,10 +390,7 @@ export default function FloorDetailPage() {
     try {
       await api.delete(`rooms/${outOfServiceTarget._id}`).json();
       setWriteResult(
-        `Room ${outOfServiceTarget.roomNumber} is out of service. The server kept the record, set ` +
-          `the active flag to false, recounted the rooms of this floor and wrote a delete entry in ` +
-          `the audit log. It pushes a service update to the residents of the room, but it refuses ` +
-          `the retire while a resident still occupies it, so there is nobody left to tell.`,
+        `Room ${outOfServiceTarget.roomNumber} is out of service. The record is kept and the floor count is updated. A room cannot be retired while a resident occupies it.`,
       );
       setOutOfServiceTarget(null);
       refresh();
@@ -406,7 +408,7 @@ export default function FloorDetailPage() {
         title="Floor"
         description="The level of the building"
         backHref="/floors"
-        error={queryErrorMessage || 'The server reports no floor for this id.'}
+        error={queryErrorMessage || 'No floor found for this reference.'}
         maxWidth="full"
       />
     );
@@ -470,7 +472,7 @@ export default function FloorDetailPage() {
         <ContentFrame
           rail={
             <>
-              {/* The floor itself: the record the server holds for it. */}
+              {/* The floor itself: the record of this floor. */}
               <DetailCard title="The floor" icon={<Building2 />}>
                 <DetailList>
                   <DetailRow label="Label" value={floor.label} />
@@ -562,7 +564,7 @@ export default function FloorDetailPage() {
             )}
 
             {/* The band of the floor: what it holds and how healthy it is. Every
-                number is the server's own figure for this floor. */}
+                number is the recorded figure for this floor. */}
             <PageBand
               metrics={[
                 {
@@ -585,7 +587,7 @@ export default function FloorDetailPage() {
                   hint:
                     (stats?.inactiveRooms ?? inactiveRooms.length) > 0
                       ? `${stats?.inactiveRooms ?? inactiveRooms.length} room(s) out of service`
-                      : 'the count the server keeps in step',
+                      : 'the floor count is current',
                   tone: 'default',
                 },
                 {
@@ -623,7 +625,7 @@ export default function FloorDetailPage() {
                 <EmptyState
                   icon={<BedDouble className="h-10 w-10" />}
                   title="No rooms on this floor yet"
-                  description="Add the first room: the server builds its beds from the sharing type, counts the room on this floor and writes a create entry in the audit log. Until a resident sleeps in it, the room has nobody to tell."
+                  description="Add the first room with beds built from its sharing type. Until a resident sleeps in it, the room has nobody to tell."
                   action={{
                     label: 'Add a room',
                     onClick: () => router.push(`/rooms/new?floorId=${floor._id}`),
@@ -668,7 +670,7 @@ export default function FloorDetailPage() {
                           <div className="mt-3 flex flex-wrap items-center gap-1">
                             {beds.length === 0 ? (
                               <span className="text-2xs text-(--color-text-muted)">
-                                The server holds no bed for this room.
+                                No bed exists for this room.
                               </span>
                             ) : (
                               beds.map((bed) => (
@@ -758,8 +760,8 @@ export default function FloorDetailPage() {
 
               {!servicesErrorMessage && services.length === 0 && (
                 <p className="text-sm font-semibold text-(--color-text-muted)">
-                  The server holds no service row for this floor. A floor that carries no service
-                  cannot be reported as broken: the row has to exist first.
+                  No service is tracked for this floor. A service cannot be reported as broken until
+                  it is set up.
                 </p>
               )}
 
@@ -771,7 +773,7 @@ export default function FloorDetailPage() {
                   </p>
                   <p className="text-2xs mt-1 font-medium text-(--color-warning-800)">
                     A missing row is a gap in the record, not a working service. The office sets it
-                    up here and the server writes the row with the status operational.
+                    up here as operational.
                   </p>
                   <ul className="mt-3 space-y-1.5">
                     {missingServices.map((definition) => (
@@ -815,16 +817,14 @@ export default function FloorDetailPage() {
               }
             >
               {auditPending ? (
-                <p className="text-sm font-semibold text-(--color-text-muted)">
-                  reading the server...
-                </p>
+                <p className="text-sm font-semibold text-(--color-text-muted)">loading...</p>
               ) : auditErrorMessage ? (
                 <p className="text-sm font-semibold text-(--color-danger-700)">
                   {auditErrorMessage}
                 </p>
               ) : audit.length === 0 ? (
                 <p className="text-sm font-semibold text-(--color-text-muted)">
-                  The server holds no entry for this floor yet. Every write on a floor writes one.
+                  No entry exists for this floor yet. Every floor write creates one.
                 </p>
               ) : (
                 <ol className="space-y-2.5">
@@ -851,9 +851,8 @@ export default function FloorDetailPage() {
               )}
               <p className="text-2xs mt-3 flex items-start gap-1.5 font-medium text-(--color-text-muted)">
                 <Info className="mt-0.5 h-3 w-3 shrink-0" />
-                The trail holds the entries the server wrote about this floor. A service status is
-                written against the service and shows on the service board, and a room that is taken
-                out of service is written against the room.
+                The trail holds entries about this floor. Service changes appear on the service
+                board, and room retirements appear on the room record.
               </p>
             </DetailCard>
 
@@ -866,9 +865,9 @@ export default function FloorDetailPage() {
             <ConfirmModal
               open={!!outOfServiceTarget}
               title="Take the room out of service"
-              message={`The server keeps the record of Room ${
+              message={`Take Room ${
                 outOfServiceTarget?.roomNumber ?? ''
-              } and sets its active flag to false, so the room leaves the lists a new resident is picked from. It recounts the rooms of this floor and writes a delete entry in the audit log. It refuses while a resident still occupies the room${
+              } out of service? The record is kept and the room leaves the lists a new resident is picked from. It cannot be retired while a resident occupies it${
                 outOfServiceTarget && occupiedBedsOfRoom(outOfServiceTarget) > 0
                   ? `: this room holds ${occupiedBedsOfRoom(outOfServiceTarget)} bed(s) with a resident in it.`
                   : '.'
