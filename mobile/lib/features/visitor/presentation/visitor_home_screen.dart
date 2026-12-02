@@ -62,9 +62,7 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
   }
 
   String _name(Map<String, dynamic> v) {
-    return v['visitorName']?.toString() ??
-        v['name']?.toString() ??
-        'Visitor';
+    return v['visitorName']?.toString() ?? v['name']?.toString() ?? 'Visitor';
   }
 
   @override
@@ -92,21 +90,26 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
         children: [
           Text(
             'My visitors',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge
+                ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
           const Text(
             'Pre-register guests. The front desk verifies arrival and departure.',
-            style: TextStyle(color: AppTheme.muted, fontWeight: FontWeight.w600),
+            style:
+                TextStyle(color: AppTheme.muted, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 12),
           if (_error != null) ErrorBanner(message: _error!, onRetry: _load),
           if (_loading)
             const SkeletonList(cardCount: 4, height: 72)
-          else if (_rows.isEmpty)
+          else if (_rows.isEmpty && _error == null)
             EmptyState(
               message: 'No visitors yet',
-              hint: 'Tap Register to add your first visitor so the gate knows they are coming.',
+              hint:
+                  'Tap Register to add your first visitor so the gate knows they are coming.',
               icon: Icons.people_outline,
               actionLabel: 'Register a visitor',
               onAction: () => context.go('/visitor/register'),
@@ -116,7 +119,8 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
               final id = v['_id']?.toString() ?? '';
               return ListCard(
                 title: _name(v),
-                subtitle: v['purpose']?.toString() ?? v['visitorPhone']?.toString(),
+                subtitle:
+                    v['purpose']?.toString() ?? v['visitorPhone']?.toString(),
                 trailing: StatusChip(label: v['status']?.toString() ?? '--'),
                 onTap: id.isEmpty
                     ? null
