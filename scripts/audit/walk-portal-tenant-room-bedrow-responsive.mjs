@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import {
   chromium,
   portalResult,
@@ -12,6 +14,24 @@ import {
 const result = portalResult();
 const browser = await chromium.launch({ headless: true });
 const state = await portalLoginState(browser);
+const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
+async function loginToken() {
+  const login = await fetch(`${API}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'rahul@example.com', password: 'password123' }),
+  }).then((r) => r.json());
+  return login.data?.accessToken;
+}
+const token = await loginToken();
+async function selectAccountTheme(id) {
+  const response = await fetch(`${API}/auth/theme`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ themePreference: id }),
+  });
+  if (response.status !== 200) throw new Error(`theme select failed ${response.status}`);
+}
 async function openSized(width, mode, theme) {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
@@ -51,6 +71,7 @@ async function bedPositions(page) {
   });
 }
 async function captureConfig(width, theme, slug) {
+  await selectAccountTheme(theme);
   const texts = [];
   const positions = [];
   for (const mode of ['light', 'dark']) {
@@ -68,6 +89,29 @@ const soft900 = await captureConfig(900, 'softClay', 'softclay');
 const teal390 = await captureConfig(390, 'calmTeal', 'calmteal');
 const teal600 = await captureConfig(600, 'calmTeal', 'calmteal');
 const teal900 = await captureConfig(900, 'calmTeal', 'calmteal');
+await selectAccountTheme('softClay');
+const hashes = {};
+for (const theme of ['softclay', 'calmteal']) {
+  for (const width of [390, 600, 900]) {
+    for (const mode of ['light', 'dark']) {
+      const file = `docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-${theme}-${width}-${mode}.png`;
+      hashes[`${theme}-${width}-${mode}`] = createHash('sha256')
+        .update(readFileSync(file))
+        .digest('hex');
+    }
+  }
+}
+check(
+  result,
+  'room-bedrow-theme-capture-pixels-differ',
+  [390, 600, 900].every((width) =>
+    ['light', 'dark'].every(
+      (mode) => hashes[`softclay-${width}-${mode}`] !== hashes[`calmteal-${width}-${mode}`],
+    ),
+  ),
+  JSON.stringify(hashes),
+);
+console.log('BEDROW_CAPTURE_SHA256 ' + JSON.stringify(hashes, null, 2));
 const allText = [soft390, soft600, soft900, teal390, teal600, teal900]
   .map((x) => x.text)
   .join('\n');

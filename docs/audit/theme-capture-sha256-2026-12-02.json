@@ -1,0 +1,151 @@
+{
+  "generatedAt": "2026-12-02",
+  "themeCaptures": {
+    "softClay-home-light": {
+      "path": "docs/audit/captures/2026-12-01/theme-softClay-home-light.png",
+      "sha256": "48c0341096c00020270196de1e06860e64f8be4f956b666698d4b50139a4a792"
+    },
+    "softClay-home-dark": {
+      "path": "docs/audit/captures/2026-12-01/theme-softClay-home-dark.png",
+      "sha256": "5dc12d525e043ce75601b0cc0e07ec7b97e75a44d06bbc5c9ad75f64d5cff7c9"
+    },
+    "softClay-meals-light": {
+      "path": "docs/audit/captures/2026-12-01/theme-softClay-meals-light.png",
+      "sha256": "0d0515388e610e0b8e04312fc9f83af0f59134b046bb8fc75a673b24da88aaa6"
+    },
+    "softClay-meals-dark": {
+      "path": "docs/audit/captures/2026-12-01/theme-softClay-meals-dark.png",
+      "sha256": "b7cb7d50ad92adeafc9689c4e7d397ea1808b9617fa9939428573c39d7eb9d75"
+    },
+    "calmTeal-home-light": {
+      "path": "docs/audit/captures/2026-12-01/theme-calmTeal-home-light.png",
+      "sha256": "ebf03e94b4300f9378e46e91a9216b657a39478ee910c52b4ef60cbf7730231e"
+    },
+    "calmTeal-home-dark": {
+      "path": "docs/audit/captures/2026-12-01/theme-calmTeal-home-dark.png",
+      "sha256": "4139f2d428a334ba52fedc5dceb0a6503ab7869c6ff5d384c35afd8322fab0a6"
+    },
+    "calmTeal-meals-light": {
+      "path": "docs/audit/captures/2026-12-01/theme-calmTeal-meals-light.png",
+      "sha256": "f523200cb92968e5f56bdcd59450dc1a6037da94950fa68c4882b866edcde211"
+    },
+    "calmTeal-meals-dark": {
+      "path": "docs/audit/captures/2026-12-01/theme-calmTeal-meals-dark.png",
+      "sha256": "2d842a00fb12e6c0bee4a908d8c6d2c2e103934d1a0b5d16e5e3ada6a4777440"
+    },
+    "warmEditorial-home-light": {
+      "path": "docs/audit/captures/2026-12-01/theme-warmEditorial-home-light.png",
+      "sha256": "9ca1c74b029e7ee94e47de7f88b9cfbb92446aa3f57a4bab74a953e9fd866cef"
+    },
+    "warmEditorial-home-dark": {
+      "path": "docs/audit/captures/2026-12-01/theme-warmEditorial-home-dark.png",
+      "sha256": "b6bbd480994141d51fc766a825c3546329a98f179e4f3a3e878b953f7e4dcad8"
+    },
+    "warmEditorial-meals-light": {
+      "path": "docs/audit/captures/2026-12-01/theme-warmEditorial-meals-light.png",
+      "sha256": "c3affe45d741e4dda8022c19031f426646463f7ec5cba05dbe56b3e5039214c8"
+    },
+    "warmEditorial-meals-dark": {
+      "path": "docs/audit/captures/2026-12-01/theme-warmEditorial-meals-dark.png",
+      "sha256": "d9c9ea85908c03a5a3f15bde536672ec23e3ac70ca5c9b9f45183126f441b15f"
+    },
+    "softNeumorph-home-light": {
+      "path": "docs/audit/captures/2026-12-01/theme-softNeumorph-home-light.png",
+      "sha256": "b4845804998af7c149ae3875d71b97ee33c83e6704d4f2c79332a11490d46e4f"
+    },
+    "softNeumorph-home-dark": {
+      "path": "docs/audit/captures/2026-12-01/theme-softNeumorph-home-dark.png",
+      "sha256": "82d23e447ed8ce57d3bc39c23fc5135d9c6098130fe607572c6bd3654f9eb1f1"
+    },
+    "softNeumorph-meals-light": {
+      "path": "docs/audit/captures/2026-12-01/theme-softNeumorph-meals-light.png",
+      "sha256": "bcfb35056bb2ea15726fdb544a03d93ac4333c4fc985321f57775a23e7b34a2a"
+    },
+    "softNeumorph-meals-dark": {
+      "path": "docs/audit/captures/2026-12-01/theme-softNeumorph-meals-dark.png",
+      "sha256": "b8732fa001ea6ec62b7be3581466e0d77e3cee783b48746ae89b2c88756f7628"
+    },
+    "sageSand-home-light": {
+      "path": "docs/audit/captures/2026-12-01/theme-sageSand-home-light.png",
+      "sha256": "d6fbaf77a4dbe3e59f2f95df8321e5f3a4a14910903fa4ae3aa6c50bf0865ccd"
+    },
+    "sageSand-home-dark": {
+      "path": "docs/audit/captures/2026-12-01/theme-sageSand-home-dark.png",
+      "sha256": "f0de5691f868d413a56b10ee3d06b06e4ac761a250e32c03f4a84cc335d24ebb"
+    },
+    "sageSand-meals-light": {
+      "path": "docs/audit/captures/2026-12-01/theme-sageSand-meals-light.png",
+      "sha256": "f0ba3c802b2d7a3fe6c99d17231eb9998f7f2393e2d34cf0e15d648bad0595fe"
+    },
+    "sageSand-meals-dark": {
+      "path": "docs/audit/captures/2026-12-01/theme-sageSand-meals-dark.png",
+      "sha256": "281e602acd430b6d06ce9e0c7f1d536aee9bffe71a7153e8d7a7ce1654d7d9c1"
+    },
+    "boldAmber-home-light": {
+      "path": "docs/audit/captures/2026-12-01/theme-boldAmber-home-light.png",
+      "sha256": "378b4a3e07051548711f68f4c3de8f297f9da1b114bb8427843e46a0a5ca9873"
+    },
+    "boldAmber-home-dark": {
+      "path": "docs/audit/captures/2026-12-01/theme-boldAmber-home-dark.png",
+      "sha256": "4adbb8c36ae2a567c50b93e0b81ab2a9ba4e5b84d378b1c135fb77c5dd971b0d"
+    },
+    "boldAmber-meals-light": {
+      "path": "docs/audit/captures/2026-12-01/theme-boldAmber-meals-light.png",
+      "sha256": "56a0530377e6e34246b9710f185af5d5ea5f33d9acb6133e345534811447b54c"
+    },
+    "boldAmber-meals-dark": {
+      "path": "docs/audit/captures/2026-12-01/theme-boldAmber-meals-dark.png",
+      "sha256": "8d0e1300aa9a5f44b5ff699626c307f2072a25f12eef5b3aaf03711733a1e6f9"
+    }
+  },
+  "bedrowCaptures": {
+    "softclay-390-light": {
+      "path": "docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-softclay-390-light.png",
+      "sha256": "1d1033028271b0948e39ce0bce266edd6eaaef5db05e318db91c14a4b3c3a92f"
+    },
+    "softclay-390-dark": {
+      "path": "docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-softclay-390-dark.png",
+      "sha256": "2f569ef97fa13f617cc388548c49908ef919514017b4f02b969a40803aeeb8e7"
+    },
+    "softclay-600-light": {
+      "path": "docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-softclay-600-light.png",
+      "sha256": "5f7089271cae19bb207df3d07346f10ce3aabff59810f64402399606dc13aafc"
+    },
+    "softclay-600-dark": {
+      "path": "docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-softclay-600-dark.png",
+      "sha256": "1138b21b1ae4bc2ee08aac90a173aac2a4b8040b85596ff1b64c0f8f6065808d"
+    },
+    "softclay-900-light": {
+      "path": "docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-softclay-900-light.png",
+      "sha256": "f0d489741ff82fcf7249f68809988fd841a37b78e793585428e9b803a0185a50"
+    },
+    "softclay-900-dark": {
+      "path": "docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-softclay-900-dark.png",
+      "sha256": "b1dc5a10220dace699c528cdda284cf91e05cc231398d22aebb97b7e0a579474"
+    },
+    "calmteal-390-light": {
+      "path": "docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-calmteal-390-light.png",
+      "sha256": "3c180c45a51667501f4253a43261b1d7cc1cdd11c432079adea4243fc177d3e8"
+    },
+    "calmteal-390-dark": {
+      "path": "docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-calmteal-390-dark.png",
+      "sha256": "639e9281d0efccb94104d2c71b5c50fe36b159e553d9f47c113dbff99e9f672d"
+    },
+    "calmteal-600-light": {
+      "path": "docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-calmteal-600-light.png",
+      "sha256": "d56e291788df93377895520d8f1a71b6fdc0f5b2464542efa7215312e8968717"
+    },
+    "calmteal-600-dark": {
+      "path": "docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-calmteal-600-dark.png",
+      "sha256": "05f458a8a7e95ac03cb25c93ef1ef616b959dd4ab4b86b7b80c87f213b64384e"
+    },
+    "calmteal-900-light": {
+      "path": "docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-calmteal-900-light.png",
+      "sha256": "4756ae75f4b51806137533adbb1db7cd7889a985fbbc13e84de3f51e55920a65"
+    },
+    "calmteal-900-dark": {
+      "path": "docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-calmteal-900-dark.png",
+      "sha256": "5ec0a01545eaf787b7005641df6f1841231f0806a98cfc8979644db136d2f079"
+    }
+  }
+}
