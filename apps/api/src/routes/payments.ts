@@ -943,40 +943,61 @@ payments.post(
     const body = c.req.valid('json');
     const adminId = c.get('user').sub;
 
+    const existing = (await Payment.findById(paymentId).lean()) as unknown as Record<
+      string,
+      unknown
+    > | null;
+    if (!existing) return notFound(c, 'Payment');
+    if (existing.status !== 'pending_verification') {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'PAYMENT_NOT_PENDING_VERIFICATION',
+            message: `Only pending verification payments can be verified (current: ${String(existing.status)}).`,
+          },
+        },
+        422,
+      );
+    }
+
     const setData: Record<string, unknown> = {
       verifiedBy: new mongoose.Types.ObjectId(adminId),
     };
 
     if (body.notes) {
-      const existing = (await Payment.findById(paymentId).lean()) as unknown as Record<
-        string,
-        unknown
-      > | null;
-      if (existing) {
-        const existingNotes = (existing.notes as string) ?? '';
-        setData.notes = existingNotes
-          ? `${existingNotes} | Admin: ${body.notes}`
-          : `Admin: ${body.notes}`;
-      }
+      const existingNotes = (existing.notes as string) ?? '';
+      setData.notes = existingNotes
+        ? `${existingNotes} | Admin: ${body.notes}`
+        : `Admin: ${body.notes}`;
     }
 
-    let updateDoc: Record<string, unknown>;
     if (body.status === 'paid') {
       setData.status = 'paid';
       setData.paidAt = new Date();
-      updateDoc = { $set: setData };
-    } else if (body.status === 'rejected') {
-      setData.status = 'pending';
-      // Must $unset: plain undefined is stripped by Mongoose and leaves the old UTR.
-      updateDoc = { $set: setData, $unset: { utrNumber: 1, screenshotUrl: 1 } };
     } else {
-      updateDoc = { $set: setData };
+      // Rejection preserves the submitted UTR evidence; it is never erased.
+      setData.status = 'rejected';
     }
+    const updateDoc: Record<string, unknown> = { $set: setData };
 
-    const paymentRaw = await (Payment.findByIdAndUpdate(paymentId, updateDoc, {
-      returnDocument: 'after',
-    }).lean() as unknown);
-    if (!paymentRaw) return notFound(c, 'Payment');
+    const paymentRaw = await (Payment.findOneAndUpdate(
+      safeFilter({ _id: paymentId, status: 'pending_verification' }),
+      updateDoc,
+      { returnDocument: 'after' },
+    ).lean() as unknown);
+    if (!paymentRaw) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'PAYMENT_VERIFICATION_CONFLICT',
+            message: 'Payment verification state changed before this decision could be saved.',
+          },
+        },
+        422,
+      );
+    }
 
     const payment = paymentRaw as Record<string, unknown>;
     await updateInvoicePaymentStatus(String(payment.invoiceId));
@@ -1269,38 +1290,61 @@ payments.post(
     const body = c.req.valid('json');
     const adminId = c.get('user').sub;
 
+    const existing = (await Payment.findById(id).lean()) as unknown as Record<
+      string,
+      unknown
+    > | null;
+    if (!existing) return notFound(c, 'Payment');
+    if (existing.status !== 'pending_verification') {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'PAYMENT_NOT_PENDING_VERIFICATION',
+            message: `Only pending verification payments can be verified (current: ${String(existing.status)}).`,
+          },
+        },
+        422,
+      );
+    }
+
     const setData: Record<string, unknown> = {
       verifiedBy: new mongoose.Types.ObjectId(adminId),
     };
 
     if (body.notes) {
-      const existing = (await Payment.findById(id).lean()) as unknown as Record<
-        string,
-        unknown
-      > | null;
-      if (existing) {
-        const existingNotes = (existing.notes as string) ?? '';
-        setData.notes = existingNotes
-          ? `${existingNotes} | Admin: ${body.notes}`
-          : `Admin: ${body.notes}`;
-      }
+      const existingNotes = (existing.notes as string) ?? '';
+      setData.notes = existingNotes
+        ? `${existingNotes} | Admin: ${body.notes}`
+        : `Admin: ${body.notes}`;
     }
 
-    let updateDoc: Record<string, unknown>;
     if (body.approved) {
       setData.status = 'paid';
       setData.paidAt = new Date();
-      updateDoc = { $set: setData };
     } else {
-      setData.status = 'pending';
-      // Must $unset: plain undefined is stripped by Mongoose and leaves the old UTR.
-      updateDoc = { $set: setData, $unset: { utrNumber: 1, screenshotUrl: 1 } };
+      // A rejection is evidence too: keep the UTR and screenshot on the row.
+      setData.status = 'rejected';
     }
+    const updateDoc: Record<string, unknown> = { $set: setData };
 
-    const paymentRaw = await (Payment.findByIdAndUpdate(id, updateDoc, {
-      returnDocument: 'after',
-    }).lean() as unknown);
-    if (!paymentRaw) return notFound(c, 'Payment');
+    const paymentRaw = await (Payment.findOneAndUpdate(
+      safeFilter({ _id: id, status: 'pending_verification' }),
+      updateDoc,
+      { returnDocument: 'after' },
+    ).lean() as unknown);
+    if (!paymentRaw) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'PAYMENT_VERIFICATION_CONFLICT',
+            message: 'Payment verification state changed before this decision could be saved.',
+          },
+        },
+        422,
+      );
+    }
 
     const payment = paymentRaw as Record<string, unknown>;
     await updateInvoicePaymentStatus(String(payment.invoiceId));
@@ -1353,7 +1397,7 @@ payments.post(
   '/:id/void',
   authGuard,
   adminOnly,
-  zValidator('json', z.strictObject({ notes: z.string().max(500).optional() })),
+  zValidator('json', z.strictObject({ notes: z.string().min(1).max(500) })),
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid payment ID');
@@ -1376,19 +1420,32 @@ payments.post(
       );
     }
 
-    payment.status = 'cancelled';
-    if (body.notes) {
-      const existingNotes = (payment.notes as string) ?? '';
-      payment.notes = existingNotes
-        ? `${existingNotes} | Void: ${body.notes}`
-        : `Void: ${body.notes}`;
+    const existingNotes = (payment.notes as string) ?? '';
+    const voidNotes = existingNotes
+      ? `${existingNotes} | Void: ${body.notes}`
+      : `Void: ${body.notes}`;
+    const voided = await Payment.findOneAndUpdate(
+      safeFilter({ _id: id, status: 'paid' }),
+      { $set: { status: 'cancelled', notes: voidNotes } },
+      { returnDocument: 'after' },
+    ).lean();
+    if (!voided) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'PAYMENT_VOID_CONFLICT',
+            message: 'Payment state changed before this void could be saved.',
+          },
+        },
+        422,
+      );
     }
-    await payment.save();
     await updateInvoicePaymentStatus(String(payment.invoiceId));
 
     await writeAuditLog({
       userId: adminId,
-      action: 'update',
+      action: 'void',
       resource: 'payment',
       resourceId: id,
       details: { voided: true, invoiceId: String(payment.invoiceId), notes: body.notes },
@@ -1407,7 +1464,7 @@ payments.post(
       data: { paymentId: id, invoiceId: String(payment.invoiceId) },
     });
 
-    return c.json({ success: true, data: payment });
+    return c.json({ success: true, data: voided });
   },
 );
 

@@ -31,15 +31,12 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().min(1).default('demo'),
   RESEND_API_KEY: z.string().min(1).default('re_demo'),
   ADMIN_EMAIL: z.string().email().default('admin@pgmanagement.local'),
-  ADMIN_PASSWORD: z.string().min(8).default('Admin1234!'),
+  ADMIN_PASSWORD: z.string().min(8).optional(),
   ADMIN_NAME: z.string().default('PG Admin'),
   ADMIN_PHONE: z.string().default('+910000000000'),
   CHROMA_CACHE_TTL: z.coerce.number().default(86400),
   UPTIMEROBOT_API_KEY: z.string().optional(),
-  CRON_SECRET: z
-    .string()
-    .min(16, 'CRON_SECRET must be at least 16 characters')
-    .default('dev-cron-secret-change-me-key'),
+  CRON_SECRET: z.string().min(16, 'CRON_SECRET must be at least 16 characters').optional(),
   RATE_LIMIT_ENABLED_IN_DEV: z
     .enum(['true', 'false'])
     .default('false')
@@ -56,6 +53,24 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
 });
 
-export const env = envSchema.parse(process.env);
+const parsedEnv = envSchema.parse(process.env);
 
-export type Env = z.infer<typeof envSchema>;
+if (!parsedEnv.ADMIN_PASSWORD) {
+  if (parsedEnv.NODE_ENV === 'production') {
+    throw new Error('ADMIN_PASSWORD is required in production; no default credential is allowed');
+  }
+  parsedEnv.ADMIN_PASSWORD = 'Admin1234!';
+  console.warn('ADMIN_PASSWORD is using the visible development default; set it before production');
+}
+
+if (!parsedEnv.CRON_SECRET) {
+  if (parsedEnv.NODE_ENV === 'production') {
+    throw new Error('CRON_SECRET is required in production; no default credential is allowed');
+  }
+  parsedEnv.CRON_SECRET = 'dev-cron-secret-change-me-key';
+  console.warn('CRON_SECRET is using the visible development default; set it before production');
+}
+
+export const env = parsedEnv as typeof parsedEnv & { ADMIN_PASSWORD: string; CRON_SECRET: string };
+
+export type Env = z.infer<typeof envSchema> & { ADMIN_PASSWORD: string; CRON_SECRET: string };

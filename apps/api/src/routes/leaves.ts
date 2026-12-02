@@ -573,7 +573,7 @@ leaves.post('/:id/cancel', authGuard, async (c) => {
   });
 });
 
-// ── DELETE /leaves/:id — admin hard-deletes pending leave ────
+// ── DELETE /leaves/:id — admin withdraws pending leave ────
 leaves.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid leave ID');
@@ -584,16 +584,25 @@ leaves.delete('/:id', authGuard, adminOnly, async (c) => {
     return badRequest(c, `Leave is already ${leave.status}`, 'LEAVE_NOT_PENDING');
   }
 
-  await LeaveApplication.findByIdAndDelete(id);
+  const previousStatus = leave.status;
+  if (leave.status !== 'cancelled') {
+    leave.status = 'cancelled';
+    await leave.save();
+  }
 
   try {
     const { writeAuditLog } = await import('../lib/write-audit-log.js');
     await writeAuditLog({
       userId: (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system',
-      action: 'delete',
+      action: 'withdraw',
       resource: 'leave_application',
       resourceId: String(leave._id),
-      details: { fromDate: leave.fromDate, toDate: leave.toDate, status: leave.status },
+      details: {
+        fromDate: leave.fromDate,
+        toDate: leave.toDate,
+        previousStatus,
+        status: leave.status,
+      },
       ip: c.req.header('x-forwarded-for') || undefined,
       userAgent: c.req.header('user-agent') || undefined,
     });
@@ -601,7 +610,10 @@ leaves.delete('/:id', authGuard, adminOnly, async (c) => {
     // Non-blocking audit log
   }
 
-  return c.json({ success: true, data: { message: 'Leave application deleted' } });
+  return c.json({
+    success: true,
+    data: { message: 'Leave application withdrawn', status: leave.status },
+  });
 });
 
 // ── PUT /leaves/:id/approve — admin approves ───────────

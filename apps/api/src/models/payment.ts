@@ -7,7 +7,7 @@ export interface IPaymentDocument extends Document {
   amount: number;
   type: 'rent' | 'electricity' | 'deposit' | 'laundry' | 'other';
   method: 'upi' | 'cash' | 'bank_transfer' | 'other';
-  status: 'pending' | 'pending_verification' | 'paid' | 'overdue' | 'cancelled';
+  status: 'pending' | 'pending_verification' | 'paid' | 'rejected' | 'overdue' | 'cancelled';
   month: string;
   dueDate: Date;
   paidAt: Date | null;
@@ -54,7 +54,7 @@ const paymentSchema = new Schema<IPaymentDocument>(
     },
     status: {
       type: String,
-      enum: ['pending', 'pending_verification', 'paid', 'overdue', 'cancelled'],
+      enum: ['pending', 'pending_verification', 'paid', 'rejected', 'overdue', 'cancelled'],
       default: 'pending',
     },
     month: {

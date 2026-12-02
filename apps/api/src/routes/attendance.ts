@@ -537,7 +537,7 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
     return badRequest(c, 'toDate must be YYYY-MM-DD');
   }
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { isArchived: { $ne: true } };
   if (status) {
     if (!['present', 'absent', 'on_leave', 'not_returned'].includes(status)) {
       return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
@@ -638,7 +638,7 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
 attendance.get('/today', authGuard, adminOnly, async (c) => {
   const date = today();
 
-  const records = await AttendanceRecord.find(safeFilter({ date }))
+  const records = await AttendanceRecord.find(safeFilter({ date, isArchived: { $ne: true } }))
     .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
     .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
     .populate('recordedBy', 'name')
@@ -700,7 +700,7 @@ attendance.get('/my', authGuard, async (c) => {
   const tenantId = (tenant as unknown as Record<string, unknown>)._id?.toString();
   const skip = (page - 1) * limit;
 
-  const filterBase: Record<string, unknown> = { tenantId };
+  const filterBase: Record<string, unknown> = { tenantId, isArchived: { $ne: true } };
   if (status) filterBase.status = status;
   if (fromDate !== undefined || toDate !== undefined) {
     const range: Record<string, string> = {};
@@ -773,6 +773,7 @@ attendance.get('/summary', authGuard, async (c) => {
 
   const filterBase: Record<string, unknown> = {
     date: { $gte: fromDate, $lte: toDate },
+    isArchived: { $ne: true },
   };
   if (tenantId) filterBase.tenantId = tenantId;
   const rows = await AttendanceRecord.find(safeFilter(filterBase))
@@ -1031,7 +1032,7 @@ attendance.put(
   },
 );
 
-// ── DELETE /attendance/:id — admin deletes a record ─────
+// ── DELETE /attendance/:id — admin archives a record ─────
 attendance.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid attendance ID');
@@ -1040,20 +1041,30 @@ attendance.delete('/:id', authGuard, adminOnly, async (c) => {
   const record = await AttendanceRecord.findById(id);
   if (!record) return notFound(c, 'Attendance record');
 
-  await AttendanceRecord.findByIdAndDelete(id);
+  if (!record.isArchived) {
+    record.isArchived = true;
+    record.archivedAt = new Date();
+    record.archivedBy = authUser.sub as unknown as typeof record.archivedBy;
+    record.archiveReason = c.req.query('reason')?.trim().slice(0, 500) || 'Archived by admin';
+    await record.save();
+  }
 
   writeAuditLog({
     userId: authUser.sub,
-    action: 'delete',
+    action: 'archive',
     resource: 'attendance',
     resourceId: id,
     details: {
       tenantId: record.tenantId.toString(),
       date: record.date,
+      alreadyArchived: record.archivedAt !== null,
     },
   });
 
-  return c.json({ success: true, data: { message: 'Attendance record deleted' } });
+  return c.json({
+    success: true,
+    data: { message: 'Attendance record archived', archived: true },
+  });
 });
 
 export default attendance;

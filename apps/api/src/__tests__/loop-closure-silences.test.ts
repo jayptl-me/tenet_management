@@ -181,7 +181,9 @@ describe('Loop closures: the state changes that used to happen in silence', () =
     const invoiceId = await seedInvoice(tenantId, '2026-01', 9000);
     const paymentId = await seedPayment(tenantId, invoiceId, 9000, '2026-01', 'paid', 'UTRDEL002');
 
-    const res = await req('POST', `/api/v1/payments/${paymentId}/void`, adminToken, {});
+    const res = await req('POST', `/api/v1/payments/${paymentId}/void`, adminToken, {
+      notes: 'recorded against the wrong invoice',
+    });
     expect(res.status).toBe(200);
     expect((res.json.data as Json).status).toBe('cancelled');
     expect(await Payment.findById(paymentId).lean()).toBeTruthy();
