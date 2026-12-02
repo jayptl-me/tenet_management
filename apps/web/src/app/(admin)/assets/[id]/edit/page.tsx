@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useForm, Controller, useWatch } from 'react-hook-form';
 import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
-import { AlertTriangle, CalendarClock, FileText, MapPin, Trash2 } from 'lucide-react';
+import { AlertTriangle, Archive, CalendarClock, FileText, MapPin } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
@@ -521,7 +521,7 @@ export default function EditAssetPage() {
                 className="mt-3"
                 onClick={() => setRetireOpen(true)}
               >
-                <Trash2 className="h-4 w-4" />
+                <Archive className="h-4 w-4" />
                 Retire asset
               </Button>
             </DetailCard>
