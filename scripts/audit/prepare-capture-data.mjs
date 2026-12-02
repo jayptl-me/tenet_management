@@ -891,7 +891,7 @@ if (tenants.length >= 3 && admin) {
     {
       tenantId: tenants[0]._id,
       roomId: tenants[0].roomId,
-      category: 'water',
+      category: 'geyser',
       title: 'Geyser water is only lukewarm',
       description: 'The bathroom geyser warms for two minutes and then turns cold.',
       priority: 'high',

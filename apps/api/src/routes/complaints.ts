@@ -133,6 +133,7 @@ const COMPLAINT_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 const COMPLAINT_CATEGORIES = [
   'wifi',
   'water',
+  'geyser',
   'electricity',
   'food_quality',
   'cleaning_room',
