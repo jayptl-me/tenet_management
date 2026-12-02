@@ -165,7 +165,8 @@ floors.get('/overview', authGuard, async (c) => {
         occupiedBeds,
         vacantBeds: Math.max(0, beds.length - occupiedBeds),
         occupancyPct: beds.length > 0 ? Math.round((occupiedBeds / beds.length) * 100) : 0,
-        potentialRent: activeRooms.reduce((sum, r) => sum + (Number(r.monthlyRent) || 0), 0),
+        potentialRent: rooms.reduce((sum, r) => sum + (Number(r.monthlyRent) || 0), 0),
+        rentRoomCount: rooms.length,
         services: {
           ...services,
           openComplaints: complaintsByFloor.get(fid) ?? 0,
@@ -246,7 +247,8 @@ floors.get('/:id/rooms', authGuard, async (c) => {
       (r.beds as Array<{ isOccupied?: boolean }>).filter((b) => b.isOccupied).length + sum,
     0,
   );
-  const potentialRent = activeRooms.reduce((sum, r) => sum + (Number(r.monthlyRent) || 0), 0);
+  const potentialRent = enrichedRooms.reduce((sum, r) => sum + (Number(r.monthlyRent) || 0), 0);
+  const rentRoomCount = enrichedRooms.length;
 
   return c.json({
     success: true,
@@ -261,6 +263,7 @@ floors.get('/:id/rooms', authGuard, async (c) => {
         vacantBeds: Math.max(0, totalBeds - occupiedBeds),
         occupancyPct: totalBeds > 0 ? Math.round((occupiedBeds / totalBeds) * 100) : 0,
         potentialRent,
+        rentRoomCount,
       },
     },
   });

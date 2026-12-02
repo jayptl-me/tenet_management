@@ -1335,6 +1335,7 @@ function AttendanceContent() {
                 writeUrl({ date: ymd, fromDate: null, toDate: null, month: monthOf(ymd) });
                 setPage(1);
               }}
+              today={serverToday || undefined}
               onMonthChange={(year, month) => {
                 const next = `${year}-${String(month + 1).padStart(2, '0')}`;
                 writeUrl({ month: next });

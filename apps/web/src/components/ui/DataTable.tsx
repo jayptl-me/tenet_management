@@ -212,7 +212,7 @@ export function DataTable<T>({
           mobileCardRenderer && 'hidden md:block',
         )}
       >
-        <table className="w-full border-collapse bg-(--color-card-bg)">
+        <table className="w-full min-w-[720px] border-collapse bg-(--color-card-bg)">
           <thead className="sticky top-0 z-10">
             <tr className="bg-(--color-field-bg)">
               {selectable && (
