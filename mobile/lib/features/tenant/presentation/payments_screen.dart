@@ -205,6 +205,31 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
         return status == 'pending' && utr.isNotEmpty;
       }).toList();
 
+  double _pendingAmountForInvoice(String? invoiceId) {
+    if (invoiceId == null || invoiceId.isEmpty) return 0;
+    var total = 0.0;
+    for (final payment in _pendingPayments) {
+      final raw = payment['invoiceId'];
+      final id = raw is Map ? raw['_id']?.toString() : raw?.toString();
+      if (id == invoiceId) {
+        total += (payment['amount'] as num?)?.toDouble() ?? 0;
+      }
+    }
+    return total;
+  }
+
+  String? _paymentWorthLine(Map<String, dynamic> invoice) {
+    final balance = (invoice['balance'] as num?)?.toDouble();
+    if (balance == null || balance <= 0.001) return null;
+    final pending = _pendingAmountForInvoice(invoice['_id']?.toString());
+    if (pending <= 0.001) return null;
+    final remaining = balance - pending;
+    if (remaining <= 0.001) {
+      return '${formatMoney(balance)} due · ${formatMoney(pending)} awaiting verification · nothing more to pay unless the office rejects it.';
+    }
+    return '${formatMoney(balance)} due · ${formatMoney(pending)} awaiting verification · pay ${formatMoney(remaining)}, or wait for the verification.';
+  }
+
   void _scrollToTop() {
     if (!_scrollController.hasClients) return;
     _scrollController.animateTo(
@@ -501,6 +526,32 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                               ),
                             const SizedBox(height: 12),
                             _kv('Amount', formatMoney(_qr!['amount'] as num?)),
+                            if (_invoices.any(
+                              (i) => i['_id']?.toString() == _invoiceId,
+                            )) ...[
+                              Builder(
+                                builder: (context) {
+                                  final invoice = _invoices.firstWhere(
+                                    (i) => i['_id']?.toString() == _invoiceId,
+                                  );
+                                  final line = _paymentWorthLine(invoice);
+                                  if (line == null) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Text(
+                                      line,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.w700),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
                             _kv('Payee', _qr!['payeeName']?.toString() ?? '--'),
                             _kv('UPI ID', _qr!['upiId']?.toString() ?? '--'),
                             _kv(
@@ -625,7 +676,6 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     final amount = p['amount'] as num?;
     final method = (p['method']?.toString() ?? '--').replaceAll('_', ' ');
     final type = (p['type']?.toString() ?? '--').replaceAll('_', ' ');
-    final status = p['status']?.toString() ?? '--';
     final utr = p['utrNumber']?.toString();
     final date = formatDate(p['paidAt'] ?? p['createdAt']);
     final notes = p['notes']?.toString();
@@ -657,7 +707,6 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                             fontWeight: FontWeight.w800,
                           ),
                     ),
-                    StatusChip(label: status),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -884,7 +933,6 @@ class _PendingPaymentCard extends StatelessWidget {
           payment['createdAt'] ??
           payment['paidAt'],
     );
-    final status = payment['status']?.toString() ?? 'pending_verification';
     final utr = (payment['utrNumber']?.toString() ?? '').trim();
 
     return Material(
@@ -909,7 +957,6 @@ class _PendingPaymentCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                StatusChip(label: status),
               ],
             ),
             const SizedBox(height: 10),
@@ -934,9 +981,7 @@ class _PendingPaymentCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'The office will check this UTR against its records and verify '
-              'or reject it. You will get a notification when it is verified, '
-              'rejected or voided.',
+              'The office is checking this payment. You will be told when it is accepted or rejected.',
               style: TextStyle(
                 color: AppTheme.warningText.withValues(alpha: 0.9),
                 fontSize: 12,

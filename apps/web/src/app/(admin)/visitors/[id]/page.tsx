@@ -56,7 +56,7 @@ interface VisitorDetail {
   expectedArrival?: string;
   actualArrival?: string;
   actualDeparture?: string;
-  approvedBy?: string | null;
+  approvedBy?: { _id?: string; name?: string } | string | null;
   status: string;
   createdAt: string;
   updatedAt?: string;
@@ -468,11 +468,11 @@ export default function VisitorDetailPage() {
                   to it, and the only place a change that reached nobody shows
                   up. */}
               <DetailCard
-                title="What the office did to this pass"
+                title="Office actions on this pass"
                 icon={<FileText />}
                 action={
                   <span className="text-2xs font-semibold text-(--color-text-muted)">
-                    the newest {trail.length} entries
+                    latest entries
                   </span>
                 }
               >
@@ -549,21 +549,15 @@ export default function VisitorDetailPage() {
                     <DetailRow label="Last updated" value={formatDateTime(visitor.updatedAt)} />
                   )}
                   {visitor.approvedBy && (
-                    <DetailRow label="Re-approved by" value={String(visitor.approvedBy)} />
+                    <DetailRow
+                      label="Re-approved by"
+                      value={
+                        typeof visitor.approvedBy === 'string'
+                          ? 'The office'
+                          : (visitor.approvedBy.name ?? 'The office')
+                      }
+                    />
                   )}
-                  <DetailRow
-                    label="Record ID"
-                    value={
-                      <button
-                        type="button"
-                        className="font-mono text-xs text-(--color-text-secondary) underline-offset-2 hover:underline"
-                        onClick={() => void copyToClipboard(visitor._id)}
-                        title="Copy record ID"
-                      >
-                        {visitor._id}
-                      </button>
-                    }
-                  />
                 </DetailList>
               </DetailCard>
             </>

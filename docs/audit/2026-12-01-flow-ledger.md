@@ -2117,3 +2117,11 @@ Local checks before commit: web typecheck exit 0; Flutter analyze exit 0 (`No is
 Correction inside the same round before landing: the first exact-sha visual check showed the visitor action column still overflowing at 1440px and visitor names still carrying accent colour. The row now uses one labelled Actions menu (gate action first, then View, Edit and Archive), the host and room-bed fact stays on one line, and visitor names use normal ink. Web typecheck exit 0 after the correction.
 
 Occupancy truth correction inside the round: capture preparation now rebuilds resident and room-bed occupancy as one truth. Each active resident receives exactly one free bed, inactive or departed residents occupy none, and unclaimed beds stay vacant; proof residents are no longer reactivated by the note-sanitising pass. Local verification after the script: 6 active residents, 6 occupied beds, 0 duplicate resident occupancy, 0 occupied beds owned by inactive or archived residents. The allocator fills a partially occupied room before opening another, so resident room captures have real roommates. `node scripts/audit/prepare-capture-data.mjs` exit 0. Inactive rooms are cleared too, so an out-of-service room cannot show sleepers or inflate occupancy.
+
+## Round-3 trust corrections - lane working note (not yet audited)
+- Capture seed now keeps one active pass per visitor name, ties the pass to the resident named by the purpose, orders registration before gate stamps, and archives duplicate capture passes instead of deleting them.
+- Occupancy and inactive stay history remain one truth: active residents hold one bed each; inactive residents hold no bed and carry a move-out date.
+- Resident attendance is no longer a dead end after checkout: the API keeps session history on the same day and permits a return check-in; focused suite `5 passed (5)`.
+- Resident payments explain invoice balance minus money awaiting verification; the duplicate pending state chip and operator-jargon copy were removed.
+- Visitor form/detail copy was reduced to operator facts; database record keys are no longer shown as staff-facing facts; cancellation is visually quieter than the primary gate action.
+- Guardian emergency contact is synchronized from the active guardian link; notices are seeded with current dated posts and the list shows posted dates plus an older-notice marker.

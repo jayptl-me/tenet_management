@@ -59,7 +59,7 @@ interface TenantPreview {
 
 function arrivalSummary(value: string): { label: string; detail: string; isPast: boolean } | null {
   if (!value) return null;
-  const target = new Date(value);
+  const target = parseArrivalInput(value) ?? new Date(value);
   if (Number.isNaN(target.getTime())) return null;
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -83,6 +83,23 @@ function arrivalSummary(value: string): { label: string; detail: string; isPast:
     return { label: 'Today', detail: `Today at ${time}`, isPast: target.getTime() < now.getTime() };
   if (diffDays === 1) return { label: 'Tomorrow', detail: `Tomorrow at ${time}`, isPast: false };
   return { label: `In ${diffDays} days`, detail: `${day} at ${time}`, isPast: false };
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+function parseArrivalInput(value: string): Date | null {
+  const direct = new Date(value);
+  if (!Number.isNaN(direct.getTime()) && /T\d{2}:\d{2}/.test(value)) return direct;
+  const match = value
+    .trim()
+    .match(/^(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?[,]?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+  if (!match) return null;
+  const month = MONTHS.findIndex((name) => match[2].toLowerCase().startsWith(name));
+  if (month < 0) return null;
+  const year = match[3] ? Number(match[3]) : new Date().getFullYear();
+  let hour = Number(match[4]) % 12;
+  if (match[6].toLowerCase() === 'pm') hour += 12;
+  return new Date(year, month, Number(match[1]), hour, Number(match[5] ?? '0'));
 }
 
 /** True when arrival is more than 5 minutes in the past; clock is read on call. */
@@ -144,7 +161,7 @@ export default function NewVisitorPage() {
 
   const onSubmit = async (data: FormData) => {
     setSubmitError('');
-    const arrival = new Date(data.expectedArrival);
+    const arrival = parseArrivalInput(data.expectedArrival) ?? new Date(data.expectedArrival);
     if (Number.isNaN(arrival.getTime())) {
       setSubmitError('Expected arrival is not a valid date and time.');
       return;
@@ -316,7 +333,8 @@ export default function NewVisitorPage() {
           <FormGrid>
             <Input
               label="Expected arrival"
-              type="datetime-local"
+              type="text"
+              placeholder="02 Dec 2026, 5:30 pm"
               error={err.expectedArrival?.message}
               leftIcon={<CalendarDays className="h-4 w-4" />}
               {...register('expectedArrival')}
@@ -350,44 +368,6 @@ export default function NewVisitorPage() {
               )}
             </div>
           </FormGrid>
-          <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-            The office accepts any date, so this form is what keeps the expected hour in the future:
-            a pass whose hour has passed sits on the expected list as overdue until the gate stamps
-            the arrival or refuses the visit.
-          </p>
-        </FormSection>
-
-        <FormSection
-          title="What this save commits"
-          icon={<FileText />}
-          description="What the office writes, and what the resident hears"
-          divided
-        >
-          <ul className="space-y-2 text-xs font-medium text-(--color-text-secondary)">
-            <li>
-              <strong className="text-(--color-text-primary)">The pass.</strong> The office creates
-              the visitor record with the state expected, the hour you picked and the resident you
-              picked. It refuses a resident who has checked out (TENANT_INACTIVE), and the phone
-              number has to be an Indian mobile in the +91 form.
-            </li>
-            <li>
-              <strong className="text-(--color-text-primary)">The write trail.</strong> The office
-              writes a create entry in the audit log with the name, the phone, the purpose and the
-              resident, and keeps it for 90 days.
-            </li>
-            <li>
-              <strong className="text-(--color-text-primary)">The resident is not told.</strong>{' '}
-              Registering a pass sends no message. A resident who registered the visit themselves in
-              the portal already knows about it; when the office registers a pass on their behalf,
-              nobody is told and the gate has to say it at the desk. The pass code the gate reads
-              out is the last six characters of the record id, and it shows on the pass page.
-            </li>
-            <li>
-              <strong className="text-(--color-text-primary)">The next step.</strong> The pass waits
-              on the expected list until the gate stamps the arrival. Nobody can move it forward
-              from here: the gate does that.
-            </li>
-          </ul>
         </FormSection>
       </FormCard>
     </FormPage>

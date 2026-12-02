@@ -269,6 +269,7 @@ visitors.get('/:id', authGuard, async (c) => {
         },
       ],
     })
+    .populate('approvedBy', 'name')
     .lean();
 
   if (!visitor) return notFound(c, 'Visitor');
