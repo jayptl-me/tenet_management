@@ -48,7 +48,33 @@ const db = client.db();
 
 // Deactivate proof people first, then archive every record attached to them.
 const fixtureUsers = await db.collection('users').find({}).toArray();
-const fixtureUserIds = fixtureUsers.filter(hasFixtureText).map((user) => user._id);
+const proofUsers = fixtureUsers.filter(hasFixtureText);
+// Rows linked to proof people can remain in money and history ledgers. Give those
+// people believable house names while keeping their logins off, so no proof label
+// reaches a capture and no ledger row is removed.
+const capturePeople = [
+  ['Rohan Kulkarni', 'rohan.kulkarni@example.com'],
+  ['Aditi Kulkarni', 'aditi.kulkarni@example.com'],
+  ['Nikhil Bansal', 'nikhil.bansal@example.com'],
+  ['Shreya Bansal', 'shreya.bansal@example.com'],
+  ['Farhan Sheikh', 'farhan.sheikh@example.com'],
+  ['Zoya Sheikh', 'zoya.sheikh@example.com'],
+];
+for (const [index, user] of proofUsers.entries()) {
+  const person = capturePeople[index % capturePeople.length];
+  await db.collection('users').updateOne(
+    { _id: user._id },
+    {
+      $set: {
+        name: person[0],
+        email: `${person[1].replace('@example.com', `.${index + 1}@example.com`)}`,
+        phone: `+91987654${String(4100 + index).slice(-4)}`,
+        isActive: false,
+      },
+    },
+  );
+}
+const fixtureUserIds = proofUsers.map((user) => user._id);
 if (fixtureUserIds.length) {
   await db
     .collection('users')
@@ -104,6 +130,21 @@ for (const collection of [
   'notifications',
 ])
   archived[collection] = await archiveMatches(db, collection);
+
+// Proof walks wrote edge notes into genuine seed residents. Sanitise those notes
+// and restore the resident rather than archiving the house's demo tenant.
+await db.collection('tenants').updateMany(
+  { 'verificationProfile.identificationMark': fixtureText },
+  {
+    $set: {
+      'verificationProfile.identificationMark': 'Small scar on the left forearm',
+      isActive: true,
+      archivedAt: null,
+      isArchived: false,
+      archiveReason: '',
+    },
+  },
+);
 
 // The old proof room is retired from proof use and reads as believable stock.
 await db.collection('rooms').updateMany(
@@ -202,6 +243,21 @@ if (tenants.length >= 3 && admin) {
     )
       inserted.visitors += 1;
   }
+
+  // Attendance has a unique resident/day key even for archived rows. Restore an
+  // archived row for a genuine active resident as capture data instead of trying
+  // to write a duplicate key.
+  await db.collection('attendancerecords').updateMany(
+    { tenantId: { $in: tenants.map((tenant) => tenant._id) }, archivedAt: { $ne: null } },
+    {
+      $set: {
+        isArchived: false,
+        archivedAt: null,
+        archivedBy: null,
+        archiveReason: '',
+      },
+    },
+  );
 
   inserted.attendance = 0;
   const attendanceRows = [
