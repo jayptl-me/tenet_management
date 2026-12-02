@@ -87,7 +87,7 @@ export function ContentFrame({
     <NestedFrameContext.Provider value={true}>
       <div
         className={clsx(
-          'mx-auto w-full px-6',
+          'mx-auto w-full px-6 pb-24',
           fullWidth ? 'max-w-none' : BAND_MAX_WIDTH_CLASS,
           className,
         )}

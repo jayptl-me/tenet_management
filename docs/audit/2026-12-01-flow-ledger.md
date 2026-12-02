@@ -2216,3 +2216,20 @@ Pinned capture proof now exists in `docs/audit/captures/2026-12-03-archive-integ
 | capture coverage | admin batch | all 84 pages | GREEN on lane | capture runner now includes invoices, notifications, audit log, export and settings; visual proof pending |
 | capture coverage | portal batch | phone width | GREEN on lane | tenant, guardian and visitor portal runners support 390px captures; visual proof pending |
 | electricity | capture fixture | billed-room shares | GREEN on lane | capture seed bills occupied rooms and writes matching invoice share lineage |
+
+## 2026-12-03 pre-capture eight-blocker batch — lane only, not yet audited
+
+| feature     | flow          | state                                      | status        | proof                                                                                                                                |
+| ----------- | ------------- | ------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| invoices    | create/update | billing before move-in                     | GREEN on lane | generation guard existed; update path now rejects INVOICE_BEFORE_MOVE_IN; invoice list and guardian/detail copy print month in words |
+| attendance  | list/counts   | day scope disagreement                     | GREEN on lane | ledger defaults to the same server house day the board marks, so tab counts and rows answer the day in view; capture pending         |
+| assets      | audit trail   | create entry missing on fixture record     | GREEN on lane | create/update audit writes are awaited; capture preparation backfills create entries for live fixture assets                         |
+| assets      | copy          | raw service_update event key               | GREEN on lane | edit copy now says the office sends a service update                                                                                 |
+| floors      | rent footnote | wording mismatch                           | GREEN on lane | footnote now describes the rooms printed for that floor                                                                              |
+| admin shell | navigation    | unstable rail                              | GREEN on lane | all navigation sections stay mounted/open across pages and route activation only adds its section                                    |
+| complaints  | list layout   | density card pushed table below fold       | GREEN on lane | density calendar is collapsed behind Show calendar; month grid is a true seven-column week with every weekday label                  |
+| complaints  | evidence      | file photo unavailable                     | GREEN on lane | multipart complaint evidence upload endpoint stores image and form offers file picker first, URL second                              |
+| attendance  | detail        | write stamp before checkout in fixture     | GREEN on lane | capture preparation stamps completed fixture rows no earlier than their checkout                                                     |
+| admin shell | clipping      | footer/cards under floating create control | GREEN on lane | global content frame now reserves bottom space; table horizontal scrolling remains; visual capture pending                           |
+
+Automated proof: API typecheck exit 0; web typecheck exit 0; full API suite exit 0 (`Test Files 30 passed (30)`, `Tests 186 passed (186)`). Flutter tests NOT RUN because no mobile file changed. Browser proof NOT RUN yet: Jay ordered these fixes before the next full capture batch.
