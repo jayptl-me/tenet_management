@@ -322,7 +322,7 @@ electricity.get('/', authGuard, adminOnly, async (c) => {
   const month = c.req.query('month');
   const status = c.req.query('status');
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { archivedAt: null };
   if (month) filter.month = month;
   if (status) filter.status = status;
 
