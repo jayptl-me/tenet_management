@@ -266,8 +266,8 @@ describe('An invoice edit never touches a resident transfer', () => {
   });
 });
 
-describe('An invoice with payment records cannot be deleted', () => {
-  it('a resident transfer blocks the delete and the error names the reason', async () => {
+describe('Invoice hard deletion is disabled for every record', () => {
+  it('a resident transfer is preserved and the policy refusal names the reason', async () => {
     const s = await seedScenario();
     const invoiceId = await seedInvoice(s.tenantId, '2026-05');
     const paymentId = await seedPayment(
@@ -280,14 +280,14 @@ describe('An invoice with payment records cannot be deleted', () => {
     );
 
     const res = await req('DELETE', `/api/v1/invoices/${invoiceId}`, s.adminToken);
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(410);
     expect(res.json.success).toBe(false);
 
     const error = res.json.error as Json;
-    expect(error.code).toBe('INVOICE_HAS_PAYMENTS');
+    expect(error.code).toBe('HARD_DELETE_DISABLED');
     // The error says why, in words an operator can act on.
-    expect(String(error.message)).toContain('payment record');
-    expect(String(error.message)).toContain('1 payment record(s)');
+    expect(String(error.message)).toContain('cannot be deleted');
+    expect(String(error.message)).toContain('audit trail');
 
     // The invoice is still there and so is the evidence of the transfer.
     const invoice = await req('GET', `/api/v1/invoices/${invoiceId}`, s.adminToken);
@@ -297,25 +297,26 @@ describe('An invoice with payment records cannot be deleted', () => {
     expect(row!.utrNumber).toBe('UTRDEL001');
   });
 
-  it('an open obligation row blocks the delete too', async () => {
+  it('an open obligation row is preserved too', async () => {
     const s = await seedScenario();
     const invoiceId = await seedInvoice(s.tenantId, '2026-06');
     await seedPayment(s.tenantId, invoiceId, TOTAL, '2026-06', 'pending');
 
     const res = await req('DELETE', `/api/v1/invoices/${invoiceId}`, s.adminToken);
-    expect(res.status).toBe(409);
-    expect((res.json.error as Json).code).toBe('INVOICE_HAS_PAYMENTS');
+    expect(res.status).toBe(410);
+    expect((res.json.error as Json).code).toBe('HARD_DELETE_DISABLED');
   });
 
-  it('an invoice with no payment record can still be deleted', async () => {
+  it('even an invoice with no payment record is never hard-deleted', async () => {
     const s = await seedScenario();
     const invoiceId = await seedInvoice(s.tenantId, '2026-07');
 
     const res = await req('DELETE', `/api/v1/invoices/${invoiceId}`, s.adminToken);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(410);
+    expect((res.json.error as Json).code).toBe('HARD_DELETE_DISABLED');
 
-    const gone = await req('GET', `/api/v1/invoices/${invoiceId}`, s.adminToken);
-    expect(gone.status).toBe(404);
+    const kept = await req('GET', `/api/v1/invoices/${invoiceId}`, s.adminToken);
+    expect(kept.status).toBe(200);
   });
 });
 

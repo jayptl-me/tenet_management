@@ -997,91 +997,21 @@ invoices.get('/:id/pdf', authGuard, async (c) => {
 });
 
 // ── DELETE /invoices/:id ──────────────────────────────────
+// Hard deletion is disabled for money records. An invoice is accounting
+// history; corrections use the cancel/void lifecycle so the record and audit
+// trail stay on the ledger.
 invoices.delete('/:id', authGuard, adminOnly, async (c) => {
-  const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid invoice ID');
-  const user = c.get('user');
-
-  const invoice = await Invoice.findById(id).lean();
-  if (!invoice) return notFound(c, 'Invoice');
-
-  const invoiceRecord = invoice as unknown as Record<string, unknown>;
-
-  // Prevent deletion of paid invoices
-  if (invoiceRecord.status === 'paid') {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'INVOICE_PAID', message: 'Cannot delete paid invoices.' },
+  return c.json(
+    {
+      success: false,
+      error: {
+        code: 'HARD_DELETE_DISABLED',
+        message:
+          'Invoice records cannot be deleted. Void or reverse the bill through the invoice lifecycle instead; the record and audit trail must remain.',
       },
-      422,
-    );
-  }
-
-  // Prevent deletion of invoices with any paid payment records (ledger integrity)
-  const paidPayments = await Payment.countDocuments(
-    safeFilter({ invoiceId: new mongoose.Types.ObjectId(id), status: 'paid' }),
-  );
-  if (paidPayments > 0) {
-    return c.json(
-      {
-        success: false,
-        error: {
-          code: 'INVOICE_HAS_PAID_PAYMENTS',
-          message: `Cannot delete invoice with ${paidPayments} paid payment(s). Accounting records cannot be purged.`,
-        },
-      },
-      409,
-    );
-  }
-
-  // A payment row is the evidence that money moved. A pending_verification
-  // row holds a resident's UTR number and its screenshot: deleting it with
-  // the invoice wipes the only trace of the resident's transfer. The delete
-  // is refused while any payment record exists against the invoice, and the
-  // reason is named.
-  const paymentRows = (await Payment.find(
-    safeFilter({ invoiceId: new mongoose.Types.ObjectId(id) }),
-  )
-    .select('status')
-    .lean()) as unknown as Array<{ status?: string }>;
-  if (paymentRows.length > 0) {
-    const livePayments = paymentRows.filter((row) => row.status !== 'cancelled');
-    const reason =
-      livePayments.length > 0
-        ? `${livePayments.length} payment record(s) still exist against this invoice`
-        : `${paymentRows.length} cancelled payment record(s) still exist against this invoice`;
-    return c.json(
-      {
-        success: false,
-        error: {
-          code: 'INVOICE_HAS_PAYMENTS',
-          message:
-            `Cannot delete invoice: ${reason}. Payment records are evidence of money moved ` +
-            `and cannot be purged. Void the payments instead.`,
-        },
-      },
-      409,
-    );
-  }
-
-  // The invoice carries no payment record at all, so there is nothing to
-  // purge with it.
-  await Invoice.findByIdAndDelete(id);
-
-  writeAuditLog({
-    userId: user.sub,
-    action: 'delete',
-    resource: 'invoice',
-    resourceId: id,
-    details: {
-      invoiceNumber: invoiceRecord.invoiceNumber,
-      month: invoiceRecord.month,
-      totalAmount: invoiceRecord.totalAmount,
     },
-  });
-
-  return c.json({ success: true, data: { message: 'Invoice deleted' } });
+    410,
+  );
 });
 
 export default invoices;

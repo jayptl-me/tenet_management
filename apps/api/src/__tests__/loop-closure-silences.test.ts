@@ -175,26 +175,21 @@ async function seedPayment(
 }
 
 describe('Loop closures: the state changes that used to happen in silence', () => {
-  it('deleting a payment record notifies the resident', async () => {
+  it('voiding a paid payment notifies the resident and preserves the record', async () => {
     const { adminId, adminToken } = await seedAdmin();
     const { residentId, tenantId } = await seedResident('payment-delete');
     const invoiceId = await seedInvoice(tenantId, '2026-01', 9000);
-    const paymentId = await seedPayment(
-      tenantId,
-      invoiceId,
-      9000,
-      '2026-01',
-      'pending_verification',
-      'UTRDEL002',
-    );
+    const paymentId = await seedPayment(tenantId, invoiceId, 9000, '2026-01', 'paid', 'UTRDEL002');
 
-    const res = await req('DELETE', `/api/v1/payments/${paymentId}`, adminToken);
+    const res = await req('POST', `/api/v1/payments/${paymentId}/void`, adminToken, {});
     expect(res.status).toBe(200);
+    expect((res.json.data as Json).status).toBe('cancelled');
+    expect(await Payment.findById(paymentId).lean()).toBeTruthy();
 
     const mine = await notificationsFor(residentId);
     expect(mine).toHaveLength(1);
     expect(mine[0]!.type).toBe('payment_reminder');
-    expect(String(mine[0]!.title)).toContain('removed');
+    expect(String(mine[0]!.title)).toContain('voided');
     expect(String(mine[0]!.body)).toContain('9000.00');
     expect(dataOf(mine[0]!).paymentId).toBe(paymentId);
     expect(dataOf(mine[0]!).invoiceId).toBe(invoiceId);
