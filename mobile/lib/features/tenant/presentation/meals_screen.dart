@@ -24,6 +24,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   String? _error;
   bool _featureDisabled = false;
   bool _submittingFeedback = false;
+  String? _feedbackError;
   String _mealType = 'lunch';
   int _rating = 4;
   final _comment = TextEditingController();
@@ -130,16 +131,19 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
     try {
       final rows = await ref.read(tenantRepositoryProvider).myMealFeedback();
       if (!mounted) return;
-      setState(() => _feedbackHistory = rows);
+      setState(() {
+        _feedbackHistory = rows;
+        _feedbackError = null;
+      });
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.isFeatureDisabled) {
         setState(() => _featureDisabled = true);
       } else {
-        setState(() => _error = userErrorMessage(e));
+        setState(() => _feedbackError = userErrorMessage(e));
       }
     } catch (e) {
-      if (mounted) setState(() => _error = userErrorMessage(e));
+      if (mounted) setState(() => _feedbackError = userErrorMessage(e));
     }
   }
 
@@ -475,6 +479,13 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                if (_feedbackError != null) ...[
+                  ErrorBanner(
+                    message: _feedbackError!,
+                    onRetry: _loadFeedbackHistory,
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 Text(
                   'My feedback history',
                   style: Theme.of(context)
