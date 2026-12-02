@@ -72,10 +72,10 @@ for (const [route, endpoint] of modules) {
   if (route === 'meals') row = rows.find((item) => item.tenantId) ?? row;
 
   await go(`batch-admin-${route}-list`, `/${route}`);
-  if (row?._id) await go(`batch-admin-${route}-detail`, `/${route}/${row._id}`);
+  if (rowId) await go(`batch-admin-${route}-detail`, `/${route}/${rowId}`);
   else failures.push({ name: `${route}-detail`, path: endpoint, message: 'no populated row' });
   await go(`batch-admin-${route}-new`, `/${route}/new`);
-  if (row?._id) await go(`batch-admin-${route}-edit`, `/${route}/${row._id}/edit`);
+  if (rowId) await go(`batch-admin-${route}-edit`, `/${route}/${rowId}/edit`);
 }
 
 for (const [name, path] of [
