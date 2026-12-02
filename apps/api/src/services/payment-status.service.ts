@@ -11,6 +11,8 @@ type RawCollection = {
 };
 
 const invoiceFindOne = Invoice.findOne.bind(Invoice) as unknown as FindOneFn;
+type AggregateFn = (pipeline: unknown[]) => Promise<Array<Record<string, unknown>>>;
+const invoiceAggregate = Invoice.aggregate.bind(Invoice) as unknown as AggregateFn;
 /**
  * Raw driver read of the payment rows.
  *
@@ -205,7 +207,10 @@ export async function updateInvoicePaymentStatus(invoiceId: string): Promise<voi
     newStatus = currentStatus === 'overdue' || pastDue ? 'overdue' : 'sent';
   }
 
-  await Invoice.findByIdAndUpdate(invoiceId, { status: newStatus });
+  await Invoice.findByIdAndUpdate(invoiceId, {
+    status: newStatus,
+    outstandingBalance: balance == null || !Number.isFinite(balance) ? null : roundMoney(balance),
+  });
 }
 
 /**
@@ -338,4 +343,104 @@ export async function getInvoiceBalances(
   const balances = new Map<string, number | null>();
   for (const [id, settlement] of settlements) balances.set(id, settlement.balance);
   return balances;
+}
+
+export interface InvoiceReconciliationRow {
+  invoiceId: string;
+  invoiceNumber: string;
+  tenantId: string;
+  month: string;
+  totalAmount: number | null;
+  paidAmount: number;
+  computedBalance: number | null;
+  storedOutstandingBalance: number | null;
+  invoiceStatus: string;
+  expectedStatus: string;
+  balanceDrift: number | null;
+  statusDrift: boolean;
+  overpaid: boolean;
+  missingReservationBalance: boolean;
+}
+
+export interface InvoiceReconciliationReport {
+  checked: number;
+  driftCount: number;
+  rows: InvoiceReconciliationRow[];
+}
+
+function expectedInvoiceStatus(
+  invoice: Record<string, unknown>,
+  settlement: InvoiceSettlement,
+): string {
+  const currentStatus = String(invoice.status ?? 'sent');
+  if (currentStatus === 'cancelled') return 'cancelled';
+  const total = settlement.totalAmount;
+  const paid = settlement.paidAmount;
+  if (total != null && total > 0 && paid >= total) return 'paid';
+  if (paid > 0) return 'partial';
+  const due = invoice.dueDate ? new Date(invoice.dueDate as string | Date) : null;
+  const pastDue = due != null && !Number.isNaN(due.getTime()) && due.getTime() < Date.now();
+  return currentStatus === 'overdue' || pastDue ? 'overdue' : 'sent';
+}
+
+/**
+ * Read-only reconciliation of invoice balances against the payment ledger.
+ * It reports drift; it never repairs it. A missing reservation balance is
+ * drift because the offline-payment concurrency guard cannot cover that row.
+ */
+export async function reconcileInvoicePayments(limit = 500): Promise<InvoiceReconciliationReport> {
+  const cappedLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+  const invoices = await invoiceAggregate([{ $sort: { updatedAt: -1 } }, { $limit: cappedLimit }]);
+
+  const ids: string[] = [];
+  const totals: Record<string, number | undefined> = {};
+  for (const invoice of invoices) {
+    const id = invoiceKey(invoice._id);
+    ids.push(id);
+    const total = invoice.totalAmount;
+    totals[id] = typeof total === 'number' && Number.isFinite(total) ? total : undefined;
+  }
+
+  const settlements = await getInvoiceSettlements(ids, totals);
+  const rows: InvoiceReconciliationRow[] = [];
+
+  for (const invoice of invoices) {
+    const id = invoiceKey(invoice._id);
+    const settlement = settlements.get(id) ?? settleInvoiceMoney(null, 0);
+    const rawStored = invoice.outstandingBalance;
+    const stored =
+      typeof rawStored === 'number' && Number.isFinite(rawStored) ? roundMoney(rawStored) : null;
+    const computed = settlement.balance;
+    const balanceDrift =
+      computed == null || stored == null ? null : roundMoney(Math.abs(computed - stored));
+    const missingReservationBalance = stored == null;
+    const balanceMismatch =
+      missingReservationBalance ||
+      (computed == null ? stored != null : balanceDrift != null && balanceDrift > 0.01);
+    const expectedStatus = expectedInvoiceStatus(invoice, settlement);
+    const invoiceStatus = String(invoice.status ?? '');
+    const statusDrift = invoiceStatus !== expectedStatus;
+    const total = settlement.totalAmount;
+    const overpaid = total != null && settlement.paidAmount > total + 0.01;
+
+    if (!balanceMismatch && !statusDrift && !overpaid) continue;
+    rows.push({
+      invoiceId: id,
+      invoiceNumber: String(invoice.invoiceNumber ?? ''),
+      tenantId: String(invoice.tenantId ?? ''),
+      month: String(invoice.month ?? ''),
+      totalAmount: total,
+      paidAmount: settlement.paidAmount,
+      computedBalance: computed,
+      storedOutstandingBalance: stored,
+      invoiceStatus,
+      expectedStatus,
+      balanceDrift,
+      statusDrift,
+      overpaid,
+      missingReservationBalance,
+    });
+  }
+
+  return { checked: invoices.length, driftCount: rows.length, rows };
 }

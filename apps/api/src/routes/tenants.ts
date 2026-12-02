@@ -26,6 +26,7 @@ import { LaundrySlot } from '../models/laundrySlot.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Enquiry } from '../models/enquiry.js';
+import { AuditLog } from '../models/auditLog.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
@@ -1590,21 +1591,28 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
       archivedCounts.tenant = 1;
       archivedCounts.preservedHistory = 1;
 
+      const auditCreate = AuditLog.create.bind(AuditLog) as unknown as (
+        docs: Record<string, unknown>[],
+        opts?: Record<string, unknown>,
+      ) => Promise<unknown>;
+      await auditCreate(
+        [
+          {
+            userId: new mongoose.Types.ObjectId(
+              (c.get('user') as { sub?: string } | undefined)?.sub ?? undefined,
+            ),
+            action: 'archive',
+            resource: 'tenant',
+            resourceId: id,
+            details: { archivedCounts },
+            timestamp: new Date(),
+          },
+        ],
+        { session },
+      );
+
       logger.info({ tenantId: id, archivedCounts }, 'Tenant archived with history preserved');
     });
-
-    try {
-      const { writeAuditLog } = await import('../lib/write-audit-log.js');
-      await writeAuditLog({
-        userId: (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system',
-        action: 'archive',
-        resource: 'tenant',
-        resourceId: id,
-        details: { archivedCounts },
-      });
-    } catch {
-      // Non-fatal
-    }
 
     return c.json({
       success: true,

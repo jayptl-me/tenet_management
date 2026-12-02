@@ -16,6 +16,8 @@ export interface IInvoiceDocument extends Document {
   electricityAmount: number;
   otherCharges: number;
   totalAmount: number;
+  /** Server-reserved outstanding balance used to serialize concurrent collections. */
+  outstandingBalance?: number | null;
   /** Due date for payment; defaults to 5th of billing month (or next month if past). */
   dueDate: Date | null;
   status: 'draft' | 'sent' | 'paid' | 'partial' | 'overdue' | 'cancelled';
@@ -77,6 +79,11 @@ const invoiceSchema = new Schema<IInvoiceDocument>(
       required: [true, 'Total amount is required'],
       min: [0, 'Total amount cannot be negative'],
     },
+    outstandingBalance: {
+      type: Number,
+      default: null,
+      min: [0, 'Outstanding balance cannot be negative'],
+    },
     dueDate: {
       type: Date,
       // Optional at schema level so historical docs load; generation always sets it.
@@ -122,6 +129,9 @@ invoiceSchema.virtual('tenant', {
 // ── Pre-save: calculate total ───────────────────────────
 invoiceSchema.pre('save', function (this: IInvoiceDocument) {
   this.totalAmount = this.rentAmount + this.electricityAmount + this.otherCharges;
+  if (this.isNew && this.outstandingBalance == null) {
+    this.outstandingBalance = this.totalAmount;
+  }
 });
 
 export const Invoice: Model<IInvoiceDocument> = model<IInvoiceDocument>('Invoice', invoiceSchema);

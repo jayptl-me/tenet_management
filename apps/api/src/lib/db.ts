@@ -13,8 +13,61 @@ import { env } from './env.js';
 
 let isConnected = false;
 
+async function removeAuditLogTtlIndex(): Promise<void> {
+  try {
+    const { AuditLog } = await import('../models/auditLog.js');
+    const indexes = (await AuditLog.collection.indexes()) as Array<{
+      name?: string;
+      expireAfterSeconds?: number;
+    }>;
+    for (const index of indexes) {
+      if (index.expireAfterSeconds !== undefined && index.name) {
+        await AuditLog.collection.dropIndex(index.name);
+        logger.warn(
+          { index: index.name },
+          'Dropped audit-log TTL index; audit history is retained',
+        );
+      }
+    }
+  } catch (err) {
+    logger.error({ err }, 'Failed to remove audit-log TTL index');
+  }
+}
+
 export function isDatabaseConnected(): boolean {
   return isConnected && mongoose.connection.readyState === 1;
+}
+
+async function ensurePaymentUtrIndex(): Promise<void> {
+  try {
+    const { Payment } = await import('../models/payment.js');
+    const collection = Payment.collection;
+    const indexes = (await collection.indexes()) as Array<{
+      name?: string;
+      key?: Record<string, unknown>;
+      partialFilterExpression?: Record<string, unknown>;
+    }>;
+    for (const index of indexes) {
+      if (!index.name || index.key?.utrNumber !== 1) continue;
+      if (index.name !== 'utrNumber_active_unique') {
+        await collection.dropIndex(index.name);
+        logger.warn({ index: index.name }, 'Replaced legacy UTR unique index');
+      }
+    }
+    await collection.createIndex(
+      { utrNumber: 1 },
+      {
+        unique: true,
+        name: 'utrNumber_active_unique',
+        partialFilterExpression: {
+          utrNumber: { $type: 'string' },
+          status: { $in: ['pending', 'pending_verification', 'paid', 'overdue'] },
+        },
+      },
+    );
+  } catch (err) {
+    logger.error({ err }, 'Failed to ensure active-payment UTR index');
+  }
 }
 
 export async function connectDatabase(): Promise<void> {
@@ -56,6 +109,8 @@ export async function connectDatabase(): Promise<void> {
       });
 
       isConnected = true;
+      await removeAuditLogTtlIndex();
+      await ensurePaymentUtrIndex();
       logger.info({ attempt, poolSize: 10 }, 'MongoDB connected successfully');
       return;
     } catch (error) {
@@ -74,6 +129,8 @@ export async function connectDatabase(): Promise<void> {
       const uri = mongod.getUri();
       await mongoose.connect(uri);
       isConnected = true;
+      await removeAuditLogTtlIndex();
+      await ensurePaymentUtrIndex();
       logger.info({ uri }, 'Local MongoMemoryServer connected successfully');
 
       // Auto-seed admin user and config in memory server

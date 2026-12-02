@@ -72,8 +72,6 @@ const paymentSchema = new Schema<IPaymentDocument>(
     },
     utrNumber: {
       type: String,
-      unique: true,
-      sparse: true,
       trim: true,
       uppercase: true,
       validate: {
@@ -127,6 +125,20 @@ paymentSchema.index({ month: 1 });
 paymentSchema.index({ status: 1 });
 paymentSchema.index({ dueDate: 1 });
 paymentSchema.index({ tenantId: 1, month: 1 });
+// A bank reference is unique only while it can still settle money. Cancelled
+// and rejected rows keep the reference as evidence, but they must not lock a
+// resident out of resubmitting the same UTR after the office reverses a row.
+paymentSchema.index(
+  { utrNumber: 1 },
+  {
+    unique: true,
+    name: 'utrNumber_active_unique',
+    partialFilterExpression: {
+      utrNumber: { $type: 'string' },
+      status: { $in: ['pending', 'pending_verification', 'paid', 'overdue'] },
+    },
+  },
+);
 // Idempotency guard: two writes carrying the same key cannot both be stored.
 // Sparse, so a payment without a key (every record written before this field
 // existed) is not indexed and no backfill is needed.

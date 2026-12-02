@@ -78,11 +78,11 @@ const auditLogSchema = new Schema<IAuditLogDocument>(
   },
 );
 
+// Audit rows are retained deliberately: they are the durable record that
+// survives archive, withdrawal and void operations. Do not add a TTL here.
 auditLogSchema.index({ userId: 1, timestamp: -1 });
 auditLogSchema.index({ resource: 1, resourceId: 1 });
 auditLogSchema.index({ action: 1 });
-// TTL index: auto-delete logs older than 90 days
-auditLogSchema.index({ timestamp: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 });
 
 export const AuditLog: Model<IAuditLogDocument> = model<IAuditLogDocument>(
   'AuditLog',
