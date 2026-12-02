@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 export const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
   '@playwright/test',
@@ -28,6 +28,20 @@ export function verifyCaptureBuild() {
   }
   buildVerified = true;
 }
+export function recordCaptureScreen(name) {
+  const receipt = `${OUT}/BUILD.txt`;
+  if (!existsSync(receipt)) return;
+  const lines = readFileSync(receipt, 'utf8').split('\n').filter(Boolean);
+  const index = lines.findIndex((line) => line.startsWith('screens:'));
+  const existing =
+    index >= 0 ? lines[index].slice('screens:'.length).trim().split(',').filter(Boolean) : [];
+  const screens = [...new Set([...existing, name])].sort();
+  const line = `screens: ${screens.join(',')}`;
+  if (index >= 0) lines[index] = line;
+  else lines.push(line);
+  writeFileSync(receipt, `${lines.join('\n')}\n`);
+}
+
 export function portalResult() {
   return { attempted: true, passed: 0, failed: 0, notes: [] };
 }
@@ -122,6 +136,7 @@ export async function captureBothModes(browser, state, path, name, setup, before
     out[`${mode}Text`] = await semantics(page);
     await context.close();
   }
+  recordCaptureScreen(name);
   return out;
 }
 export async function finishPortal(browser, result, key) {
