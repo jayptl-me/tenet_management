@@ -175,10 +175,10 @@ function auditSummary(entry: AuditEntry): string {
     return 'The pass was put back to expected and the approver was recorded on it.';
   }
   if (transition === 'arrive') {
-    return 'The arrival was stamped with the server clock.';
+    return 'The arrival time was stamped.';
   }
   if (transition === 'depart') {
-    return 'The departure was stamped with the server clock.';
+    return 'The departure time was stamped.';
   }
   if (transition === 'cancel') {
     return 'The visit was cancelled.';
@@ -198,7 +198,7 @@ function auditSummary(entry: AuditEntry): string {
 /**
  * What the resident was told, one line per thing that happened to this pass.
  *
- * The server decides what a resident hears, and it decides it per route:
+ * The resident is told only what the office sends; hears, and it decides it per route:
  *   - the registration writes the pass and a create entry in the audit log and
  *     sends nothing (apps/api/src/routes/visitors.ts:156-167);
  *   - the re-approval pushes a service_update to the resident who registered
@@ -223,37 +223,37 @@ function residentLinesOf(trail: AuditEntry[]): ResidentLine[] {
     if (entry.action === 'visitor_approve') {
       lines.push({
         label: 'Re-approved',
-        text: 'The server pushed a service_update to the resident who registered this visit: the pass is expected again.',
+        text: 'The resident who registered this visit was told the pass is expected again.',
         told: true,
       });
     } else if (transition === 'arrive') {
       lines.push({
         label: 'Arrived',
-        text: 'The server pushed a service_update to the resident who registered this visit when the arrival was stamped.',
+        text: 'The resident who registered this visit was told when the visitor arrived.',
         told: true,
       });
     } else if (transition === 'depart') {
       lines.push({
         label: 'Departed',
-        text: 'The server pushed a service_update to the resident who registered this visit when the departure was stamped.',
+        text: 'The resident who registered this visit was told when the visitor left.',
         told: true,
       });
     } else if (transition === 'cancel') {
       lines.push({
         label: 'Cancelled',
-        text: 'The server wrote the cancellation in the audit log and sent nothing: the resident still expects the visitor.',
+        text: 'The cancellation was logged. Nobody was told; the resident still expects the visitor.',
         told: false,
       });
     } else if (entry.action === 'create') {
       lines.push({
         label: 'Registered',
-        text: 'The server wrote the pass and a create entry in the audit log. Registration sends no message: a resident who registered the visit themselves in the portal already knows, and when the office registers a pass for them, nobody is told.',
+        text: 'The pass was registered and logged. Registration sends no message.',
         told: false,
       });
     } else if (entry.action === 'update') {
       lines.push({
         label: 'Details changed',
-        text: 'The office changed the details of the pass and the server wrote an update entry in the audit log. No message is sent: the resident sees the new details the next time they open the app.',
+        text: 'The office changed the pass details and logged the update. The resident sees the new details the next time they open the app.',
         told: false,
       });
     }
@@ -329,19 +329,19 @@ export default function VisitorDetailPage() {
       const server = res.data ?? {};
       if (action === 'arrive') {
         setWriteResult(
-          `${visitor.name} is on site. The server stamped the arrival at ${formatDateTime(server.actualArrival ?? visitor.actualArrival)} with its own clock, wrote an update entry in the audit log and told the resident who registered the pass. The visitor stays on site until the gate stamps the departure.`,
+          `${visitor.name} is on site. Arrival was stamped at ${formatDateTime(server.actualArrival ?? visitor.actualArrival)}, and the resident who registered the pass was told. The visitor stays on site until departure is stamped.`,
         );
       } else if (action === 'depart') {
         setWriteResult(
-          `${visitor.name} has left. The server stamped the departure at ${formatDateTime(server.actualDeparture ?? visitor.actualDeparture)} with its own clock, wrote an update entry in the audit log and told the resident who registered the pass.`,
+          `${visitor.name} has left. Departure was stamped at ${formatDateTime(server.actualDeparture ?? visitor.actualDeparture)}, and the resident who registered the pass was told.`,
         );
       } else if (action === 'cancel') {
         setWriteResult(
-          `The visit of ${visitor.name} will not happen. The server set the pass to cancelled and wrote an update entry in the audit log. It sends no message: the resident still expects the visitor, and only the gate tells them.`,
+          `The visit of ${visitor.name} will not happen. The pass is cancelled. Nobody was told; the resident still expects the visitor unless the gate tells them.`,
         );
       } else {
         setWriteResult(
-          `${visitor.name} is expected again. The server put the pass back to expected, recorded who re-approved it, wrote a visitor_approve entry in the audit log and told the resident who registered the pass.`,
+          `${visitor.name} is expected again. The pass is active and the resident who registered it was told.`,
         );
       }
       refresh();
@@ -367,7 +367,7 @@ export default function VisitorDetailPage() {
         title="Visitor Details"
         description="View visitor information"
         backHref="/visitors"
-        error={error || 'The server reports no visitor pass for this id.'}
+        error={error || 'No visitor pass found for this reference.'}
         maxWidth="full"
       />
     );
@@ -420,21 +420,19 @@ export default function VisitorDetailPage() {
         <ContentFrame
           rail={
             <>
-              {/* What the resident was told. The server decides what a resident
+              {/* What the resident was told. The resident is told only what the office sends;
                   hears, and this is the proof of what it did. */}
               <DetailCard title="What the resident was told" icon={<MessageCircle />}>
                 {auditPending ? (
-                  <p className="text-2xs font-medium text-(--color-text-secondary)">
-                    reading the server...
-                  </p>
+                  <p className="text-2xs font-medium text-(--color-text-secondary)">loading...</p>
                 ) : auditErrorMessage ? (
                   <p className="text-2xs font-medium text-(--color-danger-700)">
                     {auditErrorMessage}
                   </p>
                 ) : residentLines.length === 0 ? (
                   <p className="text-2xs font-medium text-(--color-text-secondary)">
-                    The server holds no write entry for this pass in the entries it keeps (the
-                    entries expire after 90 days), so there is nothing to read here yet.
+                    No write entry is recorded for this pass in the entries kept (the entries expire
+                    after 90 days), so there is nothing to read here yet.
                   </p>
                 ) : (
                   <ul className="space-y-2">
@@ -461,8 +459,8 @@ export default function VisitorDetailPage() {
                   </ul>
                 )}
                 <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                  The resident who registered this visit is the one the server writes to. When the
-                  server sends nothing, the resident finds out at the gate.
+                  The resident who registered this visit receives the updates. When no message is sent,
+                  the resident finds out at the gate.
                 </p>
               </DetailCard>
 
@@ -479,17 +477,15 @@ export default function VisitorDetailPage() {
                 }
               >
                 {auditPending ? (
-                  <p className="text-2xs font-medium text-(--color-text-secondary)">
-                    reading the server...
-                  </p>
+                  <p className="text-2xs font-medium text-(--color-text-secondary)">loading...</p>
                 ) : auditErrorMessage ? (
                   <p className="text-2xs font-medium text-(--color-danger-700)">
                     {auditErrorMessage}
                   </p>
                 ) : trail.length === 0 ? (
                   <p className="text-2xs font-medium text-(--color-text-secondary)">
-                    The server holds no write entry for this pass in the entries it keeps (the
-                    entries expire after 90 days).
+                    No write entry is recorded for this pass in the entries kept (the entries expire
+                    after 90 days).
                   </p>
                 ) : (
                   <ul className="space-y-2">
@@ -598,7 +594,7 @@ export default function VisitorDetailPage() {
               {status === 'arrived'
                 ? 'The person is on site. The pass stays on this state until the gate stamps the departure.'
                 : status === 'departed'
-                  ? 'The visit is over. This pass is now the record of it: the arrival, the departure and the times the server stamped.'
+                  ? 'The visit is over. This pass is now the record of it: the arrival, the departure and the stamped times.'
                   : status === 'cancelled'
                     ? 'The visit will not happen. An admin can approve the pass again, and the resident who registered it is told when they do.'
                     : 'The pass waits for its hour. The gate stamps the arrival when the person comes, and the departure when they leave.'}

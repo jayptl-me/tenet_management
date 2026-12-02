@@ -150,6 +150,14 @@ const EMPTY_BEDS: RoomBed[] = [];
  * The audit entry is the proof of what the office did, and the details the
  * server wrote with it are what the office is told.
  */
+const ROOM_FIELD_LABELS: Record<string, string> = {
+  roomNumber: 'room number',
+  floorId: 'floor',
+  sharingType: 'sharing type',
+  monthlyRent: 'monthly rent',
+  status: 'state',
+};
+
 function auditSummary(entry: AuditEntry): string {
   const details = entry.details ?? {};
   if (entry.action === 'create') {
@@ -176,7 +184,7 @@ function auditSummary(entry: AuditEntry): string {
       (field): field is string => typeof field === 'string',
     );
     return fields.length > 0
-      ? `The fields that moved: ${fields.join(', ')}.`
+      ? `Changed ${fields.map((field) => ROOM_FIELD_LABELS[field] ?? 'details').join(', ')}.`
       : 'The record was written.';
   }
   return 'The record was written.';
@@ -327,7 +335,7 @@ export default function RoomDetailPage() {
         ? `Room ${selectedCandidate.room.roomNumber} · Bed ${selectedCandidate.bedId ?? 'unknown'}`
         : 'a bed with no room';
       setWriteResult(
-        `${name} now sleeps in Room ${room.roomNumber} · Bed ${assignBed}. The server freed the old bed (${from}), took this one, wrote a tenant_transfer entry in the audit log and left the rent on their record where it was. No message was sent: the resident sees it the next time they open the app.`,
+        `${name} now sleeps in Room ${room.roomNumber} · Bed ${assignBed}. The old bed (${from}) is free and the rent stayed unchanged. No message was sent.`,
       );
       setAssignBed(null);
       setAssignTenantId('');
@@ -367,8 +375,8 @@ export default function RoomDetailPage() {
               )
               .join(
                 ', ',
-              )}. The server wrote the new bed onto each resident's record and told nobody: they see it in the portal.`
-          : `The room is a ${next}-sharing room now. The server rebuilt the beds and no resident moved.`,
+              )}. Each resident's record now shows the new bed. Nobody was told; they see it in the portal.`
+          : `The room is a ${next}-sharing room now. No resident moved.`,
       );
       setSharingChoice('');
       refresh();
@@ -393,7 +401,7 @@ export default function RoomDetailPage() {
       await api.delete(`rooms/${room._id}`).json();
       setOutOfServiceOpen(false);
       setWriteResult(
-        `Room ${room.roomNumber} is out of service. The server kept the record, set the active flag to false, recounted the rooms on ${room.floor?.label ?? 'its floor'} and wrote a delete entry in the audit log. The residents of the room were not told.`,
+        `Room ${room.roomNumber} is out of service. The record is kept and the residents were not told.`,
       );
       refresh();
     } catch (err) {
@@ -410,7 +418,7 @@ export default function RoomDetailPage() {
         title="Room"
         description="The bed map of one room"
         backHref="/rooms"
-        error={queryErrorMessage || 'The server reports no room for this id.'}
+        error={queryErrorMessage || 'No room found for this reference.'}
         maxWidth="full"
       />
     );
@@ -473,7 +481,7 @@ export default function RoomDetailPage() {
         <ContentFrame
           rail={
             <>
-              {/* The room itself: the numbers the server holds for it. */}
+              {/* The room itself: the recorded numbers for it. */}
               <DetailCard title="The room" icon={<Building />}>
                 <DetailList>
                   <DetailRow
@@ -523,7 +531,7 @@ export default function RoomDetailPage() {
               </DetailCard>
 
               {/* The office actions of this module, on the page of the room
-                  they act on, with the rule the server applies to each. */}
+                  they act on, with what each action does. */}
               <DetailCard title="The office can act here" icon={<Wrench />}>
                 <div className="space-y-3">
                   <div>
@@ -531,10 +539,9 @@ export default function RoomDetailPage() {
                       Give a bed to a resident
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      The server moves the resident: it frees the bed they hold, takes the free bed
-                      of this room, writes a tenant_transfer entry in the audit log and leaves their
-                      rent where it is. It sends no message, so the resident finds out from the
-                      portal.
+                      Moving the resident frees the bed they hold and takes the free bed of this
+                      room, writes a tenant_transfer entry in the audit log and leaves their rent
+                      where it is. It sends no message, so the resident finds out from the portal.
                     </p>
                   </div>
 
@@ -543,9 +550,9 @@ export default function RoomDetailPage() {
                       Change the sharing type
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      The server rebuilds the beds and packs the occupied ones into the first
-                      letters of the new sharing type. A resident whose bed letter changes is moved
-                      and the new bed is written onto their record. Nobody is told.
+                      Rebuilding the beds packs the occupied ones into the first letters of the new
+                      sharing type. A resident whose bed letter changes is moved and the new bed is
+                      written onto their record. Nobody is told.
                     </p>
                     <div className="mt-2">
                       <Select
@@ -568,7 +575,7 @@ export default function RoomDetailPage() {
                           {sharingPreview.refused ? (
                             <p className="text-2xs flex items-start gap-1.5 font-semibold text-(--color-danger-700)">
                               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                              The server refuses: {sharingPreview.occupied} bed(s) are taken and a{' '}
+                              Not possible: {sharingPreview.occupied} bed(s) are taken and a{' '}
                               {sharingChoice} sharing room has {sharingChoice} beds. Move or check
                               out a resident first.
                             </p>
@@ -582,8 +589,7 @@ export default function RoomDetailPage() {
                               {sharingPreview.moves.map((move) => (
                                 <span key={move.from} className="block">
                                   {move.tenantName ?? 'A resident'} moves from bed {move.from} to
-                                  bed {move.to}. The server writes the new bed onto their record and
-                                  sends no message.
+                                  bed {move.to}. Their record changes and sends no message.
                                 </span>
                               ))}
                             </p>
@@ -606,10 +612,10 @@ export default function RoomDetailPage() {
                       Take the room out of service
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      The server keeps the record and sets its active flag to false, so the room
-                      leaves the lists a new resident is picked from. It recounts the rooms on the
-                      floor and writes a delete entry in the audit log. It refuses while a resident
-                      still occupies the room, and it tells the residents nothing.
+                      Retiring keeps the record and removes the room leaves the lists a new resident
+                      is picked from. It recounts the rooms on the floor and writes a delete entry
+                      in the audit log. It refuses while a resident still occupies the room, and it
+                      tells the residents nothing.
                     </p>
                     <Button
                       variant="outline"
@@ -650,8 +656,8 @@ export default function RoomDetailPage() {
           >
             {beds.length === 0 ? (
               <p className="text-sm font-semibold text-(--color-text-muted)">
-                The server holds no bed slot for this room. The reconcile on the rooms list rebuilds
-                them from the resident records.
+                No bed slot exists for this room. Reconciling the rooms list rebuilds them from the
+                resident records.
               </p>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -729,7 +735,7 @@ export default function RoomDetailPage() {
           </DetailCard>
 
           {/* The bed move. The resident who is affected and the room they are
-              leaving are named before the write, and the server's answer is
+              leaving are named before the write, and the result is
               reported after it. */}
           {assignBed && (
             <DetailCard
@@ -751,10 +757,10 @@ export default function RoomDetailPage() {
               }
             >
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The target is Room {room.roomNumber} · Bed {assignBed}. The server moves the
-                resident: it frees the bed they hold, takes this one, writes a tenant_transfer entry
-                in the audit log and leaves their rent where it is. It sends no message, so the
-                resident finds out the next time they open the app.
+                The target is Room {room.roomNumber} · Bed {assignBed}. Moving resident: it frees
+                the bed they hold, takes this one, writes a tenant_transfer entry in the audit log
+                and leaves their rent where it is. It sends no message, so the resident finds out
+                the next time they open the app.
               </p>
 
               <div className="mt-3 max-w-sm">
@@ -773,8 +779,8 @@ export default function RoomDetailPage() {
                 </p>
               ) : filteredCandidates.length === 0 ? (
                 <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                  The server reports no active resident with that name. It serves at most 100 active
-                  residents in one page, so a resident further down the list is not here.
+                  No active resident matches that name. At most 100 active residents in one page, so
+                  a resident further down the list is not here.
                 </p>
               ) : (
                 <div className="mt-3 max-h-72 space-y-1.5 overflow-y-auto">
@@ -836,8 +842,7 @@ export default function RoomDetailPage() {
                 {(room.roomAmenities ?? []).length === 0 ? (
                   <p className="text-2xs mt-2 font-medium text-(--color-text-secondary)">
                     No in-room amenity is tracked for this room. The office can list them on the
-                    edit page; the server then tells the residents of this room when one of them
-                    breaks.
+                    edit page; the residents of this room are told when one of them breaks.
                   </p>
                 ) : (
                   <ul className="mt-2 space-y-1.5">
@@ -919,17 +924,15 @@ export default function RoomDetailPage() {
             }
           >
             {auditPending ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">
-                reading the server...
-              </p>
+              <p className="text-2xs font-medium text-(--color-text-secondary)">loading...</p>
             ) : auditErrorMessage ? (
               <p className="text-2xs font-semibold text-(--color-danger-700)">
                 {auditErrorMessage}
               </p>
             ) : !auditTrail || auditTrail.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The server holds no write entry for this room in the entries it keeps (the entries
-                expire after 90 days).
+                No write entry is recorded for this room in the entries kept (the entries expire
+                after 90 days).
               </p>
             ) : (
               <ul className="space-y-2">
@@ -1020,7 +1023,7 @@ export default function RoomDetailPage() {
       <ConfirmModal
         open={outOfServiceOpen}
         title="Take the room out of service"
-        message={`The server keeps the record of Room ${room?.roomNumber ?? ''} and sets its active flag to false, so it leaves the lists a new resident is picked from. It recounts the rooms on the floor and writes a delete entry in the audit log. ${
+        message={`Retire Room ${room?.roomNumber ?? ''}? The record is kept, it leaves the lists a new resident is picked from, and the floor count is updated. ${
           occupiedBeds.length > 0
             ? `It will refuse: ${occupiedBeds.length} bed(s) of this room still hold a resident. Move or check them out first.`
             : 'It sends no message: the residents of the room are not told.'
