@@ -338,19 +338,19 @@ function VisitorsContent() {
       const server = res.data ?? {};
       if (action === 'arrive') {
         setWriteResult(
-          `${visitor.name} is on site. The server stamped the arrival at ${formatDateTime(server.actualArrival ?? visitor.actualArrival)} with its own clock, wrote an update entry in the audit log and told the resident who registered the pass. The visitor stays on site until the gate stamps the departure.`,
+          `${visitor.name} is on site. Arrival was stamped at ${formatDateTime(server.actualArrival ?? visitor.actualArrival)}, written to the audit trail, and the resident who registered the pass was told. The visitor stays on site until the gate stamps the departure.`,
         );
       } else if (action === 'depart') {
         setWriteResult(
-          `${visitor.name} has left. The server stamped the departure at ${formatDateTime(server.actualDeparture ?? visitor.actualDeparture)} with its own clock, wrote an update entry in the audit log and told the resident who registered the pass.`,
+          `${visitor.name} has left. Departure was stamped at ${formatDateTime(server.actualDeparture ?? visitor.actualDeparture)}, written to the audit trail, and the resident who registered the pass was told.`,
         );
       } else if (action === 'cancel') {
         setWriteResult(
-          `The visit of ${visitor.name} will not happen. The server set the pass to cancelled and wrote an update entry in the audit log. It sends no message: the resident still expects the visitor, and only the gate tells them.`,
+          `The visit of ${visitor.name} was cancelled and written to the audit trail. No message was sent, so the resident still expects the visitor unless the office tells them.`,
         );
       } else {
         setWriteResult(
-          `${visitor.name} is expected again. The server put the pass back to expected, recorded who re-approved it, wrote a visitor_approve entry in the audit log and told the resident who registered the pass.`,
+          `${visitor.name} is expected again. The re-approval was written to the audit trail and the resident who registered the pass was told.`,
         );
       }
       refreshVisitors();
@@ -368,7 +368,7 @@ function VisitorsContent() {
     try {
       await api.delete(`visitors/${deleteTarget._id}`).json();
       setWriteResult(
-        `The pass of ${deleteTarget.name} is gone. The server deleted the record and wrote a delete entry in the audit log. It sends no message: the resident still expects the visitor.`,
+        `The pass of ${deleteTarget.name} was archived and written to the audit trail. No message was sent, so the resident still expects the visitor.`,
       );
       setDeleteTarget(null);
       refreshVisitors();
@@ -408,7 +408,7 @@ function VisitorsContent() {
       }
 
       if (rows.length === 0) {
-        setWriteResult('Nothing to export: the server reports no visitor for these filters.');
+        setWriteResult('Nothing to export: no visitors match these filters.');
         return;
       }
 
@@ -465,8 +465,8 @@ function VisitorsContent() {
 
       setWriteResult(
         rows.length < reportedTotal
-          ? `Export written with ${rows.length} of ${reportedTotal} passes: the export stops at the last page the server returns, so the file is short of the whole set.`
-          : `Export written with all ${rows.length} passes the server reports for these filters.`,
+          ? `Exported ${rows.length} of ${reportedTotal} passes. Narrow the filters or export again for the remaining pages.`
+          : `Exported ${rows.length} passes for these filters.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -667,6 +667,7 @@ function VisitorsContent() {
           onView={() => router.push(`/visitors/${row._id}`)}
           onEdit={() => router.push(`/visitors/${row._id}/edit`)}
           onDelete={() => setDeleteTarget(row)}
+          deleteLabel="Archive"
           extra={gateActionsOf(row)}
         />
       ),
@@ -713,7 +714,7 @@ function VisitorsContent() {
           {
             label: 'On site now',
             value: counts.arrived == null ? '-' : String(counts.arrived),
-            hint: 'the server counts them as arrived, over the filters',
+            hint: 'counted as arrived over the filters',
             tone: 'success',
           },
           {
@@ -725,7 +726,7 @@ function VisitorsContent() {
           {
             label: 'Passes in view',
             value: String(total),
-            hint: 'the server reports these for the filters and the tab',
+            hint: 'matching the filters and the tab',
             tone: 'default',
           },
           {
@@ -813,7 +814,7 @@ function VisitorsContent() {
             <EmptyState
               icon={<DoorOpen className="h-10 w-10" />}
               title="No visitor in this view"
-              description="The server reports no visitor for the filters and the tab above."
+              description="No visitors match the filters and tab above."
               action={{ label: 'Clear the filters', onClick: clearAllFilters }}
             />
           ) : statusFilter === 'arrived' ? (
@@ -907,6 +908,7 @@ function VisitorsContent() {
                   onView={() => router.push(`/visitors/${row._id}`)}
                   onEdit={() => router.push(`/visitors/${row._id}/edit`)}
                   onDelete={() => setDeleteTarget(row)}
+                  deleteLabel="Archive"
                   extra={gateActionsOf(row)}
                 />
               </div>
@@ -920,38 +922,37 @@ function VisitorsContent() {
       <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
         <p>
           <Info className="mr-1 inline h-3 w-3" />
-          Every number in the band is the server&apos;s count over the whole filtered set (the
-          search and the resident), not over the page on screen. The filters and the tab live in the
-          address bar, so this view of the gate is a link.
+          Every number in the band covers the whole filtered set (the search and the resident), not
+          over the page on screen. The filters and the tab live in the address bar, so this view of
+          the gate is a link.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">On site now</strong> is the number of
-          passes the server still counts as arrived. A visitor stays on site until the gate stamps
-          the departure, so a person who walked out without being stamped out is still on this
-          number.
+          passes still counted as arrived. A visitor stays on site until the gate stamps the
+          departure, so a person who walked out without being stamped out is still on this number.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">At the gate</strong> is the clock of the
           pass: when it was expected, when it came in and when it left. The office stamps the
-          arrival and the departure; the server keeps the timestamps.
+          arrival and the departure; those timestamps stay on the pass.
         </p>
         <p>
           <TriangleAlert className="mr-1 inline h-3 w-3" />
-          The gate actions in the row are the ones the server allows for that state: a pass that is
-          expected can arrive or be refused, a pass that arrived can leave, a cancelled pass can be
-          approved again. The server refuses anything else.
+          The gate actions in the row are the ones available for that state: a pass that is expected
+          can arrive or be refused, a pass that arrived can leave, a cancelled pass can be approved
+          again. Anything else is refused.
         </p>
       </div>
 
       <ConfirmModal
         open={!!deleteTarget}
-        title="Delete the pass"
-        message={`The server deletes the record of ${deleteTarget?.name ?? 'this visitor'} and writes a delete entry in the audit log. The pass is gone: the gate sheet no longer shows the visit, and the resident is not told, so they still expect the visitor.${
+        title="Archive the pass"
+        message={`Archive the pass of ${deleteTarget?.name ?? 'this visitor'}? It leaves the active gate sheet, the office keeps the archived record and audit entry, and the resident is not told.${
           deleteTarget?.status === 'arrived'
-            ? ' This visitor is on site right now: deleting the pass removes the record of who is inside.'
+            ? ' This visitor is on site right now: archiving the pass hides the active record of who is inside.'
             : ''
         }`}
-        confirmLabel="Delete the pass"
+        confirmLabel="Archive the pass"
         loading={deleting}
         onConfirm={() => void handleDelete()}
         onCancel={() => setDeleteTarget(null)}

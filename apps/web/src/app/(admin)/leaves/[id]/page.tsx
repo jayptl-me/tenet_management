@@ -342,23 +342,23 @@ export default function LeaveDetailPage() {
           .put(`leaves/${leave._id}/approve`, { json: {} })
           .json<{ success: boolean; data: LeaveDetail }>();
         setWriteResult(
-          `Approved. The server set the status to approved${
+          `Approved${
             res.data?.approvedByName ? ` by ${res.data.approvedByName}` : ''
-          }${res.data?.approvedAt ? ` on ${formatDate(res.data.approvedAt)}` : ''} and marked the days of the window as on leave on the attendance board. A service_update notification was pushed to the resident.`,
+          }${res.data?.approvedAt ? ` on ${formatDate(res.data.approvedAt)}` : ''}; the days of the window are on leave on the attendance board, and the resident was notified.`,
         );
       } else if (action === 'reject') {
         await api
           .put(`leaves/${leave._id}/reject`, { json: { adminNotes: rejectNotes.trim() } })
           .json<{ success: boolean; data: LeaveDetail }>();
         setWriteResult(
-          `Rejected. The server set the status to rejected, kept the reason in the office notes and pushed a service_update notification to the resident: the reason travels in the body of that message.`,
+          `Rejected. The reason stayed in the office notes and was sent to the resident.`,
         );
         setShowReject(false);
         setRejectNotes('');
       } else {
         await api.post(`leaves/${leave._id}/cancel`, { json: {} }).json();
         setWriteResult(
-          'Cancelled. The server set the status to cancelled, wrote the entry in the audit log and pushed a service_update notification to the resident: the body says the leave was cancelled by the PG office.',
+          'Cancelled. The office wrote the audit entry and notified the resident that the leave was cancelled.',
         );
       }
       refresh();
@@ -378,7 +378,7 @@ export default function LeaveDetailPage() {
         title="Leave request"
         description="One leave application"
         backHref="/leaves"
-        error={errorMessage(queryError) || 'The server reports no leave for this id.'}
+        error={errorMessage(queryError) || 'No leave was found for this link.'}
         maxWidth="full"
       />
     );
@@ -551,7 +551,7 @@ export default function LeaveDetailPage() {
                           'noopener,noreferrer',
                         );
                       }}
-                      title="Opens a chat you have to send yourself. The server tells the resident through the portal notification above."
+                      title="Opens a chat you have to send yourself. The portal notification above already tells the resident."
                     >
                       <MessageCircle className="h-4 w-4" />
                       Message by hand
@@ -594,14 +594,13 @@ export default function LeaveDetailPage() {
                   </>
                 ) : isPending ? (
                   <p className="text-sm leading-relaxed text-(--color-text-secondary)">
-                    Nothing yet: the request is waiting for an answer. The server pushes a
-                    service_update notification to the resident on every decision, and the reason
-                    travels in the body of that message.
+                    Nothing yet: the request is waiting for an answer. The resident is notified on
+                    every decision, and a rejection carries the office reason.
                   </p>
                 ) : (
                   <p className="text-sm leading-relaxed text-(--color-text-secondary)">
-                    The server holds no notification for this leave among the {NOTIFICATION_LIMIT}{' '}
-                    most recent service updates it lists
+                    No notification for this leave was found among the {NOTIFICATION_LIMIT} most
+                    recent service updates it lists
                     {notificationTotal > NOTIFICATION_LIMIT
                       ? ` (it lists ${notificationTotal} in total)`
                       : ''}
@@ -612,9 +611,7 @@ export default function LeaveDetailPage() {
 
               <DetailCard title="The write trail" icon={<ListChecks />}>
                 {auditPending ? (
-                  <p className="text-sm font-medium text-(--color-text-secondary)">
-                    reading the server...
-                  </p>
+                  <p className="text-sm font-medium text-(--color-text-secondary)">Loading...</p>
                 ) : errorMessage(auditError) ? (
                   <p className="text-sm font-medium text-(--color-danger-700)">
                     {errorMessage(auditError)}
@@ -637,11 +634,11 @@ export default function LeaveDetailPage() {
                   </ol>
                 ) : (
                   <p className="text-sm font-medium text-(--color-text-secondary)">
-                    No entry for this leave in the audit log.
+                    No audit entry was found for this leave.
                   </p>
                 )}
                 <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-                  The server keeps the entries of the audit log for 90 days and then drops them.
+                  Audit entries are retained as the office record of the decision.
                 </p>
               </DetailCard>
             </>
@@ -662,7 +659,7 @@ export default function LeaveDetailPage() {
 
             {/* The protagonist: what the decision did, or what it would do. */}
             <DetailCard
-              title={isPending ? 'What this decision does' : 'What the server committed'}
+              title={isPending ? 'What this decision does' : 'What the office recorded'}
               icon={isPending ? <CalendarDays /> : <Check />}
               variant={isPending ? 'info' : 'success'}
             >
@@ -675,16 +672,14 @@ export default function LeaveDetailPage() {
                     resident&apos;s own record, so a leave is not a deduction.
                   </p>
                   <p className="mt-2 text-sm leading-relaxed text-(--color-text-secondary)">
-                    The resident is told either way: the server pushes a service_update notification
-                    with the outcome. A rejection carries the reason of the office in the body of
-                    that message; an approval cannot carry one, because the server takes no body on
-                    that route.
+                    The resident is told either way. A rejection carries the office reason; an
+                    approval sends the outcome without a note.
                   </p>
                 </>
               ) : (
                 <>
                   <p className="text-sm leading-relaxed text-(--color-text-secondary)">
-                    The server set the status to {status.replace(/_/g, ' ')}
+                    The office marked this request {status.replace(/_/g, ' ')}
                     {leave.approvedByName ? `, decided by ${leave.approvedByName}` : ''}
                     {leave.approvedAt ? ` on ${formatDate(leave.approvedAt)}` : ''}.
                     {status === 'approved'
@@ -802,7 +797,7 @@ export default function LeaveDetailPage() {
                   ? 'Reading the attendance rows of the window...'
                   : `${attendanceRows.length} attendance row${attendanceRows.length === 1 ? '' : 's'} in the window${
                       days > ATTENDANCE_LIMIT
-                        ? `, the server serves at most ${ATTENDANCE_LIMIT} in one page`
+                        ? `, only the first ${ATTENDANCE_LIMIT} are shown`
                         : ''
                     }.`}
               </p>
@@ -812,8 +807,8 @@ export default function LeaveDetailPage() {
               {attendanceRows.length === 0 ? (
                 <p className="text-sm leading-relaxed text-(--color-text-secondary)">
                   {attendanceLoading
-                    ? 'The server is answering with the rows of these days.'
-                    : 'The server holds no attendance row for these days. An approval writes one row per day of the window.'}
+                    ? 'Loading the attendance rows for these days.'
+                    : 'No attendance rows exist for these days. An approval writes one row per day of the window.'}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -887,7 +882,7 @@ export default function LeaveDetailPage() {
       <ConfirmModal
         open={confirmCancel}
         title="Cancel this request"
-        message="The server sets the status to cancelled, writes the entry in the audit log and pushes a service_update notification to the resident: the body says the leave was cancelled by the PG office. The attendance board is not touched, and the request cannot be answered afterwards."
+        message="Cancel this leave? The office writes an audit entry and notifies the resident. The attendance board is not touched, and the request cannot be answered afterwards."
         confirmLabel="Cancel the request"
         cancelLabel="Keep it open"
         variant="warning"
