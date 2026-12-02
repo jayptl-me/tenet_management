@@ -2175,8 +2175,10 @@ Pre-batch resident truth corrections verified before Jay's visual-review queue a
 - Floor services now distinguish geyser complaints from general water complaints. `geyser` is a real complaint category across API validation, admin forms, resident complaint creation, service mapping and capture data, so the services cards do not repeat one water count on two different services.
 - Laundry's "next slot" now considers only booked/confirmed slots whose date-time has not passed. Past confirmed slots remain in history but cannot be presented as the next slot.
 - The measured laundry page at 900px reports `innerWidth: 900`, `scrollWidth: 900`, `bodyWidth: 900` and `clientWidth: 900`; the earlier 1016px capture width was a full-page capture artifact, not app horizontal overflow.
+- Payment QR truth is server-enforced: the QR amount is the settled invoice balance minus UTR payments already submitted for verification, never the whole bill again. When those submissions cover the balance, the QR route refuses with `INVOICE_AWAITING_VERIFICATION` and the resident screen hides the scan action behind a plain waiting-for-verification state. The formal invoice balance still ignores unverified money.
+- Payment detail now says `Amount` until the payment is verified and `Collected Amount` only when paid; notice/payment headers no longer print database ObjectIds; payment edit labels an invoice by its invoice number or `Linked invoice`, never a raw key.
 
-Automated proof: `flutter analyze` exit 0; API typecheck exit 0; web typecheck exit 0; focused API module HTTP suite exit 0 (`Test Files 1 passed (1)`, `Tests 1 passed (1)`).
+Automated proof: `flutter analyze` exit 0; API typecheck exit 0; web typecheck exit 0; focused API module HTTP suite exit 0 (`Test Files 1 passed (1)`, `Tests 1 passed (1)`); invoice-balance suite exit 0 (`Test Files 1 passed (1)`, `Tests 13 passed (13)`).
 
 ## 3 December 2026 - archive-integrity correction batch (lane only, not landed)
 

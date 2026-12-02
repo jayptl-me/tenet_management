@@ -134,7 +134,23 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     }
   }
 
+  bool _pendingCoversInvoice(String invoiceId) {
+    final invoice =
+        _invoices.where((i) => i['_id']?.toString() == invoiceId).firstOrNull;
+    final balance = (invoice?['balance'] as num?)?.toDouble();
+    if (balance == null || balance <= 0.001) return false;
+    return _pendingAmountForInvoice(invoiceId) >= balance - 0.001;
+  }
+
   Future<void> _loadQr(String invoiceId) async {
+    if (_pendingCoversInvoice(invoiceId)) {
+      setState(() {
+        _qrLoading = false;
+        _qrError = null;
+        _qr = null;
+      });
+      return;
+    }
     setState(() {
       _qrLoading = true;
       _qrError = null;
@@ -502,7 +518,23 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                                   ? null
                                   : () => _loadQr(_invoiceId!),
                             )
-                          else if (_qr != null) ...[
+                          else if (_pendingCoversInvoice(_invoiceId!)) ...[
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerHighest
+                                    .withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Text(
+                                'The submitted payment covers this bill and is waiting for office verification. Nothing more to scan unless the office rejects it.',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ] else if (_qr != null) ...[
                             if (qrBytes != null)
                               Center(
                                 child: Container(

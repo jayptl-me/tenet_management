@@ -327,6 +327,27 @@ export async function getInvoiceBalance(
 }
 
 /**
+ * Money a resident has already submitted for an invoice but the office has
+ * not verified yet. This never settles the invoice balance; it only reduces
+ * the amount a new QR should ask the resident to send right now.
+ */
+export async function getInvoicePendingSubmissionAmount(invoiceId: string): Promise<number> {
+  const rows = await paymentFindRaw(
+    safeFilter({
+      invoiceId: { $in: invoiceIdCandidates(invoiceId) },
+      status: { $in: ['pending', 'pending_verification'] },
+      utrNumber: { $exists: true, $nin: [null, ''] },
+    }),
+  );
+  return roundMoney(
+    rows.reduce((sum: number, row: Record<string, unknown>) => {
+      const amount = row.amount;
+      return sum + (typeof amount === 'number' && Number.isFinite(amount) ? amount : 0);
+    }, 0),
+  );
+}
+
+/**
  * Batch form of getInvoiceBalance: one paid-payments query for every invoice
  * in the batch instead of one query per invoice.
  *

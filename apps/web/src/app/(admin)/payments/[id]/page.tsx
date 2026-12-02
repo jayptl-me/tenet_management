@@ -477,7 +477,6 @@ export default function PaymentDetailPage() {
   return (
     <FormPage
       title="Payment Details"
-      description={payment ? `Transaction ID: ${payment._id}` : undefined}
       backHref="/payments"
       isLoading={isLoading}
       maxWidth="full"
@@ -519,7 +518,7 @@ export default function PaymentDetailPage() {
           {/* Executive KPI Metric Row */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
-              title="Collected Amount"
+              title={isPaid ? 'Collected Amount' : 'Amount'}
               value={formatCurrency(payment.amount)}
               subtitle={formatType(payment.type ?? '')}
               tone={isPaid ? 'success' : statusVariant === 'danger' ? 'danger' : 'warning'}
