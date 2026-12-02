@@ -12,7 +12,8 @@ class TenantLaundryScreen extends ConsumerStatefulWidget {
   const TenantLaundryScreen({super.key});
 
   @override
-  ConsumerState<TenantLaundryScreen> createState() => _TenantLaundryScreenState();
+  ConsumerState<TenantLaundryScreen> createState() =>
+      _TenantLaundryScreenState();
 }
 
 class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
@@ -207,7 +208,8 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               const Text('Book a slot',
-                                  style: TextStyle(fontWeight: FontWeight.w800)),
+                                  style:
+                                      TextStyle(fontWeight: FontWeight.w800)),
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: Text(formatDate(_date)),
@@ -240,23 +242,28 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                                 },
                               ),
                               Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 4),
                                 child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
                                     const Text('Estimated garments:'),
                                     Row(
                                       children: [
                                         IconButton(
-                                          icon: const Icon(Icons.remove_circle_outline),
+                                          icon: const Icon(
+                                              Icons.remove_circle_outline),
                                           onPressed: _items > 1
                                               ? () => setState(() => _items--)
                                               : null,
                                         ),
                                         Text('$_items',
-                                            style: const TextStyle(fontWeight: FontWeight.bold)),
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.bold)),
                                         IconButton(
-                                          icon: const Icon(Icons.add_circle_outline),
+                                          icon: const Icon(
+                                              Icons.add_circle_outline),
                                           onPressed: _items < 30
                                               ? () => setState(() => _items++)
                                               : null,
@@ -270,7 +277,8 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                                 controller: _notesController,
                                 decoration: const InputDecoration(
                                   labelText: 'Special instructions (optional)',
-                                  hintText: 'e.g. Ironing required, delicate wash',
+                                  hintText:
+                                      'e.g. Ironing required, delicate wash',
                                   isDense: true,
                                 ),
                                 maxLength: 300,
@@ -278,14 +286,15 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                               const SizedBox(height: 8),
                               FilledButton(
                                 onPressed: _booking ? null : _book,
-                                child: Text(_booking ? 'Booking...' : 'Book laundry'),
+                                child: Text(
+                                    _booking ? 'Booking...' : 'Book laundry'),
                               ),
                             ],
                           ),
                         ),
                       ),
                       const SizedBox(height: 16),
-                      if (_slots.isEmpty)
+                      if (_slots.isEmpty && _error == null)
                         EmptyState(
                           message: 'No laundry slots',
                           hint: 'No slot is booked yet. Use the booking form '
@@ -298,9 +307,8 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                           final status = s['status']?.toString() ?? '--';
                           final canCancel =
                               status == 'booked' || status == 'confirmed';
-                          final slotId = s['_id']?.toString() ??
-                              s['id']?.toString() ??
-                              '';
+                          final slotId =
+                              s['_id']?.toString() ?? s['id']?.toString() ?? '';
                           final isCancelling = _cancellingId == slotId;
 
                           return ListCard(
