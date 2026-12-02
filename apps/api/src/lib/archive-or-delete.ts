@@ -18,10 +18,10 @@ export interface ArchiveOrDeleteResult {
 }
 
 /**
- * The single delete policy for records that may carry history.
+ * The single delete-route policy for records that may carry history.
  *
- * A record with dependents or one that was ever visible is archived and stays
- * readable by id. Only a record that never reached anyone is removed.
+ * DELETE is the transport verb, not the record lifecycle. Every record is
+ * archived and stays readable by id; this helper never hard-deletes.
  */
 export async function archiveOrDelete<T extends Document>(
   record: T,
@@ -29,43 +29,28 @@ export async function archiveOrDelete<T extends Document>(
 ): Promise<ArchiveOrDeleteResult> {
   const dependentCount = options.dependentCount ?? 0;
   const everPublished = options.everPublished ?? false;
-  const archive = dependentCount > 0 || everPublished;
   const model = record.constructor as Model<T>;
   const id = record._id as mongoose.Types.ObjectId;
   const reason = options.reason?.trim().slice(0, 500) || 'Archived by admin';
 
-  if (archive) {
-    await model.collection.updateOne(
-      { _id: id },
-      {
-        $set: {
-          archivedAt: new Date(),
-          archivedBy: new mongoose.Types.ObjectId(options.userId),
-          archiveReason: reason,
-        },
+  await model.collection.updateOne(
+    { _id: id },
+    {
+      $set: {
+        archivedAt: new Date(),
+        archivedBy: new mongoose.Types.ObjectId(options.userId),
+        archiveReason: reason,
       },
-    );
-    await writeAuditLog({
-      userId: options.userId,
-      action: 'archive',
-      resource: options.resource,
-      resourceId: String(id),
-      details: { ...options.details, reason, dependentCount, everPublished },
-      ip: options.ip,
-      userAgent: options.userAgent,
-    });
-    return { archived: true, deleted: false };
-  }
-
-  await model.collection.deleteOne({ _id: id });
+    },
+  );
   await writeAuditLog({
     userId: options.userId,
-    action: 'delete',
+    action: 'archive',
     resource: options.resource,
     resourceId: String(id),
-    details: options.details ?? {},
+    details: { ...options.details, reason, dependentCount, everPublished },
     ip: options.ip,
     userAgent: options.userAgent,
   });
-  return { archived: false, deleted: true };
+  return { archived: true, deleted: false };
 }

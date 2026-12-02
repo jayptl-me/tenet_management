@@ -8,6 +8,7 @@ import { NoticePost } from '../models/noticePost.js';
 import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
 import { DailyMenu } from '../models/dailyMenu.js';
+import { AuditLog } from '../models/auditLog.js';
 import { LaundrySlot } from '../models/laundrySlot.js';
 import noticeRoutes from '../routes/notices.js';
 import floorRoutes from '../routes/floors.js';
@@ -96,14 +97,21 @@ describe('archiveOrDelete route policy', () => {
     expect(await Floor.findById(floor._id)).not.toBeNull();
   });
 
-  it('deletes a future draft menu and audits the removal', async () => {
+  it('archives even a future draft menu and audits the retention', async () => {
     const admin = await user('admin');
-    const date = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const date = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
     const menu = await DailyMenu.create({ date, meals: { breakfast: [], lunch: [], dinner: [] } });
     const res = await req('DELETE', `/api/v1/menus/${menu._id}`, admin.token);
     expect(res.status).toBe(200);
-    expect((res.json.data as Json).message).toBe('Daily menu deleted');
-    expect(await DailyMenu.findById(menu._id)).toBeNull();
+    expect((res.json.data as Json).message).toBe('Daily menu archived');
+    const stored = await DailyMenu.collection.findOne({ _id: menu._id });
+    expect(stored?.archivedAt).toBeInstanceOf(Date);
+    const audit = await AuditLog.collection.findOne({
+      action: 'archive',
+      resource: 'daily_menu',
+      resourceId: String(menu._id),
+    });
+    expect(audit).not.toBeNull();
   });
 
   it('archives a booked laundry slot instead of destroying its history', async () => {
