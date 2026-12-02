@@ -300,11 +300,12 @@ for (const [
   );
 }
 // Resident notification trays must feel like a house, not a proof run. Keep
-// only the newest two notifications unread for each active resident; the older
-// rows remain in history as read.
+// only the newest two notifications unread for each resident or guardian; the older
+// rows remain in history as read. Inactive people count too: one inactive proof
+// account must not keep the office badge at 99+.
 const activeResidentUsers = await db
   .collection('users')
-  .find({ role: 'tenant', isActive: { $ne: false } })
+  .find({ role: { $in: ['tenant', 'guardian'] } })
   .toArray();
 for (const residentUser of activeResidentUsers) {
   const unreadRows = await db
