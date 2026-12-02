@@ -66,8 +66,8 @@ const BG_COLORS: Record<ToastType, string> = {
 };
 
 // Portals only exist in the browser: useSyncExternalStore flips to true
-// after hydration, while the server snapshot keeps the initial render free
-// of createPortal (which would not survive the server/client markup match).
+// after hydration, while the office snapshot keeps the initial render free
+// of createPortal (which would not survive the office/client markup match).
 const emptySubscribe = () => () => {};
 const browserSnapshot = () => true;
 const serverSnapshot = () => false;

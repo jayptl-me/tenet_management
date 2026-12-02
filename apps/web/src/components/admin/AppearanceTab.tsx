@@ -90,7 +90,7 @@ export default function AppearanceTab({ theme, onChange }: AppearanceTabProps) {
   const [prevBrandColor, setPrevBrandColor] = useState(theme.brandColor);
   const brandColorValid = /^#[0-9a-fA-F]{6}$/.test(customBrandColor);
 
-  // Resync when the server-loaded theme arrives after first render
+  // Resync when the office-loaded theme arrives after first render
   // (render-time adjustment instead of an effect).
   if (prevBrandColor !== theme.brandColor) {
     setPrevBrandColor(theme.brandColor);

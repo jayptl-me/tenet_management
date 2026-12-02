@@ -284,7 +284,7 @@ function NewInvoiceForm() {
   const totalInvoiceAmount = lineItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
   // The office cannot issue a second bill for a month that already has one:
-  // the server keeps one invoice per resident and month, so the write would be
+  // the office keeps one invoice per resident and month, so the write would be
   // refused by the database.
   const blockedByDuplicate = duplicate !== null;
 
@@ -334,8 +334,8 @@ function NewInvoiceForm() {
         data?: { _id?: string; id?: string; invoiceNumber?: string; status?: string };
       }>();
 
-      // The invoice exists because the server wrote it. Re-read the invoice
-      // lists and the dues summary, then open the record the server created.
+      // The invoice exists because the office wrote it. Re-read the invoice
+      // lists and the dues summary, then open the record the office created.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: INVOICES_PREFIX }),
         queryClient.invalidateQueries({ queryKey: PAYMENTS_SUMMARY_PREFIX }),
@@ -446,7 +446,7 @@ function NewInvoiceForm() {
                 </div>
               </div>
 
-              {/* The duplicate is a wall, not a warning: the server keeps one
+              {/* The duplicate is a wall, not a warning: the office keeps one
                   invoice per resident and month, so a second write for this
                   month is refused. */}
               {blockedByDuplicate && duplicate && (
@@ -455,7 +455,7 @@ function NewInvoiceForm() {
                   <div>
                     <p className="font-bold">This resident already has an invoice for {month}.</p>
                     <p className="mt-1">
-                      The server keeps one invoice per resident and month, so a second one is
+                      The office keeps one invoice per resident and month, so a second one is
                       refused. Open the invoice below and edit it, or bill a different month.
                     </p>
                     <Link
@@ -499,7 +499,7 @@ function NewInvoiceForm() {
                   {residentTotalDue != null && (
                     <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
                       The resident owes {fmtMoney(residentTotalDue)} in total across these invoices.
-                      The number is the server&apos;s dues summary.
+                      The number is the office&apos;s dues summary.
                     </p>
                   )}
                 </div>
@@ -716,7 +716,7 @@ function NewInvoiceForm() {
               )}
 
               <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                The server accepts a non-negative amount on every line. A discount is applied by
+                The office accepts a non-negative amount on every line. A discount is applied by
                 lowering the charge it belongs to, not by a negative line.
               </p>
             </div>
@@ -818,7 +818,7 @@ function NewInvoiceForm() {
                   </div>
                   <p className="text-2xs mt-1 flex items-center gap-1 text-(--color-text-muted)">
                     <Clock className="h-3 w-3" />
-                    The server adds the line items up and splits them into rent, electricity and
+                    The office adds the line items up and splits them into rent, electricity and
                     other charges by the wording of the description.
                   </p>
                 </div>
@@ -829,7 +829,7 @@ function NewInvoiceForm() {
                 <p className="flex items-start gap-1.5">
                   <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-(--color-success-600)" />
                   <span>
-                    The server issues the invoice as <strong>draft</strong>. Send it from the
+                    The office issues the invoice as <strong>draft</strong>. Send it from the
                     invoice detail when ready.
                   </span>
                 </p>

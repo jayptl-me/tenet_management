@@ -70,7 +70,7 @@ function amenityIcon(key: string): React.ReactNode {
 /**
  * The labels the office writes a floor with.
  *
- * The level is not one of them: the server refuses a level below 0, so a
+ * The level is not one of them: the office refuses a level below 0, so a
  * basement is a label on a level the building already has.
  */
 const FLOOR_PRESETS: Array<{ label: string; defaultNumber?: number }> = [
@@ -100,7 +100,7 @@ function buildSchema(perFloorAmenities: Array<{ key: string; maxPerFloor?: numbe
       .string()
       .min(1, 'Floor label is required')
       .max(50, 'Label cannot exceed 50 characters'),
-    floorNumber: z.coerce.number().int().min(0, 'The server refuses a level below 0'),
+    floorNumber: z.coerce.number().int().min(0, 'The office refuses a level below 0'),
     totalRooms: z.coerce.number().int().min(1, 'Must have at least 1 room').max(50, 'Max 50 rooms'),
     ...amenityFields,
   });
@@ -155,7 +155,7 @@ export default function NewFloorPage() {
   /**
    * The next free level of the building.
    *
-   * The form fills the level in, the server does not: it refuses a level that
+   * The form fills the level in, the office does not: it refuses a level that
    * is taken, and the office can still change the number before the save.
    */
   const nextAvailableFloorNumber = useMemo(() => {
@@ -171,7 +171,7 @@ export default function NewFloorPage() {
    * The values the form starts from.
    *
    * They are handed to the form as its reactive values, so the form is filled
-   * in from the server data without a second copy of that data in a state of
+   * in from the office data without a second copy of that data in a state of
    * its own.
    */
   const formValues = useMemo<FloorFormValues>(() => {
@@ -206,7 +206,7 @@ export default function NewFloorPage() {
   /** The floor that already holds the level or the label of this one. */
   const collision = useMemo(() => {
     const sameLevel = existingFloors.find((floor) => floor.floorNumber === watchedFloorNumber);
-    // The server holds a unique index on the label and it compares the label
+    // The office holds a unique index on the label and it compares the label
     // as it is written, so the check here compares it the same way.
     const sameLabel = existingFloors.find((floor) => floor.label === watchedLabel.trim());
     return { sameLevel, sameLabel };
@@ -215,14 +215,14 @@ export default function NewFloorPage() {
   const onSubmit = async (data: FloorFormValues) => {
     if (collision.sameLevel) {
       setSubmitError(
-        `Level ${watchedFloorNumber} already belongs to "${collision.sameLevel.label}". The server ` +
+        `Level ${watchedFloorNumber} already belongs to "${collision.sameLevel.label}". The office ` +
           `refuses a duplicate level (DUPLICATE_FLOOR), so pick another level.`,
       );
       return;
     }
     if (collision.sameLabel) {
       setSubmitError(
-        `"${collision.sameLabel.label}" is already the label of another floor. The server refuses ` +
+        `"${collision.sameLabel.label}" is already the label of another floor. The office refuses ` +
           `a duplicate label (DUPLICATE_FLOOR), so pick another label.`,
       );
       return;
@@ -246,7 +246,7 @@ export default function NewFloorPage() {
         })
         .json<{ success: boolean; data?: { id?: string; _id?: string } }>();
 
-      // The server committed the floor. The page it lands on is the state the
+      // The office committed the floor. The page it lands on is the state the
       // server holds, not a claim about what it was asked to do.
       const newFloorId = res.data?.id ?? res.data?._id ?? '';
       router.push(newFloorId === '' ? '/floors' : `/floors/${newFloorId}`);
@@ -263,7 +263,7 @@ export default function NewFloorPage() {
   return (
     <FormPage
       title="New Floor"
-      description="Add a level to the building: the server writes the level and seeds the services of that level"
+      description="Add a level to the building: the office writes the level and seeds the services of that level"
       backHref="/floors"
       error={submitError || errorMessage(configError) || errorMessage(floorsError)}
       isLoading={isLoading}
@@ -346,7 +346,7 @@ export default function NewFloorPage() {
                     type="number"
                     placeholder="e.g. 0"
                     leftIcon={<Hash className="h-4 w-4" />}
-                    helperText="Filled in with the next free level. The server refuses a level below 0 and a level that is taken."
+                    helperText="Filled in with the next free level. The office refuses a level below 0 and a level that is taken."
                     error={(errors as Record<string, { message?: string }>).floorNumber?.message}
                     {...register('floorNumber')}
                   />
@@ -369,7 +369,7 @@ export default function NewFloorPage() {
                   type="number"
                   placeholder="e.g. 10"
                   leftIcon={<DoorOpen className="h-4 w-4" />}
-                  helperText="Placeholder room slots. The server recounts this from the active rooms of the floor on every room save."
+                  helperText="Placeholder room slots. The office recounts this from the active rooms of the floor on every room save."
                   error={(errors as Record<string, { message?: string }>).totalRooms?.message}
                   {...register('totalRooms')}
                 />
@@ -410,7 +410,7 @@ export default function NewFloorPage() {
             {appConfig && perFloorAmenities.length === 0 && (
               <p className="text-2xs mt-4 rounded-(--radius-lg) border border-(--border-color) bg-(--color-field-bg) p-3 font-medium text-(--color-text-secondary)">
                 The app config holds no per-floor amenity definition, so this level carries no
-                amenity count and the server will seed no service row for it. The office can add the
+                amenity count and the office will seed no service row for it. The office can add the
                 definitions in the settings and set the services up on the floor afterwards.
               </p>
             )}
@@ -427,7 +427,7 @@ export default function NewFloorPage() {
               <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                 <span>
-                  The server writes the floor with the level, the label and the room count, and it
+                  The office writes the floor with the level, the label and the room count, and it
                   writes a create entry in the audit log with the three of them.
                 </span>
               </li>
@@ -435,14 +435,14 @@ export default function NewFloorPage() {
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                 <span>
                   The level is filled in with the next free level of the building by this form, not
-                  by the server. The server does not assign a level: it refuses one that is taken,
+                  by the office. The office does not assign a level: it refuses one that is taken,
                   so the level can still be changed before the save.
                 </span>
               </li>
               <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                 <span>
-                  The server seeds a service status for every per-floor amenity definition it holds,
+                  The office seeds a service status for every per-floor amenity definition it holds,
                   and each new row starts operational. If the seed fails the floor still exists and
                   the office sets the services up on the floor page afterwards.
                 </span>
@@ -450,7 +450,7 @@ export default function NewFloorPage() {
               <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                 <span>
-                  The room count is a placeholder. The server recounts it from the active rooms of
+                  The room count is a placeholder. The office recounts it from the active rooms of
                   the floor every time a room is saved or retired, so the number on the floor card
                   becomes the number of rooms that are in service.
                 </span>
@@ -489,7 +489,7 @@ export default function NewFloorPage() {
               <p className="text-2xs mt-2 flex items-start gap-2 font-medium text-(--color-text-muted)">
                 <DoorOpen className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 Nobody is told about a new floor. A resident is moved into a bed from the room page,
-                and the server writes that move in the audit log.
+                and the office writes that move in the audit log.
               </p>
             </div>
           </div>

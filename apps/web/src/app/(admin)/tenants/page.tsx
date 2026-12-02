@@ -53,7 +53,7 @@ interface TenantRow {
 }
 
 /**
- * The dues summary of one resident, as the server computes it.
+ * The dues summary of one resident, as the office computes it.
  *
  * The same shape the resident page reads under the same query key, so the two
  * screens share one cache entry instead of overwriting each other.
@@ -122,7 +122,7 @@ function tenantRoomLabel(t: TenantRow): string {
 }
 
 /**
- * The KYC review state, read out of the document record the server holds.
+ * The KYC review state, read out of the document record the office holds.
  *
  * The tenant model has no status field: the review state is a flag on
  * documents (isVerified) plus the two uploaded files. A record with no file at
@@ -161,9 +161,9 @@ function kycState(t: TenantRow): {
 }
 
 /**
- * The whole months a stay has run, counted from the move-in date the server
+ * The whole months a stay has run, counted from the move-in date the office
  * holds. The tenant record carries no lease end date, so this is the only
- * length of stay the server can answer.
+ * length of stay the office can answer.
  */
 function monthsSince(date: string | undefined): number | null {
   if (!date) return null;
@@ -178,9 +178,9 @@ function monthsSince(date: string | undefined): number | null {
 /**
  * The dues cell of one resident.
  *
- * The numbers are the server's: GET /tenants/:id/dues. A balance the server
+ * The numbers are the office's: GET /tenants/:id/dues. A balance the office
  * did not report is never read as zero, and a closed stay carries no open
- * invoices at all (the server skips the invoices of a checked-out resident).
+ * invoices at all (the office skips the invoices of a checked-out resident).
  */
 function DuesCell({
   row,
@@ -200,7 +200,7 @@ function DuesCell({
   if (dues === null || typeof dues.totalDue !== 'number') {
     return <span className="text-(--color-text-muted)">Not reported</span>;
   }
-  // The server counts an invoice with an unknown balance as open but cannot
+  // The office counts an invoice with an unknown balance as open but cannot
   // add it up, so a total of zero with an unknown balance is not "nothing due".
   const unknownBalance = (dues.unpaidInvoices ?? []).some((invoice) => invoice.remaining == null);
   if (unknownBalance) {
@@ -330,7 +330,7 @@ function TenantsContent() {
   /**
    * The counts behind the status tabs.
    *
-   * They are read from the server for the SAME filtered set the table shows,
+   * They are read from the office for the SAME filtered set the table shows,
    * so a tab count is exactly the number of rows the operator gets after
    * clicking it.
    */
@@ -371,7 +371,7 @@ function TenantsContent() {
 
   /**
    * The name of the floor in view, so the filter chip names a place and not an
-   * id. The server holds the label.
+   * id. The office holds the label.
    */
   const { data: floors } = useApiQuery<FloorRow[]>(FLOORS_KEY, 'floors', {
     staleTime: 300_000,
@@ -382,7 +382,7 @@ function TenantsContent() {
   /**
    * The dues of every resident in view.
    *
-   * The server owns the money: GET /tenants/:id/dues is the same summary the
+   * The office owns the money: GET /tenants/:id/dues is the same summary the
    * resident reads on their phone and the same summary the checkout guard
    * uses. A checked-out resident carries no open invoices, so no request is
    * made for a closed stay.
@@ -411,7 +411,7 @@ function TenantsContent() {
   /**
    * The residents in view who owe money.
    *
-   * The count is over the residents of THIS PAGE, because the server reports
+   * The count is over the residents of THIS PAGE, because the office reports
    * the dues of one resident at a time. The band says so, and the count is
    * never presented as the number for the whole set.
    */
@@ -434,7 +434,7 @@ function TenantsContent() {
       await api.delete(`tenants/${deleteTarget._id}`).json();
       setDeleteTarget(null);
       await queryClient.invalidateQueries({ queryKey: TENANTS_LIST_KEY });
-      setWriteResult('Deletion saved. The server no longer lists this resident.');
+      setWriteResult('Deletion saved. The office no longer lists this resident.');
     } catch (err) {
       setError((await parseApiError(err)).message);
     } finally {
@@ -448,7 +448,7 @@ function TenantsContent() {
    * The API clamps a page to 100 rows, so the export walks the pages of the
    * filtered set instead of asking for one big page that silently arrives
    * truncated. The filters and the search of the view travel with it, and the
-   * operator is told how many rows the server reported and how many the file
+   * operator is told how many rows the office reported and how many the file
    * carries.
    */
   const handleExportCsv = async () => {
@@ -473,7 +473,7 @@ function TenantsContent() {
       }
 
       if (rows.length === 0) {
-        setWriteResult('Nothing to export: the server reports no resident for these filters.');
+        setWriteResult('Nothing to export: the office reports no resident for these filters.');
         return;
       }
 
@@ -523,8 +523,8 @@ function TenantsContent() {
 
       setWriteResult(
         rows.length < reportedTotal
-          ? `Export written with ${rows.length} of ${reportedTotal} residents: the export stops at the last page the server returns, so the file is short of the whole set.`
-          : `Export written with all ${rows.length} residents the server reports for these filters. The file carries no balance column: the server reports the dues of one resident at a time, and that number stays on the screen.`,
+          ? `Export written with ${rows.length} of ${reportedTotal} residents: the export stops at the last page the office returns, so the file is short of the whole set.`
+          : `Export written with all ${rows.length} residents the office reports for these filters. The file carries no balance column: the office reports the dues of one resident at a time, and that number stays on the screen.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -834,7 +834,7 @@ function TenantsContent() {
             <EmptyState
               icon={<Users className="h-10 w-10" />}
               title="No resident in this view"
-              description="The server reports no resident for the filters above."
+              description="The office reports no resident for the filters above."
               action={{
                 label: 'Clear the filters',
                 onClick: clearAllFilters,
@@ -844,7 +844,7 @@ function TenantsContent() {
             <EmptyState
               icon={<Users className="h-10 w-10" />}
               title="No residents yet"
-              description="Check the first resident in: the server creates the portal login and takes the bed."
+              description="Check the first resident in: the office creates the portal login and takes the bed."
               action={{ label: 'Add Tenant', onClick: () => router.push('/tenants/new') }}
             />
           )
@@ -905,24 +905,24 @@ function TenantsContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Identity (KYC)</strong> is read from the
-          document record the server holds. {kycWaitingCount} resident(s) on this page have their
-          documents waiting for a verdict: the server cannot filter the roster by it, so the column
+          document record the office holds. {kycWaitingCount} resident(s) on this page have their
+          documents waiting for a verdict: the office cannot filter the roster by it, so the column
           is the queue.
         </p>
         <p>
-          <strong className="text-(--color-text-secondary)">Owes now</strong> is the server&apos;s
-          dues summary for that resident (GET /tenants/:id/dues), the same one the resident reads on
-          their phone. A closed stay carries no open invoices, and a balance the server did not
-          report is never read as zero.
+          <strong className="text-(--color-text-secondary)">Owes now</strong> is the office&apos;s
+          dues summary for that resident, the same one the resident reads on their phone. A closed
+          stay carries no open invoices, and a balance the office did not report is never read as
+          zero.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Stay</strong> is counted from the
-          move-in date the server holds. The resident record carries no lease end date, so a stay
+          move-in date the office holds. The resident record carries no lease end date, so a stay
           that is about to end cannot be shown here.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Rent and deposit</strong> are the
-          amounts the server holds for the resident. The deposit is what the office recorded as
+          amounts the office holds for the resident. The deposit is what the office recorded as
           taken, not a payment, and the rent is what the next invoice is raised from.
         </p>
       </div>

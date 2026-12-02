@@ -73,7 +73,7 @@ interface AuditEntry {
   userId?: { name?: string } | null;
 }
 
-/** One resident of the floor, as the server holds them. */
+/** One resident of the floor, as the office holds them. */
 interface Resident {
   key: string;
   name: string;
@@ -134,7 +134,7 @@ function auditSummary(entry: AuditEntry): string {
   const status = typeof details.status === 'string' ? details.status : null;
   const noteChanged = details.noteChanged === true;
   if (previous && status && previous !== status) {
-    return `The state moved from ${previous} to ${status}, so the server pushed a service update to the active residents of the floor.${noteChanged ? ' The note changed with it.' : ''}`;
+    return `The state moved from ${previous} to ${status}, so the office pushed a service update to the active residents of the floor.${noteChanged ? ' The note changed with it.' : ''}`;
   }
   if (noteChanged) {
     return 'The note changed. The state did not move, so no message went to the residents.';
@@ -175,8 +175,8 @@ function StatusAction({
       const moved = service.status !== nextStatus;
       onSaved(
         moved
-          ? `${formatServiceType(service.serviceType)} on ${floorLabel} is ${nextStatus} now. The server wrote the status, stamped the record with your name and the time, wrote an update entry in the audit log and pushed a service update to the active residents of ${floorLabel}. A floor with nobody living on it has nobody to tell, and a failed push never undoes the write.`
-          : `The note was written. The server stamped the record with your name and the time and wrote an update entry in the audit log. The state did not move, so no message went to the residents.`,
+          ? `${formatServiceType(service.serviceType)} on ${floorLabel} is ${nextStatus} now. The office wrote the status, stamped the record with your name and the time, wrote an update entry in the audit log and pushed a service update to the active residents of ${floorLabel}. A floor with nobody living on it has nobody to tell, and a failed push never undoes the write.`
+          : `The note was written. The office stamped the record with your name and the time and wrote an update entry in the audit log. The state did not move, so no message went to the residents.`,
       );
     } catch (err) {
       onFailed((await parseApiError(err)).message);
@@ -210,7 +210,7 @@ function StatusAction({
         />
       </div>
       <p className="text-2xs mt-3 font-medium text-(--color-text-secondary)">
-        The server writes the state, stamps the record with your name and the time and writes an
+        The office writes the state, stamps the record with your name and the time and writes an
         update entry in the audit log. When the state actually moves it pushes a service update to
         the active residents of {floorLabel}. A note on its own does not reach them, and a failed
         push never undoes the write.
@@ -247,7 +247,7 @@ export default function ServiceDetailPage() {
     error: queryError,
   } = useApiQuery<ServiceDetail>(SERVICE_KEY(id), `services/${id}`, { enabled: Boolean(id) });
 
-  // The server answers with one service object. Anything else is not a service,
+  // The office answers with one service object. Anything else is not a service,
   // and the page says so instead of rendering an empty record.
   const service = rawService && !Array.isArray(rawService) ? rawService : null;
   const floorId = service?.floor?._id;
@@ -256,7 +256,7 @@ export default function ServiceDetailPage() {
    * The residents of the floor of this service.
    *
    * A service belongs to a floor, so the residents it reaches are the
-   * residents of that floor, read from the rooms the server holds.
+   * residents of that floor, read from the rooms the office holds.
    */
   const { data: floorData, error: floorError } = useApiQuery<FloorRooms>(
     SERVICE_FLOOR_KEY(id),
@@ -311,7 +311,7 @@ export default function ServiceDetailPage() {
   /**
    * Remove the row of this service.
    *
-   * The server deletes the row and writes a delete entry in the audit log. It
+   * The office deletes the row and writes a delete entry in the audit log. It
    * is a hard delete: the floor loses the service until the seed creates it
    * again, and the residents of the floor are not told.
    */
@@ -338,7 +338,7 @@ export default function ServiceDetailPage() {
         title="Service"
         description="The state of one service on one floor"
         backHref="/services"
-        error={errorMessage(queryError) || 'The server reports no service for this id.'}
+        error={errorMessage(queryError) || 'The office reports no service for this id.'}
         maxWidth="full"
       />
     );
@@ -436,7 +436,7 @@ export default function ServiceDetailPage() {
                 </DetailList>
                 <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
                   A service belongs to a floor, so the residents it reaches are the residents of
-                  that floor. The complaint count is the server&apos;s own: the open complaints of
+                  that floor. The complaint count is the office&apos;s own: the open complaints of
                   the rooms of the floor in the categories mapped to this service.
                 </p>
               </DetailCard>
@@ -506,7 +506,7 @@ export default function ServiceDetailPage() {
               </p>
             ) : residents.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The server reports no resident on this floor. A floor with nobody living on it has
+                The office reports no resident on this floor. A floor with nobody living on it has
                 nobody to tell, so a state change on it reaches nobody.
               </p>
             ) : (
@@ -538,8 +538,8 @@ export default function ServiceDetailPage() {
               </ul>
             )}
             <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-              The server pushes a service update to the active residents of the floor when the state
-              moves. The list above is the beds the server reports as taken on that floor; the two
+              The office pushes a service update to the active residents of the floor when the state
+              moves. The list above is the beds the office reports as taken on that floor; the two
               counts differ when a resident record and a bed disagree, and the reconcile on the
               rooms list reports that as an orphan.
             </p>
@@ -565,7 +565,7 @@ export default function ServiceDetailPage() {
           >
             {auditPending ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                reading the server...
+                reading the office...
               </p>
             ) : auditErrorMessage ? (
               <p className="text-2xs font-semibold text-(--color-danger-700)">
@@ -573,7 +573,7 @@ export default function ServiceDetailPage() {
               </p>
             ) : !auditTrail || auditTrail.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The server holds no write entry for this service in the entries it keeps (the
+                The office holds no write entry for this service in the entries it keeps (the
                 entries expire after 90 days).
               </p>
             ) : (
@@ -620,7 +620,7 @@ export default function ServiceDetailPage() {
 
           <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-muted)">
             <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />A
-            state change reaches the residents of the floor through the server only. If the push
+            state change reaches the residents of the floor through the office only. If the push
             failed, the record still reads the new state and the residents are still without the
             service: the write trail above says when the state moved, and the office has to tell the
             floor by hand.
@@ -631,7 +631,7 @@ export default function ServiceDetailPage() {
       <ConfirmModal
         open={removeOpen}
         title="Remove this service row"
-        message={`The server deletes the row of ${serviceLabel} on ${floorLabelText} and writes a delete entry in the audit log. The floor loses the service until the seed creates it again, and the residents of the floor are not told.`}
+        message={`The office deletes the row of ${serviceLabel} on ${floorLabelText} and writes a delete entry in the audit log. The floor loses the service until the seed creates it again, and the residents of the floor are not told.`}
         confirmLabel="Remove the row"
         loading={removing}
         onConfirm={() => void handleRemove()}

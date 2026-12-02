@@ -31,7 +31,7 @@ import { useAppConfigPublic } from '@/hooks/useAppConfig';
 import { tenantLabel, tenantSublabel } from '@/lib/resource-select-presets';
 
 // ── The contract of this form ─────────────────────────────────────────
-// Every rule below is the server's own (apps/api/src/routes/guardians.ts:36-58):
+// Every rule below is the office's own (apps/api/src/routes/guardians.ts:36-58):
 //   POST /guardians  apps/api/src/routes/guardians.ts:112-238
 //   GET /tenants/:id apps/api/src/routes/tenants.ts:486-500
 
@@ -55,7 +55,7 @@ const RELATION_OPTIONS = [
   { value: 'other', label: 'Other' },
 ];
 
-/** The resident the contact pays for, as the server returns it. */
+/** The resident the contact pays for, as the office returns it. */
 interface WardPreview {
   user?: { name?: string; email?: string; phone?: string } | null;
   room?: { roomNumber?: string; floor?: { label?: string } | null } | null;
@@ -97,7 +97,7 @@ function NewGuardianForm() {
   /**
    * The resident in view, read through the shared query stack.
    *
-   * The preview is the resident the server holds: the room, the bed and the floor the person
+   * The preview is the resident the office holds: the room, the bed and the floor the person
    * is standing behind.
    */
   const { data: ward } = useApiQuery<WardPreview>(
@@ -136,7 +136,7 @@ function NewGuardianForm() {
   return (
     <FormPage
       title="New Guardian"
-      description="Add the person who stands behind a resident. The server creates a portal login for that person and links it to the resident you pick."
+      description="Add the person who stands behind a resident. The office creates a portal login for that person and links it to the resident you pick."
       backHref="/guardians"
       error={submitError}
       maxWidth="form"
@@ -157,7 +157,7 @@ function NewGuardianForm() {
               <FormSection
                 title="The resident they pay for"
                 icon={<UserRound />}
-                description="Only active residents can have a guardian. The server refuses a resident it does not hold."
+                description="Only active residents can have a guardian. The office refuses a resident it does not hold."
               >
                 <Controller
                   name="tenantId"
@@ -199,7 +199,7 @@ function NewGuardianForm() {
                       </div>
                     ) : (
                       <p className="text-xs font-semibold text-(--color-text-muted)">
-                        Reading the resident from the server...
+                        Reading the resident from the office...
                       </p>
                     )}
                   </div>
@@ -250,7 +250,7 @@ function NewGuardianForm() {
             </FormCard>
           </div>
 
-          {/* What this save commits. The office has to know what the server will
+          {/* What this save commits. The office has to know what the office will
               write before it writes it, and what it will not do. */}
           <div className="space-y-4 lg:col-span-5 xl:col-span-4">
             <div className="rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) p-5 shadow-(--shadow-card)">
@@ -261,8 +261,8 @@ function NewGuardianForm() {
                 <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                   <span>
-                    The server creates a portal login for this person, with a temporary password.
-                    The password is shown once, on this screen, and the server sends no message: the
+                    The office creates a portal login for this person, with a temporary password.
+                    The password is shown once, on this screen, and the office sends no message: the
                     office hands it over.
                   </span>
                 </li>
@@ -286,14 +286,14 @@ function NewGuardianForm() {
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                   <span>
                     Nobody is told. The resident does not learn that a guardian was set, and the
-                    contact does not learn that they were added. The server sends no notification
+                    contact does not learn that they were added. The office sends no notification
                     for this write.
                   </span>
                 </li>
                 <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                   <span>
-                    The server refuses a phone or an email another account already uses
+                    The office refuses a phone or an email another account already uses
                     (DUPLICATE_USER), and it refuses a resident it does not hold (TENANT_NOT_FOUND).
                   </span>
                 </li>
@@ -316,7 +316,7 @@ function NewGuardianForm() {
                 </p>
                 <ul className="text-2xs mt-2 space-y-1.5 font-medium text-(--color-text-secondary)">
                   <li>The temporary password was handed over and the person signed in.</li>
-                  <li>The resident was told by the office, because the server tells nobody.</li>
+                  <li>The resident was told by the office, because the office tells nobody.</li>
                   <li>The guardian portal is switched on in the settings.</li>
                 </ul>
               </div>

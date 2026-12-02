@@ -174,7 +174,7 @@ class _TenantAttendanceScreenState
         title: const Text('Attendance location privacy'),
         content: const SingleChildScrollView(
           child: Text(
-            'Tenet uses your precise location only when you tap check-in or check-out, only because this resident is under 18 or their date of birth is not verified. The server checks whether you are inside the PG attendance area and keeps only distance/accuracy proof, not raw coordinates. Location is never tracked continuously, never used for advertising, and never shared with third parties. If GPS fails, the front desk can verify attendance manually.',
+            'Tenet uses your precise location only when you tap check-in or check-out, only because this resident is under 18 or their date of birth is not verified. Tenet checks whether you are inside the PG attendance area and keeps only distance and accuracy proof, not raw coordinates. Location is never tracked continuously, never used for advertising, and never shared with third parties. If GPS fails, the front desk can verify attendance manually.',
           ),
         ),
         actions: [

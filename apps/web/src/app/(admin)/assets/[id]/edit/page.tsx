@@ -212,7 +212,7 @@ export default function EditAssetPage() {
 
       await api.put(`assets/${id}`, { json: payload }).json();
       // Invalidate before the navigation: the destination page must show the
-      // server's state, and a navigation unmounts this page.
+      // office's state, and a navigation unmounts this page.
       await queryClient.invalidateQueries({ queryKey: ASSETS_PREFIX });
       router.push(`/assets/${id}`);
     } catch (err) {
@@ -236,7 +236,7 @@ export default function EditAssetPage() {
   };
 
   const err = errors as Record<string, { message?: string }>;
-  const retireMessage = `The server keeps the record of "${asset?.name ?? 'this asset'}" and sets its state to retired, so it leaves the service due list. It writes an update entry in the audit log and sends no message: nobody is told that the item left the register.`;
+  const retireMessage = `The office keeps the record of "${asset?.name ?? 'this asset'}" and sets its state to retired, so it leaves the service due list. It writes an update entry in the audit log and sends no message: nobody is told that the item left the register.`;
 
   return (
     <FormPage
@@ -490,7 +490,7 @@ export default function EditAssetPage() {
               </li>
               <li className="font-semibold text-(--color-text-primary)">
                 {
-                  'The residents of the room, or of the floor, hear about it once and only once: when the save moves the state into under maintenance or damaged, the server pushes a service_update to the active residents of that place.'
+                  'The residents of the room, or of the floor, hear about it once and only once: when the save moves the state into under maintenance or damaged, the office pushes a service_update to the active residents of that place.'
                 }
               </li>
               <li>
@@ -500,7 +500,7 @@ export default function EditAssetPage() {
               </li>
               <li>
                 {
-                  'The save refuses a name under two characters, a category outside the five, an empty location, a count or a threshold below zero and a date the server cannot read.'
+                  'The save refuses a name under two characters, a category outside the five, an empty location, a count or a threshold below zero and a date the office cannot read.'
                 }
               </li>
             </ul>

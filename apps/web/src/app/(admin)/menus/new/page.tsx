@@ -185,7 +185,7 @@ function MenuForm() {
 
       queryClient.invalidateQueries({ queryKey: ['menus'] });
 
-      // The operator lands on the day the server wrote, read back from the
+      // The operator lands on the day the office wrote, read back from the
       // server: that page is the proof of the save.
       const createdId = res?.data?._id;
       router.push(createdId ? `/menus/${createdId}` : `/menus/${data.date}`);
@@ -218,17 +218,16 @@ function MenuForm() {
           <ul className="text-13 space-y-1.5 leading-relaxed text-(--color-text-secondary)">
             <li>
               <strong className="text-(--color-text-primary)">One menu for one day.</strong> The
-              server writes the date with the dishes of each slot and a create entry in the audit
+              office writes the date with the dishes of each slot and a create entry in the audit
               log. There is no publish button and no draft state: the model carries no status field.
             </li>
             <li>
               <strong className="text-(--color-text-primary)">The residents pull it.</strong> The
-              portal reads GET /menus/today when a resident opens the app, so the plan reaches them
-              on their next load. Nobody is sent a message, and a day with no menu shows them
-              nothing.
+              portal shows today's menu when a resident opens the app, so the plan reaches them on
+              their next load. Nobody is sent a message, and a day with no menu shows them nothing.
             </li>
             <li>
-              <strong className="text-(--color-text-primary)">What the server refuses.</strong> A
+              <strong className="text-(--color-text-primary)">What the office refuses.</strong> A
               date that is already past (PAST_DATE), and a second menu for a date that already has
               one (DUPLICATE_MENU).
             </li>

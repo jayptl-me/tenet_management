@@ -55,7 +55,7 @@ interface MenuDayRecord {
     snacks?: MenuMealItem[];
     dinner?: MenuMealItem[];
   };
-  /** Derived by the server: the date is today or later (menus.ts:33-41). */
+  /** Derived by the office: the date is today or later (menus.ts:33-41). */
   isActive: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -103,7 +103,7 @@ function longDate(dateStr: string): string {
   }
 }
 
-/** The dishes of a slot, the way the server holds them. */
+/** The dishes of a slot, the way the office holds them. */
 function dishesOf(menu: MenuDayRecord, slot: keyof MenuDayRecord['meals']): MenuMealItem[] {
   return menu.meals?.[slot] ?? [];
 }
@@ -185,7 +185,7 @@ export default function MenuDetailPage() {
     try {
       await api.delete(`menus/${menu._id}`).json();
       setWriteResult(
-        `The day was deleted and the server wrote an update entry in the audit log. The residents read the day when they open the portal.`,
+        `The day was deleted and the office wrote an update entry in the audit log. The residents read the day when they open the portal.`,
       );
       refresh();
       router.push('/menus');
@@ -202,7 +202,7 @@ export default function MenuDetailPage() {
    *
    * The target is read first, so the operator is told what the copy overwrites
    * before it happens. The write itself is a PUT with the target date as the
-   * id: the server writes the day, creates it when it is not there, and
+   * id: the office writes the day, creates it when it is not there, and
    * refuses a date that is already past (apps/api/src/routes/menus.ts:200-216).
    */
   const handleCopy = async () => {
@@ -225,7 +225,7 @@ export default function MenuDetailPage() {
         );
         existing = body.data ?? null;
       } catch (err) {
-        // The server answers 404 when the day carries no menu yet: that is the
+        // The office answers 404 when the day carries no menu yet: that is the
         // normal case for a day the office wants to fill.
         if (err instanceof ApiQueryError && err.status === 404) existing = null;
         else throw err;
@@ -249,7 +249,7 @@ export default function MenuDetailPage() {
         .json();
       setCopyOpen(false);
       setCopyResult(
-        `The meals of ${longDate(menu.date)} are now the meals of ${longDate(copyDate)}. The server wrote an update entry in the audit log and told nobody: the residents read the day when they open the portal.`,
+        `The meals of ${longDate(menu.date)} are now the meals of ${longDate(copyDate)}. The office wrote an update entry in the audit log and told nobody: the residents read the day when they open the portal.`,
       );
       refresh();
     } catch (err) {
@@ -266,7 +266,7 @@ export default function MenuDetailPage() {
         title="Day menu"
         description="The meals the kitchen planned for one day"
         backHref="/menus"
-        error={queryErrorMessage || 'The server holds no menu for this day.'}
+        error={queryErrorMessage || 'The office holds no menu for this day.'}
         maxWidth="full"
       />
     );
@@ -311,7 +311,7 @@ export default function MenuDetailPage() {
                 const url = generateWhatsAppUrl(phone, text);
                 window.open(url, '_blank', 'noopener,noreferrer');
               }}
-              title="Opens WhatsApp with the menu of this day. The server records nothing and nobody is told."
+              title="Opens WhatsApp with the menu of this day. The office records nothing and nobody is told."
             >
               <MessageCircle className="h-4 w-4" />
               Share in WhatsApp
@@ -398,21 +398,21 @@ export default function MenuDetailPage() {
             </div>
           </DetailCard>
 
-          {/* What the residents get, and what the server does not hold. */}
+          {/* What the residents get, and what the office does not hold. */}
           <DetailCard title="What the residents read" icon={<CalendarDays />}>
             <div className="space-y-2 text-sm leading-relaxed text-(--color-text-secondary)">
               <p>
-                The residents pull this menu. The portal reads GET /menus/today when a resident
-                opens the app, so the plan reaches them on their next load. Nobody is told that the
-                plan changed, and a day with no menu shows them nothing.
+                The residents pull this menu. The portal shows today's menu when a resident opens
+                the app, so the plan reaches them on their next load. Nobody is told that the plan
+                changed, and a day with no menu shows them nothing.
               </p>
               <p>
-                Who ate: the server does not record it. A menu is a plan, not an attendance sheet,
+                Who ate: the office does not record it. A menu is a plan, not an attendance sheet,
                 and there is no table of who ate what.
               </p>
               <p>
                 What the residents said about the food is on the meals page. The share in WhatsApp
-                opens a chat with the number of the office and the text of the day: the server
+                opens a chat with the number of the office and the text of the day: the office
                 records nothing about it, so that share leaves no trace on this page. The portal
                 pull above is the only delivery the product keeps.
               </p>
@@ -424,7 +424,7 @@ export default function MenuDetailPage() {
               </Link>
               {isPast && (
                 <p className="text-xs font-semibold text-(--color-warning-800)">
-                  This day is past. The server refuses to edit it, so the plan can only be read.
+                  This day is past. The office refuses to edit it, so the plan can only be read.
                 </p>
               )}
             </div>
@@ -500,7 +500,7 @@ export default function MenuDetailPage() {
           <DetailCard title="The write trail of this day" icon={<CalendarDays />}>
             {auditPending ? (
               <p className="text-sm font-medium text-(--color-text-muted)">
-                The server is reading the write trail...
+                The office is reading the write trail...
               </p>
             ) : auditErrorMessage ? (
               <p className="text-sm font-semibold text-(--color-danger-700)">{auditErrorMessage}</p>
@@ -533,7 +533,7 @@ export default function MenuDetailPage() {
               />
             ) : (
               <p className="text-sm text-(--color-text-muted)">
-                The server holds no write trail for this day yet. The entries it keeps expire after
+                The office holds no write trail for this day yet. The entries it keeps expire after
                 90 days.
               </p>
             )}
@@ -551,7 +551,7 @@ export default function MenuDetailPage() {
       <ConfirmModal
         open={deleteOpen}
         title="Delete the menu of this day"
-        message={`The server deletes the menu of ${menu ? longDate(menu.date) : 'this day'} and writes a delete entry in the audit log. The residents who already read it are not told, and a resident who opens the portal on that day sees no menu at all.`}
+        message={`The office deletes the menu of ${menu ? longDate(menu.date) : 'this day'} and writes a delete entry in the audit log. The residents who already read it are not told, and a resident who opens the portal on that day sees no menu at all.`}
         confirmLabel="Delete the day"
         loading={deleting}
         onConfirm={() => void handleDelete()}
@@ -564,8 +564,8 @@ export default function MenuDetailPage() {
         title={`Fill ${copyDate ? longDate(copyDate) : 'the chosen day'} with this menu`}
         message={
           copyTarget
-            ? `The server already holds a menu for ${longDate(copyTarget.date)}: ${copyTarget.meals?.breakfast?.length ?? 0} breakfast, ${copyTarget.meals?.lunch?.length ?? 0} lunch, ${copyTarget.meals?.snacks?.length ?? 0} snacks and ${copyTarget.meals?.dinner?.length ?? 0} dinner dishes. The copy overwrites every slot of that day, writes an update entry in the audit log, and sends no message.`
-            : `The server holds no menu for ${copyDate ? longDate(copyDate) : 'that day'}. The copy writes the four slots of this day onto it, writes an update entry in the audit log, and sends no message.`
+            ? `The office already holds a menu for ${longDate(copyTarget.date)}: ${copyTarget.meals?.breakfast?.length ?? 0} breakfast, ${copyTarget.meals?.lunch?.length ?? 0} lunch, ${copyTarget.meals?.snacks?.length ?? 0} snacks and ${copyTarget.meals?.dinner?.length ?? 0} dinner dishes. The copy overwrites every slot of that day, writes an update entry in the audit log, and sends no message.`
+            : `The office holds no menu for ${copyDate ? longDate(copyDate) : 'that day'}. The copy writes the four slots of this day onto it, writes an update entry in the audit log, and sends no message.`
         }
         confirmLabel="Copy the meals"
         loading={copying}

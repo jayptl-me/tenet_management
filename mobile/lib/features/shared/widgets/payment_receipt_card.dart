@@ -61,7 +61,7 @@ class PaymentReceiptCard extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               amount == null
-                  ? 'Amount not reported by the server'
+                  ? 'Amount not reported yet'
                   : formatMoney(amount),
               textAlign: TextAlign.center,
               style: text.headlineSmall?.copyWith(

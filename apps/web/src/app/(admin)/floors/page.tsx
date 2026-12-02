@@ -171,10 +171,10 @@ function FloorsContent() {
   const queryErrorMessage = errorMessage(queryError);
 
   /**
-   * The building, as the server reports it.
+   * The building, as the office reports it.
    *
-   * Every number here is the sum of the server's own per floor figures, over
-   * the whole set of floors the server returned. The server does not filter
+   * Every number here is the sum of the office's own per floor figures, over
+   * the whole set of floors the office returned. The office does not filter
    * floors, so the filters below narrow the screen and not these numbers.
    */
   const building = useMemo(() => {
@@ -237,18 +237,18 @@ function FloorsContent() {
     setError('');
     try {
       await api.delete(`floors/${deleteTarget._id}`).json();
-      // The server committed a hard delete: the floor row is gone and the
+      // The office committed a hard delete: the floor row is gone and the
       // service rows of that floor went with it. Say what it did, not what the
       // office hoped for.
       setDeleteResult(
-        `Floor ${deleteTarget.label} is gone. The server deleted the row, removed the service ` +
+        `Floor ${deleteTarget.label} is gone. The office deleted the row, removed the service ` +
           `rows that belonged to that floor and wrote a delete entry in the audit log. It is a ` +
           `hard delete: the floor and everything that hung off it are gone.`,
       );
       setDeleteTarget(null);
       await queryClient.invalidateQueries({ queryKey: FLOORS_KEY });
     } catch (err) {
-      // The server's answer is the one that matters: it refuses while active
+      // The office's answer is the one that matters: it refuses while active
       // rooms or washing machines are still on the floor.
       setError((await parseApiError(err)).message);
     } finally {
@@ -412,7 +412,7 @@ function FloorsContent() {
           {
             label: 'Floors',
             value: String(floors.length),
-            hint: 'the levels the server reports',
+            hint: 'the levels the office reports',
             tone: 'brand',
           },
           {
@@ -495,14 +495,14 @@ function FloorsContent() {
             <EmptyState
               icon={<Building2 className="h-10 w-10" />}
               title="No floors yet"
-              description="Add the first floor: the server writes the level, seeds a service status for every per-floor amenity and counts the rooms you put on it. The level number is filled in with the next free level."
+              description="Add the first floor: the office writes the level, seeds a service status for every per-floor amenity and counts the rooms you put on it. The level number is filled in with the next free level."
               action={{ label: 'Add the first floor', onClick: () => router.push('/floors/new') }}
             />
           ) : (
             <EmptyState
               icon={<Building2 className="h-10 w-10" />}
               title="No floor in this view"
-              description="The server reports a floor for every level of the building, but none of them matches the search and the health filter in the address bar."
+              description="The office reports a floor for every level of the building, but none of them matches the search and the health filter in the address bar."
               action={{ label: 'Clear the filters', onClick: clearAllFilters }}
             />
           )
@@ -539,14 +539,14 @@ function FloorsContent() {
               <EmptyState
                 icon={<Building2 className="h-10 w-10" />}
                 title="No floor in this view"
-                description="The server reports a floor for every level of the building, but none of them matches the search and the health filter in the address bar."
+                description="The office reports a floor for every level of the building, but none of them matches the search and the health filter in the address bar."
                 action={{ label: 'Clear the filters', onClick: clearAllFilters }}
               />
             ) : (
               <EmptyState
                 icon={<Building2 className="h-10 w-10" />}
                 title="No floors yet"
-                description="Add the first floor: the server writes the level, seeds a service status for every per-floor amenity and counts the rooms you put on it. The level number is filled in with the next free level."
+                description="Add the first floor: the office writes the level, seeds a service status for every per-floor amenity and counts the rooms you put on it. The level number is filled in with the next free level."
                 action={{ label: 'Add the first floor', onClick: () => router.push('/floors/new') }}
               />
             )
@@ -592,13 +592,13 @@ function FloorsContent() {
       <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
         <p>
           <Info className="mr-1 inline h-3 w-3" />
-          Every number in the band is the server&apos;s own count over the whole set of floors it
-          reports, not over the rows on screen. The server does not filter floors, so the search and
+          Every number in the band is the office&apos;s own count over the whole set of floors it
+          reports, not over the rows on screen. The office does not filter floors, so the search and
           the health filter narrow this screen and leave those numbers over the whole building.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Rooms</strong> is the active rooms of
-          the floor over the room count the floor record carries. The server keeps that count in
+          the floor over the room count the floor record carries. The office keeps that count in
           step with the active rooms of the floor every time a room is saved or retired.
         </p>
         <p>
@@ -613,7 +613,7 @@ function FloorsContent() {
         </p>
         <p>
           <DoorOpen className="mr-1 inline h-3 w-3" />A floor is deleted only when it is empty of
-          active rooms and of washing machines. The server refuses the delete otherwise and says how
+          active rooms and of washing machines. The office refuses the delete otherwise and says how
           many are in the way.
         </p>
       </div>
@@ -621,7 +621,7 @@ function FloorsContent() {
       <ConfirmModal
         open={!!deleteTarget}
         title="Delete the floor"
-        message={`The server deletes the floor row and the service rows that belonged to it, and writes a delete entry in the audit log. It refuses while active rooms (${
+        message={`The office deletes the floor row and the service rows that belonged to it, and writes a delete entry in the audit log. It refuses while active rooms (${
           deleteTarget?.stats.activeRooms ?? 0
         }) or washing machines are still on it. The floor number and the label are free again afterwards.`}
         confirmLabel="Delete the floor"

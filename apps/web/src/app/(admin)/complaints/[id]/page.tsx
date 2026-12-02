@@ -98,7 +98,7 @@ export default function ComplaintDetailPage() {
   const id = params.id;
   const [isSaving, setIsSaving] = useState(false);
   const [quickResolveOpen, setQuickResolveOpen] = useState(false);
-  // Outcome of the last write, as reported by the server.
+  // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
 
   const {
@@ -118,10 +118,10 @@ export default function ComplaintDetailPage() {
   });
 
   /**
-   * Re-read the complaint from the server. The screen then renders the server
+   * Re-read the complaint from the office. The screen then renders the office
    * state (status badge, notes, timestamps) instead of a locally asserted
    * outcome. The prefix covers this record's detail key (`['complaints', id]`)
-   * and the list and stats keys, so every complaint view re-reads the server.
+   * and the list and stats keys, so every complaint view re-reads the office.
    */
   const refreshAfterMutation = async () => {
     await queryClient.invalidateQueries({ queryKey: COMPLAINTS_PREFIX });
@@ -142,7 +142,7 @@ export default function ComplaintDetailPage() {
       await refreshAfterMutation();
       const serverStatus = res.data?.status ?? status;
       setWriteResult(
-        `Status saved. The server now reports this complaint as "${serverStatus.replace(/_/g, ' ')}".`,
+        `Status saved. The office now reports this complaint as "${serverStatus.replace(/_/g, ' ')}".`,
       );
       reset({
         status: serverStatus as ComplaintUpdateForm['status'],
@@ -153,7 +153,7 @@ export default function ComplaintDetailPage() {
     }
   };
 
-  // Seed the form from the server's record, once per record.
+  // Seed the form from the office's record, once per record.
   const seededId = useRef<string | null>(null);
   useEffect(() => {
     if (!complaint) return;
@@ -175,7 +175,7 @@ export default function ComplaintDetailPage() {
         await refreshAfterMutation();
         const serverStatus = res.data?.status ?? data.status;
         setWriteResult(
-          `Update saved. The server now reports this complaint as "${serverStatus.replace(/_/g, ' ')}".`,
+          `Update saved. The office now reports this complaint as "${serverStatus.replace(/_/g, ' ')}".`,
         );
         reset({
           status: serverStatus as ComplaintUpdateForm['status'],

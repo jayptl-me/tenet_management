@@ -114,7 +114,7 @@ export default function EnquiryDetailPage() {
   const queryClient = useQueryClient();
   const id = params.id;
   const [isSaving, setIsSaving] = useState(false);
-  // Outcome of the last write, as reported by the server.
+  // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
 
   const {
@@ -133,7 +133,7 @@ export default function EnquiryDetailPage() {
     defaultValues: { status: 'new', notes: '' },
   });
 
-  // Seed the form from the server's record, once per record.
+  // Seed the form from the office's record, once per record.
   const seededId = useRef<string | null>(null);
   useEffect(() => {
     if (!enquiry) return;
@@ -146,10 +146,10 @@ export default function EnquiryDetailPage() {
   }, [enquiry, reset]);
 
   /**
-   * Re-read the enquiry from the server. The screen then renders the server
+   * Re-read the enquiry from the office. The screen then renders the office
    * state (status badge, notes, timestamps) instead of a locally asserted
    * outcome. The prefix covers this record's detail key (`['enquiries', id]`)
-   * and the list and stats keys, so every enquiry view re-reads the server.
+   * and the list and stats keys, so every enquiry view re-reads the office.
    */
   const refreshAfterMutation = async () => {
     await queryClient.invalidateQueries({ queryKey: ENQUIRIES_PREFIX });
@@ -165,7 +165,7 @@ export default function EnquiryDetailPage() {
         await refreshAfterMutation();
         const serverStatus = res.data?.status ?? data.status;
         setWriteResult(
-          `Update saved. The server now reports this enquiry as "${serverStatus.replace(/_/g, ' ')}".`,
+          `Update saved. The office now reports this enquiry as "${serverStatus.replace(/_/g, ' ')}".`,
         );
         reset({
           status: serverStatus as EnquiryUpdateForm['status'],

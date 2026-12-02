@@ -45,7 +45,7 @@ interface MenuMealItem {
   category?: string;
 }
 
-/** One day of the plan, as the server sends it. */
+/** One day of the plan, as the office sends it. */
 interface MenuDayRecord {
   _id: string;
   date: string;
@@ -55,7 +55,7 @@ interface MenuDayRecord {
     snacks?: MenuMealItem[];
     dinner?: MenuMealItem[];
   };
-  /** Derived by the server: the date is today or later (menus.ts:33-41). */
+  /** Derived by the office: the date is today or later (menus.ts:33-41). */
   isActive: boolean;
   createdAt?: string;
 }
@@ -89,10 +89,10 @@ const STATUS_FILTERS = ['all', 'upcoming', 'past'] as const;
 /**
  * The business day of the office.
  *
- * The server keeps the business day in the PG timezone (Asia/Kolkata by
+ * The office keeps the business day in the PG timezone (Asia/Kolkata by
  * default, apps/api/src/lib/env.ts:51) and refuses a menu for a date that is
  * already past (apps/api/src/routes/menus.ts:132-140). The office reads the
- * same calendar day, so the two agree; if they ever did not, the server's
+ * same calendar day, so the two agree; if they ever did not, the office's
  * refusal is what the operator sees.
  */
 function localTodayYmd(): string {
@@ -162,7 +162,7 @@ function weekdayOf(dateStr: string): string {
 
 interface DayView {
   date: string;
-  /** The menu the server holds for the day, when it holds one. */
+  /** The menu the office holds for the day, when it holds one. */
   menu: MenuDayRecord | null;
   isToday: boolean;
   isPast: boolean;
@@ -177,7 +177,7 @@ interface DayView {
   variant: 'success' | 'warning' | 'neutral';
 }
 
-/** Builds the day the grid draws, from the menu the server holds (or not). */
+/** Builds the day the grid draws, from the menu the office holds (or not). */
 function toDayView(date: string, menu: MenuDayRecord | null, today: string): DayView {
   const items = {
     breakfast: menu?.meals?.breakfast ?? [],
@@ -288,7 +288,7 @@ function DayCell({ day }: { day: DayView }) {
           </Link>
         ) : day.isPast ? (
           <p className="text-2xs font-medium text-(--color-text-muted)">
-            The server refuses a menu for a past date.
+            The office refuses a menu for a past date.
           </p>
         ) : (
           <Link
@@ -334,7 +334,7 @@ function MenusContent() {
   /**
    * The week in view.
    *
-   * The server answers with the days it holds, sorted by the date, so the
+   * The office answers with the days it holds, sorted by the date, so the
    * grid reads Monday to Sunday without the client sorting anything.
    */
   const {
@@ -349,7 +349,7 @@ function MenusContent() {
   /**
    * The days the search matches, over the whole set of menus.
    *
-   * The server matches a dish name across the four slots, or an exact date
+   * The office matches a dish name across the four slots, or an exact date
    * (apps/api/src/routes/menus.ts:83-99). The answer is not scoped to the
    * week, so the page can say where else the dish was served.
    */
@@ -364,9 +364,9 @@ function MenusContent() {
   );
 
   /**
-   * How many menus the server holds in all.
+   * How many menus the office holds in all.
    *
-   * One row is enough: the answer is the count the server reports, and it
+   * One row is enough: the answer is the count the office reports, and it
    * tells the page whether the office has ever planned anything.
    */
   const { data: countBody } = useApiBodyQuery<MenusListBody>(['menus', 'count'], 'menus?limit=1', {
@@ -398,7 +398,7 @@ function MenusContent() {
    *
    * A search narrows the week to the days that match it; the status filter
    * narrows it to the days that are still ahead or the days that are gone.
-   * The filter is the screen's own: the server has no "days with a gap"
+   * The filter is the screen's own: the office has no "days with a gap"
    * filter, so the legend says what the filter does.
    */
   const gridDays = useMemo(() => {
@@ -423,7 +423,7 @@ function MenusContent() {
   const slotsToFill = gridDays.reduce((total, day) => total + day.emptySlots, 0);
   const dishesOnBoard = gridDays.reduce((total, day) => total + day.dishes, 0);
 
-  /** The first day of the week that the server still accepts a menu for. */
+  /** The first day of the week that the office still accepts a menu for. */
   const firstPlannable = useMemo(() => {
     const candidate = weekDates.find((date) => date >= today);
     return candidate ?? today;
@@ -472,7 +472,7 @@ function MenusContent() {
    * The export of the week in view.
    *
    * It writes the days the grid shows, so the file and the screen carry the
-   * same days. The server holds one menu per date (the date is unique), so
+   * same days. The office holds one menu per date (the date is unique), so
    * there is nothing to page through: the week is the whole set.
    */
   const handleExportCsv = () => {
@@ -532,7 +532,7 @@ function MenusContent() {
             label: 'Days in view',
             value: weekReadFailed ? '—' : String(gridDays.length),
             hint: weekReadFailed
-              ? 'unavailable while the server read is failing'
+              ? 'unavailable while the office read is failing'
               : `of the ${weekDates.length} days of the week of ${shortDate(weekStart)}`,
             tone: 'brand',
           },
@@ -540,15 +540,15 @@ function MenusContent() {
             label: 'Days to plan',
             value: weekReadFailed ? '—' : String(daysToPlan),
             hint: weekReadFailed
-              ? 'unavailable while the server read is failing'
-              : 'the server holds no menu for these days',
+              ? 'unavailable while the office read is failing'
+              : 'the office holds no menu for these days',
             tone: daysToPlan > 0 ? 'warning' : 'success',
           },
           {
             label: 'Slots to fill',
             value: weekReadFailed ? '—' : String(slotsToFill),
             hint: weekReadFailed
-              ? 'unavailable while the server read is failing'
+              ? 'unavailable while the office read is failing'
               : 'a meal slot of a planned day that holds no dish',
             tone: slotsToFill > 0 ? 'warning' : 'success',
           },
@@ -556,7 +556,7 @@ function MenusContent() {
             label: 'Dishes on the board',
             value: weekReadFailed ? '—' : String(dishesOnBoard),
             hint: weekReadFailed
-              ? 'unavailable while the server read is failing'
+              ? 'unavailable while the office read is failing'
               : 'every dish of the days in view',
             tone: 'default',
           },
@@ -636,13 +636,13 @@ function MenusContent() {
 
       {isLoading ? (
         <p className="text-sm font-medium text-(--color-text-muted)">
-          The server is loading the week of {shortDate(weekStart)}...
+          The office is loading the week of {shortDate(weekStart)}...
         </p>
       ) : weekReadFailed ? null : nothingPlannedYet ? (
         <EmptyState
           icon={<ClipboardList className="h-10 w-10" />}
           title="No menu is planned yet"
-          description={`The residents read the menu of the day from the portal, so a day with no menu shows them nothing. The kitchen serves breakfast, lunch and dinner, and snacks when there is one. The server refuses a date that is already past, so the first day it still takes is ${longDate(firstPlannable)}.`}
+          description={`The residents read the menu of the day from the portal, so a day with no menu shows them nothing. The kitchen serves breakfast, lunch and dinner, and snacks when there is one. The office refuses a date that is already past, so the first day it still takes is ${longDate(firstPlannable)}.`}
           action={{
             label: `Plan ${longDate(firstPlannable)}`,
             onClick: () => router.push(`/menus/new?date=${firstPlannable}`),
@@ -651,7 +651,7 @@ function MenusContent() {
       ) : weekHasNoMenu ? (
         <>
           <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3 text-xs font-semibold text-(--color-warning-800)">
-            {`No menu is planned for the week of ${shortDate(weekStart)}. The residents read the menu of the day from the portal, so these days show them nothing. The first day the server still takes is ${longDate(firstPlannable)}.`}
+            {`No menu is planned for the week of ${shortDate(weekStart)}. The residents read the menu of the day from the portal, so these days show them nothing. The first day the office still takes is ${longDate(firstPlannable)}.`}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
             {gridDays.map((day) => (
@@ -672,7 +672,7 @@ function MenusContent() {
           }
           description={
             search !== ''
-              ? 'The search runs across every menu the server holds, so the dish may be served on another week. The days it matched outside this week are listed below.'
+              ? 'The search runs across every menu the office holds, so the dish may be served on another week. The days it matched outside this week are listed below.'
               : 'The filter hides every day of this week. Clear it to see the week again.'
           }
           action={{
@@ -698,7 +698,7 @@ function MenusContent() {
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
           <p className="text-xs font-bold text-(--color-text-primary)">
             {isSearchLoading
-              ? 'The server is looking for the days that match...'
+              ? 'The office is looking for the days that match...'
               : `${otherMatches.length} other day${otherMatches.length === 1 ? '' : 's'} serve "${search}"`}
           </p>
           {!isSearchLoading && otherMatches.length > 0 && (
@@ -750,17 +750,17 @@ function MenusContent() {
           carries a menu with a slot still empty.
         </p>
         <p>
-          <strong className="text-(--color-text-secondary)">Not planned</strong> means the server
+          <strong className="text-(--color-text-secondary)">Not planned</strong> means the office
           holds no menu for that date.
         </p>
         <p>
-          The residents are not told when a menu changes. The portal reads GET /menus/today when a
+          The residents are not told when a menu changes. The portal shows today's menu when a
           resident opens the app, so a menu reaches them on their next load, and a day with no menu
           shows them nothing.
         </p>
         <p>
           <TriangleAlert className="mr-1 inline h-3 w-3" />
-          The search runs across every menu the server holds, so a dish served in another week is
+          The search runs across every menu the office holds, so a dish served in another week is
           found there. The days and the status filter live in the address bar, so this view is a
           link.
         </p>

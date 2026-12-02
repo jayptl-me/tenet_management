@@ -137,7 +137,7 @@ export default function EditVisitorPage() {
     { enabled: Boolean(id), refetchOnWindowFocus: false },
   );
 
-  // The server answers with one record. Anything else is not a pass.
+  // The office answers with one record. Anything else is not a pass.
   const visitor = fetchedVisitor && !Array.isArray(fetchedVisitor) ? fetchedVisitor : null;
   const isLoading = isPending;
 
@@ -191,7 +191,7 @@ export default function EditVisitorPage() {
           },
         })
         .json();
-      // The record the operator lands on is the record the server holds.
+      // The record the operator lands on is the record the office holds.
       queryClient.invalidateQueries({ queryKey: ['visitors', 'detail', id] });
       queryClient.invalidateQueries({ queryKey: ['visitors', 'list'] });
       queryClient.invalidateQueries({ queryKey: ['visitors', 'count'] });
@@ -212,7 +212,7 @@ export default function EditVisitorPage() {
         title="Edit Visitor"
         description="Update the details of a visitor pass"
         backHref={`/visitors/${id}`}
-        error={errorMessage(queryError) || 'The server reports no visitor pass for this id.'}
+        error={errorMessage(queryError) || 'The office reports no visitor pass for this id.'}
         maxWidth="form"
       />
     );
@@ -405,13 +405,13 @@ export default function EditVisitorPage() {
         <FormSection
           title="What this save commits"
           icon={<FileText />}
-          description="What the server writes, and what the resident hears"
+          description="What the office writes, and what the resident hears"
           divided
         >
           <ul className="space-y-2 text-xs font-medium text-(--color-text-secondary)">
             <li>
               <strong className="text-(--color-text-primary)">The details of the pass.</strong> The
-              server writes the name, the phone, the purpose and the expected hour, and writes an
+              office writes the name, the phone, the purpose and the expected hour, and writes an
               update entry in the audit log with the fields that moved. It refuses a name under two
               characters and a phone that is not an Indian mobile in the +91 form.
             </li>
@@ -420,7 +420,7 @@ export default function EditVisitorPage() {
                 The state of the pass does not move.
               </strong>{' '}
               The save cannot change the state: the gate does that with Arrive, Depart, Cancel and
-              Re-approve, and the server refuses every other way in. The resident this visit is
+              Re-approve, and the office refuses every other way in. The resident this visit is
               pinned to cannot be changed here either.
             </li>
             <li>

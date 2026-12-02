@@ -120,10 +120,10 @@ interface TenantRow {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-/** The attendance rows the server serves in one page. */
+/** The attendance rows the office serves in one page. */
 const ATTENDANCE_LIMIT = 100;
 
-/** The service updates the server lists for the notification panel. */
+/** The service updates the office lists for the notification panel. */
 const NOTIFICATION_LIMIT = 100;
 
 /** The first day of the window. */
@@ -137,7 +137,7 @@ function toOf(leave: LeaveDetail): string {
 }
 
 /**
- * The days of the window, counted the way the server counts them: the first
+ * The days of the window, counted the way the office counts them: the first
  * day and the last day are both inside the window (leaves.ts:17-26).
  */
 function inclusiveDays(from: string, to: string): number {
@@ -147,7 +147,7 @@ function inclusiveDays(from: string, to: string): number {
   return Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
 }
 
-/** Every day of the window, as the calendar strings the server stores. */
+/** Every day of the window, as the calendar strings the office stores. */
 function eachDateInclusive(from: string, to: string): string[] {
   const dates: string[] = [];
   const start = new Date(`${from}T00:00:00.000Z`);
@@ -246,7 +246,7 @@ export default function LeaveDetailPage() {
    * The leave itself.
    *
    * The payload is read with the shared query stack, and the record is re-read
-   * from the server after every write, so the page shows what the server
+   * from the office after every write, so the page shows what the office
    * holds and not what the office believes it wrote.
    */
   const {
@@ -269,7 +269,7 @@ export default function LeaveDetailPage() {
   /**
    * The attendance records of the window.
    *
-   * These are the records the leave wrote: the server marks each day of an
+   * These are the records the leave wrote: the office marks each day of an
    * approved leave as on_leave, and a day with a real on-site check-in is kept
    * (leaves.ts:33-79).
    */
@@ -291,7 +291,7 @@ export default function LeaveDetailPage() {
    *
    * The API pushes a service_update notification on every decision and carries
    * the reason in the body (leaves.ts:180-219). The admin can read the
-   * notification the server holds, so the office can see whether the resident
+   * notification the office holds, so the office can see whether the resident
    * was told at all.
    */
   const { data: notifications } = useApiBodyQuery<NotificationsBody>(
@@ -308,7 +308,7 @@ export default function LeaveDetailPage() {
     return rows.find((row) => row?.data?.leaveId === id) ?? null;
   }, [notifications, id]);
 
-  /** The write trail of this leave. The server keeps the entries for 90 days. */
+  /** The write trail of this leave. The office keeps the entries for 90 days. */
   const {
     data: auditTrail,
     isPending: auditPending,
@@ -363,7 +363,7 @@ export default function LeaveDetailPage() {
       }
       refresh();
     } catch (err) {
-      // The server's answer is the one that matters: it refuses with
+      // The office's answer is the one that matters: it refuses with
       // LEAVE_NOT_PENDING or OVERLAPPING_LEAVE.
       setActionError((await parseApiError(err)).message);
     } finally {

@@ -180,7 +180,7 @@ function AttendanceForm() {
   /**
    * The resident of the record.
    *
-   * The server holds the name, the room and the bed, so the form does not
+   * The office holds the name, the room and the bed, so the form does not
    * carry a name of its own.
    */
   const tenantQuery = useApiQuery<TenantRow>(
@@ -197,7 +197,7 @@ function AttendanceForm() {
   /**
    * The record that already exists for this resident and this day.
    *
-   * The server refuses a second record for the same resident and day
+   * The office refuses a second record for the same resident and day
    * (apps/api/src/routes/attendance.ts:240-245), so the form checks first and
    * shows the record that is in the way instead of writing over it.
    */
@@ -316,7 +316,7 @@ function AttendanceForm() {
                 </div>
               )}
               <p className="mt-2 text-xs text-(--color-text-muted)">
-                A leave day is normally written by the approval of the leave: the server marks every
+                A leave day is normally written by the approval of the leave: the office marks every
                 day of the range as on leave unless the resident was on site that day. A leave you
                 write by hand should name the leave in the notes.
               </p>
@@ -351,7 +351,7 @@ function AttendanceForm() {
               This resident already has a record for this day
             </p>
             <p className="text-2xs mt-1 font-medium text-(--color-danger-800)">
-              The server holds a record for this resident on {existing.date}:{' '}
+              The office holds a record for this resident on {existing.date}:{' '}
               <StatusBadge
                 variant={statusToVariant(existing.status)}
                 label={STATUS_LABELS[existing.status] ?? existing.status}
@@ -359,7 +359,7 @@ function AttendanceForm() {
               in at {formatClock(existing.checkInTime ?? existing.checkIn)}, out at{' '}
               {formatClock(existing.checkOutTime ?? existing.checkOut)}
               {existing.recordedBy?.name ? `, recorded by ${existing.recordedBy.name}` : ''}. The
-              server refuses a second record for the same resident and day, so this form will not
+              office refuses a second record for the same resident and day, so this form will not
               write over it.
             </p>
             <Link
@@ -382,15 +382,15 @@ function AttendanceForm() {
               <strong className="text-(--color-text-primary)">
                 One record: {residentLabel} on {dayLabel}, marked {STATUS_LABELS[status] ?? status}.
               </strong>{' '}
-              The server writes it with your name on it, adds a create entry in the audit log, and
+              The office writes it with your name on it, adds a create entry in the audit log, and
               refuses a second record for the same resident and day.
             </li>
             <li>
               The resident sees this row in their attendance history the next time they open the
-              app. Nothing is sent to them: the server sends no message for a manual mark.
+              app. Nothing is sent to them: the office sends no message for a manual mark.
             </li>
             <li>
-              An absent mark does not change what the resident owes. Nothing in the server reads an
+              An absent mark does not change what the resident owes. Nothing in the office reads an
               attendance mark when it raises a bill: the bill comes from the rent on the resident
               record.
             </li>

@@ -101,7 +101,7 @@ export function DocumentUpload({
         data: { url: string; docType: string; idNumberMasked?: string; message: string };
       }>();
 
-      // No success toast: the server's own message is shown by the caller's
+      // No success toast: the office's own message is shown by the caller's
       // onUploaded handler, which re-reads the record and renders the state the
       // server holds. A local "uploaded successfully" would claim an outcome
       // this component cannot see.

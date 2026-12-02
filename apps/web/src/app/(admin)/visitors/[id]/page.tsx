@@ -73,7 +73,7 @@ interface AuditEntry {
   userId?: { name?: string } | null;
 }
 
-/** The answer of a gate write: the record the server returns after the write. */
+/** The answer of a gate write: the record the office returns after the write. */
 interface GateWriteResult {
   success: boolean;
   data?: {
@@ -130,7 +130,7 @@ function visitDurationMs(
 /**
  * When the pass is expected, in the words of the gate desk.
  *
- * The hour is the server's (expectedArrival). A pass whose hour has passed
+ * The hour is the office's (expectedArrival). A pass whose hour has passed
  * without an arrival is overdue: the gate sheet and the day disagree.
  */
 function visitWindow(
@@ -280,7 +280,7 @@ export default function VisitorDetailPage() {
     error: queryError,
   } = useApiQuery<VisitorDetail>(VISITOR_KEY(id), `visitors/${id}`, { enabled: Boolean(id) });
 
-  // The server answers with one record. Anything else is not a pass, and the
+  // The office answers with one record. Anything else is not a pass, and the
   // page says so instead of rendering an empty record.
   const visitor = rawVisitor && !Array.isArray(rawVisitor) ? rawVisitor : null;
   const error = errorMessage(queryError);
@@ -289,7 +289,7 @@ export default function VisitorDetailPage() {
    * The write trail of this pass.
    *
    * The audit route filters by the record, so this is the trail of this pass
-   * and not of every pass (apps/api/src/routes/audit.ts:13-52). The server
+   * and not of every pass (apps/api/src/routes/audit.ts:13-52). The office
    * keeps the entries for 90 days.
    */
   const {
@@ -312,10 +312,10 @@ export default function VisitorDetailPage() {
   /**
    * A gate stamp.
    *
-   * The server owns the state machine and the clock: it refuses an arrival on
+   * The office owns the state machine and the clock: it refuses an arrival on
    * a pass that is not expected, a departure on a pass that did not arrive, a
    * cancellation on a pass that already arrived and a re-approval on a pass
-   * that is not cancelled. The message after the write says what the server
+   * that is not cancelled. The message after the write says what the office
    * committed and what the resident was told.
    */
   const handleLifecycleAction = async (action: string) => {
@@ -459,8 +459,8 @@ export default function VisitorDetailPage() {
                   </ul>
                 )}
                 <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                  The resident who registered this visit receives the updates. When no message is sent,
-                  the resident finds out at the gate.
+                  The resident who registered this visit receives the updates. When no message is
+                  sent, the resident finds out at the gate.
                 </p>
               </DetailCard>
 

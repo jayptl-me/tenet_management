@@ -89,10 +89,10 @@ const STATUS_VALUES = STATUS_TABS.map((tab) => tab.key);
  */
 const COUNT_KEYS = ['approved', 'rejected', 'cancelled', 'all'] as const;
 
-/** The queue is the first hundred pending requests; the server clamps a page to 100. */
+/** The queue is the first hundred pending requests; the office clamps a page to 100. */
 const QUEUE_LIMIT = 100;
 
-/** A date the API will accept: the server validates the format on some routes. */
+/** A date the API will accept: the office validates the format on some routes. */
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 // Stable empty fallback. `?? []` would allocate a fresh array on every render
@@ -114,7 +114,7 @@ function toOf(row: LeaveRow): string {
 }
 
 /**
- * The days of the window, counted the way the server counts them: the first
+ * The days of the window, counted the way the office counts them: the first
  * day and the last day are both inside the window (leaves.ts:17-26).
  */
 function inclusiveDays(from: string, to: string): number {
@@ -160,14 +160,14 @@ function sanitizeCSVValue(val: unknown): string {
 
 interface QueueCardProps {
   leave: LeaveRow;
-  /** Called after the server answered a decision, with what it committed. */
+  /** Called after the office answered a decision, with what it committed. */
   onDecided: (message: string) => void;
 }
 
 /**
  * One request that waits for an answer.
  *
- * The card carries the three decisions the server accepts (approve, reject with
+ * The card carries the three decisions the office accepts (approve, reject with
  * a reason, cancel) so the office answers from where it stands, and it states
  * what the answer does before the answer is given: the days it marks on the
  * attendance board, and the rent it does not touch.
@@ -193,7 +193,7 @@ function LeaveQueueCard({ leave, onDecided }: QueueCardProps) {
           .put(`leaves/${leave._id}/approve`, { json: {} })
           .json<{ success: boolean; data: LeaveRow }>();
         onDecided(
-          `Approved. The server set the status to approved${
+          `Approved. The office set the status to approved${
             res.data?.approvedByName ? ` by ${res.data.approvedByName}` : ''
           }${res.data?.approvedAt ? ` on ${formatDate(res.data.approvedAt)}` : ''}, marked the days of the window on the attendance board and pushed a service_update notification to the resident. The rent is untouched: the monthly bill is raised from the resident's own record.`,
         );
@@ -202,7 +202,7 @@ function LeaveQueueCard({ leave, onDecided }: QueueCardProps) {
           .put(`leaves/${leave._id}/reject`, { json: { adminNotes: reason.trim() } })
           .json<{ success: boolean; data: LeaveRow }>();
         onDecided(
-          `Rejected. The server set the status to rejected and kept the reason in the office notes, and pushed a service_update notification to the resident: the reason travels in the body of that message, because the portal card does not show the office notes.${
+          `Rejected. The office set the status to rejected and kept the reason in the office notes, and pushed a service_update notification to the resident: the reason travels in the body of that message, because the portal card does not show the office notes.${
             res.data?.approvedAt ? ` Decided on ${formatDate(res.data.approvedAt)}.` : ''
           }`,
         );
@@ -211,13 +211,13 @@ function LeaveQueueCard({ leave, onDecided }: QueueCardProps) {
           .post(`leaves/${leave._id}/cancel`, { json: {} })
           .json<{ success: boolean; data: LeaveRow }>();
         onDecided(
-          `Cancelled. The server set the status to cancelled, wrote the entry in the audit log and pushed a service_update notification to the resident: the body says the leave was cancelled by the PG office. The attendance board is not touched.`,
+          `Cancelled. The office set the status to cancelled, wrote the entry in the audit log and pushed a service_update notification to the resident: the body says the leave was cancelled by the PG office. The attendance board is not touched.`,
         );
       }
       setShowReject(false);
       setReason('');
     } catch (err) {
-      // The server's answer is the one that matters: it refuses with
+      // The office's answer is the one that matters: it refuses with
       // LEAVE_NOT_PENDING or OVERLAPPING_LEAVE, and the office has to see it.
       setError((await parseApiError(err)).message);
     } finally {
@@ -368,7 +368,7 @@ function LeaveQueueCard({ leave, onDecided }: QueueCardProps) {
       <ConfirmModal
         open={confirm === 'approve'}
         title="Approve this leave"
-        message={`The server sets the status to approved, marks each of the ${days} day${
+        message={`The office sets the status to approved, marks each of the ${days} day${
           days === 1 ? '' : 's'
         } of the window as on leave on the attendance board (a day with a real on-site check-in is kept), writes the entry in the audit log and pushes a service_update notification to the resident. The rent does not change.`}
         confirmLabel="Approve it"
@@ -382,7 +382,7 @@ function LeaveQueueCard({ leave, onDecided }: QueueCardProps) {
       <ConfirmModal
         open={confirm === 'cancel'}
         title="Cancel this request"
-        message="The server sets the status to cancelled, writes the entry in the audit log and pushes a service_update notification to the resident: the body says the leave was cancelled by the PG office. The attendance board is not touched, and the request cannot be answered afterwards."
+        message="The office sets the status to cancelled, writes the entry in the audit log and pushes a service_update notification to the resident: the body says the leave was cancelled by the PG office. The attendance board is not touched, and the request cannot be answered afterwards."
         confirmLabel="Cancel the request"
         cancelLabel="Keep it open"
         variant="warning"
@@ -417,7 +417,7 @@ function LeavesContent() {
   const tenantFilter = tenantState.value;
   const statusFilter = statusState.value;
   // A broken date in the address bar is ignored: it must never filter the list
-  // to nothing and must never reach the server as a malformed range.
+  // to nothing and must never reach the office as a malformed range.
   const fromDate = YMD.test(fromState.value) ? fromState.value : '';
   const toDate = YMD.test(toState.value) ? toState.value : '';
 
@@ -455,7 +455,7 @@ function LeavesContent() {
   }, [baseParams, isQueue, statusFilter, page, perPage]);
 
   /**
-   * The rows of the view. In the queue the server answers with the pending
+   * The rows of the view. In the queue the office answers with the pending
    * requests (the first hundred); in the ledger it answers with one page of
    * the tab that is open.
    */
@@ -507,7 +507,7 @@ function LeavesContent() {
   const pendingTotal = pendingBody?.meta?.total ?? 0;
 
   /**
-   * The counts behind the tabs. They are read from the server for the SAME
+   * The counts behind the tabs. They are read from the office for the SAME
    * filtered set the view shows, so a tab count is exactly the number of rows
    * the office gets after clicking it.
    */
@@ -553,7 +553,7 @@ function LeavesContent() {
   /**
    * The name of the resident the filter points at.
    *
-   * The server populates the resident on every row, so the chip names the
+   * The office populates the resident on every row, so the chip names the
    * person whenever the rows of the set carry them.
    */
   const tenantFilterLabel = useMemo(() => {
@@ -581,7 +581,7 @@ function LeavesContent() {
     try {
       await api.delete(`leaves/${deleteTarget._id}`).json();
       setWriteResult(
-        'The server removed the leave record and wrote a delete entry in the audit log. The resident was not told: cancelling the request instead tells them.',
+        'The office removed the leave record and wrote a delete entry in the audit log. The resident was not told: cancelling the request instead tells them.',
       );
       setDeleteTarget(null);
       refresh();
@@ -597,7 +597,7 @@ function LeavesContent() {
    *
    * The API clamps a page to 100 rows, so the export walks the pages of the
    * filtered set instead of asking for one big page that silently arrives
-   * truncated. The operator is told how many leaves the server reports and how
+   * truncated. The operator is told how many leaves the office reports and how
    * many the file carries.
    */
   const handleExportCsv = async () => {
@@ -622,7 +622,7 @@ function LeavesContent() {
       }
 
       if (exported.length === 0) {
-        setWriteResult('Nothing to export: the server reports no leave for these filters.');
+        setWriteResult('Nothing to export: the office reports no leave for these filters.');
         return;
       }
 
@@ -671,8 +671,8 @@ function LeavesContent() {
 
       setWriteResult(
         exported.length < reportedTotal
-          ? `Export written with ${exported.length} of ${reportedTotal} leaves: the export stops at the last page the server returns, so the file is short of the whole set.`
-          : `Export written with all ${exported.length} leaves the server reports for these filters.`,
+          ? `Export written with ${exported.length} of ${reportedTotal} leaves: the export stops at the last page the office returns, so the file is short of the whole set.`
+          : `Export written with all ${exported.length} leaves the office reports for these filters.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -963,7 +963,7 @@ function LeavesContent() {
               <EmptyState
                 icon={<CalendarClock className="h-10 w-10" />}
                 title="No request is waiting under these filters"
-                description="The server reports no pending leave for the filters above."
+                description="The office reports no pending leave for the filters above."
                 action={{ label: 'Clear the filters', onClick: clearAllFilters }}
               />
             ) : (
@@ -979,7 +979,7 @@ function LeavesContent() {
               {pendingTotal > rows.length && (
                 <p className="text-2xs font-medium text-(--color-text-secondary)">
                   The queue shows the first {rows.length} of the {pendingTotal} pending requests the
-                  server reports for these filters: the server serves at most {QUEUE_LIMIT} rows in
+                  office reports for these filters: the office serves at most {QUEUE_LIMIT} rows in
                   one page.
                 </p>
               )}
@@ -1013,7 +1013,7 @@ function LeavesContent() {
               <EmptyState
                 icon={<CalendarClock className="h-10 w-10" />}
                 title="No leave matches these filters"
-                description="The server reports no leave for the filters above."
+                description="The office reports no leave for the filters above."
                 action={{ label: 'Clear the filters', onClick: clearAllFilters }}
               />
             ) : (
@@ -1076,13 +1076,13 @@ function LeavesContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Waiting for a decision</strong> is the
-          number of pending requests the server reports for these filters. The other tabs carry the
+          number of pending requests the office reports for these filters. The other tabs carry the
           same count for their own status, so a tab count is the number of rows you get after
           clicking it.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Leave days pending</strong> is the
-          number of days those requests cover, counted the way the server counts them: the first day
+          number of days those requests cover, counted the way the office counts them: the first day
           and the last day are both inside the window.
         </p>
         <p>
@@ -1095,7 +1095,7 @@ function LeavesContent() {
       <ConfirmModal
         open={!!deleteTarget}
         title="Delete this leave record"
-        message="The server removes the record and writes a delete entry in the audit log. The resident is not told: cancelling the request instead pushes a notification that says the leave was cancelled by the PG office."
+        message="The office removes the record and writes a delete entry in the audit log. The resident is not told: cancelling the request instead pushes a notification that says the leave was cancelled by the PG office."
         confirmLabel="Delete the record"
         loading={deleting}
         onConfirm={() => void handleDelete()}

@@ -449,7 +449,7 @@ export default function SettingsPage() {
         })
         .json<{ success: boolean; data?: { message?: string } }>();
 
-      // The server's own message: it revoked every token, so the operator has
+      // The office's own message: it revoked every token, so the operator has
       // to sign in again.
       setPasswordSuccess(
         res.data?.message ?? 'Password changed successfully. Please log in again.',

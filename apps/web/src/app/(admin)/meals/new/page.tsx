@@ -68,7 +68,7 @@ export default function NewMealFeedbackPage() {
   /**
    * The save.
    *
-   * The server upserts the rating for that resident, day and meal, resets the
+   * The office upserts the rating for that resident, day and meal, resets the
    * status to submitted and writes a create entry in the audit log. It sends
    * no message to the resident.
    */
@@ -195,7 +195,7 @@ export default function NewMealFeedbackPage() {
           <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
             <span>
-              The server writes one rating for this resident, this day and this meal, and it writes
+              The office writes one rating for this resident, this day and this meal, and it writes
               a create entry in the audit log with the resident, the day, the meal and the rating.
             </span>
           </li>
@@ -211,7 +211,7 @@ export default function NewMealFeedbackPage() {
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
             <span>
               The rating is the number the resident gave, from 1 to 5. The office does not compute
-              an average here: the server averages the ratings of a meal service on the list page.
+              an average here: the office averages the ratings of a meal service on the list page.
             </span>
           </li>
         </ul>
@@ -224,7 +224,7 @@ export default function NewMealFeedbackPage() {
             <li className="flex items-start gap-2">
               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
               <span>
-                A day that has not happened yet (FUTURE_DATE_INVALID) and a resident the server does
+                A day that has not happened yet (FUTURE_DATE_INVALID) and a resident the office does
                 not know.
               </span>
             </li>
@@ -232,14 +232,14 @@ export default function NewMealFeedbackPage() {
               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
               <span>
                 A rating outside 1 to 5, and a comment longer than 500 characters. The categories
-                are the ones the server knows: taste, variety, quantity, cleanliness and service.
+                are the ones the office knows: taste, variety, quantity, cleanliness and service.
               </span>
             </li>
           </ul>
           <p className="text-2xs mt-2 flex items-start gap-2 font-medium text-(--color-text-muted)">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             The resident is not told about this write. A rating recorded on their behalf appears in
-            their portal as theirs, and the only message the server sends them is the one that
+            their portal as theirs, and the only message the office sends them is the one that
             follows a status moving.
           </p>
         </div>

@@ -57,7 +57,7 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>;
 
-/** The resident record the server holds, as the preview needs it. */
+/** The resident record the office holds, as the preview needs it. */
 interface TenantStay {
   _id: string;
   bedId?: string | null;
@@ -73,7 +73,7 @@ function fmtMoney(value: number | undefined): string {
   return `₹${value.toLocaleString('en-IN')}`;
 }
 
-/** The days of the window, counted the way the server counts them. */
+/** The days of the window, counted the way the office counts them. */
 function inclusiveDays(from: string, to: string): number | null {
   if (!from || !to) return null;
   const start = new Date(`${from}T00:00:00.000Z`);
@@ -85,7 +85,7 @@ function inclusiveDays(from: string, to: string): number | null {
 function periodSummary(from: string, to: string): string {
   const n = inclusiveDays(from, to);
   if (n == null) return 'Pick both dates to preview the leave window.';
-  if (n <= 0) return 'The from date is after the to date. The server refuses that window.';
+  if (n <= 0) return 'The from date is after the to date. The office refuses that window.';
   const today = new Date().toISOString().slice(0, 10);
   const span = `${n} day${n === 1 ? '' : 's'} inclusive`;
   if (to < today) return `${span} · entirely in the past (backdated)`;
@@ -118,7 +118,7 @@ export default function NewLeavePage() {
   const rangeInvalid = days != null && days <= 0;
 
   /**
-   * The stay of the resident, read from the server.
+   * The stay of the resident, read from the office.
    *
    * The office files the absence against a bed, so the page shows where the
    * resident sleeps and what the rent on their record is, before the save.
@@ -142,7 +142,7 @@ export default function NewLeavePage() {
       const createdId = res.data?._id ?? res.data?.id;
       router.push(createdId ? `/leaves/${createdId}` : '/leaves');
     } catch (err) {
-      // The server's answer is the one that matters: it refuses an overlapping
+      // The office's answer is the one that matters: it refuses an overlapping
       // leave (OVERLAPPING_LEAVE), a window that ends before it starts
       // (LEAVE_INVALID_RANGE) and a resident who is not active.
       setSubmitError((await parseApiError(err)).message);
@@ -173,7 +173,7 @@ export default function NewLeavePage() {
         <FormSection
           title="The resident"
           icon={<UserRound />}
-          description="Only an active resident can hold a leave request. The server refuses anyone else."
+          description="Only an active resident can hold a leave request. The office refuses anyone else."
         >
           <Controller
             name="tenantId"
@@ -272,7 +272,7 @@ export default function NewLeavePage() {
             </span>
           </div>
           <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-            The server refuses a window that ends before it starts, and a window that overlaps
+            The office refuses a window that ends before it starts, and a window that overlaps
             another pending or approved leave of the same resident: cancel the old one first.
           </p>
         </FormSection>
@@ -331,7 +331,7 @@ export default function NewLeavePage() {
               check-in keeps its own record.
             </li>
             <li>
-              The resident is not told by this save. The server pushes them a notification when the
+              The resident is not told by this save. The office pushes them a notification when the
               request is decided: the outcome is in the body of that message, and so is the reason
               when the request is refused.
             </li>

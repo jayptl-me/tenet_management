@@ -133,7 +133,7 @@ function fmtMoney(n: number): string {
   return `₹${n.toLocaleString('en-IN')}`;
 }
 
-/** The beds of one room, in the order the server holds them. */
+/** The beds of one room, in the order the office holds them. */
 function bedsOf(room: RoomRow): RoomBed[] {
   return room.beds ?? [];
 }
@@ -146,7 +146,7 @@ function freeBedsOf(room: RoomRow): number {
  * One room in the shape the bed map draws.
  *
  * The map expects a room with a floor that is named and beds that carry a
- * resident or nothing. The server may hold a null where the map expects a
+ * resident or nothing. The office may hold a null where the map expects a
  * name, so the null is turned into "not known" here and nowhere else.
  */
 function toGridRoom(room: RoomRow): RoomGridItem {
@@ -178,7 +178,7 @@ function toGridRoom(room: RoomRow): RoomGridItem {
  *
  * This is the room's OWN health: the list of amenities the office tracks for
  * this room (roomAmenities). It is not the health of the floor services, which
- * the server keeps per floor and per service type.
+ * the office keeps per floor and per service type.
  */
 function roomServiceState(room: RoomRow): {
   label: string;
@@ -343,7 +343,7 @@ function RoomsContent() {
   }, [search, floorFilter, sharingFilter, statusFilter]);
 
   /**
-   * The bed map draws the biggest page the server allows, once: a map of the
+   * The bed map draws the biggest page the office allows, once: a map of the
    * first 100 rooms of the set. The table walks the set page by page.
    */
   const listLimit = viewMode === 'map' ? MAX_PAGE_SIZE : perPage;
@@ -378,7 +378,7 @@ function RoomsContent() {
   /**
    * The counts behind the status tabs.
    *
-   * They are read from the server for the SAME filtered set the table shows,
+   * They are read from the office for the SAME filtered set the table shows,
    * so a tab count is exactly the number of rows the operator gets after
    * clicking it.
    */
@@ -406,7 +406,7 @@ function RoomsContent() {
 
   /**
    * The name of the floor in view, so the filter chip names a place and not an
-   * id. The server holds the label.
+   * id. The office holds the label.
    */
   const { data: floors } = useApiQuery<FloorRow[]>(FLOORS_KEY, 'floors', { staleTime: 300_000 });
   const floorLabelText =
@@ -416,7 +416,7 @@ function RoomsContent() {
   /**
    * The availability filter.
    *
-   * The server cannot filter on a free bed (apps/api/src/routes/rooms.ts:214-226
+   * The office cannot filter on a free bed (apps/api/src/routes/rooms.ts:214-226
    * reads the floor, the sharing type, the active flag and the room number),
    * so this filter narrows the rooms on the screen and nothing else. The
    * numbers in the band stay over the whole set, and the legend says so.
@@ -444,7 +444,7 @@ function RoomsContent() {
       setDeleteTarget(null);
       refreshRooms();
     } catch (err) {
-      // The server's answer is the one that matters: it refuses with
+      // The office's answer is the one that matters: it refuses with
       // ACTIVE_TENANTS and the count of the residents still in the room.
       setError((await parseApiError(err)).message);
     } finally {
@@ -455,7 +455,7 @@ function RoomsContent() {
   /**
    * The occupancy reconcile.
    *
-   * The server can report the drift without writing it (GET, dry run) and can
+   * The office can report the drift without writing it (GET, dry run) and can
    * apply it (POST). The office sees the drift first, then applies it: a
    * rebuild that touches every room in the building is not a write to make
    * blind.
@@ -489,7 +489,7 @@ function RoomsContent() {
    * The API clamps a page to 100 rooms, so the export walks the pages of the
    * filtered set instead of asking for one big page that silently arrives
    * truncated. The filters and the search of the view travel with it, and the
-   * operator is told how many rooms the server reported and how many the file
+   * operator is told how many rooms the office reported and how many the file
    * carries.
    */
   const handleExportCsv = async () => {
@@ -513,7 +513,7 @@ function RoomsContent() {
       }
 
       if (rows.length === 0) {
-        setWriteResult('Nothing to export: the server reports no room for these filters.');
+        setWriteResult('Nothing to export: the office reports no room for these filters.');
         return;
       }
 
@@ -562,8 +562,8 @@ function RoomsContent() {
 
       setWriteResult(
         rows.length < reportedTotal
-          ? `Export written with ${rows.length} of ${reportedTotal} rooms: the export stops at the last page the server returns, so the file is short of the whole set.`
-          : `Export written with all ${rows.length} rooms the server reports for these filters. The free-bed filter narrows the screen, not the file, because the server cannot filter on a free bed.`,
+          ? `Export written with ${rows.length} of ${reportedTotal} rooms: the export stops at the last page the office returns, so the file is short of the whole set.`
+          : `Export written with all ${rows.length} rooms the office reports for these filters. The free-bed filter narrows the screen, not the file, because the office cannot filter on a free bed.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -839,7 +839,7 @@ function RoomsContent() {
 
       {deleteResult && (
         <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3 text-xs font-semibold text-(--color-warning-800)">
-          Room {deleteResult.roomNumber} is out of service. The server kept the record, set the
+          Room {deleteResult.roomNumber} is out of service. The office kept the record, set the
           active flag to false, recounted the rooms on {deleteResult.floor?.label ?? 'its floor'}{' '}
           and wrote a delete entry in the audit log. The residents of the room were not told.
         </div>
@@ -853,7 +853,7 @@ function RoomsContent() {
           {
             label: 'Rooms in view',
             value: String(total),
-            hint: 'the server reports these for the filters',
+            hint: 'the office reports these for the filters',
             tone: 'brand',
           },
           {
@@ -1004,7 +1004,7 @@ function RoomsContent() {
               <p className="text-2xs font-medium text-(--color-text-secondary)">
                 The rebuild reads the active resident records and rewrites every bed of every room.
                 A bed whose resident has left is freed, a bed whose resident is missing is taken,
-                and a bed claimed by two residents keeps the one who moved in first. The server
+                and a bed claimed by two residents keeps the one who moved in first. The office
                 writes a reconcile entry in the audit log and tells nobody.
               </p>
             </div>
@@ -1111,8 +1111,8 @@ function RoomsContent() {
           {total > visibleRooms.length && (
             <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-secondary)">
               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
-              The bed map draws the first {visibleRooms.length} of the {total} rooms the server
-              reports for these filters: the server serves at most 100 rooms in one page. Narrow the
+              The bed map draws the first {visibleRooms.length} of the {total} rooms the office
+              reports for these filters: the office serves at most 100 rooms in one page. Narrow the
               set with the floor filter to see it whole.
             </p>
           )}
@@ -1145,14 +1145,14 @@ function RoomsContent() {
               <EmptyState
                 icon={<DoorOpen className="h-10 w-10" />}
                 title="No room in this view"
-                description="The server reports no room for the filters above."
+                description="The office reports no room for the filters above."
                 action={{ label: 'Clear the filters', onClick: clearAllFilters }}
               />
             ) : (
               <EmptyState
                 icon={<DoorOpen className="h-10 w-10" />}
                 title="No rooms yet"
-                description="Add the first room: the server creates its beds from the sharing type and counts it on its floor."
+                description="Add the first room: the office creates its beds from the sharing type and counts it on its floor."
                 action={{ label: 'Add Room', onClick: () => router.push('/rooms/new') }}
               />
             )
@@ -1200,14 +1200,14 @@ function RoomsContent() {
       <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
         <p>
           <Info className="mr-1 inline h-3 w-3" />
-          Every number in the band is the server&apos;s count over the whole filtered set, not over
+          Every number in the band is the office&apos;s count over the whole filtered set, not over
           the page on screen. The filters that carry the set live in the address bar, so this view
           is a link.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Beds</strong> is the shape of the room:
           one chip per bed, a filled chip for a bed with a resident and a dashed chip for a free
-          one. The room record holds the beds, and the server rebuilds them from the resident
+          one. The room record holds the beds, and the office rebuilds them from the resident
           records when they drift.
         </p>
         <p>
@@ -1222,7 +1222,7 @@ function RoomsContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Has a free bed</strong> narrows the
-          rooms on this page only: the server cannot filter on a free bed, so the numbers in the
+          rooms on this page only: the office cannot filter on a free bed, so the numbers in the
           band stay over the whole set.
         </p>
       </div>
@@ -1230,7 +1230,7 @@ function RoomsContent() {
       <ConfirmModal
         open={!!deleteTarget}
         title="Take the room out of service"
-        message={`The server keeps the record and sets its active flag to false, so the room disappears from the lists a new resident is picked from. It recounts the rooms on the floor and writes a delete entry in the audit log. ${
+        message={`The office keeps the record and sets its active flag to false, so the room disappears from the lists a new resident is picked from. It recounts the rooms on the floor and writes a delete entry in the audit log. ${
           deleteOccupied > 0
             ? `It will refuse: ${deleteOccupied} bed(s) of this room still hold a resident. Move or check them out first.`
             : 'It sends no message: the residents of the room are not told.'

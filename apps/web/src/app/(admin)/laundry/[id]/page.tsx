@@ -85,21 +85,21 @@ interface AuditEntry {
   userId?: { name?: string } | null;
 }
 
-// ── The rules the server holds ─────────────────────────────────────────
+// ── The rules the office holds ─────────────────────────────────────────
 
 /**
  * The facility capacity of one slot time.
  *
- * The server refuses a sixth booking at the same date and time with
+ * The office refuses a sixth booking at the same date and time with
  * SLOT_FULL (apps/api/src/routes/laundry.ts:274-292).
  */
 const CAPACITY = 5;
 
-/** The page size the server clamps every list to (apps/api/src/lib/routeUtils.ts:16). */
+/** The page size the office clamps every list to (apps/api/src/lib/routeUtils.ts:16). */
 const MAX_PAGE_SIZE = 100;
 
 /**
- * The progression of a slot, as the server writes it.
+ * The progression of a slot, as the office writes it.
  *
  * The domain has no entry in the shared lifecycle vocabulary
  * (packages/types/src/lifecycle.json), so the shared stepper cannot draw it.
@@ -163,7 +163,7 @@ function formatStamp(value: string | undefined): string {
 }
 
 /**
- * The server's own words for a refusal.
+ * The office's own words for a refusal.
  *
  * The shared parser maps every 400 to one generic sentence, and the laundry
  * route puts the reason in the message of the response (a date in the past, a
@@ -239,8 +239,8 @@ export default function LaundryDetailPage() {
   /**
    * The queue of that slot time.
    *
-   * The server has no filter for a slot time, so the day is read and the
-   * time is picked from it. The server serves at most 100 rows in one page.
+   * The office has no filter for a slot time, so the day is read and the
+   * time is picked from it. The office serves at most 100 rows in one page.
    */
   const { data: dayBody } = useApiBodyQuery<LaundryListBody>(
     LAUNDRY_DAY_KEY(slotDay),
@@ -253,7 +253,7 @@ export default function LaundryDetailPage() {
    *
    * The admin sees the whole notification history, and the confirmation
    * message carries the id of the slot in its data
-   * (apps/api/src/routes/laundry.ts:437-442). The server lists the newest
+   * (apps/api/src/routes/laundry.ts:437-442). The office lists the newest
    * hundred service updates, so a confirmation older than that is not here.
    */
   const { data: toldBody } = useApiBodyQuery<NotificationBody>(
@@ -266,7 +266,7 @@ export default function LaundryDetailPage() {
    * The write trail of this slot.
    *
    * The audit route filters by the record, so this is the trail of this slot
-   * and not of every slot (apps/api/src/routes/audit.ts:13-52). The server
+   * and not of every slot (apps/api/src/routes/audit.ts:13-52). The office
    * keeps the entries for 90 days.
    */
   const {
@@ -302,10 +302,10 @@ export default function LaundryDetailPage() {
   };
 
   /**
-   * Move the slot to the next status and report what the server committed.
+   * Move the slot to the next status and report what the office committed.
    *
-   * The screen never claims a state the server did not write: the answer of
-   * the write is read back, and the record is re-read from the server after.
+   * The screen never claims a state the office did not write: the answer of
+   * the write is read back, and the record is re-read from the office after.
    */
   const handleStatusWrite = async (next: 'confirmed' | 'completed') => {
     if (!slot) return;

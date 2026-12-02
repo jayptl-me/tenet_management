@@ -69,12 +69,12 @@ interface InvoiceOption {
   otherCharges?: number;
 }
 
-/** Money fields of a single invoice, as the server computes them. */
+/** Money fields of a single invoice, as the office computes them. */
 interface InvoiceMoneyData {
   _id: string;
   totalAmount: number;
   paidAmount?: number;
-  /** Server-computed amount still due. null when the server did not report one. */
+  /** Server-computed amount still due. null when the office did not report one. */
   balance?: number | null;
   status?: string;
 }
@@ -102,7 +102,7 @@ interface TenantDuesData {
 }
 
 /**
- * The balance of an invoice, read from the server and nowhere else.
+ * The balance of an invoice, read from the office and nowhere else.
  *
  * Order of truth: the invoice detail (`GET /invoices/:id`, read when the
  * invoice is picked), the invoice list row (`GET /invoices`), then the tenant
@@ -132,7 +132,7 @@ function toIsoFromLocal(datetimeLocal: string): string {
 /**
  * Whether the amount field holds a number the operator entered.
  *
- * `applied` is the amount the form last filled from the server balance. A
+ * `applied` is the amount the form last filled from the office balance. A
  * field that holds something else carries the operator's own number, and no
  * server read may replace it.
  */
@@ -160,7 +160,7 @@ const TENANT_DUES_KEY = (tenantId: string) => ['tenants', tenantId, 'dues'] as c
 
 const PAYABLE_INVOICES_KEY = (tenantId: string) => ['invoices', 'payable', tenantId] as const;
 
-/** The money of one invoice, read from the server (GET /invoices/:id). */
+/** The money of one invoice, read from the office (GET /invoices/:id). */
 const INVOICE_MONEY_KEY = (invoiceId: string) => ['invoices', invoiceId, 'money'] as const;
 
 const INVOICES_PREFIX = ['invoices'] as const;
@@ -176,7 +176,7 @@ function NewPaymentForm() {
 
   const [submitError, setSubmitError] = useState('');
   // Bumped when the operator re-picks an invoice, so the amount is read from
-  // the server again instead of keeping a stale balance.
+  // the office again instead of keeping a stale balance.
   const [prefillNonce, setPrefillNonce] = useState(0);
 
   // Skip clearing invoiceId on the first tenant-driven load when deep-linking with prefs.
@@ -186,10 +186,10 @@ function NewPaymentForm() {
   // invoice, so the amount follows the invoice the operator picked, and a
   // server read can never overwrite a value the operator typed.
   const typedAmounts = useRef<Map<string, number>>(new Map());
-  // The invoice whose amount was filled from the server balance. Cleared when
-  // the selection changes, so a re-pick re-reads the server balance.
+  // The invoice whose amount was filled from the office balance. Cleared when
+  // the selection changes, so a re-pick re-reads the office balance.
   const prefilledFor = useRef<string | null>(null);
-  // The amount the form last applied from the server balance.
+  // The amount the form last applied from the office balance.
   const appliedAmount = useRef<number | null>(null);
   // The amount field itself. The shared Input component does not forward
   // onChange, so the field is the only place the number the operator typed
@@ -279,7 +279,7 @@ function NewPaymentForm() {
       enabled: Boolean(invoiceId),
     });
 
-  // The balance of the chosen invoice, straight from the server.
+  // The balance of the chosen invoice, straight from the office.
   const balance = resolveServerBalance(selectedInvoice, selectedInvoiceMoney, duesRemaining);
   const paidAmount = selectedInvoiceMoney?.paidAmount ?? selectedInvoice?.paidAmount;
 
@@ -306,10 +306,10 @@ function NewPaymentForm() {
   }, [invoices, invoicesLoading, prefillInvoiceId, prefillTenantId, tenantId, setValue]);
 
   // A balance belongs to one invoice. When the selection changes, the previous
-  // invoice's amount is dropped and the server balance is read again.
+  // invoice's amount is dropped and the office balance is read again.
   useEffect(() => {
     // Carry the operator's own number over to the invoice it belongs to. A
-    // number the form filled from the server is not the operator's number.
+    // number the form filled from the office is not the operator's number.
     const el = amountFieldRef.current;
     const previous = selectedInvoiceId.current;
     if (el && previous && previous !== invoiceId) {
@@ -320,13 +320,13 @@ function NewPaymentForm() {
       }
     }
     selectedInvoiceId.current = invoiceId;
-    // A re-pick re-reads the server balance.
+    // A re-pick re-reads the office balance.
     prefilledFor.current = null;
     appliedAmount.current = null;
     setValue('amount', invoiceId ? (typedAmounts.current.get(invoiceId) ?? 0) : 0);
   }, [invoiceId, setValue]);
 
-  // Set the collected amount to the server balance once the server reported
+  // Set the collected amount to the office balance once the office reported
   // one. The amount is never derived from the invoice total on the client.
   //
   // Two rules keep the operator in control: the amount is filled once per
@@ -334,7 +334,7 @@ function NewPaymentForm() {
   // late server response, not by a refetch.
   useEffect(() => {
     if (!invoiceId) return;
-    // Wait for the server read of the picked invoice before filling anything.
+    // Wait for the office read of the picked invoice before filling anything.
     if (invoiceMoneyPending) return;
     if (balance == null) return;
     // The operator owns this amount: a late response must not touch it.
@@ -373,9 +373,9 @@ function NewPaymentForm() {
     setSubmitLocked(true);
     setSubmitError('');
     try {
-      // Re-read the invoice from the server before the write. The rail's
+      // Re-read the invoice from the office before the write. The rail's
       // balance can be stale when a transfer landed while this form was open,
-      // and the server refuses an amount above the real balance - so the
+      // and the office refuses an amount above the real balance - so the
       // operator is told the fresh number instead of a refused write.
       await queryClient.invalidateQueries({ queryKey: INVOICE_MONEY_KEY(data.invoiceId) });
       const freshMoney = queryClient.getQueryData<InvoiceMoneyData>(
@@ -384,13 +384,13 @@ function NewPaymentForm() {
       const freshBalance = typeof freshMoney?.balance === 'number' ? freshMoney.balance : null;
       if (freshBalance != null && data.amount > freshBalance + 0.001) {
         setSubmitError(
-          `The server now reports ${fmtMoney(freshBalance)} due on this invoice, so ${fmtMoney(data.amount)} would be refused. Record ${fmtMoney(freshBalance)} or less.`,
+          `The office now reports ${fmtMoney(freshBalance)} due on this invoice, so ${fmtMoney(data.amount)} would be refused. Record ${fmtMoney(freshBalance)} or less.`,
         );
         return;
       }
 
       // One idempotency key per intended write: a retry of the same payment
-      // replays the payment the server already has instead of recording the
+      // replays the payment the office already has instead of recording the
       // cash twice.
       if (idempotencyKey.current === null) {
         idempotencyKey.current = crypto.randomUUID();
@@ -623,7 +623,7 @@ function NewPaymentForm() {
                           key={inv._id}
                           type="button"
                           onClick={() => {
-                            // A re-pick re-reads the server balance: the latch of
+                            // A re-pick re-reads the office balance: the latch of
                             // the previous selection is dropped.
                             prefilledFor.current = null;
                             setPrefillNonce((n) => n + 1);
@@ -697,7 +697,7 @@ function NewPaymentForm() {
                     step="0.01"
                     error={
                       overpay && balance != null
-                        ? `The server reports a balance of ${fmtMoney(balance)} for this invoice, so this amount would be rejected. Record ${fmtMoney(balance)} or less.`
+                        ? `The office reports a balance of ${fmtMoney(balance)} for this invoice, so this amount would be rejected. Record ${fmtMoney(balance)} or less.`
                         : err.amount?.message
                     }
                     leftIcon={<Banknote className="h-4 w-4" />}
@@ -705,7 +705,7 @@ function NewPaymentForm() {
                     ref={(el: HTMLInputElement | null) => {
                       // The form and the page both need the field: the form
                       // reads the value on submit, the page checks it before
-                      // it fills the amount from the server.
+                      // it fills the amount from the office.
                       amountFieldRef.current = el;
                       amountField.ref(el);
                     }}
@@ -891,8 +891,8 @@ function NewPaymentForm() {
                   <ArrowRight className="mt-0.5 h-3 w-3 shrink-0 text-(--color-brand-600)" />
                   {balance == null ? (
                     <>
-                      The server has not reported a balance for this invoice yet. Enter the amount
-                      collected; the server decides which amounts it accepts.
+                      The office has not reported a balance for this invoice yet. Enter the amount
+                      collected; the office decides which amounts it accepts.
                     </>
                   ) : (
                     <>
@@ -900,7 +900,7 @@ function NewPaymentForm() {
                       {remainingAfter === 0
                         ? 'this amount would settle the invoice'
                         : `${fmtMoney(remainingAfter)} would still be due`}
-                      . The server decides the invoice status when the payment is saved.
+                      . The office decides the invoice status when the payment is saved.
                     </>
                   )}
                 </p>

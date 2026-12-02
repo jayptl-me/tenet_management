@@ -118,14 +118,14 @@ interface AuditEvent {
   details?: Record<string, unknown>;
 }
 
-/** The money of the tenant, as the server computes it (GET /tenants/:id/dues). */
+/** The money of the tenant, as the office computes it (GET /tenants/:id/dues). */
 interface TenantDues {
   totalDue: number;
   depositHeld?: number;
   unpaidInvoices?: Array<{ _id: string; invoiceNumber: string; remaining?: number | null }>;
 }
 
-/** The money of the linked invoice, as the server computes it (GET /invoices/:id). */
+/** The money of the linked invoice, as the office computes it (GET /invoices/:id). */
 interface InvoiceMoney {
   _id: string;
   invoiceNumber?: string;
@@ -134,7 +134,7 @@ interface InvoiceMoney {
   totalAmount?: number;
   /** The settled sum of the paid rows. */
   paidAmount?: number;
-  /** The amount still due; null when the server did not report one. */
+  /** The amount still due; null when the office did not report one. */
   balance?: number | null;
 }
 
@@ -242,7 +242,7 @@ export default function PaymentDetailPage() {
   const [voidOpen, setVoidOpen] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [copiedUtr, setCopiedUtr] = useState(false);
-  // Outcome of the last write, as reported by the server.
+  // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
   const queryClient = useQueryClient();
 
@@ -262,7 +262,7 @@ export default function PaymentDetailPage() {
   const events = Array.isArray(eventsData) ? eventsData : [];
 
   // The resident and the invoice this payment belongs to, read out of the
-  // record the server sent.
+  // record the office sent.
   const tenantRaw = payment?.tenantId ?? payment?.tenant;
   const tenantObj = typeof tenantRaw === 'object' && tenantRaw !== null ? tenantRaw : undefined;
   const tenantId = tenantObj?._id ?? (typeof tenantRaw === 'string' ? tenantRaw : undefined);
@@ -274,11 +274,11 @@ export default function PaymentDetailPage() {
     invoiceObj?._id ?? (typeof payment?.invoiceId === 'string' ? payment.invoiceId : undefined);
 
   /**
-   * The money around this payment, read from the server.
+   * The money around this payment, read from the office.
    *
    * The tenant's dues answer "how much does this resident owe in total" and the
    * invoice answers "how much is left on the bill this payment settles". Both
-   * numbers are the server's; the page never subtracts a paid amount from a
+   * numbers are the office's; the page never subtracts a paid amount from a
    * total to make them.
    */
   const { data: tenantDues = null, isPending: duesPending } = useApiQuery<TenantDues>(
@@ -311,7 +311,7 @@ export default function PaymentDetailPage() {
 
   /**
    * Re-read the payment, its audit trail, the invoice it belongs to and the
-   * dues of the resident. The page then renders the server state instead of a
+   * dues of the resident. The page then renders the office state instead of a
    * locally asserted outcome.
    */
   const refreshAfterMutation = async () => {
@@ -349,7 +349,7 @@ export default function PaymentDetailPage() {
       await refreshAfterMutation();
       const serverStatus = res.data?.status?.replace(/_/g, ' ') ?? 'unknown';
       setWriteResult(
-        `Void saved. Server status of the payment: ${serverStatus}. The invoice balance was re-read from the server.`,
+        `Void saved. Server status of the payment: ${serverStatus}. The invoice balance was re-read from the office.`,
       );
     } catch (err) {
       toast.error((await parseApiError(err)).message);
@@ -373,7 +373,7 @@ export default function PaymentDetailPage() {
           ? `Verification saved. Server status of the payment: ${serverStatus}.`
           : `Rejection saved. Server status of the payment: ${serverStatus}.`,
       );
-      // An approved payment earns its receipt: the server artifact, not a toast.
+      // An approved payment earns its receipt: the office artifact, not a toast.
       if (approved) await loadReceipt();
     } catch (err) {
       toast.error((await parseApiError(err)).message);
@@ -421,7 +421,7 @@ export default function PaymentDetailPage() {
     payment?.invoiceNumber ??
     (invoiceId ? invoiceId.slice(-6) : undefined);
 
-  // The last verification the server refused. A rejected payment goes back to
+  // The last verification the office refused. A rejected payment goes back to
   // pending with its UTR cleared, so without this the record looks exactly
   // like one that was never submitted.
   const rejection = events.find(
@@ -542,7 +542,7 @@ export default function PaymentDetailPage() {
                     The last verification was rejected on {formatDate(rejection.timestamp)}.
                   </p>
                   <p className="text-2xs mt-0.5 font-medium text-(--color-danger-700)">
-                    The server sent the payment back to {formatStatusLabel(payment.status)} and
+                    The office sent the payment back to {formatStatusLabel(payment.status)} and
                     cleared the UTR, so the resident has to send it again.
                     {rejectionNote ? ` Reason: ${rejectionNote}` : ''}
                   </p>
@@ -682,7 +682,7 @@ export default function PaymentDetailPage() {
               </DetailList>
             </DetailCard>
 
-            {/* The money around this payment, from the server. */}
+            {/* The money around this payment, from the office. */}
             <DetailCard title="Balance context" icon={<Scale />}>
               <DetailList>
                 <DetailRow
@@ -744,7 +744,7 @@ export default function PaymentDetailPage() {
                 />
               </DetailList>
               <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                The dues and the invoice balance are the server's numbers. A balance the server did
+                The dues and the invoice balance are the office's numbers. A balance the office did
                 not report is never read as zero.
               </p>
             </DetailCard>
@@ -896,7 +896,7 @@ export default function PaymentDetailPage() {
         open={voidOpen}
         variant="danger"
         title="Void this paid payment?"
-        message="The amount returns to owed and the invoice balance is re-synced from the server."
+        message="The amount returns to owed and the invoice balance is re-synced from the office."
         confirmLabel="Void payment"
         cancelLabel="Keep payment"
         loading={actionLoading === 'void'}
