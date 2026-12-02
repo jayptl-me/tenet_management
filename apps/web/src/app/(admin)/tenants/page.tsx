@@ -935,8 +935,8 @@ function TenantsContent() {
         title="Archive the resident"
         message={
           deleteTarget?.user?.name
-            ? `Permanently delete "${deleteTarget.user.name}" and ALL associated records: payments, invoices, complaints, visitors, guardians (including their portal logins), laundry slots, meal feedback, attendance, and leaves. Their bed is freed and their login is disabled. This cannot be undone - prefer Check Out for normal move-outs.`
-            : 'Permanently delete this tenant and ALL associated records (payments, invoices, complaints, visitors, guardians, attendance, leaves)? Their bed is freed and their login is disabled. This cannot be undone.'
+            ? `Archive "${deleteTarget.user.name}"? The resident leaves the active list, their bed is freed, and their login is disabled. Linked guardian access closes. Payments, invoices, complaints, visitors, laundry slots, meal feedback, attendance and leaves stay in the record for audit. Prefer Check Out for normal move-outs.`
+            : 'Archive this resident? The resident leaves the active list, their bed is freed, and their login is disabled. Linked guardian access closes. Operational and money history stays in the record for audit. Prefer Check Out for normal move-outs.'
         }
         confirmLabel="Archive the resident"
         requireReason

@@ -613,8 +613,8 @@ export default function RoomDetailPage() {
                       Take the room out of service
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      Retiring keeps the record and removes the room leaves the lists a new resident
-                      is picked from. It recounts the rooms on the floor and writes a delete entry
+                      Retiring keeps the record and takes the room out of the lists a new resident
+                      is picked from. It recounts the rooms on the floor and writes an archive entry
                       in the audit log. It refuses while a resident still occupies the room, and it
                       tells the residents nothing.
                     </p>
