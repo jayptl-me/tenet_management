@@ -61,7 +61,7 @@ function FloorScrollRow({
       {/* Floor Subheader */}
       <div className="flex items-center justify-between border-b border-(--border-color)/60 pb-2">
         <div className="flex items-center gap-2">
-          <span className="font-display text-13 font-bold tracking-tight text-(--color-text-primary)">
+          <span className="font-mono text-13 font-bold tracking-tight text-(--color-text-primary)">
             {group.label}
           </span>
           <span className="text-10 rounded-full bg-(--color-surface-100) px-2 py-0.5 font-bold text-(--color-text-muted)">
@@ -134,21 +134,18 @@ function FloorScrollRow({
               {/* Room Title + Occupancy Tag */}
               <div>
                 <div className="flex items-center justify-between gap-1.5">
-                  <span className="font-display text-13 font-bold tracking-tight text-(--color-text-primary) transition-colors group-hover:text-(--color-brand-600)">
+                  <span className="font-mono text-13 font-bold tracking-tight text-(--color-text-primary) transition-colors group-hover:text-(--color-brand-600)">
                     Room {room.roomNumber}
                   </span>
-                  <span
-                    className={clsx(
-                      'text-10 rounded-full px-1.5 py-0.5 font-bold tracking-tight',
-                      isFull &&
-                        'border border-(--badge-neutral-border) bg-(--badge-neutral-bg) text-(--badge-neutral-text)',
-                      !isFull &&
-                        !isVacant &&
-                        'border border-(--badge-warning-border) bg-(--badge-warning-bg) text-(--badge-warning-text)',
-                      isVacant &&
-                        'border border-(--badge-success-border) bg-(--badge-success-bg) text-(--badge-success-text)',
-                    )}
-                  >
+                  <span className="inline-flex items-center gap-1 text-10 font-bold tracking-tight text-(--color-text-secondary)">
+                    <span
+                      className={clsx(
+                        'h-1.5 w-1.5 rounded-full',
+                        isFull && 'bg-(--color-text-muted)',
+                        !isFull && !isVacant && 'bg-(--color-warning-500)',
+                        isVacant && 'bg-(--color-success-500)',
+                      )}
+                    />
                     {isFull ? 'Full' : isVacant ? 'Vacant' : `${availableCount} free`}
                   </span>
                 </div>

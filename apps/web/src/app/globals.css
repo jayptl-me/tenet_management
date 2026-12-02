@@ -449,6 +449,7 @@
   --glass-border-dark: rgba(255, 255, 255, 0.08);
 
   /* Border default for dark */
+  --border-color: rgba(255, 255, 255, 0.08);
   --border-color-default: rgba(255, 255, 255, 0.08);
   --border-color-strong: rgba(255, 255, 255, 0.14);
 
