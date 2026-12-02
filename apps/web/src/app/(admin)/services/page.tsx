@@ -469,8 +469,8 @@ function ServicesContent() {
       const moved = row.status !== nextStatus;
       setWriteResult(
         moved
-          ? `${serviceName} on ${floorName} is ${nextStatus} now. The server wrote the status, stamped the record with your name and the time, wrote an update entry in the audit log and pushed a service update to the active residents of ${floorName}. A floor with nobody living on it has nobody to tell, and a failed push never undoes the write.`
-          : `The note on ${serviceName} (${floorName}) was written. The server stamped the record with your name and the time and wrote an update entry in the audit log. The status did not move, so no message went to the residents.`,
+          ? `${serviceName} on ${floorName} is ${nextStatus} now. Active residents of ${floorName} were told. A floor with nobody living on it has nobody to tell.`
+          : `The note on ${serviceName} (${floorName}) was saved. The status did not move, so no message went to residents.`,
       );
       setTarget(null);
       refresh();
@@ -498,7 +498,7 @@ function ServicesContent() {
         data: { floorsTouched: number; rowsCreated: number };
       }>();
       setWriteResult(
-        `The server created ${res.data.rowsCreated} missing service row(s) across ${res.data.floorsTouched} floor(s). The new rows start operational and the server tells nobody: a row that was missing is a row nobody had reported.`,
+        `Created ${res.data.rowsCreated} missing service row(s) across ${res.data.floorsTouched} floor(s). They start operational and nobody is told.`,
       );
       refresh();
     } catch (err) {
@@ -563,7 +563,7 @@ function ServicesContent() {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
     setWriteResult(
-      `The file carries ${exportRows.length} of the ${scopedRows.length} row(s) the server holds for these filters. The service and the state filters narrow the board, and the file carries the set the board shows.`,
+      `Exported ${exportRows.length} of ${scopedRows.length} rows for the filters on this board.`,
     );
   };
 
@@ -615,7 +615,7 @@ function ServicesContent() {
     <div className="space-y-4">
       <PageHeader
         title="Service status"
-        description="What is working and what is not, per floor, and who the server told"
+        description="What is working and what is not, per floor, and who was told"
         action={
           <div className="flex items-center gap-2">
             <Button
@@ -623,7 +623,7 @@ function ServicesContent() {
               onClick={() => void handleSeed()}
               disabled={seeding}
               loading={seeding}
-              title="Create the service rows the floors are missing. The server creates only the missing keys, so the run is idempotent."
+              title="Create only the service rows the floors are missing."
             >
               <RotateCcw className="h-4 w-4" />
               Seed the missing rows
@@ -648,7 +648,7 @@ function ServicesContent() {
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3">
           <div className="flex items-start justify-between gap-3">
             <p className="text-xs font-bold text-(--color-text-primary)">
-              The provisioning run, per floor, as the server answered it
+              The provisioning run, per floor
             </p>
             <button
               type="button"
@@ -689,7 +689,7 @@ function ServicesContent() {
           {
             label: 'Floors in view',
             value: String(band.floors),
-            hint: 'the floors the server holds',
+            hint: 'floors in the building',
             tone: 'brand',
           },
           {
@@ -707,7 +707,7 @@ function ServicesContent() {
           {
             label: 'Residents affected',
             value: String(band.residentsAffected),
-            hint: 'the occupied beds the server reports on the floors with a problem',
+            hint: 'occupied beds on floors with a problem',
             tone: band.residentsAffected > 0 ? 'danger' : 'success',
           },
         ]}
@@ -772,7 +772,7 @@ function ServicesContent() {
           <EmptyState
             icon={<Wrench className="h-10 w-10" />}
             title="No service in this view"
-            description="The server holds no service for the filters above."
+            description="No services match the filters above."
             action={{ label: 'Clear the filters', onClick: clearFilters }}
           />
         ) : band.floors === 0 ? (
@@ -885,11 +885,9 @@ function ServicesContent() {
                           Set the status of {target.cell.label} on {floor.label}
                         </p>
                         <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                          The server writes the status, stamps the record with your name and the
-                          time and writes an update entry in the audit log. When the status actually
-                          moves it pushes a service update to the active residents of {floor.label}.
-                          A note on its own does not reach them, and a failed push never undoes the
-                          write.
+                          Saving the status logs it. When the status actually moves, active
+                          residents of
+                          {floor.label} are told. A note on its own does not reach them.
                         </p>
                         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                           <Select
@@ -936,12 +934,11 @@ function ServicesContent() {
                     ) : (
                       <>
                         <p className="text-xs font-bold text-(--color-text-primary)">
-                          The server holds no row for {target.cell.label} on {floor.label}
+                          No row exists for {target.cell.label} on {floor.label}
                         </p>
                         <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                          A service that is not tracked has no state and nobody to tell. The server
-                          refuses a second row for the same floor and the same service, so the row
-                          has to be created first.
+                          A service that is not tracked has no state and nobody to tell. Only one
+                          row can exist for the same floor and service, so create it first.
                         </p>
                         <div className="mt-3 flex flex-wrap items-center gap-3">
                           <Button
@@ -1005,22 +1002,19 @@ function ServicesContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">The band</strong> is the standing
-          picture of the building: the server&apos;s own count of every service row of the floors in
-          view, whatever the filters below say. The tiles are the set in the address bar, and the
-          count on every tab is the number of service rows the server holds in that state for these
-          filters. The tiles also show the services the server holds no row for.
+          picture of the building: every service row of the floors in view, whatever the filters
+          below say. The tiles are the set in the address bar, and every tab count covers that
+          filtered set. Tiles also show services with no row.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Residents affected</strong> counts the
-          beds the server reports as taken on the floors that carry a degraded or down service. The
-          server itself tells the active residents of a floor, which is a different count, and the
-          write result names what it did.
+          beds taken on floors that carry a degraded or down service. Active residents of a floor
+          are told separately, and the write result names what happened.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">The service filter</strong> narrows the
-          tiles on the screen: the server cannot filter on a service type, so the whole set is read
-          in one pass and the filter is applied here. The set is walked over the pages the API
-          clamps, so the board holds every row of every floor
+          tiles on the screen. The whole set is read and the filter is applied here, so the board
+          holds every row of every floor
           {serviceSet && serviceSet.pages > 1
             ? ` (${serviceSet.total} rows over ${serviceSet.pages} pages)`
             : ''}
