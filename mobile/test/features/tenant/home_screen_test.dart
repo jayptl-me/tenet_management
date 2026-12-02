@@ -1,0 +1,127 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:tenet_pg_portal/core/config/app_features.dart';
+import 'package:tenet_pg_portal/core/models/user.dart';
+import 'package:tenet_pg_portal/features/auth/providers/auth_provider.dart';
+import 'package:tenet_pg_portal/features/tenant/data/tenant_repository.dart';
+import 'package:tenet_pg_portal/features/tenant/presentation/home_screen.dart';
+
+class MockTenantRepository extends Mock implements TenantRepository {}
+
+class AuthNotifierMock extends StateNotifier<AuthState>
+    implements AuthNotifier {
+  AuthNotifierMock(super.initialState);
+
+  @override
+  Future<void> restore() async {}
+
+  @override
+  Future<void> login(String email, String password) async {}
+
+  @override
+  Future<void> refreshUser() async {}
+
+  @override
+  Future<String?> ensureTenantId() async => state.user?.tenantId;
+
+  @override
+  Future<void> logout() async {}
+}
+
+class AppFeaturesNotifierMock extends StateNotifier<AsyncValue<AppFeatures>>
+    implements AppFeaturesNotifier {
+  AppFeaturesNotifierMock() : super(const AsyncValue.data(AppFeatures()));
+
+  @override
+  Future<void> load() async {}
+}
+
+void main() {
+  late MockTenantRepository repo;
+
+  setUp(() {
+    repo = MockTenantRepository();
+    when(() => repo.myInvoices()).thenAnswer((_) async => []);
+    when(() => repo.myComplaints()).thenAnswer((_) async => []);
+    when(() => repo.unreadNotificationCount()).thenAnswer((_) async => 12);
+    when(() => repo.tenantProfile('tenant-100')).thenAnswer((_) async => {
+          'bedId': 'A',
+          'room': {'roomNumber': 'R02'},
+        });
+    when(() => repo.myDues()).thenAnswer((_) async => {
+          'totalDue': 1200,
+          'depositHeld': 5000,
+          'unpaidInvoices': [
+            {'_id': 'inv-1'}
+          ],
+        });
+    when(() => repo.todayMenu()).thenAnswer((_) async => {
+          'meals': {
+            'dinner': [
+              {'name': 'Paneer'},
+              {'name': 'Naan'},
+            ],
+          },
+        });
+    when(() => repo.laundrySlots()).thenAnswer((_) async => [
+          {
+            'slotDate': DateTime.now().toIso8601String().substring(0, 10),
+            'slotTime': '18:00',
+          },
+        ]);
+    when(
+      () => repo.myAttendance(
+        fromDate: any(named: 'fromDate'),
+        toDate: any(named: 'toDate'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) async => [
+          {'status': 'present'},
+        ]);
+  });
+
+  Widget buildSubject() {
+    return ProviderScope(
+      overrides: [
+        tenantRepositoryProvider.overrideWithValue(repo),
+        authProvider.overrideWith(
+          (ref) => AuthNotifierMock(
+            const AuthState(
+              user: AppUser(
+                id: 'u-1',
+                name: 'Test Tenant',
+                email: 'tenant@pg.com',
+                phone: '+919876543210',
+                role: AppRole.tenant,
+                isActive: true,
+                tenantId: 'tenant-100',
+              ),
+              isLoading: false,
+            ),
+          ),
+        ),
+        appFeaturesProvider.overrideWith((ref) => AppFeaturesNotifierMock()),
+      ],
+      child: const MaterialApp(home: TenantHomeScreen()),
+    );
+  }
+
+  testWidgets('home answers today and keeps one dues action', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(buildSubject());
+    await tester.pumpAndSettle();
+
+    expect(find.text('TODAY'), findsOneWidget);
+    expect(find.textContaining('Dinner: Paneer, Naan'), findsOneWidget);
+    expect(find.textContaining('Laundry at 18:00'), findsOneWidget);
+    expect(find.textContaining('Marked present'), findsOneWidget);
+    expect(find.text('View dues'), findsOneWidget);
+    expect(find.text('Pay now'), findsNothing);
+    expect(find.text('9+'), findsOneWidget);
+  });
+}

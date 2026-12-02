@@ -299,6 +299,26 @@ for (const [
     { upsert: true },
   );
 }
+// Resident notification trays must feel like a house, not a proof run. Keep
+// only the newest two notifications unread for each active resident; the older
+// rows remain in history as read.
+const activeResidentUsers = await db
+  .collection('users')
+  .find({ role: 'tenant', isActive: { $ne: false } })
+  .toArray();
+for (const residentUser of activeResidentUsers) {
+  const unreadRows = await db
+    .collection('notifications')
+    .find({ unreadBy: residentUser._id })
+    .sort({ sentAt: -1, createdAt: -1 })
+    .toArray();
+  for (const row of unreadRows.slice(2)) {
+    await db
+      .collection('notifications')
+      .updateOne({ _id: row._id }, { $pull: { unreadBy: residentUser._id } });
+  }
+}
+
 const admin = await db.collection('users').findOne({ role: 'admin' });
 const inserted = {};
 

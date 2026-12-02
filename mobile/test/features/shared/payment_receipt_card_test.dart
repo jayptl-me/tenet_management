@@ -88,7 +88,7 @@ void main() {
 
     await tester.pumpWidget(buildSubject(receipt));
 
-    expect(find.text('Amount not reported by the server'), findsOneWidget);
+    expect(find.text('Amount not reported yet'), findsOneWidget);
     expect(find.text('not reported'), findsWidgets);
   });
 }

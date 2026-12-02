@@ -2059,6 +2059,8 @@ Round-1 money pass, landed not yet audited: cancelled invoices now persist `canc
 
 ## 2026-12-02 visual-truth addendum
 
+Resident-portal audit follow-up, landed not yet audited: the tenant home now answers today with dinner, laundry and attendance facts linked through; the unread badge caps at `9+`; capture preparation keeps only the newest two notifications unread while preserving older history; the dues card keeps one primary action; the room screen drops the duplicate report link, names appliances in resident language and says plainly when none is recorded; portal statuses now render as dot plus word instead of pills. A stale payment-receipt widget expectation was corrected to the existing truthful copy after the full suite exposed it; focused tenant-home widget proof passes 1/1 and the full Flutter suite passes 50/50 locally.
+
 Pinned-admin audit follow-up, landed not yet audited: dark fallback now defines `--border-color`, dashboard room codes render in mono and occupancy status is dot plus word, laundry drops the engineer-facing explanatory paragraphs and only surfaces busiest time when nearly full, and attendance detail collapses the noisy day-by-day absence list behind a disclosure with a human summary line. The theme-token guard now fails when a theme-dependent token used by admin code is absent from any theme dark block, with its control fixture proving the missing-token path; semantic surface aliases are defined in every theme. Seed and capture preparation now stagger active move-ins across six months and keep a few inactive departed residents on file, so the six-month chart has stay history. Self-grade, landing and recapture remain open.
 
 ## OPEN product decisions

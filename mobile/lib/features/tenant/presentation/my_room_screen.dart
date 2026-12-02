@@ -81,6 +81,31 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
     }
   }
 
+  String _amenityLabel(String key) {
+    const labels = {
+      'ac': 'AC',
+      'air_conditioner': 'AC',
+      'bed': 'Bed',
+      'cupboard': 'Cupboard',
+      'wardrobe': 'Cupboard',
+      'desk': 'Desk',
+      'fan': 'Fan',
+      'geyser': 'Geyser',
+      'water_heater': 'Geyser',
+      'wifi': 'Wi-Fi',
+      'lights': 'Lights',
+      'light': 'Light',
+      'washroom': 'Washroom',
+      'bathroom': 'Washroom',
+    };
+    final lower = key.toLowerCase();
+    if (labels.containsKey(lower)) return labels[lower]!;
+    final words = lower.split('_').where((word) => word.isNotEmpty).map(
+          (word) => word[0].toUpperCase() + word.substring(1),
+        );
+    return words.isEmpty ? 'Appliance' : words.join(' ');
+  }
+
   void _openReportIssueModal(BuildContext context, {String? category}) {
     final roomId = _room?['_id']?.toString() ?? _room?['id']?.toString();
     final messenger = ScaffoldMessenger.of(context);
@@ -408,11 +433,6 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                 ),
               ),
             ),
-            TextButton.icon(
-              onPressed: () => _openReportIssueModal(context),
-              icon: const Icon(Icons.build_outlined, size: 14),
-              label: const Text('Report Issue', style: TextStyle(fontSize: 12)),
-            ),
           ],
         ),
         const SizedBox(height: 6),
@@ -428,7 +448,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Standard room furnishings and appliances assigned.',
+                      'No appliance recorded for this room.',
                       style: TextStyle(
                           fontSize: 12, color: colorScheme.onSurfaceVariant),
                     ),
@@ -465,7 +485,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            key.replaceAll('_', ' ').toUpperCase(),
+                            _amenityLabel(key),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w700, fontSize: 13),
                           ),
