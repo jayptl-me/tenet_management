@@ -384,7 +384,7 @@ export default function AssetDetailPage() {
     const floorName = floorText(asset) ?? 'the floor';
     const place = assetRoom?.roomNumber ? `Room ${assetRoom.roomNumber}` : floorName;
     const tail = goesOutOfService
-      ? `It pushed a service_update to the active residents of ${place}. The API does not say whether the push arrived, so check the portal if it matters.`
+      ? `It sends a service update to the active residents of ${place}. The API does not say whether the push arrived, so check the portal if it matters.`
       : 'It sent no message: the residents of this asset are not told that it is back in service.';
     const message = moves
       ? `"${asset.name}" is now ${nextLabel}. Logged in the audit trail. ${tail}`

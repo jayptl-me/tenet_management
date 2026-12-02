@@ -35,6 +35,48 @@ export function generateColorScale(hex: string): string[] {
   }
 }
 
+function hslToRgb(color: string): [number, number, number] | null {
+  const match = /hsl\((\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?)%,\s*(\d+(?:\.\d+)?)%\)/.exec(color);
+  if (!match) return null;
+  const h = Number(match[1]) / 360;
+  const sat = Number(match[2]) / 100;
+  const light = Number(match[3]) / 100;
+  if (sat === 0) return [light, light, light];
+  const hueToRgb = (p: number, q: number, t: number) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = light < 0.5 ? light * (1 + sat) : light + sat - light * sat;
+  const p = 2 * light - q;
+  return [hueToRgb(p, q, h + 1 / 3), hueToRgb(p, q, h), hueToRgb(p, q, h - 1 / 3)];
+}
+
+function luminance(rgb: [number, number, number]): number {
+  const channels = rgb.map((channel) =>
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrastRatio(a: number, b: number): number {
+  const high = Math.max(a, b);
+  const low = Math.min(a, b);
+  return (high + 0.05) / (low + 0.05);
+}
+
+/** Pick black or white ink for a brand fill, choosing the higher-contrast side. */
+export function accessibleBrandInk(brand500: string): '#000000' | '#ffffff' {
+  const rgb = hslToRgb(brand500);
+  if (!rgb) return '#000000';
+  const lum = luminance(rgb);
+  return contrastRatio(lum, 0) >= contrastRatio(lum, 1) ? '#000000' : '#ffffff';
+}
+
 /**
  * Apply a full 11-step color scale to the document root as inline styles.
  * Also removes any previously set inline brand color steps.
@@ -53,6 +95,7 @@ export function applyColorScaleToDOM(
       root.style.setProperty(`--color-brand-${step}`, color);
     }
   });
+  root.style.setProperty('--color-on-brand', accessibleBrandInk(scale[4] ?? hex));
 }
 
 /**
@@ -60,6 +103,7 @@ export function applyColorScaleToDOM(
  */
 export function removeCustomStylesFromDOM(root: HTMLElement = document.documentElement): void {
   STEPS.forEach((step) => root.style.removeProperty(`--color-brand-${step}`));
+  root.style.removeProperty('--color-on-brand');
   root.style.removeProperty('--font-display');
   root.style.removeProperty('--font-body');
   root.style.removeProperty('--font-mono');
