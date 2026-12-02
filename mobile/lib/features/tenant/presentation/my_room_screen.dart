@@ -36,7 +36,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
       if (!mounted) return;
       if (data == null) {
         setState(() {
-          _error = 'Room details not found or not assigned yet.';
+          _room = null;
           _loading = false;
         });
       } else {
@@ -140,7 +140,17 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                     ],
                   )
                 : _room == null
-                    ? const Center(child: Text('No room details available'))
+                    ? ListView(
+                        padding: const EdgeInsets.all(24),
+                        children: const [
+                          SizedBox(height: 80),
+                          EmptyState(
+                            message: 'No room assigned yet',
+                            hint:
+                                'The manager has not linked you to a room. Contact the office if this looks wrong.',
+                          ),
+                        ],
+                      )
                     : _buildContent(context, _room!),
       ),
     );
@@ -154,8 +164,10 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
     final floorLabel = floor?['label']?.toString() ?? 'Floor';
     final myBedId = room['myBedId']?.toString() ?? 'A';
     final beds = (room['beds'] as List?)?.whereType<Map>().toList() ?? [];
-    final amenities = (room['roomAmenities'] as List?)?.whereType<Map>().toList() ?? [];
-    final photos = (room['photos'] as List?)?.whereType<String>().toList() ?? [];
+    final amenities =
+        (room['roomAmenities'] as List?)?.whereType<Map>().toList() ?? [];
+    final photos =
+        (room['photos'] as List?)?.whereType<String>().toList() ?? [];
     final occupiedCount = beds.where((b) => b['isOccupied'] == true).length;
     final myRent = room['myMonthlyRent'] as num?;
     final myDeposit = room['myDepositPaid'] as num?;
@@ -186,7 +198,10 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                       children: [
                         Text(
                           'ROOM $roomNumber',
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineSmall
+                              ?.copyWith(
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 0.5,
                                 color: AppTheme.brandDark,
@@ -204,7 +219,8 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                       ],
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
                         color: AppTheme.brand,
                         borderRadius: BorderRadius.circular(20),
@@ -229,20 +245,32 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                 ),
                 const SizedBox(height: 16),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+                    border: Border.all(
+                        color:
+                            colorScheme.outlineVariant.withValues(alpha: 0.5)),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _heroStat('Occupancy', '$occupiedCount / $sharingType Beds'),
-                      Container(width: 1, height: 28, color: colorScheme.outlineVariant),
-                      _heroStat('Rent', myRent != null ? formatMoney(myRent) : '--'),
-                      Container(width: 1, height: 28, color: colorScheme.outlineVariant),
-                      _heroStat('Deposit', myDeposit != null ? formatMoney(myDeposit) : '--'),
+                      _heroStat(
+                          'Occupancy', '$occupiedCount / $sharingType Beds'),
+                      Container(
+                          width: 1,
+                          height: 28,
+                          color: colorScheme.outlineVariant),
+                      _heroStat(
+                          'Rent', myRent != null ? formatMoney(myRent) : '--'),
+                      Container(
+                          width: 1,
+                          height: 28,
+                          color: colorScheme.outlineVariant),
+                      _heroStat('Deposit',
+                          myDeposit != null ? formatMoney(myDeposit) : '--'),
                     ],
                   ),
                 ),
@@ -324,7 +352,9 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                           Icon(
                             Icons.single_bed_rounded,
                             size: 20,
-                            color: isMyBed ? AppTheme.brand : colorScheme.onSurfaceVariant,
+                            color: isMyBed
+                                ? AppTheme.brand
+                                : colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 4),
                           Text(
@@ -332,14 +362,17 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 13,
-                              color: isMyBed ? AppTheme.brandDark : colorScheme.onSurface,
+                              color: isMyBed
+                                  ? AppTheme.brandDark
+                                  : colorScheme.onSurface,
                             ),
                           ),
                         ],
                       ),
                       if (isMyBed)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
                             color: AppTheme.brand,
                             borderRadius: BorderRadius.circular(6),
@@ -475,7 +508,9 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 12,
-                      color: isMyBed ? AppTheme.brand : colorScheme.onSurfaceVariant,
+                      color: isMyBed
+                          ? AppTheme.brand
+                          : colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -539,11 +574,13 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  Icon(Icons.info_outline, color: colorScheme.outline, size: 20),
+                  Icon(Icons.info_outline,
+                      color: colorScheme.outline, size: 20),
                   const SizedBox(width: 10),
                   Text(
                     'Standard room furnishings and appliances assigned.',
-                    style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                    style: TextStyle(
+                        fontSize: 12, color: colorScheme.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -560,7 +597,8 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                   final icon = _amenityIcon(key);
 
                   return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
                     child: Row(
                       children: [
                         Container(
@@ -570,13 +608,15 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                             color: colorScheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
+                          child: Icon(icon,
+                              size: 18, color: colorScheme.onSurfaceVariant),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             key.replaceAll('_', ' ').toUpperCase(),
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 13),
                           ),
                         ),
                         StatusChip(label: status),
@@ -584,7 +624,8 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                         IconButton(
                           icon: const Icon(Icons.chevron_right, size: 18),
                           tooltip: 'Report issue for $key',
-                          onPressed: () => _openReportIssueModal(context, category: key),
+                          onPressed: () =>
+                              _openReportIssueModal(context, category: key),
                         ),
                       ],
                     ),
@@ -652,7 +693,8 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: AppTheme.muted, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+              fontSize: 11, color: AppTheme.muted, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 2),
         Text(
