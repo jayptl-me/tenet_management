@@ -10,7 +10,8 @@ class TenantInvoicesScreen extends ConsumerStatefulWidget {
   const TenantInvoicesScreen({super.key});
 
   @override
-  ConsumerState<TenantInvoicesScreen> createState() => _TenantInvoicesScreenState();
+  ConsumerState<TenantInvoicesScreen> createState() =>
+      _TenantInvoicesScreenState();
 }
 
 class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
@@ -81,8 +82,7 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
                       child: ChoiceChip(
                         label: Text(s.isEmpty ? 'All' : humanStatusLabel(s)),
                         selected: _statusFilter == s,
-                        onSelected: (_) =>
-                            setState(() => _statusFilter = s),
+                        onSelected: (_) => setState(() => _statusFilter = s),
                       ),
                     ),
                 ],
@@ -91,7 +91,7 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
             const SizedBox(height: 12),
             if (_loading)
               const SkeletonList(count: 5)
-            else if (visible.isEmpty)
+            else if (visible.isEmpty && _error == null)
               EmptyState(
                 message: 'No invoices found',
                 hint: _statusFilter.isEmpty
@@ -112,11 +112,13 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
             else
               ...visible.map(
                 (inv) {
-                  final id = inv['_id']?.toString() ?? inv['id']?.toString() ?? '';
+                  final id =
+                      inv['_id']?.toString() ?? inv['id']?.toString() ?? '';
                   return ListCard(
                     title: inv['invoiceNumber']?.toString() ?? 'Invoice',
                     subtitle: invoiceMoneyLine(inv),
-                    trailing: StatusChip(label: inv['status']?.toString() ?? '--'),
+                    trailing:
+                        StatusChip(label: inv['status']?.toString() ?? '--'),
                     onTap: id.isNotEmpty
                         ? () => context.go('/tenant/invoices/$id')
                         : null,
