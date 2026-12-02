@@ -289,8 +289,8 @@ function NewRoomForm() {
               {...register('sharingType')}
             />
             <Input
-              label="Monthly rent (₹)"
-              aria-label="Monthly rent in Rupees"
+              label="Standard bed rent (₹/mo)"
+              aria-label="Standard bed rent in Rupees per month"
               type="text"
               inputMode="decimal"
               error={err.monthlyRent?.message}

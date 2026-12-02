@@ -80,6 +80,7 @@ interface FloorRoomStats {
   occupancyPct: number;
   potentialRent: number;
   rentRoomCount?: number;
+  rentBedCount?: number;
 }
 
 interface FloorRoomsBody {
@@ -507,7 +508,7 @@ export default function FloorDetailPage() {
                   />
                   <DetailRow
                     label="Floor rent /mo"
-                    value={`${fmtMoney(stats?.potentialRent ?? 0)} · ${stats?.rentRoomCount ?? rooms.length} room rents`}
+                    value={`${fmtMoney(stats?.potentialRent ?? 0)} · ${stats?.rentBedCount ?? bedsOfActiveRooms.length} bed rents at full occupancy`}
                   />
                   <DetailRow label="Created" value={formatDate(floor.createdAt)} />
                 </DetailList>
@@ -674,7 +675,7 @@ export default function FloorDetailPage() {
                               <p className="text-2xs mt-0.5 font-medium text-(--color-text-muted)">
                                 <span className="block">{room.sharingType} sharing</span>
                                 <span className="block font-mono text-(--color-text-secondary)">
-                                  Rent {fmtMoney(room.monthlyRent)}/mo
+                                  Bed rent {fmtMoney(room.monthlyRent)}/mo
                                 </span>
                               </p>
                             </div>

@@ -665,7 +665,7 @@ function RoomsContent() {
             {row.roomNumber}
           </Link>
           <div className="text-2xs text-(--color-text-muted)">
-            {row.sharingType} Sharing · {fmtMoney(row.monthlyRent)}/mo
+            {row.sharingType} sharing · bed rent {fmtMoney(row.monthlyRent)}/mo
           </div>
         </div>
       ),
@@ -1176,7 +1176,7 @@ function RoomsContent() {
               <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
                 <span>{row.floor?.label ?? 'No floor'}</span>
                 <span>{row.sharingType} Sharing</span>
-                <span>{fmtMoney(row.monthlyRent)}/mo</span>
+                <span>bed rent {fmtMoney(row.monthlyRent)}/mo</span>
               </div>
               <div className="flex items-center gap-2">
                 <BedMap beds={bedsOf(row)} />

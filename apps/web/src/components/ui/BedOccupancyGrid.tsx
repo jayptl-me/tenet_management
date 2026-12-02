@@ -188,7 +188,8 @@ export function BedOccupancyGrid({ rooms, isLoading }: BedOccupancyGridProps) {
                             <ExternalLink className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
                           </Link>
                           <p className="text-xs font-semibold text-(--color-text-muted)">
-                            {room.sharingType} Sharing · ₹{room.monthlyRent.toLocaleString()}/mo
+                            {room.sharingType} sharing · bed rent ₹
+                            {room.monthlyRent.toLocaleString()}/mo
                           </p>
                         </div>
                         <span
