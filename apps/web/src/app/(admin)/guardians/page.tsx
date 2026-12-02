@@ -337,7 +337,7 @@ function GuardiansContent() {
     try {
       await api.delete(`guardians/${deleteTarget._id}${archiveReasonQuery(reason)}`).json();
       setWriteResult(
-        `The contact "${deleteTarget.name}" is switched off. The office kept the record, set the active flag to false, switched off the portal login of that person and wrote a delete entry in the audit log. The resident was not told and the guardian was not told.`,
+        `The contact "${deleteTarget.name}" is switched off. The office kept the record, set the active flag to false, switched off the portal login of that person and wrote an archive entry in the audit log. The resident was not told and the guardian was not told.`,
       );
       setDeleteTarget(null);
       await queryClient.invalidateQueries({ queryKey: GUARDIANS_LIST_KEY });
@@ -705,7 +705,7 @@ function GuardiansContent() {
       <ConfirmModal
         open={!!deleteTarget}
         title="Switch the contact off"
-        message={`The office keeps the record of "${deleteTarget?.name ?? ''}", sets its active flag to false, switches off the portal login of that person and writes a delete entry in the audit log. The resident is not told and the guardian is not told. You can switch the contact back on from the record at any time.`}
+        message={`The office keeps the record of "${deleteTarget?.name ?? ''}", sets its active flag to false, switches off the portal login of that person and writes an archive entry in the audit log. The resident is not told and the guardian is not told. You can switch the contact back on from the record at any time.`}
         confirmLabel="Switch it off"
         requireReason
         loading={deleting}

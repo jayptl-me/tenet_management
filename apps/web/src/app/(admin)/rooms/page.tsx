@@ -842,7 +842,7 @@ function RoomsContent() {
         <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3 text-xs font-semibold text-(--color-warning-800)">
           Room {deleteResult.roomNumber} is out of service. The office kept the record, set the
           active flag to false, recounted the rooms on {deleteResult.floor?.label ?? 'its floor'}{' '}
-          and wrote a delete entry in the audit log. The residents of the room were not told.
+          and wrote an archive entry in the audit log. The residents of the room were not told.
         </div>
       )}
 
@@ -1231,7 +1231,7 @@ function RoomsContent() {
       <ConfirmModal
         open={!!deleteTarget}
         title="Take the room out of service"
-        message={`The office keeps the record and sets its active flag to false, so the room disappears from the lists a new resident is picked from. It recounts the rooms on the floor and writes a delete entry in the audit log. ${
+        message={`The office keeps the record and sets its active flag to false, so the room disappears from the lists a new resident is picked from. It recounts the rooms on the floor and writes an archive entry in the audit log. ${
           deleteOccupied > 0
             ? `It will refuse: ${deleteOccupied} bed(s) of this room still hold a resident. Move or check them out first.`
             : 'It sends no message: the residents of the room are not told.'
