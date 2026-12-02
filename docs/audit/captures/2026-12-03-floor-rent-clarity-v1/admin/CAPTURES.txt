@@ -1,0 +1,15 @@
+capture_manifest_sha: 898042fea58a4e28907ee597d2edcd716a41cca9
+captured_at: 2026-12-02T23:02:20.083Z
+capture_command: exact-sha admin certification batch
+screens: 4
+images: 8
+unclaimed_legacy_images_present_not_evidence: 0
+
+batch-admin-floors-detail-dark.png sha256:1000b658b45f1d4b7cbd96d22d765a9283637648b54a0a4d4dd1aa562d3af7aa bytes:167010
+batch-admin-floors-detail-light.png sha256:f827b646c84b964280951f0896c10b60515d43df091aaf728d030b31bb75c388 bytes:148498
+batch-admin-floors-edit-dark.png sha256:03c984f1fcedcb9c7eb58f1b3bbcbcf33b42830ea22d7dc2775b612bbb1734c1 bytes:159766
+batch-admin-floors-edit-light.png sha256:5db6ed16db7ae1d3e09f8e3bf2ab863c6d065a629d971f357bf47f98028e43ed bytes:143503
+batch-admin-floors-list-dark.png sha256:cd85dd29bb77d82e1fd3fb436cd33d828b4ee6ba5124bdd67e9bcb5887e062ed bytes:145026
+batch-admin-floors-list-light.png sha256:d134442a08b485365653929a1109f4b3868a8aa21194c8d2a4c65eb1cffde3f5 bytes:132884
+batch-admin-floors-new-dark.png sha256:8bec7a328935c61b1ff13e5be52f69f34ea82b1431750deab9447dc446e4948c bytes:159589
+batch-admin-floors-new-light.png sha256:4dc7e8ef23829d032af9846c342c4de94feb4eb1e6c1d655333d4d2f038ea705 bytes:142516
