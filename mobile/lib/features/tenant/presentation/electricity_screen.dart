@@ -137,7 +137,7 @@ class _TenantElectricityScreenState
             ],
             if (_loading)
               const SkeletonList(cardCount: 3, height: 120)
-            else if (_readings.isEmpty)
+            else if (_readings.isEmpty && _error == null)
               const EmptyState(
                 message: 'No electricity readings found for your room.',
                 hint: 'A meter reading has not been recorded for your room '
@@ -337,13 +337,10 @@ class _TenantElectricityScreenState
                   ),
                   const SizedBox(height: 12),
                 ],
-                if ('${selectedReading['billImageUrl'] ?? ''}'
-                    .isNotEmpty) ...[
+                if ('${selectedReading['billImageUrl'] ?? ''}'.isNotEmpty) ...[
                   Builder(builder: (context) {
-                    final proofUrl =
-                        selectedReading['billImageUrl'].toString();
-                    final isPdf =
-                        proofUrl.toLowerCase().contains('.pdf');
+                    final proofUrl = selectedReading['billImageUrl'].toString();
+                    final isPdf = proofUrl.toLowerCase().contains('.pdf');
                     return Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -368,24 +365,18 @@ class _TenantElectricityScreenState
                                 child: Image.network(
                                   proofUrl,
                                   fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) =>
-                                      const Text(
+                                  errorBuilder: (_, __, ___) => const Text(
                                     'Preview unavailable — open the proof externally.',
-                                    style: TextStyle(
-                                        fontSize: 12, height: 1.4),
+                                    style: TextStyle(fontSize: 12, height: 1.4),
                                   ),
                                 ),
                               ),
                             const SizedBox(height: 8),
                             OutlinedButton.icon(
-                              onPressed: () =>
-                                  launchExternalUri(proofUrl),
-                              icon: const Icon(
-                                  Icons.open_in_new,
-                                  size: 16),
-                              label: Text(isPdf
-                                  ? 'Open bill PDF'
-                                  : 'Open full image'),
+                              onPressed: () => launchExternalUri(proofUrl),
+                              icon: const Icon(Icons.open_in_new, size: 16),
+                              label: Text(
+                                  isPdf ? 'Open bill PDF' : 'Open full image'),
                             ),
                           ],
                         ),
