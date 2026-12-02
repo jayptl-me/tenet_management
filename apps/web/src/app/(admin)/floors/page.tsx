@@ -37,6 +37,7 @@ import { ShimmerBlock } from '@/components/ui/Skeleton';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { TableActions } from '@/components/ui/TableActions';
+import { toast } from 'sonner';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -237,15 +238,11 @@ function FloorsContent() {
     setError('');
     try {
       await api.delete(`floors/${deleteTarget._id}`).json();
-      // The office committed a hard delete: the floor row is gone and the
-      // service rows of that floor went with it. Say what it did, not what the
-      // office hoped for.
       setDeleteResult(
-        `Floor ${deleteTarget.label} is gone. The office deleted the row, removed the service ` +
-          `rows that belonged to that floor and wrote a delete entry in the audit log. It is a ` +
-          `hard delete: the floor and everything that hung off it are gone.`,
+        `Floor ${deleteTarget.label} is archived. It leaves the active board, stays on file with its service history, and no resident sees it as an active floor.`,
       );
       setDeleteTarget(null);
+      toast.success(`Archived floor ${deleteTarget.label}.`);
       await queryClient.invalidateQueries({ queryKey: FLOORS_KEY });
     } catch (err) {
       // The office's answer is the one that matters: it refuses while active
@@ -342,6 +339,7 @@ function FloorsContent() {
           onView={() => router.push(`/floors/${row._id}`)}
           onEdit={() => router.push(`/floors/${row._id}/edit`)}
           onDelete={() => setDeleteTarget(row)}
+          deleteLabel="Archive"
         />
       ),
       className: 'w-[130px]',
@@ -580,6 +578,7 @@ function FloorsContent() {
                   onView={() => router.push(`/floors/${row._id}`)}
                   onEdit={() => router.push(`/floors/${row._id}/edit`)}
                   onDelete={() => setDeleteTarget(row)}
+                  deleteLabel="Archive"
                 />
               </div>
             </div>
@@ -620,11 +619,11 @@ function FloorsContent() {
 
       <ConfirmModal
         open={!!deleteTarget}
-        title="Delete the floor"
-        message={`The office deletes the floor row and the service rows that belonged to it, and writes a delete entry in the audit log. It refuses while active rooms (${
+        title="Archive the floor"
+        message={`Archive this floor? It leaves the active board and stays on file with its service history. The office refuses while active rooms (${
           deleteTarget?.stats.activeRooms ?? 0
-        }) or washing machines are still on it. The floor number and the label are free again afterwards.`}
-        confirmLabel="Delete the floor"
+        }) or washing machines are still on it. Residents do not see an archived floor as active.`}
+        confirmLabel="Archive the floor"
         loading={deleting}
         onConfirm={() => void handleDelete()}
         onCancel={() => setDeleteTarget(null)}

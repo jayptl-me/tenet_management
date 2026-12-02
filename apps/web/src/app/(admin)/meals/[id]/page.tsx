@@ -139,8 +139,8 @@ function auditSummary(entry: AuditEntry): string {
       rating !== null ? `, with ${rating} of 5 stars` : ''
     }. The office wrote a create entry in the audit log.`;
   }
-  if (entry.action === 'delete') {
-    return 'The rating was deleted. The record is gone; the entry keeps the day, the meal and the rating.';
+  if (entry.action === 'archive' || entry.action === 'delete') {
+    return 'The rating was archived. It stays on file with the day, the meal and the rating.';
   }
 
   const moved: string[] = [];
@@ -501,13 +501,15 @@ export default function MealFeedbackDetailPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge
                         variant={
-                          entry.action === 'delete'
+                          entry.action === 'archive' || entry.action === 'delete'
                             ? 'danger'
                             : entry.action === 'create'
                               ? 'success'
                               : 'neutral'
                         }
-                        label={entry.action.replace(/_/g, ' ')}
+                        label={
+                          entry.action === 'delete' ? 'archive' : entry.action.replace(/_/g, ' ')
+                        }
                         size="xs"
                       />
                       <span className="text-2xs font-semibold text-(--color-text-primary)">

@@ -12,6 +12,10 @@ Never-touch list: main, staging, testing, merges, force-push, branch/file/data d
 
 Prior evidence note: `docs/audit/2026-11-30-ui-flow-fixing-list.md` covered a subset of auth, dashboard, invoices, payments, tenants, attendance, leaves, visitors, complaints, rooms, settings and resident portal screens. Those captures are useful history but rows here stay RED until re-walked or covered by a new automated proof on this branch.
 
+## 2026-12-02 archive-truth addendum
+
+The floor, notice, enquiry, complaint and meal-rating retire rows no longer mean hard delete. Those routes archive, and the admin controls now say Archive, explain that the record stays on file and leaves the resident-facing active list, and report archived rather than deleted. The earlier retire-delete rows remain historical until the pinned rebuild and light/dark recapture land; none of those rows is treated as newly green without that capture proof.
+
 ## Totals
 
 Live counts are recomputed when rows change. Initial rows are RED because they are not yet proven on this branch.
