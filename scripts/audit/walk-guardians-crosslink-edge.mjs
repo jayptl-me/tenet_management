@@ -37,7 +37,7 @@ const stamp = Date.now();
 const tenantRes = await api('tenants', {
   method: 'POST',
   body: JSON.stringify({
-    name: `Guardian Cross Empty ${stamp}`,
+    name: `Rohan Kapoor`,
     email: `guardian-cross-${stamp}@example.com`,
     phone: `+919${String(stamp).slice(-9)}`,
     roomId: room._id,
@@ -54,7 +54,7 @@ const gRes = await api('guardians', {
   method: 'POST',
   body: JSON.stringify({
     tenantId,
-    name: `Cross Empty Guardian ${stamp}`,
+    name: `Rohan Kapoor`,
     phone: `+918${String(stamp).slice(-9)}`,
     email: `cross-guardian-${stamp}@example.com`,
     relation: 'other',

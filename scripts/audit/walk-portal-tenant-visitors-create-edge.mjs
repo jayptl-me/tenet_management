@@ -21,7 +21,7 @@ async function fill(page) {
   await page.mouse.click(430, 197);
   await page.keyboard.type('9876543210', { delay: 6 });
   await page.mouse.click(430, 258);
-  await page.keyboard.type('audit edge visit', { delay: 6 });
+  await page.keyboard.type('family visit', { delay: 6 });
   await page.waitForTimeout(150);
 }
 let shots = await captureBothModes(

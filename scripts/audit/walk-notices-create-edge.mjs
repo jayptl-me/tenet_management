@@ -15,7 +15,7 @@ async function open(wait = 2800) {
   await page.waitForTimeout(wait);
 }
 async function fillValid() {
-  await page.getByLabel(/^Title$/i).fill('Audit notice edge proof');
+  await page.getByLabel(/^Title$/i).fill('Water supply maintenance');
   await page.getByLabel(/^Content$/i).fill('This notice proves the notice creation edge states.');
 }
 await page.route('**/api/v1/notices', (r) =>

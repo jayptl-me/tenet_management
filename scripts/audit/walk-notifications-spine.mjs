@@ -14,8 +14,8 @@ const token = await loginToken();
 const { browser, page } = await adminPage();
 const result = spineResult();
 const stamp = Date.now().toString().slice(-8);
-const title = `Audit spine notification ${stamp}`;
-const body = `Audit spine notification body ${stamp}`;
+const title = `Water supply maintenance ${stamp}`;
+const body = `Water supply maintenance body ${stamp}`;
 
 await page.goto(`${WEB}/notifications?tab=compose`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);

@@ -85,7 +85,7 @@ await page.waitForTimeout(3200);
 text = await textOf(page);
 check(
   'visitor-edit-success-reread',
-  text.includes('Official Work') && text.includes('Audit Spine Visitor'),
+  text.includes('Official Work') && text.includes('Farah Khan'),
   `${page.url()}\n${text.slice(0, 1400)}`,
 );
 await captureBoth(page, 'people-admin-visitors-edit-success');

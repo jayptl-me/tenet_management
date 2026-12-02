@@ -63,7 +63,7 @@ await open();
 text = await textOf(page);
 check(
   'menus-detail-partial-visible',
-  text.includes('forced menu audit failure') && text.includes('Audit Spine Poha'),
+  text.includes('forced menu audit failure') && text.includes('Poha with peanuts'),
   text.slice(0, 2400),
 );
 await captureBoth(page, 'home-admin-menus-detail-partial');

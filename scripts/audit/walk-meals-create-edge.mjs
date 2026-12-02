@@ -22,7 +22,7 @@ async function fillValid() {
   await page.getByRole('combobox', { name: /^Meal$/i }).click();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await page.getByLabel(/^Comment$/i).fill('Audit edge meal comment');
+  await page.getByLabel(/^Comment$/i).fill('Lunch was fresh and warm');
 }
 // forced create write failure is exact
 await page.route('**/api/v1/meals', (r) =>

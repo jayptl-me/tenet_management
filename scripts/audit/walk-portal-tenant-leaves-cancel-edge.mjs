@@ -40,7 +40,7 @@ async function createPending(page) {
   await fetch(`${API}/leaves`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify({ tenantId, fromDate: ds, toDate: de, reason: 'cancel edge proof' }),
+    body: JSON.stringify({ tenantId, fromDate: ds, toDate: de, reason: 'Family function in Pune' }),
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(5200);
@@ -153,7 +153,7 @@ shots = await captureBothModes(
 check(
   result,
   'tenant-leave-cancel-success-visible',
-  shots.lightText.includes('Cancelled') && shots.lightText.includes('cancel edge proof'),
+  shots.lightText.includes('Cancelled') && shots.lightText.includes('Family function in Pune'),
   shots.lightText.slice(0, 2200),
 );
 const partialSetup = async (c) => {

@@ -17,7 +17,7 @@ async function open(wait = 3000) {
   await page.waitForTimeout(wait);
 }
 async function fillValid() {
-  await page.getByLabel(/^Title$/i).fill('Audit notification edge proof');
+  await page.getByLabel(/^Title$/i).fill('Water supply maintenance');
   await page.getByLabel(/^Message$/i).fill('This notification proves compose edge states.');
 }
 async function send() {

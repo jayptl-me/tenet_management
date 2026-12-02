@@ -76,7 +76,7 @@ if (!tenants.some((t) => t.user?.email === email || t.email === email)) {
   const bed = (room?.beds ?? []).find((b) => !b.isOccupied)?.bedId;
   if (!room || !bed) throw new Error('need vacant room bed');
   const qs = new URLSearchParams({
-    name: 'Audit Spine Tenant',
+    name: 'Aarav Kapoor',
     email,
     phone: '+919000000001',
     roomId: room._id,
@@ -110,7 +110,7 @@ await page.waitForTimeout(1800);
 let text = (await page.locator('body').innerText()) ?? '';
 if (
   /Tenants|Residents/i.test(text) &&
-  /Audit Spine Tenant|Rahul|Amit/i.test(text) &&
+  /Aarav Kapoor|Rahul|Amit/i.test(text) &&
   !/No tenants/i.test(text)
 )
   result.passed += 1;
@@ -119,8 +119,7 @@ await captureBoth(page, 'people-admin-tenants-list-success');
 await page.goto(`${WEB}/tenants/${tenant._id}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
 text = (await page.locator('body').innerText()) ?? '';
-if (/Audit Spine Tenant|Rahul|Amit/i.test(text) && /Room|Bed|Rent|Phone/i.test(text))
-  result.passed += 1;
+if (/Aarav Kapoor|Rahul|Amit/i.test(text) && /Room|Bed|Rent|Phone/i.test(text)) result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'people-admin-tenant-detail-success');
 console.log(JSON.stringify({ ok: result.failed === 0, tenantSpineWalk: result }, null, 2));

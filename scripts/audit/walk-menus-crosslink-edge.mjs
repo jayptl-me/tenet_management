@@ -44,7 +44,7 @@ if (href) {
 text = await textOf(page);
 check(
   'menus-crosslink-success-visible',
-  Boolean(href) && page.url().includes(`/menus/${R}`) && text.includes('Audit Spine Poha'),
+  Boolean(href) && page.url().includes(`/menus/${R}`) && text.includes('Poha with peanuts'),
   `href=${href} url=${page.url()} ${text.slice(0, 1200)}`,
 );
 await captureBoth(page, 'home-admin-menus-crosslink-success');

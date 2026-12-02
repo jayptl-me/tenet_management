@@ -83,7 +83,7 @@ for (const theme of ['softClay', 'calmTeal']) {
         t.includes('Available') &&
         t.includes('Free now') &&
         t.includes('Utility room truth') &&
-        !t.includes('Audit Spine Machine'),
+        !t.includes('Utility machine'),
     ),
     texts[0]?.slice(0, 1800) ?? '',
   );

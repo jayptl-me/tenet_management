@@ -60,7 +60,7 @@ await open();
 text = await textOf(page);
 check(
   'leaves-detail-partial-visible',
-  text.includes('forced leave audit failure') && text.includes('Audit spine return leave'),
+  text.includes('forced leave audit failure') && text.includes('Family function in Pune'),
   text.slice(0, 2400),
 );
 await captureBoth(page, 'people-admin-leaves-detail-partial');

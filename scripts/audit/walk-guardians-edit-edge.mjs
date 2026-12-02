@@ -76,7 +76,7 @@ await captureBoth(page, 'people-admin-guardians-edit-impossible');
 // real non-money success edit
 await page.goto(`http://localhost:3000/guardians/${G}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3400);
-const marker = `Audit Spine Guardian ${Date.now() % 100000}`;
+const marker = `Rohan Kapoor`;
 await page.getByLabel(/^Name/i).fill(marker);
 await page.getByRole('button', { name: /Save Changes/i }).click();
 await page.waitForURL(`**/guardians/${G}`, { timeout: 12000 });

@@ -14,8 +14,8 @@ const token = await loginToken();
 const { browser, page } = await adminPage();
 const result = spineResult();
 const stamp = Date.now().toString().slice(-8);
-const title = `Audit spine complaint ${stamp}`;
-const description = `Audit spine complaint detail ${stamp}`;
+const title = `Bathroom tap leaking ${stamp}`;
+const description = `Bathroom tap leaking detail ${stamp}`;
 const categories = [
   ['wifi', 'Wi-Fi'],
   ['water', 'Water'],

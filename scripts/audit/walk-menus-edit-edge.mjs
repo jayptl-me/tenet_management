@@ -74,14 +74,14 @@ await captureBoth(page, 'home-admin-menus-edit-impossible');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // a real correction reaches the server and is read back
 await open();
-await page.getByLabel(/Lunch dish 1 name/i).fill('Audit Edge Dal');
+await page.getByLabel(/Lunch dish 1 name/i).fill('Dal tadka');
 await page.getByRole('button', { name: /Save the day/i }).click();
 await page.waitForURL(`**/menus/${R}`, { timeout: 10000 }).catch(() => {});
 await page.waitForTimeout(2200);
 text = await textOf(page);
 check(
   'menus-edit-real-success-readback',
-  text.includes('Audit Edge Dal') && page.url().includes(`/menus/${R}`),
+  text.includes('Dal tadka') && page.url().includes(`/menus/${R}`),
   `${page.url()} ${text.slice(0, 1800)}`,
 );
 await captureBoth(page, 'home-admin-menus-edit-success');

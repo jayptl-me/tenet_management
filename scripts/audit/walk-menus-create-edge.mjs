@@ -18,7 +18,7 @@ async function open(date = D, wait = 2600) {
   await page.waitForTimeout(wait);
 }
 async function fillDish() {
-  await page.getByLabel(/Breakfast dish 1 name/i).fill('Audit Edge Khichdi');
+  await page.getByLabel(/Breakfast dish 1 name/i).fill('Vegetable khichdi');
 }
 // forced create write failure is exact
 await page.route('**/api/v1/menus', (r) =>

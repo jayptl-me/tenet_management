@@ -39,7 +39,7 @@ async function submit(page) {
 }
 async function fillAndSubmit(page) {
   await page.mouse.click(450, 780);
-  await page.keyboard.type('audit edge leave', { delay: 7 });
+  await page.keyboard.type('family function', { delay: 7 });
   await submit(page);
 }
 let shots = await captureBothModes(

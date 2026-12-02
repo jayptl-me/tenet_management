@@ -68,8 +68,8 @@ if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice
 // Leaves spine: file one leave request if absent, then prove list/detail success.
 let leaves = await apiData('leaves?limit=100');
 if (!Array.isArray(leaves)) leaves = [];
-let leave = leaves.find((l) => /audit spine return leave/i.test(l.reason ?? '')) ?? leaves[0];
-if (!leaves.some((l) => /audit spine return leave/i.test(l.reason ?? ''))) {
+let leave = leaves.find((l) => /Family function in Pune/i.test(l.reason ?? '')) ?? leaves[0];
+if (!leaves.some((l) => /Family function in Pune/i.test(l.reason ?? ''))) {
   await page.goto(`${WEB}/leaves/new`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
   await page.getByRole('button', { name: /^Resident$/i }).click();
@@ -78,13 +78,13 @@ if (!leaves.some((l) => /audit spine return leave/i.test(l.reason ?? ''))) {
   await page.getByRole('button', { name: '20', exact: true }).first().click();
   await page.getByRole('button', { name: /To date/i }).click();
   await page.getByRole('button', { name: '21', exact: true }).first().click();
-  await page.getByLabel(/Reason for the leave/i).fill('Audit spine return leave');
+  await page.getByLabel(/Reason for the leave/i).fill('Family function in Pune');
   await captureBoth(page, 'people-admin-leave-create-filled');
   await page.getByRole('button', { name: /File the request/i }).click();
   await page.waitForURL('**/leaves/*', { timeout: 10000 });
   await page.waitForTimeout(1600);
   let text = (await page.locator('body').innerText()) ?? '';
-  if (/Audit spine return leave|pending/i.test(text) && /20|21|Resident|Room/i.test(text))
+  if (/Family function in Pune|pending/i.test(text) && /20|21|Resident|Room/i.test(text))
     result.passed += 1;
   else result.failed += 1;
   await captureBoth(page, 'people-admin-leave-create-success-detail');
@@ -96,7 +96,7 @@ await page.waitForTimeout(1800);
 let text = (await page.locator('body').innerText()) ?? '';
 if (
   /Leaves|Leave/i.test(text) &&
-  /Audit spine return leave|pending/i.test(text) &&
+  /Family function in Pune|pending/i.test(text) &&
   !/No leaves/i.test(text)
 )
   result.passed += 1;
@@ -105,7 +105,7 @@ await captureBoth(page, 'people-admin-leaves-list-success');
 await page.goto(`${WEB}/leaves/${leave._id}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1600);
 text = (await page.locator('body').innerText()) ?? '';
-if (/Audit spine return leave/i.test(text) && /pending|Resident|From|To/i.test(text))
+if (/Family function in Pune/i.test(text) && /pending|Resident|From|To/i.test(text))
   result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'people-admin-leave-detail-success');

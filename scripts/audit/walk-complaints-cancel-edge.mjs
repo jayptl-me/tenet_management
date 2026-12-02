@@ -17,7 +17,7 @@ async function open(wait = 4200) {
 }
 async function begin() {
   await page.getByRole('button', { name: /Quick Resolve/i }).click();
-  await page.getByLabel(/Resolution & Vendor Notes/i).fill('Audit cancellation edge proof');
+  await page.getByLabel(/Resolution & Vendor Notes/i).fill('Resident asked to cancel');
 }
 await open();
 let text = await textOf(page);

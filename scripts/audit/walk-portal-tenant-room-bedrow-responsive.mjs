@@ -120,7 +120,7 @@ check(
   'room-bedrow-content-still-visible-all-widths-themes',
   allText.includes('Since 01 Jun 2025') &&
     allText.includes('₹8,000 / month') &&
-    allText.includes('Audit Spine Tenant') &&
+    allText.includes('Aarav Kapoor') &&
     !allText.includes('OVERFLOWED'),
   allText.slice(0, 1800),
 );

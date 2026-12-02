@@ -65,7 +65,7 @@ await open(R, 8500);
 text = await textOf(page);
 check(
   'washing-detail-partial-visible',
-  text.includes('forced washing audit failure') && text.includes('Audit Spine Machine 1'),
+  text.includes('forced washing audit failure') && text.includes('Utility machine 1'),
   text.slice(0, 2400),
 );
 await captureBoth(page, 'home-admin-washing-machines-detail-partial');

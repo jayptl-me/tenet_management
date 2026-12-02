@@ -69,7 +69,7 @@ check(
 );
 await captureBoth(page, 'home-admin-laundry-edit-impossible');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
-const note = `Audit edge laundry correction ${new Date().toISOString().slice(11, 16)}`;
+const note = `Two shirts and a bedsheet ${new Date().toISOString().slice(11, 16)}`;
 await open();
 await page.getByLabel(/^Notes/i).fill(note);
 await page.getByRole('button', { name: /Save Changes/i }).click();

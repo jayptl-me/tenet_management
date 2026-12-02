@@ -60,8 +60,8 @@ await page.waitForURL(/dashboard/, { timeout: 15000 });
 let machines = await apiData('washing-machines?limit=100');
 if (!Array.isArray(machines)) machines = [];
 const machineNumber = Math.max(0, ...machines.map((m) => Number(m.machineNumber) || 0)) + 1;
-const label = `Audit Spine Machine ${machineNumber}`;
-const notes = `Audit spine washing machine ${machineNumber}`;
+const label = `Utility machine ${machineNumber}`;
+const notes = `Routine maintenance note ${machineNumber}`;
 
 await page.goto(`${WEB}/washing-machines/new`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
