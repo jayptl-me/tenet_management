@@ -1,0 +1,17 @@
+capture_manifest_sha: e45428a2b020ce6078f99d5cf625fafd7e83ddf5
+captured_at: 2026-12-02T19:31:40.980Z
+capture_command: exact-sha four-surface certification batch
+screens: 5
+images: 10
+unclaimed_legacy_images_present_not_evidence: 0
+
+batch-guardian-notices-dark.png sha256:313fac6261bfc124abe4679168b2281ac16eb3a0c773b96f953708f02b9c7338 bytes:62057
+batch-guardian-notices-light.png sha256:912062c0a49588f8efd0bc3b776b00995df8c5b11dcc04a257b769cf7e5b9b9e bytes:62336
+batch-guardian-profile-dark.png sha256:c83b0d26f2f1ce140f3489fd505cfb4fafec27763623f026d83555b7bd7d6c95 bytes:50868
+batch-guardian-profile-light.png sha256:c02f1c5a2b5018e701d2a65e674364c84f58791e40d9947a4ee1b76a9886eea2 bytes:51861
+batch-guardian-ward-attendance-dark.png sha256:ace0519017681bb011d012f841b1a54e66b18c9d39c81addf846723fc59f076d bytes:39398
+batch-guardian-ward-attendance-light.png sha256:9b107fc082ace988df33cb1de14a8a1bc0d4aff3281af372b0cb96831c330085 bytes:39256
+batch-guardian-ward-home-dark.png sha256:459447648ffdae2c2eef25cf89ce1ed83fd1390f9194d58d0ced3c5850e86465 bytes:79626
+batch-guardian-ward-home-light.png sha256:94962b9a979be46c4ade68e49620b7ba05cfc7368c284f5ffe6f7515663ff433 bytes:78838
+batch-guardian-ward-leaves-dark.png sha256:b4f1ce65a20aae74977b86fb7e21267f9db5369dd70421131ffe5a5b01f09dd7 bytes:35732
+batch-guardian-ward-leaves-light.png sha256:3262d852d96b617921bda8bc8773118a012ab6f9de5a8ea109850aac8549adf7 bytes:35231

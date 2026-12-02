@@ -12,19 +12,39 @@ if [ -n "$SOURCE_DIRTY" ]; then
   exit 1
 fi
 mkdir -p "$CAPTURE_DIR"
+# Stop dev servers as well as their listening children. Killing only the
+# child lets a long-lived `next dev` parent respawn it and keep the port, which
+# makes the capture silently photograph an old server.
+pkill -f "apps/web/node_modules/.bin/next dev" 2>/dev/null || true
 for port in 3000 8080; do
-  pids="$(lsof -ti:"$port" 2>/dev/null || true)"
-  if [ -n "$pids" ]; then kill $pids 2>/dev/null || true; fi
+  for attempt in 1 2 3; do
+    pids="$(fuser "$port"/tcp 2>/dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$' || true)"
+    if [ -z "$pids" ]; then break; fi
+    kill $pids 2>/dev/null || true
+    sleep 1
+    pids="$(fuser "$port"/tcp 2>/dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$' || true)"
+    if [ -n "$pids" ]; then kill -9 $pids 2>/dev/null || true; fi
+  done
 done
 sleep 2
+for port in 3000 8080; do
+  if fuser "$port"/tcp >/dev/null 2>&1; then
+    echo "capture build refused: port $port is still occupied" >&2
+    exit 1
+  fi
+done
 if [ -d apps/web/.next ]; then mv apps/web/.next "/tmp/tenet-next-backup-$SHA-$(date +%s)"; fi
 (cd apps/web && bun run build)
 (cd apps/web && nohup bun run start >/tmp/tenet-capture-admin.log 2>&1 & echo $! >/tmp/tenet-capture-admin.pid)
 for i in $(seq 1 90); do
-  curl -fsS http://localhost:3000/login >/dev/null 2>&1 && break
+  listener="$(fuser 3000/tcp 2>/dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$' || true)"
+  if [ -n "$listener" ] && curl -fsS http://localhost:3000/login >/dev/null 2>&1; then break; fi
   sleep 1
   if [ "$i" = 90 ]; then echo "admin capture server did not start" >&2; exit 1; fi
 done
+admin_listener="$(fuser 3000/tcp 2>/dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$' | head -1)"
+if [ -z "$admin_listener" ]; then echo "admin capture server has no listener" >&2; exit 1; fi
+echo "$admin_listener" > /tmp/tenet-capture-admin.pid
 (cd mobile && flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1)
 nohup python3 -m http.server 8080 --bind 127.0.0.1 --directory mobile/build/web >/tmp/tenet-capture-portal.log 2>&1 & echo $! >/tmp/tenet-capture-portal.pid
 for i in $(seq 1 30); do

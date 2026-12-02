@@ -2126,3 +2126,17 @@ Occupancy truth correction inside the round: capture preparation now rebuilds re
 - Resident payments explain invoice balance minus money awaiting verification; the duplicate pending state chip and operator-jargon copy were removed.
 - Visitor form/detail copy was reduced to operator facts; database record keys are no longer shown as staff-facing facts; cancellation is visually quieter than the primary gate action.
 - Guardian emergency contact is synchronized from the active guardian link; notices are seeded with current dated posts and the list shows posted dates plus an older-notice marker.
+
+## 3 December 2026 - full four-surface certification capture at `e45428a`
+
+Fresh-clone grade receipt: `docs/audit/receipts/e45428a2b020ce6078f99d5cf625fafd7e83ddf5.md`; exact product source sha `e45428a2b020ce6078f99d5cf625fafd7e83ddf5`; API `30/30` files and `183/183` tests; Flutter `66/66`; all 11 grade commands exit 0. Superseded red grades are disclosed in that receipt and are not hidden here.
+
+The clean certification evidence lives in `docs/audit/captures/2026-12-03/`. Every batch `BUILD.txt` names `e45428a2b020ce6078f99d5cf625fafd7e83ddf5`, `built_at: 2026-12-02T19:13:43Z`, and a `screens:` list containing exactly the screens that batch rendered. The batch is one clean pass into a fresh directory: admin 73 screens / 146 light-dark images; visitor desk 4 / 8; tenant portal 8 / 16; guardian portal 5 / 10. `CAPTURES.txt` in each batch records sha256 and bytes for every PNG. Validation: 90 screens, 180 images, 90 light-dark pairs, 0 missing pair halves, 0 byte-identical light-dark pairs, 0 unclaimed images.
+
+Capture runner exit lines for the final pass: `PREP=0`; admin `shots: 146, failures: []` and `ADMIN=0`; visitor `failures: []` and `VISITOR=0`; tenant `passed: 16, failed: 0` and `TENANT=0`; guardian `passed: 10, failed: 0` and `GUARDIAN=0`.
+
+Two invalid evidence attempts were excluded rather than restamped: the first admin/visitor pass was served by a stale admin process after `EADDRINUSE`, and a later harness attempt overlapped an orphaned capture child before the batch directories existed. Neither is evidence for this landing. The final directory was started clean after those processes were stopped.
+
+Visual spot checks on the final images: the tenant payments dark banner uses a dark warning surface with readable warning text and states the due-minus-pending arithmetic; the visitor registration form has no explanatory mechanics paragraph, no "What this save commits" section, and uses the human date format rather than `mm/dd/yyyy`; visitor detail renders the actual audit rail with distinct resident/office empty copy rather than the generic error page.
+
+This evidence is landed, not yet independently audited. No feature is FINALIZED until the two-round audit closes on the same landed sha.
