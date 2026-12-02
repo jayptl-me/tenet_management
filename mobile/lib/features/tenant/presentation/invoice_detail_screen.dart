@@ -24,6 +24,7 @@ class _TenantInvoiceDetailScreenState
     extends ConsumerState<TenantInvoiceDetailScreen> {
   Map<String, dynamic>? _invoice;
   Map<String, dynamic>? _electricityReading;
+  bool _electricityError = false;
   bool _loading = true;
   String? _error;
   bool _pdfLoading = false;
@@ -44,6 +45,7 @@ class _TenantInvoiceDetailScreenState
           .read(tenantRepositoryProvider)
           .invoiceDetail(widget.invoiceId);
       Map<String, dynamic>? elecReading;
+      var elecError = false;
       final month = data?['month']?.toString();
       if (month != null && month.isNotEmpty) {
         try {
@@ -51,17 +53,20 @@ class _TenantInvoiceDetailScreenState
               .read(tenantRepositoryProvider)
               .myElectricityReadings(month: month);
           final readings = elecData?['readings'];
-          if (readings is List && readings.isNotEmpty && readings.first is Map) {
+          if (readings is List &&
+              readings.isNotEmpty &&
+              readings.first is Map) {
             elecReading = Map<String, dynamic>.from(readings.first as Map);
           }
         } catch (_) {
-          // best-effort
+          elecError = true;
         }
       }
       if (!mounted) return;
       setState(() {
         _invoice = data;
         _electricityReading = elecReading;
+        _electricityError = elecError;
         _loading = false;
         if (data == null) {
           _error = 'Invoice not found.';
@@ -82,8 +87,7 @@ class _TenantInvoiceDetailScreenState
       final bytes = await ref
           .read(tenantRepositoryProvider)
           .invoicePdfBytes(widget.invoiceId);
-      final number =
-          _invoice?['invoiceNumber']?.toString() ?? widget.invoiceId;
+      final number = _invoice?['invoiceNumber']?.toString() ?? widget.invoiceId;
       final fileName = 'invoice-$number.pdf';
       if (kIsWeb) {
         openBytesOnWeb(bytes: bytes, fileName: fileName);
@@ -139,6 +143,21 @@ class _TenantInvoiceDetailScreenState
                     ErrorBanner(message: _error!, onRetry: _load),
                     const SizedBox(height: 12),
                   ],
+                  if (_electricityError) ...[
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          'Electricity meter breakdown could not be loaded. The invoice amounts remain available.',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (_invoice != null) ...[
                     _buildContent(context, _invoice!),
                     if (_needsPayment(_invoice!)) ...[
@@ -183,7 +202,10 @@ class _TenantInvoiceDetailScreenState
     final balance = (inv['balance'] as num?) ?? 0;
     final status = (inv['status']?.toString() ?? '').toLowerCase();
     if (status == 'paid' || status == 'cancelled') return false;
-    return balance > 0 || status == 'unpaid' || status == 'partial' || status == 'overdue';
+    return balance > 0 ||
+        status == 'unpaid' ||
+        status == 'partial' ||
+        status == 'overdue';
   }
 
   Widget _buildContent(BuildContext context, Map<String, dynamic> inv) {
@@ -354,7 +376,8 @@ class _TenantInvoiceDetailScreenState
                   _kv(
                     context,
                     'Room total',
-                    formatMoney(_electricityReading!['roomTotalAmount'] as num?),
+                    formatMoney(
+                        _electricityReading!['roomTotalAmount'] as num?),
                   ),
                   _kv(
                     context,
@@ -367,20 +390,17 @@ class _TenantInvoiceDetailScreenState
                     'Your calculated share',
                     formatMoney(_electricityReading!['tenantShare'] as num?),
                   ),
-                  if (((_electricityReading!['variance'] as num?)?.abs() ??
-                          0) >
+                  if (((_electricityReading!['variance'] as num?)?.abs() ?? 0) >
                       0.5) ...[
                     const Divider(height: 16),
                     _kv(
                       context,
                       'Bill variance',
-                      formatMoney(
-                          _electricityReading!['variance'] as num?),
+                      formatMoney(_electricityReading!['variance'] as num?),
                     ),
-                    if (((_electricityReading!['varianceReason']
-                                    ?.toString() ??
-                                '')
-                            .isNotEmpty))
+                    if (((_electricityReading!['varianceReason']?.toString() ??
+                            '')
+                        .isNotEmpty))
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
