@@ -254,7 +254,9 @@ for (const mode of ['light', 'dark']) {
   check(
     result,
     `tenant-washing-machines-controls-impossible-${mode}`,
-    text.includes('in use') && !text.includes('\nClaim') && !text.includes('\nRelease'),
+    text.toLowerCase().includes('in use') &&
+      !text.includes('\nClaim') &&
+      !text.includes('\nRelease'),
     text.slice(0, 1800),
   );
   await capturePortal(page, 'portal-tenant-washing-machines-control-removed', mode);
@@ -304,7 +306,7 @@ for (const mode of ['light', 'dark']) {
     result,
     `tenant-washing-machines-crosslink-success-${mode}`,
     page.url().includes('#/tenant/washing-machines') &&
-      (text.includes('Machine #') || text.includes('No washing machines on your floor')),
+      (/Machine\s+\d/.test(text) || text.includes('No washing machines on your floor')),
     `${page.url()} ${text.slice(0, 1000)}`,
   );
   await capturePortal(page, 'portal-tenant-washing-machines-crosslink-success', mode);
