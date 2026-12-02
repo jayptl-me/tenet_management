@@ -981,12 +981,15 @@ if (tenants.length >= 3 && admin) {
     : 0;
 }
 
+const occupiedRoomIds = new Set(
+  tenants.filter((tenant) => tenant.isActive !== false).map((tenant) => String(tenant.roomId)),
+);
 const activeRooms = await db
   .collection('rooms')
   .find({ roomNumber: /^R\d\d$/, isActive: true })
   .sort({ roomNumber: 1 })
-  .limit(3)
   .toArray();
+const billedRooms = activeRooms.filter((room) => occupiedRoomIds.has(String(room._id)));
 const currentMonth = captureMonthString();
 await db
   .collection('electricitybills')
@@ -994,8 +997,8 @@ await db
     { month: { $ne: currentMonth }, archivedAt: null },
     { $set: { archivedAt: now, isArchived: true, archiveReason } },
   );
-if (activeRooms.length > 0) {
-  const roomEntries = activeRooms.map((room, index) => {
+if (billedRooms.length > 0) {
+  const roomEntries = billedRooms.map((room, index) => {
     const units = 42 + index * 7;
     const ratePerUnit = 9;
     return {
@@ -1044,11 +1047,78 @@ if (activeRooms.length > 0) {
     },
   );
 
+  // The distributed bill and the resident invoices are one money fact. The
+  // capture house keeps the share, the bill lineage and the printed invoice in
+  // step, so the bill page cannot invent a different split from the invoice.
+  const currentBill = await db.collection('electricitybills').findOne({ month: currentMonth });
+  if (currentBill) {
+    const [year, monthNumber] = currentMonth.split('-').map(Number);
+    const monthStart = new Date(Date.UTC(year, monthNumber - 1, 1));
+    const monthEnd = new Date(Date.UTC(year, monthNumber, 0, 23, 59, 59, 999));
+    let invoiceSequence = 900;
+    for (const entry of roomEntries) {
+      const occupants = tenants.filter((tenant) => {
+        if (String(tenant.roomId) !== String(entry.roomId) || tenant.isActive === false) return false;
+        const moveIn = tenant.moveInDate ? new Date(tenant.moveInDate) : null;
+        const moveOut = tenant.moveOutDate ? new Date(tenant.moveOutDate) : null;
+        return (!moveIn || moveIn <= monthEnd) && (!moveOut || moveOut >= monthStart);
+      });
+      if (!occupants.length) continue;
+      const share = Math.round((entry.amount / occupants.length) * 100) / 100;
+      for (const tenant of occupants) {
+        const existingInvoice = await db
+          .collection('invoices')
+          .findOne({ tenantId: tenant._id, month: currentMonth });
+        const existingItems = existingInvoice?.lineItems ?? [];
+        const otherItems = existingItems.filter((item) => {
+          const text = String(item.description ?? '').toLowerCase();
+          return !text.includes('electricity') && !text.includes('rent');
+        });
+        const rentAmount = Number(tenant.monthlyRent ?? 0);
+        const otherCharges = otherItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+        const lineItems = [
+          { description: `Room Rent - ${currentMonth}`, amount: rentAmount },
+          ...otherItems,
+          { description: `Electricity Charges - ${currentMonth}`, amount: share },
+        ];
+        const totalAmount = Math.round((rentAmount + otherCharges + share) * 100) / 100;
+        const status = existingInvoice?.status === 'paid' ? 'partial' : 'sent';
+        const invoiceNumber =
+          existingInvoice?.invoiceNumber ??
+          `INV-${currentMonth.replace('-', '')}-${String(invoiceSequence++).padStart(3, '0')}`;
+        await db.collection('invoices').updateOne(
+          { tenantId: tenant._id, month: currentMonth },
+          {
+            $set: {
+              invoiceNumber,
+              tenantId: tenant._id,
+              month: currentMonth,
+              lineItems,
+              rentAmount,
+              electricityAmount: share,
+              electricityBillId: currentBill._id,
+              otherCharges,
+              totalAmount,
+              outstandingBalance: totalAmount,
+              dueDate: existingInvoice?.dueDate ?? new Date(`${currentMonth}-05T00:00:00.000Z`),
+              status,
+              cancelledBy: null,
+              cancelledAt: null,
+              updatedAt: now,
+            },
+            $setOnInsert: { generatedAt: now, createdAt: now },
+          },
+          { upsert: true },
+        );
+      }
+    }
+  }
+
   const [currentYear, currentMonthNumber] = currentMonth.split('-').map(Number);
   const previousMonthYear = currentMonthNumber === 1 ? currentYear - 1 : currentYear;
   const previousMonthNumber = currentMonthNumber === 1 ? 12 : currentMonthNumber - 1;
   const previousMonth = `${previousMonthYear}-${String(previousMonthNumber).padStart(2, '0')}`;
-  const previousEntries = activeRooms.map((room, index) => {
+  const previousEntries = billedRooms.map((room, index) => {
     const units = 38 + index * 6;
     const ratePerUnit = 9;
     const previousReading = 1120 + index * 130;

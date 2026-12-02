@@ -2213,3 +2213,7 @@ Pinned capture proof now exists in `docs/audit/captures/2026-12-03-archive-integ
 | floors | edit counters | washing machines | GREEN on lane | edit rail reads same washing-machines endpoint as detail |
 | assets | detail | place/floor/threshold truth | GREEN on lane | place note separated, no-floor title fixed, unset threshold stated |
 | electricity | detail layout | clipping | GREEN on lane | tables horizontally scroll at narrow width; quick-create FAB hidden on electricity routes |
+
+| capture coverage | admin batch | all 84 pages | GREEN on lane | capture runner now includes invoices, notifications, audit log, export and settings; visual proof pending |
+| capture coverage | portal batch | phone width | GREEN on lane | tenant, guardian and visitor portal runners support 390px captures; visual proof pending |
+| electricity | capture fixture | billed-room shares | GREEN on lane | capture seed bills occupied rooms and writes matching invoice share lineage |
