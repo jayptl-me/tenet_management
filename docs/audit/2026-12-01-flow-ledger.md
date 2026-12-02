@@ -14,7 +14,7 @@ Prior evidence note: `docs/audit/2026-11-30-ui-flow-fixing-list.md` covered a su
 
 ## 2026-12-02 archive-truth addendum
 
-The floor, notice, enquiry, complaint and meal-rating retire rows no longer mean hard delete. Those routes archive, and the admin controls now say Archive, explain that the record stays on file and leaves the resident-facing active list, and report archived rather than deleted. The earlier retire-delete rows remain historical until the pinned rebuild and light/dark recapture land; none of those rows is treated as newly green without that capture proof.
+The floor, notice, enquiry, complaint and meal-rating retire rows no longer mean hard delete. Those routes archive, and the admin controls now say Archive, explain that the record stays on file and leaves the resident-facing active list, and report archived rather than deleted. The pinned rebuild and light/dark recapture landed at product sha `f118682207a4a98d0156d5e000bc87ae39c2dd40`: 146 admin captures, 8 visitor-desk captures, 16 tenant-portal captures and 10 guardian-portal captures under `docs/audit/captures/2026-12-01/{admin,visitor,tenant,guardian}/`. The retire-delete rows still need their row-by-row audit before they can be called green.
 
 ## Totals
 
