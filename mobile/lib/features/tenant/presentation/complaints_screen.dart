@@ -14,10 +14,12 @@ class TenantComplaintsScreen extends ConsumerStatefulWidget {
   final String? initialCategory;
 
   @override
-  ConsumerState<TenantComplaintsScreen> createState() => _TenantComplaintsScreenState();
+  ConsumerState<TenantComplaintsScreen> createState() =>
+      _TenantComplaintsScreenState();
 }
 
-class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen> {
+class _TenantComplaintsScreenState
+    extends ConsumerState<TenantComplaintsScreen> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _rows = [];
@@ -109,7 +111,9 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
       return _rows.where((c) => c['status']?.toString() == 'resolved').toList();
     }
     if (_activeFilter == 'dismissed') {
-      return _rows.where((c) => c['status']?.toString() == 'dismissed').toList();
+      return _rows
+          .where((c) => c['status']?.toString() == 'dismissed')
+          .toList();
     }
     return _rows;
   }
@@ -173,7 +177,7 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
 
             if (_loading)
               const SkeletonList(count: 3)
-            else if (filtered.isEmpty)
+            else if (filtered.isEmpty && _error == null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 48),
                 child: Center(
@@ -190,9 +194,10 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
                         _activeFilter == 'all'
                             ? 'No complaints filed yet'
                             : 'No $_activeFilter complaints',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
                       ),
                       const SizedBox(height: 6),
                       Text(
@@ -227,7 +232,9 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
                   priority: priority,
                   status: status,
                   createdAt: createdAt,
-                  onTap: id.isEmpty ? null : () => context.push('/tenant/complaints/$id'),
+                  onTap: id.isEmpty
+                      ? null
+                      : () => context.push('/tenant/complaints/$id'),
                 );
               }),
             const SizedBox(height: 72), // Padding for FAB
@@ -377,7 +384,9 @@ class _ComplaintCard extends StatelessWidget {
                         const SizedBox(width: 8),
                         Text(
                           '·',
-                          style: TextStyle(color: colorScheme.outline, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                              color: colorScheme.outline,
+                              fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(width: 8),
                         Text(
@@ -391,7 +400,9 @@ class _ComplaintCard extends StatelessWidget {
                         const SizedBox(width: 8),
                         Text(
                           '·',
-                          style: TextStyle(color: colorScheme.outline, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                              color: colorScheme.outline,
+                              fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(width: 8),
                         Text(
@@ -502,7 +513,8 @@ class _RaiseComplaintBottomSheetState
     if (!_formKey.currentState!.validate()) return;
     if (widget.roomId == null || widget.roomId!.isEmpty) {
       setState(() {
-        _sheetError = 'Room is not linked to your tenant profile. Please contact PG admin.';
+        _sheetError =
+            'Room is not linked to your tenant profile. Please contact PG admin.';
       });
       return;
     }
@@ -635,14 +647,16 @@ class _RaiseComplaintBottomSheetState
                             setState(() {
                               _category = cat.$1;
                               if (_titleController.text.isEmpty ||
-                                  _titleController.text.startsWith('Issue with ')) {
+                                  _titleController.text
+                                      .startsWith('Issue with ')) {
                                 _titleController.text = 'Issue with ${cat.$2}';
                               }
                             });
                           },
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 150),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
                             decoration: BoxDecoration(
                               color: isSelected
                                   ? AppTheme.brand.withValues(alpha: 0.1)
@@ -651,7 +665,8 @@ class _RaiseComplaintBottomSheetState
                               border: Border.all(
                                 color: isSelected
                                     ? AppTheme.brand
-                                    : colorScheme.outlineVariant.withValues(alpha: 0.5),
+                                    : colorScheme.outlineVariant
+                                        .withValues(alpha: 0.5),
                                 width: isSelected ? 1.5 : 1,
                               ),
                             ),
@@ -661,15 +676,21 @@ class _RaiseComplaintBottomSheetState
                                 Icon(
                                   cat.$3,
                                   size: 16,
-                                  color: isSelected ? AppTheme.brand : colorScheme.onSurfaceVariant,
+                                  color: isSelected
+                                      ? AppTheme.brand
+                                      : colorScheme.onSurfaceVariant,
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
                                   cat.$2,
                                   style: TextStyle(
                                     fontSize: 12,
-                                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                                    color: isSelected ? AppTheme.brand : colorScheme.onSurface,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: isSelected
+                                        ? AppTheme.brand
+                                        : colorScheme.onSurface,
                                   ),
                                 ),
                               ],
@@ -715,7 +736,8 @@ class _RaiseComplaintBottomSheetState
                                   : prio == 'high'
                                       ? AppTheme.warning
                                       : AppTheme.brand,
-                              onSelected: (_) => setState(() => _priority = prio),
+                              onSelected: (_) =>
+                                  setState(() => _priority = prio),
                             ),
                           ),
                         );
@@ -751,7 +773,8 @@ class _RaiseComplaintBottomSheetState
                       textInputAction: TextInputAction.newline,
                       decoration: const InputDecoration(
                         labelText: 'Description',
-                        hintText: 'Provide details, symptoms, and exact location...',
+                        hintText:
+                            'Provide details, symptoms, and exact location...',
                         alignLabelWithHint: true,
                       ),
                       validator: (v) {
@@ -782,7 +805,8 @@ class _RaiseComplaintBottomSheetState
                         if (_photos.length < 5)
                           Text(
                             'HTTPS links',
-                            style: TextStyle(fontSize: 11, color: colorScheme.outline),
+                            style: TextStyle(
+                                fontSize: 11, color: colorScheme.outline),
                           ),
                       ],
                     ),
@@ -831,7 +855,8 @@ class _RaiseComplaintBottomSheetState
                           OutlinedButton(
                             onPressed: _addPhotoUrl,
                             style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 14),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -847,7 +872,9 @@ class _RaiseComplaintBottomSheetState
                       children: [
                         Expanded(
                           child: OutlinedButton(
-                            onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
+                            onPressed: _submitting
+                                ? null
+                                : () => Navigator.of(context).pop(false),
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size.fromHeight(48),
                               shape: RoundedRectangleBorder(
