@@ -2140,3 +2140,17 @@ Two invalid evidence attempts were excluded rather than restamped: the first adm
 Visual spot checks on the final images: the tenant payments dark banner uses a dark warning surface with readable warning text and states the due-minus-pending arithmetic; the visitor registration form has no explanatory mechanics paragraph, no "What this save commits" section, and uses the human date format rather than `mm/dd/yyyy`; visitor detail renders the actual audit rail with distinct resident/office empty copy rather than the generic error page.
 
 This evidence is landed, not yet independently audited. No feature is FINALIZED until the two-round audit closes on the same landed sha.
+
+## 3 December 2026 - tenant portal remaining screens first correction batch (lane only)
+
+The tenant remainder was walked from `/tmp/tenant-remaining-captures` before edit in Jay's order: complaints, meals, electricity, laundry, washing machines, services, notices and profile. Concrete findings and corrections in this batch:
+
+- Complaints: the empty state carried two create actions; the floating action is now withheld until the list has rows. Filter counts use compact labels; the zero-dismissed state is labelled Closed so it does not clip. Capture preparation now keeps one live and one resolved resident complaint, so the list proves the working state rather than only an empty state.
+- Meals: future day chips no longer clip because they use compact `Thu 3` labels; snack feedback can be submitted; feedback history uses human dates and no longer duplicates the rating as a status chip.
+- Electricity: the screen now asks the resident question (`Electricity`, room electricity share, what was used and owed), renders `December 2026` instead of `2026-12`, and explains a bill mismatch without raw reconciliation plumbing.
+- Laundry: the next real booking leads the screen before the creation form, and slot rows use human dates/times rather than raw ISO values.
+- Washing machines: the summary is `Your utility room` and the explanatory plumbing sentence is replaced by what a resident can do next.
+- Services: copy now answers what is working on the floor; amenity-specific icons replace generic wrenches; the API returns `complaintCategories` beside `openComplaintCount`, and the resident report-issue link uses that server truth instead of an incomplete hardcoded map.
+- Profile: emergency-contact relation renders as a person-facing capitalized label rather than a raw database value.
+
+Automated checks before capture: API typecheck exit 0; module HTTP suite exit 0 (`Test Files 1 passed (1)`, `Tests 1 passed (1)`), including the new resident complaint-category truth assertion; `flutter analyze` exit 0 (`No issues found!`); Flutter suite exit 0 (`66 passed`). Iterative visual capture passed 16/16 in `/tmp/tenant-remaining-after-fixes`; this batch is lane-only and `dj/features` remains held at `43dcec0f2913b48b014426f5212fb176c62d4330`.

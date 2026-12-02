@@ -368,7 +368,7 @@ class _TenantWashingMachinesScreenState
         borderRadius: BorderRadius.circular(tokens.radius),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Utility room truth',
+        Text('Your utility room',
             style: theme.textTheme.titleSmall
                 ?.copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
@@ -378,7 +378,7 @@ class _TenantWashingMachinesScreenState
         row('Out of service', down),
         const SizedBox(height: 8),
         Text(
-          'Timers come from the machine. When no timer is running, only the machine state is shown.',
+          'Free machines can be claimed now; a running machine shows when it is yours until.',
           style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
         ),
       ]),
@@ -508,8 +508,7 @@ class _TenantWashingMachinesScreenState
                 mine
                     ? 'Claimed by you'
                     : 'In use${room == null || room.isEmpty ? '' : ' · Room $room'}',
-                style:
-                    theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
+                style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
               ),
             ],
             const SizedBox(height: 18),

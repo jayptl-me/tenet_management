@@ -216,8 +216,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                   final d = DateTime.now().add(Duration(days: i));
                   final isSelected = _selectedDayOffset == i;
                   final isToday = i == 0;
-                  final label =
-                      isToday ? 'Today' : DateFormat('E, d').format(d);
+                  final label = isToday ? 'Today' : DateFormat('E d').format(d);
                   return ChoiceChip(
                     avatar: isToday ? const Icon(Icons.today, size: 16) : null,
                     label: Text(
@@ -253,7 +252,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                       _selectedDayOffset == 0
                           ? DateFormat('EEEE, d MMMM yyyy')
                               .format(DateTime.now())
-                          : 'Weekly rotating menu schedule',
+                          : 'Menu for this day',
                       style: const TextStyle(
                         color: AppTheme.muted,
                         fontSize: 13,
@@ -388,16 +387,17 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                         DropdownButtonFormField<String>(
                           initialValue: _mealType,
                           decoration: const InputDecoration(labelText: 'Meal'),
-                          items: const ['breakfast', 'lunch', 'dinner']
-                              .map(
-                                (m) => DropdownMenuItem(
-                                  value: m,
-                                  child: Text(
-                                    m[0].toUpperCase() + m.substring(1),
-                                  ),
-                                ),
-                              )
-                              .toList(),
+                          items:
+                              const ['breakfast', 'lunch', 'snacks', 'dinner']
+                                  .map(
+                                    (m) => DropdownMenuItem(
+                                      value: m,
+                                      child: Text(
+                                        m[0].toUpperCase() + m.substring(1),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
                           onChanged: (v) =>
                               setState(() => _mealType = v ?? 'lunch'),
                         ),
@@ -506,10 +506,9 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                     final mealTitle =
                         mealType == '--' ? mealType : _mealLabel(mealType);
                     return ListCard(
-                      title: '${f['date']?.toString() ?? '--'} - $mealTitle',
+                      title: '${formatDate(f['date'])} · $mealTitle',
                       subtitle:
                           'Rating: ${f['rating']}/5${f['comment'] != null && f['comment'].toString().isNotEmpty ? ' - ${f['comment']}' : ''}',
-                      trailing: StatusChip(label: '${f['rating']}/5'),
                     );
                   }),
               ],

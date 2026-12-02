@@ -826,6 +826,51 @@ if (tenants.length >= 3 && admin) {
     },
     { upsert: true },
   );
+  // Complaints are a resident's question: what happened to the issue I raised?
+  // Keep one live and one resolved house complaint for the capture resident so
+  // the list is proof of the working state, not only an empty state.
+  const captureComplaints = [
+    {
+      tenantId: tenants[0]._id,
+      roomId: tenants[0].roomId,
+      category: 'water',
+      title: 'Geyser water is only lukewarm',
+      description: 'The bathroom geyser warms for two minutes and then turns cold.',
+      priority: 'high',
+      status: 'in_progress',
+      adminNotes: 'Maintenance visit is planned for this evening.',
+      resolvedAt: null,
+    },
+    {
+      tenantId: tenants[0]._id,
+      roomId: tenants[0].roomId,
+      category: 'wifi',
+      title: 'Wi-Fi dropped in the evening',
+      description: 'The first floor Wi-Fi disconnected twice after dinner.',
+      priority: 'medium',
+      status: 'resolved',
+      adminNotes: 'Router power adapter was replaced.',
+      resolvedAt: new Date(Date.now() - 3 * 86400000),
+    },
+  ];
+  for (const complaint of captureComplaints) {
+    await db.collection('complaints').updateOne(
+      { tenantId: complaint.tenantId, title: complaint.title },
+      {
+        $set: {
+          ...complaint,
+          photos: [],
+          archivedAt: null,
+          archivedBy: null,
+          archiveReason: '',
+          updatedAt: now,
+        },
+        $setOnInsert: { createdAt: now },
+      },
+      { upsert: true },
+    );
+  }
+
   await db.collection('attendancerecords').updateMany(
     { tenantId: tenants[0]._id, date: today },
     {

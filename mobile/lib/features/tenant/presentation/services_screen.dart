@@ -85,8 +85,17 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
     if (lower.contains('lift') || lower.contains('elevator')) {
       return Icons.elevator;
     }
+    if (lower.contains('geyser')) {
+      return Icons.hot_tub_outlined;
+    }
     if (lower.contains('water')) {
       return Icons.water_drop_outlined;
+    }
+    if (lower.contains('washing') || lower.contains('laundry')) {
+      return Icons.local_laundry_service_outlined;
+    }
+    if (lower.contains('fridge') || lower.contains('refrigerator')) {
+      return Icons.kitchen_outlined;
     }
     if (lower.contains('power') ||
         lower.contains('generator') ||
@@ -104,7 +113,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: const TenantBackButton(),
-        title: const Text('Facility & Services Health'),
+        title: const Text('Services'),
         actions: [
           IconButton(
             onPressed: _load,
@@ -119,7 +128,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(
-              'Floor Amenities & Services',
+              'What is working on your floor',
               style: Theme.of(context)
                   .textTheme
                   .titleLarge
@@ -127,7 +136,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
             ),
             const SizedBox(height: 6),
             const Text(
-              'Real-time operational status of your PG services.',
+              'Report it here if one of these stops working.',
               style: TextStyle(
                 color: AppTheme.muted,
                 fontWeight: FontWeight.w600,
@@ -259,15 +268,23 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                               onPressed: () {
                                 final svcType =
                                     svc['serviceType']?.toString() ?? '';
-                                // Map floor service keys to complaint categories
-                                // (water_supply/geyser have no direct category).
-                                const categoryMap = {
+                                final serverCategories =
+                                    svc['complaintCategories'] is List
+                                        ? (svc['complaintCategories'] as List)
+                                            .map((x) => x.toString())
+                                            .where((x) => x.isNotEmpty)
+                                            .toList()
+                                        : const <String>[];
+                                const fallbackCategoryMap = {
                                   'water_supply': 'water',
-                                  'geyser': 'other',
+                                  'geyser': 'water',
+                                  'washing_machine': 'washing_machine',
+                                  'fridge': 'fridge',
                                 };
-                                final cat = Uri.encodeComponent(
-                                  categoryMap[svcType] ?? svcType,
-                                );
+                                final category = serverCategories.isNotEmpty
+                                    ? serverCategories.first
+                                    : fallbackCategoryMap[svcType] ?? 'other';
+                                final cat = Uri.encodeComponent(category);
                                 context
                                     .push('/tenant/complaints?category=$cat');
                               },
