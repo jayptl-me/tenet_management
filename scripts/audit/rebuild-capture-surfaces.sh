@@ -3,6 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 SHA="$(git rev-parse HEAD)"
+SOURCE_SHA="$(git log -1 --format=%H -- apps/web/src mobile/lib apps/api/src packages)"
 CAPTURE_DIR="${CAPTURE_DIR:-docs/audit/captures/2026-12-01}"
 SOURCE_DIRTY="$(git status --porcelain -- apps/web/src mobile/lib apps/api/src)"
 if [ -n "$SOURCE_DIRTY" ]; then
@@ -33,6 +34,7 @@ for i in $(seq 1 30); do
 done
 {
   echo "sha: $SHA"
+  echo "source_sha: $SOURCE_SHA"
   echo "built_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "admin_command: rm -rf apps/web/.next && (cd apps/web && bun run build) && (cd apps/web && bun run start)"
   echo "portal_command: (cd mobile && flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1) && python3 -m http.server 8080 --directory mobile/build/web"
