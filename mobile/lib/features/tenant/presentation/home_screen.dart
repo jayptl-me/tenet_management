@@ -581,7 +581,9 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
               formatMoney(totalDue),
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: totalDue > 0 ? AppTheme.dangerText : cs.primary,
+                    color: totalDue > 0
+                        ? AppTheme.dangerTextFor(context)
+                        : cs.primary,
                   ),
             ),
             const SizedBox(height: 4),

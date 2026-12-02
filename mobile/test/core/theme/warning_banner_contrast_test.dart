@@ -49,6 +49,28 @@ void main() {
           expect(_contrast(colors.text, colors.bg), greaterThanOrEqualTo(4.5));
         },
       );
+
+      testWidgets(
+        'danger balance text clears 4.5:1 in ${id.name} ${brightness.name}',
+        (tester) async {
+          late final Color dangerText;
+          late final Color card;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.forMode(id, brightness),
+              home: Builder(
+                builder: (context) {
+                  dangerText = AppTheme.dangerTextFor(context);
+                  card = AppTheme.tokensOf(context).card;
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          );
+
+          expect(_contrast(dangerText, card), greaterThanOrEqualTo(4.5));
+        },
+      );
     }
   }
 }

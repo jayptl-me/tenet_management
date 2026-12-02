@@ -130,6 +130,14 @@ class AppTheme {
       surface = Color(0xFFF8FAFC),
       card = Color(0xFFFFFFFF);
 
+  /// Danger copy is a brightness pair: the dark red that reads on a light
+  /// card is nearly invisible on a dark one, so dark mode uses the lighter red.
+  static Color dangerTextFor(BuildContext context) {
+    return Theme.of(context).brightness == Brightness.dark
+        ? dangerDark
+        : dangerText;
+  }
+
   /// Warning surfaces must stay inside the active light or dark theme. The
   /// dark variant keeps the warning hue but puts it on the theme card instead
   /// of leaving a cream light-mode panel inside a dark screen.
