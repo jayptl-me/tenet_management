@@ -182,7 +182,6 @@ const ALLOWLIST: readonly AllowlistEntry[] = [
   ['apps/web/src/app/(admin)/services/[id]/edit/page.tsx', 'SERVER_VOICE', 6],
   ['apps/web/src/app/(admin)/services/[id]/page.tsx', 'SERVER_VOICE', 13],
   ['apps/web/src/app/(admin)/services/new/page.tsx', 'SERVER_VOICE', 12],
-  ['apps/web/src/app/(admin)/services/page.tsx', 'SERVER_VOICE', 18],
   ['apps/web/src/app/(admin)/tenants/[id]/edit/page.tsx', 'SERVER_VOICE', 4],
   ['apps/web/src/app/(admin)/tenants/new/page.tsx', 'SERVER_VOICE', 7],
   ['apps/web/src/app/(admin)/tenants/page.tsx', 'HTTP_ENDPOINT', 1],
