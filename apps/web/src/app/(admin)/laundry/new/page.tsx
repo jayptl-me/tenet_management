@@ -96,8 +96,8 @@ export default function NewLaundrySlotPage() {
             </p>
             <p>
               The office refuses a date before its own today, a slot time that already carries five
-              bookings that are not cancelled (SLOT_FULL), and a second booking by the same resident
-              for the same date and time (DUPLICATE_SLOT).
+              bookings that are not cancelled, and a second booking by the same resident for the
+              same date and time.
             </p>
             <p>
               The picker lists the residents who are in the house. The office does not check the

@@ -93,6 +93,27 @@ function fieldMessage(error: unknown): string | undefined {
   return undefined;
 }
 
+const MONTH_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+function formatMenuDay(day: string | undefined): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day ?? '');
+  if (!match) return day ?? 'this day';
+  return `${Number(match[3])} ${MONTH_SHORT[Number(match[2]) - 1] ?? match[2]} ${match[1]}`;
+}
+
 /** The dishes of a slot, without the rows the office left empty. */
 function namedItems(items: FormData[SlotKey]): Array<{
   name: string;
@@ -244,7 +265,7 @@ function MenuEditForm() {
       title="Change the day"
       description={
         menu
-          ? `What the kitchen serves on ${menu.date}. The residents read the day from the portal.`
+          ? `What the kitchen serves on ${formatMenuDay(menu.date)}. The residents read the day from the portal.`
           : 'What the kitchen serves on one day'
       }
       backHref={menu ? `/menus/${menu._id}` : '/menus'}
@@ -266,8 +287,8 @@ function MenuEditForm() {
       >
         {isPast && (
           <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3 text-xs font-semibold text-(--color-warning-800)">
-            This day is past. The office refuses to change a menu whose date has gone (PAST_DATE),
-            so the save is off. Read the day instead.
+            This day is past. The office refuses to change a menu whose date has gone, so the save
+            is off. Read the day instead.
           </div>
         )}
 
@@ -282,8 +303,7 @@ function MenuEditForm() {
             <li>
               <strong className="text-(--color-text-primary)">The date moves the day.</strong>{' '}
               Changing the date moves this menu to that day. The office refuses a date that is
-              already past (PAST_DATE), and refuses the move when another menu already holds that
-              date (DUPLICATE_MENU).
+              already past, and refuses the move when another menu already holds that date.
             </li>
             <li>
               <strong className="text-(--color-text-primary)">The residents pull it.</strong> The
@@ -306,6 +326,7 @@ function MenuEditForm() {
               required
               name="date"
               value={watchedDate}
+              disabled={isPast}
               onChange={(value) => setValue('date', value, { shouldValidate: true })}
             />
           </FormGrid>
@@ -321,14 +342,16 @@ function MenuEditForm() {
               description={description}
               divided
               action={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fieldArray.append({ name: '', description: '', category: '' })}
-                >
-                  <Plus className="h-4 w-4" /> Add dish
-                </Button>
+                isPast ? undefined : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fieldArray.append({ name: '', description: '', category: '' })}
+                  >
+                    <Plus className="h-4 w-4" /> Add dish
+                  </Button>
+                )
               }
             >
               <div className="space-y-3">
@@ -351,28 +374,33 @@ function MenuEditForm() {
                       aria-label={`${label} dish ${itemIdx + 1} name`}
                       placeholder="Dish name"
                       error={itemErrors[key]?.[itemIdx]?.name?.message}
+                      disabled={isPast}
                       {...register(`${key}.${itemIdx}.name` as const)}
                     />
                     <Input
                       aria-label={`${label} dish ${itemIdx + 1} description`}
                       placeholder="Description (optional)"
+                      disabled={isPast}
                       {...register(`${key}.${itemIdx}.description` as const)}
                     />
                     <Input
                       aria-label={`${label} dish ${itemIdx + 1} category`}
                       placeholder="Category (optional)"
+                      disabled={isPast}
                       {...register(`${key}.${itemIdx}.category` as const)}
                     />
                     <div className="flex justify-end sm:pt-1">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        aria-label={`Remove ${label} dish ${itemIdx + 1}`}
-                        onClick={() => fieldArray.remove(itemIdx)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {!isPast && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label={`Remove ${label} dish ${itemIdx + 1}`}
+                          onClick={() => fieldArray.remove(itemIdx)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                 ))}

@@ -226,7 +226,7 @@ export default function MealFeedbackDetailPage() {
       const committed = res.data?.status ?? 'unknown';
       const message = residentMessage(
         feedback?.mealType ?? 'meal',
-        feedback?.date ?? 'the day of the rating',
+        feedback?.date ? formatDay(feedback.date) : 'the day of the rating',
         next,
       );
       setWriteResult(

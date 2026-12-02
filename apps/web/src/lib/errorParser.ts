@@ -51,6 +51,12 @@ const CODE_MESSAGES: Record<string, string> = {
   DUPLICATE_FLOOR: 'A floor with this number already exists.',
   DUPLICATE_ROOM: 'A room with this number already exists.',
   BED_OCCUPIED: 'This bed is already occupied by another tenant.',
+  SLOT_FULL: 'That laundry time is full. Choose another time.',
+  DUPLICATE_SLOT: 'This resident already has a laundry booking at that date and time.',
+  FUTURE_DATE_INVALID:
+    'Meal feedback can only be recorded for today or a day that has already happened.',
+  PAST_DATE: 'A menu for a past day cannot be created or changed.',
+  DUPLICATE_MENU: 'A menu for this date already exists.',
   BEDS_OCCUPIED_ON_DOWNSIZE:
     'Cannot reduce sharing type while beds are occupied. Move or check out tenants first, then try again.',
   UNPAID_INVOICES:
