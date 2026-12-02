@@ -646,7 +646,7 @@ guardians.delete('/:id', authGuard, adminOnly, async (c) => {
 
   writeAuditLog({
     userId: authUser.sub,
-    action: 'delete',
+    action: 'archive',
     resource: 'guardian',
     resourceId: id,
     details: {
