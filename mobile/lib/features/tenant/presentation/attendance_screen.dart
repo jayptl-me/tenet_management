@@ -383,7 +383,7 @@ class _TenantAttendanceScreenState
                                 Text(_todayStatus ?? '--'),
                               const SizedBox(height: 8),
                               Text(
-                                'Adults self-report without location collection. Residents under 18, or residents whose date of birth is not verified, use one-time location proof plus front-desk review. Location is not tracked continuously.',
+                                'Location proof is asked only when the office requires it.',
                                 textAlign: TextAlign.center,
                                 style: Theme.of(context)
                                     .textTheme
@@ -397,10 +397,11 @@ class _TenantAttendanceScreenState
                                 children: [
                                   Expanded(
                                     child: FilledButton(
-                                      onPressed:
-                                          _actionLoading || _todayStatus != null
-                                              ? null
-                                              : _doCheckIn,
+                                      onPressed: _actionLoading ||
+                                              (_todayStatus != null &&
+                                                  _todayStatus != 'checked_out')
+                                          ? null
+                                          : _doCheckIn,
                                       child: _actionLoading
                                           ? const SizedBox(
                                               height: 18,

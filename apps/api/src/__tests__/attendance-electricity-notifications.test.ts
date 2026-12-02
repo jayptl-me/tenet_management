@@ -355,6 +355,39 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
     expect(detailRes.json.success).toBe(true);
   });
 
+  it('Attendance return flow: a resident who checked out can check in again', async () => {
+    const { tenant, tenantToken } = await seedTestTenant();
+
+    const firstIn = await req('POST', '/api/v1/attendance/check-in', {
+      token: tenantToken,
+      body: { tenantId: String(tenant._id), method: 'app' },
+    });
+    expect(firstIn.status).toBe(201);
+
+    const firstOut = await req('POST', '/api/v1/attendance/check-out', {
+      token: tenantToken,
+      body: { tenantId: String(tenant._id) },
+    });
+    expect(firstOut.status).toBe(200);
+
+    const secondIn = await req('POST', '/api/v1/attendance/check-in', {
+      token: tenantToken,
+      body: { tenantId: String(tenant._id), method: 'app' },
+    });
+    expect(secondIn.status).toBe(200);
+    const secondData = secondIn.json.data as AnyDoc;
+    expect(secondData.checkOut).toBeNull();
+    expect((secondData.sessions as unknown[]).length).toBe(2);
+
+    const secondOut = await req('POST', '/api/v1/attendance/check-out', {
+      token: tenantToken,
+      body: { tenantId: String(tenant._id) },
+    });
+    expect(secondOut.status).toBe(200);
+    const finalSessions = (secondOut.json.data as AnyDoc).sessions as AnyDoc[];
+    expect(finalSessions[1].checkOut).toBeTruthy();
+  });
+
   it('Notification & Audit log flow: create, deliver to tenant, read/unread status, and audit log tracking', async () => {
     const { tenantUser, adminToken, tenantToken } = await seedTestTenant();
 

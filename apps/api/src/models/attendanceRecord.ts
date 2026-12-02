@@ -31,6 +31,13 @@ export interface IAttendanceRecordDocument extends Document {
     isMocked?: boolean;
     capturedAt?: Date;
   };
+  sessions?: Array<{
+    checkIn: Date;
+    checkOut?: Date | null;
+    method?: string;
+    locationProof?: Record<string, unknown>;
+    checkOutLocationProof?: Record<string, unknown>;
+  }>;
   notes?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -108,6 +115,18 @@ const attendanceRecordSchema = new Schema<IAttendanceRecordDocument>(
       insideGeofence: { type: Boolean },
       isMocked: { type: Boolean },
       capturedAt: { type: Date },
+    },
+    sessions: {
+      type: [
+        {
+          checkIn: { type: Date, required: true },
+          checkOut: { type: Date, default: null },
+          method: { type: String },
+          locationProof: { type: Schema.Types.Mixed },
+          checkOutLocationProof: { type: Schema.Types.Mixed },
+        },
+      ],
+      default: [],
     },
     notes: {
       type: String,

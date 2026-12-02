@@ -324,17 +324,46 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
     );
   }
 
-  // Check if already recorded today
+  // Check if already recorded today. A completed earlier outing is not a dead
+  // end: the resident may come back, so a return opens a new session on the
+  // same day while the first stamp of the day remains the day's first check-in.
   const existing = await AttendanceRecord.findOne(safeFilter({ tenantId: body.tenantId, date }));
   if (existing) {
-    return badRequest(c, 'Attendance already recorded for today', 'ALREADY_RECORDED');
+    if (!existing.checkOut) {
+      return badRequest(c, 'Attendance already recorded for today', 'ALREADY_RECORDED');
+    }
+    const returnedAt = new Date();
+    existing.sessions = [
+      ...(existing.sessions ?? []),
+      {
+        checkIn: returnedAt,
+        checkOut: null,
+        method: body.method,
+        locationProof,
+      },
+    ];
+    existing.checkOut = null;
+    existing.method = body.method;
+    existing.verificationStatus = verificationStateForActor(authUser?.role, residentClass);
+    existing.verifiedBy =
+      authUser?.role === 'admin'
+        ? (authUser.sub as unknown as typeof existing.verifiedBy)
+        : null;
+    existing.verifiedAt = authUser?.role === 'admin' ? new Date() : null;
+    if (locationProof) existing.locationProof = locationProof as typeof existing.locationProof;
+    await existing.save();
+    return c.json(
+      { success: true, data: mapRecord(existing as unknown as Record<string, unknown>) },
+      200,
+    );
   }
 
   try {
+    const firstCheckIn = new Date();
     const record = await attendanceCreate({
       tenantId: body.tenantId,
       date,
-      checkIn: new Date(),
+      checkIn: firstCheckIn,
       checkOut: null,
       status: 'present',
       method: body.method,
@@ -343,6 +372,14 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
       verifiedBy: authUser?.role === 'admin' ? authUser.sub : null,
       verifiedAt: authUser?.role === 'admin' ? new Date() : null,
       locationProof,
+      sessions: [
+        {
+          checkIn: firstCheckIn,
+          checkOut: null,
+          method: body.method,
+          locationProof,
+        },
+      ],
     });
 
     return c.json(
@@ -427,8 +464,16 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
     return badRequest(c, 'Already checked out for today', 'ALREADY_CHECKED_OUT');
   }
 
-  record.checkOut = new Date();
+  const checkedOutAt = new Date();
+  record.checkOut = checkedOutAt;
   record.status = 'present';
+  const openSession = [...(record.sessions ?? [])]
+    .reverse()
+    .find((session) => session.checkIn && !session.checkOut);
+  if (openSession) {
+    openSession.checkOut = checkedOutAt;
+    if (locationProof) openSession.checkOutLocationProof = locationProof;
+  }
   if (locationProof)
     record.checkOutLocationProof = locationProof as typeof record.checkOutLocationProof;
   if (authUser?.role === 'admin') {
