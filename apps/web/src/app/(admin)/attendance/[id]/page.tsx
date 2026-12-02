@@ -15,7 +15,7 @@ import {
   QrCode,
   Smartphone,
   Timer,
-  Trash2,
+  Archive,
   User,
   UserRound,
 } from 'lucide-react';
@@ -483,7 +483,7 @@ export default function AttendanceDetailPage() {
         title="Attendance record"
         description="View attendance details"
         backHref="/attendance"
-        error={loadError !== '' ? loadError : 'The server holds no attendance record with this id.'}
+        error={loadError !== '' ? loadError : 'No attendance record was found for this link.'}
         maxWidth="full"
       />
     );
@@ -540,8 +540,8 @@ export default function AttendanceDetailPage() {
               Edit
             </Button>
             <Button variant="danger" size="sm" onClick={() => setConfirmDeleteOpen(true)}>
-              <Trash2 className="h-4 w-4" />
-              Delete
+              <Archive className="h-4 w-4" />
+              Archive
             </Button>
           </div>
         ) : undefined
@@ -670,11 +670,11 @@ export default function AttendanceDetailPage() {
                     >
                       Open the leave ({leaveLink.status ?? 'leave'})
                     </Link>
-                    . Approving a leave is what wrote this row: the server marks every day of the
-                    range as on leave unless the resident was on site that day.
+                    . Approving the leave marked every day of the range as on leave unless the
+                    resident was on site that day.
                   </>
                 ) : (
-                  'No leave covers this day. The server writes an on-leave row when a leave is approved, so this row was written by hand: the notes should say which leave it belongs to.'
+                  'No leave covers this day. Approved leaves normally write this mark, so this row was entered by hand; the notes should name the leave it belongs to.'
                 )}
               </p>
             )}
@@ -689,7 +689,7 @@ export default function AttendanceDetailPage() {
               </h2>
               {historyQuery.isPending ? (
                 <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                  reading the server...
+                  Loading...
                 </p>
               ) : errorMessage(historyQuery.error) ? (
                 <p className="text-2xs mt-1 font-medium text-(--color-danger-700)">
@@ -701,10 +701,10 @@ export default function AttendanceDetailPage() {
                     The {pattern.windowDays} days from {formatShortDate(pattern.windowStart)} to{' '}
                     {formatShortDate(pattern.windowEnd)}
                     {resident?.moveInDate
-                      ? `, the stay of the resident. The server holds ${pattern.total} record${
+                      ? `, the stay of the resident. The office holds ${pattern.total} record${
                           pattern.total === 1 ? '' : 's'
                         } for them in that window.`
-                      : '. The server holds the records it holds.'}
+                      : '. Only recorded days are shown.'}
                   </p>
 
                   <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -798,16 +798,15 @@ export default function AttendanceDetailPage() {
               <div className="text-2xs mt-5 space-y-1 border-t border-(--border-color) pt-3 font-medium text-(--color-text-muted)">
                 <p>
                   <strong className="text-(--color-text-secondary)">What these days mean.</strong> A
-                  mark is a statement about one day of one resident. Nothing in the server reads an
-                  attendance mark when it raises a bill: what a resident owes comes from the rent on
-                  their own record (apps/api/src/services/invoice.service.ts:97). An absent day
-                  therefore changes no charge.
+                  mark is a statement about one day of one resident. Attendance does not change
+                  billing. What a resident owes comes from the rent on their own record, so an
+                  absent day changes no charge.
                 </p>
                 <p>
                   <strong className="text-(--color-text-secondary)">The resident sees this.</strong>{' '}
                   The portal reads the same records, so the resident finds the mark in their own
-                  history the next time they open the app. No message is sent: the server writes an
-                  audit entry and stops there.
+                  history the next time they open the app. No message is sent; the change is written
+                  to the audit trail.
                 </p>
               </div>
             </section>
@@ -829,7 +828,7 @@ export default function AttendanceDetailPage() {
                 </p>
               </section>
 
-              <DetailCard title="This record on the server" icon={<Clock />} compact>
+              <DetailCard title="Record details" icon={<Clock />} compact>
                 <ul className="text-2xs space-y-1 font-medium text-(--color-text-secondary)">
                   <li>Written {formatDateTime(record.createdAt)}</li>
                   <li>Last changed {formatDateTime(record.updatedAt)}</li>
@@ -864,17 +863,14 @@ export default function AttendanceDetailPage() {
             }
           >
             {auditQuery.isPending ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">
-                reading the server...
-              </p>
+              <p className="text-2xs font-medium text-(--color-text-secondary)">Loading...</p>
             ) : errorMessage(auditQuery.error) ? (
               <p className="text-2xs font-medium text-(--color-danger-700)">
                 {errorMessage(auditQuery.error)}
               </p>
             ) : !auditQuery.data || auditQuery.data.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The server holds no write entry for this record in the entries it keeps (the entries
-                expire after 90 days).
+                No audit entry was found for this record.
               </p>
             ) : (
               <ul className="space-y-2">
@@ -918,9 +914,9 @@ export default function AttendanceDetailPage() {
 
           <ConfirmModal
             open={confirmDeleteOpen}
-            title="Delete the attendance record"
-            message={`The server removes the record of ${tenantName} for ${formatShortDate(record.date)}, writes a delete entry in the audit log and sends no message. The day disappears from the resident history and from the day count at once. It cannot be undone.`}
-            confirmLabel="Delete the record"
+            title="Archive the attendance record"
+            message={`Archive the attendance record of ${tenantName} for ${formatShortDate(record.date)}? The day leaves the active history and day counts, the office keeps the archived record and audit entry, and no message is sent.`}
+            confirmLabel="Archive the record"
             loading={isDeleting}
             onConfirm={() => void handleDelete()}
             onCancel={() => setConfirmDeleteOpen(false)}
@@ -1058,15 +1054,15 @@ function auditSummary(entry: AuditEntry): string {
   if (entry.action === 'create') {
     return `A record was written${status !== '' ? ` with the status ${status}` : ''}${
       date !== '' ? ` for ${date}` : ''
-    }. The server sent no message to the resident.`;
+    }. No message was sent to the resident.`;
   }
   if (entry.action === 'update') {
     return `The record was corrected${status !== '' ? ` to the status ${status}` : ''}${
       date !== '' ? ` for ${date}` : ''
-    }. The server sent no message to the resident.`;
+    }. No message was sent to the resident.`;
   }
   if (entry.action === 'delete') {
-    return `The record was deleted${date !== '' ? ` for ${date}` : ''}. The server sent no message to the resident.`;
+    return `The record was archived${date !== '' ? ` for ${date}` : ''}. No message was sent to the resident.`;
   }
-  return 'The office wrote this record. The server sent no message to the resident.';
+  return 'The office wrote this record. No message was sent to the resident.';
 }
