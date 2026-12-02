@@ -255,7 +255,13 @@ for (const [index, tenant] of tenants.entries()) {
   moveIn.setUTCDate(3 + (index % 18));
   await db
     .collection('tenants')
-    .updateOne({ _id: tenant._id }, { $set: { moveInDate: moveIn, moveOutDate: null } });
+    .updateOne(
+      { _id: tenant._id },
+      { $set: { moveInDate: moveIn, moveOutDate: null, createdAt: moveIn, updatedAt: now } },
+    );
+  await db
+    .collection('users')
+    .updateOne({ _id: tenant.userId }, { $set: { createdAt: moveIn, updatedAt: now } });
 }
 
 // A few departed residents give the six-month chart real history. They are
@@ -289,12 +295,14 @@ for (const [
       role: 'tenant',
       isActive: false,
       ntfyTopic: `capture-departed-${index + 1}`,
-      createdAt: now,
+      createdAt: moveIn,
       updatedAt: now,
     });
     user = { _id: result.insertedId };
   } else {
-    await db.collection('users').updateOne({ _id: user._id }, { $set: { name, isActive: false } });
+    await db
+      .collection('users')
+      .updateOne({ _id: user._id }, { $set: { name, isActive: false, createdAt: moveIn } });
   }
   await db.collection('tenants').updateOne(
     { userId: user._id },
@@ -309,9 +317,9 @@ for (const [
         isActive: false,
         archivedAt: null,
         isArchived: false,
+        createdAt: moveIn,
         updatedAt: now,
       },
-      $setOnInsert: { createdAt: now },
     },
     { upsert: true },
   );
@@ -322,24 +330,32 @@ for (const [
 {
   const inactiveStays = await db
     .collection('tenants')
-    .find({ isActive: false, moveOutDate: null })
+    .find({
+      isActive: false,
+      $or: [
+        { moveOutDate: null },
+        { moveOutDate: { $gte: now } },
+        { $expr: { $gte: ['$moveInDate', '$moveOutDate'] } },
+      ],
+    })
     .sort({ createdAt: 1 })
     .toArray();
   for (const [index, tenant] of inactiveStays.entries()) {
-    const moveIn = tenant.moveInDate ? new Date(tenant.moveInDate) : new Date(now);
-    const moveOut = new Date(moveIn);
-    moveOut.setUTCDate(moveOut.getUTCDate() + 45 + (index % 80));
-    if (moveOut >= now) {
-      moveOut.setTime(now.getTime());
-      moveOut.setUTCDate(moveOut.getUTCDate() - (2 + (index % 20)));
-    }
-    if (moveOut <= moveIn) {
-      moveOut.setTime(moveIn.getTime());
-      moveOut.setUTCDate(moveOut.getUTCDate() + 30);
-    }
+    const moveOut = new Date(now);
+    moveOut.setUTCDate(moveOut.getUTCDate() - (2 + (index % 20)));
+    const fallbackMoveIn = new Date(moveOut);
+    fallbackMoveIn.setUTCDate(fallbackMoveIn.getUTCDate() - (45 + (index % 80)));
+    let moveIn = tenant.moveInDate ? new Date(tenant.moveInDate) : fallbackMoveIn;
+    if (Number.isNaN(moveIn.getTime()) || moveIn >= moveOut) moveIn = fallbackMoveIn;
     await db
       .collection('tenants')
-      .updateOne({ _id: tenant._id }, { $set: { moveOutDate: moveOut, updatedAt: now } });
+      .updateOne(
+        { _id: tenant._id },
+        { $set: { moveInDate: moveIn, moveOutDate: moveOut, createdAt: moveIn, updatedAt: now } },
+      );
+    await db
+      .collection('users')
+      .updateOne({ _id: tenant.userId }, { $set: { createdAt: moveIn, updatedAt: now } });
   }
 }
 
@@ -421,6 +437,7 @@ for (const [
         $set: {
           roomId: taken.room._id,
           bedId: taken.bed.bedId,
+          monthlyRent: taken.room.monthlyRent ?? 6500,
           moveOutDate: null,
           updatedAt: now,
         },
@@ -1250,11 +1267,22 @@ inserted.enquiries = (await ensure(
     const moveIn = new Date(tenant.moveInDate);
     const moveInMonth = `${moveIn.getUTCFullYear()}-${String(moveIn.getUTCMonth() + 1).padStart(2, '0')}`;
     if (month < moveInMonth) {
+      const correctedMoveIn = new Date(`${month}-01T00:00:00.000Z`);
+      await db.collection('tenants').updateOne(
+        { _id: tenant._id },
+        {
+          $set: {
+            moveInDate: correctedMoveIn,
+            createdAt: correctedMoveIn,
+            updatedAt: now,
+          },
+        },
+      );
       await db
-        .collection('tenants')
+        .collection('users')
         .updateOne(
-          { _id: tenant._id },
-          { $set: { moveInDate: new Date(`${month}-01T00:00:00.000Z`), updatedAt: now } },
+          { _id: tenant.userId },
+          { $set: { createdAt: correctedMoveIn, updatedAt: now } },
         );
     }
   }

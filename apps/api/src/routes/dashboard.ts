@@ -71,7 +71,9 @@ dashboard.get('/occupancy-history', authGuard, adminOnly, async (c) => {
   }>;
   const totalBeds = allRooms.reduce((sum, r) => sum + (r.beds?.length ?? 0), 0);
 
-  const tenantsForHistory = await Tenant.find({}).select('moveInDate moveOutDate').lean();
+  const tenantsForHistory = await Tenant.find({ archivedAt: null })
+    .select('moveInDate moveOutDate')
+    .lean();
   const occupancyByMonth = new Map<string, number>();
   for (const t of tenantsForHistory) {
     for (const m of last6Months) {
@@ -501,7 +503,9 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
   // Occupancy history: last 6 months occupied vs total beds.
   // Counts only stays overlapping each month so checkouts stop contributing
   // after their moveOutDate instead of forward-filling indefinitely.
-  const tenantsForStatsHistory = await Tenant.find({}).select('moveInDate moveOutDate').lean();
+  const tenantsForStatsHistory = await Tenant.find({ archivedAt: null })
+    .select('moveInDate moveOutDate')
+    .lean();
   const occupancyByMonth = new Map<string, number>();
   for (const t of tenantsForStatsHistory) {
     for (const m of last6Months) {

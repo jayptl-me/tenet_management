@@ -68,6 +68,7 @@ interface FloorRoomsStats {
   occupancyPct: number;
   potentialRent: number;
   rentRoomCount?: number;
+  rentBedCount?: number;
 }
 
 interface FloorFormValues {
@@ -579,7 +580,7 @@ export default function EditFloorPage() {
                 <span>Floor rent /mo:</span>
                 <span className="font-semibold text-(--color-text-primary)">
                   {stats
-                    ? `₹${stats.potentialRent.toLocaleString('en-IN')} · ${stats.rentRoomCount ?? stats.activeRooms} rooms`
+                    ? `₹${stats.potentialRent.toLocaleString('en-IN')} · ${stats.rentBedCount ?? stats.totalBeds} bed rents`
                     : 'not reported'}
                 </span>
               </div>

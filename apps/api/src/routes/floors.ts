@@ -165,8 +165,19 @@ floors.get('/overview', authGuard, async (c) => {
         occupiedBeds,
         vacantBeds: Math.max(0, beds.length - occupiedBeds),
         occupancyPct: beds.length > 0 ? Math.round((occupiedBeds / beds.length) * 100) : 0,
-        potentialRent: rooms.reduce((sum, r) => sum + (Number(r.monthlyRent) || 0), 0),
+        potentialRent: rooms.reduce(
+          (sum, r) =>
+            sum +
+            (Number(r.monthlyRent) || 0) *
+              (((r.beds as unknown[] | undefined) ?? []).length || Number(r.sharingType) || 0),
+          0,
+        ),
         rentRoomCount: rooms.length,
+        rentBedCount: rooms.reduce(
+          (sum, r) =>
+            sum + (((r.beds as unknown[] | undefined) ?? []).length || Number(r.sharingType) || 0),
+          0,
+        ),
         services: {
           ...services,
           openComplaints: complaintsByFloor.get(fid) ?? 0,
@@ -247,8 +258,14 @@ floors.get('/:id/rooms', authGuard, async (c) => {
       (r.beds as Array<{ isOccupied?: boolean }>).filter((b) => b.isOccupied).length + sum,
     0,
   );
-  const potentialRent = enrichedRooms.reduce((sum, r) => sum + (Number(r.monthlyRent) || 0), 0);
+  const rentBedCountOf = (room: Record<string, unknown>) =>
+    ((room.beds as unknown[] | undefined) ?? []).length || Number(room.sharingType) || 0;
+  const potentialRent = enrichedRooms.reduce(
+    (sum, r) => sum + (Number(r.monthlyRent) || 0) * rentBedCountOf(r),
+    0,
+  );
   const rentRoomCount = enrichedRooms.length;
+  const rentBedCount = enrichedRooms.reduce((sum, r) => sum + rentBedCountOf(r), 0);
 
   return c.json({
     success: true,
@@ -264,6 +281,7 @@ floors.get('/:id/rooms', authGuard, async (c) => {
         occupancyPct: totalBeds > 0 ? Math.round((occupiedBeds / totalBeds) * 100) : 0,
         potentialRent,
         rentRoomCount,
+        rentBedCount,
       },
     },
   });

@@ -272,6 +272,10 @@ async function seedSampleData(adminId: string): Promise<void> {
   const tenantPairs: Array<{ userId: string; tenantId: string }> = [];
 
   for (const data of sampleTenants) {
+    const moveIn = new Date();
+    moveIn.setMonth(moveIn.getMonth() - data.moveInMonthsAgo);
+    moveIn.setDate(3 + data.roomIdx);
+
     const user = new User({
       name: data.name,
       email: data.email,
@@ -279,7 +283,9 @@ async function seedSampleData(adminId: string): Promise<void> {
       passwordHash: 'password123',
       role: 'tenant',
     });
-    await user.save();
+    user.createdAt = moveIn;
+    user.updatedAt = moveIn;
+    await user.save({ timestamps: false });
 
     const room = rooms[data.roomIdx];
 
@@ -287,12 +293,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       userId: user._id,
       roomId: room._id,
       bedId: room.beds[data.bedIdx].bedId,
-      moveInDate: (() => {
-        const d = new Date();
-        d.setMonth(d.getMonth() - data.moveInMonthsAgo);
-        d.setDate(3 + data.roomIdx);
-        return d;
-      })(),
+      moveInDate: moveIn,
       depositPaid: 5000,
       monthlyRent: room.monthlyRent,
       isActive: true,
@@ -305,7 +306,9 @@ async function seedSampleData(adminId: string): Promise<void> {
         relation: 'parent',
       },
     });
-    await tenant.save();
+    tenant.createdAt = moveIn;
+    tenant.updatedAt = moveIn;
+    await tenant.save({ timestamps: false });
 
     // beds.tenantId must reference Tenant, not User
     room.beds[data.bedIdx].isOccupied = true;

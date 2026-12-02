@@ -503,10 +503,8 @@ export default function DashboardPage() {
   const revenueChartLabels = revenueHistory.map((r) => monthTick(r.month));
 
   const occupancyHistory = stats.occupancyHistory ?? [];
-  const lastOccupancy = occupancyHistory[occupancyHistory.length - 1] ?? null;
-  const residentsThisMonth = lastOccupancy?.occupied ?? 0;
   const bedsNowNote = `Now: ${occupiedBeds} of ${totalBeds} beds taken (${occupancyRate}%)`;
-  const residentsNote = `${residentsThisMonth} residents on the books`;
+  const residentsNote = `${occupiedBeds} resident${occupiedBeds === 1 ? '' : 's'} in house today`;
 
   // The meal scores the office holds for the last 14 days.
   const mealAverages = {

@@ -63,6 +63,7 @@ interface FloorStats {
   occupancyPct: number;
   potentialRent: number;
   rentRoomCount?: number;
+  rentBedCount?: number;
   services: FloorServiceSummary;
 }
 
@@ -331,7 +332,7 @@ function FloorsContent() {
         <span className="text-(--color-text-secondary) tabular-nums">
           {fmtMoney(row.stats.potentialRent)}
           <span className="text-2xs block text-(--color-text-muted)">
-            {row.stats.rentRoomCount ?? row.stats.activeRooms} rooms counted
+            {row.stats.rentBedCount ?? row.stats.totalBeds} bed rents at full occupancy
           </span>
         </span>
       ),
@@ -605,9 +606,9 @@ function FloorsContent() {
           step with the active rooms of the floor every time a room is saved or retired.
         </p>
         <p>
-          <strong className="text-(--color-text-secondary)">Floor rent /mo</strong> is the sum of
-          the monthly rent of the rooms printed for that floor, one rent per room and not per bed.
-          What a resident owes is raised from the rent on their own record.
+          <strong className="text-(--color-text-secondary)">Floor rent /mo</strong> is the
+          full-occupancy sum of each printed room's standard bed rent multiplied by its beds. What a
+          resident owes is raised from the rent on their own record.
         </p>
         <p>
           <TriangleAlert className="mr-1 inline h-3 w-3" />A service that is not working is a
