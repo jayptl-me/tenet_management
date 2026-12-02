@@ -1,170 +1,250 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-class AppTheme {
-  AppTheme._();
-
-  static const Color brand = Color(0xFF0F766E);
-  static const Color brandDark = Color(0xFF115E59);
-  static const Color surface = Color(0xFFF8FAFC);
-  static const Color card = Color(0xFFFFFFFF);
-  static const Color danger = Color(0xFFDC2626);
-  static const Color dangerSoft = Color(0xFFFEF2F2);
-  static const Color dangerText = Color(0xFF991B1B);
-  static const Color warning = Color(0xFFD97706);
-  static const Color warningSoft = Color(0xFFFEF3C7);
-  static const Color warningText = Color(0xFF92400E);
-  static const Color success = Color(0xFF065F46);
-  static const Color successSoft = Color(0xFFECFDF5);
-  /// Informational: a state that is closed and needs no action, such as a
-  /// visitor who has already left.
-  static const Color info = Color(0xFF1D4ED8);
-  static const Color infoSoft = Color(0xFFEFF6FF);
-  static const Color muted = Color(0xFF64748B);
-  static const Color mutedSoft = Color(0xFF94A3B8);
-
-  static ThemeData light() {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: brand,
-      brightness: Brightness.light,
-      primary: brand,
-      error: danger,
-    );
-    final base = ThemeData(
-      useMaterial3: true,
-      colorScheme: scheme,
-      scaffoldBackgroundColor: surface,
-      focusColor: brand.withValues(alpha: 0.24),
-    );
-
-    return base.copyWith(
-      textTheme: _interTextTheme(base.textTheme),
-      appBarTheme: AppBarTheme(
-        centerTitle: false,
-        elevation: 0,
-        backgroundColor: card,
-        foregroundColor: scheme.onSurface,
-        titleTextStyle: GoogleFonts.inter(
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          color: scheme.onSurface,
-        ),
-      ),
-      cardTheme: CardThemeData(
-        color: card,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: card,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: brand,
-          foregroundColor: scheme.onPrimary,
-          minimumSize: const Size.fromHeight(48),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: card,
-        indicatorColor: brand.withValues(alpha: 0.12),
-        labelTextStyle: WidgetStatePropertyAll(
-          GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600),
-        ),
-      ),
-    );
-  }
-  static ThemeData dark() {
-    const darkSurface = Color(0xFF0F172A);
-    const darkCard = Color(0xFF1E293B);
-    final scheme = ColorScheme.fromSeed(
-      seedColor: brand,
-      brightness: Brightness.dark,
-      primary: const Color(0xFF2DD4BF),
-      error: const Color(0xFFF87171),
-    );
-    final base = ThemeData(
-      useMaterial3: true,
-      colorScheme: scheme,
-      scaffoldBackgroundColor: darkSurface,
-      focusColor: scheme.primary.withValues(alpha: 0.32),
-    );
-
-    return base.copyWith(
-      textTheme: _interTextTheme(base.textTheme),
-      appBarTheme: AppBarTheme(
-        centerTitle: false,
-        elevation: 0,
-        backgroundColor: darkCard,
-        foregroundColor: scheme.onSurface,
-        titleTextStyle: GoogleFonts.inter(
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          color: scheme.onSurface,
-        ),
-      ),
-      cardTheme: CardThemeData(
-        color: darkCard,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.35)),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: darkSurface,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
-          minimumSize: const Size.fromHeight(48),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: darkCard,
-        indicatorColor: scheme.primary.withValues(alpha: 0.18),
-        labelTextStyle: WidgetStatePropertyAll(
-          GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600),
-        ),
-      ),
-    );
-  }
-
+enum PortalThemeId {
+  softClay,
+  calmTeal,
+  warmEditorial,
+  softNeumorph,
+  sageSand,
+  boldAmber
 }
 
-/// Applies Inter to every style of [base], returning an SDK [TextTheme].
-///
-/// google_fonts 9 moved the *TextTheme helpers onto the material_ui fork, whose
-/// TextTheme is a foreign type, so the SDK theme is built manually from the
-/// per-style tear-off (TextStyle is shared and assigns cleanly).
-TextTheme _interTextTheme(TextTheme base) {
-  return TextTheme(
-    displayLarge: GoogleFonts.inter(textStyle: base.displayLarge),
-    displayMedium: GoogleFonts.inter(textStyle: base.displayMedium),
-    displaySmall: GoogleFonts.inter(textStyle: base.displaySmall),
-    headlineLarge: GoogleFonts.inter(textStyle: base.headlineLarge),
-    headlineMedium: GoogleFonts.inter(textStyle: base.headlineMedium),
-    headlineSmall: GoogleFonts.inter(textStyle: base.headlineSmall),
-    titleLarge: GoogleFonts.inter(textStyle: base.titleLarge),
-    titleMedium: GoogleFonts.inter(textStyle: base.titleMedium),
-    titleSmall: GoogleFonts.inter(textStyle: base.titleSmall),
-    bodyLarge: GoogleFonts.inter(textStyle: base.bodyLarge),
-    bodyMedium: GoogleFonts.inter(textStyle: base.bodyMedium),
-    bodySmall: GoogleFonts.inter(textStyle: base.bodySmall),
-    labelLarge: GoogleFonts.inter(textStyle: base.labelLarge),
-    labelMedium: GoogleFonts.inter(textStyle: base.labelMedium),
-    labelSmall: GoogleFonts.inter(textStyle: base.labelSmall),
-  );
+class PortalThemeTokens extends ThemeExtension<PortalThemeTokens> {
+  const PortalThemeTokens(
+      {required this.id,
+      required this.label,
+      required this.bg,
+      required this.card,
+      required this.text,
+      required this.muted,
+      required this.accent,
+      required this.onAccent,
+      required this.border,
+      required this.radius,
+      required this.borderWidth,
+      required this.editorial,
+      required this.neumorph});
+  final PortalThemeId id;
+  final String label;
+  final Color bg, card, text, muted, accent, onAccent, border;
+  final double radius, borderWidth;
+  final bool editorial, neumorph;
+  @override
+  PortalThemeTokens copyWith() => this;
+  @override
+  PortalThemeTokens lerp(ThemeExtension<PortalThemeTokens>? other, double t) =>
+      t < .5 ? this : (other is PortalThemeTokens ? other : this);
+}
+
+class _Spec {
+  const _Spec(this.id, this.label, this.light, this.dark, this.radius,
+      {this.borderWidth = 1, this.editorial = false, this.neumorph = false});
+  final PortalThemeId id;
+  final String label;
+  final List<int> light, dark;
+  final double radius, borderWidth;
+  final bool editorial, neumorph;
+}
+
+Color _c(int v) => Color(0xff000000 + v);
+PortalThemeTokens _tokens(_Spec s, Brightness b) {
+  final x = b == Brightness.light ? s.light : s.dark;
+  return PortalThemeTokens(
+      id: s.id,
+      label: s.label,
+      bg: _c(x[0]),
+      card: _c(x[1]),
+      text: _c(x[2]),
+      muted: _c(x[3]),
+      accent: _c(x[4]),
+      onAccent: _c(x[5]),
+      border: _c(x[6]),
+      radius: s.radius,
+      borderWidth: s.borderWidth,
+      editorial: s.editorial,
+      neumorph: s.neumorph);
+}
+
+const _specs = [
+  _Spec(
+      PortalThemeId.softClay,
+      'Soft Clay',
+      [0xF3EDE6, 0xFFFBF6, 0x2B2521, 0x8A7F76, 0xB4553A, 0xFFFFFF, 0xE7DDD3],
+      [0x221D19, 0x2C2621, 0xF1E9E1, 0xB3A79C, 0xD97757, 0x1A1512, 0x3A332C],
+      14),
+  _Spec(
+      PortalThemeId.calmTeal,
+      'Calm Teal',
+      [0xF6FAF9, 0xFFFFFF, 0x0F1F1C, 0x5F726E, 0x0F766E, 0xFFFFFF, 0xDCE7E4],
+      [0x0E1716, 0x14201E, 0xE6F0EE, 0x9FB3AF, 0x2DD4BF, 0x06201C, 0x22302D],
+      10),
+  _Spec(
+      PortalThemeId.warmEditorial,
+      'Warm Editorial',
+      [0xFAF7F2, 0xFFFDF9, 0x1C1917, 0x6B6259, 0x8C3B2E, 0xFFFFFF, 0xE5DED4],
+      [0x171412, 0x201C19, 0xF2EDE6, 0xB5A99C, 0xC06A5B, 0x1A1210, 0x322B26],
+      2,
+      editorial: true),
+  _Spec(
+      PortalThemeId.softNeumorph,
+      'Soft Neumorph',
+      [0xEEF1F7, 0xEEF1F7, 0x2A2F45, 0x6B7390, 0x5C6BFF, 0xFFFFFF, 0xE2E6F0],
+      [0x12141C, 0x1A1D28, 0xE6E9F5, 0x9AA2BF, 0x7C8AFF, 0x0E1020, 0x232838],
+      20,
+      neumorph: true),
+  _Spec(
+      PortalThemeId.sageSand,
+      'Sage & Sand',
+      [0xF2F4EC, 0xFBFCF7, 0x243024, 0x6E7A66, 0x5F7A52, 0xFFFFFF, 0xDDE3D3],
+      [0x161A14, 0x1E231A, 0xE8EDE2, 0xA3B096, 0x8FA97E, 0x10160E, 0x2C3526],
+      16),
+  _Spec(
+      PortalThemeId.boldAmber,
+      'Bold Amber',
+      [0xFFFDF6, 0xFFFFFF, 0x111111, 0x555555, 0xD97706, 0x111111, 0x111111],
+      [0x111111, 0x1A1A1A, 0xF5F5F5, 0xA0A0A0, 0xF59E0B, 0x111111, 0xF5F5F5],
+      4,
+      borderWidth: 2),
+];
+
+class AppTheme {
+  AppTheme._();
+  static const danger = Color(0xFFDC2626),
+      dangerSoft = Color(0xFFFEF2F2),
+      dangerText = Color(0xFF991B1B),
+      warning = Color(0xFFD97706),
+      warningSoft = Color(0xFFFEF3C7),
+      warningText = Color(0xFF92400E),
+      success = Color(0xFF065F46),
+      successSoft = Color(0xFFECFDF5),
+      info = Color(0xFF1D4ED8),
+      infoSoft = Color(0xFFEFF6FF),
+      muted = Color(0xFF64748B),
+      mutedSoft = Color(0xFF94A3B8),
+      brand = Color(0xFF0F766E),
+      brandDark = Color(0xFF115E59),
+      surface = Color(0xFFF8FAFC),
+      card = Color(0xFFFFFFFF);
+  static List<PortalThemeTokens> themes(Brightness b) =>
+      [for (final s in _specs) _tokens(s, b)];
+  static PortalThemeTokens tokensOf(BuildContext context) =>
+      Theme.of(context).extension<PortalThemeTokens>() ??
+      themes(Brightness.light).first;
+  static ThemeData light([PortalThemeId id = PortalThemeId.softClay]) =>
+      _make(id, Brightness.light);
+  static ThemeData dark([PortalThemeId id = PortalThemeId.softClay]) =>
+      _make(id, Brightness.dark);
+  static ThemeData forMode(PortalThemeId id, Brightness b) => _make(id, b);
+  static ThemeData _make(PortalThemeId id, Brightness brightness) {
+    final spec =
+        _specs.firstWhere((x) => x.id == id, orElse: () => _specs.first);
+    final t = _tokens(spec, brightness);
+    final base = ThemeData(
+        useMaterial3: true,
+        brightness: brightness,
+        scaffoldBackgroundColor: t.bg,
+        colorScheme: ColorScheme(
+            brightness: brightness,
+            primary: t.accent,
+            onPrimary: t.onAccent,
+            secondary: t.accent,
+            onSecondary: t.onAccent,
+            error: danger,
+            onError: Colors.white,
+            surface: t.card,
+            onSurface: t.text,
+            outline: t.border,
+            outlineVariant: t.border),
+        extensions: [t]);
+    final serif = spec.editorial;
+    TextTheme tt(TextTheme x) => TextTheme(
+        displayLarge: _font(serif, textStyle: x.displayLarge, color: t.text),
+        displayMedium: _font(serif, textStyle: x.displayMedium, color: t.text),
+        displaySmall: _font(serif, textStyle: x.displaySmall, color: t.text),
+        headlineLarge: _font(serif,
+            textStyle: x.headlineLarge,
+            color: t.text,
+            fontWeight: FontWeight.w800),
+        headlineMedium: _font(serif,
+            textStyle: x.headlineMedium,
+            color: t.text,
+            fontWeight: FontWeight.w800),
+        headlineSmall: _font(serif,
+            textStyle: x.headlineSmall,
+            color: t.text,
+            fontWeight: FontWeight.w800),
+        titleLarge: _font(serif,
+            textStyle: x.titleLarge,
+            color: t.text,
+            fontWeight: FontWeight.w800),
+        titleMedium: _font(serif, textStyle: x.titleMedium, color: t.text),
+        titleSmall: _font(serif, textStyle: x.titleSmall, color: t.text),
+        bodyLarge: _font(false, textStyle: x.bodyLarge, color: t.text),
+        bodyMedium: _font(false, textStyle: x.bodyMedium, color: t.text),
+        bodySmall: _font(false, textStyle: x.bodySmall, color: t.muted),
+        labelLarge: _font(false,
+            textStyle: x.labelLarge,
+            color: t.text,
+            fontWeight:
+                spec.id == PortalThemeId.boldAmber ? FontWeight.w800 : null,
+            letterSpacing: spec.id == PortalThemeId.boldAmber ? 1.1 : null),
+        labelMedium: _font(false, textStyle: x.labelMedium, color: t.text),
+        labelSmall: _font(false, textStyle: x.labelSmall, color: t.muted));
+    return base.copyWith(
+        textTheme: tt(base.textTheme),
+        appBarTheme: AppBarTheme(
+            centerTitle: false,
+            elevation: 0,
+            backgroundColor: t.card,
+            foregroundColor: t.text,
+            titleTextStyle: _font(serif,
+                fontSize: 18, fontWeight: FontWeight.w800, color: t.text)),
+        cardTheme: CardThemeData(
+            color: t.card,
+            elevation: spec.neumorph ? 2 : 0,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(t.radius),
+                side: BorderSide(color: t.border, width: t.borderWidth))),
+        inputDecorationTheme: InputDecorationTheme(
+            filled: true,
+            fillColor: t.card,
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(t.radius),
+                borderSide: BorderSide(color: t.border, width: t.borderWidth)),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 14)),
+        filledButtonTheme: FilledButtonThemeData(
+            style: FilledButton.styleFrom(
+                backgroundColor: t.accent,
+                foregroundColor: t.onAccent,
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999)))),
+        navigationBarTheme: NavigationBarThemeData(
+            backgroundColor: t.card,
+            indicatorColor: t.accent.withValues(alpha: .14),
+            labelTextStyle: WidgetStatePropertyAll(_font(false,
+                fontSize: 12, fontWeight: FontWeight.w600, color: t.text))));
+  }
+
+  static TextStyle _font(bool serif,
+          {TextStyle? textStyle,
+          double? fontSize,
+          FontWeight? fontWeight,
+          Color? color,
+          double? letterSpacing}) =>
+      serif
+          ? GoogleFonts.merriweather(
+              textStyle: textStyle,
+              fontSize: fontSize,
+              fontWeight: fontWeight,
+              color: color,
+              letterSpacing: letterSpacing)
+          : GoogleFonts.inter(
+              textStyle: textStyle,
+              fontSize: fontSize,
+              fontWeight: fontWeight,
+              color: color,
+              letterSpacing: letterSpacing);
 }

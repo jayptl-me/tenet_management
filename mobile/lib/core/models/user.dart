@@ -46,6 +46,7 @@ class AppUser extends Equatable {
     this.tenantId,
     this.guardianId,
     this.profilePhoto,
+    this.themePreference,
   });
 
   final String id;
@@ -57,6 +58,7 @@ class AppUser extends Equatable {
   final String? tenantId;
   final String? guardianId;
   final String? profilePhoto;
+  final String? themePreference;
 
   factory AppUser.fromJson(Map<String, dynamic> json) {
     final rawId = json['id'] ?? json['_id'];
@@ -70,6 +72,7 @@ class AppUser extends Equatable {
       tenantId: json['tenantId']?.toString(),
       guardianId: json['guardianId']?.toString(),
       profilePhoto: json['profilePhoto'] as String?,
+      themePreference: json['themePreference'] as String?,
     );
   }
 
@@ -83,6 +86,7 @@ class AppUser extends Equatable {
         if (tenantId != null) 'tenantId': tenantId,
         if (guardianId != null) 'guardianId': guardianId,
         if (profilePhoto != null) 'profilePhoto': profilePhoto,
+        if (themePreference != null) 'themePreference': themePreference,
       };
 
   @override
