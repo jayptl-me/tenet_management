@@ -149,7 +149,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                   ],
                   if (_loading)
                     const SkeletonList(cardCount: 3, height: 110)
-                  else if (_ward == null)
+                  else if (_ward == null && _error == null)
                     const EmptyState(
                       message: 'No ward linked to this account',
                       hint: 'A ward has to be linked to this account before '
