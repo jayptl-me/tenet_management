@@ -20,6 +20,7 @@ import {
   updateInvoicePaymentStatus,
   getInvoiceBalance,
   getInvoiceSettlement,
+  reconcileInvoicePayments,
   roundMoney,
 } from '../services/payment-status.service.js';
 import { createNotification } from '../services/notification.service.js';
@@ -50,6 +51,19 @@ const paymentCreate = Payment.create.bind(Payment) as unknown as CreateFn;
 const paymentAggregate = Payment.aggregate.bind(Payment) as unknown as AggregateFn;
 const paymentCountDocs = Payment.countDocuments.bind(Payment) as unknown as CountFn;
 const invoiceFindOne = Invoice.findOne.bind(Invoice) as unknown as FindOneFn;
+type UpdateOneFn = (
+  filter: Record<string, unknown>,
+  update: Record<string, unknown>,
+) => Promise<unknown>;
+type FindOneAndUpdateFn = (
+  filter: Record<string, unknown>,
+  update: Record<string, unknown>,
+  opts?: Record<string, unknown>,
+) => Promise<unknown>;
+const invoiceUpdateOne = Invoice.updateOne.bind(Invoice) as unknown as UpdateOneFn;
+const invoiceFindOneAndUpdate = Invoice.findOneAndUpdate.bind(
+  Invoice,
+) as unknown as FindOneAndUpdateFn;
 const tenantFindOne = Tenant.findOne.bind(Tenant) as unknown as FindOneFn;
 
 /** Longest idempotency key the payment model accepts. */
@@ -150,6 +164,47 @@ export async function getPaymentsMonthSummary(currentMonth: string): Promise<{
     expected,
     pending: expected - collected,
   };
+}
+
+/**
+ * Reserve part of an invoice's outstanding balance with one conditional
+ * write. The balance field is a reservation ledger, not the public truth:
+ * the public balance is still recomputed from paid payment rows. The filter
+ * carries the amount so two simultaneous office collections cannot both
+ * reserve the same rupees.
+ */
+async function reserveInvoiceBalance(
+  invoiceId: string,
+  amount: number,
+  computedBalance: number,
+): Promise<boolean> {
+  const invoiceOid = new mongoose.Types.ObjectId(invoiceId);
+  // Legacy invoices predate the reservation field. Initialise it only while
+  // absent; the losing concurrent initialiser must not overwrite a live
+  // reservation.
+  await invoiceUpdateOne(
+    safeFilter({
+      _id: invoiceOid,
+      $or: [{ outstandingBalance: { $exists: false } }, { outstandingBalance: null }],
+    }),
+    { $set: { outstandingBalance: roundMoney(computedBalance) } },
+  );
+
+  const reserved = await invoiceFindOneAndUpdate(
+    safeFilter({
+      _id: invoiceOid,
+      outstandingBalance: { $gte: roundMoney(Math.max(0, amount - 0.001)) },
+    }),
+    { $inc: { outstandingBalance: -roundMoney(amount) } },
+    { returnDocument: 'after' },
+  );
+  return reserved != null;
+}
+
+async function releaseInvoiceBalance(invoiceId: string, amount: number): Promise<void> {
+  await invoiceUpdateOne(safeFilter({ _id: new mongoose.Types.ObjectId(invoiceId) }), {
+    $inc: { outstandingBalance: roundMoney(amount) },
+  });
 }
 
 // ── Schemas ─────────────────────────────────────────────
@@ -551,6 +606,8 @@ payments.post(
     }>;
 
     let paymentResult: unknown;
+    let paymentId = '';
+    let paymentPersisted = false;
     const paymentType = body.type ?? 'rent';
     // What is still due after this collection, from the shared money helper.
     const residual = roundMoney(Math.max(0, balance - body.amount));
@@ -561,113 +618,148 @@ payments.post(
     // rewritten here, only the verification step may change it.
     const officeRow = openPayments.find((row) => row.status === 'pending') ?? null;
 
-    if (officeRow) {
-      officeRow.amount = body.amount;
-      officeRow.method = body.method;
-      if (body.type !== undefined) officeRow.type = body.type;
-      officeRow.status = 'paid';
-      officeRow.paidAt = paidAt;
-      officeRow.verifiedBy = new mongoose.Types.ObjectId(adminId);
-      officeRow.dueDate = dueDate;
-      if (body.notes !== undefined) officeRow.notes = body.notes;
-      // The key marks the payment that carries the collected cash, so a
-      // replay of the same request finds this row and nothing else.
-      if (idempotencyKey) officeRow.idempotencyKey = idempotencyKey;
-      await officeRow.save();
-      paymentResult = officeRow;
-    } else {
-      // No office row to carry the cash: either there is no open row at all,
-      // or the only open row is the resident's declared transfer. The cash is
-      // recorded on a row of its own and the resident's row is left alone.
-      const paymentDoc: Record<string, unknown> = {
-        tenantId: new mongoose.Types.ObjectId(body.tenantId),
-        invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
-        amount: body.amount,
-        type: paymentType,
-        method: body.method,
-        status: 'paid',
-        month: invoice.month,
-        dueDate,
-        paidAt,
-        verifiedBy: new mongoose.Types.ObjectId(adminId),
-        notes: body.notes,
-      };
-      if (idempotencyKey) paymentDoc.idempotencyKey = idempotencyKey;
-
-      try {
-        paymentResult = await paymentCreate(paymentDoc);
-      } catch (err) {
-        // Two requests with the same key raced: both looked the key up before
-        // either wrote, so the unique index refused the second write. The
-        // first payment is the answer.
-        if (idempotencyKey && isDuplicateKeyError(err)) {
-          const existing = await paymentFindOne(safeFilter({ idempotencyKey }));
-          if (existing) {
-            const existingId = String((existing as Record<string, unknown>)._id ?? '');
-            logger.info(
-              { idempotencyKey, paymentId: existingId },
-              'Offline payment replayed: a concurrent write took the idempotency key',
-            );
-            return c.json({ success: true, data: existing, idempotent: true }, 200);
-          }
-        }
-        throw err;
-      }
-    }
-
-    // The office's leftover obligation rows are closed. A resident's declared
-    // transfer is left exactly as it is: the verification step decides it.
-    for (const extra of openPayments) {
-      if (extra === officeRow) continue;
-      if (extra.status !== 'pending') continue;
-      extra.status = 'cancelled';
-      await extra.save();
-    }
-
-    if (residual > 0.01) {
-      await paymentCreate({
-        tenantId: new mongoose.Types.ObjectId(body.tenantId),
-        invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
-        amount: residual,
-        type: (officeRow?.type as string | undefined) ?? paymentType,
-        method: 'upi',
-        status: 'pending',
-        month: invoice.month,
-        dueDate,
-      });
-    }
-
-    // The resident's declared transfer rows, captured before the status
-    // recompute: the shared helper closes the open rows that no longer fit
-    // the balance, and a resident's transfer is not the office's to void.
-    const residentTransferIds = openPayments
-      .filter((row) => row.status === 'pending_verification')
-      .map((row) => row._id);
-
-    await updateInvoicePaymentStatus(body.invoiceId);
-
-    if (residentTransferIds.length > 0) {
-      // The shared helper cancels the open rows that no longer fit the
-      // balance. A resident's transfer is not the office's to void: an offline
-      // collection leaves it alone and the verification step resolves the
-      // mismatch.
-      const restored = await Payment.updateMany(
-        safeFilter({ _id: { $in: residentTransferIds }, status: 'cancelled' }),
-        { $set: { status: 'pending_verification' } },
+    const reserved = await reserveInvoiceBalance(body.invoiceId, body.amount, balance);
+    if (!reserved) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'PAYMENT_BALANCE_CONFLICT',
+            message:
+              'Another payment was recorded against this invoice at the same time. Refresh the balance and try again.',
+          },
+        },
+        409,
       );
-      if (restored.modifiedCount > 0) {
-        logger.warn(
-          { invoiceId: body.invoiceId, restored: restored.modifiedCount },
-          'Offline collection: restored the resident transfer rows the status recompute had voided',
-        );
-      }
     }
 
-    const paymentId = String(
-      (paymentResult as Record<string, unknown>)?._id ??
-        (paymentResult as Record<string, unknown>)?.id ??
-        '',
-    );
+    try {
+      if (officeRow) {
+        officeRow.amount = body.amount;
+        officeRow.method = body.method;
+        if (body.type !== undefined) officeRow.type = body.type;
+        officeRow.status = 'paid';
+        officeRow.paidAt = paidAt;
+        officeRow.verifiedBy = new mongoose.Types.ObjectId(adminId);
+        officeRow.dueDate = dueDate;
+        if (body.notes !== undefined) officeRow.notes = body.notes;
+        // The key marks the payment that carries the collected cash, so a
+        // replay of the same request finds this row and nothing else.
+        if (idempotencyKey) officeRow.idempotencyKey = idempotencyKey;
+        await officeRow.save();
+        paymentPersisted = true;
+        paymentResult = officeRow;
+      } else {
+        // No office row to carry the cash: either there is no open row at all,
+        // or the only open row is the resident's declared transfer. The cash is
+        // recorded on a row of its own and the resident's row is left alone.
+        const paymentDoc: Record<string, unknown> = {
+          tenantId: new mongoose.Types.ObjectId(body.tenantId),
+          invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
+          amount: body.amount,
+          type: paymentType,
+          method: body.method,
+          status: 'paid',
+          month: invoice.month,
+          dueDate,
+          paidAt,
+          verifiedBy: new mongoose.Types.ObjectId(adminId),
+          notes: body.notes,
+        };
+        if (idempotencyKey) paymentDoc.idempotencyKey = idempotencyKey;
+
+        try {
+          paymentResult = await paymentCreate(paymentDoc);
+          paymentPersisted = true;
+        } catch (err) {
+          // Two requests with the same key raced: both looked the key up before
+          // either wrote, so the unique index refused the second write. The
+          // first payment is the answer.
+          if (idempotencyKey && isDuplicateKeyError(err)) {
+            const existing = await paymentFindOne(safeFilter({ idempotencyKey }));
+            if (existing) {
+              const existingId = String((existing as Record<string, unknown>)._id ?? '');
+              logger.info(
+                { idempotencyKey, paymentId: existingId },
+                'Offline payment replayed: a concurrent write took the idempotency key',
+              );
+              await releaseInvoiceBalance(body.invoiceId, body.amount);
+              return c.json({ success: true, data: existing, idempotent: true }, 200);
+            }
+          }
+          throw err;
+        }
+      }
+
+      // The office's leftover obligation rows are closed. A resident's declared
+      // transfer is left exactly as it is: the verification step decides it.
+      for (const extra of openPayments) {
+        if (extra === officeRow) continue;
+        if (extra.status !== 'pending') continue;
+        extra.status = 'cancelled';
+        await extra.save();
+      }
+
+      if (residual > 0.01) {
+        await paymentCreate({
+          tenantId: new mongoose.Types.ObjectId(body.tenantId),
+          invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
+          amount: residual,
+          type: (officeRow?.type as string | undefined) ?? paymentType,
+          method: 'upi',
+          status: 'pending',
+          month: invoice.month,
+          dueDate,
+        });
+      }
+
+      // The resident's declared transfer rows, captured before the status
+      // recompute: the shared helper closes the open rows that no longer fit
+      // the balance, and a resident's transfer is not the office's to void.
+      const residentTransferIds = openPayments
+        .filter((row) => row.status === 'pending_verification')
+        .map((row) => row._id);
+
+      await updateInvoicePaymentStatus(body.invoiceId);
+
+      if (residentTransferIds.length > 0) {
+        // The shared helper cancels the open rows that no longer fit the
+        // balance. A resident's transfer is not the office's to void: an offline
+        // collection leaves it alone and the verification step resolves the
+        // mismatch.
+        const restored = await Payment.updateMany(
+          safeFilter({ _id: { $in: residentTransferIds }, status: 'cancelled' }),
+          { $set: { status: 'pending_verification' } },
+        );
+        if (restored.modifiedCount > 0) {
+          logger.warn(
+            { invoiceId: body.invoiceId, restored: restored.modifiedCount },
+            'Offline collection: restored the resident transfer rows the status recompute had voided',
+          );
+        }
+      }
+
+      paymentId = String(
+        (paymentResult as Record<string, unknown>)?._id ??
+          (paymentResult as Record<string, unknown>)?.id ??
+          '',
+      );
+    } catch (err) {
+      if (paymentPersisted) {
+        // The cash is already in the ledger: do not hand the reservation back
+        // as if no money arrived. Recompute the public balance instead; the
+        // caller still receives the original failure.
+        await updateInvoicePaymentStatus(body.invoiceId).catch((syncErr) => {
+          logger.error(
+            { err: syncErr, invoiceId: body.invoiceId },
+            'Offline payment wrote but its balance re-sync failed',
+          );
+        });
+      } else {
+        await releaseInvoiceBalance(body.invoiceId, body.amount);
+      }
+      throw err;
+    }
 
     await writeAuditLog({
       userId: adminId,
@@ -702,6 +794,30 @@ payments.post(
     return c.json({ success: true, data: paymentResult, idempotent: false }, 201);
   },
 );
+
+// ── GET /payments/reconciliation ────────────────────────
+// Read-only money reconciliation: compare every recent invoice with the paid
+// payment ledger and report drift. It never repairs a row; repair is a
+// separate, explicit operator action.
+payments.get('/reconciliation', authGuard, adminOnly, async (c) => {
+  const rawLimit = Number(c.req.query('limit') ?? '500');
+  const limit = Number.isFinite(rawLimit) ? rawLimit : 500;
+  const report = await reconcileInvoicePayments(limit);
+
+  await writeAuditLog({
+    userId: c.get('user').sub,
+    action: 'reconcile',
+    resource: 'payment',
+    resourceId: 'invoice-balances',
+    details: {
+      checked: report.checked,
+      driftCount: report.driftCount,
+      limit,
+    },
+  });
+
+  return c.json({ success: true, data: report });
+});
 
 // ── GET /payments/qr-code ───────────────────────────────
 payments.get('/qr-code', authGuard, async (c) => {
@@ -865,7 +981,12 @@ payments.post(
       return badRequest(c, 'Invoice has no remaining balance', 'INVOICE_PAID');
     }
 
-    const existingUtr = await paymentFindOne(safeFilter({ utrNumber: body.utrNumber }));
+    const existingUtr = await paymentFindOne(
+      safeFilter({
+        utrNumber: body.utrNumber,
+        status: { $nin: ['cancelled', 'rejected'] },
+      }),
+    );
     if (existingUtr) {
       return c.json(
         {
