@@ -42,8 +42,8 @@ export async function openPortal(browser, state, mode, path, setup) {
   if (setup) await setup(context);
   const page = await context.newPage();
   await page.goto(`${PORTAL}/#${path}`, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(3600);
-  for (let i = 0; i < 8; i++) {
+  await page.waitForTimeout(5200);
+  for (let i = 0; i < 18; i++) {
     await page
       .evaluate(() =>
         document
@@ -52,7 +52,7 @@ export async function openPortal(browser, state, mode, path, setup) {
       )
       .catch(() => {});
     await page.waitForTimeout(650);
-    if ((await page.locator('flt-semantics').count()) > 0) break;
+    if ((await page.locator('flt-semantics[role="button"]').count()) > 1) break;
   }
   await page.waitForTimeout(2200);
   return { context, page };
@@ -81,10 +81,11 @@ export async function capturePortal(page, name, mode) {
   await page.screenshot({ path: file, fullPage: true });
   return statSync(file).size;
 }
-export async function captureBothModes(browser, state, path, name, setup) {
+export async function captureBothModes(browser, state, path, name, setup, beforeCapture) {
   const out = {};
   for (const mode of ['light', 'dark']) {
     const { context, page } = await openPortal(browser, state, mode, path, setup);
+    if (beforeCapture) await beforeCapture(page, mode);
     out[mode] = await capturePortal(page, name, mode);
     out[`${mode}Text`] = await semantics(page);
     await context.close();
