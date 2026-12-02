@@ -234,7 +234,7 @@ function onboardingTrail(tenant: TenantDetail): TrailStep[] {
     {
       key: 'account',
       label: 'Account created',
-      detail: 'the server created the portal login with a temporary password',
+      detail: 'Created the portal login with a temporary password.',
       date: tenant.createdAt ?? null,
       done: true,
     },
@@ -423,9 +423,7 @@ export default function TenantDetailPage() {
       await refreshAfterWrite();
       const movedOut = res.data?.moveOutDate ?? null;
       setWriteResult(
-        `Check out saved. The server reports the stay closed${
-          movedOut ? ` on ${formatDate(movedOut)}` : ''
-        }, the bed free and the portal login disabled. The resident is not told: the server sends no notification for a check out.`,
+        `Checked out${movedOut ? ` on ${formatDate(movedOut)}` : ''}. The bed is free and the portal login is off. The resident was not notified.`,
       );
     } catch (err) {
       setCheckoutError((await parseApiError(err)).message);
@@ -445,7 +443,7 @@ export default function TenantDetailPage() {
       await refreshAfterWrite();
       setShowReinstatePlacement(false);
       setWriteResult(
-        'Reinstate saved. The server reports the stay open again, the move-out date cleared and the portal login enabled again.',
+        'Reinstated. The stay is open, the move-out date is cleared and the portal login is on.',
       );
     } catch (err) {
       const parsed = await parseApiError(err);
@@ -480,9 +478,7 @@ export default function TenantDetailPage() {
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-      setWriteResult(
-        'Police verification form downloaded. The server generated the PDF from the record.',
-      );
+      setWriteResult('Police verification form downloaded.');
     } catch {
       toast.error('Failed to generate police verification PDF');
     } finally {
@@ -499,9 +495,7 @@ export default function TenantDetailPage() {
       // own state after the invalidation below, so the screen never claims a
       // verification the server did not record.
       await queryClient.invalidateQueries({ queryKey: [...TENANT_KEY, tenant._id] });
-      setWriteResult(
-        'Verification saved. The server reports the documents as verified and the resident received the notification.',
-      );
+      setWriteResult('Documents verified. The resident was notified.');
     } catch (err) {
       setError((await parseApiError(err)).message);
     } finally {
@@ -689,7 +683,7 @@ export default function TenantDetailPage() {
               </DetailList>
             </div>
 
-            {/* The money number of the record: the server's dues summary for
+            {/* The money number of the record: the dues summary for
                 this resident, the same one the resident reads. */}
             <div className={`${surfaceCardClass} p-5`}>
               <p className="tracking-label text-xs font-semibold text-(--color-text-muted) uppercase">
@@ -697,7 +691,7 @@ export default function TenantDetailPage() {
               </p>
               {duesPending ? (
                 <p className="mt-2 text-sm font-semibold text-(--color-text-muted)">
-                  reading the server&apos;s dues...
+                  loading dues...
                 </p>
               ) : reportedTotalDue === null ? (
                 <p className="mt-2 text-sm font-semibold text-(--color-text-muted)">Not reported</p>
@@ -714,13 +708,12 @@ export default function TenantDetailPage() {
               )}
               {unknownBalance && (
                 <p className="text-2xs mt-1 font-semibold text-(--color-warning-700)">
-                  The server holds an invoice whose total it does not know. That amount is
-                  outstanding, never zero, and it is missing from the sum above.
+                  One invoice has no reported total. That amount is outstanding, never zero, and is
+                  missing from the sum above.
                 </p>
               )}
               <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-                The server&apos;s dues summary for this resident. The same summary the resident
-                reads on their phone, so the two can never disagree.
+                The same dues summary the resident reads on their phone, so the two never disagree.
               </p>
               <div className="text-2xs mt-3 space-y-1 font-medium text-(--color-text-secondary)">
                 <p>Open invoices: {duesPending ? 'reading' : String(unpaidInvoices.length)}</p>
@@ -783,15 +776,14 @@ export default function TenantDetailPage() {
                     {step.done
                       ? step.date
                         ? formatDate(step.date)
-                        : 'done, the server holds no date for it'
+                        : 'done, no date recorded'
                       : step.detail}
                   </p>
                 </li>
               ))}
             </ol>
             <p className="text-2xs mt-4 font-medium text-(--color-text-muted)">
-              The resident record carries no link back to the enquiry it came from: the server
-              stores the converted tenant on the enquiry, not the other way round.{' '}
+              The resident record carries no link back to the enquiry it came from.{' '}
               <Link
                 href="/enquiries?status=converted"
                 className="text-(--color-brand-600) hover:underline"
@@ -859,15 +851,12 @@ export default function TenantDetailPage() {
                   </div>
                 ) : (
                   <p className="text-sm text-(--color-text-muted)">
-                    {duesPending
-                      ? "Reading the server's dues..."
-                      : 'The server reports no open invoice for this resident.'}
+                    {duesPending ? 'Loading dues...' : 'No open invoice for this resident.'}
                   </p>
                 )}
                 <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                  Every number here is the server&apos;s. The resident opens the same summary on
-                  their phone (GET /tenants/me/dues): one server helper answers both, so the office
-                  and the resident never see different amounts.
+                  The resident opens the same summary on their phone, so the office and the resident
+                  never see different amounts.
                 </p>
               </div>
             </div>
@@ -901,8 +890,8 @@ export default function TenantDetailPage() {
                 {hasIdDocument
                   ? 'the identity document is there'
                   : 'the identity document is missing'}
-                , {hasPhoto ? 'the photo is there' : 'the photo is missing'}. The server stamps the
-                verification and notifies the resident. A resident who uploads their own document
+                , {hasPhoto ? 'the photo is there' : 'the photo is missing'}. Verification is
+                stamped here and the resident is notified. A resident who uploads their own document
                 from the portal flips the state back to unverified; an upload from the office
                 replaces the file and leaves the verdict as it is.
               </p>
@@ -977,9 +966,7 @@ export default function TenantDetailPage() {
                     a.click();
                     document.body.removeChild(a);
                     URL.revokeObjectURL(url);
-                    setWriteResult(
-                      'Statement of account downloaded. The server prints the same balances the ledger shows.',
-                    );
+                    setWriteResult('Statement of account downloaded.');
                   } catch {
                     toast.error('Failed to download statement. Ensure you are logged in.');
                   } finally {
@@ -1097,7 +1084,7 @@ export default function TenantDetailPage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <DetailCard title="Guardians" icon={<Users />}>
               {guardiansQuery.isPending ? (
-                <p className="text-sm text-(--color-text-muted)">reading the server...</p>
+                <p className="text-sm text-(--color-text-muted)">Loading...</p>
               ) : guardiansError ? (
                 <p className="text-sm font-medium text-(--color-danger-700)">{guardiansError}</p>
               ) : guardians.length === 0 ? (
@@ -1147,7 +1134,7 @@ export default function TenantDetailPage() {
 
             <DetailCard title="Recent payments" icon={<CreditCard />}>
               {paymentsQuery.isPending ? (
-                <p className="text-sm text-(--color-text-muted)">reading the server...</p>
+                <p className="text-sm text-(--color-text-muted)">Loading...</p>
               ) : paymentsError ? (
                 <p className="text-sm font-medium text-(--color-danger-700)">{paymentsError}</p>
               ) : recentPayments.length === 0 ? (
@@ -1190,7 +1177,7 @@ export default function TenantDetailPage() {
 
             <DetailCard title="Recent invoices" icon={<Receipt />}>
               {invoicesQuery.isPending ? (
-                <p className="text-sm text-(--color-text-muted)">reading the server...</p>
+                <p className="text-sm text-(--color-text-muted)">Loading...</p>
               ) : invoicesError ? (
                 <p className="text-sm font-medium text-(--color-danger-700)">{invoicesError}</p>
               ) : recentInvoices.length === 0 ? (
@@ -1251,7 +1238,7 @@ export default function TenantDetailPage() {
 
             <DetailCard title="Recent complaints" icon={<AlertTriangle />}>
               {complaintsQuery.isPending ? (
-                <p className="text-sm text-(--color-text-muted)">reading the server...</p>
+                <p className="text-sm text-(--color-text-muted)">Loading...</p>
               ) : complaintsError ? (
                 <p className="text-sm font-medium text-(--color-danger-700)">{complaintsError}</p>
               ) : recentComplaints.length === 0 ? (
@@ -1404,7 +1391,7 @@ export default function TenantDetailPage() {
             </div>
           </DetailCard>
 
-          {/* ── The checkout gate: the server's answer before the write ── */}
+          {/* ── The checkout gate: the dues answer before the write ── */}
           <Modal
             open={showCheckoutModal}
             onClose={() => {
@@ -1442,7 +1429,7 @@ export default function TenantDetailPage() {
               <div className="flex items-center justify-center gap-2 py-8">
                 <Loader2 className="h-5 w-5 animate-spin text-(--color-warning-500)" />
                 <span className="text-13 font-semibold text-(--color-text-muted)">
-                  Reading the server&apos;s dues...
+                  Loading dues...
                 </span>
               </div>
             ) : checkoutError ? (
@@ -1537,10 +1524,9 @@ export default function TenantDetailPage() {
                   </div>
                 )}
                 <p className="text-2xs font-medium text-(--color-text-muted)">
-                  The server refuses the checkout while an invoice carries a balance or a payment is
-                  unresolved, and it does the whole move in one transaction: the stay closes, the
-                  bed is freed, the portal login and the guardian logins are disabled. The resident
-                  is not told: the server sends no notification for a check out.
+                  Checkout is refused while an invoice carries a balance or a payment is unresolved.
+                  A completed checkout closes the stay, frees the bed and turns off the portal and
+                  guardian logins. The resident is not notified.
                 </p>
               </div>
             ) : null}

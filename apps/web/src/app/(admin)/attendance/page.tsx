@@ -626,7 +626,7 @@ function AttendanceContent() {
       await api.delete(`attendance/${deleteTarget._id}`).json();
       setDeleteTarget(null);
       setWriteResult(
-        'The record is deleted. The server removed the row, wrote a delete entry in the audit log and told nobody: the resident still sees this day in their history until the server answers differently.',
+        'Archived. The row is closed in the audit trail; the resident was not notified.',
       );
       await queryClient.invalidateQueries({ queryKey: ['attendance'] });
     } catch (err) {
@@ -647,7 +647,7 @@ function AttendanceContent() {
         })
         .json();
       setWriteResult(
-        `Attendance ${reviewDecision === 'verified' ? 'verified' : 'rejected'}. The server saved the desk decision and kept only distance and accuracy as location proof.`,
+        `Attendance ${reviewDecision === 'verified' ? 'verified' : 'rejected'}. Only distance and accuracy remain as location proof.`,
       );
       setReviewTarget(null);
       setReviewNotes('');
@@ -677,7 +677,7 @@ function AttendanceContent() {
       const walked = await walkPages<AttendanceRow>('attendance', exportParams);
       const rows = walked.rows;
       if (rows.length === 0) {
-        setWriteResult('Nothing to export: the server reports no record for these filters.');
+        setWriteResult('Nothing to export: no records match these filters.');
         return;
       }
 
@@ -721,8 +721,8 @@ function AttendanceContent() {
 
       setWriteResult(
         rows.length < walked.total
-          ? `Export written with ${rows.length} of ${walked.total} records: the export stops at the last page the server returns, so the file is short of the whole set.`
-          : `Export written with all ${rows.length} records the server reports for these filters.`,
+          ? `Exported ${rows.length} of ${walked.total} records. The file stops before the whole set.`
+          : `Exported ${rows.length} records for these filters.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -772,12 +772,12 @@ function AttendanceContent() {
     setBulkOpen(false);
     setBulkRunning(false);
     setWriteResult(
-      `The server wrote ${written.length} of ${notMarked.length} records for ${formatYmd(boardDay)}` +
+      `Marked ${written.length} of ${notMarked.length} residents present for ${formatYmd(boardDay)}` +
         (skipped.length > 0
           ? `, refused ${skipped.length} because a record already existed for that resident and day`
           : '') +
         (failed.length > 0 ? `, and failed on ${failed.length}` : '') +
-        '. Each write adds a create entry in the audit log. The resident is not told: the server sends no message for a manual mark.',
+        '. Logged in the audit trail. The resident was not notified.',
     );
     await queryClient.invalidateQueries({ queryKey: ['attendance'] });
   };
@@ -1033,7 +1033,7 @@ function AttendanceContent() {
 
       {bulkReport !== null && (bulkReport.skipped.length > 0 || bulkReport.failed.length > 0) && (
         <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3 text-xs text-(--color-warning-800)">
-          <p className="font-bold">The answers of the server, one line per resident</p>
+          <p className="font-bold">One line per resident</p>
           <ul className="mt-1.5 space-y-1">
             {bulkReport.skipped.map((item) => (
               <li key={`skipped-${item.name}`}>
@@ -1054,22 +1054,20 @@ function AttendanceContent() {
           {
             label: 'Day in view',
             value: boardDay === '' ? '-' : formatYmd(boardDay),
-            hint: boardIsToday ? "the server's business day" : 'named in the address bar',
+            hint: boardIsToday ? 'today' : 'named in the address bar',
             tone: 'default',
           },
           {
             label: 'Records on this day',
             value: dayRecordsErrorMessage ? 'unavailable' : String(dayRecordTotal),
-            hint: dayRecordsErrorMessage
-              ? 'the server could not answer this count'
-              : 'the server holds these records for this day',
+            hint: dayRecordsErrorMessage ? 'count unavailable' : 'records held for this day',
             tone: dayRecordsErrorMessage ? 'warning' : 'default',
           },
           {
             label: 'Not marked',
             value: boardErrorMessage ? 'unavailable' : String(notMarked.length),
             hint: boardErrorMessage
-              ? 'the server could not answer this count'
+              ? 'count unavailable'
               : `of ${rosterTotal} active residents in the building`,
             tone: boardErrorMessage ? 'warning' : notMarked.length > 0 ? 'warning' : 'success',
           },
@@ -1077,7 +1075,7 @@ function AttendanceContent() {
             label: 'Days never rostered',
             value: unrosteredErrorMessage ? 'unavailable' : String(unrosteredDays.length),
             hint: unrosteredErrorMessage
-              ? 'the server could not answer this count'
+              ? 'count unavailable'
               : `of the last ${UNROSTERED_WINDOW_DAYS} days hold no record at all`,
             tone: unrosteredErrorMessage
               ? 'warning'
@@ -1195,7 +1193,7 @@ function AttendanceContent() {
                 <h2 className="font-display flex items-center gap-2 text-sm font-bold text-(--color-text-primary)">
                   <UserX className="h-4 w-4 text-(--color-warning-600)" />
                   {boardErrorMessage
-                    ? `The server could not answer who is unmarked for ${dayLabel}`
+                    ? `Could not load the unmarked list for ${dayLabel}. Try again.`
                     : notMarked.length === 0
                       ? `Every active resident has a record for ${dayLabel}`
                       : `${notMarked.length} resident${notMarked.length === 1 ? '' : 's'} nobody marked for ${dayLabel}`}
@@ -1204,13 +1202,13 @@ function AttendanceContent() {
                   {boardErrorMessage
                     ? boardErrorMessage
                     : rosterTotal === 0
-                      ? 'The server reports no active resident in the building.'
-                      : `The server holds ${rosterTotal} active resident${rosterTotal === 1 ? '' : 's'} and ${dayRecordTotal} record${dayRecordTotal === 1 ? '' : 's'} for this day. A resident with no record for the day is a resident nobody marked.`}
+                      ? 'No active resident is in the building.'
+                      : `${rosterTotal} active resident${rosterTotal === 1 ? '' : 's'} and ${dayRecordTotal} record${dayRecordTotal === 1 ? '' : 's'} for this day. A resident with no record for the day is a resident nobody marked.`}
                 </p>
                 {dayCounts !== null && (
                   <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                    On this day the server counts {dayCounts.present} present, {dayCounts.absent}{' '}
-                    absent, {dayCounts.on_leave} on leave and {dayCounts.not_returned} not returned.
+                    On this day: {dayCounts.present} present, {dayCounts.absent} absent,{' '}
+                    {dayCounts.on_leave} on leave and {dayCounts.not_returned} not returned.
                   </p>
                 )}
               </div>
@@ -1284,9 +1282,9 @@ function AttendanceContent() {
               Records of {dayLabel} that disagree with themselves
             </h2>
             <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-              The server keeps the status and the times of a day apart, so a record can say the
-              resident never came back while it carries the moment they did, or say they are present
-              while nobody ever closed the day.
+              Status and times are separate, so a record can say the resident never came back while
+              it carries the moment they did, or say they are present while nobody ever closed the
+              day.
             </p>
             {contradictions.length === 0 ? (
               <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
@@ -1353,8 +1351,7 @@ function AttendanceContent() {
               Days nobody rostered
             </h2>
             <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-              The last {UNROSTERED_WINDOW_DAYS} days the server holds no record at all for. Pick one
-              to open it.
+              No records exist for the last {UNROSTERED_WINDOW_DAYS} days. Pick one to open it.
             </p>
             {unrosteredDays.length === 0 ? (
               <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
@@ -1405,7 +1402,7 @@ function AttendanceContent() {
             <EmptyState
               icon={<ClipboardCheck className="h-10 w-10" />}
               title="No record in this view"
-              description="The server reports no record for the filters above."
+              description="No records match the filters above."
               action={{ label: 'Clear the filters', onClick: clearAllFilters }}
             />
           ) : (
@@ -1498,17 +1495,16 @@ function AttendanceContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Not marked</strong> counts the active
-          residents who have no record for the day in view. The server holds no list of them, so the
-          page reads it from two server answers: the roster of the active residents and the records
-          of the day. The server&apos;s own board counts active residents minus the records of the
-          day, so a record of a resident who has since checked out makes that number smaller than
-          the number of residents nobody marked.
+          residents who have no record for the day in view. The list is built from the roster and
+          the records page reads it from two server answers: the roster of the active residents and
+          the records of the day. The board counts active residents minus the records of the day, so
+          a record of a resident who has since checked out makes that number smaller than the number
+          of residents nobody marked.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Mark the day</strong> writes one record
-          per resident through the same route the single mark uses, because the server has no bulk
-          endpoint. It never overwrites a record: the server refuses a second record for the same
-          resident and day, and a resident marked in the meantime is reported as refused.
+          per resident one at a time. It never overwrites a record: a resident marked in the
+          meantime is reported as refused.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">
@@ -1522,7 +1518,7 @@ function AttendanceContent() {
       <ConfirmModal
         open={bulkOpen}
         title={`Mark ${notMarked.length} resident${notMarked.length === 1 ? '' : 's'} for ${dayLabel}`}
-        message={`This writes ${notMarked.length} record${notMarked.length === 1 ? '' : 's'}: one for each resident who has no record for ${dayLabel}, every one of them with the status "${STATUS_LABELS[bulkStatus] ?? bulkStatus}" and the method "manual". It will not touch the ${alreadyMarked.length} resident${alreadyMarked.length === 1 ? '' : 's'} who already have a record for that day${alreadyMarked.length > 0 ? `: ${nameList(alreadyMarked.map(residentName))}` : ''}. The server refuses a second record for the same resident and day, so a resident marked in the meantime is reported as refused and never overwritten. The resident is not told: the server sends no message for a manual mark.`}
+        message={`This writes ${notMarked.length} record${notMarked.length === 1 ? '' : 's'}: one for each resident who has no record for ${dayLabel}, every one of them with the status "${STATUS_LABELS[bulkStatus] ?? bulkStatus}" and the method "manual". It will not touch the ${alreadyMarked.length} resident${alreadyMarked.length === 1 ? '' : 's'} who already have a record for that day${alreadyMarked.length > 0 ? `: ${nameList(alreadyMarked.map(residentName))}` : ''}. A resident marked in the meantime is reported as refused and never overwritten. The resident was not notified.`}
         confirmLabel={`Write ${notMarked.length} record${notMarked.length === 1 ? '' : 's'}`}
         variant="warning"
         loading={bulkRunning}
@@ -1590,7 +1586,7 @@ function AttendanceContent() {
       <ConfirmModal
         open={deleteTarget !== null}
         title="Delete the attendance record"
-        message={`The server removes the record of ${deleteTarget ? residentNameOfRow(deleteTarget) : 'this resident'} for ${deleteTarget ? formatYmd(deleteTarget.date) : 'this day'}, writes a delete entry in the audit log and sends no message. The row disappears from the day, the month calendar and the resident history at once. It cannot be undone.`}
+        message={`Archive the record of ${deleteTarget ? residentNameOfRow(deleteTarget) : 'this resident'} for ${deleteTarget ? formatYmd(deleteTarget.date) : 'this day'}? The row closes in the audit trail and the resident is not notified.`}
         confirmLabel="Delete the record"
         loading={deleting}
         onConfirm={() => void handleDelete()}
