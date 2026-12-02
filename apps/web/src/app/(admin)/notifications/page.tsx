@@ -765,7 +765,7 @@ function NotificationsContent() {
       <ConfirmModal
         open={!!deleteTarget}
         title="Archive notification"
-        message={`Are you sure you want to delete "${deleteTarget?.title}"? This action cannot be undone.`}
+        message={`Archive "${deleteTarget?.title}"? It leaves tenant inboxes and the active notice list. The office keeps the archived notice and its audit entry.`}
         confirmLabel="Archive"
         requireReason
         variant="danger"
