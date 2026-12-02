@@ -16,6 +16,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
@@ -442,12 +443,12 @@ export default function AssetDetailPage() {
    * The office keeps the record and sets its state to retired. It writes an
    * update entry in the audit log and sends no message.
    */
-  const handleRetire = async () => {
+  const handleRetire = async (reason?: string) => {
     if (!asset) return;
     setRetiring(true);
     setActionError('');
     try {
-      await api.delete(`assets/${asset._id}`).json();
+      await api.delete(`assets/${asset._id}${archiveReasonQuery(reason)}`).json();
       setRetireOpen(false);
       await refresh();
       setWriteResult(
@@ -1061,6 +1062,7 @@ export default function AssetDetailPage() {
         title="Retire this asset"
         message={retireMessage}
         confirmLabel="Retire it"
+        requireReason
         loading={retiring}
         onConfirm={handleRetire}
         onCancel={() => setRetireOpen(false)}

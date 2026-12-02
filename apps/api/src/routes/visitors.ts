@@ -632,11 +632,13 @@ visitors.delete('/:id', authGuard, adminOnly, async (c) => {
   const visitor = await Visitor.findById(id);
   if (!visitor) return notFound(c, 'Visitor');
 
+  const archiveReason = c.req.query('reason')?.trim().slice(0, 500) || 'Archived by admin';
+
   if (!visitor.isArchived) {
     visitor.isArchived = true;
     visitor.archivedAt = new Date();
     visitor.archivedBy = user.sub as unknown as typeof visitor.archivedBy;
-    visitor.archiveReason = c.req.query('reason')?.trim().slice(0, 500) || 'Archived by admin';
+    visitor.archiveReason = archiveReason;
     await visitor.save();
   }
 
@@ -649,6 +651,7 @@ visitors.delete('/:id', authGuard, adminOnly, async (c) => {
       visitorName: visitor.visitorName,
       phone: visitor.visitorPhone,
       status: visitor.status,
+      reason: archiveReason,
     },
   });
 

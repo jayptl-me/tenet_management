@@ -416,7 +416,7 @@ router.get('/', authGuard, adminOnly, async (c) => {
       return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
     }
 
-    const f: Record<string, unknown> = { roomId: { $in: roomIds } };
+    const f: Record<string, unknown> = { roomId: { $in: roomIds }, archivedAt: null };
     if (isActive !== undefined) f.isActive = isActive === 'true';
     if (search) {
       const users = await User.find({ name: { $regex: search, $options: 'i' } })
@@ -445,7 +445,7 @@ router.get('/', authGuard, adminOnly, async (c) => {
       return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
     }
 
-    const f: Record<string, unknown> = { userId: { $in: userIds } };
+    const f: Record<string, unknown> = { userId: { $in: userIds }, archivedAt: null };
     if (isActive !== undefined) f.isActive = isActive === 'true';
     if (roomId) f.roomId = roomId;
 
@@ -460,7 +460,7 @@ router.get('/', authGuard, adminOnly, async (c) => {
       Tenant.countDocuments(safeFilter(f)),
     ]);
   } else {
-    const f: Record<string, unknown> = {};
+    const f: Record<string, unknown> = { archivedAt: null };
     if (isActive !== undefined) f.isActive = isActive === 'true';
     if (roomId) f.roomId = roomId;
 
@@ -1525,6 +1525,10 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
   const session = await mongoose.startSession();
   try {
     const archivedCounts: Record<string, number> = {};
+    const archiveReason = c.req.query('reason')?.trim().slice(0, 500) || 'Archived by admin';
+    const actorObjectId = new mongoose.Types.ObjectId(
+      (c.get('user') as { sub?: string } | undefined)?.sub ?? undefined,
+    );
 
     await session.withTransaction(async () => {
       const tenant = await Tenant.findById(id).session(session);
@@ -1565,6 +1569,10 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
       for (const guardian of linkedGuardians) {
         if (guardian.isActive !== false) {
           guardian.isActive = false;
+          guardian.archivedAt = new Date();
+          (guardian as unknown as { archivedBy?: mongoose.Types.ObjectId }).archivedBy =
+            actorObjectId;
+          guardian.archiveReason = archiveReason;
           await guardian.save({ session });
           guardiansArchived += 1;
         }
@@ -1587,6 +1595,9 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
 
       tenant.isActive = false;
       tenant.moveOutDate = tenant.moveOutDate ?? new Date();
+      tenant.archivedAt = new Date();
+      (tenant as unknown as { archivedBy?: mongoose.Types.ObjectId }).archivedBy = actorObjectId;
+      tenant.archiveReason = archiveReason;
       await tenant.save({ session });
       archivedCounts.tenant = 1;
       archivedCounts.preservedHistory = 1;
@@ -1604,7 +1615,7 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
             action: 'archive',
             resource: 'tenant',
             resourceId: id,
-            details: { archivedCounts },
+            details: { archivedCounts, reason: archiveReason },
             timestamp: new Date(),
           },
         ],

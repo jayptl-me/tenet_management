@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { lifecycleFor } from '@pg/types';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -82,6 +83,12 @@ interface ElectricityBillDetail {
   notes?: string;
   billImageUrl?: string;
   billImagePublicId?: string | null;
+  previousBillImages?: Array<{
+    url: string;
+    publicId?: string | null;
+    archivedAt: string;
+    archiveReason: string;
+  }>;
   createdAt: string;
   updatedAt?: string;
   linkedInvoices?: LinkedInvoice[];
@@ -249,6 +256,7 @@ export default function ElectricityBillDetailPage() {
   const [acting, setActing] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [removeImageOpen, setRemoveImageOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -353,14 +361,15 @@ export default function ElectricityBillDetailPage() {
     }
   };
 
-  const removeBillImage = async () => {
+  const removeBillImage = async (reason?: string) => {
     setUploadingImage(true);
     setActionError('');
     setWriteResult('');
     try {
-      await api.delete(`electricity/${params.id}/image`).json();
+      await api.delete(`electricity/${params.id}/image${archiveReasonQuery(reason)}`).json();
+      setRemoveImageOpen(false);
       await refreshAfterMutation();
-      setWriteResult('Bill image removed.');
+      setWriteResult('Bill image link cleared. The file stays in the bill archive.');
     } catch (err) {
       setActionError((await parseApiError(err)).message);
     } finally {
@@ -905,9 +914,9 @@ export default function ElectricityBillDetailPage() {
                           variant="outline"
                           size="sm"
                           loading={uploadingImage}
-                          onClick={() => void removeBillImage()}
+                          onClick={() => setRemoveImageOpen(true)}
                         >
-                          <Trash2 className="h-3.5 w-3.5" /> Remove
+                          <Trash2 className="h-3.5 w-3.5" /> Clear link
                         </Button>
                       </>
                     )}
@@ -953,6 +962,37 @@ export default function ElectricityBillDetailPage() {
               }}
             />
 
+            {(bill.previousBillImages?.length ?? 0) > 0 && (
+              <DetailCard title="Earlier bill files" icon={<FileText />}>
+                <div className="space-y-2">
+                  {bill.previousBillImages?.map((image, index) => (
+                    <div
+                      key={`${image.publicId ?? image.url}-${index}`}
+                      className="rounded-(--radius-md) border border-(--border-color) bg-(--color-surface-50) px-3 py-2"
+                    >
+                      <a
+                        href={image.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-semibold text-(--color-brand-600) hover:underline"
+                      >
+                        Open earlier file {index + 1}
+                      </a>
+                      <p className="text-2xs mt-1 font-medium text-(--color-text-muted)">
+                        Kept{' '}
+                        {new Date(image.archivedAt).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })}{' '}
+                        · {image.archiveReason}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </DetailCard>
+            )}
+
             {bill.notes && (
               <DetailCard title="Notes" icon={<FileText />}>
                 <p className="text-sm text-(--color-text-primary)">{bill.notes}</p>
@@ -961,6 +1001,17 @@ export default function ElectricityBillDetailPage() {
           </ContentFrame>
         </div>
       )}
+      <ConfirmModal
+        open={removeImageOpen}
+        title="Clear the bill image link"
+        message="The file itself is not destroyed. It stays in the earlier bill files list as evidence, and this bill no longer uses it as the current file."
+        confirmLabel="Clear the link"
+        loading={uploadingImage}
+        requireReason
+        onConfirm={(reason) => void removeBillImage(reason)}
+        onCancel={() => setRemoveImageOpen(false)}
+      />
+
       <ConfirmModal
         open={voidOpen}
         title={

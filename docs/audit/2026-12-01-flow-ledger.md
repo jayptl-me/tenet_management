@@ -2154,3 +2154,15 @@ The tenant remainder was walked from `/tmp/tenant-remaining-captures` before edi
 - Profile: emergency-contact relation renders as a person-facing capitalized label rather than a raw database value.
 
 Automated checks before capture: API typecheck exit 0; module HTTP suite exit 0 (`Test Files 1 passed (1)`, `Tests 1 passed (1)`), including the new resident complaint-category truth assertion; `flutter analyze` exit 0 (`No issues found!`); Flutter suite exit 0 (`66 passed`). Iterative visual capture passed 16/16 in `/tmp/tenant-remaining-after-fixes`; this batch is lane-only and `dj/features` remains held at `43dcec0f2913b48b014426f5212fb176c62d4330`.
+
+## 3 December 2026 - archive-integrity correction batch (lane only, not landed)
+
+Independent review of the landed no-delete work found five archive-integrity defects. This batch is the lane correction, in Jay's order:
+
+- Electricity bill images are evidence, not disposable files. Cloudinary destroy is removed entirely. Replacing or clearing the current bill image moves the previous URL/public id into `previousBillImages` with timestamp and reason; the bill detail keeps an "Earlier bill files" admin link list. Clearing the link requires a typed operational reason.
+- Archive audit failure is no longer silent. `writeAuditLog` still never breaks ordinary writes, but an `archive` audit failure now throws, so `archiveOrDelete` cannot report success without its audit row. The tenant archive path writes record and audit inside its existing transaction.
+- Rooms, assets, guardians and tenants now use one archive truth (`archivedAt`, `archivedBy`, `archiveReason`) while domain state remains separate (`isActive` or `status`). Their default lists filter `archivedAt: null`; attendance, visitors and notifications already did or now do the same.
+- Rooms, tenants, assets, guardians, attendance, visitors and notifications now ask for a reason on the admin confirmation, send it to the API, store it on the record and write it in audit details. Confirmation modals cannot be confirmed with the reason empty.
+- The admin notification badge excludes archived notifications, matching the inbox/unread count truth.
+
+Automated proof on the lane before commit: API typecheck exit 0; web typecheck exit 0; focused archive/module suites exit 0 (`Test Files 2 passed (2)`, `Tests 7 passed (7)`); full API suite exit 0 (`Test Files 30 passed (30)`, `Tests 184 passed (184)`); product-copy guard exit 0 with 0 new findings; archive-actions guard exit 0; web lint exit 0 with pre-existing warnings only. Format check result is recorded in the commit report if available; no landing and no pinned capture batch has been run for this lane-only correction yet.

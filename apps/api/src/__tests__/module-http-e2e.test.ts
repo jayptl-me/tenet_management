@@ -974,8 +974,40 @@ describe('Module HTTP e2e matrix (real routes)', () => {
     // ── Deletes (cleanup entities that support delete) ───
     {
       if (assetId) {
-        const d = await req('DELETE', `/api/v1/assets/${assetId}`, { token: adminToken });
+        const d = await req('DELETE', `/api/v1/assets/${assetId}?reason=Duplicate%20stock`, {
+          token: adminToken,
+        });
         log('assets', 'delete', d.status === 200, `status=${d.status}`);
+        const stored = await Asset.collection.findOne({
+          _id: new mongoose.Types.ObjectId(assetId),
+        });
+        log(
+          'assets',
+          'archive keeps row and reason',
+          stored?.archivedAt instanceof Date &&
+            stored?.archiveReason === 'Duplicate stock' &&
+            stored?.status === 'retired',
+          `reason=${stored?.archiveReason}`,
+        );
+        const after = await req('GET', '/api/v1/assets', { token: adminToken });
+        const rows = Array.isArray(after.json.data) ? (after.json.data as Json[]) : [];
+        log(
+          'assets',
+          'archived row leaves default list',
+          !rows.some((row) => idOf(row) === assetId),
+          `status=${after.status}`,
+        );
+        const audit = await AuditLog.collection.findOne({
+          action: 'archive',
+          resource: 'asset',
+          resourceId: assetId,
+        });
+        log(
+          'assets',
+          'archive audit records reason',
+          (audit?.details as Json | undefined)?.reason === 'Duplicate stock',
+          `audit=${audit ? 'yes' : 'no'}`,
+        );
       }
       if (noticeId) {
         const d = await req('DELETE', `/api/v1/notices/${noticeId}`, { token: adminToken });

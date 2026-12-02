@@ -16,6 +16,8 @@ import floorRoutes from '../routes/floors.js';
 import menuRoutes from '../routes/menus.js';
 import laundryRoutes from '../routes/laundry.js';
 import notificationRoutes from '../routes/notifications.js';
+import { writeAuditLog } from '../lib/write-audit-log.js';
+import { getBadgeCounts } from '../lib/broadcast-badges.js';
 
 type Json = Record<string, unknown>;
 type AnyDoc = Record<string, unknown>;
@@ -54,6 +56,15 @@ async function user(role: 'admin' | 'tenant') {
 }
 
 describe('archiveOrDelete route policy', () => {
+  it('fails an archive audit write loudly while non-archive audit failures stay non-breaking', async () => {
+    await expect(
+      writeAuditLog({ userId: 'not-an-object-id', action: 'archive', resource: 'test' }),
+    ).rejects.toThrow();
+    await expect(
+      writeAuditLog({ userId: 'not-an-object-id', action: 'update', resource: 'test' }),
+    ).resolves.toBeUndefined();
+  });
+
   it('archives a published notice, keeps it readable to admin, and removes it from the resident feed', async () => {
     const admin = await user('admin');
     const resident = await user('tenant');
@@ -150,13 +161,29 @@ describe('archiveOrDelete route policy', () => {
       (before.json.data as AnyDoc[]).some((row) => String(row.id) === String(notification._id)),
     ).toBe(true);
 
-    const del = await req('DELETE', `/api/v1/notifications/${notification._id}`, admin.token);
+    const del = await req(
+      'DELETE',
+      `/api/v1/notifications/${notification._id}?reason=Duplicate%20announcement`,
+      admin.token,
+    );
     expect(del.status).toBe(200);
     expect((del.json.data as Json).message).toBe('Notification archived');
 
     const stored = await Notification.collection.findOne({ _id: notification._id });
     expect(stored?.isArchived).toBe(true);
     expect(stored?.archivedAt).toBeInstanceOf(Date);
+    expect(stored?.archiveReason).toBe('Duplicate announcement');
+    const badges = await getBadgeCounts();
+    expect(
+      (await Notification.countDocuments({ 'unreadBy.0': { $exists: true } })) >=
+        badges.unreadNotifications,
+    ).toBe(true);
+    expect(badges.unreadNotifications).toBe(
+      await Notification.countDocuments({
+        'unreadBy.0': { $exists: true },
+        isArchived: { $ne: true },
+      }),
+    );
 
     const detail = await req('GET', `/api/v1/notifications/${notification._id}`, admin.token);
     expect(detail.status).toBe(200);
@@ -170,5 +197,6 @@ describe('archiveOrDelete route policy', () => {
       resourceId: String(notification._id),
     });
     expect(audit).not.toBeNull();
+    expect((audit?.details as Json | undefined)?.reason).toBe('Duplicate announcement');
   });
 });

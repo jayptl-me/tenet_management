@@ -19,6 +19,7 @@ import {
   FileSearch,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { parseApiError } from '@/lib/errorParser';
@@ -71,10 +72,10 @@ export default function NotificationDetailPage() {
 
   const error = errorMessage(queryError);
 
-  const handleDelete = async () => {
+  const handleDelete = async (reason?: string) => {
     setIsDeleting(true);
     try {
-      await api.delete(`notifications/${id}`).json();
+      await api.delete(`notifications/${id}${archiveReasonQuery(reason)}`).json();
       // Invalidate before the navigation: the destination history must show
       // the office's list, and a navigation unmounts this page.
       await queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_PREFIX });
@@ -336,9 +337,10 @@ export default function NotificationDetailPage() {
       {notification && (
         <ConfirmModal
           open={showDeleteModal}
-          title="Delete Notification"
+          title="Archive notification"
           message={`Are you sure you want to delete "${notification.title}"? This will remove the notification from all tenant inboxes.`}
-          confirmLabel="Delete"
+          confirmLabel="Archive"
+          requireReason
           variant="danger"
           loading={isDeleting}
           onConfirm={handleDelete}

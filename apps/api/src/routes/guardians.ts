@@ -21,6 +21,7 @@ import {
 } from '../lib/routeUtils.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { getInvoiceBalance } from '../services/payment-status.service.js';
 import { todayInTZ } from '../lib/dates.js';
 
@@ -644,11 +645,10 @@ guardians.delete('/:id', authGuard, adminOnly, async (c) => {
     { returnDocument: 'after' },
   );
 
-  writeAuditLog({
+  await archiveOrDelete(guardian, {
     userId: authUser.sub,
-    action: 'archive',
     resource: 'guardian',
-    resourceId: id,
+    reason: c.req.query('reason'),
     details: {
       name: guardian.name,
       tenantId: guardian.tenantId.toString(),
@@ -658,7 +658,7 @@ guardians.delete('/:id', authGuard, adminOnly, async (c) => {
   return c.json({
     success: true,
     data: {
-      message: 'Guardian deactivated',
+      message: 'Guardian archived',
       userDeactivated: !!userResult,
     },
   });
