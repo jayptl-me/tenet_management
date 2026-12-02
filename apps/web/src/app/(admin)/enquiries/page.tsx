@@ -38,6 +38,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import type { IEnquiryStats } from '@pg/types';
+import { toast } from 'sonner';
 
 interface EnquiryRow {
   _id: string;
@@ -184,6 +185,7 @@ function EnquiriesContent() {
     try {
       await api.delete(`enquiries/${deleteTarget._id}`).json();
       setDeleteTarget(null);
+      toast.success(`Archived the enquiry from ${deleteTarget.name}.`);
       setError('');
       await queryClient.invalidateQueries({ queryKey: ENQUIRIES_KEY });
     } catch (err) {
@@ -299,6 +301,7 @@ function EnquiriesContent() {
           onView={() => router.push(`/enquiries/${row._id}`)}
           onEdit={() => router.push(`/enquiries/${row._id}/edit`)}
           onDelete={() => setDeleteTarget(row)}
+          deleteLabel="Archive"
         />
       ),
       className: 'w-[130px]',
@@ -488,6 +491,7 @@ function EnquiriesContent() {
                 onView={() => router.push(`/enquiries/${row._id}`)}
                 onEdit={() => router.push(`/enquiries/${row._id}/edit`)}
                 onDelete={() => setDeleteTarget(row)}
+                deleteLabel="Archive"
               />
             </div>
           </div>
@@ -496,8 +500,9 @@ function EnquiriesContent() {
 
       <ConfirmModal
         open={!!deleteTarget}
-        title="Delete Enquiry"
-        message={`Are you sure you want to delete enquiry from "${deleteTarget?.name}"? This action cannot be undone.`}
+        title="Archive Enquiry"
+        message={`Archive the enquiry from "${deleteTarget?.name}"? It leaves the active enquiry list and stays on file for the office.`}
+        confirmLabel="Archive enquiry"
         loading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}

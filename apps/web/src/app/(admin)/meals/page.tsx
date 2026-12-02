@@ -34,6 +34,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { StarRating } from '@/components/ui/StarRating';
+import { toast } from 'sonner';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -510,9 +511,10 @@ function MealsContent() {
       await api.delete(`meals/${deleteTarget._id}`).json();
       const name = residentName(deleteTarget);
       setDeleteTarget(null);
+      toast.success(`Archived the rating of ${name}.`);
       await refresh();
       setWriteResult(
-        `The office deleted the rating of ${name}. The rating and the comment are gone from the resident's portal and they are not told. The office keeps a delete entry in the audit log with the day, the meal and the rating.`,
+        `The office archived the rating of ${name}. It left the resident's portal and stays on file for the office. The resident was not told.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -689,6 +691,7 @@ function MealsContent() {
           onView={() => router.push(`/meals/${row._id}`)}
           onEdit={() => router.push(`/meals/${row._id}/edit`)}
           onDelete={() => setDeleteTarget(row)}
+          deleteLabel="Archive"
           extra={[
             ...(row.status === 'submitted'
               ? [
@@ -936,6 +939,7 @@ function MealsContent() {
                 onView={() => router.push(`/meals/${row._id}`)}
                 onEdit={() => router.push(`/meals/${row._id}/edit`)}
                 onDelete={() => setDeleteTarget(row)}
+                deleteLabel="Archive"
                 extra={[
                   ...(row.status === 'submitted'
                     ? [
@@ -999,9 +1003,9 @@ function MealsContent() {
 
       <ConfirmModal
         open={!!deleteTarget}
-        title="Delete this rating"
-        message={`The office removes the rating of ${deleteTarget ? residentName(deleteTarget) : 'this resident'} and writes a delete entry in the audit log with the day, the meal and the rating. The rating and the comment are gone from the resident's portal, and the resident is not told.`}
-        confirmLabel="Delete the rating"
+        title="Archive this rating"
+        message={`Archive the rating of ${deleteTarget ? residentName(deleteTarget) : 'this resident'}? It leaves the resident's portal and stays on file for the office with the day, the meal and the rating. The resident is not told.`}
+        confirmLabel="Archive the rating"
         loading={deleting}
         onConfirm={() => void handleDelete()}
         onCancel={() => setDeleteTarget(null)}
