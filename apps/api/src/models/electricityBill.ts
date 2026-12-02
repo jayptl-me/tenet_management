@@ -20,7 +20,7 @@ export interface IElectricityBillDocument extends Document {
   /** Cloudinary public id for the uploaded bill image (null when URL-only). */
   billImagePublicId?: string | null;
   roomEntries: IRoomReadingSubdoc[];
-  status: 'draft' | 'finalized' | 'distributed';
+  status: 'draft' | 'finalized' | 'distributed' | 'voided';
   notes?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -109,7 +109,7 @@ const electricityBillSchema = new Schema<IElectricityBillDocument>(
     },
     status: {
       type: String,
-      enum: ['draft', 'finalized', 'distributed'],
+      enum: ['draft', 'finalized', 'distributed', 'voided'],
       default: 'draft',
     },
     notes: {

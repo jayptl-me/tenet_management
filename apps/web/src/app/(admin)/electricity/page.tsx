@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Download, Info, Plus, Zap } from 'lucide-react';
@@ -11,7 +11,6 @@ import { errorMessage, queryData, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
-import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -101,6 +100,7 @@ const BILL_STATES = [
   { key: 'draft', label: 'Draft' },
   { key: 'finalized', label: 'Finalized' },
   { key: 'distributed', label: 'Distributed' },
+  { key: 'voided', label: 'Voided' },
 ] as const;
 
 const STATUS_TABS = [
@@ -108,6 +108,7 @@ const STATUS_TABS = [
   { key: 'draft', label: 'Draft' },
   { key: 'finalized', label: 'Finalized' },
   { key: 'distributed', label: 'Distributed' },
+  { key: 'voided', label: 'Voided' },
 ];
 
 /** The values the status filter may take in the address bar. */
@@ -141,6 +142,7 @@ function fmtMoney(n: number): string {
  * row cannot drift from what the server can do.
  */
 function BillStateTrack({ status }: { status: string }) {
+  if (status === 'voided') return <StatusBadge variant="neutral" label="Voided" />;
   const current = BILL_STATES.findIndex((state) => state.key === status);
   return (
     <ol className="flex items-center gap-1.5" aria-label="Bill state">
@@ -294,7 +296,6 @@ function ShareCell({
 
 function ElectricityContent() {
   const router = useRouter();
-  const queryClient = useQueryClient();
 
   // The filters live in the address bar: a link that names a status and a
   // month lands on the bills it names, and the view can be shared, cited and
@@ -306,12 +307,10 @@ function ElectricityContent() {
 
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
-  // Mutation (delete, export) failures; list failures come from the query.
+  // Mutation (export) failures; list failures come from the query.
   const [error, setError] = useState('');
   // Outcome of the last write, as the server reported it.
   const [writeResult, setWriteResult] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<ElectricityBillRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   const statusFilter = statusState.value;
@@ -411,22 +410,6 @@ function ElectricityContent() {
   const unreconciled = bills.filter(
     (bill) => typeof bill.variance === 'number' && Math.abs(bill.variance) > 0.5,
   ).length;
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    setError('');
-    try {
-      await api.delete(`electricity/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      await queryClient.invalidateQueries({ queryKey: ELECTRICITY_PREFIX });
-      setWriteResult('Deletion saved. The server no longer lists this bill.');
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   /**
    * The CSV export of the filtered set.
@@ -619,8 +602,7 @@ function ElectricityContent() {
           onView={() => router.push(`/electricity/${row._id}`)}
           showEdit={row.status === 'draft'}
           onEdit={() => router.push(`/electricity/${row._id}/edit`)}
-          showDelete={row.status !== 'distributed'}
-          onDelete={() => setDeleteTarget(row)}
+          showDelete={false}
         />
       ),
       className: 'w-[130px]',
@@ -804,8 +786,7 @@ function ElectricityContent() {
                   onView={() => router.push(`/electricity/${row._id}`)}
                   showEdit={row.status === 'draft'}
                   onEdit={() => router.push(`/electricity/${row._id}/edit`)}
-                  showDelete={row.status !== 'distributed'}
-                  onDelete={() => setDeleteTarget(row)}
+                  showDelete={false}
                 />
               </div>
             </div>
@@ -833,19 +814,10 @@ function ElectricityContent() {
         <p>
           <strong className="text-(--color-text-secondary)">State</strong> is where the bill stands:
           the readings can still be edited, the readings are locked, or the shares are on the
-          resident invoices. The server refuses to edit a bill after it is finalized, and it refuses
-          to delete one after it is distributed.
+          resident invoices. The server refuses to edit a bill after it is finalized, and hard
+          deletion is disabled: corrections stay on the audit trail.
         </p>
       </div>
-
-      <ConfirmModal
-        open={!!deleteTarget}
-        title="Delete this electricity bill?"
-        message="The bill and its readings are removed. The server refuses to delete a distributed bill, because the shares are already on the resident invoices. The resident is not notified."
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
-      />
     </div>
   );
 }

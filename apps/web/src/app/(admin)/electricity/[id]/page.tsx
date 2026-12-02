@@ -25,6 +25,7 @@ import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { ContentFrame } from '@/components/ui/ContentFrame';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
@@ -248,6 +249,7 @@ export default function ElectricityBillDetailPage() {
   // Outcome of the last write, as the server reported it.
   const [writeResult, setWriteResult] = useState('');
   const [acting, setActing] = useState(false);
+  const [voidOpen, setVoidOpen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -310,6 +312,27 @@ export default function ElectricityBillDetailPage() {
           (result?.fullyDistributed
             ? 'The bill reads distributed.'
             : 'The bill was left as finalized, so the run can be repeated.'),
+      );
+    } catch (err) {
+      setActionError((await parseApiError(err)).message);
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const voidBill = async () => {
+    setActing(true);
+    setActionError('');
+    setWriteResult('');
+    try {
+      const res = await api
+        .post(`electricity/${params.id}/void`, { json: {} })
+        .json<{ success: boolean; data?: { message?: string; reversedInvoices?: number } }>();
+      setVoidOpen(false);
+      await refreshAfterMutation();
+      setWriteResult(
+        res.data?.message ??
+          `Bill voided. ${res.data?.reversedInvoices ?? 0} invoice(s) were reversed; the record remains in the ledger.`,
       );
     } catch (err) {
       setActionError((await parseApiError(err)).message);
@@ -634,7 +657,7 @@ export default function ElectricityBillDetailPage() {
                     <DetailRow
                       label="Residents charged"
                       value={
-                        bill.status === 'distributed'
+                        bill?.status === 'distributed'
                           ? String(chargedInvoices.length)
                           : 'Not distributed yet'
                       }
@@ -677,13 +700,19 @@ export default function ElectricityBillDetailPage() {
                         <FileText className="h-4 w-4" /> View the invoices of the month
                       </Button>
                     )}
+                    {bill.status !== 'voided' && (
+                      <Button variant="danger" loading={acting} onClick={() => setVoidOpen(true)}>
+                        <Trash2 className="h-4 w-4" />
+                        {bill.status === 'distributed' ? 'Void and reverse bill' : 'Void bill'}
+                      </Button>
+                    )}
                   </div>
                   <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
                     {bill.status === 'draft'
-                      ? 'The server refuses to edit or delete a finalized bill, and it refuses to delete a distributed one.'
+                      ? 'The server locks a finalized bill against edits. Hard deletion is disabled; corrections use void/reverse so the record remains.'
                       : bill.status === 'finalized'
                         ? 'The readings are locked. The server refuses any edit from here on.'
-                        : 'The shares are on the resident invoices. The server refuses to edit or delete this bill.'}
+                        : 'The shares are on the resident invoices. Hard deletion is disabled; void/reverse keeps the bill and audit trail.'}
                   </p>
                 </DetailCard>
 
@@ -943,6 +972,19 @@ export default function ElectricityBillDetailPage() {
           </ContentFrame>
         </div>
       )}
+      <ConfirmModal
+        open={voidOpen}
+        title={
+          bill?.status === 'distributed'
+            ? 'Void and reverse this electricity bill?'
+            : 'Void this electricity bill?'
+        }
+        message="The bill is not deleted. It stays in the ledger as voided, the server writes an audit entry, and open resident electricity charges are reversed when no settled invoice blocks the reversal."
+        confirmLabel="Void bill"
+        loading={acting}
+        onConfirm={() => void voidBill()}
+        onCancel={() => setVoidOpen(false)}
+      />
     </FormPage>
   );
 }
