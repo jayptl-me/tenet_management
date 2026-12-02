@@ -972,11 +972,11 @@ if (activeRooms.length > 0) {
     { month: currentMonth },
     {
       $set: {
-        billImageUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+        billImageUrl: 'https://res.cloudinary.com/demo/image/upload/sample_pdf.pdf',
         billImagePublicId: 'electricity/capture/current-month-bill',
         previousBillImages: [
           {
-            url: 'https://res.cloudinary.com/demo/image/upload/balloons.jpg',
+            url: 'https://res.cloudinary.com/demo/image/upload/multi_page_pdf.pdf',
             publicId: 'electricity/capture/superseded-bill',
             archivedAt: now,
             archiveReason: 'Superseded by the meter photo used for the current bill',
@@ -1004,11 +1004,11 @@ if (activeRooms.length > 0) {
         status: 'draft',
         notes: 'Draft meter reading prepared for the next billing cycle',
         archivedAt: null,
-        billImageUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+        billImageUrl: 'https://res.cloudinary.com/demo/image/upload/sample_pdf.pdf',
         billImagePublicId: 'electricity/capture/draft-month-bill',
         previousBillImages: [
           {
-            url: 'https://res.cloudinary.com/demo/image/upload/balloons.jpg',
+            url: 'https://res.cloudinary.com/demo/image/upload/multi_page_pdf.pdf',
             publicId: 'electricity/capture/draft-superseded-bill',
             archivedAt: now,
             archiveReason: 'Superseded by the clearer meter photo',
