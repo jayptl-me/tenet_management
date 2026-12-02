@@ -121,6 +121,7 @@ function NotificationsContent() {
   const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(0);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState('');
   const [filterType, setFilterType] = useState<INotificationType | ''>('');
   const [filterStatus, setFilterStatus] = useState<'' | 'unread' | 'all'>('');
   const [deleteTarget, setDeleteTarget] = useState<INotification | null>(null);
@@ -160,9 +161,11 @@ function NotificationsContent() {
       }>();
       setNotifications(res.data);
       setTotal(res.meta.total);
+      setHistoryError('');
       return res.data;
-    } catch {
+    } catch (err) {
       setNotifications([]);
+      setHistoryError((await parseApiError(err)).message);
       return [];
     } finally {
       setLoadingHistory(false);
@@ -689,6 +692,12 @@ function NotificationsContent() {
             </span>
           </div>
 
+          {historyError ? (
+            <div className="rounded-(--radius-lg) border border-(--color-danger-300) bg-(--color-danger-50) px-4 py-3 text-sm font-semibold text-(--color-danger-700)">
+              {historyError}
+            </div>
+          ) : null}
+
           <DataTable
             columns={historyColumns}
             data={notifications}
@@ -705,11 +714,13 @@ function NotificationsContent() {
               },
             }}
             emptyState={
-              <EmptyState
-                icon={<Bell className="h-12 w-12" />}
-                title="No notifications sent yet"
-                description="Compose a notification to get started"
-              />
+              historyError ? null : (
+                <EmptyState
+                  icon={<Bell className="h-12 w-12" />}
+                  title="No notifications sent yet"
+                  description="Compose a notification to get started"
+                />
+              )
             }
             mobileCardRenderer={(row) => (
               <div className="space-y-2">
