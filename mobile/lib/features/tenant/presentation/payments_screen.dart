@@ -935,75 +935,82 @@ class _PendingPaymentCard extends StatelessWidget {
     );
     final utr = (payment['utrNumber']?.toString() ?? '').trim();
 
+    final colors = AppTheme.warningBannerColors(context);
+
     return Material(
-      color: AppTheme.warningSoft,
+      color: colors.bg,
       borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.hourglass_top,
-                    size: 18, color: AppTheme.warningText),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Awaiting verification',
-                    style: const TextStyle(
-                      color: AppTheme.warningText,
-                      fontWeight: FontWeight.w800,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border.all(color: colors.border),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.hourglass_top, size: 18, color: colors.text),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Awaiting verification',
+                      style: TextStyle(
+                        color: colors.text,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                formatMoney(amount),
+                style: TextStyle(
+                  color: colors.text,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 20,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                utr.isEmpty
+                    ? 'Submitted on $submittedOn'
+                    : 'UTR $utr · submitted on $submittedOn',
+                style: TextStyle(
+                  color: colors.text,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'The office is checking this payment. You will be told when it is accepted or rejected.',
+                style: TextStyle(
+                  color: colors.text.withValues(alpha: 0.9),
+                  fontSize: 12,
+                  height: 1.4,
+                ),
+              ),
+              if (onViewReceipt != null) ...[
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: onViewReceipt,
+                    icon: const Icon(Icons.receipt_long, size: 16),
+                    label: const Text('View receipt'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.text,
+                      padding: EdgeInsets.zero,
                     ),
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              formatMoney(amount),
-              style: const TextStyle(
-                color: AppTheme.warningText,
-                fontWeight: FontWeight.w800,
-                fontSize: 20,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              utr.isEmpty
-                  ? 'Submitted on $submittedOn'
-                  : 'UTR $utr · submitted on $submittedOn',
-              style: const TextStyle(
-                color: AppTheme.warningText,
-                fontWeight: FontWeight.w600,
-                fontSize: 12,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'The office is checking this payment. You will be told when it is accepted or rejected.',
-              style: TextStyle(
-                color: AppTheme.warningText.withValues(alpha: 0.9),
-                fontSize: 12,
-                height: 1.4,
-              ),
-            ),
-            if (onViewReceipt != null) ...[
-              const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: onViewReceipt,
-                  icon: const Icon(Icons.receipt_long, size: 16),
-                  label: const Text('View receipt'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppTheme.warningText,
-                    padding: EdgeInsets.zero,
-                  ),
-                ),
-              ),
             ],
-          ],
+          ),
         ),
       ),
     );

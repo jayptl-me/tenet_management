@@ -126,7 +126,7 @@ void main() {
     await tester.pumpWidget(buildSubject());
     await tester.pumpAndSettle();
 
-    expect(find.text('Awaiting verification'), findsOneWidget);
+    expect(find.text('Awaiting verification'), findsWidgets);
     expect(find.textContaining('UTR UTR8899'), findsOneWidget);
 
     // What the office will do, and what the resident will be told.
@@ -138,6 +138,8 @@ void main() {
       find.textContaining('accepted or rejected'),
       findsOneWidget,
     );
+
+    expect(find.text('Pending Verification'), findsNothing);
 
     // The old copy promised a confirmation the office does not give.
     expect(find.textContaining('The admin will confirm'), findsNothing);

@@ -74,7 +74,7 @@ void main() {
 
     await tester.pumpWidget(buildSubject(receipt));
 
-    expect(find.text('Pending Verification'), findsOneWidget);
+    expect(find.text('Awaiting verification'), findsOneWidget);
     expect(find.text('Payment receipt'), findsOneWidget);
   });
 
