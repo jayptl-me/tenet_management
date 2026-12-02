@@ -35,7 +35,9 @@ class _TenantAttendanceScreenState
 
   List<Map<String, dynamic>> get _filtered {
     if (_statusFilter == null || _statusFilter!.isEmpty) return _records;
-    return _records.where((r) => r['status']?.toString() == _statusFilter).toList();
+    return _records
+        .where((r) => r['status']?.toString() == _statusFilter)
+        .toList();
   }
 
   Map<String, List<Map<String, dynamic>>> get _groupedByMonth {
@@ -54,8 +56,18 @@ class _TenantAttendanceScreenState
       final parts = key.split('-');
       final dt = DateTime(int.parse(parts[0]), int.parse(parts[1]));
       const months = [
-        'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December'
+        'January',
+        'February',
+        'March',
+        'April',
+        'May',
+        'June',
+        'July',
+        'August',
+        'September',
+        'October',
+        'November',
+        'December'
       ];
       return '${months[dt.month - 1]} ${dt.year}';
     } catch (_) {
@@ -76,7 +88,8 @@ class _TenantAttendanceScreenState
       _featureDisabled = false;
     });
     try {
-      final rows = await ref.read(tenantRepositoryProvider).myAttendance(limit: 100);
+      final rows =
+          await ref.read(tenantRepositoryProvider).myAttendance(limit: 100);
       if (!mounted) return;
       _updateTodayStatus(rows);
       setState(() {
@@ -132,7 +145,6 @@ class _TenantAttendanceScreenState
     }
     return id;
   }
-
 
   bool _isMinorOrUnknownAge(Map<String, dynamic>? profile) {
     final verification = profile?['verificationProfile'];
@@ -219,7 +231,8 @@ class _TenantAttendanceScreenState
   Future<Map<String, dynamic>?> _attendanceLocation(String tenantId) async {
     Map<String, dynamic>? profile;
     try {
-      profile = await ref.read(tenantRepositoryProvider).tenantProfile(tenantId);
+      profile =
+          await ref.read(tenantRepositoryProvider).tenantProfile(tenantId);
     } catch (_) {
       profile = null;
     }
@@ -248,7 +261,9 @@ class _TenantAttendanceScreenState
     setState(() => _actionLoading = true);
     try {
       final location = await _attendanceLocation(tenantId);
-      await ref.read(tenantRepositoryProvider).checkIn(tenantId, location: location);
+      await ref
+          .read(tenantRepositoryProvider)
+          .checkIn(tenantId, location: location);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Checked in successfully')),
@@ -266,8 +281,7 @@ class _TenantAttendanceScreenState
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(userErrorMessage(e))),
+        SnackBar(content: Text(userErrorMessage(e))),
       );
     } finally {
       if (mounted) setState(() => _actionLoading = false);
@@ -280,7 +294,9 @@ class _TenantAttendanceScreenState
     setState(() => _actionLoading = true);
     try {
       final location = await _attendanceLocation(tenantId);
-      await ref.read(tenantRepositoryProvider).checkOut(tenantId, location: location);
+      await ref
+          .read(tenantRepositoryProvider)
+          .checkOut(tenantId, location: location);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Checked out successfully')),
@@ -298,14 +314,12 @@ class _TenantAttendanceScreenState
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(userErrorMessage(e))),
+        SnackBar(content: Text(userErrorMessage(e))),
       );
     } finally {
       if (mounted) setState(() => _actionLoading = false);
     }
   }
-
 
   String _verificationLabel(Map<String, dynamic> record) {
     switch (record['verificationStatus']?.toString()) {
@@ -351,8 +365,7 @@ class _TenantAttendanceScreenState
                                   style: Theme.of(context)
                                       .textTheme
                                       .titleMedium
-                                      ?.copyWith(
-                                          fontWeight: FontWeight.w800)),
+                                      ?.copyWith(fontWeight: FontWeight.w800)),
                               const SizedBox(height: 8),
                               if (_todayStatus == null)
                                 const Text('Not checked in yet')
@@ -372,7 +385,10 @@ class _TenantAttendanceScreenState
                               Text(
                                 'Adults self-report without location collection. Residents under 18, or residents whose date of birth is not verified, use one-time location proof plus front-desk review. Location is not tracked continuously.',
                                 textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
                                       color: cs.onSurfaceVariant,
                                     ),
                               ),
@@ -381,15 +397,16 @@ class _TenantAttendanceScreenState
                                 children: [
                                   Expanded(
                                     child: FilledButton(
-                                      onPressed: _actionLoading ||
-                                              _todayStatus != null
-                                          ? null
-                                          : _doCheckIn,
+                                      onPressed:
+                                          _actionLoading || _todayStatus != null
+                                              ? null
+                                              : _doCheckIn,
                                       child: _actionLoading
                                           ? const SizedBox(
                                               height: 18,
                                               width: 18,
-                                              child: CircularProgressIndicator(strokeWidth: 2),
+                                              child: CircularProgressIndicator(
+                                                  strokeWidth: 2),
                                             )
                                           : const Text('Check In'),
                                     ),
@@ -405,7 +422,8 @@ class _TenantAttendanceScreenState
                                           ? const SizedBox(
                                               height: 18,
                                               width: 18,
-                                              child: CircularProgressIndicator(strokeWidth: 2),
+                                              child: CircularProgressIndicator(
+                                                  strokeWidth: 2),
                                             )
                                           : const Text('Check Out'),
                                     ),
@@ -429,18 +447,20 @@ class _TenantAttendanceScreenState
                           ChoiceChip(
                             label: const Text('All'),
                             selected: _statusFilter == null,
-                            onSelected: (_) => setState(() => _statusFilter = null),
+                            onSelected: (_) =>
+                                setState(() => _statusFilter = null),
                           ),
                           ..._statusOptions.map((s) => ChoiceChip(
                                 label: Text(s.replaceAll('_', ' ')),
                                 selected: _statusFilter == s,
-                                onSelected: (_) => setState(
-                                    () => _statusFilter = _statusFilter == s ? null : s),
+                                onSelected: (_) => setState(() =>
+                                    _statusFilter =
+                                        _statusFilter == s ? null : s),
                               )),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      if (_filtered.isEmpty)
+                      if (_filtered.isEmpty && _error == null)
                         EmptyState(
                           message: 'No attendance records',
                           hint: _statusFilter == null
@@ -456,12 +476,14 @@ class _TenantAttendanceScreenState
                       else
                         ..._groupedByMonth.entries.expand((entry) => [
                               Padding(
-                                padding: const EdgeInsets.only(top: 12, bottom: 4),
+                                padding:
+                                    const EdgeInsets.only(top: 12, bottom: 4),
                                 child: Text(_monthLabel(entry.key),
                                     style: Theme.of(context)
                                         .textTheme
                                         .titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w800)),
+                                        ?.copyWith(
+                                            fontWeight: FontWeight.w800)),
                               ),
                               ...entry.value.map((r) => ListCard(
                                     title: formatDate(r['date']),
