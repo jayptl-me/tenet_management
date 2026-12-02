@@ -38,6 +38,8 @@ export async function openPortal(browser, state, mode, path, setup) {
     viewport: { width: 900, height: 900 },
     colorScheme: mode,
     storageState: state,
+    permissions: ['geolocation'],
+    geolocation: { latitude: 28.6139, longitude: 77.209 },
   });
   if (setup) await setup(context);
   const page = await context.newPage();
