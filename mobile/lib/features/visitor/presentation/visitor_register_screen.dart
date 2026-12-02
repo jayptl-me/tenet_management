@@ -12,7 +12,8 @@ class VisitorRegisterScreen extends ConsumerStatefulWidget {
   const VisitorRegisterScreen({super.key});
 
   @override
-  ConsumerState<VisitorRegisterScreen> createState() => _VisitorRegisterScreenState();
+  ConsumerState<VisitorRegisterScreen> createState() =>
+      _VisitorRegisterScreenState();
 }
 
 class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
@@ -60,7 +61,8 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
             tenantId: tenantId,
             visitorName: _name.text.trim(),
             visitorPhone: _normalizePhone(_phone.text),
-            purpose: _purpose.text.trim().isEmpty ? 'visit' : _purpose.text.trim(),
+            purpose:
+                _purpose.text.trim().isEmpty ? 'visit' : _purpose.text.trim(),
             expectedArrival: _expected.toUtc().toIso8601String(),
           );
       final id = created['_id']?.toString();
@@ -93,7 +95,10 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
       children: [
         Text(
           'Register visitor',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+          style: Theme.of(context)
+              .textTheme
+              .titleLarge
+              ?.copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 12),
         if (_error != null) ErrorBanner(message: _error!),
@@ -104,8 +109,9 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
               TextFormField(
                 controller: _name,
                 decoration: const InputDecoration(labelText: 'Visitor name'),
-                validator: (v) =>
-                    v == null || v.trim().length < 2 ? 'Name required (min 2)' : null,
+                validator: (v) => v == null || v.trim().length < 2
+                    ? 'Name required (min 2)'
+                    : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -116,7 +122,9 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
                 ),
                 keyboardType: TextInputType.phone,
                 validator: (v) {
-                  if (v == null || v.trim().length < 10) return 'Valid phone required';
+                  if (v == null || v.trim().length < 10) {
+                    return 'Valid phone required';
+                  }
                   return null;
                 },
               ),
@@ -150,14 +158,22 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
                   );
                   if (t == null) return;
                   setState(() {
-                    _expected = DateTime(d.year, d.month, d.day, t.hour, t.minute);
+                    _expected =
+                        DateTime(d.year, d.month, d.day, t.hour, t.minute);
                   });
                 },
               ),
               const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _submitting ? null : _submit,
-                child: Text(_submitting ? 'Saving…' : 'Register visitor'),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(184, 42),
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                  ),
+                  onPressed: _submitting ? null : _submit,
+                  child: Text(_submitting ? 'Saving…' : 'Register visitor'),
+                ),
               ),
             ],
           ),
