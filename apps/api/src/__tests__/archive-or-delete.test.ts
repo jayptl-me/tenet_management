@@ -16,6 +16,8 @@ import floorRoutes from '../routes/floors.js';
 import menuRoutes from '../routes/menus.js';
 import laundryRoutes from '../routes/laundry.js';
 import notificationRoutes from '../routes/notifications.js';
+import electricityRoutes from '../routes/electricity.js';
+import { ElectricityBill } from '../models/electricityBill.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { getBadgeCounts } from '../lib/broadcast-badges.js';
 
@@ -31,6 +33,7 @@ api.route('/floors', floorRoutes);
 api.route('/menus', menuRoutes);
 api.route('/laundry-slots', laundryRoutes);
 api.route('/notifications', notificationRoutes);
+api.route('/electricity', electricityRoutes);
 app.route('/', api);
 
 async function req(method: string, path: string, token: string) {
@@ -63,6 +66,51 @@ describe('archiveOrDelete route policy', () => {
     await expect(
       writeAuditLog({ userId: 'not-an-object-id', action: 'update', resource: 'test' }),
     ).resolves.toBeUndefined();
+  });
+
+  it('clears a bill image link while keeping the file as archived evidence', async () => {
+    const admin = await user('admin');
+    const bill = await ElectricityBill.create({
+      month: `2027-${String((n % 12) + 1).padStart(2, '0')}`,
+      totalBillAmount: 1200,
+      roomEntries: [
+        {
+          roomId: new mongoose.Types.ObjectId(),
+          previousReading: 100,
+          currentReading: 160,
+          unitsConsumed: 60,
+          ratePerUnit: 10,
+          amount: 600,
+        },
+      ],
+      billImageUrl: 'https://res.cloudinary.com/example/image/upload/bill-proof.pdf',
+      billImagePublicId: 'electricity/test/bill-proof',
+    });
+
+    const res = await req(
+      'DELETE',
+      `/api/v1/electricity/${bill._id}/image?reason=Meter%20photo%20was%20illegible`,
+      admin.token,
+    );
+    expect(res.status).toBe(200);
+
+    const stored = await ElectricityBill.collection.findOne({ _id: bill._id });
+    expect(stored?.billImageUrl ?? null).toBeNull();
+    expect(stored?.billImagePublicId ?? null).toBeNull();
+    expect(stored?.previousBillImages).toHaveLength(1);
+    expect(stored?.previousBillImages?.[0]?.url).toBe(
+      'https://res.cloudinary.com/example/image/upload/bill-proof.pdf',
+    );
+    expect(stored?.previousBillImages?.[0]?.archiveReason).toBe('Meter photo was illegible');
+
+    const audit = await AuditLog.collection.findOne({
+      action: 'archive',
+      resource: 'electricity',
+      resourceId: String(bill._id),
+    });
+    expect(audit).not.toBeNull();
+    expect((audit?.details as Json | undefined)?.reason).toBe('Meter photo was illegible');
+    expect((audit?.details as Json | undefined)?.billImageLinkCleared).toBe(true);
   });
 
   it('archives a published notice, keeps it readable to admin, and removes it from the resident feed', async () => {
