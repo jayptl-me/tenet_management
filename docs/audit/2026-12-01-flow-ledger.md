@@ -2257,3 +2257,15 @@ Automated proof: web typecheck exit 0; web unit suite exit 0 (`28 pass`, `0 fail
 
 Automated proof: web typecheck exit 0; web unit suite exit 0 (`28 pass`, `0 fail`); web lint exit 0 with pre-existing warnings only; product-copy guard exit 0 with 0 new findings. Fixture proof: capture preparation exit 0 and a direct database read found `INV-202606-002` with tenant moveInDate `2026-06-01T00:00:00.000Z`. Browser proof NOT RUN yet: the one-sha full batch is still to be recaptured.
 | assets | stock truth | zero threshold rendered as a real threshold | GREEN on lane | detail now treats zero as Not set and says no low-stock threshold is set; web typecheck exit 0 |
+
+## 2026-12-03 final full-coverage evidence batch — landed, not yet audited
+
+| feature          | flow        | state                             | status                  | proof                                                                                                                            |
+| ---------------- | ----------- | --------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| capture coverage | admin batch | all 84 pages, light and dark      | landed, not yet audited | `docs/audit/captures/2026-12-03-full-coverage-v6/admin`: 84 screens, 168 images, runner `shots: 168, failures: []`, exit 0       |
+| capture coverage | tenant      | 8 phone-width screens             | landed, not yet audited | `docs/audit/captures/2026-12-03-full-coverage-v6/tenant`: 8 screens, 16 images, runner `passed: 16, failed: 0`, exit 0           |
+| capture coverage | guardian    | 5 phone-width screens             | landed, not yet audited | `docs/audit/captures/2026-12-03-full-coverage-v6/guardian`: 5 screens, 10 images, runner `passed: 10, failed: 0`, exit 0         |
+| capture coverage | visitor     | 3 phone-width screens             | landed, not yet audited | `docs/audit/captures/2026-12-03-full-coverage-v6/visitor`: 3 screens, 6 images, runner `passed: 6, failed: 0`, exit 0            |
+| capture coverage | integrity   | missing/duplicate/unclaimed files | landed, not yet audited | manifest exit 0: 100 screens, 200 images, 0 missing pair halves, 0 byte-identical light/dark pairs, 0 unclaimed images           |
+| exact build      | receipt     | one product sha                   | landed, not yet audited | every surface `BUILD.txt` names sha/source_sha `a9bcaad13c05a2cacf7e72f0759d632505e1945f`, built `2026-12-02T22:26:15Z`          |
+| exact grade      | receipt     | fresh-clone checks                | landed, not yet audited | `docs/audit/receipts/a9bcaad13c05a2cacf7e72f0759d632505e1945f.md`: API 30/30 files and 186/186 tests, Flutter 78/78, all exits 0 |
