@@ -29,6 +29,7 @@ import '../../features/tenant/presentation/notices_screen.dart';
 import '../../features/tenant/presentation/notifications_screen.dart';
 import '../../features/tenant/presentation/payments_screen.dart';
 import '../../features/tenant/presentation/profile_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/tenant/presentation/services_screen.dart';
 import '../../features/tenant/presentation/tenant_shell.dart';
 import '../../features/tenant/presentation/visitors_tab_screen.dart';
@@ -208,6 +209,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/tenant/room',
         builder: (_, __) => const TenantMyRoomScreen(),
+      ),
+      GoRoute(
+        path: '/tenant/settings',
+        builder: (_, __) => const SettingsScreen(),
       ),
       GoRoute(
         path: '/tenant/notifications',
