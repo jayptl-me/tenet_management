@@ -614,7 +614,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
         title="Delete Amenity Type"
         message={
           deleteIndex !== null
-            ? `Delete "${definitions[deleteIndex]?.label}" permanently? If any floor, room, or service record uses it, the server will reject deletion. Archive it instead when you want to preserve history.`
+            ? `Delete "${definitions[deleteIndex]?.label}" permanently? If any floor, room, or service record uses it, the office will reject deletion. Archive it instead when you want to preserve history.`
             : ''
         }
         loading={false}

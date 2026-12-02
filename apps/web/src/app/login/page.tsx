@@ -52,7 +52,7 @@ const formItem = {
 
 // ── Login Page ─────────────────────────────────────────
 
-// Entrance animations must not start on the server-rendered markup, so the
+// Entrance animations must not start on the office-rendered markup, so the
 // client flips this to true right after hydration.
 const emptySubscribe = () => () => {};
 const browserSnapshot = () => true;

@@ -69,7 +69,7 @@ interface MealsListBody {
   meta?: { total: number; page: number; limit: number; totalPages: number };
 }
 
-/** One rollup row of the server: a day, a meal service, its average and its count. */
+/** One rollup row of the office: a day, a meal service, its average and its count. */
 interface SummaryRow {
   date: string;
   mealType: string;
@@ -103,7 +103,7 @@ const MEAL_LABELS: Record<string, string> = {
 /** The rating filter may only carry a rating the model allows. */
 const RATING_FILTERS = ['1', '2', '3', '4', '5'];
 
-/** The fields the server can sort the ledger by (apps/api/src/lib/routeUtils.ts:17-18). */
+/** The fields the office can sort the ledger by (apps/api/src/lib/routeUtils.ts:17-18). */
 const SORT_FIELDS = ['createdAt', 'date', 'rating'];
 const SORT_LABELS: Record<string, string> = {
   createdAt: 'When it was recorded',
@@ -119,7 +119,7 @@ const STATUS_LABELS: Record<string, string> = {
   actioned: 'Actioned',
 };
 
-/** A day the server can hold. Anything else is not sent to it. */
+/** A day the office can hold. Anything else is not sent to it. */
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -136,7 +136,7 @@ const MEALS_SUMMARY_PREFIX = ['meals', 'summary'] as const;
 // ── Helpers ────────────────────────────────────────────────────────────
 
 /**
- * A day of the ledger, written out of the string the server holds.
+ * A day of the ledger, written out of the string the office holds.
  *
  * The meal day is a plain YYYY-MM-DD string (apps/api/src/models/mealFeedback.ts:21-26),
  * so it is read letter by letter: a Date would move it a day in a timezone
@@ -150,7 +150,7 @@ function formatDay(day: string | undefined | null): string {
   return `${Number(match[3])} ${month ?? match[2]} ${match[1]}`;
 }
 
-/** A timestamp of the server, written in the operator's timezone. */
+/** A timestamp of the office, written in the operator's timezone. */
 function formatStamp(stamp: string | undefined | null): string {
   if (!stamp) return 'unknown';
   const parsed = new Date(stamp);
@@ -158,15 +158,15 @@ function formatStamp(stamp: string | undefined | null): string {
   return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-/** The resident who left the rating, as the server holds them. */
+/** The resident who left the rating, as the office holds them. */
 function residentName(row: MealFeedbackRow): string {
-  return row.tenant?.user?.name ?? 'A resident the server no longer holds';
+  return row.tenant?.user?.name ?? 'A resident the office no longer holds';
 }
 
 /**
- * The message the server pushes to the resident when the status moves.
+ * The message the office pushes to the resident when the status moves.
  *
- * The wording is the server's (apps/api/src/routes/meals.ts:484-492): it names
+ * The wording is the office's (apps/api/src/routes/meals.ts:484-492): it names
  * the meal and the day of the rating, and it says whether the office read the
  * rating or acted on it.
  */
@@ -223,7 +223,7 @@ function MealsContent() {
       status: statusState.value,
       mealType: mealState.value,
       rating: ratingState.value,
-      // A date the server does not hold as a day is not sent to it.
+      // A date the office does not hold as a day is not sent to it.
       date: YMD.test(dateState.value) ? dateState.value : '',
       search: searchState.value.trim(),
       sort: sortState.value,
@@ -278,7 +278,7 @@ function MealsContent() {
   /**
    * The counts behind the status tabs.
    *
-   * They are read from the server for the SAME filtered set the table shows,
+   * They are read from the office for the SAME filtered set the table shows,
    * so a tab count is exactly the number of rows the operator gets after
    * clicking it.
    */
@@ -304,11 +304,11 @@ function MealsContent() {
     countQueries.map((query) => errorMessage(query.error)).find((message) => message !== '') ?? '';
 
   /**
-   * The rollup of the server: one row per day and meal service, with the
-   * average the server computed over the ratings of that service.
+   * The rollup of the office: one row per day and meal service, with the
+   * average the office computed over the ratings of that service.
    *
    * The endpoint filters by a day only, so the band shows the day in view,
-   * or the most recent day the server reports when the operator has not
+   * or the most recent day the office reports when the operator has not
    * picked one.
    */
   const summaryParams = new URLSearchParams();
@@ -329,7 +329,7 @@ function MealsContent() {
     return summaryRows.reduce((latest, row) => (row.date > latest ? row.date : latest), '');
   }, [filters.date, summaryRows]);
 
-  /** The server's average and count for each meal service of that day. */
+  /** The office's average and count for each meal service of that day. */
   const serviceRatings = useMemo(() => {
     const byMeal = new Map<string, SummaryRow>();
     for (const row of summaryRows) {
@@ -348,9 +348,9 @@ function MealsContent() {
   }, [queryClient]);
 
   /**
-   * The rating of a meal service, as the server computed it.
+   * The rating of a meal service, as the office computed it.
    *
-   * The average is the server's number: the rollup groups the ratings of a day
+   * The average is the office's number: the rollup groups the ratings of a day
    * and a service and averages them (apps/api/src/routes/meals.ts:262-279).
    * Nothing on this page averages anything again.
    */
@@ -364,8 +364,8 @@ function MealsContent() {
         label,
         value: summaryErrorMessage ? '—' : 'not rated',
         hint: summaryErrorMessage
-          ? 'the server rollup is unavailable'
-          : 'the server reports no rating for this service',
+          ? 'the office rollup is unavailable'
+          : 'the office reports no rating for this service',
         tone: 'default',
       };
     }
@@ -387,10 +387,10 @@ function MealsContent() {
   /**
    * Answer a rating from where it stands.
    *
-   * The server writes the new status, writes an update entry in the audit log
+   * The office writes the new status, writes an update entry in the audit log
    * and pushes a meal_feedback message to the resident who left the rating
    * (apps/api/src/routes/meals.ts:481-494). The banner reports the status the
-   * server committed, and the row below shows the server's own state.
+   * server committed, and the row below shows the office's own state.
    */
   const handleStatus = async (row: MealFeedbackRow, next: 'acknowledged' | 'actioned') => {
     setWritingId(row._id);
@@ -405,7 +405,7 @@ function MealsContent() {
       const day = row.date ?? 'the day of the rating';
       const message = residentMessage(row.mealType, day, next);
       setWriteResult(
-        `The server wrote the status "${committed}" for ${residentName(row)}'s rating of the ${row.mealType} on ${day}. The resident reads a meal_feedback message in their portal when the status moves: "${message}" A push that fails is logged by the server and is not reported back here.`,
+        `The office wrote the status "${committed}" for ${residentName(row)}'s rating of the ${row.mealType} on ${day}. The resident reads a meal_feedback message in their portal when the status moves: "${message}" A push that fails is logged by the office and is not reported back here.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -420,7 +420,7 @@ function MealsContent() {
    * The API clamps a page to 100 rows (apps/api/src/lib/routeUtils.ts:16), so
    * the export walks the pages of the filtered set instead of asking for one
    * big page that silently arrives truncated. The filters of the view travel
-   * with it, and the operator is told how many ratings the server reported
+   * with it, and the operator is told how many ratings the office reported
    * and how many the file carries.
    */
   const handleExportCsv = async () => {
@@ -444,7 +444,7 @@ function MealsContent() {
       }
 
       if (exported.length === 0) {
-        setWriteResult('Nothing to export: the server reports no rating for these filters.');
+        setWriteResult('Nothing to export: the office reports no rating for these filters.');
         return;
       }
 
@@ -485,8 +485,8 @@ function MealsContent() {
 
       setWriteResult(
         exported.length < reportedTotal
-          ? `Export written with ${exported.length} of ${reportedTotal} ratings: the export stops at the last page the server returns, so the file is short of the whole set.`
-          : `Export written with all ${exported.length} ratings the server reports for these filters.`,
+          ? `Export written with ${exported.length} of ${reportedTotal} ratings: the export stops at the last page the office returns, so the file is short of the whole set.`
+          : `Export written with all ${exported.length} ratings the office reports for these filters.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -498,7 +498,7 @@ function MealsContent() {
   /**
    * Delete a rating.
    *
-   * The server removes the record and writes a delete entry in the audit log
+   * The office removes the record and writes a delete entry in the audit log
    * with the day, the meal and the rating. The resident's words are gone from
    * their portal and they are not told.
    */
@@ -512,7 +512,7 @@ function MealsContent() {
       setDeleteTarget(null);
       await refresh();
       setWriteResult(
-        `The server deleted the rating of ${name}. The rating and the comment are gone from the resident's portal and they are not told. The server keeps a delete entry in the audit log with the day, the meal and the rating.`,
+        `The office deleted the rating of ${name}. The rating and the comment are gone from the resident's portal and they are not told. The office keeps a delete entry in the audit log with the day, the meal and the rating.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -754,7 +754,7 @@ function MealsContent() {
         </div>
       )}
 
-      {/* The compact band: the ratings of the day in view (the server's own
+      {/* The compact band: the ratings of the day in view (the office's own
           numbers) and the size of the triage queue, in one surface, so the
           first data row is reachable without scrolling past half a screen of
           chrome. */}
@@ -890,14 +890,14 @@ function MealsContent() {
             <EmptyState
               icon={<Utensils className="h-10 w-10" />}
               title="No rating in this view"
-              description="The server reports no rating for the filters above. The filters live in the address bar, so this view is a link."
+              description="The office reports no rating for the filters above. The filters live in the address bar, so this view is a link."
               action={{ label: 'Clear the filters', onClick: clearAllFilters }}
             />
           ) : (
             <EmptyState
               icon={<Utensils className="h-10 w-10" />}
               title="No meal feedback yet"
-              description="Residents rate their meals in the portal and the rating lands here. The office can also record a rating on a resident's behalf: the server keeps one record per resident, day and meal."
+              description="Residents rate their meals in the portal and the rating lands here. The office can also record a rating on a resident's behalf: the office keeps one record per resident, day and meal."
               action={{ label: 'Record a rating', onClick: () => router.push('/meals/new') }}
             />
           )
@@ -969,13 +969,12 @@ function MealsContent() {
       <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
         <p>
           <Info className="mr-1 inline h-3 w-3" />
-          Every rating in the band is the server&apos;s own average for that meal service of the day
+          Every rating in the band is the office&apos;s own average for that meal service of the day
           in view, with the number of residents who rated it. The day in view is the day filter, or
-          the most recent day the server reports when the operator has not picked one. The server
-          groups the ratings of a day and a service and averages them
-          (apps/api/src/routes/meals.ts:262-279); this page never averages anything again. The
-          counts behind the tabs and the number waiting to be read are the server&apos;s counts for
-          the same filters the table shows, whatever their state.
+          the most recent day the office reports when the operator has not picked one. The office
+          groups the ratings of a day and a service and averages them; this page never averages
+          anything again. The counts behind the tabs and the number waiting to be read are the
+          office&apos;s counts for the same filters the table shows, whatever their state.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Submitted</strong> means the office has
@@ -1001,7 +1000,7 @@ function MealsContent() {
       <ConfirmModal
         open={!!deleteTarget}
         title="Delete this rating"
-        message={`The server removes the rating of ${deleteTarget ? residentName(deleteTarget) : 'this resident'} and writes a delete entry in the audit log with the day, the meal and the rating. The rating and the comment are gone from the resident's portal, and the resident is not told.`}
+        message={`The office removes the rating of ${deleteTarget ? residentName(deleteTarget) : 'this resident'} and writes a delete entry in the audit log with the day, the meal and the rating. The rating and the comment are gone from the resident's portal, and the resident is not told.`}
         confirmLabel="Delete the rating"
         loading={deleting}
         onConfirm={() => void handleDelete()}

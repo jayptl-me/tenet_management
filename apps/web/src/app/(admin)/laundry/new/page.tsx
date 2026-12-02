@@ -29,11 +29,11 @@ const schema = z.object({
 type FormData = z.infer<typeof schema>;
 
 /**
- * The day the server calls today.
+ * The day the office calls today.
  *
- * The server compares a slot date with its own UTC clock
+ * The office compares a slot date with its own UTC clock
  * (apps/api/src/routes/laundry.ts:269), so the picker starts from the same
- * day. A local calendar day would be one day ahead of the server for half
+ * day. A local calendar day would be one day ahead of the office for half
  * the day, and the booking would be refused.
  */
 function serverToday(): string {
@@ -41,7 +41,7 @@ function serverToday(): string {
 }
 
 /**
- * The server's own words for a refusal.
+ * The office's own words for a refusal.
  *
  * The shared parser maps every 400 to one generic sentence, and the laundry
  * route puts the reason in the message of the response (a date in the past, a
@@ -84,23 +84,23 @@ export default function NewLaundrySlotPage() {
         <DetailCard title="What this booking commits" icon={<Info />}>
           <div className="text-2xs space-y-2 font-medium text-(--color-text-secondary)">
             <p>
-              The server creates the slot with the status booked, the date, the time, the number of
+              The office creates the slot with the status booked, the date, the time, the number of
               items and the note, and writes a create entry in the audit log. It charges nothing:
               there is no money on a laundry slot.
             </p>
             <p>
               <strong className="text-(--color-text-primary)">The resident is not told.</strong> The
-              server sends no message when a slot is booked. A resident who booked it in the portal
+              office sends no message when a slot is booked. A resident who booked it in the portal
               already knows; a slot you book for them reaches them only when you confirm it, and the
               confirmation is the one write that pushes a message.
             </p>
             <p>
-              The server refuses a date before its own today, a slot time that already carries five
+              The office refuses a date before its own today, a slot time that already carries five
               bookings that are not cancelled (SLOT_FULL), and a second booking by the same resident
               for the same date and time (DUPLICATE_SLOT).
             </p>
             <p>
-              The picker lists the residents who are in the house. The server does not check the
+              The picker lists the residents who are in the house. The office does not check the
               state of the resident: it accepts a slot for a resident who has left, and the place is
               held for nobody.
             </p>
@@ -115,7 +115,7 @@ export default function NewLaundrySlotPage() {
             .post('laundry-slots', { json: values })
             .json<{ success: boolean; data: { _id: string } }>();
           const id = res?.data?._id;
-          // The office lands on the record the server wrote, not on the list.
+          // The office lands on the record the office wrote, not on the list.
           return id ? { redirectTo: `/laundry/${id}` } : undefined;
         } catch (err) {
           throw new Error(await serverMessage(err));
@@ -138,7 +138,7 @@ export default function NewLaundrySlotPage() {
               onChange={field.onChange}
               placeholder="Select the resident..."
               error={errors.tenantId?.message}
-              helperText="The picker lists the residents who are in the house. The server does not check the state of the resident."
+              helperText="The picker lists the residents who are in the house. The office does not check the state of the resident."
               valueKey="_id"
               labelKey={tenantLabel}
               sublabelFn={(item) => tenantSublabel(item as { monthlyRent?: number })}
@@ -151,14 +151,14 @@ export default function NewLaundrySlotPage() {
       <FormSection
         title="Schedule"
         icon={<CalendarDays />}
-        description="The place is held for a date and a time, and the server allows five places per time"
+        description="The place is held for a date and a time, and the office allows five places per time"
         divided
       >
         <FormGrid>
           <DatePicker
             label="Slot date"
             error={errors.slotDate?.message}
-            helperText="The server refuses a date before its own today."
+            helperText="The office refuses a date before its own today."
             min={serverToday()}
             name="slotDate"
             value={watchedSlotDate}
@@ -168,7 +168,7 @@ export default function NewLaundrySlotPage() {
             label="Slot time"
             type="time"
             error={errors.slotTime?.message}
-            helperText="The server refuses a time that already carries five bookings that are not cancelled."
+            helperText="The office refuses a time that already carries five bookings that are not cancelled."
             {...form.register('slotTime')}
           />
         </FormGrid>
@@ -187,7 +187,7 @@ export default function NewLaundrySlotPage() {
             min={1}
             placeholder="e.g., 5"
             error={errors.items?.message}
-            helperText="The server stores the count and shows it on the slot. Nothing is priced."
+            helperText="The office stores the count and shows it on the slot. Nothing is priced."
             {...form.register('items')}
           />
           <Textarea

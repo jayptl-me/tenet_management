@@ -158,7 +158,7 @@ export async function parseApiError(error: unknown): Promise<ParsedError> {
     return {
       code: 'NETWORK_ERROR',
       message:
-        'Unable to connect to the server. Please check your internet connection and try again.',
+        'Unable to connect to the office. Please check your internet connection and try again.',
     };
   }
 
@@ -167,7 +167,7 @@ export async function parseApiError(error: unknown): Promise<ParsedError> {
     return {
       code: 'TIMEOUT',
       message:
-        'The request timed out. The server may be waking up from sleep mode. Please wait a moment and try again.',
+        'The request timed out. The office may be waking up from sleep mode. Please wait a moment and try again.',
     };
   }
 

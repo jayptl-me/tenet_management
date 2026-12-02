@@ -349,7 +349,7 @@ function TenantForm() {
                 <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-secondary)">
                   <Info className="mt-0.5 h-3 w-3 shrink-0 text-(--color-brand-500)" />
                   {phoneWatch
-                    ? `The resident is reached on ${phoneWatch}. The server refuses an email or a phone another account already uses, and it sends no message: the office hands over the temporary password by hand.`
+                    ? `The resident is reached on ${phoneWatch}. The office refuses an email or a phone another account already uses, and it sends no message: the office hands over the temporary password by hand.`
                     : 'A mobile number is required: the portal login, the temporary password and every message the office sends use this number. A resident the office cannot reach is a resident it cannot settle in.'}
                 </p>
               </FormSection>
@@ -562,7 +562,7 @@ function TenantForm() {
               tenantPhone={phoneWatch}
             />
 
-            {/* What this save does. The office has to know what the server
+            {/* What this save does. The office has to know what the office
                 will commit before it commits it, and what it will not do. */}
             <div className="rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) p-5 shadow-(--shadow-card)">
               <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
@@ -572,8 +572,8 @@ function TenantForm() {
                 <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                   <span>
-                    The server creates the portal login for the resident with a temporary password.
-                    The password is shown once, on this screen, and the server sends no message: the
+                    The office creates the portal login for the resident with a temporary password.
+                    The password is shown once, on this screen, and the office sends no message: the
                     office hands it over.
                   </span>
                 </li>
@@ -581,7 +581,7 @@ function TenantForm() {
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                   <span>
                     The bed you pick is marked occupied in that room and the room&apos;s occupancy
-                    count is updated. The server refuses a bed that is already taken (BED_OCCUPIED),
+                    count is updated. The office refuses a bed that is already taken (BED_OCCUPIED),
                     and it refuses a room that is not active.
                   </span>
                 </li>
@@ -604,7 +604,7 @@ function TenantForm() {
                   <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                     <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                     <span>
-                      This resident came from an enquiry, so the server marks that enquiry converted
+                      This resident came from an enquiry, so the office marks that enquiry converted
                       and points it at the new resident.
                     </span>
                   </li>
@@ -622,7 +622,7 @@ function TenantForm() {
                   <li>The first invoice of the month of arrival is raised.</li>
                 </ul>
                 <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-                  The server holds the office back on none of these: they are the office&apos;s own
+                  The office holds the office back on none of these: they are the office&apos;s own
                   steps, and the resident page shows the identity ones.
                 </p>
               </div>

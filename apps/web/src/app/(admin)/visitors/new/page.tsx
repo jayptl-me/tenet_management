@@ -351,7 +351,7 @@ export default function NewVisitorPage() {
             </div>
           </FormGrid>
           <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-            The server accepts any date, so this form is what keeps the expected hour in the future:
+            The office accepts any date, so this form is what keeps the expected hour in the future:
             a pass whose hour has passed sits on the expected list as overdue until the gate stamps
             the arrival or refuses the visit.
           </p>
@@ -360,18 +360,18 @@ export default function NewVisitorPage() {
         <FormSection
           title="What this save commits"
           icon={<FileText />}
-          description="What the server writes, and what the resident hears"
+          description="What the office writes, and what the resident hears"
           divided
         >
           <ul className="space-y-2 text-xs font-medium text-(--color-text-secondary)">
             <li>
-              <strong className="text-(--color-text-primary)">The pass.</strong> The server creates
+              <strong className="text-(--color-text-primary)">The pass.</strong> The office creates
               the visitor record with the state expected, the hour you picked and the resident you
               picked. It refuses a resident who has checked out (TENANT_INACTIVE), and the phone
               number has to be an Indian mobile in the +91 form.
             </li>
             <li>
-              <strong className="text-(--color-text-primary)">The write trail.</strong> The server
+              <strong className="text-(--color-text-primary)">The write trail.</strong> The office
               writes a create entry in the audit log with the name, the phone, the purpose and the
               resident, and keeps it for 90 days.
             </li>

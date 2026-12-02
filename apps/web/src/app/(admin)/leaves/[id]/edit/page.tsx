@@ -52,7 +52,7 @@ function toOf(leave: LeaveDetail): string {
   return leave.toDate ?? leave.endDate ?? '';
 }
 
-/** The days of the window, counted the way the server counts them. */
+/** The days of the window, counted the way the office counts them. */
 function inclusiveDays(from: string, to: string): number {
   const start = new Date(`${from}T00:00:00.000Z`);
   const end = new Date(`${to}T00:00:00.000Z`);
@@ -111,7 +111,7 @@ function LeaveReview({ leave }: { leave: LeaveDetail }) {
       queryClient.invalidateQueries({ queryKey: ['leaves'] });
       router.push(`/leaves/${leave._id}`);
     } catch (err) {
-      // The server's answer is the one that matters: it refuses with
+      // The office's answer is the one that matters: it refuses with
       // LEAVE_NOT_PENDING or OVERLAPPING_LEAVE.
       setActionError((await parseApiError(err)).message);
     } finally {
@@ -234,7 +234,7 @@ function LeaveReview({ leave }: { leave: LeaveDetail }) {
                   <strong className="text-(--color-text-primary)">Approve</strong> marks each of the{' '}
                   {days} day{days === 1 ? '' : 's'} of the window as an on-leave record on the
                   attendance board, writes the entry in the audit log and pushes a service_update
-                  notification to the resident. The approval carries no note: the server takes no
+                  notification to the resident. The approval carries no note: the office takes no
                   body on that route, so the resident reads the outcome alone.
                 </li>
                 <li>
@@ -325,7 +325,7 @@ function LeaveReview({ leave }: { leave: LeaveDetail }) {
               <p className="text-sm leading-relaxed text-(--color-text-secondary)">
                 This request was {status.replace(/_/g, ' ')}
                 {leave.approvedByName ? ` by ${leave.approvedByName}` : ''}
-                {leave.approvedAt ? ` on ${formatDate(leave.approvedAt)}` : ''}. The server refuses
+                {leave.approvedAt ? ` on ${formatDate(leave.approvedAt)}` : ''}. The office refuses
                 to move it again: only a pending request can be approved, rejected or cancelled.
               </p>
             </FormSection>
@@ -336,7 +336,7 @@ function LeaveReview({ leave }: { leave: LeaveDetail }) {
       <ConfirmModal
         open={confirmCancel}
         title="Cancel this request"
-        message="The server sets the status to cancelled, writes the entry in the audit log and pushes a service_update notification to the resident: the body says the leave was cancelled by the PG office. The attendance board is not touched, and the request cannot be answered afterwards."
+        message="The office sets the status to cancelled, writes the entry in the audit log and pushes a service_update notification to the resident: the body says the leave was cancelled by the PG office. The attendance board is not touched, and the request cannot be answered afterwards."
         confirmLabel="Cancel the request"
         cancelLabel="Keep it open"
         variant="warning"
@@ -357,8 +357,8 @@ export default function EditLeavePage() {
   /**
    * The record, read with the shared query stack.
    *
-   * The page is re-read from the server after every write, so the office always
-   * decides on what the server holds and not on a copy.
+   * The page is re-read from the office after every write, so the office always
+   * decides on what the office holds and not on a copy.
    */
   const {
     data: rawLeave,
@@ -375,7 +375,7 @@ export default function EditLeavePage() {
         title="Decide on this leave"
         description="One leave application"
         backHref="/leaves"
-        error={queryError?.message ?? 'The server reports no leave for this id.'}
+        error={queryError?.message ?? 'The office reports no leave for this id.'}
         maxWidth="form"
       />
     );

@@ -102,7 +102,7 @@ interface RoomOption {
   beds?: Array<{ bedId: string; isOccupied: boolean; tenantId?: string | null }>;
 }
 
-/** The resident record the server holds, read by the edit page. */
+/** The resident record the office holds, read by the edit page. */
 interface TenantRecord {
   _id: string;
   user?: Record<string, unknown>;
@@ -326,7 +326,7 @@ export default function EditTenantPage() {
         payload.roomId = data.roomId;
       }
       await api.put(`tenants/${id}`, { json: payload }).json();
-      // The record, its dues and the roster are re-read from the server.
+      // The record, its dues and the roster are re-read from the office.
       await queryClient.invalidateQueries({ queryKey: ['tenants'] });
       router.push(`/tenants/${id}`);
     } catch (err) {
@@ -385,7 +385,7 @@ export default function EditTenantPage() {
             <li className="flex items-start gap-1.5">
               <Info className="mt-0.5 h-3 w-3 shrink-0" />
               <span>
-                The monthly rent is what the server raises every new invoice from. Changing it moves
+                The monthly rent is what the office raises every new invoice from. Changing it moves
                 what the resident owes from the NEXT invoice; the invoices already issued keep the
                 amounts they carry.
               </span>
@@ -394,7 +394,7 @@ export default function EditTenantPage() {
               <Info className="mt-0.5 h-3 w-3 shrink-0" />
               <span>
                 The deposit is what the office recorded as taken. It is not a payment and it does
-                not reduce the dues the server reports.
+                not reduce the dues the office reports.
               </span>
             </li>
             <li className="flex items-start gap-1.5">
@@ -408,14 +408,14 @@ export default function EditTenantPage() {
               <Info className="mt-0.5 h-3 w-3 shrink-0" />
               <span>
                 Moving the resident to another room or bed frees the old bed and takes the new one
-                in one transaction. The server refuses a bed that is taken, and it refuses a
+                in one transaction. The office refuses a bed that is taken, and it refuses a
                 transfer while the resident is checked out.
               </span>
             </li>
             <li className="flex items-start gap-1.5">
               <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-(--color-warning-600)" />
               <span>
-                The resident is not told. The server sends no notification for an edit, and it
+                The resident is not told. The office sends no notification for an edit, and it
                 writes no audit entry for a rent or a contact change: only a room or a bed transfer
                 is written down, as a tenant_transfer entry.
               </span>

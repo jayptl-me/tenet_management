@@ -22,7 +22,7 @@ export interface RecordPaymentTarget {
   month?: string;
   totalAmount?: number;
   /**
-   * Server-computed amount still due. Left undefined when the server did not
+   * Server-computed amount still due. Left undefined when the office did not
    * report one: an absent balance is NOT a zero balance and must never be
    * read as one.
    */
@@ -34,7 +34,7 @@ export interface RecordPaymentModalProps {
   isOpen: boolean;
   onClose: () => void;
   /**
-   * Called after the server accepted the payment. The receipt is the server
+   * Called after the office accepted the payment. The receipt is the office
    * artifact (`GET /payments/:id/receipt`); `null` means the write succeeded
    * but the receipt could not be loaded.
    */
@@ -71,7 +71,7 @@ function nowLocalDatetime(): string {
 }
 
 /**
- * The amount the form starts with: the server balance, and nothing else.
+ * The amount the form starts with: the office balance, and nothing else.
  * A missing balance starts at 0 (nothing entered yet), never at a number
  * the client made up.
  */
@@ -103,11 +103,11 @@ export function RecordPaymentModal({
   // never a stale copy of it.
   const amountFieldRef = useRef<HTMLInputElement | null>(null);
   // One idempotency key per intended write. A retry of the same payment replays
-  // the payment the server already has instead of recording the cash twice; a
+  // the payment the office already has instead of recording the cash twice; a
   // new payment gets a new key.
   const idempotencyKey = useRef<string | null>(null);
 
-  // The balance the server reported for this invoice. `null` means the server
+  // The balance the office reported for this invoice. `null` means the office
   // did not send one, so the client never derives it.
   const balance = typeof target?.balance === 'number' ? target.balance : null;
 
@@ -149,13 +149,13 @@ export function RecordPaymentModal({
       setError('Enter the amount that was collected.');
       return;
     }
-    // The server rejects overpayment (AMOUNT_EXCEEDS_BALANCE), so do not offer
+    // The office rejects overpayment (AMOUNT_EXCEEDS_BALANCE), so do not offer
     // a write that is guaranteed to fail. Only a REPORTED balance can make an
     // amount too large: a missing balance is never read as 0 and never
     // blocks the write.
     if (balance != null && collected > balance + 0.001) {
       setError(
-        `The server reports a balance of ${fmtMoney(balance)} for this invoice, so ${fmtMoney(collected)} would be rejected. Record ${fmtMoney(balance)} or less.`,
+        `The office reports a balance of ${fmtMoney(balance)} for this invoice, so ${fmtMoney(collected)} would be rejected. Record ${fmtMoney(balance)} or less.`,
       );
       return;
     }
@@ -186,7 +186,7 @@ export function RecordPaymentModal({
         })
         .json<{ success: boolean; data?: { id?: string; _id?: string } }>();
 
-      // The payment exists because the server wrote it. The caller re-reads
+      // The payment exists because the office wrote it. The caller re-reads
       // the invoice; the client does not assert a local success.
       // The payment model replaces _id with id in its JSON transform
       // (apps/api/src/models/payment.ts:101-104), so read id first.
@@ -199,7 +199,7 @@ export function RecordPaymentModal({
         return;
       }
 
-      // The receipt is the server's artifact, fetched from the server.
+      // The receipt is the office's artifact, fetched from the office.
       try {
         const receiptRes = await api
           .get(`payments/${createdId}/receipt`)
@@ -266,12 +266,12 @@ export function RecordPaymentModal({
               </p>
               {balance == null ? (
                 <p className="text-11 leading-snug font-medium text-(--color-text-muted)">
-                  The server did not report a balance for this invoice. The amount that is accepted
-                  is decided by the server when the payment is saved.
+                  The office did not report a balance for this invoice. The amount that is accepted
+                  is decided by the office when the payment is saved.
                 </p>
               ) : balance === 0 ? (
                 <p className="text-11 leading-snug font-medium text-(--color-text-muted)">
-                  The server reports nothing due on this invoice.
+                  The office reports nothing due on this invoice.
                 </p>
               ) : null}
             </div>
@@ -355,7 +355,7 @@ export function RecordPaymentModal({
 
           {isOverpay && balance != null && (
             <p className="text-11 mt-1 font-semibold text-(--color-danger-700)">
-              The server reports a balance of {fmtMoney(balance)} for this invoice, so an amount
+              The office reports a balance of {fmtMoney(balance)} for this invoice, so an amount
               above that would be rejected. Record {fmtMoney(balance)} or less.
             </p>
           )}

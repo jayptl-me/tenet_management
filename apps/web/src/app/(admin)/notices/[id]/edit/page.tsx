@@ -140,7 +140,7 @@ export default function EditNoticePage() {
     try {
       await api.put(`notices/${id}`, { json: payload }).json();
       // Invalidate before the navigation: the destination list must show the
-      // server's state, and a navigation unmounts this page.
+      // office's state, and a navigation unmounts this page.
       await queryClient.invalidateQueries({ queryKey: NOTICES_PREFIX });
       router.push('/notices');
     } catch (err) {

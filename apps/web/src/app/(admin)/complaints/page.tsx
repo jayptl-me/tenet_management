@@ -316,7 +316,7 @@ function ComplaintsContent() {
   const [isExporting, setIsExporting] = useState(false);
   // Mutation (delete/export/quick-resolve) failures; list failures come from the queries.
   const [error, setError] = useState('');
-  // Outcome of the last write, as reported by the server.
+  // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ComplaintRow | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -403,12 +403,12 @@ function ComplaintsContent() {
         .json<{ success: boolean; data?: { status?: string } }>();
       setQuickResolveTarget(null);
       setError('');
-      // Re-read the server: the list, the stat cards and the status badges
-      // below then show the server's own state.
+      // Re-read the office: the list, the stat cards and the status badges
+      // below then show the office's own state.
       await queryClient.invalidateQueries({ queryKey: COMPLAINTS_KEY });
       const serverStatus = res.data?.status ?? status;
       setWriteResult(
-        `Status saved. The server now reports this complaint as "${serverStatus.replace(/_/g, ' ')}".`,
+        `Status saved. The office now reports this complaint as "${serverStatus.replace(/_/g, ' ')}".`,
       );
     } catch (err) {
       toast.error((await parseApiError(err)).message);
@@ -599,8 +599,8 @@ function ComplaintsContent() {
           json: { status: newStatus },
         })
         .json();
-      // The optimistic move is provisional: re-read the server so the board
-      // shows the status the server actually stored.
+      // The optimistic move is provisional: re-read the office so the board
+      // shows the status the office actually stored.
       void queryClient.invalidateQueries({ queryKey: COMPLAINTS_KEY });
     } catch {
       queryClient.setQueryData<ComplaintsListBody>(kanbanKey, (old) =>

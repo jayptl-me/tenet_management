@@ -201,7 +201,7 @@ function durationBetween(checkIn: string | null, checkOut: string | null): strin
   }
 }
 
-/** A day shifted by a number of days, as the server spells a day. */
+/** A day shifted by a number of days, as the office spells a day. */
 function shiftYmd(ymd: string, delta: number): string {
   const date = new Date(`${ymd.slice(0, 10)}T00:00:00`);
   date.setDate(date.getDate() + delta);
@@ -211,7 +211,7 @@ function shiftYmd(ymd: string, delta: number): string {
   return `${year}-${month}-${day}`;
 }
 
-/** Every day of a range, as the server spells a day. */
+/** Every day of a range, as the office spells a day. */
 function daysBetween(fromYmd: string, toYmd: string): string[] {
   const days: string[] = [];
   let cursor = fromYmd;
@@ -252,7 +252,7 @@ function checkOutOf(row: AttendanceDetail): string | null {
 /**
  * Walks every page of a list endpoint.
  *
- * The server clamps one page to 100 rows (apps/api/src/lib/routeUtils.ts:16),
+ * The office clamps one page to 100 rows (apps/api/src/lib/routeUtils.ts:16),
  * so a set that is bigger than one page has to be walked.
  */
 async function walkPages<T>(
@@ -352,7 +352,7 @@ export default function AttendanceDetailPage() {
    * The days of this resident in the window.
    *
    * The window is the ninety days up to and including the day of the record,
-   * and the server is asked for the records of that resident and that window.
+   * and the office is asked for the records of that resident and that window.
    */
   const historyQuery = useQuery<{ rows: AttendanceDetail[]; total: number }, ApiQueryError>({
     queryKey: [...ATTENDANCE_HISTORY_KEY, tenantId, recordYmd],
@@ -371,7 +371,7 @@ export default function AttendanceDetailPage() {
    * The write trail of this record.
    *
    * The audit route filters by the record (apps/api/src/routes/audit.ts:19-24),
-   * so this is the trail of this record and not of every record. The server
+   * so this is the trail of this record and not of every record. The office
    * keeps the entries for ninety days.
    */
   const auditQuery = useApiQuery<AuditEntry[]>(
@@ -393,12 +393,12 @@ export default function AttendanceDetailPage() {
   /**
    * The pattern of this resident.
    *
-   * The counts are the server's rows over the window. The days with no record
-   * are the days of the window the server holds nothing for, so they are read
+   * The counts are the office's rows over the window. The days with no record
+   * are the days of the window the office holds nothing for, so they are read
    * out of the same window.
    */
   // The pattern of the resident's days over the window. It is a few filters
-  // over the rows the server holds, so it is computed rather than memoised.
+  // over the rows the office holds, so it is computed rather than memoised.
   const pattern = (() => {
     const windowEnd = recordYmd;
     const windowStart = shiftYmd(recordYmd, -(PATTERN_WINDOW_DAYS - 1));

@@ -41,7 +41,7 @@ interface MenuDayRecord {
     snacks?: MenuMealItem[];
     dinner?: MenuMealItem[];
   };
-  /** Derived by the server: the date is today or later (menus.ts:33-41). */
+  /** Derived by the office: the date is today or later (menus.ts:33-41). */
   isActive: boolean;
 }
 
@@ -202,7 +202,7 @@ function MenuEditForm() {
     Array<{ name?: { message?: string } }> | undefined
   >;
 
-  /** The server refuses to edit a day that is already past. */
+  /** The office refuses to edit a day that is already past. */
   const isPast = menu ? menu.isActive === false : false;
 
   const onSubmit = async (data: FormData) => {
@@ -226,7 +226,7 @@ function MenuEditForm() {
         },
       };
 
-      // The write goes to the record the server holds, not to the address bar:
+      // The write goes to the record the office holds, not to the address bar:
       // the address may carry a date, the record is what is changed.
       await api.put(`menus/${menu._id}`, { json: payload }).json();
 
@@ -266,7 +266,7 @@ function MenuEditForm() {
       >
         {isPast && (
           <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3 text-xs font-semibold text-(--color-warning-800)">
-            This day is past. The server refuses to change a menu whose date has gone (PAST_DATE),
+            This day is past. The office refuses to change a menu whose date has gone (PAST_DATE),
             so the save is off. Read the day instead.
           </div>
         )}
@@ -276,18 +276,18 @@ function MenuEditForm() {
           <ul className="text-13 space-y-1.5 leading-relaxed text-(--color-text-secondary)">
             <li>
               <strong className="text-(--color-text-primary)">The four slots of this day.</strong>{' '}
-              The server rewrites the dishes of breakfast, lunch, snacks and dinner and writes an
+              The office rewrites the dishes of breakfast, lunch, snacks and dinner and writes an
               update entry in the audit log with the date. A slot the office empties is saved empty.
             </li>
             <li>
               <strong className="text-(--color-text-primary)">The date moves the day.</strong>{' '}
-              Changing the date moves this menu to that day. The server refuses a date that is
+              Changing the date moves this menu to that day. The office refuses a date that is
               already past (PAST_DATE), and refuses the move when another menu already holds that
               date (DUPLICATE_MENU).
             </li>
             <li>
               <strong className="text-(--color-text-primary)">The residents pull it.</strong> The
-              portal reads GET /menus/today when a resident opens the app, so the correction reaches
+              portal shows today's menu when a resident opens the app, so the correction reaches
               them on their next load. Nobody is sent a message about the change.
             </li>
             <li>

@@ -194,10 +194,10 @@ function asRows<T>(data: T[] | undefined): T[] {
 }
 
 /**
- * The days of a stay, counted from the move-in date the server holds.
+ * The days of a stay, counted from the move-in date the office holds.
  *
  * The tenant record carries no lease end date, so the length of the stay is
- * the only thing the server can answer about how long a resident has been
+ * the only thing the office can answer about how long a resident has been
  * here.
  */
 function daysOfStay(moveInDate: string | undefined, moveOutDate: string | null): number | null {
@@ -213,7 +213,7 @@ function daysOfStay(moveInDate: string | undefined, moveOutDate: string | null):
  * One step of the onboarding trail.
  *
  * The trail is the real progression of a resident. The tenant model has no
- * status field, so the steps are read out of the fields the server writes:
+ * status field, so the steps are read out of the fields the office writes:
  * the created record, the move-in date, the two uploaded documents, the
  * verification and the move-out date.
  */
@@ -225,7 +225,7 @@ interface TrailStep {
   done: boolean;
 }
 
-/** The onboarding trail of one resident, from the fields the server holds. */
+/** The onboarding trail of one resident, from the fields the office holds. */
 function onboardingTrail(tenant: TenantDetail): TrailStep[] {
   const hasIdDocument = Boolean(tenant.documents?.idUrl || tenant.documents?.aadhaarUrl);
   const hasPhoto = Boolean(tenant.documents?.photoUrl);
@@ -283,7 +283,7 @@ export default function TenantDetailPage() {
   const queryClient = useQueryClient();
 
   const [error, setError] = useState('');
-  // The outcome of the last write, as the server reported it.
+  // The outcome of the last write, as the office reported it.
   const [writeResult, setWriteResult] = useState('');
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
@@ -309,7 +309,7 @@ export default function TenantDetailPage() {
   /**
    * The dues summary of the resident.
    *
-   * The server owns the money. This is the same summary the resident reads on
+   * The office owns the money. This is the same summary the resident reads on
    * their phone (GET /tenants/me/dues) and the same one the checkout guard
    * refuses on (apps/api/src/routes/tenants.ts:733-795), so the office and
    * the resident cannot be shown different numbers.
@@ -374,26 +374,26 @@ export default function TenantDetailPage() {
   }));
   const calendarEvents = [...activityEvents, ...invoiceEvents];
 
-  /** The money the server reports for this resident. */
+  /** The money the office reports for this resident. */
   const reportedTotalDue = dues && typeof dues.totalDue === 'number' ? dues.totalDue : null;
   const unpaidInvoices: UnpaidInvoiceRow[] =
     dues && Array.isArray(dues.unpaidInvoices) ? dues.unpaidInvoices : [];
   /**
-   * A balance the server did not report is never read as zero.
+   * A balance the office did not report is never read as zero.
    *
-   * The server counts an invoice with an unknown balance as open but cannot
+   * The office counts an invoice with an unknown balance as open but cannot
    * add it up, so a total of zero next to an unknown balance is not "nothing
    * due".
    */
   const unknownBalance = unpaidInvoices.some((invoice) => invoice.remaining == null);
 
   /**
-   * The checkout gate, read the way the server reads it.
+   * The checkout gate, read the way the office reads it.
    *
-   * The server refuses the checkout while an invoice still carries a balance
+   * The office refuses the checkout while an invoice still carries a balance
    * or a payment is unresolved (apps/api/src/routes/tenants.ts:737-795). The
    * dues summary already carries exactly that set: the open invoices with a
-   * balance, where an invoice whose total the server does not know counts as
+   * balance, where an invoice whose total the office does not know counts as
    * a balance, and the count of the unresolved payments.
    */
   const checkoutBlockedByBalance = Boolean(dues && unpaidInvoices.length > 0);
@@ -491,9 +491,9 @@ export default function TenantDetailPage() {
     setVerifyingKyc(true);
     try {
       await api.post(`tenants/${tenant._id}/verify-kyc`).json();
-      // No success toast: the KYC state next to this button shows the server's
+      // No success toast: the KYC state next to this button shows the office's
       // own state after the invalidation below, so the screen never claims a
-      // verification the server did not record.
+      // verification the office did not record.
       await queryClient.invalidateQueries({ queryKey: [...TENANT_KEY, tenant._id] });
       setWriteResult('Documents verified. The resident was notified.');
     } catch (err) {
@@ -1003,7 +1003,7 @@ export default function TenantDetailPage() {
             </div>
             <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
               A check out closes the stay, frees the bed and disables the portal login, and the
-              server sends no notification: the resident is not told. Use check out for a normal
+              office sends no notification: the resident is not told. Use check out for a normal
               move-out and delete only for a record that must not exist at all.
             </p>
             {!tenant.isActive && (showReinstatePlacement || reinstateError) && (

@@ -109,7 +109,7 @@ interface ServiceCell {
 interface FloorBoardRow {
   floor: FloorOverview;
   cells: ServiceCell[];
-  /** The rows the server holds for this floor, before the status filter. */
+  /** The rows the office holds for this floor, before the status filter. */
   rowCount: number;
 }
 
@@ -217,7 +217,7 @@ function parseProvisionedRows(raw: string | null): ProvisionedRow[] {
   return rows;
 }
 
-/** The tone of a cell, by the state the server holds for it. */
+/** The tone of a cell, by the state the office holds for it. */
 function cellTone(status: string | null, isTarget: boolean): string {
   if (isTarget) return 'ring-2 ring-(--color-brand-500)';
   if (status === 'down') return 'border-(--color-danger-200) bg-(--color-danger-50)';
@@ -226,7 +226,7 @@ function cellTone(status: string | null, isTarget: boolean): string {
   return 'border-dashed border-(--border-color) bg-(--color-field-bg)';
 }
 
-/** The text of a cell, by the state the server holds for it. */
+/** The text of a cell, by the state the office holds for it. */
 function cellState(status: string | null): string {
   if (status === 'down') return 'Not working';
   if (status === 'degraded') return 'Only partly working';
@@ -301,7 +301,7 @@ function ServicesContent() {
   /**
    * The values the service filter may take.
    *
-   * They are the catalog of the per floor amenities and the types the server
+   * They are the catalog of the per floor amenities and the types the office
    * actually holds, so a broken parameter in the address bar never filters the
    * board to nothing.
    */
@@ -317,7 +317,7 @@ function ServicesContent() {
   });
   const serviceTypeFilter = serviceTypeState.value;
 
-  // The server's per-floor answer to a bulk provisioning run, if this visit
+  // The office's per-floor answer to a bulk provisioning run, if this visit
   // came from one.
   const provisionedRows = parseProvisionedRows(searchParams.get('provisioned'));
 
@@ -332,7 +332,7 @@ function ServicesContent() {
   /**
    * The service type filter narrows the set on the screen.
    *
-   * The server cannot filter on a service type (apps/api/src/routes/services.ts:212-228
+   * The office cannot filter on a service type (apps/api/src/routes/services.ts:212-228
    * reads the floor and the status only), so the filter is applied here and
    * the legend says so.
    */
@@ -354,7 +354,7 @@ function ServicesContent() {
   /**
    * The board: one line per floor, one tile per service type of that floor.
    *
-   * A tile the server holds carries the state it holds. A tile the server does
+   * A tile the office holds carries the state it holds. A tile the office does
    * not hold is a gap, and the office can provision it.
    */
   const board = useMemo<FloorBoardRow[]>(() => {
@@ -411,7 +411,7 @@ function ServicesContent() {
   /**
    * The band of the page: the standing picture of the building.
    *
-   * Every number here is the server's own count over the floors in view, and
+   * Every number here is the office's own count over the floors in view, and
    * every number names its scope. The tiles below are the set in the address
    * bar.
    */
@@ -448,7 +448,7 @@ function ServicesContent() {
   /**
    * Set the status of a service on a floor.
    *
-   * The server writes the status, stamps the record with the office and the
+   * The office writes the status, stamps the record with the office and the
    * time, writes an update entry in the audit log and, when the status
    * actually moved, pushes a service update to the active residents of the
    * floor. A note on its own does not reach them.
@@ -484,8 +484,8 @@ function ServicesContent() {
   /**
    * Create the service rows the floors are missing.
    *
-   * The server walks every floor and creates only the keys that are missing,
-   * so the run is idempotent. The new rows start operational and the server
+   * The office walks every floor and creates only the keys that are missing,
+   * so the run is idempotent. The new rows start operational and the office
    * tells nobody: a row that was missing is a row nobody had reported.
    */
   const handleSeed = async () => {
@@ -512,7 +512,7 @@ function ServicesContent() {
    * The CSV of the set in the address bar.
    *
    * The file carries the rows the board shows, and the report says how many
-   * rows the server holds for the same filters, so a short file is never read
+   * rows the office holds for the same filters, so a short file is never read
    * as the whole set.
    */
   const handleExportCsv = () => {

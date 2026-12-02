@@ -121,7 +121,7 @@ export default function EditMealFeedbackPage() {
   });
 
   /**
-   * The form is filled from the record the server returns.
+   * The form is filled from the record the office returns.
    *
    * This is the form library's own seeding, not a copy of the record into
    * state: the record itself stays in the query, and the form holds what the
@@ -145,10 +145,10 @@ export default function EditMealFeedbackPage() {
   /**
    * The save.
    *
-   * The server writes the fields that changed and an update entry in the
+   * The office writes the fields that changed and an update entry in the
    * audit log. It pushes a message to the resident only when the status
-   * actually moved. The record is read back from the server afterwards, and
-   * the operator lands on the rating as the server holds it.
+   * actually moved. The record is read back from the office afterwards, and
+   * the operator lands on the rating as the office holds it.
    */
   const onSubmit = async (data: FormData) => {
     setSubmitError('');
@@ -162,7 +162,7 @@ export default function EditMealFeedbackPage() {
   };
 
   const err = errors as Record<string, { message?: string }>;
-  const residentName = feedback?.tenant?.user?.name ?? 'A resident the server no longer holds';
+  const residentName = feedback?.tenant?.user?.name ?? 'A resident the office no longer holds';
   const roomNumber = feedback?.tenant?.room?.roomNumber ?? 'no room';
   return (
     <FormPage
@@ -172,7 +172,7 @@ export default function EditMealFeedbackPage() {
       error={
         submitError ||
         errorMessage(queryError) ||
-        (notFound ? 'The server reports no meal feedback for this id.' : '')
+        (notFound ? 'The office reports no meal feedback for this id.' : '')
       }
       isLoading={isLoading}
       maxWidth="form"
@@ -194,7 +194,7 @@ export default function EditMealFeedbackPage() {
                 <DetailRow label="Room" value={roomNumber} />
                 <DetailRow label="Day of the meal" value={formatDay(feedback.date)} />
                 <DetailRow
-                  label="State on the server"
+                  label="State on the office"
                   value={
                     <StatusBadge
                       variant={statusToVariant(feedback.status)}
@@ -205,7 +205,7 @@ export default function EditMealFeedbackPage() {
                 />
               </DetailList>
               <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                The record belongs to the resident, the day and the meal: the server keeps one
+                The record belongs to the resident, the day and the meal: the office keeps one
                 rating per resident, day and meal, and a second rating for the same three replaces
                 the first.
               </p>
@@ -318,17 +318,17 @@ export default function EditMealFeedbackPage() {
                 <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                   <span>
-                    The server writes the rating, the comment, the categories, the meal and the
+                    The office writes the rating, the comment, the categories, the meal and the
                     status, and it writes an update entry in the audit log with the fields you
-                    changed. The save lands on the rating, re-read from the server.
+                    changed. The save lands on the rating, re-read from the office.
                   </span>
                 </li>
                 <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                   <span>
-                    The resident is told <strong>only</strong> when the status moves. The server
+                    The resident is told <strong>only</strong> when the status moves. The office
                     then pushes them a meal_feedback message saying the office has read their rating
-                    or has acted on it. A push that fails is logged by the server and is not
+                    or has acted on it. A push that fails is logged by the office and is not
                     reported back.
                   </span>
                 </li>
@@ -351,7 +351,7 @@ export default function EditMealFeedbackPage() {
                     <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
                     <span>
                       A meal type that collides with another rating of the same resident on the same
-                      day (DUPLICATE_FEEDBACK). The server keeps one rating per resident, day and
+                      day (DUPLICATE_FEEDBACK). The office keeps one rating per resident, day and
                       meal.
                     </span>
                   </li>
@@ -359,7 +359,7 @@ export default function EditMealFeedbackPage() {
                     <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
                     <span>
                       A rating outside 1 to 5, and a comment longer than 500 characters. The scale
-                      is the resident&apos;s scale: the server keeps the number as it was left.
+                      is the resident&apos;s scale: the office keeps the number as it was left.
                     </span>
                   </li>
                 </ul>

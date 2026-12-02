@@ -132,9 +132,9 @@ function fmtMoney(n: number | null | undefined): string {
  * The balance cell of the invoice ledger.
  *
  * The amount is only shown for the statuses that can actually be paid. A
- * cancelled invoice is refused by the server, so it must not look like money
+ * cancelled invoice is refused by the office, so it must not look like money
  * that can still be collected, and a settled invoice says so instead of
- * showing a zero that reads as a number the server never reported.
+ * showing a zero that reads as a number the office never reported.
  */
 function InvoiceBalanceCell({ row }: { row: InvoiceRow }) {
   if (row.status === 'cancelled') {
@@ -258,7 +258,7 @@ function InvoicesContent() {
   const [perPage, setPerPage] = useState(25);
   // Mutation (send/export) failures; list failures come from the query.
   const [error, setError] = useState('');
-  // Outcome of the last write, as reported by the server.
+  // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
   const [exporting, setExporting] = useState(false);
 
@@ -274,7 +274,7 @@ function InvoicesContent() {
   const filters = useMemo<LedgerFilters>(
     () => ({
       status: statusState.value,
-      // A month that is not YYYY-MM is not sent to the server.
+      // A month that is not YYYY-MM is not sent to the office.
       month: MONTH_PATTERN.test(monthState.value) ? monthState.value : '',
       tenantId: tenantState.value,
       search: searchState.value.trim(),
@@ -304,7 +304,7 @@ function InvoicesContent() {
   /**
    * The counts behind the status tabs.
    *
-   * They are read from the server for the SAME filtered set the table shows,
+   * They are read from the office for the SAME filtered set the table shows,
    * so a tab count is exactly the number of rows the operator gets after
    * clicking it. The all-time counts of the status endpoint would disagree
    * with the rows under a month, a resident or a search filter, and a number
@@ -329,7 +329,7 @@ function InvoicesContent() {
   });
 
   // The resident behind the tenant filter, so the chip names a person and not
-  // an id. The server is the only source of the name.
+  // an id. The office is the only source of the name.
   const { data: tenantFilterTenant = null } = useApiQuery<TenantFilterLabel>(
     TENANT_FILTER_LABEL_KEY(filters.tenantId),
     `tenants/${filters.tenantId}`,
@@ -391,7 +391,7 @@ function InvoicesContent() {
     setSelectedKeys(new Set());
     await refreshAfterMutation();
     setWriteResult(
-      `Mark sent: ${ok} invoice(s) confirmed by the server, ${failed} rejected. The list below shows the server status.`,
+      `Mark sent: ${ok} invoice(s) confirmed by the office, ${failed} rejected. The list below shows the office status.`,
     );
     setBulkSending(false);
   };
@@ -424,7 +424,7 @@ function InvoicesContent() {
    * The API clamps a page to 100 rows, so the export walks the pages of the
    * filtered set instead of asking for one big page that silently arrives
    * truncated. The filters and the search of the view travel with it, and the
-   * operator is told how many rows the server reported and how many the file
+   * operator is told how many rows the office reported and how many the file
    * carries.
    */
   const handleExportCsv = async () => {
@@ -448,7 +448,7 @@ function InvoicesContent() {
       }
 
       if (rows.length === 0) {
-        setWriteResult('Nothing to export: the server reports no invoice for these filters.');
+        setWriteResult('Nothing to export: the office reports no invoice for these filters.');
         return;
       }
 
@@ -495,7 +495,7 @@ function InvoicesContent() {
       setWriteResult(
         rows.length < reportedTotal
           ? `Export written with ${rows.length} of ${reportedTotal} invoices: the file is short of the whole set.`
-          : `Export written with all ${rows.length} invoices the server reports for these filters.`,
+          : `Export written with all ${rows.length} invoices the office reports for these filters.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -908,7 +908,7 @@ function InvoicesContent() {
               <EmptyState
                 icon={<Receipt className="h-10 w-10" />}
                 title={`No ${statusLabel} invoice in this view`}
-                description="The server reports no invoice for the filters above."
+                description="The office reports no invoice for the filters above."
                 action={{
                   label: 'Back to the whole ledger',
                   onClick: () => {
@@ -921,7 +921,7 @@ function InvoicesContent() {
               <EmptyState
                 icon={<FileText className="h-10 w-10" />}
                 title="No invoice in this view"
-                description="The server reports no invoice for the filters above."
+                description="The office reports no invoice for the filters above."
                 action={{
                   label: 'Clear the filters',
                   onClick: clearAllFilters,
@@ -1127,7 +1127,7 @@ function InvoicesContent() {
                   ) : (
                     <p className="text-xs text-(--color-text-muted)">
                       Invoices will be seeded from each tenant&apos;s base rent plus any finalized
-                      electricity meter share. The server issues them as sent, opens a pending
+                      electricity meter share. The office issues them as sent, opens a pending
                       payment for the full amount and notifies the resident.
                     </p>
                   )}

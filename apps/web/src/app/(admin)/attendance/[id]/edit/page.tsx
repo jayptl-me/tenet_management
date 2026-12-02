@@ -188,7 +188,7 @@ export default function EditAttendancePage() {
     setSubmitError('');
     setClash(null);
     try {
-      // A record is one resident on one day: the server holds a unique index
+      // A record is one resident on one day: the office holds a unique index
       // on that pair (apps/api/src/models/attendanceRecord.ts:74), so a move
       // to a day that already holds a record of this resident is refused.
       if (dateChanged && tenantIdForCheck !== '') {
@@ -204,13 +204,13 @@ export default function EditAttendancePage() {
         if (other) {
           setClash(other);
           setSubmitError(
-            `This resident already has a record on ${other.date}. The server holds one record per resident per day, so the move is refused.`,
+            `This resident already has a record on ${other.date}. The office holds one record per resident per day, so the move is refused.`,
           );
           return;
         }
       }
       await api.put(`attendance/${id}`, { json: data }).json();
-      // The record the operator lands on is the record the server holds.
+      // The record the operator lands on is the record the office holds.
       queryClient.invalidateQueries({ queryKey: ['attendance'] });
       router.push(`/attendance/${id}`);
     } catch (err) {
@@ -267,7 +267,7 @@ export default function EditAttendancePage() {
               )}
               {attendanceData && (
                 <DetailRow
-                  label="As the server holds it"
+                  label="As the office holds it"
                   value={
                     <span className="inline-flex flex-wrap items-center gap-2">
                       <StatusBadge
@@ -319,7 +319,7 @@ export default function EditAttendancePage() {
               {dateChanged && (
                 <p className="mt-2 flex items-start gap-1.5 text-xs font-semibold text-(--color-warning-700)">
                   <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  The day moves. The server holds one record per resident per day, so the save is
+                  The day moves. The office holds one record per resident per day, so the save is
                   refused when the resident already has a record on the new day.
                 </p>
               )}
@@ -402,18 +402,16 @@ export default function EditAttendancePage() {
           </p>
           <ul className="text-2xs mt-2 space-y-1 font-medium text-(--color-text-secondary)">
             <li>
-              The server rewrites the day, the status, the two times and the note of this one
-              record, and writes an update entry in the audit log with the fields that changed
-              (apps/api/src/routes/attendance.ts:650-704).
+              The office rewrites the day, the status, the two times and the note of this one
+              record, and writes an update entry in the audit trail with the fields that changed.
             </li>
             <li>
-              It changes no money. Nothing in the server reads an attendance mark when it raises a
-              bill: what a resident owes comes from the rent on their own record
-              (apps/api/src/services/invoice.service.ts:97). A correction of a mark moves no charge
-              and creates no invoice.
+              It changes no money. Nothing in the office reads an attendance mark when it raises a
+              bill: what a resident owes comes from the rent on their own record. A correction of a
+              mark moves no charge and creates no invoice.
             </li>
             <li>
-              The resident is not told. The server sends no message for a correction: the resident
+              The resident is not told. The office sends no message for a correction: the resident
               sees the corrected row in their attendance history the next time they open the app.
             </li>
             <li>

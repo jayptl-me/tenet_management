@@ -110,7 +110,7 @@ function NotificationsContent() {
   const [form, setForm] = useState<NotificationForm>(emptyForm);
   const [sending, setSending] = useState(false);
   const [sendSuccess, setSendSuccess] = useState(false);
-  // Outcome of the last write, as reported by the server.
+  // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
   const [targetError, setTargetError] = useState('');
   const [pickerValue, setPickerValue] = useState('');
@@ -134,13 +134,13 @@ function NotificationsContent() {
     try {
       await api.delete(`notifications/${deleted.id}`).json();
       setDeleteTarget(null);
-      // Re-read the server: the history table below is the server's list, so a
-      // deleted notification disappears from it only if the server dropped it.
+      // Re-read the office: the history table below is the office's list, so a
+      // deleted notification disappears from it only if the office dropped it.
       const remaining = await fetchHistory();
       setWriteResult(
         remaining.some((n) => n.id === deleted.id)
-          ? `Deleted. The server still lists "${deleted.title}" in the notification history.`
-          : `Deleted. The server no longer lists "${deleted.title}" in the notification history.`,
+          ? `Deleted. The office still lists "${deleted.title}" in the notification history.`
+          : `Deleted. The office no longer lists "${deleted.title}" in the notification history.`,
       );
     } catch {
       toast.error('Failed to delete notification');
@@ -266,12 +266,12 @@ function NotificationsContent() {
       setSendSuccess(true);
       setForm(emptyForm);
       setPickerValue('');
-      // The server's own answer: how many recipients it matched and how many
-      // are still unread. The history tab re-reads the server's list.
+      // The office's own answer: how many recipients it matched and how many
+      // are still unread. The history tab re-reads the office's list.
       const recipientCount = res.data?.recipientUserIds?.length ?? 0;
       const unreadCount = res.data?.unreadBy?.length ?? 0;
       setWriteResult(
-        `Sent. The server delivered this broadcast to ${recipientCount} recipient(s); ${unreadCount} have not read it yet. The history tab shows the server's list.`,
+        `Sent. The office delivered this broadcast to ${recipientCount} recipient(s); ${unreadCount} have not read it yet. The history tab shows the office's list.`,
       );
       setTimeout(() => setSendSuccess(false), 3000);
     } catch (err) {

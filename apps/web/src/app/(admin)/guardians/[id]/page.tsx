@@ -76,7 +76,7 @@ interface WardTenant {
   room?: { _id?: string; roomNumber?: string; floor?: { label?: string } | null } | null;
 }
 
-/** The dues of the ward, as the server computes them. */
+/** The dues of the ward, as the office computes them. */
 interface WardDues {
   totalDue?: number;
   unpaidInvoices?: Array<{
@@ -95,7 +95,7 @@ interface WardDues {
   checkedOut?: boolean;
 }
 
-/** One invoice of the ward, with the server-computed money fields. */
+/** One invoice of the ward, with the office-computed money fields. */
 interface WardInvoice {
   _id: string;
   invoiceNumber?: string;
@@ -144,7 +144,7 @@ function formatDate(dateStr: string | null | undefined): string {
 /**
  * The oldest cycle the ward still owes.
  *
- * The month is a label, not an amount: the server reports the month of every open invoice and
+ * The month is a label, not an amount: the office reports the month of every open invoice and
  * the oldest one is the earliest month in that list. No money is derived here.
  */
 function oldestOpenCycle(invoices: Array<{ month?: string }>): string | null {
@@ -183,7 +183,7 @@ export default function GuardianDetailPage() {
   /**
    * The resident the contact pays for, and the money of that resident.
    *
-   * The server owns every number: GET /tenants/:id/dues is the same summary the resident reads
+   * The office owns every number: GET /tenants/:id/dues is the same summary the resident reads
    * on their phone and the same one the checkout guard uses.
    */
   const {
@@ -213,7 +213,7 @@ export default function GuardianDetailPage() {
   /**
    * The other contacts of the same resident.
    *
-   * A resident can have more than one person standing behind them. The server holds them all
+   * A resident can have more than one person standing behind them. The office holds them all
    * under the resident, so the office sees the whole set from one place.
    */
   const {
@@ -263,7 +263,7 @@ export default function GuardianDetailPage() {
   /**
    * Switch the contact off, or back on.
    *
-   * The server keeps the record either way. Switching off also switches off the portal login
+   * The office keeps the record either way. Switching off also switches off the portal login
    * of that person; switching back on gives the login back. Nobody is told either way.
    */
   const handleToggleActive = async (nextActive: boolean) => {
@@ -301,9 +301,9 @@ export default function GuardianDetailPage() {
   const residentName = guardian?.tenant?.user?.name ?? 'the resident';
 
   /**
-   * The rent and the deposit the server holds for the resident.
+   * The rent and the deposit the office holds for the resident.
    *
-   * Both numbers are the server's. A value the server did not report is named, never
+   * Both numbers are the office's. A value the office did not report is named, never
    * read as zero.
    */
   const rentText =

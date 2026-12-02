@@ -119,7 +119,7 @@ interface DashboardStats {
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
-/** The month the server named, as a name: "2026-10" becomes "October 2026". */
+/** The month the office named, as a name: "2026-10" becomes "October 2026". */
 function monthLabel(month: string): string {
   const [year, monthNumber] = month.split('-').map(Number);
   if (!year || !monthNumber) return month;
@@ -190,9 +190,9 @@ function fmtMoney(n: number): string {
 }
 
 /**
- * The mean of the numbers the server reports, or 0 when there are none.
+ * The mean of the numbers the office reports, or 0 when there are none.
  *
- * Only the days that carry a rating are counted: the server writes 0 for a
+ * Only the days that carry a rating are counted: the office writes 0 for a
  * day no resident rated, and a day nobody rated is not a day the food scored
  * zero.
  */
@@ -412,9 +412,9 @@ export default function DashboardPage() {
     );
   }
 
-  // ── What the server says ──────────────────────────────────────────────
+  // ── What the office says ──────────────────────────────────────────────
   //
-  // Every number below is a count the server returned. Nothing is counted on
+  // Every number below is a count the office returned. Nothing is counted on
   // the screen, except the shares, and a share is a ratio of two server
   // numbers over the same set.
 
@@ -446,7 +446,7 @@ export default function DashboardPage() {
   const serviceHealthPct =
     serviceTotal > 0 ? Math.round((stats.services.operational / serviceTotal) * 100) : 0;
 
-  // The bills of the month the server names, one count per status.
+  // The bills of the month the office names, one count per status.
   const billCounts = BILL_ROWS.map((row) => ({
     ...row,
     count: stats.paymentFunnel?.[row.status]?.count ?? 0,
@@ -458,8 +458,8 @@ export default function DashboardPage() {
    *
    * It is the sum of the four queues the office can work on right now, and
    * no other module can compute it: each of the four is another module's own
-   * count. The bill count covers the month the server names; the other three
-   * are what the server holds right now.
+   * count. The bill count covers the month the office names; the other three
+   * are what the office holds right now.
    */
   const workWaiting = pendingVerifications + overdueBills + openComplaints + newLeads;
 
@@ -501,7 +501,7 @@ export default function DashboardPage() {
   const bedsNowNote = `Now: ${occupiedBeds} of ${totalBeds} beds taken (${occupancyRate}%)`;
   const residentsNote = `${residentsThisMonth} residents on the books`;
 
-  // The meal scores the server holds for the last 14 days.
+  // The meal scores the office holds for the last 14 days.
   const mealAverages = {
     breakfast: averageOf(stats.mealFeedbackTrend.map((day) => day.breakfast)),
     lunch: averageOf(stats.mealFeedbackTrend.map((day) => day.lunch)),
@@ -530,7 +530,7 @@ export default function DashboardPage() {
     (a, b) => (STATUS_PRIORITY[a.status] ?? 99) - (STATUS_PRIORITY[b.status] ?? 99),
   );
 
-  // The copy of the panels, built from the numbers of the server.
+  // The copy of the panels, built from the numbers of the office.
   const moneySubtitle =
     momDelta != null
       ? `Collected ${fmtMoney(stats.revenue.collected)} against ${fmtMoney(stats.revenue.expected)} billed · ${momDelta >= 0 ? '+' : ''}${momDelta}% against the month before`

@@ -36,13 +36,13 @@ import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
 
 /**
- * The server refuses a bill whose room amounts and total are more than this
+ * The office refuses a bill whose room amounts and total are more than this
  * apart (apps/api/src/routes/electricity.ts:68-85). The form keeps the same
  * threshold and says so, so the office is never refused without a reason.
  */
 const RECONCILE_BLOCK_THRESHOLD = 10000;
 
-/** A difference under a rupee is the server's own rounding, not a gap. */
+/** A difference under a rupee is the office's own rounding, not a gap. */
 const RECONCILE_TOLERANCE = 0.5;
 
 // ── Schema ─────────────────────────────────────────────────────────────
@@ -69,7 +69,7 @@ const formSchema = z.object({
 
 type FormData = z.infer<typeof formSchema>;
 
-/** The room count the server reports for one room. */
+/** The room count the office reports for one room. */
 interface RoomOccupantsBody {
   success: boolean;
   meta: { total: number };
@@ -122,11 +122,11 @@ export default function NewElectricityPage() {
   const totalBillAmount = useWatch({ control, name: 'totalBillAmount' });
 
   /**
-   * What the server will compute from the readings.
+   * What the office will compute from the readings.
    *
    * The model derives the units and the room amount from the readings when the
    * bill is saved (apps/api/src/models/electricityBill.ts:138-148), and the
-   * server's figure is the one that ends up on the bill. This is the preview
+   * office's figure is the one that ends up on the bill. This is the preview
    * of that computation, so the office can see the gap while it types.
    */
   const readingsTotal = (entries ?? []).reduce((sum, entry) => {
@@ -140,12 +140,12 @@ export default function NewElectricityPage() {
   const blockedByServer = reconcileDiff > RECONCILE_BLOCK_THRESHOLD;
 
   /**
-   * The residents the server lists for each room of the bill.
+   * The residents the office lists for each room of the bill.
    *
-   * The server splits a room amount between the residents who were in that
+   * The office splits a room amount between the residents who were in that
    * room during the billing month (apps/api/src/routes/electricity.ts:744-756).
-   * The count below is the residents the server lists for the room today, so
-   * it is a preview and not the split the server will make.
+   * The count below is the residents the office lists for the room today, so
+   * it is a preview and not the split the office will make.
    */
   const roomIds = useMemo(() => {
     const ids = (entries ?? []).map((entry) => entry?.roomId ?? '').filter((id) => id !== '');
@@ -254,7 +254,7 @@ export default function NewElectricityPage() {
           data: { _id?: string; id?: string; status?: string } | Record<string, unknown>;
         }>();
 
-      // The server wrote the bill. It lands as a draft: nobody is charged and
+      // The office wrote the bill. It lands as a draft: nobody is charged and
       // nobody is told until it is distributed.
       const billId =
         (res.data as { _id?: string; id?: string })?._id ?? (res.data as { id?: string })?.id;
@@ -505,7 +505,7 @@ export default function NewElectricityPage() {
                           </span>
                           {occupants != null && (
                             <span className="text-(--color-text-muted)">
-                              {occupants} resident(s) the server lists in this room
+                              {occupants} resident(s) the office lists in this room
                             </span>
                           )}
                         </div>
@@ -589,8 +589,8 @@ export default function NewElectricityPage() {
               {addsUp
                 ? 'The readings add up to the utility bill.'
                 : blockedByServer
-                  ? 'The server refuses to save a bill whose readings and total are more than ₹10,000 apart. Correct the readings or the total.'
-                  : 'The readings do not add up to the utility bill. The server saves the bill anyway, but the office cannot finalize it until the reason for the gap is written down in the variance reason.'}
+                  ? 'The office refuses to save a bill whose readings and total are more than ₹10,000 apart. Correct the readings or the total.'
+                  : 'The readings do not add up to the utility bill. The office saves the bill anyway, but the office cannot finalize it until the reason for the gap is written down in the variance reason.'}
             </p>
           </div>
 
@@ -630,10 +630,10 @@ export default function NewElectricityPage() {
                       </div>
                       <p className="text-2xs font-medium text-(--color-text-muted)">
                         {occupants > 0
-                          ? `${occupants} resident(s) the server lists in this room today, about ${fmtMoney(
+                          ? `${occupants} resident(s) the office lists in this room today, about ${fmtMoney(
                               Math.round(perResident ?? 0),
                             )} each`
-                          : 'The server lists no resident in this room today'}
+                          : 'The office lists no resident in this room today'}
                       </p>
                     </div>
                   );
@@ -641,7 +641,7 @@ export default function NewElectricityPage() {
               </div>
             )}
             <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-              A preview, not the split: the server splits a room amount between the residents who
+              A preview, not the split: the office splits a room amount between the residents who
               were in that room during the billing month, and it writes the exact share on their
               invoice when the bill is distributed.
             </p>
@@ -661,7 +661,7 @@ export default function NewElectricityPage() {
               </p>
               <p className="flex items-start gap-1.5">
                 <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-(--color-warning-600)" />
-                Finalizing locks the readings: the server refuses every later edit of the bill, and
+                Finalizing locks the readings: the office refuses every later edit of the bill, and
                 the office cannot finalize it while the readings do not add up without a reason.
               </p>
               <p className="flex items-start gap-1.5">
@@ -679,7 +679,7 @@ export default function NewElectricityPage() {
               </p>
               <p className="flex items-start gap-1.5">
                 <Bell className="mt-0.5 h-3 w-3 shrink-0 text-(--color-brand-600)" />
-                Every resident the server charged gets an electricity_bill notification with their
+                Every resident the office charged gets an electricity_bill notification with their
                 share. Nobody is told while the bill is a draft.
               </p>
             </div>

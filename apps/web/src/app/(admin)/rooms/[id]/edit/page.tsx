@@ -68,16 +68,16 @@ interface RoomData {
   occupancyCount?: number;
 }
 
-/** The bed letters the server uses, in the order it uses them. */
+/** The bed letters the office uses, in the order it uses them. */
 const BED_IDS = ['A', 'B', 'C', 'D'] as const;
 
 /**
- * The repack the server performs when the sharing type of a room changes.
+ * The repack the office performs when the sharing type of a room changes.
  *
- * The rule is the server's own (apps/api/src/routes/rooms.ts:84-123): the
+ * The rule is the office's own (apps/api/src/routes/rooms.ts:84-123): the
  * occupied beds are sorted by their letter and packed into the first slots of
  * the new sharing type. A resident in bed C of a 3-sharing room therefore
- * moves to bed B of a 2-sharing room, and the server writes the new bed onto
+ * moves to bed B of a 2-sharing room, and the office writes the new bed onto
  * that resident's record (apps/api/src/routes/rooms.ts:544-553). It sends no
  * message: the resident finds out from the portal.
  */
@@ -198,7 +198,7 @@ export default function EditRoomPage() {
   /**
    * What the sharing type change moves.
    *
-   * The server packs the occupied beds into the first letters of the new
+   * The office packs the occupied beds into the first letters of the new
    * sharing type, so a resident whose bed letter changes is moved.
    */
   const sharingMoves = useMemo(
@@ -349,8 +349,8 @@ export default function EditRoomPage() {
         })
         .json<{ success: boolean }>();
 
-      // The room is re-read from the server, so the page the operator lands on
-      // shows the state the server committed and not a local claim about it.
+      // The room is re-read from the office, so the page the operator lands on
+      // shows the state the office committed and not a local claim about it.
       // The bed map of that page is the proof that the residents moved.
       await queryClient.invalidateQueries({ queryKey: ['rooms'] });
       router.push(`/rooms/${roomId}`);
@@ -421,7 +421,7 @@ export default function EditRoomPage() {
                 <div className="mt-2 flex items-start gap-2 rounded-(--radius-md) border border-(--color-warning-300) bg-(--color-warning-50) p-2.5 text-xs text-(--color-warning-800)">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-(--color-warning-600)" />
                   <div>
-                    <span className="font-bold">The server refuses this:</span> the room holds{' '}
+                    <span className="font-bold">The office refuses this:</span> the room holds{' '}
                     {currentOccupancy} resident{currentOccupancy === 1 ? '' : 's'} and a{' '}
                     {watchedSharing} sharing room has {watchedSharing} bed
                     {watchedSharing === 1 ? '' : 's'}. Check a resident out or move one first.
@@ -439,7 +439,7 @@ export default function EditRoomPage() {
                           `${move.tenantName ?? 'A resident'} from bed ${move.from} to bed ${move.to}`,
                       )
                       .join(', ')}
-                    . The server writes the new bed onto their record and sends no message, so they
+                    . The office writes the new bed onto their record and sends no message, so they
                     find out from the portal.
                   </div>
                 </div>
@@ -565,7 +565,7 @@ export default function EditRoomPage() {
         )}
       </FormCard>
 
-      {/* What the save moves, and what the server will not do. The office has
+      {/* What the save moves, and what the office will not do. The office has
           to know before it commits: a bed move changes where someone sleeps. */}
       <div className="mt-4 rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) p-5 shadow-(--shadow-card)">
         <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
@@ -576,7 +576,7 @@ export default function EditRoomPage() {
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
             <span>
               The sharing type rebuilds the beds: the taken beds are packed into the first letters
-              of the new sharing type. The server writes the new bed onto the record of every
+              of the new sharing type. The office writes the new bed onto the record of every
               resident it moves, and it tells nobody.
               {sharingMoves.moves.length > 0
                 ? ` On this room that means: ${sharingMoves.moves
@@ -608,7 +608,7 @@ export default function EditRoomPage() {
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
             <span>
               Unchecking Active takes the room out of the lists a new resident is picked from, and
-              the server recounts the rooms on the floor. The residents of the room are not told.
+              the office recounts the rooms on the floor. The residents of the room are not told.
             </span>
           </li>
           <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
@@ -620,7 +620,7 @@ export default function EditRoomPage() {
           </li>
         </ul>
         <p className="text-2xs mt-3 border-t border-(--border-color) pt-3 font-medium text-(--color-text-muted)">
-          The server writes one update entry in the audit log with the fields that moved, and the
+          The office writes one update entry in the audit log with the fields that moved, and the
           record is the proof. No message reaches the residents of this room about a rent, a floor
           or a sharing type.
         </p>

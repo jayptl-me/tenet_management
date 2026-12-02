@@ -145,7 +145,7 @@ function serviceLabel(key: string, label?: string): string {
 /**
  * One line of the write trail of a floor.
  *
- * The audit entry is the proof of what the office did. The details the server
+ * The audit entry is the proof of what the office did. The details the office
  * wrote with it are what the office is told.
  */
 const FLOOR_FIELD_LABELS: Record<string, string> = {
@@ -212,7 +212,7 @@ export default function FloorDetailPage() {
    *
    * The grid reads the service rows itself, so a write on this page does not
    * reach it. The key remounts it after a write, and the grid reads the rows
-   * the server holds again.
+   * the office holds again.
    */
   const [servicesEpoch, setServicesEpoch] = useState(0);
 
@@ -280,9 +280,9 @@ export default function FloorDetailPage() {
   }, [queryClient, id]);
 
   /**
-   * The floor, as the server holds it.
+   * The floor, as the office holds it.
    *
-   * The room count comes from the server: the room hooks recount the active
+   * The room count comes from the office: the room hooks recount the active
    * rooms of the floor on every room save and retire, so the number the floor
    * carries and the number of rooms on the screen are the same number.
    */
@@ -348,7 +348,7 @@ export default function FloorDetailPage() {
   /**
    * Provision one service on this floor.
    *
-   * The server writes the row with the status operational, stamps it with the
+   * The office writes the row with the status operational, stamps it with the
    * office and the time, and writes a create entry in the audit log under the
    * service. It tells nobody: a row that was missing is a row nobody had
    * reported.
@@ -378,7 +378,7 @@ export default function FloorDetailPage() {
   /**
    * Take a room of this floor out of service.
    *
-   * The server keeps the room record and sets its active flag to false, so
+   * The office keeps the room record and sets its active flag to false, so
    * the room leaves the lists a new resident is picked from, and it recounts
    * the rooms of this floor. It refuses while a resident still occupies the
    * room.
