@@ -46,6 +46,10 @@ import type { IComplaintSlaMetrics } from '@pg/types';
 // shape because the shared DTO of packages/types/src/dashboard.ts carries no
 // pendingVerifications and no roomOccupancyMatrix.
 
+interface DashboardStatsToday {
+  today?: string;
+}
+
 interface RevenueHistoryPoint {
   month: string;
   collected: number;
@@ -115,6 +119,7 @@ interface DashboardStats {
   serviceHistory?: ServiceHistoryEvent[];
   roomOccupancyMatrix?: RoomBedMatrixItem[];
   complaintSla?: IComplaintSlaMetrics;
+  today?: string;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────
@@ -470,8 +475,9 @@ export default function DashboardPage() {
         second: '2-digit',
       })
     : '';
-  const todayLabel = mountNow.toLocaleDateString('en-IN', {
-    timeZone: 'Asia/Kolkata',
+  const houseToday = stats?.today ?? '';
+  const todayDate = houseToday ? new Date(`${houseToday}T12:00:00`) : mountNow;
+  const todayLabel = todayDate.toLocaleDateString('en-IN', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',

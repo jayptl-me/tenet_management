@@ -546,6 +546,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
   return c.json({
     success: true,
     data: {
+      today: dateStringInTZ(now),
       occupancy: {
         totalRooms,
         totalBeds,
