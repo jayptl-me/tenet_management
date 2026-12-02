@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
 const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
@@ -32,6 +32,20 @@ export function verifyCaptureBuild() {
   }
   buildVerified = true;
 }
+export function recordCaptureScreen(name) {
+  const receipt = `${OUT}/BUILD.txt`;
+  if (!existsSync(receipt)) return;
+  const lines = readFileSync(receipt, 'utf8').split('\n').filter(Boolean);
+  const index = lines.findIndex((line) => line.startsWith('screens:'));
+  const existing =
+    index >= 0 ? lines[index].slice('screens:'.length).trim().split(',').filter(Boolean) : [];
+  const screens = [...new Set([...existing, name])].sort();
+  const line = `screens: ${screens.join(',')}`;
+  if (index >= 0) lines[index] = line;
+  else lines.push(line);
+  writeFileSync(receipt, `${lines.join('\n')}\n`);
+}
+
 async function assertRenderedCopy(page, name, mode) {
   const text = await page
     .locator('body')
@@ -75,6 +89,7 @@ async function shot(page, name, mode) {
 export async function captureBoth(page, name) {
   await shot(page, name, 'light');
   await shot(page, name, 'dark');
+  recordCaptureScreen(name);
 }
 
 export async function adminPage() {

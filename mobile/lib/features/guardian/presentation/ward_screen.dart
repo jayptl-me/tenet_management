@@ -331,7 +331,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                             if (dues?['latestMonth'] != null)
                               _row(
                                 'Oldest open cycle',
-                                dues!['latestMonth'].toString(),
+                                'since ${formatMonthLabel(dues!['latestMonth'])}',
                               ),
                             if (!isClear) ...[
                               const SizedBox(height: 12),

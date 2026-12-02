@@ -486,6 +486,88 @@ if (tenants.length >= 3 && admin) {
       inserted.attendance += 1;
   }
 
+  // The resident home's "today" card must show a working house: dinner is
+  // published, the resident has a laundry slot today, and the attendance stamp
+  // is at a plausible hour. Existing rows are corrected, never deleted.
+  await db.collection('dailymenus').updateOne(
+    { date: today },
+    {
+      $set: {
+        date: today,
+        meals: {
+          breakfast: [
+            { name: 'Poha', description: 'With peanuts and coriander', category: 'main' },
+            { name: 'Tea', description: '', category: 'drink' },
+          ],
+          lunch: [
+            { name: 'Rajma chawal', description: 'With salad', category: 'main' },
+            { name: 'Curd', description: '', category: 'side' },
+          ],
+          dinner: [
+            { name: 'Paneer sabzi', description: 'With roti', category: 'main' },
+            { name: 'Dal fry', description: '', category: 'main' },
+            { name: 'Jeera rice', description: '', category: 'main' },
+          ],
+          snacks: [{ name: 'Pakoda', description: 'With evening tea', category: 'snack' }],
+        },
+        archivedAt: null,
+        archivedBy: null,
+        archiveReason: '',
+      },
+      $setOnInsert: { createdAt: now },
+    },
+    { upsert: true },
+  );
+  await db.collection('laundryslots').updateOne(
+    { tenantId: tenants[0]._id, slotDate: today, slotTime: '18:30' },
+    {
+      $set: {
+        tenantId: tenants[0]._id,
+        slotDate: today,
+        slotTime: '18:30',
+        items: 4,
+        status: 'confirmed',
+        notes: 'Two shirts, one bedsheet and one towel',
+        archivedAt: null,
+        archivedBy: null,
+        archiveReason: '',
+      },
+      $setOnInsert: { createdAt: now },
+    },
+    { upsert: true },
+  );
+  await db.collection('attendancerecords').updateMany(
+    { tenantId: tenants[0]._id, date: today },
+    {
+      $set: {
+        checkIn: new Date(`${today}T08:42:00.000Z`),
+        checkOut: new Date(`${today}T18:36:00.000Z`),
+        status: 'present',
+      },
+    },
+  );
+
+  // Room R01 is a lived-in PG room, so its appliance list is concrete rather
+  // than an empty placeholder.
+  const r01 = await db.collection('rooms').findOne({ roomNumber: 'R01' });
+  if (r01) {
+    await db.collection('rooms').updateOne(
+      { _id: r01._id },
+      {
+        $set: {
+          roomAmenities: [
+            { amenityKey: 'bed', status: 'operational' },
+            { amenityKey: 'cupboard', status: 'operational' },
+            { amenityKey: 'fan', status: 'operational' },
+            { amenityKey: 'geyser', status: 'operational' },
+            { amenityKey: 'desk', status: 'operational' },
+            { amenityKey: 'wifi', status: 'operational' },
+          ],
+        },
+      },
+    );
+  }
+
   const leaveStart = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
   const leaveEnd = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10);
   inserted.leaves = (await ensure(

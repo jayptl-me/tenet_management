@@ -84,7 +84,7 @@ function formatDateTime(value?: string | null): string {
   return parsed.toLocaleString('en-IN', {
     day: '2-digit',
     month: 'short',
-    hour: '2-digit',
+    hour: 'numeric',
     minute: '2-digit',
   });
 }
@@ -578,6 +578,7 @@ function VisitorsContent() {
   const columns: DataTableColumn<VisitorRow>[] = [
     {
       header: 'Visitor',
+      className: 'min-w-40',
       accessor: (row) => (
         <div>
           <Link
@@ -595,13 +596,14 @@ function VisitorsContent() {
     },
     {
       header: 'Who they visit',
+      className: 'min-w-52 whitespace-nowrap',
       accessor: (row) => (
         <div>
           {row.tenant?._id ? (
             <Link
               href={`/tenants/${row.tenant._id}`}
               onClick={(e) => e.stopPropagation()}
-              className="font-semibold text-(--color-brand-600) hover:underline"
+              className="font-semibold text-(--color-text-primary) hover:underline"
             >
               {row.tenant.user?.name ?? 'View the resident'}
             </Link>
@@ -613,7 +615,7 @@ function VisitorsContent() {
               <Link
                 href={`/rooms/${row.tenant.room._id}`}
                 onClick={(e) => e.stopPropagation()}
-                className="font-semibold text-(--color-brand-600) hover:underline"
+                className="font-mono font-semibold text-(--color-text-primary) hover:underline"
               >
                 Room {row.tenant.room.roomNumber ?? '—'}
               </Link>
@@ -628,56 +630,50 @@ function VisitorsContent() {
     },
     {
       header: 'Expected',
+      className: 'min-w-40 whitespace-nowrap',
       accessor: (row) => {
         const expected = expectedWindow(row.expectedArrival);
         return (
-          <div>
-            <div className="text-xs font-semibold text-(--color-text-primary)">
-              {formatDateTime(row.expectedArrival)}
-            </div>
-            <div
-              className={
-                expected.overdue
-                  ? 'text-2xs font-semibold text-(--color-warning-700)'
-                  : 'text-2xs font-semibold text-(--color-text-muted)'
-              }
-            >
-              {expected.label}
-            </div>
+          <div className="text-xs font-semibold whitespace-nowrap text-(--color-text-primary)">
+            {formatDateTime(row.expectedArrival)}
+            {expected.overdue ? (
+              <span className="text-(--color-warning-700)">
+                {' '}
+                · overdue {expected.label.replace('Overdue by ', '')}
+              </span>
+            ) : null}
           </div>
         );
       },
     },
     {
       header: 'Gate stamp',
+      className: 'min-w-36 whitespace-nowrap',
       accessor: (row) => {
         if (row.status === 'arrived') {
           return (
             <div>
-              <div className="text-xs font-semibold text-(--color-text-primary)">
+              <div className="text-xs font-semibold whitespace-nowrap text-(--color-text-primary)">
                 In {formatDateTime(row.actualArrival)}
               </div>
-              <div className="text-2xs text-(--color-text-muted)">inside now</div>
             </div>
           );
         }
         if (row.status === 'departed') {
           return (
             <div>
-              <div className="text-xs font-semibold text-(--color-text-primary)">
+              <div className="text-xs font-semibold whitespace-nowrap text-(--color-text-primary)">
                 Out {formatDateTime(row.actualDeparture)}
-              </div>
-              <div className="text-2xs text-(--color-text-muted)">
-                in {formatDateTime(row.actualArrival)}
               </div>
             </div>
           );
         }
-        return <span className="text-xs text-(--color-text-muted)">Not stamped yet</span>;
+        return <span className="text-xs text-(--color-text-muted)">—</span>;
       },
     },
     {
       header: 'Status',
+      className: 'whitespace-nowrap',
       accessor: (row) => (
         <StatusWord
           variant={statusToVariant(row.status)}
@@ -687,6 +683,7 @@ function VisitorsContent() {
     },
     {
       header: 'Actions',
+      className: 'min-w-64 whitespace-nowrap',
       accessor: (row) => (
         <TableActions
           onView={() => router.push(`/visitors/${row._id}`)}
@@ -904,7 +901,7 @@ function VisitorsContent() {
                   <Link
                     href={`/tenants/${row.tenant._id}`}
                     onClick={(e) => e.stopPropagation()}
-                    className="font-semibold text-(--color-brand-600) hover:underline"
+                    className="font-semibold text-(--color-text-primary) hover:underline"
                   >
                     {row.tenant.user?.name ?? 'View the resident'}
                   </Link>
@@ -917,7 +914,7 @@ function VisitorsContent() {
                     <Link
                       href={`/rooms/${row.tenant.room._id}`}
                       onClick={(e) => e.stopPropagation()}
-                      className="font-semibold text-(--color-brand-600) hover:underline"
+                      className="font-mono font-semibold text-(--color-text-primary) hover:underline"
                     >
                       Room {row.tenant.room.roomNumber ?? '—'}
                     </Link>
@@ -943,10 +940,6 @@ function VisitorsContent() {
           );
         }}
       />
-
-      <p className="text-2xs font-medium text-(--color-text-muted)">
-        Counts cover every pass matching the current filters.
-      </p>
 
       <ConfirmModal
         open={!!deleteTarget}

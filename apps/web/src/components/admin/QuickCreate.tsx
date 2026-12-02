@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Plus,
   Search,
@@ -105,6 +105,7 @@ const createActions: CreateAction[] = [
 
 export function QuickCreate() {
   const router = useRouter();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const { data: appConfig } = useAppConfigPublic();
@@ -134,6 +135,8 @@ export function QuickCreate() {
       return true;
     });
   }, [search, appConfig]);
+
+  if (pathname.startsWith('/visitors')) return null;
 
   return (
     <>

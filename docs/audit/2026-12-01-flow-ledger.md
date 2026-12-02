@@ -2101,3 +2101,15 @@ The guardian/visitor round is captured from the graded product source `b4c1da745
 Audit trail, export, dashboard and settings were opened as real screens before edit. Dashboard already showed the seeded stay history and readable room codes; the concrete defects were in the other three surfaces. Audit trail filters now live in the address bar, search is answered by the API across the filtered set rather than only the visible page, action words use dot-plus-word instead of pills, raw record ids are removed from the screen, and detail metadata is rendered as labelled facts rather than a JSON dump. Export now states the real number of datasets, uses operator copy, and removes the false compliance/engineering claims. Settings tabs wrap instead of clipping, image help no longer prints a host, and the security copy names the operator task. Proof so far: API typecheck exit 0; web typecheck exit 0; copy/theme/archive guards exit 0; format exit 0; lint exit 0 with pre-existing warnings; focused module HTTP suite exit 0 (`Test Files 1 passed (1)`, `Tests 1 passed (1)`), including the new audit-search assertion. Visual recapture is owed on the exact commit.
 
 Follow-up on the same operations pass: the first pinned capture exposed the audit search text clipping inside its input, so the search field is widened; the surface and navigation now say "audit trail" in operator copy rather than "audit logs". This fix invalidates the first operations capture and requires a fresh exact-sha capture before landing.
+
+## Round-2 certification fix batch - landed code, audit pending
+
+Round 2 on the guardian/visitor/tenant evidence found one evidence-system blocker and eight product/data findings. This batch makes the evidence truthful and fixes the findings:
+
+- Capture receipts now record the exact screen ids they rendered as `screens:` inside each `BUILD.txt`; a stamp no longer claims screens outside the batch.
+- Capture seed preparation now gives the resident home real working facts for today: a published dinner menu, a confirmed 18:30 laundry slot, and an 08:42 attendance mark. Room R01 now has bed, cupboard, fan, geyser, desk and Wi-Fi records.
+- Visitor tables keep expected times and gate stamps on one line, use normal ink for resident names and mono for room codes, show a dash where no stamp exists, and drop the query-explanation sentence. The global quick-create control is hidden on visitor routes because the desk already has its own Register Visitor action.
+- Guardian fee history writes `since December 2026` rather than a raw year-month key.
+- Roommate directory initials now use the same two-letter initials as the bed blueprint cards.
+
+Local checks before commit: web typecheck exit 0; Flutter analyze exit 0 (`No issues found!`); `check:copy` exit 0 (`7 finding(s) in 6 file(s); 7 excused by the baseline, 0 new`); `check:archive-actions` exit 0; `check:theme-tokens` exit 0; web lint exit 0 with pre-existing warnings. Fresh-clone grade, exact-sha capture and landing are still owed.
