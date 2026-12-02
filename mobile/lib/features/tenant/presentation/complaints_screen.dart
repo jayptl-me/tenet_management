@@ -310,6 +310,8 @@ class _ComplaintCard extends StatelessWidget {
         return Icons.wifi_rounded;
       case 'water':
         return Icons.water_drop_rounded;
+      case 'geyser':
+        return Icons.hot_tub_outlined;
       case 'electricity':
         return Icons.bolt_rounded;
       case 'food_quality':
@@ -480,6 +482,7 @@ class _RaiseComplaintBottomSheetState
   static const _categories = [
     ('wifi', 'Wi-Fi', Icons.wifi_rounded),
     ('water', 'Water', Icons.water_drop_rounded),
+    ('geyser', 'Geyser', Icons.hot_tub_outlined),
     ('electricity', 'Electricity', Icons.bolt_rounded),
     ('cleaning_room', 'Room Clean', Icons.cleaning_services_rounded),
     ('cleaning_washroom', 'Washroom', Icons.bathtub_rounded),

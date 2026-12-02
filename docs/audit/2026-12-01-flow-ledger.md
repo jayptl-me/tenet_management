@@ -2168,6 +2168,16 @@ Automated proof before capture: `flutter analyze` exit 0 (`No issues found!`); F
 
 Pinned capture proof now exists in `docs/audit/captures/2026-12-03-tenant-remainder-v2/`. The build receipt is `docs/audit/captures/2026-12-03-tenant-remainder-v2/BUILD.txt` with `sha` and `source_sha` `3cc2ae4a4d1993f0a6c561ca8e5e590e6bc251f3`, built at `2026-12-02T20:41:51Z`; later commits in this batch changed audit scripts and seed data only, not product source. One clean tenant pass rendered 11 screens / 22 images: the eight named screens plus resolved-complaint, tomorrow-menu and previous-month-electricity URL-state screens. Capture runner exit 0 with `tenantPortalCapture.passed: 22`, `failed: 0`, `notes: []`. Manifest validation exit 0: tenant screens 11, images 22, byte-identical light/dark pairs 0, missing pair halves 0, unclaimed images 0. The first attempted pass is invalid and was not committed because the browser clock used UTC while the house API uses Asia/Kolkata; capture preparation and browser capture now align on the house timezone, and the final images show the same business date on screen and in server data. Key meals, electricity, complaints, notices and profile images were visually inspected before this ledger row was written. This batch is lane-only and `dj/features` remains held at `43dcec0f2913b48b014426f5212fb176c62d4330`.
 
+## 3 December 2026 - visual review blocker batch (lane only, not landed)
+
+Pre-batch resident truth corrections verified before Jay's visual-review queue arrived:
+
+- Floor services now distinguish geyser complaints from general water complaints. `geyser` is a real complaint category across API validation, admin forms, resident complaint creation, service mapping and capture data, so the services cards do not repeat one water count on two different services.
+- Laundry's "next slot" now considers only booked/confirmed slots whose date-time has not passed. Past confirmed slots remain in history but cannot be presented as the next slot.
+- The measured laundry page at 900px reports `innerWidth: 900`, `scrollWidth: 900`, `bodyWidth: 900` and `clientWidth: 900`; the earlier 1016px capture width was a full-page capture artifact, not app horizontal overflow.
+
+Automated proof: `flutter analyze` exit 0; API typecheck exit 0; web typecheck exit 0; focused API module HTTP suite exit 0 (`Test Files 1 passed (1)`, `Tests 1 passed (1)`).
+
 ## 3 December 2026 - archive-integrity correction batch (lane only, not landed)
 
 Independent review of the landed no-delete work found five archive-integrity defects. This batch is the lane correction, in Jay's order:
