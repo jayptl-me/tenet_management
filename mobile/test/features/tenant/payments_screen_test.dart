@@ -11,7 +11,8 @@ import 'package:tenet_pg_portal/features/tenant/presentation/payments_screen.dar
 
 class MockTenantRepository extends Mock implements TenantRepository {}
 
-class AuthNotifierMock extends StateNotifier<AuthState> implements AuthNotifier {
+class AuthNotifierMock extends StateNotifier<AuthState>
+    implements AuthNotifier {
   AuthNotifierMock(super.initialState);
 
   @override
@@ -104,7 +105,9 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  testWidgets('the pending card says what the office does and what the resident is told', (tester) async {
+  testWidgets(
+      'the pending card says what the office does and what the resident is told',
+      (tester) async {
     useTallViewport(tester);
     when(() => mockRepo.myPayments()).thenAnswer((_) async => [
           {
@@ -128,11 +131,11 @@ void main() {
 
     // What the office will do, and what the resident will be told.
     expect(
-      find.textContaining('The office will check this UTR'),
+      find.textContaining('The office is checking this payment'),
       findsOneWidget,
     );
     expect(
-      find.textContaining('notification when it is verified, rejected or voided'),
+      find.textContaining('accepted or rejected'),
       findsOneWidget,
     );
 
@@ -140,7 +143,9 @@ void main() {
     expect(find.textContaining('The admin will confirm'), findsNothing);
   });
 
-  testWidgets('the pending card offers the office receipt for the money the resident sent', (tester) async {
+  testWidgets(
+      'the pending card offers the office receipt for the money the resident sent',
+      (tester) async {
     useTallViewport(tester);
     when(() => mockRepo.myPayments()).thenAnswer((_) async => [
           {
@@ -162,7 +167,8 @@ void main() {
     expect(find.text('View receipt'), findsOneWidget);
   });
 
-  testWidgets('the empty state offers the outstanding balance as the next step', (tester) async {
+  testWidgets('the empty state offers the outstanding balance as the next step',
+      (tester) async {
     useTallViewport(tester);
     when(() => mockRepo.myPayments()).thenAnswer((_) async => []);
     when(() => mockRepo.myInvoices()).thenAnswer((_) async => [openInvoice()]);
@@ -179,12 +185,19 @@ void main() {
     );
   });
 
-  testWidgets('the empty state next step pays the invoice that still has a balance', (tester) async {
+  testWidgets(
+      'the empty state next step pays the invoice that still has a balance',
+      (tester) async {
     useTallViewport(tester);
     when(() => mockRepo.myPayments()).thenAnswer((_) async => []);
     when(() => mockRepo.myInvoices()).thenAnswer((_) async => [
-          openInvoice(id: 'inv-1', number: 'INV-2026-001', balance: 0, status: 'sent'),
-          openInvoice(id: 'inv-2', number: 'INV-2026-002', balance: 6000, status: 'sent'),
+          openInvoice(
+              id: 'inv-1', number: 'INV-2026-001', balance: 0, status: 'sent'),
+          openInvoice(
+              id: 'inv-2',
+              number: 'INV-2026-002',
+              balance: 6000,
+              status: 'sent'),
         ]);
     when(() => mockRepo.paymentQrCode(any())).thenAnswer((invocation) async {
       final id = invocation.positionalArguments.first as String;
@@ -203,7 +216,9 @@ void main() {
     verify(() => mockRepo.paymentQrCode('inv-2')).called(1);
   });
 
-  testWidgets('the empty state says in words that no action is needed when nothing is due', (tester) async {
+  testWidgets(
+      'the empty state says in words that no action is needed when nothing is due',
+      (tester) async {
     useTallViewport(tester);
     when(() => mockRepo.myPayments()).thenAnswer((_) async => []);
     when(() => mockRepo.myInvoices()).thenAnswer((_) async => []);
@@ -221,7 +236,9 @@ void main() {
     );
   });
 
-  testWidgets('after a UTR is submitted the portal shows the receipt the server issued', (tester) async {
+  testWidgets(
+      'after a UTR is submitted the portal shows the receipt the server issued',
+      (tester) async {
     useTallViewport(tester);
     when(() => mockRepo.myPayments()).thenAnswer((_) async => []);
     when(() => mockRepo.myInvoices()).thenAnswer((_) async => [openInvoice()]);
@@ -232,11 +249,11 @@ void main() {
           utrNumber: any(named: 'utrNumber'),
           screenshotUrl: any(named: 'screenshotUrl'),
         )).thenAnswer((_) async => {
-              '_id': 'pay-77',
-              'amount': 6000,
-              'method': 'upi',
-              'status': 'pending_verification',
-            });
+          '_id': 'pay-77',
+          'amount': 6000,
+          'method': 'upi',
+          'status': 'pending_verification',
+        });
     when(() => mockRepo.paymentReceipt('pay-77')).thenAnswer((_) async => {
           '_id': 'pay-77',
           'amount': 6000,
