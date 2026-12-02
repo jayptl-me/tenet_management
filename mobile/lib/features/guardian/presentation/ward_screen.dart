@@ -27,6 +27,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
   String? _error;
   bool _featureDisabled = false;
   Map<String, dynamic>? _ward;
+  List<Map<String, dynamic>> _todayAttendance = [];
 
   @override
   void initState() {
@@ -41,10 +42,20 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
       _featureDisabled = false;
     });
     try {
-      final ward = await ref.read(guardianRepositoryProvider).ward();
+      final repo = ref.read(guardianRepositoryProvider);
+      final now = DateTime.now();
+      final today =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final results = await Future.wait([
+        repo.ward(),
+        repo
+            .wardAttendance(fromDate: today, toDate: today, limit: 5)
+            .catchError((_) => <Map<String, dynamic>>[]),
+      ]);
       if (!mounted) return;
       setState(() {
-        _ward = ward;
+        _ward = results[0] as Map<String, dynamic>?;
+        _todayAttendance = results[1] as List<Map<String, dynamic>>;
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -62,6 +73,20 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
         _loading = false;
       });
     }
+  }
+
+  String _todayLine() {
+    if (_todayAttendance.isEmpty) return 'Today: no attendance mark yet';
+    final row = _todayAttendance.first;
+    final status =
+        (row['status']?.toString() ?? 'unknown').replaceAll('_', ' ');
+    if (status == 'present') {
+      final marked = formatTime(row['checkInTime'] ?? row['checkIn']);
+      return marked == '—'
+          ? 'Today: present'
+          : 'Today: present, marked $marked';
+    }
+    return 'Today: $status';
   }
 
   Future<void> _callNumber(String phone) async {
@@ -136,7 +161,9 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   Text(
-                    'Signed in as ${user?.name ?? 'guardian'}',
+                    _ward == null
+                        ? 'Signed in as ${user?.name ?? 'guardian'}'
+                        : 'Your ward, $wardName',
                     style: TextStyle(
                       color: cs.onSurfaceVariant,
                       fontWeight: FontWeight.w600,
@@ -215,13 +242,54 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                             const Divider(height: 24),
                             _row('Floor', floorLabel ?? '--'),
                             _row('Move-in', formatDate(moveIn)),
+                            const SizedBox(height: 10),
+                            InkWell(
+                              onTap: () => context.push('/guardian/attendance'),
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: cs.surfaceContainerHighest
+                                      .withValues(alpha: 0.45),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.event_available_outlined,
+                                      size: 17,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _todayLine(),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: cs.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                    Icon(
+                                      Icons.chevron_right,
+                                      size: 18,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                             if (wardPhone.isNotEmpty)
                               Padding(
                                 padding: const EdgeInsets.only(top: 10),
                                 child: OutlinedButton.icon(
                                   onPressed: () => _callNumber(wardPhone),
-                                  icon: const Icon(Icons.call_outlined,
-                                      size: 18),
+                                  icon:
+                                      const Icon(Icons.call_outlined, size: 18),
                                   label: const Text('Call ward'),
                                 ),
                               ),
@@ -239,8 +307,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
-                              mainAxisAlignment:
-                                  MainAxisAlignment.spaceBetween,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 const Text(
                                   'Fee & Rent Status',
@@ -305,16 +372,14 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                         children: [
                           if (features?.attendanceEnabled == true) ...[
                             ListTile(
-                              leading: const Icon(
-                                  Icons.calendar_month_outlined,
+                              leading: const Icon(Icons.calendar_month_outlined,
                                   color: AppTheme.brand),
                               title: const Text('Ward Attendance',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w700)),
+                                  style:
+                                      TextStyle(fontWeight: FontWeight.w700)),
                               subtitle: const Text(
                                   'View ward attendance history grouped by month'),
-                              trailing:
-                                  const Icon(Icons.chevron_right),
+                              trailing: const Icon(Icons.chevron_right),
                               onTap: () => context.go('/guardian/attendance'),
                             ),
                             const Divider(height: 1),
@@ -323,12 +388,10 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                             leading: const Icon(Icons.campaign_outlined,
                                 color: AppTheme.brand),
                             title: const Text('PG Notices',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w700)),
+                                style: TextStyle(fontWeight: FontWeight.w700)),
                             subtitle: const Text(
                                 'View updates and announcements from the PG'),
-                            trailing:
-                                const Icon(Icons.chevron_right),
+                            trailing: const Icon(Icons.chevron_right),
                             onTap: () => context.go('/guardian/notices'),
                           ),
                         ],
@@ -345,8 +408,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                           children: [
                             const Text(
                               'Your link',
-                              style:
-                                  TextStyle(fontWeight: FontWeight.w800),
+                              style: TextStyle(fontWeight: FontWeight.w800),
                             ),
                             const SizedBox(height: 8),
                             _row(
@@ -367,8 +429,8 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                     const SizedBox(height: 16),
                     Card(
                       child: ListTile(
-                        leading: const Icon(Icons.logout,
-                            color: AppTheme.danger),
+                        leading:
+                            const Icon(Icons.logout, color: AppTheme.danger),
                         title: const Text(
                           'Sign out',
                           style: TextStyle(
@@ -376,8 +438,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        subtitle:
-                            const Text('Log out of the guardian portal'),
+                        subtitle: const Text('Log out of the guardian portal'),
                         onTap: () => _confirmSignOut(context),
                       ),
                     ),
@@ -432,8 +493,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style:
-                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
             ),
           ),
         ],

@@ -4,18 +4,7 @@ import { useCallback, useMemo, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Plus,
-  DoorOpen,
-  Download,
-  Search,
-  Info,
-  TriangleAlert,
-  LogIn,
-  LogOut,
-  Ban,
-  CheckCircle2,
-} from 'lucide-react';
+import { Plus, DoorOpen, Download, Search, LogIn, LogOut, Ban, CheckCircle2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
@@ -26,7 +15,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
-import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
+import { statusToVariant } from '@/components/ui/StatusBadge';
+import type { StatusVariant } from '@pg/types';
 import { TableActions, type TableAction } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PageBand } from '@/components/ui/PageBand';
@@ -177,6 +167,25 @@ function gateState(row: VisitorRow): {
     detail: `expected ${formatDateTime(row.expectedArrival)}`,
     tone: expected.overdue ? 'warning' : 'neutral',
   };
+}
+
+function StatusWord({ variant, label }: { variant: StatusVariant; label: string }) {
+  const dotClass =
+    variant === 'success'
+      ? 'bg-(--color-success-500)'
+      : variant === 'warning'
+        ? 'bg-(--color-warning-500)'
+        : variant === 'danger'
+          ? 'bg-(--color-danger-500)'
+          : variant === 'info'
+            ? 'bg-(--color-brand-500)'
+            : 'bg-(--color-text-muted)';
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--color-text-secondary)">
+      <span aria-hidden className={`h-2 w-2 rounded-full ${dotClass}`} />
+      {label}
+    </span>
+  );
 }
 
 // ── Filter vocabulary ──────────────────────────────────────────────────
@@ -640,21 +649,37 @@ function VisitorsContent() {
       },
     },
     {
-      header: 'At the gate',
+      header: 'Gate stamp',
       accessor: (row) => {
-        const gate = gateState(row);
-        return (
-          <div>
-            <StatusBadge variant={gate.tone} label={gate.label} size="xs" />
-            <div className="text-2xs text-(--color-text-muted)">{gate.detail}</div>
-          </div>
-        );
+        if (row.status === 'arrived') {
+          return (
+            <div>
+              <div className="text-xs font-semibold text-(--color-text-primary)">
+                In {formatDateTime(row.actualArrival)}
+              </div>
+              <div className="text-2xs text-(--color-text-muted)">inside now</div>
+            </div>
+          );
+        }
+        if (row.status === 'departed') {
+          return (
+            <div>
+              <div className="text-xs font-semibold text-(--color-text-primary)">
+                Out {formatDateTime(row.actualDeparture)}
+              </div>
+              <div className="text-2xs text-(--color-text-muted)">
+                in {formatDateTime(row.actualArrival)}
+              </div>
+            </div>
+          );
+        }
+        return <span className="text-xs text-(--color-text-muted)">Not stamped yet</span>;
       },
     },
     {
       header: 'Status',
       accessor: (row) => (
-        <StatusBadge
+        <StatusWord
           variant={statusToVariant(row.status)}
           label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
         />
@@ -669,6 +694,8 @@ function VisitorsContent() {
           onDelete={() => setDeleteTarget(row)}
           deleteLabel="Archive"
           extra={gateActionsOf(row)}
+          size="sm"
+          compact={false}
         />
       ),
     },
@@ -864,7 +891,7 @@ function VisitorsContent() {
                 >
                   {row.name}
                 </Link>
-                <StatusBadge
+                <StatusWord
                   variant={statusToVariant(row.status)}
                   label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
                 />
@@ -917,32 +944,9 @@ function VisitorsContent() {
         }}
       />
 
-      {/* What the columns and the numbers mean. A gate sheet is read fast, and
-          a number nobody can place is a number nobody trusts. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
-        <p>
-          <Info className="mr-1 inline h-3 w-3" />
-          Every number in the band covers the whole filtered set (the search and the resident), not
-          over the page on screen. The filters and the tab live in the address bar, so this view of
-          the gate is a link.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">On site now</strong> is the number of
-          passes still counted as arrived. A visitor stays on site until the gate stamps the
-          departure, so a person who walked out without being stamped out is still on this number.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">At the gate</strong> is the clock of the
-          pass: when it was expected, when it came in and when it left. The office stamps the
-          arrival and the departure; those timestamps stay on the pass.
-        </p>
-        <p>
-          <TriangleAlert className="mr-1 inline h-3 w-3" />
-          The gate actions in the row are the ones available for that state: a pass that is expected
-          can arrive or be refused, a pass that arrived can leave, a cancelled pass can be approved
-          again. Anything else is refused.
-        </p>
-      </div>
+      <p className="text-2xs font-medium text-(--color-text-muted)">
+        Counts cover every pass matching the current filters.
+      </p>
 
       <ConfirmModal
         open={!!deleteTarget}
