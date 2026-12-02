@@ -413,6 +413,30 @@ if (tenants.length >= 3 && admin) {
     .collection('attendancerecords')
     .updateMany({ notes: fixtureText }, { $set: { notes: 'Back for the night' } });
 
+  // Genuine guardian links for active house residents are capture data, not proof
+  // residue. Restore them while leaving proof-linked guardian rows archived.
+  const linkedGuardians = await db
+    .collection('guardians')
+    .find({ tenantId: { $in: tenants.map((tenant) => tenant._id) } })
+    .toArray();
+  for (const guardian of linkedGuardians) {
+    const proof = hasFixtureText(guardian);
+    await db.collection('guardians').updateOne(
+      { _id: guardian._id },
+      {
+        $set: proof
+          ? { isActive: false, isArchived: true, archivedAt: now, archiveReason }
+          : {
+              isActive: true,
+              isArchived: false,
+              archivedAt: null,
+              archivedBy: null,
+              archiveReason: '',
+            },
+      },
+    );
+  }
+
   const arrival = new Date();
   arrival.setHours(15, 10, 0, 0);
   const departure = new Date();

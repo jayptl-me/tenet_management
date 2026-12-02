@@ -2065,7 +2065,7 @@ Pinned-admin audit follow-up, landed not yet audited: dark fallback now defines 
 
 ## 2026-12-02 guardian and visitor-desk addendum
 
-Guardian and visitor-desk audit follow-up, landed not yet audited: the guardian ward card now names the relationship once, answers today with the ward's attendance state and check-in time before the money card, and links that line to ward attendance. The visitor desk keeps one clerk-facing sentence on the page and moves the count/action explanation to `docs/operator-guide.md`; expected time and gate stamps are separate columns, status renders as dot plus word, and row actions carry visible labels. Capture preparation now caps unread notices for inactive resident and guardian accounts too, so the office badge reads the realistic local count (`2`) instead of proof-run volume. Focused guardian widget proof passes 1/1; full Flutter suite passes 54/54 locally; typecheck, lint, format, copy and archive guards exit 0.
+Guardian and visitor-desk audit follow-up, landed not yet audited: the guardian ward card now names the relationship once, answers today with the ward's attendance state and check-in time before the money card, and links that line to ward attendance. The visitor desk keeps one clerk-facing sentence on the page and moves the count/action explanation to `docs/operator-guide.md`; expected time and gate stamps are separate columns, status renders as dot plus word, and row actions carry visible labels. Capture preparation now caps unread notices for inactive resident and guardian accounts too, so the office badge reads the realistic local count (`2`) instead of proof-run volume; genuine guardian links are restored while proof-labelled guardian rows stay archived. Focused guardian widget proof passes 1/1; full Flutter suite passes 54/54 locally; typecheck, lint, format, copy and archive guards exit 0.
 
 ## OPEN product decisions
 
@@ -2090,4 +2090,4 @@ Latest tenant washing-machine design proof: design walk 7 passed, 0 failed; acti
 
 ## Grade line
 
-`c05223c31260d705c82e2087f16a7ff526c60f2e`: GREEN fresh-clone receipt at `docs/audit/receipts/c05223c31260d705c82e2087f16a7ff526c60f2e.md`; landed through `254fe2e6858d7bb96b94c02ba68008559c90bd3c` on `dj/features`. Later guardian/visitor work is landed on the lane but not yet graded or audited.
+`b4c1da7455e9302240e79ec69fd0d5f2e85df0e0`: GREEN fresh-clone receipt at `docs/audit/receipts/b4c1da7455e9302240e79ec69fd0d5f2e85df0e0.md`; API 181/181, Flutter 54/54. Landing and visual audit remain separate gates.
