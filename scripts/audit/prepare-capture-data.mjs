@@ -1228,6 +1228,81 @@ inserted.enquiries = (await ensure(
   ? 1
   : 0;
 
+// Capture proof cannot show a billing month before the stay it bills. Keep the
+// money rows and correct the stay boundary backwards to the earliest invoice.
+{
+  const invoiceRows = await db
+    .collection('invoices')
+    .find({ month: /^\d{4}-\d{2}$/ })
+    .toArray();
+  const earliestByTenant = new Map();
+  for (const invoice of invoiceRows) {
+    const key = String(invoice.tenantId ?? '');
+    if (!key) continue;
+    if (!earliestByTenant.has(key) || invoice.month < earliestByTenant.get(key)) {
+      earliestByTenant.set(key, invoice.month);
+    }
+  }
+  for (const [tenantId, month] of earliestByTenant) {
+    const tenant = await db.collection('tenants').findOne({ _id: tenantId });
+    if (!tenant?.moveInDate) continue;
+    const moveIn = new Date(tenant.moveInDate);
+    const moveInMonth = `${moveIn.getUTCFullYear()}-${String(moveIn.getUTCMonth() + 1).padStart(2, '0')}`;
+    if (month < moveInMonth) {
+      await db
+        .collection('tenants')
+        .updateOne(
+          { _id: tenant._id },
+          { $set: { moveInDate: new Date(`${month}-01T00:00:00.000Z`), updatedAt: now } },
+        );
+    }
+  }
+}
+
+// Assets in fixture data predate the write path's audit hook. Give each live
+// fixture asset the create entry its detail page says exists, without touching
+// the asset itself.
+{
+  const adminUser = await db.collection('users').findOne({ role: 'admin' });
+  if (adminUser) {
+    const liveAssets = await db.collection('assets').find({ archivedAt: null }).toArray();
+    for (const asset of liveAssets) {
+      const exists = await db.collection('auditlogs').findOne({
+        action: 'create',
+        resource: 'asset',
+        resourceId: String(asset._id),
+      });
+      if (!exists) {
+        await db.collection('auditlogs').insertOne({
+          userId: adminUser._id,
+          action: 'create',
+          resource: 'asset',
+          resourceId: String(asset._id),
+          details: { name: asset.name, category: asset.category, quantity: asset.quantity },
+          timestamp: asset.createdAt ?? now,
+          createdAt: asset.createdAt ?? now,
+          updatedAt: asset.createdAt ?? now,
+        });
+      }
+    }
+  }
+}
+
+// A completed attendance row was not written before the departure it carries.
+// Stamp direct fixture rows at the later of their check-in and check-out.
+await db.collection('attendancerecords').updateMany({ checkOutTime: { $ne: null } }, [
+  {
+    $set: {
+      createdAt: {
+        $cond: [{ $gt: ['$checkOutTime', '$createdAt'] }, '$checkOutTime', '$createdAt'],
+      },
+      updatedAt: {
+        $cond: [{ $gt: ['$checkOutTime', '$updatedAt'] }, '$checkOutTime', '$updatedAt'],
+      },
+    },
+  },
+]);
+
 console.log(
   JSON.stringify(
     {

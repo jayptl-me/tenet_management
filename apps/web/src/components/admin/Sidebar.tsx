@@ -249,7 +249,9 @@ export function Sidebar() {
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['overview']));
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(
+    new Set(navSections.map((section) => section.id)),
+  );
   const [pinned, setPinned] = useState<string[]>(loadPinned);
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [appliedPath, setAppliedPath] = useState<string | undefined>(undefined);
@@ -278,7 +280,7 @@ export function Sidebar() {
       if (
         section.items.some((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
       ) {
-        setExpandedSections(new Set([section.id]));
+        setExpandedSections((previous) => new Set([...previous, section.id]));
         break;
       }
     }

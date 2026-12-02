@@ -395,12 +395,12 @@ function AttendanceContent() {
   const ledgerScope = useMemo(() => {
     const params = new URLSearchParams();
     if (urlDay !== '') params.set('date', urlDay);
-    else {
+    else if (fromDate !== '' || toDate !== '') {
       if (fromDate !== '') params.set('fromDate', fromDate);
       if (toDate !== '') params.set('toDate', toDate);
-    }
+    } else if (boardDay !== '') params.set('date', boardDay);
     return params;
-  }, [urlDay, fromDate, toDate]);
+  }, [urlDay, fromDate, toDate, boardDay]);
 
   /** The filters of the ledger, without the status the tab strip holds. */
   const ledgerFilters = useMemo(() => {

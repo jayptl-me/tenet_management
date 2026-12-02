@@ -99,6 +99,7 @@ function ComplaintForm() {
   const [photos, setPhotos] = useState<string[]>([]);
   const [photoInput, setPhotoInput] = useState('');
   const [photoError, setPhotoError] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
 
   const {
     register,
@@ -171,6 +172,32 @@ function ComplaintForm() {
     setValue('photoUrls', next.join('\n'), { shouldValidate: true });
     setPhotoInput('');
     setPhotoError('');
+  };
+
+  const handlePhotoFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (photos.length >= 5) {
+      setPhotoError('Maximum 5 photos allowed.');
+      return;
+    }
+    setPhotoUploading(true);
+    setPhotoError('');
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      const res = await api
+        .post('complaints/upload-photo', { body })
+        .json<{ success: boolean; data?: { url?: string } }>();
+      const url = res.data?.url ?? '';
+      if (!url) throw new Error('The upload returned no photo URL.');
+      const next = [...photos, url];
+      setPhotos(next);
+      setValue('photoUrls', next.join('\n'), { shouldValidate: true });
+    } catch (err) {
+      setPhotoError((await parseApiError(err)).message);
+    } finally {
+      setPhotoUploading(false);
+    }
   };
 
   const handleRemovePhoto = (index: number) => {
@@ -330,12 +357,34 @@ function ComplaintForm() {
         <FormSection
           title={`Evidence Photos (${photos.length}/5)`}
           icon={<Camera />}
-          description="Optional evidence URLs with instant visual preview"
+          description="Attach a photo from this device; a URL stays available for evidence already hosted elsewhere"
           divided
         >
           <input type="hidden" {...register('photoUrls')} />
 
           <div className="space-y-3">
+            {photos.length < 5 && (
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-(--radius-md) border border-dashed border-(--border-color) bg-(--color-field-bg) px-4 py-5 text-center transition-colors hover:bg-(--color-card-bg)">
+                <Camera className="mb-2 h-5 w-5 text-(--color-text-muted)" />
+                <span className="text-sm font-semibold text-(--color-text-primary)">
+                  {photoUploading ? 'Uploading photo...' : 'Choose a photo of the issue'}
+                </span>
+                <span className="mt-1 text-xs text-(--color-text-muted)">
+                  JPEG, PNG or WebP, under 5MB
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  disabled={photoUploading}
+                  onChange={(e) => {
+                    void handlePhotoFile(e.target.files?.[0]);
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </label>
+            )}
+
             {photos.length < 5 && (
               <div className="flex gap-2">
                 <div className="flex-1">
@@ -407,8 +456,8 @@ function ComplaintForm() {
 
             <p className="flex items-center gap-1 text-xs text-(--color-text-muted)">
               <FileText className="h-3.5 w-3.5" />
-              Press Add or Enter to attach photo URLs. You can also attach more from the detail
-              page.
+              Use a URL only when the evidence is already hosted elsewhere. You can attach more from
+              the detail page.
             </p>
           </div>
         </FormSection>

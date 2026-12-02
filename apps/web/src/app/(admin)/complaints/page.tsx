@@ -314,6 +314,7 @@ function ComplaintsContent() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [viewMode, setViewMode] = useState<ViewMode>('table');
+  const [densityOpen, setDensityOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   // Mutation (delete/export/quick-resolve) failures; list failures come from the queries.
   const [error, setError] = useState('');
@@ -947,28 +948,40 @@ function ComplaintsContent() {
         )}
       </div>
 
-      <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4 shadow-sm">
-        <div className="mb-2">
-          <h3 className="font-display text-sm font-bold text-(--color-text-primary)">
-            Complaint density
-          </h3>
-          <p className="text-xs text-(--color-text-muted)">
-            Filings per day from the loaded results. Select a day to filter the list.
-          </p>
-        </div>
-        <div className="flex justify-center">
-          <HeatmapCalendar
-            data={complaintDensity}
-            year={heatmapYear}
-            month={heatmapMonth}
-            colorScale="danger"
-            size={14}
-            onDayClick={(date) => {
-              handleDateRangeChange(date, date);
-              setPage(1);
-            }}
-          />
-        </div>
+      <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setDensityOpen((open) => !open)}
+          className="flex w-full items-center justify-between gap-3 text-left"
+          aria-expanded={densityOpen}
+        >
+          <span>
+            <span className="font-display block text-sm font-bold text-(--color-text-primary)">
+              Complaint density
+            </span>
+            <span className="text-xs text-(--color-text-muted)">
+              Filings per day from the loaded results. Open the calendar to filter one day.
+            </span>
+          </span>
+          <span className="text-xs font-bold text-(--color-brand-600)">
+            {densityOpen ? 'Hide calendar' : 'Show calendar'}
+          </span>
+        </button>
+        {densityOpen && (
+          <div className="mt-3 flex justify-center border-t border-(--border-color) pt-3">
+            <HeatmapCalendar
+              data={complaintDensity}
+              year={heatmapYear}
+              month={heatmapMonth}
+              colorScale="danger"
+              size={14}
+              onDayClick={(date) => {
+                handleDateRangeChange(date, date);
+                setPage(1);
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {viewMode === 'table' ? (

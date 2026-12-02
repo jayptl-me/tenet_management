@@ -71,6 +71,37 @@ export async function uploadKycDocument(
   }
 }
 
+/** Upload a non-sensitive evidence image for an operational record. */
+export async function uploadEvidenceImage(folder: string, file: File): Promise<UploadResult> {
+  if (!isServiceAvailable('cloudinary')) {
+    throw new AppError(
+      'Cloudinary storage is not configured on this server.',
+      503,
+      'STORAGE_UNAVAILABLE',
+      undefined,
+      'Photo storage is temporarily unavailable. Please try again later.',
+    );
+  }
+  const arrayBuffer = await file.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+  const base64Data = `data:${file.type};base64,${buffer.toString('base64')}`;
+  try {
+    const result = await cloudinary.uploader.upload(base64Data, {
+      folder: `tenet_pg/${folder}`,
+      resource_type: 'image',
+      type: 'upload',
+    });
+    return {
+      secure_url: result.secure_url,
+      public_id: result.public_id,
+      format: result.format || 'jpg',
+    };
+  } catch (err) {
+    logger.error({ err, folder }, 'Evidence image upload failed');
+    throw new AppError('The photo could not be uploaded. Please try again.', 502, 'UPLOAD_FAILED');
+  }
+}
+
 /**
  * Generate a cryptographically signed, short-lived delivery URL (default 10 mins)
  * to view or download a private authenticated identity document.

@@ -491,7 +491,7 @@ export default function EditAssetPage() {
               </li>
               <li className="font-semibold text-(--color-text-primary)">
                 {
-                  'The residents of the room, or of the floor, hear about it once and only once: when the save moves the state into under maintenance or damaged, the office pushes a service_update to the active residents of that place.'
+                  'The residents of the room, or of the floor, hear about it once and only once: when the save moves the state into under maintenance or damaged, the office sends a service update to the active residents of that place.'
                 }
               </li>
               <li>

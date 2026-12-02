@@ -14,6 +14,7 @@ import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { publishEvent } from '../lib/eventBus.js';
 import { createNotification } from '../services/notification.service.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
+import { uploadEvidenceImage } from '../services/storage.service.js';
 
 const complaints = new Hono();
 
@@ -204,6 +205,27 @@ complaints.get('/my', authGuard, tenantOnly, async (c) => {
     success: true,
     data: (data as unknown as Record<string, unknown>[]).map(mapComplaint),
   });
+});
+
+// ── POST /complaints/upload-photo — multipart evidence upload ──
+complaints.post('/upload-photo', authGuard, adminOnly, async (c) => {
+  const body = await c.req.parseBody();
+  const file = body?.file as File | undefined;
+  if (!file || !(file instanceof File)) {
+    return badRequest(c, 'Choose a photo file to upload', 'FILE_REQUIRED');
+  }
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    return badRequest(
+      c,
+      'The evidence photo must be a JPEG, PNG or WebP image',
+      'INVALID_FILE_TYPE',
+    );
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    return badRequest(c, 'The evidence photo must be under 5MB', 'FILE_TOO_LARGE');
+  }
+  const uploaded = await uploadEvidenceImage('complaints', file);
+  return c.json({ success: true, data: { url: uploaded.secure_url } }, 201);
 });
 
 // ── POST /complaints ────────────────────────────────────

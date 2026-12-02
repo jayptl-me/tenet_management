@@ -953,7 +953,7 @@ function InvoicesContent() {
               </div>
               <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
                 <span>{row.tenantId?.userId?.name ?? 'N/A'}</span>
-                <span>{row.month}</span>
+                <span>{invoiceMonthLabel(row.month)}</span>
                 <span>{fmtMoney(row.totalAmount)}</span>
                 {row.status === 'cancelled' ? (
                   <span className="font-semibold text-(--color-text-muted)">Not collectible</span>
@@ -1139,6 +1139,16 @@ function InvoicesContent() {
       </Modal>
     </div>
   );
+}
+
+function invoiceMonthLabel(month: string | undefined): string {
+  if (!month || !/^\d{4}-\d{2}$/.test(month)) return month ?? '-';
+  const [year, mon] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, mon - 1, 1)).toLocaleDateString('en-IN', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
 export default function InvoicesPage() {
