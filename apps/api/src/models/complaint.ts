@@ -12,6 +12,9 @@ export interface IComplaintDocument extends Document {
   status: string;
   adminNotes?: string;
   resolvedAt: Date | null;
+  archivedAt: Date | null;
+  archivedBy: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -77,6 +80,21 @@ const complaintSchema = new Schema<IComplaintDocument>(
     resolvedAt: {
       type: Date,
       default: null,
+    },
+    archivedAt: {
+      type: Date,
+      default: null,
+    },
+    archivedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    archiveReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
     },
   },
   {

@@ -189,20 +189,27 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
       { $match: { month: currentMonth, status: { $in: BILLABLE_INVOICE_STATUSES } } },
       { $group: { _id: null, total: { $sum: '$totalAmount' } } },
     ]),
-    Complaint.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-    ServiceStatus.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-    Enquiry.countDocuments({ status: 'new' } as Record<string, unknown>),
-    Enquiry.countDocuments({ status: 'contacted' } as Record<string, unknown>),
+    Complaint.aggregate([
+      { $match: { archivedAt: null } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    ServiceStatus.aggregate([
+      { $match: { archivedAt: null } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    Enquiry.countDocuments({ status: 'new', archivedAt: null } as Record<string, unknown>),
+    Enquiry.countDocuments({ status: 'contacted', archivedAt: null } as Record<string, unknown>),
     Enquiry.countDocuments({
       status: 'new',
+      archivedAt: null,
       createdAt: { $gte: sevenDaysAgo },
     } as Record<string, unknown>),
-    Complaint.find()
+    Complaint.find({ archivedAt: null })
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .limit(5)
       .populate({ path: 'tenantId', populate: { path: 'userId' } })
       .lean(),
-    Enquiry.find()
+    Enquiry.find({ archivedAt: null })
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .limit(5)
       .lean(),
@@ -240,7 +247,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
 
   const [activeComplaintStats, resolvedComplaintStats] = await Promise.all([
     Complaint.aggregate([
-      { $match: { status: { $in: ['open', 'in_progress'] } } },
+      { $match: { status: { $in: ['open', 'in_progress'] }, archivedAt: null } },
       {
         $facet: {
           aging: [
@@ -285,6 +292,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
       {
         $match: {
           status: 'resolved',
+          archivedAt: null,
           createdAt: { $gte: thirtyDaysAgo },
         },
       },
@@ -469,6 +477,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
   const complaintDailyCounts = (await Complaint.aggregate([
     {
       $match: {
+        archivedAt: null,
         createdAt: {
           $gte: new Date(currentYear, currentMonthIndex, 1),
           $lte: new Date(currentYear, currentMonthIndex, daysInCurrentMonth, 23, 59, 59, 999),
@@ -511,6 +520,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
   const fourteenDaysAgo = new Date(now);
   fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
   const recentServiceChanges = await ServiceStatus.find({
+    archivedAt: null,
     lastUpdatedAt: { $gte: fourteenDaysAgo },
   })
     .sort({ lastUpdatedAt: -1 } as Record<string, 1 | -1>)

@@ -34,6 +34,105 @@ async function removeAuditLogTtlIndex(): Promise<void> {
   }
 }
 
+interface ArchiveUniqueIndexSpec {
+  modelPath: string;
+  modelExport: string;
+  key: Record<string, 1>;
+  name: string;
+}
+
+const ARCHIVE_UNIQUE_INDEXES: ArchiveUniqueIndexSpec[] = [
+  {
+    modelPath: '../models/serviceStatus.js',
+    modelExport: 'ServiceStatus',
+    key: { floorId: 1, serviceType: 1 },
+    name: 'active_floor_service_type_unique',
+  },
+  {
+    modelPath: '../models/washingMachine.js',
+    modelExport: 'WashingMachine',
+    key: { floorId: 1, machineNumber: 1 },
+    name: 'active_floor_machine_number_unique',
+  },
+  {
+    modelPath: '../models/mealFeedback.js',
+    modelExport: 'MealFeedback',
+    key: { tenantId: 1, date: 1, mealType: 1 },
+    name: 'active_tenant_meal_feedback_unique',
+  },
+  {
+    modelPath: '../models/laundrySlot.js',
+    modelExport: 'LaundrySlot',
+    key: { tenantId: 1, slotDate: 1, slotTime: 1 },
+    name: 'active_tenant_laundry_slot_unique',
+  },
+  {
+    modelPath: '../models/dailyMenu.js',
+    modelExport: 'DailyMenu',
+    key: { date: 1 },
+    name: 'active_daily_menu_date_unique',
+  },
+  {
+    modelPath: '../models/floor.js',
+    modelExport: 'Floor',
+    key: { floorNumber: 1 },
+    name: 'active_floor_number_unique',
+  },
+  {
+    modelPath: '../models/floor.js',
+    modelExport: 'Floor',
+    key: { label: 1 },
+    name: 'active_floor_label_unique',
+  },
+];
+
+function sameIndexKey(left: Record<string, unknown> = {}, right: Record<string, 1>): boolean {
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  return leftKeys.length === rightKeys.length && rightKeys.every((key) => left[key] === right[key]);
+}
+
+/**
+ * Replaces pre-archive unique indexes with active-record partial indexes.
+ * An archived row must keep its history without blocking the operational key
+ * from being reused; equality-null partial filters include older rows where
+ * archivedAt is absent as well as new rows where it is explicitly null.
+ */
+async function ensureArchiveAwareUniqueIndexes(): Promise<void> {
+  for (const spec of ARCHIVE_UNIQUE_INDEXES) {
+    try {
+      const mod = (await import(spec.modelPath)) as Record<string, unknown>;
+      const model = mod[spec.modelExport] as
+        { collection: typeof mongoose.Collection.prototype } | undefined;
+      if (!model) throw new Error(`Missing model export ${spec.modelExport}`);
+      const collection = model.collection;
+      const indexes = (await collection.indexes()) as Array<{
+        name?: string;
+        key?: Record<string, unknown>;
+        unique?: boolean;
+        partialFilterExpression?: Record<string, unknown>;
+      }>;
+      for (const index of indexes) {
+        if (!index.name || !index.unique || !sameIndexKey(index.key, spec.key)) continue;
+        if (index.name !== spec.name || !index.partialFilterExpression) {
+          await collection.dropIndex(index.name);
+          logger.warn(
+            { index: index.name, replacement: spec.name },
+            'Replaced legacy unique index',
+          );
+        }
+      }
+      await collection.createIndex(spec.key, {
+        unique: true,
+        name: spec.name,
+        partialFilterExpression: { archivedAt: null },
+      });
+    } catch (err) {
+      logger.error({ err, index: spec.name }, 'Failed to ensure archive-aware unique index');
+    }
+  }
+}
+
 export function isDatabaseConnected(): boolean {
   return isConnected && mongoose.connection.readyState === 1;
 }
@@ -111,6 +210,7 @@ export async function connectDatabase(): Promise<void> {
       isConnected = true;
       await removeAuditLogTtlIndex();
       await ensurePaymentUtrIndex();
+      await ensureArchiveAwareUniqueIndexes();
       logger.info({ attempt, poolSize: 10 }, 'MongoDB connected successfully');
       return;
     } catch (error) {
@@ -131,6 +231,7 @@ export async function connectDatabase(): Promise<void> {
       isConnected = true;
       await removeAuditLogTtlIndex();
       await ensurePaymentUtrIndex();
+      await ensureArchiveAwareUniqueIndexes();
       logger.info({ uri }, 'Local MongoMemoryServer connected successfully');
 
       // Auto-seed admin user and config in memory server

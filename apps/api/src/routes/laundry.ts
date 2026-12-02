@@ -10,6 +10,7 @@ import { requireFeature } from '../middleware/featureFlags.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType } from '@pg/types';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 
 const laundry = new Hono();
 
@@ -149,7 +150,7 @@ laundry.get('/', authGuard, async (c) => {
     }
     const { page, limit, skip } = parsePagination(c);
     const [data, total] = await Promise.all([
-      LaundrySlot.find(tenantFilter)
+      LaundrySlot.find({ ...tenantFilter, archivedAt: null })
         .sort({ slotDate: -1, slotTime: -1 })
         .skip(skip)
         .limit(limit)
@@ -163,7 +164,7 @@ laundry.get('/', authGuard, async (c) => {
           },
         })
         .lean(),
-      LaundrySlot.countDocuments(tenantFilter),
+      LaundrySlot.countDocuments({ ...tenantFilter, archivedAt: null }),
     ]);
     return c.json({
       success: true,
@@ -200,7 +201,7 @@ laundry.get('/', authGuard, async (c) => {
   const { sort, order, skip, limit, page } = pagination;
 
   const [data, total] = await Promise.all([
-    LaundrySlot.find(filter)
+    LaundrySlot.find({ ...filter, archivedAt: null })
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
@@ -214,7 +215,7 @@ laundry.get('/', authGuard, async (c) => {
         },
       })
       .lean(),
-    LaundrySlot.countDocuments(filter),
+    LaundrySlot.countDocuments({ ...filter, archivedAt: null }),
   ]);
 
   return c.json({
@@ -558,25 +559,20 @@ laundry.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid slot ID');
 
-  const slot = await LaundrySlot.findByIdAndDelete(id);
+  const slot = await LaundrySlot.findById(id);
   if (!slot) return notFound(c, 'Laundry slot');
 
-  try {
-    const { writeAuditLog } = await import('../lib/write-audit-log.js');
-    await writeAuditLog({
-      userId: (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system',
-      action: 'delete',
-      resource: 'laundry_slot',
-      resourceId: String(slot._id),
-      details: { slotDate: slot.slotDate, slotTime: slot.slotTime, status: slot.status },
-      ip: c.req.header('x-forwarded-for') || undefined,
-      userAgent: c.req.header('user-agent') || undefined,
-    });
-  } catch {
-    // Non-blocking audit log
-  }
+  await archiveOrDelete(slot, {
+    everPublished: true,
+    reason: c.req.query('reason'),
+    userId: (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system',
+    resource: 'laundry_slot',
+    details: { slotDate: slot.slotDate, slotTime: slot.slotTime, status: slot.status },
+    ip: c.req.header('x-forwarded-for') || undefined,
+    userAgent: c.req.header('user-agent') || undefined,
+  });
 
-  return c.json({ success: true, data: { message: 'Laundry slot deleted' } });
+  return c.json({ success: true, data: { message: 'Laundry slot archived' } });
 });
 
 export default laundry;

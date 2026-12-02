@@ -8,6 +8,9 @@ export interface IServiceStatusDocument extends Document {
   lastUpdatedBy: Schema.Types.ObjectId;
   lastUpdatedAt: Date;
   note?: string;
+  archivedAt: Date | null;
+  archivedBy: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   updatedAt: Date;
 }
 
@@ -47,6 +50,21 @@ const serviceStatusSchema = new Schema<IServiceStatusDocument>(
       maxlength: [500, 'Note cannot exceed 500 characters'],
       default: '',
     },
+    archivedAt: {
+      type: Date,
+      default: null,
+    },
+    archivedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    archiveReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
+    },
   },
   {
     timestamps: { createdAt: false, updatedAt: true },
@@ -63,7 +81,14 @@ const serviceStatusSchema = new Schema<IServiceStatusDocument>(
   },
 );
 
-serviceStatusSchema.index({ floorId: 1, serviceType: 1 }, { unique: true });
+serviceStatusSchema.index(
+  { floorId: 1, serviceType: 1 },
+  {
+    unique: true,
+    name: 'active_floor_service_type_unique',
+    partialFilterExpression: { archivedAt: null },
+  },
+);
 
 // Virtual: populate floor data for frontend display
 serviceStatusSchema.virtual('floor', {

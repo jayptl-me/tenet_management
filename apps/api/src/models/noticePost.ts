@@ -8,6 +8,9 @@ export interface INoticePostDocument extends Document {
   authorId: Schema.Types.ObjectId;
   targetType: string;
   targetIds: string[];
+  archivedAt: Date | null;
+  archivedBy: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -46,6 +49,21 @@ const noticePostSchema = new Schema<INoticePostDocument>(
     targetIds: {
       type: [String],
       default: [],
+    },
+    archivedAt: {
+      type: Date,
+      default: null,
+    },
+    archivedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    archiveReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
     },
   },
   {

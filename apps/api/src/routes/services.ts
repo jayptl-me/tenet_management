@@ -14,6 +14,7 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { broadcast } from '../lib/eventBus.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 
 // ── Helper: derive complaint categories from AppConfig amenity definitions ──
 async function getAmenityComplaintMap(): Promise<Record<string, string[]>> {
@@ -201,6 +202,7 @@ const updateServiceSchema = z.strictObject({
 // Registered before /:id so "summary" is not treated as an ObjectId
 services.get('/summary', authGuard, adminOnly, async (c) => {
   const results = await ServiceStatus.aggregate([
+    { $match: { archivedAt: null } },
     { $group: { _id: '$status', count: { $sum: 1 } } },
   ]);
   const summary: Record<string, number> = { operational: 0, degraded: 0, down: 0 };
@@ -234,14 +236,14 @@ services.get('/', authGuard, async (c) => {
   const skip = (page - 1) * limit;
 
   const [data, total] = await Promise.all([
-    ServiceStatus.find(safeFilter(filter))
+    ServiceStatus.find(safeFilter({ ...filter, archivedAt: null }))
       .sort({ serviceType: 1 } as Record<string, 1>)
       .skip(skip)
       .limit(limit)
       .populate('floor')
       .populate('lastUpdatedBy', 'name email')
       .lean(),
-    ServiceStatus.countDocuments(safeFilter(filter)),
+    ServiceStatus.countDocuments(safeFilter({ ...filter, archivedAt: null })),
   ]);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -259,7 +261,7 @@ services.get('/floor/:floorId/with-complaints', authGuard, async (c) => {
   const floorId = parseId(c.req.param('floorId'));
   if (!floorId) return badRequest(c, 'Invalid floor ID');
 
-  const services_list = await ServiceStatus.find(safeFilter({ floorId }))
+  const services_list = await ServiceStatus.find(safeFilter({ floorId, archivedAt: null }))
     .populate('floor')
     .populate('lastUpdatedBy', 'name email')
     .lean();
@@ -518,6 +520,7 @@ services.put(
           floorId: service.floorId,
           serviceType: body.serviceType,
           _id: { $ne: service._id },
+          archivedAt: null,
         }),
       );
       if (exists) {
@@ -574,15 +577,15 @@ services.put(
 services.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = c.req.param('id');
   if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid service ID');
-  const service = await ServiceStatus.findByIdAndDelete(id);
+  const service = await ServiceStatus.findById(id);
   if (!service) return notFound(c, 'Service');
 
   const user = c.get('user');
-  await writeAuditLog({
+  await archiveOrDelete(service, {
+    everPublished: true,
+    reason: c.req.query('reason'),
     userId: user.sub,
-    action: 'delete',
     resource: 'service',
-    resourceId: id,
     details: {
       serviceType: service.serviceType,
       floorId: String(service.floorId ?? ''),
@@ -591,11 +594,11 @@ services.delete('/:id', authGuard, adminOnly, async (c) => {
 
   broadcast({
     event: 'service_update',
-    data: { id, deleted: true },
+    data: { id, archived: true },
     timestamp: new Date().toISOString(),
   });
 
-  return c.json({ success: true, data: { message: 'Service deleted' } });
+  return c.json({ success: true, data: { message: 'Service archived' } });
 });
 
 export default services;
