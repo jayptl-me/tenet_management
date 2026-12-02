@@ -349,7 +349,7 @@ export default function AttendanceDetailPage() {
   const residentMoveIn = resident?.moveInDate ?? '';
 
   /**
-   * The days of this resident in the window.
+   * Since the resident moved in in the window.
    *
    * The window is the ninety days up to and including the day of the record,
    * and the office is asked for the records of that resident and that window.
@@ -685,7 +685,7 @@ export default function AttendanceDetailPage() {
             <section className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
               <h2 className="font-display flex items-center gap-2 text-sm font-bold text-(--color-text-primary)">
                 <UserRound className="h-4 w-4 text-(--color-brand-600)" />
-                The days of this resident
+                Since the resident moved in
               </h2>
               {historyQuery.isPending ? (
                 <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
@@ -698,27 +698,17 @@ export default function AttendanceDetailPage() {
               ) : (
                 <>
                   <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                    The {pattern.windowDays} days from {formatShortDate(pattern.windowStart)} to{' '}
-                    {formatShortDate(pattern.windowEnd)}
-                    {resident?.moveInDate
-                      ? `, the stay of the resident. The office holds ${pattern.total} record${
-                          pattern.total === 1 ? '' : 's'
-                        } for them in that window.`
-                      : '. Only recorded days are shown.'}
+                    Since {formatShortDate(pattern.windowStart)}: {pattern.present.length} day
+                    {pattern.present.length === 1 ? '' : 's'} present, {pattern.absences.length}{' '}
+                    absent, {pattern.leaveDays.length} on leave, {pattern.unmarked.length} with no
+                    record.
                   </p>
 
-                  <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <PatternCount label="Present" value={pattern.present.length} tone="success" />
-                    <PatternCount label="Absent" value={pattern.absences.length} tone="danger" />
-                    <PatternCount label="On leave" value={pattern.leaveDays.length} tone="brand" />
-                    <PatternCount
-                      label="Not returned"
-                      value={pattern.notReturned.length}
-                      tone="warning"
-                    />
-                  </dl>
-
-                  <div className="mt-5 space-y-4">
+                  <details className="mt-5">
+                    <summary className="cursor-pointer text-xs font-bold text-(--color-text-primary)">
+                      Open the day-by-day list
+                    </summary>
+                    <div className="mt-4 space-y-4">
                     <PatternGroup
                       title="The days the resident was absent"
                       empty="The resident has no absent day in this window."
@@ -791,7 +781,8 @@ export default function AttendanceDetailPage() {
                       }))}
                       limit={8}
                     />
-                  </div>
+                    </div>
+                  </details>
                 </>
               )}
 
@@ -1007,7 +998,7 @@ function PatternGroup({ title, empty, rows, limit }: PatternGroupProps) {
                 </span>
                 <Link
                   href={row.href}
-                  className="text-2xs font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
+                  className={row.href.includes('/new') ? 'text-2xs font-bold text-(--color-text-secondary) underline-offset-2 hover:underline' : 'text-2xs font-bold text-(--color-brand-600) underline-offset-2 hover:underline'}
                 >
                   {row.href.includes('/new') ? 'Mark the day' : 'Open the record'}
                 </Link>
