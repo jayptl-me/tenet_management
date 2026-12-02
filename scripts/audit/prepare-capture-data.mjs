@@ -1,0 +1,253 @@
+#!/usr/bin/env node
+/* Prepare the local audit database for visual captures: archive proof rows and
+ * ensure realistic house data exists. It never deletes a record. */
+import { createRequire } from 'node:module';
+
+const mongoose = createRequire(new URL('../../apps/api/package.json', import.meta.url))('mongoose');
+const { MongoClient } = mongoose.mongo;
+const { ObjectId } = mongoose.Types;
+
+const uri = process.env.MONGODB_URI ?? 'mongodb://localhost:27017/pg_management?replicaSet=rs0';
+const fixtureText = /\baudit\b|\bcross empty\b|\bedge\b|\bcheckout\b|\b\d{13}\b/i;
+const now = new Date();
+const archiveReason = 'Proof fixture kept out of capture data';
+
+function hasFixtureText(value) {
+  if (typeof value === 'string') return fixtureText.test(value);
+  if (Array.isArray(value)) return value.some(hasFixtureText);
+  if (
+    value &&
+    typeof value === 'object' &&
+    !(value instanceof Date) &&
+    !(value instanceof ObjectId)
+  ) {
+    return Object.entries(value).some(
+      ([key, child]) => !key.endsWith('Id') && key !== '_id' && hasFixtureText(child),
+    );
+  }
+  return false;
+}
+
+async function archiveMatches(db, collection, extraFilter = {}) {
+  const docs = await db.collection(collection).find(extraFilter).toArray();
+  const ids = docs.filter(hasFixtureText).map((doc) => doc._id);
+  if (!ids.length) return 0;
+  const result = await db
+    .collection(collection)
+    .updateMany(
+      { _id: { $in: ids } },
+      { $set: { archivedAt: now, isArchived: true, archiveReason } },
+    );
+  return result.modifiedCount;
+}
+
+const client = new MongoClient(uri);
+await client.connect();
+const db = client.db();
+
+// Deactivate proof people first, then archive every record attached to them.
+const fixtureUsers = await db.collection('users').find({}).toArray();
+const fixtureUserIds = fixtureUsers.filter(hasFixtureText).map((user) => user._id);
+if (fixtureUserIds.length) {
+  await db
+    .collection('users')
+    .updateMany({ _id: { $in: fixtureUserIds } }, { $set: { isActive: false } });
+}
+const fixtureUserIdStrings = new Set(fixtureUserIds.map(String));
+const allTenants = await db.collection('tenants').find({}).toArray();
+const fixtureTenantIds = allTenants
+  .filter((tenant) => fixtureUserIdStrings.has(String(tenant.userId)) || hasFixtureText(tenant))
+  .map((tenant) => tenant._id);
+if (fixtureTenantIds.length) {
+  await db
+    .collection('tenants')
+    .updateMany(
+      { _id: { $in: fixtureTenantIds } },
+      { $set: { isActive: false, archivedAt: now, isArchived: true, archiveReason } },
+    );
+}
+for (const collection of [
+  'laundryslots',
+  'attendancerecords',
+  'leaveapplications',
+  'visitors',
+  'guardians',
+  'complaints',
+]) {
+  if (fixtureTenantIds.length) {
+    await db
+      .collection(collection)
+      .updateMany(
+        { tenantId: { $in: fixtureTenantIds } },
+        { $set: { archivedAt: now, isArchived: true, archiveReason } },
+      );
+  }
+}
+
+const archived = {};
+for (const collection of [
+  'laundryslots',
+  'attendancerecords',
+  'leaveapplications',
+  'visitors',
+  'washingmachines',
+  'assets',
+  'complaints',
+  'enquiries',
+  'noticeposts',
+  'mealfeedbacks',
+  'dailymenus',
+  'floors',
+  'guardians',
+  'notifications',
+])
+  archived[collection] = await archiveMatches(db, collection);
+
+const floors = await db
+  .collection('floors')
+  .find({ archivedAt: null, isArchived: { $ne: true } })
+  .sort({ floorNumber: 1 })
+  .toArray();
+const tenants = await db
+  .collection('tenants')
+  .find({ isActive: true })
+  .sort({ moveInDate: 1 })
+  .toArray();
+const admin = await db.collection('users').findOne({ role: 'admin' });
+const inserted = {};
+
+async function ensure(collection, key, doc) {
+  const existing = await db
+    .collection(collection)
+    .findOne({ ...key, archivedAt: null, isArchived: { $ne: true } });
+  if (existing) return false;
+  await db.collection(collection).insertOne({ ...doc, createdAt: now, updatedAt: now });
+  return true;
+}
+
+inserted.washingmachines = 0;
+for (const floor of floors) {
+  for (const machineNumber of [1, 2]) {
+    const ok = await ensure(
+      'washingmachines',
+      { floorId: floor._id, machineNumber },
+      {
+        floorId: floor._id,
+        machineNumber,
+        label: `${floor.label} machine ${machineNumber}`,
+        status: 'available',
+        currentUserId: null,
+        claimedAt: null,
+        timerDuration: 50,
+        timerEndsAt: null,
+        lastUsedAt: null,
+        notes: '',
+        archivedAt: null,
+        archivedBy: null,
+        archiveReason: '',
+      },
+    );
+    if (ok) inserted.washingmachines += 1;
+  }
+}
+
+if (tenants.length >= 3 && admin) {
+  const today = new Date().toISOString().slice(0, 10);
+  const visitorTime = new Date();
+  visitorTime.setHours(17, 30, 0, 0);
+  const visitors = [
+    ['Kabir Malhotra', '+919876501231', 'Family visit', tenants[0]],
+    ['Nisha Rao', '+919876501232', 'Dinner with Priya', tenants[1]],
+    ['Meera Iyer', '+919876501233', 'Weekend visit', tenants[2]],
+  ];
+  inserted.visitors = 0;
+  for (const [visitorName, visitorPhone, purpose, tenant] of visitors) {
+    if (
+      await ensure(
+        'visitors',
+        { visitorName, tenantId: tenant._id },
+        {
+          tenantId: tenant._id,
+          visitorName,
+          visitorPhone,
+          purpose,
+          expectedArrival: visitorTime,
+          actualArrival: null,
+          actualDeparture: null,
+          status: visitorName === 'Meera Iyer' ? 'cancelled' : 'expected',
+          approvedBy: admin._id,
+          isArchived: false,
+          archivedAt: null,
+          archivedBy: null,
+          archiveReason: '',
+        },
+      )
+    )
+      inserted.visitors += 1;
+  }
+
+  inserted.attendance = 0;
+  const attendanceRows = [
+    [tenants[0], 'present', 'manual', '09:05', '18:15'],
+    [tenants[1], 'present', 'qr', '08:50', null],
+  ];
+  for (const [tenant, status, method, start, end] of attendanceRows) {
+    if (
+      await ensure(
+        'attendancerecords',
+        { tenantId: tenant._id, date: today },
+        {
+          tenantId: tenant._id,
+          date: today,
+          checkIn: new Date(`${today}T${start}:00.000Z`),
+          checkOut: end ? new Date(`${today}T${end}:00.000Z`) : null,
+          status,
+          method,
+          recordedBy: admin._id,
+          verificationStatus: method === 'qr' ? 'verified' : 'not_required',
+          verifiedBy: null,
+          verifiedAt: null,
+          verificationNotes: '',
+          isArchived: false,
+          archivedAt: null,
+          archivedBy: null,
+          archiveReason: '',
+        },
+      )
+    )
+      inserted.attendance += 1;
+  }
+
+  const leaveStart = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const leaveEnd = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10);
+  inserted.leaves = (await ensure(
+    'leaveapplications',
+    { tenantId: tenants[2]._id, fromDate: leaveStart },
+    {
+      tenantId: tenants[2]._id,
+      fromDate: leaveStart,
+      toDate: leaveEnd,
+      reason: 'Family function in Pune',
+      status: 'pending',
+      approvedBy: null,
+      approvedAt: null,
+      adminNotes: '',
+    },
+  ))
+    ? 1
+    : 0;
+}
+
+console.log(
+  JSON.stringify(
+    {
+      archived,
+      inserted,
+      fixtureUsers: fixtureUserIds.length,
+      fixtureTenants: fixtureTenantIds.length,
+    },
+    null,
+    2,
+  ),
+);
+await client.close();
