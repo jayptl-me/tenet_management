@@ -11,10 +11,12 @@ double _linear(int channel) {
       : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
 }
 
+int _byte(double value) => (value * 255).round().clamp(0, 255).toInt();
+
 double _luminance(Color color) {
-  return 0.2126 * _linear(color.red) +
-      0.7152 * _linear(color.green) +
-      0.0722 * _linear(color.blue);
+  return 0.2126 * _linear(_byte(color.r)) +
+      0.7152 * _linear(_byte(color.g)) +
+      0.0722 * _linear(_byte(color.b));
 }
 
 double _contrast(Color a, Color b) {
