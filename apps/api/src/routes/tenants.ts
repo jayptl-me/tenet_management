@@ -1516,149 +1516,91 @@ router.get('/:id/complaints', authGuard, async (c) => {
   return c.json({ success: true, data: complaints });
 });
 
-// ── DELETE /:id — delete tenant with full cascade (admin only)
+// ── DELETE /:id — archive tenant and close access (admin only)
 router.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
   const session = await mongoose.startSession();
   try {
-    const deletedCounts: Record<string, number> = {};
+    const archivedCounts: Record<string, number> = {};
 
     await session.withTransaction(async () => {
       const tenant = await Tenant.findById(id).session(session);
       if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
 
       const tenantIdStr = String(tenant._id);
-
-      // Clean up Cloudinary documents to prevent storage leakage
-      if (tenant.documents?.idPublicId) {
-        await deleteKycDocument(
-          tenant.documents.idPublicId,
-          tenant.documents.idUrl?.endsWith('.pdf') ?? false,
-          true,
-        );
-      } else if (tenant.documents?.aadhaarPublicId) {
-        await deleteKycDocument(tenant.documents.aadhaarPublicId, false, false);
-      }
-      if (tenant.documents?.photoPublicId) {
-        await deleteKycDocument(tenant.documents.photoPublicId, false, false);
+      if (!tenant.isActive) {
+        archivedCounts.tenant = 0;
+        return;
       }
 
-      // Cascade-delete all child entities
-      const paymentResult = await Payment.deleteMany(safeFilter({ tenantId: tenantIdStr })).session(
-        session,
-      );
-      deletedCounts.payments = paymentResult.deletedCount;
+      // Records with financial or operational history stay readable. Archival
+      // closes current access and occupancy only; it never cascades into the
+      // money ledger, attendance, leaves, visitors or complaints.
+      if (tenant.roomId) {
+        const room = await Room.findById(tenant.roomId).session(session);
+        if (room) {
+          const bed = room.beds.find((b) => b.bedId === tenant.bedId);
+          if (bed) {
+            bed.isOccupied = false;
+            bed.tenantId = null;
+          }
+          room.occupancyCount = room.beds.filter((b) => b.isOccupied).length;
+          await room.save({ session });
+        }
+      }
 
-      const complaintResult = await Complaint.deleteMany(
-        safeFilter({ tenantId: tenantIdStr }),
-      ).session(session);
-      deletedCounts.complaints = complaintResult.deletedCount;
-
-      const invoiceResult = await Invoice.deleteMany(safeFilter({ tenantId: tenantIdStr })).session(
-        session,
-      );
-      deletedCounts.invoices = invoiceResult.deletedCount;
-
-      const visitorResult = await Visitor.deleteMany(safeFilter({ tenantId: tenantIdStr })).session(
-        session,
-      );
-      deletedCounts.visitors = visitorResult.deletedCount;
-
-      // P1-T2 / P1-G1: collect guardian user accounts before deleting guardian docs
       const linkedGuardians = await Guardian.find(safeFilter({ tenantId: tenantIdStr }))
-        .select('userId')
-        .session(session)
-        .lean();
+        .select('userId isActive')
+        .session(session);
       const guardianUserIds = linkedGuardians
         .map((g) => g.userId)
-        .filter((id): id is NonNullable<typeof id> => Boolean(id));
+        .filter((guardianUserId): guardianUserId is NonNullable<typeof guardianUserId> =>
+          Boolean(guardianUserId),
+        );
 
-      const guardianResult = await Guardian.deleteMany(
-        safeFilter({ tenantId: tenantIdStr }),
-      ).session(session);
-      deletedCounts.guardians = guardianResult.deletedCount;
-
-      // Deactivate linked guardian User accounts (clear unique email/phone for re-add)
-      if (guardianUserIds.length > 0) {
-        const stamp = Date.now();
-        let guardianUsersDeactivated = 0;
-        for (let i = 0; i < guardianUserIds.length; i++) {
-          const gUid = guardianUserIds[i];
-          const res = await User.findByIdAndUpdate(
-            gUid,
-            {
-              isActive: false,
-              email: `deleted-guardian:${stamp}:${i}:${String(gUid)}`,
-              phone: `deleted-g:${stamp}${i}${String(gUid).slice(-6)}`,
-            },
-            { session },
-          );
-          if (res) guardianUsersDeactivated += 1;
+      let guardiansArchived = 0;
+      for (const guardian of linkedGuardians) {
+        if (guardian.isActive !== false) {
+          guardian.isActive = false;
+          await guardian.save({ session });
+          guardiansArchived += 1;
         }
-        deletedCounts.guardianUsers = guardianUsersDeactivated;
       }
+      archivedCounts.guardians = guardiansArchived;
 
-      const laundryResult = await LaundrySlot.deleteMany(
-        safeFilter({ tenantId: tenantIdStr }),
-      ).session(session);
-      deletedCounts.laundrySlots = laundryResult.deletedCount;
-
-      const mealFeedbackResult = await MealFeedback.deleteMany(
-        safeFilter({ tenantId: tenantIdStr }),
-      ).session(session);
-      deletedCounts.mealFeedbacks = mealFeedbackResult.deletedCount;
-
-      const attendanceResult = await AttendanceRecord.deleteMany(
-        safeFilter({ tenantId: tenantIdStr }),
-      ).session(session);
-      deletedCounts.attendanceRecords = attendanceResult.deletedCount;
-
-      const leaveResult = await LeaveApplication.deleteMany(
-        safeFilter({ tenantId: tenantIdStr }),
-      ).session(session);
-      deletedCounts.leaveApplications = leaveResult.deletedCount;
-
-      // Free the bed
-      const room = await Room.findById(tenant.roomId).session(session);
-      if (room) {
-        const bed = room.beds.find((b) => b.bedId === tenant.bedId);
-        if (bed) {
-          bed.isOccupied = false;
-          bed.tenantId = null;
-        }
-        room.occupancyCount = room.beds.filter((b) => b.isOccupied).length;
-        await room.save({ session });
+      let guardianUsersDeactivated = 0;
+      for (const guardianUserId of guardianUserIds) {
+        const res = await User.findByIdAndUpdate(guardianUserId, { isActive: false }, { session });
+        if (res) guardianUsersDeactivated += 1;
       }
+      archivedCounts.guardianUsers = guardianUsersDeactivated;
 
-      // Clear user's uniqueness fields so they can be re-added later
       const userResult = await User.findByIdAndUpdate(
         tenant.userId,
-        {
-          isActive: false,
-          email: `deleted:${Date.now()}:${Date.now()}`,
-          phone: `deleted:${Date.now()}:${Date.now()}`,
-        },
+        { isActive: false },
         { session },
       );
-      if (userResult) deletedCounts.user = 1;
+      archivedCounts.user = userResult ? 1 : 0;
 
-      // Remove tenant record
-      await Tenant.findByIdAndDelete(id, { session });
-      deletedCounts.tenant = 1;
+      tenant.isActive = false;
+      tenant.moveOutDate = tenant.moveOutDate ?? new Date();
+      await tenant.save({ session });
+      archivedCounts.tenant = 1;
+      archivedCounts.preservedHistory = 1;
 
-      logger.info({ tenantId: id, deletedCounts }, 'Tenant and children cascade-deleted');
+      logger.info({ tenantId: id, archivedCounts }, 'Tenant archived with history preserved');
     });
 
     try {
       const { writeAuditLog } = await import('../lib/write-audit-log.js');
       await writeAuditLog({
         userId: (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system',
-        action: 'delete',
+        action: 'archive',
         resource: 'tenant',
         resourceId: id,
-        details: { deletedCounts },
+        details: { archivedCounts },
       });
     } catch {
       // Non-fatal
@@ -1666,7 +1608,10 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
 
     return c.json({
       success: true,
-      data: { message: 'Tenant and associated records deleted', deletedCounts },
+      data: {
+        message: 'Tenant archived and access closed; historical records preserved',
+        archivedCounts,
+      },
     });
   } catch (err: unknown) {
     if (err instanceof AppError) {
