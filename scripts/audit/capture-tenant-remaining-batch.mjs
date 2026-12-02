@@ -24,9 +24,17 @@ const browser = await chromium.launch({ headless: true });
 const result = portalResult();
 try {
   const state = await portalLoginState(browser);
-  const previousMonthDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  previousMonthDate.setUTCMonth(previousMonthDate.getUTCMonth() - 1);
-  const previousMonth = previousMonthDate.toISOString().slice(0, 7);
+  const monthParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+  })
+    .format(now)
+    .split('-')
+    .map(Number);
+  const previousMonthYear = monthParts[1] === 1 ? monthParts[0] - 1 : monthParts[0];
+  const previousMonthNumber = monthParts[1] === 1 ? 12 : monthParts[1] - 1;
+  const previousMonth = `${previousMonthYear}-${String(previousMonthNumber).padStart(2, '0')}`;
   routes.push(
     ['complaints-filtered', '/tenant/complaints?status=resolved'],
     ['meals-tomorrow', '/tenant/meals?day=1'],

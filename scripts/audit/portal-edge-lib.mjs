@@ -78,6 +78,7 @@ export async function openPortal(browser, state, mode, path, setup) {
     storageState: state,
     permissions: ['geolocation'],
     geolocation: { latitude: 28.6139, longitude: 77.209 },
+    timezoneId: 'Asia/Kolkata',
   });
   if (setup) await setup(context);
   const page = await context.newPage();
