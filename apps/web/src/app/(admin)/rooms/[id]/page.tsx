@@ -63,7 +63,7 @@ interface RoomDetail {
   createdAt: string;
 }
 
-/** One resident, as the server holds them. */
+/** One resident, as the office holds them. */
 interface TenantRow {
   _id: string;
   user?: { name?: string; phone?: string };
@@ -87,7 +87,7 @@ interface AuditEntry {
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-/** The bed letters the server uses, in the order it uses them. */
+/** The bed letters the office uses, in the order it uses them. */
 const BED_IDS = ['A', 'B', 'C', 'D'] as const;
 
 function fmtMoney(n: number | null | undefined): string {
@@ -103,12 +103,12 @@ function formatDate(d: string | null | undefined): string {
 }
 
 /**
- * The repack the server performs when the sharing type of a room changes.
+ * The repack the office performs when the sharing type of a room changes.
  *
- * The rule is the server's own (apps/api/src/routes/rooms.ts:84-123): the
+ * The rule is the office's own (apps/api/src/routes/rooms.ts:84-123): the
  * occupied beds are sorted by their letter and packed into the first slots of
  * the new sharing type. A resident in bed C of a 3-sharing room therefore
- * moves to bed B of a 2-sharing room, and the server writes the new bed onto
+ * moves to bed B of a 2-sharing room, and the office writes the new bed onto
  * that resident's record (apps/api/src/routes/rooms.ts:544-553). It sends no
  * message: the resident finds out from the portal.
  */
@@ -216,7 +216,7 @@ export default function RoomDetailPage() {
   } = useApiQuery<RoomDetail>(ROOM_KEY(id), `rooms/${id}`, { enabled: Boolean(id) });
   const queryErrorMessage = errorMessage(queryError);
 
-  // The server answers with one room object. Anything else is not a room, and
+  // The office answers with one room object. Anything else is not a room, and
   // the page says so instead of rendering an empty record.
   const room = rawRoom && !Array.isArray(rawRoom) ? rawRoom : null;
 
@@ -245,7 +245,7 @@ export default function RoomDetailPage() {
   /**
    * The active residents a bed can be given to.
    *
-   * The server serves at most 100 residents in one page, so this is the first
+   * The office serves at most 100 residents in one page, so this is the first
    * hundred and the picker says so.
    */
   const { data: candidates } = useApiQuery<TenantRow[]>(
@@ -269,7 +269,7 @@ export default function RoomDetailPage() {
    * The write trail of this room.
    *
    * The audit route filters by the record, so this is the trail of this room
-   * and not of every room (apps/api/src/routes/audit.ts:13-52). The server
+   * and not of every room (apps/api/src/routes/audit.ts:13-52). The office
    * keeps the entries for 90 days.
    */
   const {
@@ -316,7 +316,7 @@ export default function RoomDetailPage() {
   /**
    * Give a free bed of this room to a resident.
    *
-   * The server moves the resident: it frees the bed they hold, takes this
+   * The office moves the resident: it frees the bed they hold, takes this
    * one, writes a tenant_transfer entry in the audit log and leaves their rent
    * where it is. It sends no message.
    */
@@ -351,7 +351,7 @@ export default function RoomDetailPage() {
   /**
    * Change the sharing type of the room.
    *
-   * The server rebuilds the beds and moves the residents the repack touches.
+   * The office rebuilds the beds and moves the residents the repack touches.
    * The office sees who moves before the write.
    */
   const handleSharingChange = async () => {
@@ -391,7 +391,7 @@ export default function RoomDetailPage() {
   /**
    * Take the room out of service.
    *
-   * The server refuses while a resident still occupies it, and it tells the
+   * The office refuses while a resident still occupies it, and it tells the
    * residents of the room nothing.
    */
   const handleOutOfService = async () => {

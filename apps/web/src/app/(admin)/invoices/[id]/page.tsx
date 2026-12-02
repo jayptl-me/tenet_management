@@ -133,9 +133,9 @@ interface InvoiceDetail {
   electricityAmount: number;
   otherCharges: number;
   totalAmount: number;
-  /** Server-computed settled sum. Absent when the server did not report one. */
+  /** Server-computed settled sum. Absent when the office did not report one. */
   paidAmount?: number;
-  /** Server-computed amount still due. Absent when the server did not report one. */
+  /** Server-computed amount still due. Absent when the office did not report one. */
   balance?: number | null;
   status: string;
   dueDate?: string;
@@ -179,7 +179,7 @@ function formatCurrency(amount: number | null | undefined): string {
 }
 
 /**
- * A money number the server may not have reported.
+ * A money number the office may not have reported.
  *
  * An absent number is "not reported", never 0: a zero balance means nothing
  * is due, and reading a missing number as 0 would claim the invoice is
@@ -247,7 +247,7 @@ function auditTitle(event: AuditEvent): string {
   }
 }
 
-/** The detail of an audit entry, read from what the server wrote. */
+/** The detail of an audit entry, read from what the office wrote. */
 function auditDescription(event: AuditEvent): string | undefined {
   const details = event.details;
   if (!details) return undefined;
@@ -326,9 +326,9 @@ export default function InvoiceDetailPage() {
   const [recordTarget, setRecordTarget] = useState<RecordPaymentTarget | null>(null);
   // Server-issued receipt of the payment that was just recorded.
   const [receipt, setReceipt] = useState<PaymentReceiptSource | null>(null);
-  // Outcome of the last write, as reported by the server.
+  // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
-  // A refusal from the server, named as the server named it.
+  // A refusal from the office, named as the office named it.
   const [writeError, setWriteError] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -348,7 +348,7 @@ export default function InvoiceDetailPage() {
   /**
    * The resident's own picture of what they owe.
    *
-   * The dues summary is the server's: the total across every open invoice and
+   * The dues summary is the office's: the total across every open invoice and
    * the balance each one still carries. The page never adds up the invoices
    * itself.
    */
@@ -373,7 +373,7 @@ export default function InvoiceDetailPage() {
 
   /**
    * Re-read the invoice and everything that hangs off it, so the page renders
-   * the server state instead of a locally asserted outcome.
+   * the office state instead of a locally asserted outcome.
    */
   const refreshAfterMutation = async () => {
     await Promise.all([
@@ -403,9 +403,9 @@ export default function InvoiceDetailPage() {
   /**
    * Void the bill.
    *
-   * The server refuses a cancel while the invoice still carries a balance
+   * The office refuses a cancel while the invoice still carries a balance
    * (INVOICE_HAS_BALANCE) and refuses to edit a paid one. The refusal is
-   * shown as the server wrote it, and the invoice is read again afterwards.
+   * shown as the office wrote it, and the invoice is read again afterwards.
    */
   const handleCancel = async () => {
     if (!invoice) return;
@@ -463,7 +463,7 @@ export default function InvoiceDetailPage() {
   const reportedBalance = typeof invoice?.balance === 'number' ? invoice.balance : null;
   const isOverdue = overdueDays != null && overdueDays > 0 && (reportedBalance ?? 0) > 0;
 
-  // A cancelled invoice cannot be collected: the server refuses a payment on
+  // A cancelled invoice cannot be collected: the office refuses a payment on
   // it, so the page must not offer a collectible-looking balance.
   const isCancelled = invoice?.status === 'cancelled';
   const isPaid = invoice?.status === 'paid';
@@ -497,7 +497,7 @@ export default function InvoiceDetailPage() {
             return `Due in ${days} days`;
           })();
 
-  // The dues summary is only read as a number when the server sent one.
+  // The dues summary is only read as a number when the office sent one.
   const residentTotalDue =
     tenantDues && typeof tenantDues.totalDue === 'number' ? tenantDues.totalDue : null;
   const residentOpenInvoices =
@@ -513,7 +513,7 @@ export default function InvoiceDetailPage() {
       invoiceNumber: invoice?.invoiceNumber ?? '',
       month: invoice?.month ?? '',
       totalAmount: invoice?.totalAmount ?? 0,
-      // Undefined when the server did not report a balance: the modal must be
+      // Undefined when the office did not report a balance: the modal must be
       // able to say "not reported" instead of blocking every amount.
       balance: reportedBalance ?? undefined,
     });
@@ -716,7 +716,7 @@ export default function InvoiceDetailPage() {
                 </DetailCard>
 
                 {/* What the resident owes next, in the resident's own view.
-                    The numbers are the server's dues summary. */}
+                    The numbers are the office's dues summary. */}
                 <DetailCard title="Resident dues" icon={<Scale />}>
                   <DetailList>
                     <DetailRow
@@ -781,7 +781,7 @@ export default function InvoiceDetailPage() {
                     </div>
                   )}
                   <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                    The dues summary is the server&apos;s. A balance the server did not report is
+                    The dues summary is the office&apos;s. A balance the office did not report is
                     never read as zero.
                   </p>
                 </DetailCard>
@@ -834,13 +834,13 @@ export default function InvoiceDetailPage() {
                   </div>
                   {isCancelled && (
                     <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                      This invoice was cancelled, so it is not collectible. The server refuses a
+                      This invoice was cancelled, so it is not collectible. The office refuses a
                       payment against it.
                     </p>
                   )}
                   {isPaid && (
                     <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                      This invoice is settled. The server locks its amounts and its status.
+                      This invoice is settled. The office locks its amounts and its status.
                     </p>
                   )}
                 </DetailCard>
@@ -1137,7 +1137,7 @@ export default function InvoiceDetailPage() {
                   </div>
                 ) : (
                   <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-                    The server did not report the settled amount for this invoice.
+                    The office did not report the settled amount for this invoice.
                   </p>
                 )}
               </div>
@@ -1179,7 +1179,7 @@ export default function InvoiceDetailPage() {
                 />
               ) : (
                 <p className="text-xs font-medium text-(--color-text-muted)">
-                  No audit entry for this invoice in the newest invoice entries the server keeps.
+                  No audit entry for this invoice in the newest invoice entries the office keeps.
                 </p>
               )}
               <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
@@ -1201,7 +1201,7 @@ export default function InvoiceDetailPage() {
             isOpen={!!recordTarget}
             onClose={() => setRecordTarget(null)}
             onSuccess={(paymentReceipt) => {
-              // The invoice balance and status come from the server now.
+              // The invoice balance and status come from the office now.
               queryClient.invalidateQueries({ queryKey: INVOICES_PREFIX });
               queryClient.invalidateQueries({ queryKey: PAYMENTS_SUMMARY_PREFIX });
               setReceipt(paymentReceipt);
@@ -1226,12 +1226,11 @@ export default function InvoiceDetailPage() {
             )}
           </Modal>
 
-          {/* The cancel is the office's decision, so it is asked for. The
-              server refuses it while the invoice still carries a balance. */}
+          {/* The cancel is the office's decision, so it is asked for. The office refuses it while the invoice still carries a balance. */}
           <ConfirmModal
             open={cancelOpen}
             title="Cancel this invoice?"
-            message="The bill is voided and the resident is notified. The server refuses the cancel while the invoice still carries a balance, and a paid invoice cannot be cancelled at all."
+            message="The bill is voided and the resident is notified. The office refuses the cancel while the invoice still carries a balance, and a paid invoice cannot be cancelled at all."
             confirmLabel="Cancel invoice"
             variant="danger"
             loading={cancelling}

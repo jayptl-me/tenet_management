@@ -56,7 +56,7 @@ const DEFAULT_SERVICE_TYPES = [
   { value: 'geyser', label: 'Geyser' },
 ];
 
-/** One row of the server's answer to a bulk provisioning run. */
+/** One row of the office's answer to a bulk provisioning run. */
 interface ProvisionedRow {
   floor: string;
   outcome: string;
@@ -93,7 +93,7 @@ function NewServiceForm() {
     }));
     if (options.length === 0) return DEFAULT_SERVICE_TYPES;
     // The service the board asked for stays visible even when the catalog
-    // does not hold it: the server answers on the write, not on the option.
+    // does not hold it: the office answers on the write, not on the option.
     if (presetServiceType && !options.some((option) => option.value === presetServiceType)) {
       options.unshift({ value: presetServiceType, label: presetServiceType.replace(/_/g, ' ') });
     }
@@ -120,7 +120,7 @@ function NewServiceForm() {
    *
    * One floor is one write. Every floor is one write per floor, and the
    * server answers for each floor on its own: a floor that already has the
-   * service is held, a floor the server refuses is failed, and the answer of
+   * service is held, a floor the office refuses is failed, and the answer of
    * every floor travels to the board in the address bar.
    */
   const onSubmit = async (data: FormData) => {
@@ -139,12 +139,12 @@ function NewServiceForm() {
         }>();
         const allFloors = resFloors.data ?? [];
         if (allFloors.length === 0) {
-          setSubmitError('The server holds no floor, so there is nothing to provision.');
+          setSubmitError('The office holds no floor, so there is nothing to provision.');
           return;
         }
 
         // The per-item outcome: every floor gets its own row, built from what
-        // the server answered for that floor.
+        // the office answered for that floor.
         const rows: ProvisionedRow[] = [];
         for (const floor of allFloors) {
           const floorName = floor.label ?? floor._id;
@@ -161,7 +161,7 @@ function NewServiceForm() {
               .json();
             rows.push({
               floor: floorName,
-              outcome: 'created by the server',
+              outcome: 'created by the office',
               kind: 'created',
             });
           } catch (err) {
@@ -171,14 +171,14 @@ function NewServiceForm() {
             rows.push({
               floor: floorName,
               outcome: alreadyExists
-                ? 'the server refused it: this floor already has this service'
-                : `refused by the server: ${parsed.message}`,
+                ? 'the office refused it: this floor already has this service'
+                : `refused by the office: ${parsed.message}`,
               kind: alreadyExists ? 'exists' : 'refused',
             });
           }
         }
 
-        // Invalidate before the navigation, and carry the server's per-floor
+        // Invalidate before the navigation, and carry the office's per-floor
         // answer to the board so it can show it.
         await queryClient.invalidateQueries({ queryKey: SERVICES_PREFIX });
         router.push(`/services?provisioned=${encodeURIComponent(JSON.stringify(rows))}`);
@@ -194,7 +194,7 @@ function NewServiceForm() {
           })
           .json();
         // Invalidate before the navigation: the destination must show the
-        // server's state, and a navigation unmounts this page.
+        // office's state, and a navigation unmounts this page.
         await queryClient.invalidateQueries({ queryKey: SERVICES_PREFIX });
         router.push(`/services?floorId=${encodeURIComponent(floorId)}`);
       }
@@ -206,7 +206,7 @@ function NewServiceForm() {
   return (
     <FormPage
       title="Provision a service"
-      description="A service belongs to a floor: the server keeps one state per floor and service type"
+      description="A service belongs to a floor: the office keeps one state per floor and service type"
       backHref="/services"
       error={submitError}
       maxWidth="form"
@@ -225,7 +225,7 @@ function NewServiceForm() {
         <div className="space-y-5">
           <Checkbox
             label="Apply to every floor"
-            description="The server is asked once per floor, and it answers for each floor on its own"
+            description="The office is asked once per floor, and it answers for each floor on its own"
             checked={applyToAllFloors}
             onChange={(event) => setApplyToAllFloors(event.target.checked)}
           />
@@ -309,12 +309,12 @@ function NewServiceForm() {
               <li>
                 <strong className="text-(--color-text-primary)">It writes</strong> one service row
                 for the floor and the service type: the state you picked, the note you wrote, your
-                name and the time. The server writes a create entry in the audit log.
+                name and the time. The office writes a create entry in the audit log.
               </li>
               <li>
                 <strong className="text-(--color-text-primary)">It refuses</strong> a floor that
                 does not exist, a service type that the office does not track per floor, and a floor
-                that already has this service: the server keeps one row per floor and service type
+                that already has this service: the office keeps one row per floor and service type
                 and answers the second attempt with a conflict.
               </li>
               <li>
@@ -325,20 +325,20 @@ function NewServiceForm() {
               <li>
                 <strong className="text-(--color-text-primary)">Every floor</strong> is one write
                 per floor. The answer of each floor is reported on its own: created, held because
-                the floor already has the service, or failed with the reason the server gave.
+                the floor already has the service, or failed with the reason the office gave.
               </li>
             </ul>
             <p className="text-2xs mt-3 flex items-start gap-1.5 font-medium text-(--color-text-muted)">
               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />A
               state of degraded or down written here does not reach the residents of the floor: the
-              server sends no message when a row is created. Set the state from the board afterwards
-              and the server pushes the update to the residents of that floor.
+              office sends no message when a row is created. Set the state from the board afterwards
+              and the office pushes the update to the residents of that floor.
             </p>
           </div>
 
           <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-muted)">
             <Wrench className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            The floor of a service cannot be changed after the row is created: the server keeps the
+            The floor of a service cannot be changed after the row is created: the office keeps the
             row on its floor. Remove the row and provision it again on the other floor, and the
             residents of the floor lose the service in the meantime.
           </p>
@@ -354,7 +354,7 @@ export default function NewServicePage() {
       fallback={
         <FormPage
           title="Provision a service"
-          description="A service belongs to a floor: the server keeps one state per floor and service type"
+          description="A service belongs to a floor: the office keeps one state per floor and service type"
           backHref="/services"
           isLoading
           maxWidth="form"

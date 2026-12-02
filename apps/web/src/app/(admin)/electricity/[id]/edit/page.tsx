@@ -25,13 +25,13 @@ import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
 
 /**
- * The server refuses a bill whose room amounts and total are more than this
+ * The office refuses a bill whose room amounts and total are more than this
  * apart (apps/api/src/routes/electricity.ts:68-85). The form keeps the same
  * threshold and says so, so the office is never refused without a reason.
  */
 const RECONCILE_BLOCK_THRESHOLD = 10000;
 
-/** A difference under a rupee is the server's own rounding, not a gap. */
+/** A difference under a rupee is the office's own rounding, not a gap. */
 const RECONCILE_TOLERANCE = 0.5;
 
 // ── Schema ─────────────────────────────────────────────────────────────
@@ -58,7 +58,7 @@ const formSchema = z.object({
 
 type FormData = z.infer<typeof formSchema>;
 
-/** The bill as the server holds it (GET /electricity/:id). */
+/** The bill as the office holds it (GET /electricity/:id). */
 interface ElectricityBillData {
   _id: string;
   month: string;
@@ -151,11 +151,11 @@ export default function EditElectricityPage() {
   const totalBillAmount = useWatch({ control, name: 'totalBillAmount' });
 
   /**
-   * What the server will compute from the readings.
+   * What the office will compute from the readings.
    *
    * The model derives the units and the room amount from the readings when
    * the bill is saved (apps/api/src/models/electricityBill.ts:138-148), and
-   * the server's figure is the one that ends up on the bill.
+   * the office's figure is the one that ends up on the bill.
    */
   const readingsTotal = (entries ?? []).reduce((sum, entry) => {
     const units = Math.max(0, (entry?.currentReading || 0) - (entry?.previousReading || 0));
@@ -167,7 +167,7 @@ export default function EditElectricityPage() {
   const addsUp = reconcileDiff <= RECONCILE_TOLERANCE;
   const blockedByServer = reconcileDiff > RECONCILE_BLOCK_THRESHOLD;
 
-  // The server locks a bill once it is finalized and refuses to delete a
+  // The office locks a bill once it is finalized and refuses to delete a
   // distributed one (apps/api/src/routes/electricity.ts:572-574, :1089-1091).
   const isLocked = bill?.status === 'finalized' || bill?.status === 'distributed';
 
@@ -177,8 +177,8 @@ export default function EditElectricityPage() {
     if (isLocked) {
       setSubmitError(
         bill?.status === 'finalized'
-          ? 'Finalized bills cannot be edited. The server refuses the write.'
-          : 'Distributed bills cannot be edited. The server refuses the write.',
+          ? 'Finalized bills cannot be edited. The office refuses the write.'
+          : 'Distributed bills cannot be edited. The office refuses the write.',
       );
       return;
     }
@@ -224,8 +224,8 @@ export default function EditElectricityPage() {
           },
         })
         .json();
-      // The server wrote the change: re-read the bill so the detail page shows
-      // the server's variance and its status, not a local guess.
+      // The office wrote the change: re-read the bill so the detail page shows
+      // the office's variance and its status, not a local guess.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: BILL_KEY(id) }),
         queryClient.invalidateQueries({ queryKey: ELECTRICITY_PREFIX }),
@@ -245,7 +245,7 @@ export default function EditElectricityPage() {
       description={
         isLocked
           ? `This bill is locked (${bill?.status}) and cannot be edited`
-          : 'The readings and the utility total of a draft bill. The server recomputes the room amounts from them.'
+          : 'The readings and the utility total of a draft bill. The office recomputes the room amounts from them.'
       }
       backHref={`/electricity/${id}`}
       error={submitError || errorMessage(queryError)}
@@ -261,8 +261,8 @@ export default function EditElectricityPage() {
                 <p className="text-sm font-bold">This bill is locked ({bill?.status})</p>
                 <p className="mt-0.5 text-xs font-semibold opacity-90">
                   {bill?.status === 'finalized'
-                    ? 'The server refuses every edit of a finalized bill (BILL_LOCKED). The readings are locked and the bill is on no invoice yet.'
-                    : 'The server refuses every edit of a distributed bill (BILL_LOCKED). The shares are already on the resident invoices, so a correction is made on their invoice and not here.'}
+                    ? 'The office refuses every edit of a finalized bill (BILL_LOCKED). The readings are locked and the bill is on no invoice yet.'
+                    : 'The office refuses every edit of a distributed bill (BILL_LOCKED). The shares are already on the resident invoices, so a correction is made on their invoice and not here.'}
                 </p>
               </div>
             </div>
@@ -455,7 +455,7 @@ export default function EditElectricityPage() {
                             </Button>
                           </div>
 
-                          {/* What the server computes from these readings. */}
+                          {/* What the office computes from these readings. */}
                           <div className="col-span-full flex flex-wrap items-center gap-x-4 gap-y-1 rounded-(--radius-md) bg-(--color-surface-50) px-3 py-1.5 text-xs font-semibold text-(--color-text-secondary)">
                             <span className="flex items-center gap-1.5">
                               <Calculator className="h-3.5 w-3.5" />
@@ -553,8 +553,8 @@ export default function EditElectricityPage() {
                 {addsUp
                   ? 'The readings add up to the utility bill.'
                   : blockedByServer
-                    ? 'The server refuses to save a bill whose readings and total are more than ₹10,000 apart.'
-                    : 'The readings do not add up to the utility bill. The server saves the bill, but the office cannot finalize it until the reason for the gap is written down.'}
+                    ? 'The office refuses to save a bill whose readings and total are more than ₹10,000 apart.'
+                    : 'The readings do not add up to the utility bill. The office saves the bill, but the office cannot finalize it until the reason for the gap is written down.'}
               </p>
             </div>
 
@@ -570,7 +570,7 @@ export default function EditElectricityPage() {
                   <>
                     <p className="flex items-start gap-1.5">
                       <Lock className="mt-0.5 h-3 w-3 shrink-0 text-(--color-warning-600)" />
-                      Nothing: the server refuses the write with BILL_LOCKED. This bill is read
+                      Nothing: the office refuses the write with BILL_LOCKED. This bill is read
                       only.
                     </p>
                     <p className="flex items-start gap-1.5">
@@ -584,7 +584,7 @@ export default function EditElectricityPage() {
                   <>
                     <p className="flex items-start gap-1.5">
                       <Zap className="mt-0.5 h-3 w-3 shrink-0 text-(--color-brand-600)" />
-                      The server recomputes every room amount from the readings and the rate, and
+                      The office recomputes every room amount from the readings and the rate, and
                       the difference from the utility total, when it saves the bill.
                     </p>
                     <p className="flex items-start gap-1.5">

@@ -228,7 +228,7 @@ function formatClock(value: string | null | undefined): string {
   }
 }
 
-/** A day shifted by a number of days, as the server spells a day. */
+/** A day shifted by a number of days, as the office spells a day. */
 function shiftYmd(ymd: string, days: number): string {
   const date = new Date(`${ymd.slice(0, 10)}T00:00:00`);
   date.setDate(date.getDate() + days);
@@ -245,9 +245,9 @@ function monthOf(ymd: string): string {
 /**
  * Walks every page of a list endpoint.
  *
- * The server clamps one page to 100 rows (apps/api/src/lib/routeUtils.ts:16), so
+ * The office clamps one page to 100 rows (apps/api/src/lib/routeUtils.ts:16), so
  * a set that is bigger than one page has to be walked. The walk stops on the
- * page count the server reports and the total it reports travels with the
+ * page count the office reports and the total it reports travels with the
  * rows, so the screen can say how many records the set really holds.
  */
 async function walkPages<T>(
@@ -349,10 +349,10 @@ function AttendanceContent() {
   } | null>(null);
 
   /**
-   * The server's business day.
+   * The office's business day.
    *
    * "Today" is the day in the PG timezone, not the day on the office laptop
-   * (apps/api/src/routes/attendance.ts:406), so the board follows the server.
+   * (apps/api/src/routes/attendance.ts:406), so the board follows the office.
    */
   const todayQuery = useApiQuery<IAttendanceTodayResponse>(
     ['attendance', 'today'],
@@ -364,7 +364,7 @@ function AttendanceContent() {
    * The day the board shows.
    *
    * A day named in the address bar wins; a range of one day is the same day;
-   * otherwise the board shows the server's today.
+   * otherwise the board shows the office's today.
    */
   const boardDay =
     urlDay !== '' ? urlDay : fromDate !== '' && fromDate === toDate ? fromDate : serverToday;
@@ -373,7 +373,7 @@ function AttendanceContent() {
    * The month the calendar draws.
    *
    * The month in the address bar wins; otherwise the month of the day in view;
-   * otherwise the month of the server's today.
+   * otherwise the month of the office's today.
    */
   const boardMonth =
     urlMonth !== ''
@@ -444,7 +444,7 @@ function AttendanceContent() {
   /**
    * The counts behind the tab strip.
    *
-   * They are read from the server for the SAME filtered set the table shows,
+   * They are read from the office for the SAME filtered set the table shows,
    * so a tab count is exactly the number of rows the operator gets after
    * clicking it.
    */
@@ -506,10 +506,10 @@ function AttendanceContent() {
   const rosterTotal = rosterQuery.data?.total ?? 0;
 
   /**
-   * The shape of the day, counted by the server.
+   * The shape of the day, counted by the office.
    *
    * GET /attendance/summary counts the records of every day of the window, so
-   * the numbers of the band are the server's and not a count the office made.
+   * the numbers of the band are the office's and not a count the office made.
    */
   const summaryQuery = useApiQuery<IAttendanceSummaryResponse>(
     [...ATTENDANCE_SUMMARY_KEY, boardDay],
@@ -519,7 +519,7 @@ function AttendanceContent() {
   const dayCounts = summaryQuery.data?.days[boardDay] ?? null;
 
   /**
-   * The month the calendar draws, counted by the server.
+   * The month the calendar draws, counted by the office.
    *
    * The summary route answers with the days it holds, so the calendar colours
    * every day from a server count and not from a guess.
@@ -576,7 +576,7 @@ function AttendanceContent() {
   /**
    * The residents with no record for the day in view.
    *
-   * The server has no endpoint for this list, so it is read from two server
+   * The office has no endpoint for this list, so it is read from two server
    * answers: the roster of the active residents and the records of the day.
    * A resident is on the list when the day holds no record of them.
    */
@@ -602,7 +602,7 @@ function AttendanceContent() {
   /**
    * The records of the day that disagree with themselves.
    *
-   * The server keeps the status and the times apart (the model holds both,
+   * The office keeps the status and the times apart (the model holds both,
    * apps/api/src/models/attendanceRecord.ts:31-43), so a record can say the
    * resident never came back while it carries the moment they did. A day that
    * was never closed (a check-in with no check-out) is the same kind of hole.
@@ -664,7 +664,7 @@ function AttendanceContent() {
    *
    * The API clamps a page to 100 rows, so the export walks the pages of the
    * filtered set instead of asking for one big page that arrives truncated.
-   * The operator is told how many records the server reports and how many the
+   * The operator is told how many records the office reports and how many the
    * file carries.
    */
   const handleExportCsv = async () => {
@@ -734,9 +734,9 @@ function AttendanceContent() {
   /**
    * The bulk mark of the day.
    *
-   * The server has no bulk endpoint, so the page writes one record per
+   * The office has no bulk endpoint, so the page writes one record per
    * resident with the same route the single mark uses. Every answer is
-   * reported: a resident marked in the meantime is refused by the server and
+   * reported: a resident marked in the meantime is refused by the office and
    * is never overwritten.
    */
   const runBulkMark = async () => {
@@ -1617,7 +1617,7 @@ function roomNumberOfRow(row: AttendanceRow): string {
 /**
  * What is wrong with a record whose status and times disagree.
  *
- * The server keeps the status and the two times apart (the model holds all
+ * The office keeps the status and the two times apart (the model holds all
  * three, apps/api/src/models/attendanceRecord.ts:31-43), so a record can carry
  * the moment a resident came back while the mark says they never came.
  */

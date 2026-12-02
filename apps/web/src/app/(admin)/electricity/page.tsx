@@ -49,9 +49,9 @@ interface ElectricityBillRow {
   _id: string;
   month: string;
   totalBillAmount: number;
-  /** The server's sum of the room amounts (computedRoomTotal). */
+  /** The office's sum of the room amounts (computedRoomTotal). */
   computedRoomTotal?: number;
-  /** The server's difference between the utility total and the room sum. */
+  /** The office's difference between the utility total and the room sum. */
   variance?: number;
   varianceReason?: string;
   roomEntries: RoomEntry[];
@@ -60,14 +60,14 @@ interface ElectricityBillRow {
   createdAt: string;
 }
 
-/** One invoice the bill produced, with the share the server wrote on it. */
+/** One invoice the bill produced, with the share the office wrote on it. */
 interface LinkedInvoice {
   _id: string;
   invoiceNumber: string;
   tenantId: string;
   tenantName: string;
   roomNumber: string;
-  /** The share the server put on the invoice. */
+  /** The share the office put on the invoice. */
   electricityAmount: number;
   totalAmount: number;
   status: string;
@@ -139,7 +139,7 @@ function fmtMoney(n: number): string {
  *
  * A badge cannot say that a bill is one step away from being charged. The
  * three states and their order come from the model and the two routes, so the
- * row cannot drift from what the server can do.
+ * row cannot drift from what the office can do.
  */
 function BillStateTrack({ status }: { status: string }) {
   if (status === 'voided') return <StatusBadge variant="neutral" label="Voided" />;
@@ -183,10 +183,10 @@ function BillStateTrack({ status }: { status: string }) {
 /**
  * Does the bill add up?
  *
- * The numbers are the server's: the sum of the room amounts and the
+ * The numbers are the office's: the sum of the room amounts and the
  * difference from the utility total are computed by the model when the bill is
  * saved (apps/api/src/models/electricityBill.ts:138-148). The page reads the
- * difference the server wrote and says so; it never adds the column up itself.
+ * difference the office wrote and says so; it never adds the column up itself.
  */
 function ReconcilesCell({ bill }: { bill: ElectricityBillRow }) {
   const variance = typeof bill.variance === 'number' ? bill.variance : null;
@@ -222,9 +222,9 @@ function ReconcilesCell({ bill }: { bill: ElectricityBillRow }) {
 /**
  * The shares this bill produced.
  *
- * The numbers are the server's: GET /electricity/:id returns the invoices of
+ * The numbers are the office's: GET /electricity/:id returns the invoices of
  * the residents of the rooms in this bill for this month, and the electricity
- * amount on each of them is the share the server wrote. The cell never divides
+ * amount on each of them is the share the office wrote. The cell never divides
  * a room amount by a head count, and a share that is not on an invoice is
  * never shown as one.
  */
@@ -253,7 +253,7 @@ function ShareCell({
     return (
       <span className="text-(--color-warning-700)">
         No invoice of these residents
-        <span className="text-2xs block">the server found none for the month</span>
+        <span className="text-2xs block">the office found none for the month</span>
       </span>
     );
   }
@@ -309,12 +309,12 @@ function ElectricityContent() {
   const [perPage, setPerPage] = useState(25);
   // Mutation (export) failures; list failures come from the query.
   const [error, setError] = useState('');
-  // Outcome of the last write, as the server reported it.
+  // Outcome of the last write, as the office reported it.
   const [writeResult, setWriteResult] = useState('');
   const [exporting, setExporting] = useState(false);
 
   const statusFilter = statusState.value;
-  // A month that is not YYYY-MM is not sent to the server.
+  // A month that is not YYYY-MM is not sent to the office.
   const monthFilter = MONTH_PATTERN.test(monthState.value) ? monthState.value : '';
 
   const listParams = useMemo(() => {
@@ -342,7 +342,7 @@ function ElectricityContent() {
   /**
    * The counts behind the status tabs.
    *
-   * They are read from the server for the SAME filtered set the table shows,
+   * They are read from the office for the SAME filtered set the table shows,
    * so a tab count is exactly the number of rows the operator gets after
    * clicking it. A count that answers a different question than the rows is a
    * count nobody trusts.
@@ -370,7 +370,7 @@ function ElectricityContent() {
   /**
    * The shares each distributed bill produced.
    *
-   * The link between a bill and the invoices it produced is the server's:
+   * The link between a bill and the invoices it produced is the office's:
    * GET /electricity/:id returns the invoices of the residents of the rooms in
    * the bill for that month. Only the bills that were distributed are read,
    * because only they can carry a share.
@@ -403,7 +403,7 @@ function ElectricityContent() {
   /**
    * The bills in view whose readings do not add up to the utility total.
    *
-   * The difference is the server's own (the variance the model writes when it
+   * The difference is the office's own (the variance the model writes when it
    * saves the bill). The count is over the bills of THIS PAGE, because the
    * server reports the variance one bill at a time, so the band says so.
    */
@@ -417,7 +417,7 @@ function ElectricityContent() {
    * The API clamps a page to 100 rows, so the export walks the pages of the
    * filtered set instead of asking for one big page that silently arrives
    * truncated. The filters of the view travel with it, and the operator is
-   * told how many bills the server reports against the rows the file carries.
+   * told how many bills the office reports against the rows the file carries.
    */
   const handleExportCsv = async () => {
     setExporting(true);
@@ -442,7 +442,7 @@ function ElectricityContent() {
       }
 
       if (rows.length === 0) {
-        setWriteResult('Nothing to export: the server reports no bill for these filters.');
+        setWriteResult('Nothing to export: the office reports no bill for these filters.');
         return;
       }
 
@@ -492,7 +492,7 @@ function ElectricityContent() {
       setWriteResult(
         rows.length < reportedTotal
           ? `Export written with ${rows.length} of ${reportedTotal} bills: the file is short of the whole set.`
-          : `Export written with all ${rows.length} bills the server reports for these filters.`,
+          : `Export written with all ${rows.length} bills the office reports for these filters.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -739,7 +739,7 @@ function ElectricityContent() {
               <EmptyState
                 icon={<Zap className="h-10 w-10" />}
                 title="No bill in this view"
-                description="The server reports no electricity bill for the filters above."
+                description="The office reports no electricity bill for the filters above."
                 action={{
                   label: 'Clear the filters',
                   onClick: clearAllFilters,
@@ -801,20 +801,20 @@ function ElectricityContent() {
           <Info className="mr-1 inline h-3 w-3" />
           <strong className="text-(--color-text-secondary)">Bill total</strong> is the utility
           invoice. <strong className="text-(--color-text-secondary)">Readings at the tariff</strong>{' '}
-          is the sum of what the meters read at the rate the office entered. Both are the server's
+          is the sum of what the meters read at the rate the office entered. Both are the office's
           numbers, and the difference between them is the variance the model writes when it saves
           the bill.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Residents charged</strong> is what the
           bill produced: the invoices of the residents of its rooms for that month, with the share
-          the server wrote on each one. The office distributed the bill to the residents who were in
+          the office wrote on each one. The office distributed the bill to the residents who were in
           the room during the billing month, so an invoice of somebody else carries no share.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">State</strong> is where the bill stands:
           the readings can still be edited, the readings are locked, or the shares are on the
-          resident invoices. The server refuses to edit a bill after it is finalized, and hard
+          resident invoices. The office refuses to edit a bill after it is finalized, and hard
           deletion is disabled: corrections stay on the audit trail.
         </p>
       </div>

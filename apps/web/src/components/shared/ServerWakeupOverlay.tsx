@@ -38,7 +38,7 @@ export default function ServerWakeupOverlay() {
           Waking Up Server...
         </h3>
         <p className="font-body text-sm leading-relaxed text-(--color-surface-600)">
-          The server is currently starting up after a period of inactivity. This usually takes{' '}
+          The office is currently starting up after a period of inactivity. This usually takes{' '}
           <strong>30-60 seconds</strong>. Thank you for your patience!
         </p>
 

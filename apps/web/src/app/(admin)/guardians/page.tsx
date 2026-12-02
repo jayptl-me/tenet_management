@@ -63,7 +63,7 @@ interface GuardiansListBody {
 }
 
 /**
- * The dues of one ward, as the server computes them.
+ * The dues of one ward, as the office computes them.
  *
  * The office reads the ward's summary (GET /tenants/:id/dues): the same money helper the
  * guardian reads on their phone, so the two sides cannot be shown different amounts.
@@ -94,9 +94,9 @@ function fmtMoney(n: number): string {
 /**
  * The oldest cycle the ward still owes.
  *
- * The month is a label, not an amount: the server reports the month of every open invoice and
+ * The month is a label, not an amount: the office reports the month of every open invoice and
  * the oldest one is the earliest month in that list. No money is derived here - the total
- * shown beside it is the server's own number.
+ * shown beside it is the office's own number.
  */
 function oldestOpenCycle(invoices: Array<{ month?: string }>): string | null {
   const months = invoices
@@ -107,14 +107,14 @@ function oldestOpenCycle(invoices: Array<{ month?: string }>): string | null {
 }
 
 /**
- * What the ward owes, read from the server.
+ * What the ward owes, read from the office.
  *
- * The server owns every number on this cell. A balance the server could not compute is
+ * The office owns every number on this cell. A balance the office could not compute is
  * outstanding, never zero, so it is named rather than summed.
  */
 function WardMoney({ dues, loading }: { dues: WardDues | null; loading: boolean }) {
   if (loading) {
-    return <span className="text-(--color-text-muted)">reading the server</span>;
+    return <span className="text-(--color-text-muted)">reading the office</span>;
   }
   if (!dues || typeof dues.totalDue !== 'number') {
     return <span className="text-(--color-text-muted)">Not reported</span>;
@@ -141,7 +141,7 @@ function WardMoney({ dues, loading }: { dues: WardDues | null; loading: boolean 
       <div>
         <span className="font-semibold text-(--color-warning-700)">Balance not reported</span>
         <span className="text-2xs block text-(--color-text-muted)">
-          the server holds an open invoice whose total it does not know
+          the office holds an open invoice whose total it does not know
         </span>
       </div>
     );
@@ -155,7 +155,7 @@ function WardMoney({ dues, loading }: { dues: WardDues | null; loading: boolean 
   );
 }
 
-/** The relation of a guardian, spelled the way the server spells it. */
+/** The relation of a guardian, spelled the way the office spells it. */
 function relationLabel(relation: string): string {
   return relation.charAt(0).toUpperCase() + relation.slice(1);
 }
@@ -163,7 +163,7 @@ function relationLabel(relation: string): string {
 /**
  * The relation of a guardian and what it means for the office.
  *
- * The emergency contact is not stored: the server derives it from the relation
+ * The emergency contact is not stored: the office derives it from the relation
  * (apps/api/src/routes/guardians.ts:102).
  */
 function relationText(row: GuardianRow): string {
@@ -255,7 +255,7 @@ function GuardiansContent() {
   /**
    * The dues of every ward in view.
    *
-   * The server owns the money: GET /tenants/:id/dues is the same summary the resident reads
+   * The office owns the money: GET /tenants/:id/dues is the same summary the resident reads
    * and the same one the checkout guard uses. Two guardians of the same resident share one
    * query, because the query is keyed on the ward.
    */
@@ -291,7 +291,7 @@ function GuardiansContent() {
   /**
    * The contact state filter.
    *
-   * The server cannot filter the guardians by their active flag (apps/api/src/routes/guardians.ts:246-254),
+   * The office cannot filter the guardians by their active flag (apps/api/src/routes/guardians.ts:246-254),
    * so this filter narrows the page in view and nothing else. The band names the scope of every
    * number, so a count is never read as a count of the whole set.
    */
@@ -303,8 +303,8 @@ function GuardiansContent() {
   /**
    * The wards that owe money, and the ones that do not.
    *
-   * The count is over the page in view, because the server reports the dues of one ward at a
-   * time. A ward whose balance the server could not compute counts as owing: an unknown
+   * The count is over the page in view, because the office reports the dues of one ward at a
+   * time. A ward whose balance the office could not compute counts as owing: an unknown
    * balance is outstanding, never zero.
    */
   let owingWards = 0;
@@ -323,7 +323,7 @@ function GuardiansContent() {
 
   /**
    * The name of the resident in view, so the filter chip names a person and not an id.
-   * The server holds the name.
+   * The office holds the name.
    */
   const wardName =
     guardians.find((row) => (row.tenant?._id ?? row.tenantId) === wardFilter)?.tenant?.user?.name ??
@@ -336,12 +336,12 @@ function GuardiansContent() {
     try {
       await api.delete(`guardians/${deleteTarget._id}`).json();
       setWriteResult(
-        `The contact "${deleteTarget.name}" is switched off. The server kept the record, set the active flag to false, switched off the portal login of that person and wrote a delete entry in the audit log. The resident was not told and the guardian was not told.`,
+        `The contact "${deleteTarget.name}" is switched off. The office kept the record, set the active flag to false, switched off the portal login of that person and wrote a delete entry in the audit log. The resident was not told and the guardian was not told.`,
       );
       setDeleteTarget(null);
       await queryClient.invalidateQueries({ queryKey: GUARDIANS_LIST_KEY });
     } catch (err) {
-      // The server's answer is the one that matters.
+      // The office's answer is the one that matters.
       setError((await parseApiError(err)).message);
     } finally {
       setDeleting(false);
@@ -523,19 +523,19 @@ function GuardiansContent() {
           {
             label: 'Guardians in view',
             value: String(total),
-            hint: 'the server reports these for the filters',
+            hint: 'the office reports these for the filters',
             tone: 'brand',
           },
           {
             label: 'Wards that owe money',
             value: String(owingWards),
-            hint: 'on this page, from the server dues read',
+            hint: 'on this page, from the office dues read',
             tone: owingWards > 0 ? 'danger' : 'success',
           },
           {
             label: 'Wards with nothing owed',
             value: String(clearWards),
-            hint: 'on this page, the server reports no open invoice',
+            hint: 'on this page, the office reports no open invoice',
             tone: 'default',
           },
           {
@@ -614,14 +614,14 @@ function GuardiansContent() {
             <EmptyState
               icon={<ShieldCheck className="h-10 w-10" />}
               title="No guardian in this view"
-              description="The server reports no guardian for the filters above. The contact state filter narrows the page in view, because the server cannot filter the guardians by it."
+              description="The office reports no guardian for the filters above. The contact state filter narrows the page in view, because the office cannot filter the guardians by it."
               action={{ label: 'Clear the filters', onClick: clearAllFilters }}
             />
           ) : (
             <EmptyState
               icon={<ShieldCheck className="h-10 w-10" />}
               title="No guardians yet"
-              description="Add the first contact: the server creates a portal login for the person you pick, with a temporary password you hand over, and links it to the resident. The resident is not told."
+              description="Add the first contact: the office creates a portal login for the person you pick, with a temporary password you hand over, and links it to the resident. The resident is not told."
               action={{ label: 'Add Guardian', onClick: () => router.push('/guardians/new') }}
             />
           )
@@ -676,7 +676,7 @@ function GuardiansContent() {
         <p>
           <Info className="mr-1 inline h-3 w-3" />
           The filters live in the address bar, so this view is a link. &quot;Guardians in view&quot;
-          is the count the server reports for the whole filtered set; the three numbers beside it
+          is the count the office reports for the whole filtered set; the three numbers beside it
           cover the page in view.
         </p>
         <p>
@@ -685,9 +685,9 @@ function GuardiansContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">What the ward owes</strong> is the
-          server&apos;s dues summary for that resident (GET /tenants/:id/dues), the same one the
-          resident reads on their phone and the same one the guardian reads on theirs. An invoice
-          whose total the server does not know counts as outstanding, never as nothing due.
+          office&apos;s dues summary for that resident, the same one the resident reads on their
+          phone and the same one the guardian reads on theirs. An invoice whose total the office
+          does not know counts as outstanding, never as nothing due.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Reach</strong> is the active flag of the
@@ -696,7 +696,7 @@ function GuardiansContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">The contact state filter</strong>
-          narrows the page in view only: the server cannot filter the guardians by their active
+          narrows the page in view only: the office cannot filter the guardians by their active
           flag, so the numbers in the band stay over the set it reports.
         </p>
       </div>
@@ -704,7 +704,7 @@ function GuardiansContent() {
       <ConfirmModal
         open={!!deleteTarget}
         title="Switch the contact off"
-        message={`The server keeps the record of "${deleteTarget?.name ?? ''}", sets its active flag to false, switches off the portal login of that person and writes a delete entry in the audit log. The resident is not told and the guardian is not told. You can switch the contact back on from the record at any time.`}
+        message={`The office keeps the record of "${deleteTarget?.name ?? ''}", sets its active flag to false, switches off the portal login of that person and writes a delete entry in the audit log. The resident is not told and the guardian is not told. You can switch the contact back on from the record at any time.`}
         confirmLabel="Switch it off"
         loading={deleting}
         onConfirm={handleDeactivate}

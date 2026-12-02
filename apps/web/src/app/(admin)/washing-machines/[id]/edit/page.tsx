@@ -36,7 +36,7 @@ type FormData = z.infer<typeof schema>;
 /**
  * The states an edit may write.
  *
- * The running state is not here: the server refuses an edit that writes it,
+ * The running state is not here: the office refuses an edit that writes it,
  * because a claim is written by a resident and only by a resident.
  */
 const STATUS_OPTIONS = [
@@ -130,7 +130,7 @@ export default function EditWashingMachinePage() {
       }}
       submit={async ({ values }) => {
         const payload: Record<string, unknown> = { ...values };
-        // Untouched status while in use must not be sent (the server refuses
+        // Untouched status while in use must not be sent (the office refuses
         // the running state on an edit).
         if (payload.status === undefined) delete payload.status;
         await api.put(`washing-machines/${id}`, { json: payload }).json();
@@ -176,7 +176,7 @@ export default function EditWashingMachinePage() {
           <DetailCard title="What this save commits" icon={<Info />}>
             <ul className="text-2xs space-y-2 leading-relaxed font-medium text-(--color-text-secondary)">
               <li>
-                The server writes the fields you changed: the label, the number, the length of a
+                The office writes the fields you changed: the label, the number, the length of a
                 claim, the notes and the state, and it writes an update entry in the audit log.
               </li>
               <li>
@@ -184,7 +184,7 @@ export default function EditWashingMachinePage() {
                 held it is not told: they see the machine free the next time they open the app.
               </li>
               <li>
-                The machine number has to be free on that floor. The server refuses a duplicate with
+                The machine number has to be free on that floor. The office refuses a duplicate with
                 the message &quot;A machine with this number already exists on this floor&quot; and
                 keeps the machine you already registered.
               </li>

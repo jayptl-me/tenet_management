@@ -57,7 +57,7 @@ const STATUS_OPTIONS = [
 ];
 
 /**
- * The floor of the service, as the server holds it.
+ * The floor of the service, as the office holds it.
  *
  * The record carries the floor id and the populated floor, and the two are
  * read together so the form shows the floor of the record and not a guess.
@@ -84,7 +84,7 @@ export default function EditServicePage() {
     error: queryError,
   } = useApiQuery<ServiceRecord>(SERVICE_KEY(id), `services/${id}`, { enabled: Boolean(id) });
 
-  // The server answers with one service object. Anything else is not a service.
+  // The office answers with one service object. Anything else is not a service.
   const service = rawService && !Array.isArray(rawService) ? rawService : null;
 
   const { data: appConfig } = useApiQuery<{ amenityDefinitions?: AmenityDefinition[] }>(
@@ -100,7 +100,7 @@ export default function EditServicePage() {
   } = useForm<FormData>({
     resolver: zodResolver(schema),
     // The values of the form follow the record: the form is filled from the
-    // server's own read, with no second copy of the state to keep in sync.
+    // office's own read, with no second copy of the state to keep in sync.
     values: {
       serviceType: service?.serviceType ?? '',
       status: (service?.status as FormData['status']) ?? 'operational',
@@ -121,12 +121,12 @@ export default function EditServicePage() {
   /**
    * Save the record.
    *
-   * The state and the note go through the status path: the server stamps the
+   * The state and the note go through the status path: the office stamps the
    * record with the office and the time, writes an update entry in the audit
    * log with the state it came from, and pushes a service update to the
    * active residents of the floor when the state moves.
    *
-   * A service type change goes through the other path, which the server
+   * A service type change goes through the other path, which the office
    * refuses when the floor already has that service type and which pushes
    * nothing to the residents.
    */
@@ -152,7 +152,7 @@ export default function EditServicePage() {
           },
         })
         .json();
-      // Invalidate before the navigation: the destination shows the server's
+      // Invalidate before the navigation: the destination shows the office's
       // state, and a navigation unmounts this page.
       await queryClient.invalidateQueries({ queryKey: SERVICES_PREFIX });
       router.push('/services');
@@ -174,7 +174,7 @@ export default function EditServicePage() {
       error={
         submitError ||
         errorMessage(queryError) ||
-        (!isLoading && !service ? 'The server reports no service for this id.' : '')
+        (!isLoading && !service ? 'The office reports no service for this id.' : '')
       }
       isLoading={isLoading}
       maxWidth="form"
@@ -202,7 +202,7 @@ export default function EditServicePage() {
                 valueKey="_id"
                 labelKey={floorLabel}
                 dataPath="data"
-                helperText="The floor of a service cannot be changed: the server keeps the row on its floor"
+                helperText="The floor of a service cannot be changed: the office keeps the row on its floor"
                 disabled
               />
               <Controller
@@ -215,7 +215,7 @@ export default function EditServicePage() {
                     value={field.value}
                     onChange={field.onChange}
                     error={errors.serviceType?.message}
-                    helperText="The server refuses a type the floor already has"
+                    helperText="The office refuses a type the floor already has"
                   />
                 )}
               />
@@ -253,19 +253,19 @@ export default function EditServicePage() {
             <ul className="text-2xs mt-2 space-y-1.5 font-medium text-(--color-text-secondary)">
               <li>
                 <strong className="text-(--color-text-primary)">The state and the note</strong> go
-                through the status path of the server: it stamps the record with your name and the
+                through the status path of the office: it stamps the record with your name and the
                 time, writes an update entry in the audit log with the state it came from, and
                 pushes a service update to the active residents of the floor when the state moves.
               </li>
               <li>
                 <strong className="text-(--color-text-primary)">A service type change</strong> goes
-                through the other path of the server. It refuses the change when the floor already
+                through the other path of the office. It refuses the change when the floor already
                 has that service type, and it pushes nothing to the residents: a type is a label on
                 the row, not a state of the floor.
               </li>
               <li>
                 <strong className="text-(--color-text-primary)">The floor does not move.</strong>{' '}
-                The server keeps the row on its floor. Remove the row and provision it again on the
+                The office keeps the row on its floor. Remove the row and provision it again on the
                 other floor, and the residents of the floor lose the service in the meantime.
               </li>
             </ul>

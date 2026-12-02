@@ -61,7 +61,7 @@ interface LinkedInvoice {
   tenantName: string;
   tenantPhone: string;
   roomNumber: string;
-  /** The share the server wrote on the invoice. */
+  /** The share the office wrote on the invoice. */
   electricityAmount: number;
   totalAmount: number;
   status: string;
@@ -72,9 +72,9 @@ interface ElectricityBillDetail {
   _id: string;
   month: string;
   totalBillAmount: number;
-  /** The server's sum of the room amounts (computedRoomTotal). */
+  /** The office's sum of the room amounts (computedRoomTotal). */
   computedRoomTotal?: number;
-  /** The server's difference between the utility total and the room sum. */
+  /** The office's difference between the utility total and the room sum. */
   variance?: number;
   varianceReason?: string;
   roomEntries: RoomEntry[];
@@ -161,7 +161,7 @@ function floorOf(entry: RoomEntry): string {
 }
 
 /**
- * The residents whose invoice carries a share, grouped by the room the server
+ * The residents whose invoice carries a share, grouped by the room the office
  * recorded for them.
  *
  * A count of residents is not money, so the page never adds the shares up.
@@ -194,7 +194,7 @@ function formDataOf(file: File): FormData {
  * vocabulary (packages/types/src/lifecycle.json) carries no electricity
  * domain, and adding one also regenerates the portal file, which is outside
  * this module. The three states and their order are the model's and the
- * routes', so the card cannot drift from what the server can do.
+ * routes', so the card cannot drift from what the office can do.
  */
 function BillProgression({ status }: { status: string }) {
   const current = BILL_STATES.findIndex((state) => state.key === status);
@@ -244,7 +244,7 @@ export default function ElectricityBillDetailPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState('');
-  // Outcome of the last write, as the server reported it.
+  // Outcome of the last write, as the office reported it.
   const [writeResult, setWriteResult] = useState('');
   const [acting, setActing] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
@@ -379,7 +379,7 @@ export default function ElectricityBillDetailPage() {
   /**
    * The office cannot finalize a bill whose numbers do not add up.
    *
-   * The server does not check the variance when it finalizes, so the rule is
+   * The office does not check the variance when it finalizes, so the rule is
    * enforced here and stated on the screen: the readings have to match the
    * utility total, or the office has to write down why they do not.
    */

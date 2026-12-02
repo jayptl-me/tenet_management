@@ -22,7 +22,7 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import { errorMessage } from '@/lib/query';
 
 // ── The contract of this form ─────────────────────────────────────────
-// Every rule below is the server's own (apps/api/src/routes/guardians.ts:48-58):
+// Every rule below is the office's own (apps/api/src/routes/guardians.ts:48-58):
 //   GET /guardians/:id  apps/api/src/routes/guardians.ts:442-467
 //   PUT /guardians/:id   apps/api/src/routes/guardians.ts:470-526
 
@@ -46,7 +46,7 @@ const relationOptions = [
   { value: 'other', label: 'Other' },
 ];
 
-/** The record as the server returns it. */
+/** The record as the office returns it. */
 interface GuardianRecord {
   _id: string;
   name: string;
@@ -115,7 +115,7 @@ export default function EditGuardianPage() {
 
   const onSubmit = async (data: FormData) => {
     setSubmitError('');
-    // Only the fields the server accepts: the update schema is a strict object and
+    // Only the fields the office accepts: the update schema is a strict object and
     // refuses anything it does not know (apps/api/src/routes/guardians.ts:48-58).
     const payload = {
       name: data.name.trim(),
@@ -201,7 +201,7 @@ export default function EditGuardianPage() {
                   </div>
                 ) : (
                   <p className="text-sm text-(--color-text-muted)">
-                    The server holds no resident on this record.
+                    The office holds no resident on this record.
                   </p>
                 )}
               </FormSection>
@@ -274,7 +274,7 @@ export default function EditGuardianPage() {
             </FormCard>
           </div>
 
-          {/* What this save does. The office has to know what the server will
+          {/* What this save does. The office has to know what the office will
               commit before it commits it, and what it will not do. */}
           <div className="space-y-4 lg:col-span-5 xl:col-span-4">
             <div className="rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) p-5 shadow-(--shadow-card)">
@@ -285,7 +285,7 @@ export default function EditGuardianPage() {
                 <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                   <span>
-                    The server writes the name, the phone, the email, the relation and the reachable
+                    The office writes the name, the phone, the email, the relation and the reachable
                     flag on the record, and writes the same name, phone, email and flag onto the
                     portal login of this person. The number the office reads and the number the
                     person signs in with stay the same.
@@ -302,7 +302,7 @@ export default function EditGuardianPage() {
                 <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                   <span>
-                    The server writes an audit entry with the fields it changed. It sends no
+                    The office writes an audit entry with the fields it changed. It sends no
                     notification: this person and the resident are not told that the contact
                     changed.
                   </span>

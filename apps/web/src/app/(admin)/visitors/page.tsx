@@ -73,7 +73,7 @@ interface VisitorsListBody {
   meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
-/** The answer of a gate write: the record the server returns after the write. */
+/** The answer of a gate write: the record the office returns after the write. */
 interface GateWriteResult {
   success: boolean;
   data?: {
@@ -116,7 +116,7 @@ function formatDuration(ms: number): string {
 /**
  * When the pass is expected, in the words of the gate desk.
  *
- * The hour is the server's (expectedArrival); the words are the office's.
+ * The hour is the office's (expectedArrival); the words are the office's.
  * A pass whose hour has passed is overdue: nobody stamped the arrival and
  * the gate sheet and the day disagree.
  */
@@ -142,7 +142,7 @@ function expectedWindow(value?: string): { label: string; overdue: boolean } {
 /**
  * What the gate knows about this pass right now.
  *
- * The state is the server's; the line under it says what the state means for
+ * The state is the office's; the line under it says what the state means for
  * the desk, so the row answers "is this person inside or not" without a guess.
  */
 function gateState(row: VisitorRow): {
@@ -284,7 +284,7 @@ function VisitorsContent() {
   /**
    * The counts behind the tabs.
    *
-   * They are read from the server for the SAME filtered set the table shows
+   * They are read from the office for the SAME filtered set the table shows
    * (the search and the resident filter, without the status), so a tab count
    * is exactly the number of rows the operator gets after clicking it.
    */
@@ -318,10 +318,10 @@ function VisitorsContent() {
   /**
    * A gate stamp, made from the row the operator is looking at.
    *
-   * The server owns the state machine: an arrival is refused on a pass that
+   * The office owns the state machine: an arrival is refused on a pass that
    * is not expected, a departure on a pass that did not arrive, a
    * cancellation on a pass that already arrived, and a re-approval on a pass
-   * that is not cancelled. The message after the write says what the server
+   * that is not cancelled. The message after the write says what the office
    * committed and what the resident was told.
    */
   const handleGateAction = async (
@@ -385,7 +385,7 @@ function VisitorsContent() {
    * The API clamps a page to 100 visitors, so the export walks the pages of
    * the filtered set instead of asking for one big page that silently arrives
    * truncated. The filters of the view travel with it, and the operator is
-   * told how many passes the server reported and how many the file carries.
+   * told how many passes the office reported and how many the file carries.
    */
   const handleExport = async () => {
     setError('');
@@ -523,9 +523,9 @@ function VisitorsContent() {
   const filtersActive = Boolean(search || tenantFilter || statusFilter);
 
   /**
-   * The gate actions of one row: the ones the server allows for that state.
+   * The gate actions of one row: the ones the office allows for that state.
    *
-   * The mapping is the route guards of the server (apps/api/src/routes/visitors.ts:314,
+   * The mapping is the route guards of the office (apps/api/src/routes/visitors.ts:314,
    * :398, :478, :556): an expected pass can arrive or be refused, an arrived pass
    * can leave, a cancelled pass can be approved again, and a departed pass is
    * only read.

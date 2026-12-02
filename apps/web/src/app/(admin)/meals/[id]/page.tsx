@@ -84,7 +84,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 // ── Helpers ────────────────────────────────────────────────────────────
 
 /**
- * A day of the ledger, written out of the string the server holds.
+ * A day of the ledger, written out of the string the office holds.
  *
  * The meal day is a plain YYYY-MM-DD string (apps/api/src/models/mealFeedback.ts:21-26),
  * so it is read letter by letter: a Date would move it a day in a timezone
@@ -98,7 +98,7 @@ function formatDay(day: string | undefined | null): string {
   return `${Number(match[3])} ${month ?? match[2]} ${match[1]}`;
 }
 
-/** A timestamp of the server, written in the operator's timezone. */
+/** A timestamp of the office, written in the operator's timezone. */
 function formatStamp(stamp: string | undefined | null): string {
   if (!stamp) return 'unknown';
   const parsed = new Date(stamp);
@@ -113,9 +113,9 @@ function formatStamp(stamp: string | undefined | null): string {
 }
 
 /**
- * The message the server pushes to the resident when the status moves.
+ * The message the office pushes to the resident when the status moves.
  *
- * The wording is the server's (apps/api/src/routes/meals.ts:484-492): it names
+ * The wording is the office's (apps/api/src/routes/meals.ts:484-492): it names
  * the meal and the day of the rating, and it says whether the office read the
  * rating or acted on it.
  */
@@ -137,7 +137,7 @@ function auditSummary(entry: AuditEntry): string {
     const rating = typeof details.rating === 'number' ? details.rating : null;
     return `The office recorded this rating on the resident's behalf${
       rating !== null ? `, with ${rating} of 5 stars` : ''
-    }. The server wrote a create entry in the audit log.`;
+    }. The office wrote a create entry in the audit log.`;
   }
   if (entry.action === 'delete') {
     return 'The rating was deleted. The record is gone; the entry keeps the day, the meal and the rating.';
@@ -180,7 +180,7 @@ export default function MealFeedbackDetailPage() {
   const queryErrorMessage = errorMessage(queryError);
 
   /**
-   * The server answers with one rating object. Anything else is not a rating,
+   * The office answers with one rating object. Anything else is not a rating,
    * and the page says so instead of rendering an empty record.
    */
   const feedback = rawFeedback && !Array.isArray(rawFeedback) ? rawFeedback : null;
@@ -189,7 +189,7 @@ export default function MealFeedbackDetailPage() {
    * The write trail of this rating.
    *
    * The audit route filters by the record, so this is the trail of this rating
-   * and not of every rating (apps/api/src/routes/audit.ts:19-20). The server
+   * and not of every rating (apps/api/src/routes/audit.ts:19-20). The office
    * keeps the entries for 90 days.
    */
   const {
@@ -206,10 +206,10 @@ export default function MealFeedbackDetailPage() {
   /**
    * Answer the rating from where it stands.
    *
-   * The server writes the new status, writes an update entry in the audit log
+   * The office writes the new status, writes an update entry in the audit log
    * and pushes a meal_feedback message to the resident who left the rating
    * (apps/api/src/routes/meals.ts:481-494). The record is read back from the
-   * server afterwards: the screen shows the server's state, never a local
+   * server afterwards: the screen shows the office's state, never a local
    * claim about it.
    */
   const handleStatus = async (next: 'acknowledged' | 'actioned') => {
@@ -230,7 +230,7 @@ export default function MealFeedbackDetailPage() {
         next,
       );
       setWriteResult(
-        `The server wrote the status "${committed}". The resident who left this rating reads a meal_feedback message in their portal: "${message}" A push that fails is logged by the server and is not reported back here, so this screen cannot prove the resident received it.`,
+        `The office wrote the status "${committed}". The resident who left this rating reads a meal_feedback message in their portal: "${message}" A push that fails is logged by the office and is not reported back here, so this screen cannot prove the resident received it.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -245,14 +245,14 @@ export default function MealFeedbackDetailPage() {
         title="Meal feedback"
         description="What the residents said about the food"
         backHref="/meals"
-        error={queryErrorMessage || 'The server reports no meal feedback for this id.'}
+        error={queryErrorMessage || 'The office reports no meal feedback for this id.'}
         maxWidth="full"
       />
     );
   }
 
   const tenant = feedback?.tenant ?? null;
-  const residentName = tenant?.user?.name ?? 'A resident the server no longer holds';
+  const residentName = tenant?.user?.name ?? 'A resident the office no longer holds';
   const roomNumber = tenant?.room?.roomNumber ?? 'no room';
   const roomLabel = tenant?.room?.roomNumber ? `Room ${tenant.room.roomNumber}` : 'no room';
   const mealLabel = MEAL_LABELS[feedback?.mealType ?? ''] ?? feedback?.mealType ?? 'Meal';
@@ -362,14 +362,14 @@ export default function MealFeedbackDetailPage() {
                 </p>
               </DetailCard>
 
-              {/* What the resident was told. The exact words the server sends,
+              {/* What the resident was told. The exact words the office sends,
                   and the truth about the push. */}
               <DetailCard title="What the resident was told" icon={<Bell />}>
                 {status === 'submitted' ? (
                   <>
                     <p className="text-2xs font-medium text-(--color-text-secondary)">
                       Nothing yet. The office has not answered this rating, so the resident has not
-                      been told anything about it. When the status moves, the server pushes the
+                      been told anything about it. When the status moves, the office pushes the
                       resident one of these two:
                     </p>
                     <p className="mt-2 text-sm font-semibold text-(--color-text-primary)">
@@ -382,7 +382,7 @@ export default function MealFeedbackDetailPage() {
                 ) : (
                   <>
                     <p className="text-2xs font-medium text-(--color-text-secondary)">
-                      When the status moved to {STATUS_LABELS[status] ?? status}, the server pushed
+                      When the status moved to {STATUS_LABELS[status] ?? status}, the office pushed
                       the resident this:
                     </p>
                     <p className="mt-2 text-sm font-semibold text-(--color-text-primary)">
@@ -398,7 +398,7 @@ export default function MealFeedbackDetailPage() {
                 )}
                 <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
                   The wording names the meal and the day as they stood when the status moved. A push
-                  that fails is logged by the server and the failure is not reported back, so this
+                  that fails is logged by the office and the failure is not reported back, so this
                   screen cannot prove that the resident received it. The resident reads it in their
                   portal.
                 </p>
@@ -415,7 +415,7 @@ export default function MealFeedbackDetailPage() {
           {(error || queryErrorMessage) && <ErrorBanner message={error || queryErrorMessage} />}
 
           {/* The protagonist of this module: the rating the resident left, in
-              the scale the server holds it. */}
+              the scale the office holds it. */}
           <DetailCard
             title="The rating"
             icon={<Star />}
@@ -446,9 +446,9 @@ export default function MealFeedbackDetailPage() {
             )}
             <p className="text-2xs mt-4 font-medium text-(--color-text-muted)">
               <Info className="mr-1 inline h-3 w-3" />
-              The number is the resident&apos;s own: the server stores the rating of the meal, from
+              The number is the resident&apos;s own: the office stores the rating of the meal, from
               1 to 5, and nothing on this page averages it. The rating of a whole meal service is
-              computed by the server on the list page, not here.
+              computed by the office on the list page, not here.
             </p>
           </DetailCard>
 
@@ -479,7 +479,7 @@ export default function MealFeedbackDetailPage() {
           >
             {auditPending ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The server is reading the write trail...
+                The office is reading the write trail...
               </p>
             ) : auditErrorMessage ? (
               <p className="text-2xs font-semibold text-(--color-danger-700)">
@@ -487,7 +487,7 @@ export default function MealFeedbackDetailPage() {
               </p>
             ) : !auditTrail || auditTrail.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The server holds no write entry for this rating in the entries it keeps (the entries
+                The office holds no write entry for this rating in the entries it keeps (the entries
                 expire after 90 days). A rating the resident left in the portal writes no entry at
                 all, so the trail starts with the office&apos;s first write.
               </p>

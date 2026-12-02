@@ -120,7 +120,7 @@ const EXPORT_PAGE_SIZE = 100;
  * The page size the board draws.
  *
  * The API serves at most 100 machines in one page, and a washing machine is a
- * physical unit, so the board draws the whole set the server reports. When the
+ * physical unit, so the board draws the whole set the office reports. When the
  * set is larger the board says so and names the floor filter as the way to
  * narrow it.
  */
@@ -155,7 +155,7 @@ function floorName(machine: MachineRow): string {
  * The timer of a claim.
  *
  * The timer is the window the machine is held for. The resident chooses it
- * per claim between 10 and 180 minutes, so the page reads the timer the server
+ * per claim between 10 and 180 minutes, so the page reads the timer the office
  * holds and never guesses one.
  */
 function timerState(machine: MachineRow): { label: string; overdue: boolean } {
@@ -176,7 +176,7 @@ function timerState(machine: MachineRow): { label: string; overdue: boolean } {
  * The minutes of laundry still running, summed from the timers of the held
  * machines in the board.
  *
- * This is the number only this module can compute: the server holds the timer
+ * This is the number only this module can compute: the office holds the timer
  * of every held machine and nothing else sums them. It is not money and it is
  * not a server aggregate, so the scope is named where the number is shown.
  */
@@ -216,7 +216,7 @@ type PendingWrite =
   | { kind: 'delete'; machine: MachineRow };
 
 /**
- * The board while the server answers.
+ * The board while the office answers.
  *
  * The shape of a machine tile, empty, so the page does not flash an empty
  * building before the first row arrives.
@@ -296,7 +296,7 @@ function WashingMachinesContent() {
   /**
    * The counts behind the state tabs.
    *
-   * They are read from the server for the SAME filtered set the board draws,
+   * They are read from the office for the SAME filtered set the board draws,
    * so a tab count is exactly the number of machines that tab would show.
    */
   const countQueries = useQueries({
@@ -322,7 +322,7 @@ function WashingMachinesContent() {
 
   /**
    * The name of the floor in view, so the filter chip names a place and not an
-   * id. The server holds the label.
+   * id. The office holds the label.
    */
   const { data: floors } = useApiQuery<FloorRow[]>(FLOORS_KEY, 'floors', { staleTime: 300_000 });
   const floorLabelText =
@@ -333,7 +333,7 @@ function WashingMachinesContent() {
    * The board: the machines of the set, grouped by the floor they stand on.
    *
    * A washing machine is a physical unit on a floor, so the floor is the way
-   * the office reads the building. The server sorts by machine number, and
+   * the office reads the building. The office sorts by machine number, and
    * the board keeps that order inside every floor.
    */
   const board = useMemo(() => {
@@ -417,7 +417,7 @@ function WashingMachinesContent() {
    * The API clamps a page to 100 machines, so the export walks the pages of
    * the filtered set instead of asking for one big page that silently arrives
    * truncated. The filters of the view travel with it, and the operator is told
-   * how many machines the server reports and how many the file carries.
+   * how many machines the office reports and how many the file carries.
    */
   const handleExport = async () => {
     setExporting(true);

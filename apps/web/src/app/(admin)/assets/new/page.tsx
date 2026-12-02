@@ -97,7 +97,7 @@ export default function NewAssetPage() {
   /** The truth of the state field: a new asset in an out of service state. */
   const stateHint =
     watchedStatus === 'under_maintenance' || watchedStatus === 'damaged'
-      ? 'A new asset in this state reaches nobody: the server pushes that message only on an edit.'
+      ? 'A new asset in this state reaches nobody: the office pushes that message only on an edit.'
       : undefined;
 
   const onSubmit = async (data: FormData) => {
@@ -353,7 +353,7 @@ export default function NewAssetPage() {
           </DetailCard>
 
           {/* What the save commits. The rule of the house: the page says what
-              the server does, or it does not promise anything. */}
+              the office does, or it does not promise anything. */}
           <DetailCard title="What the save commits" icon={<Package />}>
             <ul className="text-2xs space-y-2 font-medium text-(--color-text-secondary)">
               <li>
@@ -371,7 +371,7 @@ export default function NewAssetPage() {
               </li>
               <li className="font-semibold text-(--color-text-primary)">
                 {
-                  'Nobody is told. An asset registered already out of service does not reach the residents of its room: the server pushes that message only when an edit moves the state of an existing asset.'
+                  'Nobody is told. An asset registered already out of service does not reach the residents of its room: the office pushes that message only when an edit moves the state of an existing asset.'
                 }
               </li>
             </ul>
@@ -385,10 +385,10 @@ export default function NewAssetPage() {
               <li>
                 {'A count or a threshold below zero, and a count that is not a whole number.'}
               </li>
-              <li>{'A date the server cannot read.'}</li>
+              <li>{'A date the office cannot read.'}</li>
               <li>
                 {
-                  'A floor or a room id the server cannot resolve: it casts the id without checking it, so a bad id fails the write instead of naming the bad field.'
+                  'A floor or a room id the office cannot resolve: it casts the id without checking it, so a bad id fails the write instead of naming the bad field.'
                 }
               </li>
             </ul>

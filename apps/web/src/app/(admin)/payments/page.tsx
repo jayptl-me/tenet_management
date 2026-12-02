@@ -247,7 +247,7 @@ function PaymentsContent() {
   const [perPage, setPerPage] = useState(25);
   // Mutation (verification/export) failures; list failures come from the query.
   const [error, setError] = useState('');
-  // Outcome of the last write, as reported by the server.
+  // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
   const [exporting, setExporting] = useState(false);
   const [verifyTarget, setVerifyTarget] = useState<VerifyPaymentTarget | null>(null);
@@ -311,7 +311,7 @@ function PaymentsContent() {
   /**
    * The counts behind the status tabs.
    *
-   * They are read from the server for the SAME filtered set the table shows,
+   * They are read from the office for the SAME filtered set the table shows,
    * so a tab count is exactly the number of rows the operator gets after
    * clicking it. The all-time count of the status endpoint could disagree with
    * the rows under a date, method or type filter, and a number that
@@ -340,7 +340,7 @@ function PaymentsContent() {
   const { thisMonth, prevMonth } = summaryMonths();
   // The money cards cover one month. When the date filter names exactly one
   // month, the cards follow it; otherwise they stay on the current month and
-  // say so, because a month is the only scope the server can report.
+  // say so, because a month is the only scope the office can report.
   const rangeMonth =
     urlDates.fromDate !== '' && urlDates.toDate !== ''
       ? monthOf(urlDates.fromDate) === monthOf(urlDates.toDate)
@@ -377,7 +377,7 @@ function PaymentsContent() {
    * The API clamps a page to 100 rows, so the export walks the pages of the
    * filtered set instead of asking for one big page that silently arrives
    * truncated. The filters and the search of the view travel with it, and the
-   * operator is told how many rows the server reported and how many the file
+   * operator is told how many rows the office reported and how many the file
    * carries.
    */
   const handleExportCsv = async () => {
@@ -403,7 +403,7 @@ function PaymentsContent() {
       }
 
       if (rows.length === 0) {
-        setWriteResult('Nothing to export: the server reports no payment for these filters.');
+        setWriteResult('Nothing to export: the office reports no payment for these filters.');
         return;
       }
 
@@ -452,7 +452,7 @@ function PaymentsContent() {
       setWriteResult(
         rows.length < reportedTotal
           ? `Export written with ${rows.length} of ${reportedTotal} payments: the export stops at ${MAX_EXPORT_ROWS} rows, so the file is short of the whole set.`
-          : `Export written with all ${rows.length} payments the server reports for these filters.`,
+          : `Export written with all ${rows.length} payments the office reports for these filters.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -906,7 +906,7 @@ function PaymentsContent() {
               <EmptyState
                 icon={<Receipt className="h-10 w-10" />}
                 title={`No ${statusLabel} payment in this view`}
-                description="The server reports no payment for the filters above."
+                description="The office reports no payment for the filters above."
                 action={{
                   label: 'Back to the whole ledger',
                   onClick: () => {

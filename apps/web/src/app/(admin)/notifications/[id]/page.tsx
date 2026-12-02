@@ -76,7 +76,7 @@ export default function NotificationDetailPage() {
     try {
       await api.delete(`notifications/${id}`).json();
       // Invalidate before the navigation: the destination history must show
-      // the server's list, and a navigation unmounts this page.
+      // the office's list, and a navigation unmounts this page.
       await queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_PREFIX });
       router.push('/notifications?tab=history');
     } catch (err) {

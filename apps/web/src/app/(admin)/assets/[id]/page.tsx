@@ -128,17 +128,17 @@ function refId(value: PopulatedRef | string | null | undefined): string {
   return typeof value === 'string' ? value : (value._id ?? '');
 }
 
-/** The floor of a record, when the server resolved it. */
+/** The floor of a record, when the office resolved it. */
 function floorOf(record: AssetDetail | AssetRow): PopulatedRef | null {
   return record.floorId && typeof record.floorId === 'object' ? record.floorId : null;
 }
 
-/** The room of a record, when the server resolved it. */
+/** The room of a record, when the office resolved it. */
 function roomOf(record: AssetDetail | AssetRow): PopulatedRef | null {
   return record.roomId && typeof record.roomId === 'object' ? record.roomId : null;
 }
 
-/** The name of the floor, as the server holds it. */
+/** The name of the floor, as the office holds it. */
 function floorText(record: AssetDetail | AssetRow): string | null {
   const floor = floorOf(record);
   if (!floor) return null;
@@ -161,7 +161,7 @@ function pickedDate(value: unknown): string {
   return '';
 }
 
-/** The date the server holds, as the picker shows it (yyyy-mm-dd). */
+/** The date the office holds, as the picker shows it (yyyy-mm-dd). */
 function dateInput(value?: string | null): string {
   return value ? String(value).slice(0, 10) : '';
 }
@@ -184,8 +184,8 @@ function formatDateTime(dateStr: string | null | undefined): string {
 /**
  * The service clock of an asset.
  *
- * The date is the server's; the comparison is a date and not a money number.
- * A retired asset has no service clock: the server leaves it out of the
+ * The date is the office's; the comparison is a date and not a money number.
+ * A retired asset has no service clock: the office leaves it out of the
  * service-due set.
  */
 function serviceHealth(
@@ -274,7 +274,7 @@ export default function AssetDetailPage() {
    * The write trail of this asset.
    *
    * The audit route filters by the record, so this is the trail of this asset
-   * and not of every asset (apps/api/src/routes/audit.ts:13-52). The server
+   * and not of every asset (apps/api/src/routes/audit.ts:13-52). The office
    * keeps the entries for 90 days.
    */
   const { data: auditTrail, error: auditError } = useApiQuery<AuditEntry[]>(
@@ -318,7 +318,7 @@ export default function AssetDetailPage() {
    *
    * They are adjusted during the render that sees a new record, React's
    * documented way to adjust state when something changes, so the operator
-   * sees the values the server holds and an untouched field keeps them.
+   * sees the values the office holds and an untouched field keeps them.
    */
   const seedKey = asset
     ? [
@@ -351,8 +351,8 @@ export default function AssetDetailPage() {
   /**
    * One office write.
    *
-   * The server answers with the record it wrote, and the page re-reads it, so
-   * what is on screen afterwards is the server's state and not a local claim.
+   * The office answers with the record it wrote, and the page re-reads it, so
+   * what is on screen afterwards is the office's state and not a local claim.
    */
   const runWrite = async (
     action: string,
@@ -439,7 +439,7 @@ export default function AssetDetailPage() {
   /**
    * The retirement.
    *
-   * The server keeps the record and sets its state to retired. It writes an
+   * The office keeps the record and sets its state to retired. It writes an
    * update entry in the audit log and sends no message.
    */
   const handleRetire = async () => {

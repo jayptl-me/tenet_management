@@ -45,7 +45,7 @@ const STATUS_OPTIONS = [
 
 type RoomAmenityDef = { key: string; label: string; icon: string; category: string };
 
-/** The bed letters the server creates for a sharing type. */
+/** The bed letters the office creates for a sharing type. */
 function bedsFor(sharingType: number): string[] {
   if (sharingType !== 2 && sharingType !== 3 && sharingType !== 4) return [];
   return ['A', 'B', 'C', 'D'].slice(0, sharingType);
@@ -240,7 +240,7 @@ function NewRoomForm() {
   return (
     <FormPage
       title="New Room"
-      description="Add a room to the building: the server creates its beds from the sharing type"
+      description="Add a room to the building: the office creates its beds from the sharing type"
       backHref="/rooms"
       error={submitError}
       isLoading={loadingDefs}
@@ -301,7 +301,7 @@ function NewRoomForm() {
             />
           </FormGrid>
 
-          {/* The bed count is not the office's to set: the server derives it
+          {/* The bed count is not the office's to set: the office derives it
               from the sharing type and refuses a room whose bed count does not
               match it. So the form shows the beds the save will create. */}
           <div className="mt-4 rounded-(--radius-lg) border border-(--border-color) bg-(--color-field-bg) p-3">
@@ -310,7 +310,7 @@ function NewRoomForm() {
             </p>
             {bedLetters.length === 0 ? (
               <p className="text-2xs mt-2 font-medium text-(--color-text-secondary)">
-                Pick a sharing type: the server builds the beds from it.
+                Pick a sharing type: the office builds the beds from it.
               </p>
             ) : (
               <>
@@ -328,7 +328,7 @@ function NewRoomForm() {
                   </span>
                 </div>
                 <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-                  The bed count cannot be typed here: the server builds the beds from the sharing
+                  The bed count cannot be typed here: the office builds the beds from the sharing
                   type and refuses a room whose bed count does not match it. A resident is put into
                   a bed afterwards, from the room page or from the resident page.
                 </p>
@@ -456,7 +456,7 @@ function NewRoomForm() {
           <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
             <span>
-              The server creates the room with one bed per letter of the sharing type:{' '}
+              The office creates the room with one bed per letter of the sharing type:{' '}
               {bedLetters.join(', ')}. Every bed starts free, with no resident in it and no rent
               attached to it.
             </span>
@@ -464,7 +464,7 @@ function NewRoomForm() {
           <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
             <span>
-              The floor counts the room as one of its active rooms, and the server writes a create
+              The floor counts the room as one of its active rooms, and the office writes a create
               entry in the audit log with the number, the sharing type, the floor and the rent.
             </span>
           </li>
@@ -479,8 +479,8 @@ function NewRoomForm() {
           <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
             <span>
-              The amenity states you set here are the state the server holds for this room. When one
-              of them moves to degraded or down later, the server pushes that to the residents of
+              The amenity states you set here are the state the office holds for this room. When one
+              of them moves to degraded or down later, the office pushes that to the residents of
               this room. Until a resident lives here, there is nobody to tell.
             </span>
           </li>
@@ -494,7 +494,7 @@ function NewRoomForm() {
             <li className="flex items-start gap-2">
               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
               <span>
-                A room number that already exists (ROOM_NUMBER_EXISTS) and a floor the server does
+                A room number that already exists (ROOM_NUMBER_EXISTS) and a floor the office does
                 not know (FLOOR_NOT_FOUND).
               </span>
             </li>
@@ -502,14 +502,14 @@ function NewRoomForm() {
               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
               <span>
                 A rent below ₹1,000 or above ₹50,000, and a sharing type that is not 2, 3 or 4. The
-                bed count is never a choice: the server builds it from the sharing type.
+                bed count is never a choice: the office builds it from the sharing type.
               </span>
             </li>
           </ul>
           <p className="text-2xs mt-2 flex items-start gap-2 font-medium text-(--color-text-muted)">
             <Bed className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             Nobody is told about a new room. A resident is moved into a bed from the room page, and
-            the server writes that move in the audit log.
+            the office writes that move in the audit log.
           </p>
         </div>
       </div>

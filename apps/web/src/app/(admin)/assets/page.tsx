@@ -95,7 +95,7 @@ const COUNT_KEYS = ['', ...STATUS_VALUES] as const;
 
 const CATEGORY_VALUES = ['furniture', 'appliance', 'electronics', 'cleaning', 'other'] as const;
 
-/** The two clocks of this module, read from the server's own endpoints. */
+/** The two clocks of this module, read from the office's own endpoints. */
 const VIEW_VALUES = ['low', 'due'] as const;
 
 /** The page size the API allows (parsePagination clamps the limit to 100). */
@@ -112,17 +112,17 @@ const SERVICE_DUE_KEY = ['assets', 'service-due'] as const;
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-/** The floor of a row, when the server resolved it. */
+/** The floor of a row, when the office resolved it. */
 function floorOf(row: AssetRow): PopulatedRef | null {
   return row.floorId && typeof row.floorId === 'object' ? row.floorId : null;
 }
 
-/** The room of a row, when the server resolved it. */
+/** The room of a row, when the office resolved it. */
 function roomOf(row: AssetRow): PopulatedRef | null {
   return row.roomId && typeof row.roomId === 'object' ? row.roomId : null;
 }
 
-/** The name of the floor, as the server holds it. */
+/** The name of the floor, as the office holds it. */
 function floorText(row: AssetRow): string | null {
   const floor = floorOf(row);
   if (!floor) return null;
@@ -132,8 +132,8 @@ function floorText(row: AssetRow): string | null {
 /**
  * The service clock of one row.
  *
- * The date is the server's; the comparison is a date, not a money number, and
- * the server sends no flag for it. A retired asset has no service clock: the
+ * The date is the office's; the comparison is a date, not a money number, and
+ * the office sends no flag for it. A retired asset has no service clock: the
  * server leaves it out of the service-due set.
  */
 function serviceState(row: AssetRow): {
@@ -172,7 +172,7 @@ function AssetsContent() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
   const [error, setError] = useState('');
-  // The outcome of the last write, as the server reports it.
+  // The outcome of the last write, as the office reports it.
   const [writeResult, setWriteResult] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AssetRow | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -208,7 +208,7 @@ function AssetsContent() {
   );
 
   /**
-   * The two clocks, read from the server's own endpoints.
+   * The two clocks, read from the office's own endpoints.
    *
    * GET /assets/low-stock returns every asset at or below its threshold and
    * GET /assets/service-due every asset due within thirty days. Neither set
@@ -227,7 +227,7 @@ function AssetsContent() {
   /**
    * The counts behind the status tabs.
    *
-   * They are read from the server for the SAME filtered set the table shows,
+   * They are read from the office for the SAME filtered set the table shows,
    * so a tab count is exactly the number of rows the operator gets after
    * clicking it.
    */
@@ -253,8 +253,8 @@ function AssetsContent() {
   /**
    * The rows of the table.
    *
-   * In the register view the server does the filtering. In the two clock views
-   * the server returns the whole set and the page narrows it, because neither
+   * In the register view the office does the filtering. In the two clock views
+   * the office returns the whole set and the page narrows it, because neither
    * endpoint takes a filter: the page says so in the legend.
    */
   const narrowedRows = useMemo(() => {
@@ -299,7 +299,7 @@ function AssetsContent() {
   /**
    * The retirement.
    *
-   * The server keeps the row and sets its status to retired. It writes an
+   * The office keeps the row and sets its status to retired. It writes an
    * update entry in the audit log and sends no message: nobody is told that the
    * item left the register.
    */
@@ -311,10 +311,10 @@ function AssetsContent() {
     try {
       await api.delete(`assets/${retired._id}`).json();
       setDeleteTarget(null);
-      // Re-read the server: the list, the band and the status column below
-      // show the state the server actually holds.
+      // Re-read the office: the list, the band and the status column below
+      // show the state the office actually holds.
       refreshAssets();
-      // Read the record back so the banner quotes the server's own status.
+      // Read the record back so the banner quotes the office's own status.
       let serverStatus = '';
       try {
         const refreshed = await api
@@ -322,7 +322,7 @@ function AssetsContent() {
           .json<{ success: boolean; data?: { status?: string } }>();
         serverStatus = refreshed.data?.status ?? '';
       } catch {
-        // The list below still shows the server's state.
+        // The list below still shows the office's state.
       }
       setWriteResult(
         serverStatus
@@ -341,9 +341,9 @@ function AssetsContent() {
    *
    * In the register view the API clamps a page to 100 assets, so the export
    * walks the pages of the filtered set instead of asking for one big page
-   * that silently arrives truncated. In the two clock views the server set is
+   * that silently arrives truncated. In the two clock views the office set is
    * whole and the file carries it narrowed by the filters. Either way the
-   * operator is told how many assets the server reports and how many the file
+   * operator is told how many assets the office reports and how many the file
    * carries.
    */
   const handleExportCsv = async () => {

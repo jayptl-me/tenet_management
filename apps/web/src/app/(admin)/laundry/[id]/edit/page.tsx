@@ -56,7 +56,7 @@ interface LaundryDetail {
 }
 
 /**
- * The server's own words for a refusal.
+ * The office's own words for a refusal.
  *
  * The shared parser maps every 400 to one generic sentence, and the laundry
  * route puts the reason in the message of the response. The office has to
@@ -110,7 +110,7 @@ export default function EditLaundrySlotPage() {
   /**
    * A closed slot can only be reopened.
    *
-   * The server refuses every move out of completed or cancelled that does not
+   * The office refuses every move out of completed or cancelled that does not
    * land on booked (apps/api/src/routes/laundry.ts:359-374), so the moves it
    * would refuse are shown but cannot be picked.
    */
@@ -159,24 +159,23 @@ export default function EditLaundrySlotPage() {
           <div className="text-2xs mt-3 space-y-2 font-medium text-(--color-text-secondary)">
             <p>
               <strong className="text-(--color-text-primary)">What the save commits.</strong> The
-              server writes the date, the time, the number of items, the note and the status, and
+              office writes the date, the time, the number of items, the note and the status, and
               writes an update entry in the audit log. It changes nothing else: the place is still
               the place of that resident at that time.
             </p>
             <p>
-              <strong className="text-(--color-text-primary)">Who is told.</strong> The server
-              pushes a message to the resident only when the status moves to confirmed
-              (apps/api/src/routes/laundry.ts:436-443). Every other save here reaches nobody: the
-              resident sees the new state the next time they open the portal.
+              <strong className="text-(--color-text-primary)">Who is told.</strong> The office
+              pushes a message to the resident only when the status moves to confirmed. Every other
+              save here reaches nobody: the resident sees the new state the next time they open the
+              portal.
             </p>
             <p>
               <strong className="text-(--color-text-primary)">What the save refuses.</strong> The
-              server compares the date the save carries with its own today and refuses the whole
-              write when the day has passed (apps/api/src/routes/laundry.ts:376-381). A slot of a
-              day that is gone cannot be closed or corrected until you move it to today or later. It
-              also refuses a second booking by the same resident for the same date and time
-              (DUPLICATE_SLOT), and it refuses a move out of a closed slot that does not land on
-              booked.
+              office compares the date the save carries with its own today and refuses the whole
+              write when the day has passed. A slot of a day that is gone cannot be closed or
+              corrected until you move it to today or later. It also refuses a second booking by the
+              same resident for the same date and time (DUPLICATE_SLOT), and it refuses a move out
+              of a closed slot that does not land on booked.
             </p>
           </div>
         </DetailCard>
@@ -222,8 +221,8 @@ export default function EditLaundrySlotPage() {
             error={err.status?.message}
             helperText={
               isClosed
-                ? `This slot is ${recordStatus}. The server refuses every move out of it except reopening it to booked, so the other moves cannot be picked.`
-                : 'The server refuses a move out of a closed slot that does not land on booked.'
+                ? `This slot is ${recordStatus}. The office refuses every move out of it except reopening it to booked, so the other moves cannot be picked.`
+                : 'The office refuses a move out of a closed slot that does not land on booked.'
             }
             {...form.register('status')}
           />
@@ -251,7 +250,7 @@ export default function EditLaundrySlotPage() {
       {isClosed && (
         <p className="text-2xs flex items-start gap-1.5 font-semibold text-(--color-warning-800)">
           <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          This slot is {recordStatus}. The only move the server takes is back to booked, and the
+          This slot is {recordStatus}. The only move the office takes is back to booked, and the
           save is refused when the day of the slot has passed.
         </p>
       )}

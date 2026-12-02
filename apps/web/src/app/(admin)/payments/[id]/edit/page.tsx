@@ -58,7 +58,7 @@ interface PaymentContext {
   invoiceId?: string | { _id?: string; invoiceNumber?: string; month?: string };
 }
 
-/** The money of the linked invoice, as the server computes it (GET /invoices/:id). */
+/** The money of the linked invoice, as the office computes it (GET /invoices/:id). */
 interface InvoiceMoney {
   _id: string;
   invoiceNumber?: string;
@@ -67,7 +67,7 @@ interface InvoiceMoney {
   totalAmount?: number;
   /** The settled sum of the paid rows. */
   paidAmount?: number;
-  /** The amount still due; null when the server did not report one. */
+  /** The amount still due; null when the office did not report one. */
   balance?: number | null;
 }
 
@@ -82,7 +82,7 @@ const PAYMENT_KEY = (id: string) => ['payments', id] as const;
 
 const PAYMENT_EVENTS_KEY = (id: string) => ['payments', id, 'audit-logs'] as const;
 
-/** The money of one invoice, read from the server. */
+/** The money of one invoice, read from the office. */
 const INVOICE_MONEY_KEY = (invoiceId: string) => ['invoices', invoiceId, 'money'] as const;
 
 const INVOICES_PREFIX = ['invoices'] as const;
@@ -169,8 +169,8 @@ export default function EditPaymentPage() {
       ? (invoice?.invoiceNumber ?? invoiceHref) + (invoice?.month ? ` · ${invoice.month}` : '')
       : invoiceHref;
 
-  // The money of the invoice this payment settles, from the server. The rail
-  // shows the balance the server reports and what this amount would leave of
+  // The money of the invoice this payment settles, from the office. The rail
+  // shows the balance the office reports and what this amount would leave of
   // it, so an amount change is judged against a number nobody typed.
   const { data: invoiceMoney = null } = useApiQuery<InvoiceMoney>(
     INVOICE_MONEY_KEY(invoiceHref),
@@ -184,8 +184,8 @@ export default function EditPaymentPage() {
     setSubmitError('');
     try {
       await api.put(`payments/${id}`, { json: data }).json();
-      // The server wrote the change: re-read the payment (and the invoice it
-      // moves) so the detail page shows the server state, not a local guess.
+      // The office wrote the change: re-read the payment (and the invoice it
+      // moves) so the detail page shows the office state, not a local guess.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: PAYMENT_KEY(id) }),
         queryClient.invalidateQueries({ queryKey: PAYMENT_EVENTS_KEY(id) }),
@@ -322,7 +322,7 @@ export default function EditPaymentPage() {
                             />
                           </div>
                           <p className="text-12 mt-1.5 font-medium text-(--color-text-secondary)">
-                            Paid is the server-recorded state of this payment.
+                            Paid is the office-recorded state of this payment.
                           </p>
                         </div>
                       ) : (
@@ -435,7 +435,7 @@ export default function EditPaymentPage() {
                 </div>
 
                 {/* The impact on the bill this payment settles. The balance is
-                  the server's; the page never derives a projected one. */}
+                  the office's; the page never derives a projected one. */}
                 <div className={clsx(surfaceNestedClass, 'space-y-2 p-3.5')}>
                   <p className="text-2xs tracking-label font-bold text-(--color-text-muted) uppercase">
                     Impact on the invoice

@@ -34,7 +34,7 @@ type FormData = z.infer<typeof schema>;
 /**
  * The states a machine can be registered in.
  *
- * The running state is not here: the server refuses a create or an edit that
+ * The running state is not here: the office refuses a create or an edit that
  * writes it, because a claim is written by a resident and only by a resident.
  */
 const STATUS_OPTIONS = [
@@ -70,11 +70,11 @@ export default function NewWashingMachinePage() {
         <DetailCard title="What this save commits" icon={<Info />}>
           <ul className="text-2xs space-y-2 leading-relaxed font-medium text-(--color-text-secondary)">
             <li>
-              The server writes the machine on the floor, with the number, the label, the length of
+              The office writes the machine on the floor, with the number, the label, the length of
               a claim and the state you pick, and it writes a create entry in the audit log.
             </li>
             <li>
-              The machine number has to be free on that floor. The server refuses a duplicate with
+              The machine number has to be free on that floor. The office refuses a duplicate with
               the message &quot;A machine with this number already exists on this floor&quot; and
               keeps the machine you already registered.
             </li>
@@ -85,7 +85,7 @@ export default function NewWashingMachinePage() {
             </li>
             <li>
               A resident claims the machine for the window the timer holds, between 10 and 180
-              minutes. The server releases the machine on its own when the window runs out.
+              minutes. The office releases the machine on its own when the window runs out.
             </li>
           </ul>
         </DetailCard>
@@ -142,7 +142,7 @@ export default function NewWashingMachinePage() {
             min={10}
             max={180}
             error={err.timerDuration?.message}
-            helperText="The length of a claim when the resident does not pick one. The server releases it on its own when the window runs out."
+            helperText="The length of a claim when the resident does not pick one. The office releases it on its own when the window runs out."
             {...register('timerDuration')}
           />
         </FormGrid>

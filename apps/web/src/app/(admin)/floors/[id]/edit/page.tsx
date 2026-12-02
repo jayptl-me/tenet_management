@@ -92,7 +92,7 @@ function amenityIcon(key: string): React.ReactNode {
 /**
  * The labels the office writes a floor with.
  *
- * The level is not one of them: the server refuses a level below 0, so a
+ * The level is not one of them: the office refuses a level below 0, so a
  * basement is a label on a level the building already has.
  */
 const FLOOR_PRESETS = [
@@ -119,7 +119,7 @@ function buildSchema(perFloorAmenities: Array<{ key: string; maxPerFloor?: numbe
   }
   return z.object({
     label: z.string().min(1, 'Label is required').max(50, 'Label cannot exceed 50 characters'),
-    floorNumber: z.coerce.number().int().min(0, 'The server refuses a level below 0'),
+    floorNumber: z.coerce.number().int().min(0, 'The office refuses a level below 0'),
     ...amenityFields,
   });
 }
@@ -185,10 +185,10 @@ export default function EditFloorPage() {
   const schema = buildSchema(perFloorAmenities);
 
   /**
-   * The values the form starts from: the record the server holds.
+   * The values the form starts from: the record the office holds.
    *
    * They are handed to the form as its reactive values, so the form is filled
-   * in from the server data without a second copy of that data in a state of
+   * in from the office data without a second copy of that data in a state of
    * its own.
    */
   const formValues = useMemo<FloorFormValues>(() => {
@@ -223,7 +223,7 @@ export default function EditFloorPage() {
   const collision = useMemo(() => {
     const others = existingFloors.filter((entry) => String(entry.id) !== String(id));
     const sameLevel = others.find((entry) => entry.floorNumber === watchedFloorNumber);
-    // The server holds a unique index on the label and it compares the label
+    // The office holds a unique index on the label and it compares the label
     // as it is written, so the check here compares it the same way.
     const sameLabel = others.find((entry) => entry.label === watchedLabel.trim());
     return { sameLevel, sameLabel };
@@ -232,14 +232,14 @@ export default function EditFloorPage() {
   const onSubmit = async (data: FloorFormValues) => {
     if (collision.sameLevel) {
       setSubmitError(
-        `Level ${watchedFloorNumber} already belongs to "${collision.sameLevel.label}". The server ` +
+        `Level ${watchedFloorNumber} already belongs to "${collision.sameLevel.label}". The office ` +
           `refuses a duplicate level (DUPLICATE_FLOOR), so pick another level.`,
       );
       return;
     }
     if (collision.sameLabel) {
       setSubmitError(
-        `"${collision.sameLabel.label}" is already the label of another floor. The server refuses ` +
+        `"${collision.sameLabel.label}" is already the label of another floor. The office refuses ` +
           `a duplicate label (DUPLICATE_FLOOR), so pick another label.`,
       );
       return;
@@ -252,7 +252,7 @@ export default function EditFloorPage() {
         count: Number(data[amenity.key]) || 0,
       }));
 
-      // The server strips the room count from the body: the count is kept in
+      // The office strips the room count from the body: the count is kept in
       // step with the active rooms of the floor by the room hooks.
       await api
         .put(`floors/${id}`, {
@@ -264,8 +264,8 @@ export default function EditFloorPage() {
         })
         .json();
 
-      // The floor is re-read from the server, so the page the operator lands
-      // on shows the state the server committed and not a local claim.
+      // The floor is re-read from the office, so the page the operator lands
+      // on shows the state the office committed and not a local claim.
       await queryClient.invalidateQueries({ queryKey: ['floors'] });
       router.push(`/floors/${id}`);
     } catch (err) {
@@ -373,7 +373,7 @@ export default function EditFloorPage() {
                     type="number"
                     placeholder="e.g. 1"
                     leftIcon={<Hash className="h-4 w-4" />}
-                    helperText="The server refuses a level below 0 and a level or a label that another floor already holds."
+                    helperText="The office refuses a level below 0 and a level or a label that another floor already holds."
                     error={(errors as Record<string, { message?: string }>).floorNumber?.message}
                     {...register('floorNumber')}
                   />
@@ -405,10 +405,10 @@ export default function EditFloorPage() {
                       service
                       {stats ? ` · ${stats.totalBeds} bed(s)` : ''}
                     </span>
-                    <StatusBadge variant="info" label="Kept by the server" />
+                    <StatusBadge variant="info" label="Kept by the office" />
                   </div>
                   <p className="text-2xs mt-1 font-medium text-(--color-text-muted)">
-                    The room count is not written by this form. The server strips it from the body
+                    The room count is not written by this form. The office strips it from the body
                     and keeps it in step with the active rooms of the floor every time a room is
                     saved or retired.
                   </p>
@@ -464,14 +464,14 @@ export default function EditFloorPage() {
               <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                 <span>
-                  The server writes the label, the level and the amenity counts of this floor, and
+                  The office writes the label, the level and the amenity counts of this floor, and
                   it writes an update entry in the audit log with the fields that moved.
                 </span>
               </li>
               <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                 <span>
-                  The room count is not part of the save: the server strips it and keeps it in step
+                  The room count is not part of the save: the office strips it and keeps it in step
                   with the active rooms of the floor.
                 </span>
               </li>

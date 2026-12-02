@@ -57,12 +57,12 @@ interface LaundryListBody {
   meta: { total: number; page?: number; limit?: number; totalPages?: number };
 }
 
-// ── The rules the server holds ─────────────────────────────────────────
+// ── The rules the office holds ─────────────────────────────────────────
 
 /**
  * The facility capacity of one slot time.
  *
- * The server refuses a sixth booking at the same date and time with
+ * The office refuses a sixth booking at the same date and time with
  * SLOT_FULL (apps/api/src/routes/laundry.ts:274-292), so this is the number
  * of places a slot time holds.
  */
@@ -74,7 +74,7 @@ function statusDotTone(status: string): string {
   return 'bg-(--color-warning-500)';
 }
 
-/** The page size the server clamps every list to (apps/api/src/lib/routeUtils.ts:16). */
+/** The page size the office clamps every list to (apps/api/src/lib/routeUtils.ts:16). */
 const MAX_PAGE_SIZE = 100;
 
 /** The statuses the model holds (apps/api/src/models/laundrySlot.ts:38). */
@@ -94,11 +94,11 @@ const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
 // ── Helpers ────────────────────────────────────────────────────────────
 
 /**
- * The day the server calls today.
+ * The day the office calls today.
  *
- * The server compares a slot date with its own UTC clock
+ * The office compares a slot date with its own UTC clock
  * (apps/api/src/routes/laundry.ts:269, :378), so the office uses the same
- * day here. A local calendar day would be one day ahead of the server for
+ * day here. A local calendar day would be one day ahead of the office for
  * half the day, and the booking would be refused.
  */
 function serverToday(): string {
@@ -112,7 +112,7 @@ function formatDay(day: string): string {
 }
 
 /**
- * The server's own words for a refusal.
+ * The office's own words for a refusal.
  *
  * The shared parser maps every 400 to one generic sentence, and the laundry
  * route puts the reason in the message of the response (a date in the past, a
@@ -138,9 +138,9 @@ async function serverMessage(err: unknown): Promise<string> {
 /**
  * Reads the whole filtered set, page by page.
  *
- * The server serves at most 100 rows in one page, so a set larger than that
+ * The office serves at most 100 rows in one page, so a set larger than that
  * has to be walked before it can be counted. The walk reports both numbers:
- * the rows the server holds and the rows that were read.
+ * the rows the office holds and the rows that were read.
  */
 async function fetchAllSlots(
   params: URLSearchParams,
@@ -181,7 +181,7 @@ function LaundryContent() {
   const { write: writeUrl } = useUrlStateWriter();
 
   const statusFilter = statusState.value;
-  // A broken parameter must never filter the list to nothing: the server
+  // A broken parameter must never filter the list to nothing: the office
   // answers a malformed date or id with a 400 (apps/api/src/routes/laundry.ts:186-197).
   const dayFilter = DAY_PATTERN.test(dayState.value) ? dayState.value : '';
   const tenantFilter = OBJECT_ID_PATTERN.test(tenantState.value) ? tenantState.value : '';
@@ -215,7 +215,7 @@ function LaundryContent() {
     params.set('page', String(page));
     params.set('limit', String(perPage));
     // A day is read in the order of the day; the whole set in the order of the
-    // date (the server sorts by one field, apps/api/src/routes/laundry.ts:203-205).
+    // date (the office sorts by one field, apps/api/src/routes/laundry.ts:203-205).
     params.set('sort', dayFilter ? 'slotTime' : 'slotDate');
     params.set('order', 'asc');
     return params;
@@ -234,7 +234,7 @@ function LaundryContent() {
    * The whole set, walked page by page.
    *
    * The module question is when the machines are free and who holds the
-   * place, and the server answers that over the whole set, not over the page
+   * place, and the office answers that over the whole set, not over the page
    * on screen. The set is read without the status filter, because the places
    * of a slot time do not change when the office looks at one status.
    */
@@ -256,7 +256,7 @@ function LaundryContent() {
   /**
    * The places of every slot time of the set.
    *
-   * The server counts a place for every booking that is not cancelled
+   * The office counts a place for every booking that is not cancelled
    * (apps/api/src/routes/laundry.ts:276-280), so a slot that is already done
    * still holds its place and a cancelled one does not.
    */
@@ -303,9 +303,9 @@ function LaundryContent() {
   }, [queryClient]);
 
   /**
-   * Move a slot to the next status, and report what the server committed.
+   * Move a slot to the next status, and report what the office committed.
    *
-   * The screen never claims a state the server did not write: the answer of
+   * The screen never claims a state the office did not write: the answer of
    * the write is read back and shown, and the table is re-read from the
    * server afterwards.
    */
@@ -380,9 +380,9 @@ function LaundryContent() {
   /**
    * The CSV of the filtered set.
    *
-   * The server clamps a page to 100 rows, so the export walks the pages of
+   * The office clamps a page to 100 rows, so the export walks the pages of
    * the set instead of asking for one big page that silently arrives short.
-   * The file and the server are compared before the operator is told.
+   * The file and the office are compared before the operator is told.
    */
   const handleExportCsv = async () => {
     setExporting(true);

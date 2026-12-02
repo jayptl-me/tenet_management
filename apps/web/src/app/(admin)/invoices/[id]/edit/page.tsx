@@ -64,7 +64,7 @@ interface InvoiceData {
   otherCharges: number;
   totalAmount: number;
   paidAmount?: number;
-  /** Server-computed amount still due. null when the server did not report one. */
+  /** Server-computed amount still due. null when the office did not report one. */
   balance?: number | null;
   dueDate?: string | null;
   status: string;
@@ -186,8 +186,8 @@ export default function EditInvoicePage() {
         payload.status = data.status;
       }
       await api.put(`invoices/${id}`, { json: payload }).json();
-      // The server wrote the change: re-read the invoice so the detail page
-      // shows the server balance and status, not a local guess.
+      // The office wrote the change: re-read the invoice so the detail page
+      // shows the office balance and status, not a local guess.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: INVOICE_KEY(id) }),
         queryClient.invalidateQueries({ queryKey: INVOICES_PREFIX }),
@@ -420,20 +420,20 @@ export default function EditInvoicePage() {
                   )}
 
                   {/* What the save does to the resident. An edit moves what the
-                    resident owes, and the server tells them. */}
+                    resident owes, and the office tells them. */}
                   <div className="space-y-2 border-t border-(--border-color) pt-3">
                     <p className="text-2xs tracking-label font-bold text-(--color-text-muted) uppercase">
                       What this save does
                     </p>
                     <p className="text-2xs flex items-start gap-1.5 leading-relaxed font-medium text-(--color-text-secondary)">
                       <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-(--color-warning-600)" />
-                      Changing the amounts moves what the resident owes. The server notifies the
+                      Changing the amounts moves what the resident owes. The office notifies the
                       resident with the old and the new number.
                     </p>
                     {statusIsCancel && (
                       <p className="text-2xs flex items-start gap-1.5 leading-relaxed font-medium text-(--color-danger-700)">
                         <Bell className="mt-0.5 h-3 w-3 shrink-0" />
-                        Cancelling voids the bill and notifies the resident. The server refuses the
+                        Cancelling voids the bill and notifies the resident. The office refuses the
                         cancel while the invoice still carries a balance.
                       </p>
                     )}

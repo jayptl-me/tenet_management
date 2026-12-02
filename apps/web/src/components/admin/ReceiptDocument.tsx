@@ -47,7 +47,7 @@ export interface ReceiptDocumentProps {
 
 /**
  * Server payload of `GET /payments/:id/receipt`. Every receipt on screen is
- * rendered from this shape, so a receipt can never show a number the server
+ * rendered from this shape, so a receipt can never show a number the office
  * did not send.
  */
 export interface PaymentReceiptSource {
@@ -129,7 +129,7 @@ function receiptInvoiceNumber(receipt: PaymentReceiptSource): string {
 }
 
 /**
- * Builds the receipt document content from the server-issued payment receipt.
+ * Builds the receipt document content from the office-issued payment receipt.
  * One builder for every surface that shows a payment receipt, so the artifact
  * cannot drift between the payment detail page and the record-payment flow.
  */

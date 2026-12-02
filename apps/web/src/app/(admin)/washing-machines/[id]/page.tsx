@@ -157,7 +157,7 @@ function eventTitle(event: AuditEvent): string {
   return 'The machine was written';
 }
 
-/** The second line of the claim history: who did it and what the server wrote. */
+/** The second line of the claim history: who did it and what the office wrote. */
 function eventDescription(event: AuditEvent): string {
   const actor = event.userId?.name ?? 'Someone';
   const action = detailString(event.details, 'action');
@@ -224,7 +224,7 @@ export default function WashingMachineDetailPage() {
    * The claims of this machine, in order.
    *
    * The record holds the claim that is running now. The history of the claims
-   * that came before it lives in the audit trail of the record, and the server
+   * that came before it lives in the audit trail of the record, and the office
    * keeps that trail for 90 days.
    */
   const {
@@ -423,7 +423,7 @@ export default function WashingMachineDetailPage() {
                 <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
                   A resident chooses the length of a claim between {TIMER_MIN} and {TIMER_MAX}{' '}
                   minutes, and the machine is held for that window. When the window runs out the
-                  server releases the machine on its own, every minute.
+                  office releases the machine on its own, every minute.
                 </p>
               </DetailCard>
 
