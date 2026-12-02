@@ -326,8 +326,8 @@ function AssetsContent() {
       }
       setWriteResult(
         serverStatus
-          ? `Retired. The server now reports "${retired.name}" with status "${serverStatus.replace(/_/g, ' ')}". The record is kept and an update entry was written in the audit log. No resident was told.`
-          : `Retired. The server kept the record of "${retired.name}" and wrote an update entry in the audit log. No resident was told.`,
+          ? `Retired. "${retired.name}" is now ${serverStatus.replace(/_/g, ' ')}. The record is kept. No resident was told.`
+          : `Retired. "${retired.name}" was kept in the register. No resident was told.`,
       );
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -373,7 +373,7 @@ function AssetsContent() {
       }
 
       if (exported.length === 0) {
-        setWriteResult('Nothing to export: the server reports no asset for these filters.');
+        setWriteResult('Nothing to export: no assets match these filters.');
         return;
       }
 
@@ -424,11 +424,11 @@ function AssetsContent() {
 
       let exportMessage: string;
       if (view !== '') {
-        exportMessage = `Export written with ${exported.length} of the ${reportedTotal} assets the server holds for this view, narrowed by the filters.`;
+        exportMessage = `Exported ${exported.length} of ${reportedTotal} assets for this view.`;
       } else if (exported.length < reportedTotal) {
-        exportMessage = `Export written with ${exported.length} of ${reportedTotal} assets: the export stops at the last page the server returns, so the file is short of the whole set.`;
+        exportMessage = `Exported ${exported.length} of ${reportedTotal} assets. The file stops before the whole set.`;
       } else {
-        exportMessage = `Export written with all ${exported.length} assets the server reports for these filters.`;
+        exportMessage = `Exported ${exported.length} assets for these filters.`;
       }
       setWriteResult(exportMessage);
     } catch (err) {
@@ -630,7 +630,7 @@ function AssetsContent() {
 
   const filtersActive = Boolean(search || statusFilter || categoryFilter || view);
   const outOfService = (counts['under_maintenance'] ?? 0) + (counts['damaged'] ?? 0);
-  const retireMessage = `The server keeps the record of "${deleteTarget?.name ?? ''}" and sets its state to retired, so it leaves the service due list. It writes an update entry in the audit log and sends no message: nobody is told that the item left the register.`;
+  const retireMessage = `Retire "${deleteTarget?.name ?? ''}"? The record is kept, the service schedule closes and nobody is told.`;
 
   return (
     <div className="space-y-4">
@@ -689,10 +689,10 @@ function AssetsContent() {
             value: String(total),
             hint:
               view === ''
-                ? 'the server reports these for the filters'
+                ? 'matching these filters'
                 : view === 'low'
-                  ? "of the server's low stock set"
-                  : "of the server's service due set",
+                  ? 'of the low stock set'
+                  : 'of the service due set',
             tone: 'brand',
           },
           {
@@ -788,8 +788,8 @@ function AssetsContent() {
         <div className="flex items-center justify-between gap-3 rounded-(--radius-md) border border-(--border-color) bg-(--color-surface-50) px-3 py-2 text-xs">
           <span className="font-semibold text-(--color-text-secondary)">
             {view === 'low'
-              ? `Showing the assets at or below their threshold (${total} of the server's low stock set)`
-              : `Showing the assets due for service within 30 days (${total} of the server's service due set)`}
+              ? `Showing assets at or below their threshold (${total} in low stock)`
+              : `Showing assets due for service within 30 days (${total} due)`}
           </span>
           <Button
             type="button"
@@ -828,28 +828,28 @@ function AssetsContent() {
             <EmptyState
               icon={<Boxes className="h-10 w-10" />}
               title="Nothing is running out"
-              description="The server holds no asset at or below its low stock threshold."
+              description="No asset is at or below its low stock threshold."
               action={{ label: 'Show the whole register', onClick: () => viewState.reset() }}
             />
           ) : view === 'due' ? (
             <EmptyState
               icon={<CalendarClock className="h-10 w-10" />}
               title="Nothing is due for service"
-              description="The server holds no asset whose service falls due in the next thirty days."
+              description="No asset is due for service in the next thirty days."
               action={{ label: 'Show the whole register', onClick: () => viewState.reset() }}
             />
           ) : filtersActive ? (
             <EmptyState
               icon={<Wrench className="h-10 w-10" />}
               title="No asset in this view"
-              description="The server reports no asset for the filters above."
+              description="No assets match the filters above."
               action={{ label: 'Clear the filters', onClick: clearAllFilters }}
             />
           ) : (
             <EmptyState
               icon={<Boxes className="h-10 w-10" />}
               title="No assets yet"
-              description="Register the first item: the server writes it with its state, its count and its service dates."
+              description="Register the first item with its state, count and service dates."
               action={{ label: 'Register an asset', onClick: () => router.push('/assets/new') }}
             />
           )
@@ -904,37 +904,37 @@ function AssetsContent() {
         <p>
           <Info className="mr-1 inline h-3 w-3" />
           {
-            'Every number in the band is the server count over the whole filtered set, not over the page on screen. The filters and the view live in the address bar, so this view is a link.'
+            'Every number in the band covers the whole filtered set, not only the page on screen. The filters and view live in the address bar, so this view is a link.'
           }
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Below threshold</strong>
           {
-            ' is the server low stock set: every asset whose count has reached its own threshold. The set takes no filter and does not leave out a retired asset, so a retired item that was left counted still shows there.'
+            ' is the low stock set: every asset whose count has reached its own threshold. The set ignores filters and includes retired assets that still have a count.'
           }
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Service due</strong>
           {
-            ' is the server service set: every asset with a next service date within thirty days. A retired asset is left out of it.'
+            ' is the service due set: assets with a next service date within thirty days. Retired assets are not included.'
           }
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Out of service</strong>
           {
-            ' counts the assets under maintenance and the assets damaged, over the filters of the search and the category. The server sends no number for the whole register, so it is the sum of two server counts and not a count of the rows on screen.'
+            ' counts assets under maintenance and damaged within the current search and category filters. It is not a count of the rows on screen.'
           }
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Where it lives</strong>
           {
-            ' is the floor and the room the server resolved for the row. The two clock views come from endpoints that do not resolve them, so a row there shows its free-text location only.'
+            ' is the floor and room recorded for the row. Clock-view rows show their free-text location only.'
           }
         </p>
         <p>
           <TriangleAlert className="mr-1 inline h-3 w-3" />
           {
-            'The server cannot filter by room or floor, so the placement of a row is read from the row itself. Every asset links to the room and the floor it lives in from its own page.'
+            'Placement is read from each row. Every asset links to the room and floor it lives in from its own page.'
           }
         </p>
       </div>

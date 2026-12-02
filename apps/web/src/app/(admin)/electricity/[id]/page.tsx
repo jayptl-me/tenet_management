@@ -116,10 +116,8 @@ interface DistributeResult {
  */
 const BILL_STATE_RULES: Record<string, string> = {
   draft: 'The readings can still be edited. No resident is charged and nobody is told.',
-  finalized:
-    'The readings are locked and the server refuses any later edit. The bill is still on no invoice.',
-  distributed:
-    'The shares are on the resident invoices. The server refuses to edit or delete the bill.',
+  finalized: 'The readings are locked. The bill is not on any invoice yet.',
+  distributed: 'The shares are on the resident invoices. The bill cannot be edited or deleted.',
 };
 
 const BILL_STATES = lifecycleFor('electricity').steps.map((step) => ({
@@ -285,9 +283,7 @@ export default function ElectricityBillDetailPage() {
     try {
       await api.post(`electricity/${params.id}/finalize`, { json: {} }).json();
       await refreshAfterMutation();
-      setWriteResult(
-        'Finalized. The server locked the readings, so the bill can no longer be edited. No resident is charged yet.',
-      );
+      setWriteResult('Finalized. The readings are locked and no resident is charged yet.');
     } catch (err) {
       setActionError((await parseApiError(err)).message);
     } finally {
@@ -348,7 +344,7 @@ export default function ElectricityBillDetailPage() {
     try {
       await api.post(`electricity/${params.id}/image`, { body: formDataOf(file) }).json();
       await refreshAfterMutation();
-      setWriteResult('Bill image uploaded. The server stored it against this bill.');
+      setWriteResult('Bill image uploaded.');
     } catch (err) {
       setActionError((await parseApiError(err)).message);
     } finally {
@@ -364,7 +360,7 @@ export default function ElectricityBillDetailPage() {
     try {
       await api.delete(`electricity/${params.id}/image`).json();
       await refreshAfterMutation();
-      setWriteResult('Bill image removed. The server no longer holds one for this bill.');
+      setWriteResult('Bill image removed.');
     } catch (err) {
       setActionError((await parseApiError(err)).message);
     } finally {
@@ -465,9 +461,7 @@ export default function ElectricityBillDetailPage() {
         return (
           <span className="text-(--color-text-primary)">
             {count}
-            <span className="text-2xs block text-(--color-text-muted)">
-              the server split this room between them
-            </span>
+            <span className="text-2xs block text-(--color-text-muted)">split between them</span>
           </span>
         );
       },
@@ -504,7 +498,7 @@ export default function ElectricityBillDetailPage() {
         ) : (
           <span className="text-(--color-warning-700)">
             No share
-            <span className="text-2xs block">the server did not put one on this invoice</span>
+            <span className="text-2xs block">none was added to this invoice</span>
           </span>
         ),
     },
@@ -608,7 +602,7 @@ export default function ElectricityBillDetailPage() {
                 <p className="mt-1 text-xs font-medium text-(--color-warning-700)">
                   The difference is {fmtMoney(Math.abs(variance ?? 0))}. Write the reason in the
                   variance reason of the bill, or correct the readings, and the office can finalize
-                  it. The server itself does not check this when it finalizes a bill.
+                  it before finalizing.
                 </p>
               </div>
             </div>
@@ -709,9 +703,9 @@ export default function ElectricityBillDetailPage() {
                   </div>
                   <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
                     {bill.status === 'draft'
-                      ? 'The server locks a finalized bill against edits. Hard deletion is disabled; corrections use void/reverse so the record remains.'
+                      ? 'Finalizing locks the readings. Corrections use void/reverse so the record remains.'
                       : bill.status === 'finalized'
-                        ? 'The readings are locked. The server refuses any edit from here on.'
+                        ? 'The readings are locked.'
                         : 'The shares are on the resident invoices. Hard deletion is disabled; void/reverse keeps the bill and audit trail.'}
                   </p>
                 </DetailCard>
@@ -720,15 +714,15 @@ export default function ElectricityBillDetailPage() {
                   {bill.status === 'distributed' ? (
                     <>
                       <p className="text-xs font-medium text-(--color-text-secondary)">
-                        Every resident the server charged receives an electricity_bill notification
-                        with their share and the month.
+                        Every charged resident receives an electricity bill notification with their
+                        share and the month.
                       </p>
                       {unchargedInvoices.length > 0 && (
                         <p className="text-2xs mt-2 font-medium text-(--color-warning-700)">
                           {unchargedInvoices.length} invoice(s) of this bill carry no share: the
-                          server skips a cancelled invoice and an invoice that is already paid and
-                          already carries electricity, and it counts neither the charge nor an
-                          error. Those residents are not told and are not charged.
+                          cancelled invoice and an invoice that is already paid and already carries
+                          electricity are skipped, and neither the charge nor an error is counted.
+                          Those residents are not told and are not charged.
                         </p>
                       )}
                     </>
@@ -748,8 +742,7 @@ export default function ElectricityBillDetailPage() {
             </DetailCard>
 
             {/* The question this module exists to answer: do the numbers add
-                up? The three numbers are the server's, and the page says when
-                they do not. */}
+                up? The page says when they do not. */}
             <DetailCard title="Do the numbers add up" icon={<Scale />}>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) p-3">
@@ -797,7 +790,7 @@ export default function ElectricityBillDetailPage() {
                 )}
               >
                 {typeof variance !== 'number'
-                  ? 'The server did not report a difference for this bill.'
+                  ? 'No difference was reported for this bill.'
                   : hasVariance
                     ? `The readings do not add up to the utility bill: they are ${fmtMoney(
                         Math.abs(variance),
@@ -806,9 +799,8 @@ export default function ElectricityBillDetailPage() {
               </p>
               {hasVariance && (
                 <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                  Reason written by the office: {varianceReason || 'none'}. The server records the
-                  difference and the reason, and it refuses a bill whose readings are more than
-                  ₹10,000 apart from the total when the bill is saved.
+                  Reason written by the office: {varianceReason || 'none'}. A bill whose readings
+                  are more than ₹10,000 apart from the total cannot be saved.
                 </p>
               )}
             </DetailCard>
@@ -827,11 +819,9 @@ export default function ElectricityBillDetailPage() {
                 }}
               />
               <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                The meter readings, the units and the rate are the server's, and so is the room
-                amount: the model computes it from the readings when the bill is saved
-                (apps/api/src/models/electricityBill.ts:138-148). The server splits a room amount
-                between the residents who were in that room during the billing month, and the share
-                each of them carries is the number in the table below.
+                The room amount is computed from the meter readings, units and rate when the bill is
+                saved. It is split between the residents who were in that room during the billing
+                month; each share appears below.
               </p>
             </DetailCard>
 
@@ -846,10 +836,9 @@ export default function ElectricityBillDetailPage() {
                     keyExtractor={(invoice: LinkedInvoice) => invoice._id}
                   />
                   <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                    The shares and the invoice totals are the server&apos;s. A share is what the
-                    bill put on that resident&apos;s invoice, and the invoice is where the money now
-                    lives. The server distributes the bill to the residents who were in the room
-                    during the billing month, so an invoice of somebody else carries no share.
+                    A share is what the bill put on that resident&apos;s invoice, and the invoice is
+                    where the money now lives. Only residents who were in the room during the
+                    billing month are charged.
                   </p>
                   <p className="text-2xs mt-1 font-medium text-(--color-text-muted)">
                     The share lands on the invoice of the bill&apos;s own month. The invoice of that
@@ -860,7 +849,7 @@ export default function ElectricityBillDetailPage() {
               ) : (
                 <p className="text-xs font-medium text-(--color-text-secondary)">
                   {bill.status === 'distributed'
-                    ? 'The server reports no invoice for the residents of these rooms for this month. The bill reads distributed, so nothing was charged to anybody.'
+                    ? 'No invoice exists for these residents this month. Nothing was charged to anybody.'
                     : 'The bill is not distributed yet, so no invoice carries a share of it. The residents are charged when the bill is distributed.'}
                 </p>
               )}
@@ -979,7 +968,7 @@ export default function ElectricityBillDetailPage() {
             ? 'Void and reverse this electricity bill?'
             : 'Void this electricity bill?'
         }
-        message="The bill is not deleted. It stays in the ledger as voided, the server writes an audit entry, and open resident electricity charges are reversed when no settled invoice blocks the reversal."
+        message="The bill is not deleted. It stays in the ledger as voided, the reversal is recorded in the audit trail, and open resident electricity charges are reversed when no settled invoice blocks the reversal."
         confirmLabel="Void bill"
         loading={acting}
         onConfirm={() => void voidBill()}

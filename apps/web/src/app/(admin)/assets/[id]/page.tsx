@@ -206,6 +206,19 @@ function serviceHealth(
  * The audit entry is the proof of what the office did, and the details the
  * server wrote with it are what the office is told.
  */
+const AUDIT_FIELD_LABELS: Record<string, string> = {
+  name: 'name',
+  category: 'category',
+  status: 'state',
+  roomId: 'room',
+  floorId: 'floor',
+  quantity: 'count',
+  lowStockThreshold: 'low stock threshold',
+  lastServicedDate: 'last service date',
+  nextServiceDate: 'next service date',
+  notes: 'notes',
+};
+
 function auditSummary(entry: AuditEntry): string {
   const details: Record<string, unknown> = entry.details ?? {};
   if (entry.action === 'create') {
@@ -223,7 +236,7 @@ function auditSummary(entry: AuditEntry): string {
       (field): field is string => typeof field === 'string',
     );
     return fields.length > 0
-      ? `The fields that moved: ${fields.join(', ')}.`
+      ? `Changed ${fields.map((field) => AUDIT_FIELD_LABELS[field] ?? 'details').join(', ')}.`
       : 'The record was written.';
   }
   return 'The record was written.';
@@ -373,14 +386,14 @@ export default function AssetDetailPage() {
       ? `It pushed a service_update to the active residents of ${place}. The API does not say whether the push arrived, so check the portal if it matters.`
       : 'It sent no message: the residents of this asset are not told that it is back in service.';
     const message = moves
-      ? `The server now reports "${asset.name}" as ${nextLabel} and wrote an update entry in the audit log. ${tail}`
-      : `The server reports "${asset.name}" as ${nextLabel}. Nothing moved, so nothing was sent to anybody.`;
+      ? `"${asset.name}" is now ${nextLabel}. Logged in the audit trail. ${tail}`
+      : `"${asset.name}" is already ${nextLabel}. Nothing changed.`;
     void runWrite('state', { status: next }, message);
   };
 
   const handlePlacementChange = () => {
     if (!asset) return;
-    const message = `The server now holds "${asset.name}" on the floor and the room you picked. The move itself is not announced: the residents of the new room hear about this asset only the next time it goes out of service.`;
+    const message = `"${asset.name}" is now in the place you picked. The move itself is not announced.`;
     void runWrite('placement', { floorId: floorChoice, roomId: roomChoice }, message);
   };
 
@@ -388,7 +401,7 @@ export default function AssetDetailPage() {
     if (!asset) return;
     const last = servicedOn ? `${servicedOn}T00:00:00.000Z` : '';
     const next = nextServiceOn ? `${nextServiceOn}T00:00:00.000Z` : '';
-    const message = `The server now holds the last service of "${asset.name}" on ${servicedOn || 'no date'} and the next service on ${nextServiceOn || 'no date'}. Nobody was told: a service date is between the office and the register.`;
+    const message = `Service dates saved for "${asset.name}": last ${servicedOn || 'no date'}, next ${nextServiceOn || 'no date'}. Nobody was told.`;
     void runWrite('service', { lastServicedDate: last, nextServiceDate: next }, message);
   };
 
@@ -411,7 +424,7 @@ export default function AssetDetailPage() {
       threshold > 0 && quantity <= threshold
         ? 'The asset is now on the low stock list of the register.'
         : 'The asset is not on the low stock list.';
-    const message = `The server now holds a count of ${quantity} for "${asset.name}" with a threshold of ${threshold}. ${tail} Nobody was told.`;
+    const message = `"${asset.name}" now has a count of ${quantity} and a threshold of ${threshold}. ${tail} Nobody was told.`;
     void runWrite('count', { quantity, lowStockThreshold: threshold }, message);
   };
 
@@ -438,7 +451,7 @@ export default function AssetDetailPage() {
       setRetireOpen(false);
       await refresh();
       setWriteResult(
-        `The server now reports "${asset.name}" as retired. The record is kept, an update entry was written in the audit log and the asset left the service due list. No resident was told.`,
+        `"${asset.name}" is retired. The record is kept and the service schedule is closed. No resident was told.`,
       );
     } catch (err) {
       setActionError((await parseApiError(err)).message);
@@ -453,7 +466,7 @@ export default function AssetDetailPage() {
         title="Asset"
         description="One item of the register"
         backHref="/assets"
-        error={queryErrorMessage || 'The server reports no asset for this id.'}
+        error={queryErrorMessage || 'No asset found for this reference.'}
         maxWidth="full"
       />
     );
@@ -463,7 +476,7 @@ export default function AssetDetailPage() {
   const low = asset ? isLowStock(asset.quantity, asset.lowStockThreshold) : false;
   const floor = assetFloor;
   const room = assetRoom;
-  const retireMessage = `The server keeps the record of "${asset?.name ?? ''}" and sets its state to retired, so it leaves the service due list. It writes an update entry in the audit log and sends no message: nobody is told that the item left the register.`;
+  const retireMessage = `Retire "${asset?.name ?? ''}"? The record is kept, the service schedule closes and nobody is told.`;
 
   return (
     <FormPage
@@ -509,7 +522,7 @@ export default function AssetDetailPage() {
         <ContentFrame
           rail={
             <>
-              {/* The record itself: what the server holds for this asset. */}
+              {/* The record itself: what is recorded for this asset. */}
               <DetailCard title="The asset" icon={<Package />}>
                 <DetailList>
                   <DetailRow
@@ -574,7 +587,7 @@ export default function AssetDetailPage() {
               </DetailCard>
 
               {/* The office actions of this module, on the page of the asset
-                  they act on, with the rule the server applies to each. */}
+                  they act on, with what each action does. */}
               <DetailCard title="The office can act here" icon={<Wrench />}>
                 <div className="space-y-4">
                   <div>
@@ -582,10 +595,9 @@ export default function AssetDetailPage() {
                       Change the state
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      The server writes the state and an update entry in the audit log. When the
-                      state moves into under maintenance or damaged it pushes a service_update to
-                      the active residents of the room, or of the floor when the asset hangs on a
-                      floor. Moving back to available or in use tells nobody.
+                      Changing the state is logged in the audit trail. Moving into maintenance or
+                      damaged tells the active residents of the room or floor. Moving back to
+                      available or in use tells nobody.
                     </p>
                     <div className="mt-2 space-y-2">
                       <Select
@@ -614,9 +626,9 @@ export default function AssetDetailPage() {
                       Put it somewhere
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      The server writes the floor and the room and nothing else. The room you pick
-                      decides who hears about this asset the next time it goes out of service; the
-                      move itself is not announced.
+                      Saving the placement changes only the floor and room. The room decides who
+                      hears about this asset the next time it goes out of service; the move itself
+                      is not announced.
                     </p>
                     <div className="mt-2 space-y-2">
                       <ResourceSelect
@@ -654,8 +666,8 @@ export default function AssetDetailPage() {
                       Record a service
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      The server writes the two dates. The next service date is what puts the asset
-                      on the service due list thirty days before it falls due. Nobody is told.
+                      Saving the dates updates the service schedule. The next service date puts the
+                      asset on the due list thirty days before it falls due. Nobody is told.
                     </p>
                     <div className="mt-2 space-y-2">
                       <DatePicker
@@ -684,9 +696,8 @@ export default function AssetDetailPage() {
                       Adjust the count
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      The server writes the count and the threshold. The count is what the low stock
-                      set is built from: an item at or below its threshold shows there, and a
-                      retired item is not taken out of that set. Nobody is told.
+                      Saving the count updates low-stock tracking. An item at or below its threshold
+                      shows there; a retired item is not removed from that set. Nobody is told.
                     </p>
                     <div className="mt-2 space-y-2">
                       <Input
@@ -724,9 +735,7 @@ export default function AssetDetailPage() {
                     <div>
                       <p className="text-xs font-bold text-(--color-text-primary)">Retire it</p>
                       <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                        The server keeps the record and sets its state to retired, so it leaves the
-                        service due list. It writes an update entry in the audit log and sends no
-                        message.
+                        Retiring keeps the record, closes the service schedule and sends no message.
                       </p>
                       <Button
                         variant="danger"
@@ -750,12 +759,12 @@ export default function AssetDetailPage() {
                 </p>
                 <p className="text-2xs mt-2 font-medium text-(--color-text-secondary)">
                   {
-                    'The server tells them once, and only once: when an edit moves the state into under maintenance or damaged, it pushes a service_update to the active residents of the room, or of the floor. A failed push never undoes the write.'
+                    'Residents are told once, and only once: when an edit moves the state into maintenance or damaged. A failed notification never undoes the change.'
                   }
                 </p>
                 <p className="text-2xs mt-2 font-medium text-(--color-text-secondary)">
                   {
-                    'It tells nobody when the asset is registered in that state, when the state moves back to available or in use, when the asset is retired, moved to another room, recounted or serviced. An asset with neither a room nor a floor has nobody to tell: the server writes the reason in its log and sends nothing.'
+                    'Nobody is told when the asset is registered in that state, when the state moves back to available or in use, or when the asset is retired, moved, recounted or serviced. An asset with neither a room nor a floor has nobody to tell.'
                   }
                 </p>
               </DetailCard>
@@ -818,8 +827,8 @@ export default function AssetDetailPage() {
                   {asset.status === 'retired'
                     ? 'the service schedule is closed'
                     : asset.nextServiceDate
-                      ? `the server has it due on ${formatShortDate(asset.nextServiceDate)}`
-                      : 'the server holds no next service date for it'}
+                      ? `due on ${formatShortDate(asset.nextServiceDate)}`
+                      : 'no next service date recorded'}
                 </p>
               </div>
               <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-field-bg) p-3">
@@ -830,7 +839,7 @@ export default function AssetDetailPage() {
                   {low ? 'Below its threshold' : 'Stock is fine'}
                 </p>
                 <p className="text-2xs mt-1 font-medium text-(--color-text-muted)">
-                  {`the server counts ${asset.quantity ?? 0} against a threshold of ${asset.lowStockThreshold ?? 0}`}
+                  {`${asset.quantity ?? 0} on hand against a threshold of ${asset.lowStockThreshold ?? 0}`}
                 </p>
               </div>
             </div>
@@ -943,7 +952,7 @@ export default function AssetDetailPage() {
           )}
 
           {/* What lives where this asset lives: the room's or the floor's
-              other assets, read from the server's own list. */}
+              other assets, read from the register. */}
           <DetailCard
             title={room?._id ? 'The other assets of this room' : 'The other assets of this floor'}
             icon={<Boxes />}
@@ -961,7 +970,7 @@ export default function AssetDetailPage() {
               </p>
             ) : neighbours.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                {`The server holds no other asset for this place in the first ${REGISTER_PAGE_SIZE} assets of the register.`}
+                {`No other asset for this place appears in the first ${REGISTER_PAGE_SIZE} assets of the register.`}
               </p>
             ) : (
               <ul className="space-y-2">
@@ -988,7 +997,7 @@ export default function AssetDetailPage() {
               </ul>
             )}
             <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-              {`The server serves at most ${REGISTER_PAGE_SIZE} assets in one page, so this is the first ${REGISTER_PAGE_SIZE} of the register narrowed to this place, and not the whole room.`}
+              {`This is the first ${REGISTER_PAGE_SIZE} assets of the register narrowed to this place, not the whole room.`}
             </p>
           </DetailCard>
 
@@ -1009,9 +1018,7 @@ export default function AssetDetailPage() {
               </p>
             ) : !auditTrail || auditTrail.length === 0 ? (
               <p className="text-2xs font-medium text-(--color-text-secondary)">
-                {
-                  'The server holds no write entry for this asset in the entries it keeps (the entries expire after 90 days).'
-                }
+                {'No write entry is recorded for this asset.'}
               </p>
             ) : (
               <ul className="space-y-2">
