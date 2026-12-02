@@ -242,6 +242,8 @@
   /* Semantic surfaces for forms / cards / fields */
   --color-page-bg: var(--color-surface-50);
   --color-card-bg: #ffffff;
+  --color-surface: var(--color-card-bg);
+  --color-surface-sunken: var(--color-field-bg);
   --color-elevated: #ffffff;
   --color-field-bg: var(--color-surface-50);
   --color-field-bg-hover: var(--color-surface-100);
@@ -545,6 +547,8 @@
   /* Semantic surfaces — nested fields sit slightly above page bg */
   --color-page-bg: var(--color-surface-50);
   --color-card-bg: var(--color-surface-100);
+  --color-surface: var(--color-card-bg);
+  --color-surface-sunken: var(--color-field-bg);
   --color-elevated: var(--color-surface-100);
   --color-field-bg: #0c0c0e;
   --color-field-bg-hover: var(--color-surface-200);

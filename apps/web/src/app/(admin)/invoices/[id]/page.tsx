@@ -770,7 +770,7 @@ export default function InvoiceDetailPage() {
                         <Link
                           key={open._id}
                           href={`/invoices/${open._id}`}
-                          className="flex items-center justify-between gap-2 rounded-(--radius-md) border border-(--border-color) px-2.5 py-1.5 text-xs font-semibold text-(--text-secondary) hover:border-(--color-brand-300)"
+                          className="flex items-center justify-between gap-2 rounded-(--radius-md) border border-(--border-color) px-2.5 py-1.5 text-xs font-semibold text-(--color-text-secondary) hover:border-(--color-brand-300)"
                         >
                           <span>
                             {open.invoiceNumber ?? open._id.slice(-6)}
