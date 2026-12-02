@@ -8,6 +8,8 @@ import {
   portalResult,
 } from './portal-edge-lib.mjs';
 
+const sizeTag = process.env.PORTAL_CAPTURE_WIDTH === '390' ? 'phone-' : '';
+
 const routes = [
   ['ward-home', '/guardian'],
   ['ward-attendance', '/guardian/attendance'],
@@ -20,17 +22,17 @@ const browser = await chromium.launch({ headless: true });
 const result = portalResult();
 async function guardianLoginState() {
   const context = await browser.newContext({
-    viewport: { width: 900, height: 900 },
+    viewport: { width: Number(process.env.PORTAL_CAPTURE_WIDTH ?? 900), height: 900 },
     colorScheme: 'light',
   });
   const page = await context.newPage();
   await page.goto(`${PORTAL}/#/login`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(7500);
-  await page.mouse.click(450, 442);
+  await page.mouse.click(Number(process.env.PORTAL_CAPTURE_WIDTH ?? 900) / 2, 442);
   await page.keyboard.type('rajesh.sharma@example.com');
-  await page.mouse.click(450, 501);
+  await page.mouse.click(Number(process.env.PORTAL_CAPTURE_WIDTH ?? 900) / 2, 501);
   await page.keyboard.type('password123');
-  await page.mouse.click(450, 578);
+  await page.mouse.click(Number(process.env.PORTAL_CAPTURE_WIDTH ?? 900) / 2, 578);
   await page.waitForURL('**/#/guardian', { timeout: 25000 });
   await page.waitForTimeout(1500);
   const state = await context.storageState();
@@ -42,7 +44,7 @@ try {
   const state = await guardianLoginState();
   for (const [slug, path] of routes) {
     try {
-      await captureBothModes(browser, state, path, `batch-guardian-${slug}`);
+      await captureBothModes(browser, state, path, `batch-guardian-${sizeTag}${slug}`);
       result.passed += 2;
       console.log(`captured batch-guardian-${slug}`);
     } catch (error) {

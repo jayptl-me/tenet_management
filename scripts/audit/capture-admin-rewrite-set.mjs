@@ -22,6 +22,8 @@ const modules = [
   ['enquiries', 'enquiries'],
   ['leaves', 'leaves'],
   ['payments', 'payments'],
+  ['invoices', 'invoices'],
+  ['notifications', 'notifications'],
 ];
 
 function rowsOf(data) {
@@ -74,6 +76,14 @@ for (const [route, endpoint] of modules) {
   else failures.push({ name: `${route}-detail`, path: endpoint, message: 'no populated row' });
   await go(`batch-admin-${route}-new`, `/${route}/new`);
   if (row?._id) await go(`batch-admin-${route}-edit`, `/${route}/${row._id}/edit`);
+}
+
+for (const [name, path] of [
+  ['audit-logs', '/audit-logs'],
+  ['export', '/export'],
+  ['settings', '/settings'],
+]) {
+  await go(`batch-admin-${name}`, path);
 }
 
 console.log(JSON.stringify({ shots, failures }, null, 2));

@@ -6,6 +6,7 @@ export const { chromium } = createRequire(new URL('../../apps/web/package.json',
 );
 export const PORTAL = process.env.PORTAL_BASE_URL ?? 'http://localhost:8080';
 export const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
+export const PORTAL_VIEWPORT_WIDTH = Number(process.env.PORTAL_CAPTURE_WIDTH ?? 900);
 mkdirSync(OUT, { recursive: true });
 
 const FIXTURE_COPY =
@@ -54,17 +55,17 @@ export function check(result, name, ok, notes = '') {
 }
 export async function portalLoginState(browser) {
   const context = await browser.newContext({
-    viewport: { width: 900, height: 900 },
+    viewport: { width: PORTAL_VIEWPORT_WIDTH, height: 900 },
     colorScheme: 'light',
   });
   const page = await context.newPage();
   await page.goto(`${PORTAL}/#/login`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(7500);
-  await page.mouse.click(450, 442);
+  await page.mouse.click(PORTAL_VIEWPORT_WIDTH / 2, 442);
   await page.keyboard.type('rahul@example.com');
-  await page.mouse.click(450, 501);
+  await page.mouse.click(PORTAL_VIEWPORT_WIDTH / 2, 501);
   await page.keyboard.type('password123');
-  await page.mouse.click(450, 578);
+  await page.mouse.click(PORTAL_VIEWPORT_WIDTH / 2, 578);
   await page.waitForURL('**/#/tenant', { timeout: 25000 });
   await page.waitForTimeout(1500);
   const state = await context.storageState();
@@ -73,7 +74,7 @@ export async function portalLoginState(browser) {
 }
 export async function openPortal(browser, state, mode, path, setup) {
   const context = await browser.newContext({
-    viewport: { width: 900, height: 900 },
+    viewport: { width: PORTAL_VIEWPORT_WIDTH, height: 900 },
     colorScheme: mode,
     storageState: state,
     permissions: ['geolocation'],
