@@ -138,7 +138,7 @@ export default function NoticeDetailPage() {
   return (
     <FormPage
       title={notice?.title ?? 'Notice Details'}
-      description={notice ? `Notice ID: ${notice._id}` : undefined}
+      description={notice ? `Posted ${formatDate(notice.createdAt)}` : undefined}
       backHref="/notices"
       isLoading={isLoading}
       maxWidth="full"

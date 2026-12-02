@@ -19,6 +19,7 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 import {
   updateInvoicePaymentStatus,
   getInvoiceBalance,
+  getInvoicePendingSubmissionAmount,
   getInvoiceSettlement,
   reconcileInvoicePayments,
   roundMoney,
@@ -882,6 +883,16 @@ payments.get('/qr-code', authGuard, async (c) => {
     return badRequest(c, 'Invoice has no remaining balance', 'INVOICE_PAID');
   }
 
+  const pendingSubmissionAmount = await getInvoicePendingSubmissionAmount(String(invoice._id));
+  const payableAmount = roundMoney(Math.max(0, balance - pendingSubmissionAmount));
+  if (payableAmount <= 0) {
+    return badRequest(
+      c,
+      'The submitted payment is waiting for office verification. Nothing more is due unless it is rejected.',
+      'INVOICE_AWAITING_VERIFICATION',
+    );
+  }
+
   const tenantRaw = await Tenant.findById(invoice.tenantId).populate('user').lean();
   if (!tenantRaw) return notFound(c, 'Tenant');
 
@@ -896,7 +907,7 @@ payments.get('/qr-code', authGuard, async (c) => {
   const { qrDataUrl, upiDeepLink } = await generateUpiQr({
     upiId: upiConfig.upiId,
     payeeName: upiConfig.upiPayeeName,
-    amount: balance,
+    amount: payableAmount,
     transactionNote: note,
     transactionRef: txnRef,
   });
@@ -905,7 +916,7 @@ payments.get('/qr-code', authGuard, async (c) => {
     tenantName: (userInfo.name as string) ?? 'Tenant',
     roomNumber: (roomInfo.roomNumber as string) ?? 'Unknown',
     month: invoice.month as string,
-    totalAmount: balance,
+    totalAmount: payableAmount,
     invoiceNumber: invoice.invoiceNumber as string,
     upiId: upiConfig.upiId,
   });
@@ -917,8 +928,10 @@ payments.get('/qr-code', authGuard, async (c) => {
     data: {
       qrDataUrl,
       upiDeepLink,
-      amount: balance,
+      amount: payableAmount,
       invoiceTotal: invoice.totalAmount,
+      invoiceBalance: balance,
+      pendingSubmissionAmount,
       upiId: upiConfig.upiId,
       payeeName: upiConfig.upiPayeeName,
       invoiceNumber: invoice.invoiceNumber,

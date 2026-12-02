@@ -27,7 +27,11 @@ import { signAccessToken } from '../lib/jwt.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
 import invoiceRoutes from '../routes/invoices.js';
 import tenantRoutes from '../routes/tenants.js';
-import { getInvoiceSettlement, getInvoiceSettlements } from '../services/payment-status.service.js';
+import {
+  getInvoicePendingSubmissionAmount,
+  getInvoiceSettlement,
+  getInvoiceSettlements,
+} from '../services/payment-status.service.js';
 
 type Json = Record<string, unknown>;
 type AnyDoc = Record<string, unknown>;
@@ -125,6 +129,7 @@ async function seedPayment(
   amount: number,
   month: string,
   status: PaymentStatus,
+  utrNumber?: string,
 ): Promise<void> {
   await paymentCreate({
     tenantId,
@@ -136,6 +141,7 @@ async function seedPayment(
     month,
     dueDate: new Date(`${month}-05T00:00:00.000Z`),
     paidAt: status === 'paid' ? new Date('2026-06-01') : null,
+    ...(utrNumber ? { utrNumber } : {}),
   });
 }
 
@@ -166,7 +172,7 @@ async function seedScenario() {
   await seedPayment(fullId, tenantId, TOTAL, '2026-03', 'paid');
 
   // A resident UTR row is not money yet: it must not reduce the balance.
-  await seedPayment(utrId, tenantId, TOTAL, '2026-04', 'pending_verification');
+  await seedPayment(utrId, tenantId, TOTAL, '2026-04', 'pending_verification', 'UTRBALANCE001');
 
   // Over-collected: two paid rows of the full total on a one-total invoice.
   await seedPayment(overpaidId, tenantId, TOTAL, '2026-05', 'paid');
@@ -321,6 +327,11 @@ describe('Invoice money fields (paidAmount / balance)', () => {
     const settlement = await getInvoiceSettlement(s.utrId, TOTAL);
     expect(settlement.paidAmount).toBe(0);
     expect(settlement.balance).toBe(TOTAL);
+
+    // It still reduces what a new scan may ask for right now, without
+    // pretending the invoice itself is settled.
+    expect(await getInvoicePendingSubmissionAmount(s.utrId)).toBe(TOTAL);
+    expect(await getInvoicePendingSubmissionAmount(s.partialId)).toBe(0);
   });
 
   it('a pending and a cancelled row never reduce the balance of a partly paid invoice', async () => {
