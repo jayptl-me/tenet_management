@@ -16,6 +16,11 @@ import { AppConfig } from '../models/appConfig.js';
 import { Asset } from '../models/asset.js';
 import { Guardian } from '../models/guardian.js';
 import { LaundrySlot } from '../models/laundrySlot.js';
+import { WashingMachine } from '../models/washingMachine.js';
+import { Visitor } from '../models/visitor.js';
+import { AttendanceRecord } from '../models/attendanceRecord.js';
+import { LeaveApplication } from '../models/leaveApplication.js';
+import { ElectricityBill } from '../models/electricityBill.js';
 import { env } from '../lib/env.js';
 import { logger } from '../lib/logger.js';
 
@@ -189,6 +194,22 @@ async function seedSampleData(adminId: string): Promise<void> {
   }
   await ServiceStatus.insertMany(ssDocs);
   logger.info({ count: ssDocs.length }, 'Service statuses seeded');
+
+  // ── Washing Machines ───────────────────────────────
+  const machineDocs: any[] = [];
+  for (const floor of floors) {
+    for (const machineNumber of [1, 2]) {
+      machineDocs.push({
+        floorId: floor._id,
+        machineNumber,
+        label: `${floor.label} machine ${machineNumber}`,
+        status: 'available',
+        timerDuration: 50,
+      });
+    }
+  }
+  await WashingMachine.insertMany(machineDocs);
+  logger.info({ count: machineDocs.length }, 'Washing machines seeded');
 
   // ── Tenants + Users ─────────────────────────────────
   const sampleTenants = [
@@ -491,6 +512,103 @@ async function seedSampleData(adminId: string): Promise<void> {
     relation: 'mother',
   } as any);
   logger.info('Guardians seeded');
+
+  // ── Visitors ───────────────────────────────────────
+  const visitorDay = new Date();
+  visitorDay.setHours(17, 30, 0, 0);
+  await Visitor.insertMany([
+    {
+      tenantId: tenantPairs[0].tenantId,
+      visitorName: 'Kabir Malhotra',
+      visitorPhone: '+919876501231',
+      purpose: 'Family visit',
+      expectedArrival: visitorDay,
+      status: 'expected',
+      approvedBy: adminId,
+    },
+    {
+      tenantId: tenantPairs[1].tenantId,
+      visitorName: 'Nisha Rao',
+      visitorPhone: '+919876501232',
+      purpose: 'Dinner with Priya',
+      expectedArrival: visitorDay,
+      status: 'expected',
+      approvedBy: adminId,
+    },
+    {
+      tenantId: tenantPairs[2].tenantId,
+      visitorName: 'Meera Iyer',
+      visitorPhone: '+919876501233',
+      purpose: 'Weekend visit',
+      expectedArrival: visitorDay,
+      status: 'cancelled',
+      approvedBy: adminId,
+    },
+  ] as any[]);
+  logger.info('Visitors seeded');
+
+  // ── Attendance and leave ───────────────────────────
+  const attendanceDate = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const nextWeekEnd = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10);
+  await AttendanceRecord.insertMany([
+    {
+      tenantId: tenantPairs[0].tenantId,
+      date: attendanceDate,
+      checkIn: new Date(`${attendanceDate}T09:05:00.000Z`),
+      checkOut: new Date(`${attendanceDate}T18:15:00.000Z`),
+      status: 'present',
+      method: 'manual',
+      recordedBy: adminId,
+      verificationStatus: 'not_required',
+    },
+    {
+      tenantId: tenantPairs[1].tenantId,
+      date: attendanceDate,
+      checkIn: new Date(`${attendanceDate}T08:50:00.000Z`),
+      checkOut: null,
+      status: 'present',
+      method: 'qr',
+      recordedBy: adminId,
+      verificationStatus: 'verified',
+    },
+  ] as any[]);
+  await LeaveApplication.create({
+    tenantId: tenantPairs[2].tenantId,
+    fromDate: nextWeek,
+    toDate: nextWeekEnd,
+    reason: 'Family function in Pune',
+    status: 'pending',
+  } as any);
+  logger.info('Attendance and leave seeded');
+
+  // ── Electricity bill ───────────────────────────────
+  const occupiedRooms = rooms.slice(0, 3);
+  const roomEntries = occupiedRooms.map((room: any, index: number) => {
+    const units = 42 + index * 7;
+    const rate = 9;
+    return {
+      roomId: room._id,
+      previousReading: 1200 + index * 130,
+      currentReading: 1200 + index * 130 + units,
+      unitsConsumed: units,
+      ratePerUnit: rate,
+      amount: units * rate,
+    };
+  });
+  const computedRoomTotal = roomEntries.reduce((sum: number, row: any) => sum + row.amount, 0);
+  await ElectricityBill.create({
+    month: attendanceDate.slice(0, 7),
+    totalBillAmount: computedRoomTotal,
+    computedRoomTotal,
+    variance: 0,
+    varianceReason: '',
+    roomEntries,
+    status: 'distributed',
+    notes: `Meter reading for ${yesterday}`,
+  } as any);
+  logger.info('Electricity bill seeded');
 
   // ── Laundry Slots ──────────────────────────────────
   const todayDate = new Date().toISOString().slice(0, 10);
