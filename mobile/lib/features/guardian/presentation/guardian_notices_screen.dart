@@ -64,9 +64,8 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
     final body = notice['content']?.toString() ??
         notice['body']?.toString() ??
         'No content provided.';
-    final date = notice['createdAt'] != null
-        ? formatDate(notice['createdAt'])
-        : null;
+    final date =
+        notice['createdAt'] != null ? formatDate(notice['createdAt']) : null;
 
     showDialog<void>(
       context: context,
@@ -80,9 +79,9 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
               if (date != null) ...[
                 Text(
                   'Posted: $date',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppTheme.muted,
+                    color: AppTheme.tokensOf(ctx).muted,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -182,7 +181,7 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
                         ErrorBanner(message: _error!, onRetry: _load),
                         const SizedBox(height: 12),
                       ],
-                      if (_rows.isEmpty)
+                      if (_rows.isEmpty && _error == null)
                         const EmptyState(
                           message: 'No notices for your ward',
                           hint: 'Nothing has been posted for your ward yet. '
