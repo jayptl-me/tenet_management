@@ -27,7 +27,9 @@ try {
     } catch (error) {
       result.failed += 1;
       result.notes.push(`${slug}: ${error instanceof Error ? error.message : String(error)}`);
-      console.error(`FAILED batch-visitor-portal-${sizeTag}${slug}: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(
+        `FAILED batch-visitor-portal-${sizeTag}${slug}: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 } finally {
