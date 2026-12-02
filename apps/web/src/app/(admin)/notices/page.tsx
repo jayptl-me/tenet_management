@@ -19,6 +19,7 @@ import type { DataTableColumn } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 
 interface NoticeRow {
   _id: string;
@@ -75,6 +76,7 @@ export default function NoticesPage() {
     try {
       await api.delete(`notices/${deleteTarget._id}`).json();
       setDeleteTarget(null);
+      toast.success(`Archived notice "${deleteTarget.title}".`);
       queryClient.invalidateQueries({ queryKey: NOTICES_KEY });
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -157,6 +159,7 @@ export default function NoticesPage() {
           onView={() => router.push(`/notices/${row._id}`)}
           onEdit={() => router.push(`/notices/${row._id}/edit`)}
           onDelete={() => setDeleteTarget(row)}
+          deleteLabel="Archive"
         />
       ),
       className: 'w-[130px]',
@@ -272,8 +275,9 @@ export default function NoticesPage() {
       />
       <ConfirmModal
         open={!!deleteTarget}
-        title="Delete Notice"
-        message={`Are you sure you want to delete "${deleteTarget?.title}"? This action cannot be undone.`}
+        title="Archive Notice"
+        message={`Archive "${deleteTarget?.title}"? The notice leaves the resident feed and stays on file for the office.`}
+        confirmLabel="Archive notice"
         loading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}

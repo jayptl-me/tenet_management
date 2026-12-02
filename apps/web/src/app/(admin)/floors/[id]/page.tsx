@@ -177,8 +177,8 @@ function auditSummary(entry: AuditEntry): string {
         : ''
     }. Room counts were refreshed.`;
   }
-  if (entry.action === 'delete') {
-    return 'The floor and its service rows were removed.';
+  if (entry.action === 'archive' || entry.action === 'delete') {
+    return 'The floor was archived. It stays on file with its service history.';
   }
   return `A ${entry.action} entry was written for this floor.`;
 }

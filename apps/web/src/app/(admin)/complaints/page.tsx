@@ -513,6 +513,7 @@ function ComplaintsContent() {
     try {
       await api.delete(`complaints/${deleteTarget._id}`).json();
       setDeleteTarget(null);
+      toast.success(`Archived complaint "${deleteTarget.title}".`);
       setError('');
       void queryClient.invalidateQueries({ queryKey: COMPLAINTS_KEY });
     } catch (err) {
@@ -697,6 +698,7 @@ function ComplaintsContent() {
           onView={() => router.push(`/complaints/${row._id}`)}
           onEdit={() => router.push(`/complaints/${row._id}/edit`)}
           onDelete={() => setDeleteTarget(row)}
+          deleteLabel="Archive"
           extra={
             row.status === 'open' || row.status === 'in_progress'
               ? [
@@ -1024,6 +1026,7 @@ function ComplaintsContent() {
                   onView={() => router.push(`/complaints/${row._id}`)}
                   onEdit={() => router.push(`/complaints/${row._id}/edit`)}
                   onDelete={() => setDeleteTarget(row)}
+                  deleteLabel="Archive"
                   extra={
                     row.status === 'open' || row.status === 'in_progress'
                       ? [
@@ -1101,8 +1104,9 @@ function ComplaintsContent() {
 
       <ConfirmModal
         open={!!deleteTarget}
-        title="Delete Complaint"
-        message={`Are you sure you want to delete "${deleteTarget?.title}"? This action cannot be undone.`}
+        title="Archive Complaint"
+        message={`Archive "${deleteTarget?.title}"? The complaint leaves the resident's active list and stays on file for the office.`}
+        confirmLabel="Archive complaint"
         loading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}

@@ -42,6 +42,8 @@ jobs:
       # Product copy speaks to the office, not about the mechanism. The baseline is a ratchet:
       # every rewrite lowers it, and no file may add developer copy back.
       - run: bun run check:copy
+      # Archive-only records must never say delete while the API keeps them on file.
+      - run: bun run check:archive-actions
 
   contracts:
     runs-on: ubuntu-latest
