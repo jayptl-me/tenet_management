@@ -2063,6 +2063,10 @@ Resident-portal audit follow-up, landed not yet audited: the tenant home now ans
 
 Pinned-admin audit follow-up, landed not yet audited: dark fallback now defines `--border-color`, dashboard room codes render in mono and occupancy status is dot plus word, laundry drops the engineer-facing explanatory paragraphs and only surfaces busiest time when nearly full, and attendance detail collapses the noisy day-by-day absence list behind a disclosure with a human summary line. The theme-token guard now fails when a theme-dependent token used by admin code is absent from any theme dark block, with its control fixture proving the missing-token path; semantic surface aliases are defined in every theme. Seed and capture preparation now stagger active move-ins across six months and keep a few inactive departed residents on file, so the six-month chart has stay history. Self-grade, landing and recapture remain open.
 
+## 2026-12-02 guardian and visitor-desk addendum
+
+Guardian and visitor-desk audit follow-up, landed not yet audited: the guardian ward card now names the relationship once, answers today with the ward's attendance state and check-in time before the money card, and links that line to ward attendance. The visitor desk keeps one clerk-facing sentence on the page and moves the count/action explanation to `docs/operator-guide.md`; expected time and gate stamps are separate columns, status renders as dot plus word, and row actions carry visible labels. Capture preparation now caps unread notices for inactive resident and guardian accounts too, so the office badge reads the realistic local count (`2`) instead of proof-run volume. Focused guardian widget proof passes 1/1; full Flutter suite passes 54/54 locally; typecheck, lint, format, copy and archive guards exit 0.
+
 ## OPEN product decisions
 
 - OPEN-001 (owner: Jay): a newly generated draft invoice opens a pending UPI payment expectation and shows a balance on the invoice detail, while the tenant dues endpoint still reports total dues as zero until the invoice is sent. Decide whether draft invoices should create obligations, count in dues, or stay inert until sent.
@@ -2086,4 +2090,4 @@ Latest tenant washing-machine design proof: design walk 7 passed, 0 failed; acti
 
 ## Grade line
 
-Not run yet for this branch head.
+`c05223c31260d705c82e2087f16a7ff526c60f2e`: GREEN fresh-clone receipt at `docs/audit/receipts/c05223c31260d705c82e2087f16a7ff526c60f2e.md`; landed through `254fe2e6858d7bb96b94c02ba68008559c90bd3c` on `dj/features`. Later guardian/visitor work is landed on the lane but not yet graded or audited.
