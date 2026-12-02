@@ -48,7 +48,7 @@ const NOTICE_KEY = ['notices', 'detail'] as const;
 async function resolveTargetNames(data: NoticeDetail): Promise<Record<string, string> | null> {
   const ids = data.targetIds ?? [];
   if (ids.length === 0 || !data.targetType || data.targetType === 'all') return null;
-  try {
+  {
     const names: Record<string, string> = {};
     if (data.targetType === 'floor') {
       const res = await api.get('floors').json<{
@@ -91,8 +91,6 @@ async function resolveTargetNames(data: NoticeDetail): Promise<Record<string, st
       }
     }
     return names;
-  } catch {
-    return null;
   }
 }
 
@@ -102,6 +100,7 @@ export default function NoticeDetailPage() {
   const id = params.id as string;
 
   const [targetNames, setTargetNames] = useState<Record<string, string>>({});
+  const [targetNamesError, setTargetNamesError] = useState('');
 
   const {
     data: notice = null,
@@ -112,9 +111,14 @@ export default function NoticeDetailPage() {
   // Resolve the loaded notice's target IDs to display labels.
   useEffect(() => {
     if (!notice) return;
-    void resolveTargetNames(notice).then((names) => {
-      if (names) setTargetNames(names);
-    });
+    setTargetNamesError('');
+    void resolveTargetNames(notice)
+      .then((names) => {
+        if (names) setTargetNames(names);
+      })
+      .catch(() => {
+        setTargetNamesError('Audience names could not be loaded. Raw audience ids are shown.');
+      });
   }, [notice]);
 
   const error = errorMessage(queryError);
@@ -224,6 +228,11 @@ export default function NoticeDetailPage() {
                           {targetNames[tid] ?? tid}
                         </span>
                       ))}
+                      {targetNamesError ? (
+                        <p className="w-full text-right text-xs font-semibold text-(--color-danger-700)">
+                          {targetNamesError}
+                        </p>
+                      ) : null}
                     </div>
                   }
                 />
