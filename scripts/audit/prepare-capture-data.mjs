@@ -1125,7 +1125,7 @@ inserted.enquiries = (await ensure(
     email: 'ishita.verma@example.com',
     message: 'Asking about a twin-sharing room for next month',
     status: 'new',
-    source: 'phone',
+    source: 'phone_call',
     notes: '',
     archivedAt: null,
     archivedBy: null,

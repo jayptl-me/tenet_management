@@ -14,6 +14,8 @@ export interface IInvoiceDocument extends Document {
   lineItems: IInvoiceLineItemSubdoc[];
   rentAmount: number;
   electricityAmount: number;
+  /** The electricity bill whose distribution wrote this share. */
+  electricityBillId?: Schema.Types.ObjectId | null;
   otherCharges: number;
   totalAmount: number;
   /** Server-reserved outstanding balance used to serialize concurrent collections. */
@@ -70,6 +72,11 @@ const invoiceSchema = new Schema<IInvoiceDocument>(
       type: Number,
       default: 0,
       min: [0, 'Electricity amount cannot be negative'],
+    },
+    electricityBillId: {
+      type: Schema.Types.ObjectId,
+      ref: 'ElectricityBill',
+      default: null,
     },
     otherCharges: {
       type: Number,

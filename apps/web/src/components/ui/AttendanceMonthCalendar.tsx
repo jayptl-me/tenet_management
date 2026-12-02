@@ -14,6 +14,7 @@ interface AttendanceMonthCalendarProps {
   selectedDay?: string | null;
   onSelectDay?: (ymd: string | null) => void;
   onMonthChange?: (year: number, month: number) => void;
+  today?: string;
   isLoading?: boolean;
   className?: string;
 }
@@ -103,6 +104,7 @@ export function AttendanceMonthCalendar({
   selectedDay = null,
   onSelectDay,
   onMonthChange,
+  today,
   isLoading = false,
   className,
 }: AttendanceMonthCalendarProps) {
@@ -111,7 +113,8 @@ export function AttendanceMonthCalendar({
   const [now] = useState(() => new Date());
   const [year, setYear] = useState(initialYear ?? now.getFullYear());
   const [month, setMonth] = useState(initialMonth ?? now.getMonth());
-  const [todayYmd] = useState(() => toLocalYmd(new Date()));
+  const [localTodayYmd] = useState(() => toLocalYmd(new Date()));
+  const todayYmd = today ?? localTodayYmd;
 
   const cells = useMemo(() => {
     const first = new Date(year, month, 1);
@@ -151,8 +154,8 @@ export function AttendanceMonthCalendar({
   };
 
   const goToday = () => {
-    const t = new Date();
-    changeMonth(t.getFullYear(), t.getMonth());
+    const [ty, tm] = todayYmd.split('-').map(Number);
+    changeMonth(ty ?? year, (tm ?? month + 1) - 1);
     onSelectDay?.(todayYmd);
   };
 

@@ -539,7 +539,7 @@ export default function AssetDetailPage() {
                     }
                   />
                   <DetailRow
-                    label="Location"
+                    label="Place note"
                     value={
                       <span className="inline-flex items-center gap-1">
                         <MapPin className="h-3.5 w-3.5 text-(--color-text-muted)" />
@@ -840,7 +840,9 @@ export default function AssetDetailPage() {
                   {low ? 'Below its threshold' : 'Stock is fine'}
                 </p>
                 <p className="text-2xs mt-1 font-medium text-(--color-text-muted)">
-                  {`${asset.quantity ?? 0} on hand against a threshold of ${asset.lowStockThreshold ?? 0}`}
+                  {asset.lowStockThreshold == null
+                    ? `${asset.quantity ?? 0} on hand; no low-stock threshold is set`
+                    : `${asset.quantity ?? 0} on hand against a threshold of ${asset.lowStockThreshold}`}
                 </p>
               </div>
             </div>
@@ -955,7 +957,13 @@ export default function AssetDetailPage() {
           {/* What lives where this asset lives: the room's or the floor's
               other assets, read from the register. */}
           <DetailCard
-            title={room?._id ? 'The other assets of this room' : 'The other assets of this floor'}
+            title={
+              room?._id
+                ? 'The other assets of this room'
+                : floor?._id
+                  ? 'The other assets of this floor'
+                  : 'The other assets at this place'
+            }
             icon={<Boxes />}
             action={
               <span className="text-2xs font-semibold text-(--color-text-muted)">

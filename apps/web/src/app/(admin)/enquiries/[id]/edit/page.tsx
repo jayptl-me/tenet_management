@@ -63,6 +63,7 @@ export default function EditEnquiryPage() {
   const [submitError, setSubmitError] = useState('');
   const [originalStatus, setOriginalStatus] = useState('');
   const [hasTenant, setHasTenant] = useState(false);
+  const [storedSource, setStoredSource] = useState('');
 
   const {
     register,
@@ -93,6 +94,7 @@ export default function EditEnquiryPage() {
         const d = res.data;
         setOriginalStatus(d.status ?? 'new');
         setHasTenant(Boolean(d.convertedTenantId));
+        setStoredSource(d.source ?? '');
         reset({
           name: d.name ?? '',
           phone: d.phone ?? '',
@@ -129,7 +131,9 @@ export default function EditEnquiryPage() {
             email: data.email || undefined,
             preferredSharing: data.preferredSharing,
             message: data.message,
-            source: data.source,
+            ...(sourceOptions.some((option) => option.value === storedSource)
+              ? { source: data.source }
+              : {}),
             status: data.status,
             notes: data.notes,
           },
@@ -212,19 +216,31 @@ export default function EditEnquiryPage() {
               autoComplete="email"
               {...register('email')}
             />
-            <Controller
-              name="source"
-              control={control}
-              render={({ field }) => (
-                <Select
-                  label="Source"
-                  options={sourceOptions}
-                  value={field.value ?? ''}
-                  onChange={field.onChange}
-                  error={err.source?.message}
-                />
-              )}
-            />
+            {sourceOptions.some((option) => option.value === storedSource) ? (
+              <Controller
+                name="source"
+                control={control}
+                render={({ field }) => (
+                  <Select
+                    label="Source"
+                    options={sourceOptions}
+                    value={field.value ?? ''}
+                    onChange={field.onChange}
+                    error={err.source?.message}
+                  />
+                )}
+              />
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-semibold text-(--color-text-primary)">Source</span>
+                <div className="rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) px-3 py-2.5 text-sm font-semibold text-(--color-text-primary)">
+                  {storedSource || 'Stored source'}
+                </div>
+                <p className="text-xs text-(--color-text-muted)">
+                  This stored source is not a current choice, so saving leaves it unchanged.
+                </p>
+              </div>
+            )}
             <Controller
               name="preferredSharing"
               control={control}

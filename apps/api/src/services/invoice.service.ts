@@ -36,6 +36,7 @@ interface GenerateResult {
 interface SingleInvoiceData {
   tenantId: string;
   month: string;
+  electricityBillId?: string;
   lineItems?: IInvoiceLineItemSubdoc[];
   dueDate?: Date | string;
 }
@@ -88,6 +89,16 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
   const tenant = tenantRaw as Record<string, unknown>;
   if (!tenant.isActive) throw new Error(`Tenant ${tenantId} is not active`);
 
+  const moveIn = tenant.moveInDate ? new Date(tenant.moveInDate as string | Date) : null;
+  if (moveIn && !Number.isNaN(moveIn.getTime())) {
+    const moveInMonth = `${moveIn.getFullYear()}-${String(moveIn.getMonth() + 1).padStart(2, '0')}`;
+    if (month < moveInMonth) {
+      throw new Error(
+        `Invoice month ${month} is before the resident moved in (${moveInMonth}). Choose a billing month inside the stay.`,
+      );
+    }
+  }
+
   const roomRaw = await roomFindById(String(tenant.roomId ?? ''));
   if (!roomRaw) throw new Error(`Room not found for tenant ${tenantId}`);
 
@@ -96,6 +107,7 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
   let lineItems: IInvoiceLineItemSubdoc[];
   let rentAmount = (tenant.monthlyRent as number) ?? 0;
   let electricityAmount = 0;
+  let electricityBillId: string | null = null;
   let otherCharges = 0;
 
   if (params.lineItems && params.lineItems.length > 0) {
@@ -119,18 +131,21 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
       },
     ];
 
-    // Add electricity charges if a finalized bill exists for the month
+    // Add electricity only after distribution: a finalized bill is locked
+    // readings, not yet a charge. The invoice carries the bill id so the bill
+    // and the invoice can never present two different shares as one charge.
     try {
-      const share = await calculateElectricityShare(tenantId, month);
-      if (share > 0) {
-        electricityAmount = share;
+      const shareInfo = await calculateElectricityShareInfo(tenantId, month);
+      if (shareInfo.share > 0) {
+        electricityAmount = shareInfo.share;
+        electricityBillId = params.electricityBillId ?? shareInfo.billId;
         lineItems.push({
           description: `Electricity Charges - ${month}`,
-          amount: share,
+          amount: shareInfo.share,
         });
       }
     } catch {
-      // No electricity bill for this month - skip
+      // No distributed electricity bill for this month - skip
     }
   }
 
@@ -156,6 +171,7 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
     lineItems,
     rentAmount,
     electricityAmount,
+    electricityBillId: electricityBillId ? new mongoose.Types.ObjectId(electricityBillId) : null,
     otherCharges,
     totalAmount: rentAmount + electricityAmount + otherCharges,
     status: 'draft',
@@ -212,9 +228,12 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
 /**
  * Calculates the electricity share for a tenant for a given month.
  */
-export async function calculateElectricityShare(tenantId: string, month: string): Promise<number> {
+export async function calculateElectricityShareInfo(
+  tenantId: string,
+  month: string,
+): Promise<{ share: number; billId: string | null }> {
   const tenantRaw = await tenantFindById(tenantId);
-  if (!tenantRaw) return 0;
+  if (!tenantRaw) return { share: 0, billId: null };
 
   const tenant = tenantRaw as Record<string, unknown>;
   const tenantRoomIdStr = String(tenant.roomId ?? '');
@@ -222,16 +241,16 @@ export async function calculateElectricityShare(tenantId: string, month: string)
   const billRaw = await billFindOne(
     safeFilter({
       month,
-      status: { $in: ['finalized', 'distributed'] },
+      status: 'distributed',
     }),
   );
 
   const bill = billRaw as Record<string, unknown> | null;
-  if (!bill) return 0;
+  if (!bill) return { share: 0, billId: null };
 
   const roomEntries = (bill.roomEntries as Array<Record<string, unknown>>) ?? [];
   const roomEntry = roomEntries.find((entry) => String(entry.roomId ?? '') === tenantRoomIdStr);
-  if (!roomEntry) return 0;
+  if (!roomEntry) return { share: 0, billId: null };
 
   // Count active tenants in this room for the given month.
   // Use the last day of the billing month as the cut-off so tenants
@@ -250,9 +269,16 @@ export async function calculateElectricityShare(tenantId: string, month: string)
     }),
   );
 
-  if (activeRoomTenants === 0) return 0;
+  if (activeRoomTenants === 0) return { share: 0, billId: null };
 
-  return Math.round(((roomEntry.amount as number) / activeRoomTenants) * 100) / 100;
+  return {
+    share: Math.round(((roomEntry.amount as number) / activeRoomTenants) * 100) / 100,
+    billId: String(bill._id ?? ''),
+  };
+}
+
+export async function calculateElectricityShare(tenantId: string, month: string): Promise<number> {
+  return (await calculateElectricityShareInfo(tenantId, month)).share;
 }
 
 /**

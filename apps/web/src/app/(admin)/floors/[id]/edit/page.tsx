@@ -67,6 +67,7 @@ interface FloorRoomsStats {
   vacantBeds: number;
   occupancyPct: number;
   potentialRent: number;
+  rentRoomCount?: number;
 }
 
 interface FloorFormValues {
@@ -149,6 +150,11 @@ export default function EditFloorPage() {
   const { data: roomsData } = useApiQuery<{ stats: FloorRoomsStats }>(
     ['floors', id, 'rooms'],
     `floors/${id}/rooms`,
+    { enabled: Boolean(id) },
+  );
+  const { data: machines } = useApiQuery<Array<{ _id: string }>>(
+    ['washing-machines', 'by-floor', id],
+    `washing-machines?floorId=${encodeURIComponent(id)}`,
     { enabled: Boolean(id) },
   );
 
@@ -559,9 +565,17 @@ export default function EditFloorPage() {
                 </span>
               </div>
               <div className="flex justify-between text-(--color-text-secondary)">
+                <span>Washing machines:</span>
+                <span className="font-semibold text-(--color-text-primary)">
+                  {machines ? machines.length : 'not reported'}
+                </span>
+              </div>
+              <div className="flex justify-between text-(--color-text-secondary)">
                 <span>Floor rent /mo:</span>
                 <span className="font-semibold text-(--color-text-primary)">
-                  {stats ? `₹${stats.potentialRent.toLocaleString('en-IN')}` : 'not reported'}
+                  {stats
+                    ? `₹${stats.potentialRent.toLocaleString('en-IN')} · ${stats.rentRoomCount ?? stats.activeRooms} rooms`
+                    : 'not reported'}
                 </span>
               </div>
             </div>
