@@ -2119,6 +2119,7 @@ Correction inside the same round before landing: the first exact-sha visual chec
 Occupancy truth correction inside the round: capture preparation now rebuilds resident and room-bed occupancy as one truth. Each active resident receives exactly one free bed, inactive or departed residents occupy none, and unclaimed beds stay vacant; proof residents are no longer reactivated by the note-sanitising pass. Local verification after the script: 6 active residents, 6 occupied beds, 0 duplicate resident occupancy, 0 occupied beds owned by inactive or archived residents. The allocator fills a partially occupied room before opening another, so resident room captures have real roommates. `node scripts/audit/prepare-capture-data.mjs` exit 0. Inactive rooms are cleared too, so an out-of-service room cannot show sleepers or inflate occupancy.
 
 ## Round-3 trust corrections - lane working note (not yet audited)
+
 - Capture seed now keeps one active pass per visitor name, ties the pass to the resident named by the purpose, orders registration before gate stamps, and archives duplicate capture passes instead of deleting them.
 - Occupancy and inactive stay history remain one truth: active residents hold one bed each; inactive residents hold no bed and carry a move-out date.
 - Resident attendance is no longer a dead end after checkout: the API keeps session history on the same day and permits a return check-in; focused suite `5 passed (5)`.
