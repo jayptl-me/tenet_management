@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -503,11 +504,11 @@ export default function TenantDetailPage() {
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = async (reason?: string) => {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await api.delete(`tenants/${deleteTarget._id}`).json();
+      await api.delete(`tenants/${deleteTarget._id}${archiveReasonQuery(reason)}`).json();
       setDeleteTarget(null);
       router.push('/tenants');
     } catch (err) {
@@ -1534,13 +1535,14 @@ export default function TenantDetailPage() {
 
           <ConfirmModal
             open={!!deleteTarget}
-            title="Delete resident permanently?"
+            title="Archive the resident?"
             message={
               deleteTarget?.user?.name
                 ? `Permanently delete "${deleteTarget.user.name}" and ALL associated records: payments, invoices, complaints, visitors, guardians (including their portal logins), laundry slots, meal feedback, attendance, and leaves. Their bed is freed and their login is disabled. This cannot be undone - prefer Check Out for a normal move-out.`
                 : 'Permanently delete this resident and ALL associated records? Their bed is freed and their login is disabled. This cannot be undone.'
             }
-            confirmLabel="Delete Permanently"
+            confirmLabel="Archive the resident"
+            requireReason
             loading={deleting}
             onConfirm={handleDelete}
             onCancel={() => setDeleteTarget(null)}

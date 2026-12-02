@@ -22,6 +22,7 @@ import {
   Download,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
@@ -127,12 +128,12 @@ function NotificationsContent() {
   const [deleteTarget, setDeleteTarget] = useState<INotification | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const handleDelete = async () => {
+  const handleDelete = async (reason?: string) => {
     if (!deleteTarget) return;
     const deleted = deleteTarget;
     setDeleting(true);
     try {
-      await api.delete(`notifications/${deleted.id}`).json();
+      await api.delete(`notifications/${deleted.id}${archiveReasonQuery(reason)}`).json();
       setDeleteTarget(null);
       // Re-read the office: the history table below is the office's list, so a
       // deleted notification disappears from it only if the office dropped it.
@@ -763,9 +764,10 @@ function NotificationsContent() {
 
       <ConfirmModal
         open={!!deleteTarget}
-        title="Delete Notification"
+        title="Archive notification"
         message={`Are you sure you want to delete "${deleteTarget?.title}"? This action cannot be undone.`}
-        confirmLabel="Delete"
+        confirmLabel="Archive"
+        requireReason
         variant="danger"
         loading={deleting}
         onConfirm={handleDelete}

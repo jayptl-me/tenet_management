@@ -1091,15 +1091,17 @@ attendance.delete('/:id', authGuard, adminOnly, async (c) => {
   const record = await AttendanceRecord.findById(id);
   if (!record) return notFound(c, 'Attendance record');
 
+  const archiveReason = c.req.query('reason')?.trim().slice(0, 500) || 'Archived by admin';
+
   if (!record.isArchived) {
     record.isArchived = true;
     record.archivedAt = new Date();
     record.archivedBy = authUser.sub as unknown as typeof record.archivedBy;
-    record.archiveReason = c.req.query('reason')?.trim().slice(0, 500) || 'Archived by admin';
+    record.archiveReason = archiveReason;
     await record.save();
   }
 
-  writeAuditLog({
+  await writeAuditLog({
     userId: authUser.sub,
     action: 'archive',
     resource: 'attendance',
@@ -1108,6 +1110,7 @@ attendance.delete('/:id', authGuard, adminOnly, async (c) => {
       tenantId: record.tenantId.toString(),
       date: record.date,
       alreadyArchived: record.archivedAt !== null,
+      reason: archiveReason,
     },
   });
 

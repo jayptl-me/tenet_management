@@ -9,6 +9,7 @@ import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
 import { Tenant } from '../models/tenant.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import mongoose from 'mongoose';
@@ -361,28 +362,23 @@ assets.delete('/:id', authGuard, adminOnly, async (c) => {
   if (!id) return badRequest(c, 'Invalid asset ID');
   const user = c.get('user');
 
-  const asset = await Asset.findByIdAndUpdate(
-    id,
-    { status: 'retired' },
-    { returnDocument: 'after' },
-  ).lean();
-
+  const asset = await Asset.findById(id);
   if (!asset) return notFound(c, 'Asset');
 
-  void writeAuditLog({
+  asset.status = 'retired';
+  await asset.save();
+  await archiveOrDelete(asset, {
     userId: user.sub,
-    action: 'update',
     resource: 'asset',
-    resourceId: id,
+    reason: c.req.query('reason'),
     details: {
       name: asset.name,
       retired: true,
-      previousStatus: 'active',
       status: 'retired',
     },
   });
 
-  return c.json({ success: true, data: { message: 'Asset retired' } });
+  return c.json({ success: true, data: { message: 'Asset archived' } });
 });
 
 export default assets;

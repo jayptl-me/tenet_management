@@ -206,7 +206,7 @@ export async function archiveNotification(
   notificationId: string,
   archivedBy: string,
   reason?: string,
-): Promise<{ found: boolean; alreadyArchived: boolean }> {
+): Promise<{ found: boolean; alreadyArchived: boolean; archiveReason?: string }> {
   const doc = await NotifModel.findById(notificationId);
   if (!doc) return { found: false, alreadyArchived: false };
   const alreadyArchived = doc.isArchived === true;
@@ -218,7 +218,7 @@ export async function archiveNotification(
     await doc.save();
     void broadcastBadgesUpdate();
   }
-  return { found: true, alreadyArchived };
+  return { found: true, alreadyArchived, archiveReason: doc.archiveReason };
 }
 
 export function serializeNotification(
@@ -268,7 +268,7 @@ export async function listNotifications(
   options?: ListNotificationOptions,
 ): Promise<{ notifications: Record<string, unknown>[]; total: number }> {
   const objectId = new mongoose.Types.ObjectId(userId);
-  const filter: Record<string, any> = { isArchived: { $ne: true } };
+  const filter: Record<string, any> = { isArchived: { $ne: true }, archivedAt: null };
 
   const wantUnreadOnly =
     options?.status === 'unread' || (options?.unreadOnly === true && options?.status !== 'all');

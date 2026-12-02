@@ -8,6 +8,7 @@ import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { AlertTriangle, CalendarClock, FileText, MapPin, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -220,11 +221,11 @@ export default function EditAssetPage() {
     }
   };
 
-  const handleRetire = async () => {
+  const handleRetire = async (reason?: string) => {
     setRetiring(true);
     setSubmitError('');
     try {
-      await api.delete(`assets/${id}`).json();
+      await api.delete(`assets/${id}${archiveReasonQuery(reason)}`).json();
       await queryClient.invalidateQueries({ queryKey: ASSETS_PREFIX });
       router.push('/assets');
     } catch (err) {
@@ -533,6 +534,7 @@ export default function EditAssetPage() {
         title="Retire this asset"
         message={retireMessage}
         confirmLabel="Retire it"
+        requireReason
         loading={retiring}
         onConfirm={handleRetire}
         onCancel={() => setRetireOpen(false)}

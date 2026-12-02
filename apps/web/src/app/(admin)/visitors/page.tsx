@@ -19,6 +19,7 @@ import {
   Archive,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
@@ -441,12 +442,12 @@ function VisitorsContent() {
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = async (reason?: string) => {
     if (!deleteTarget) return;
     setDeleting(true);
     setError('');
     try {
-      await api.delete(`visitors/${deleteTarget._id}`).json();
+      await api.delete(`visitors/${deleteTarget._id}${archiveReasonQuery(reason)}`).json();
       setWriteResult(
         `The pass of ${deleteTarget.name} was archived and written to the audit trail. No message was sent, so the resident still expects the visitor.`,
       );
@@ -1043,8 +1044,9 @@ function VisitorsContent() {
             : ''
         }`}
         confirmLabel="Archive the pass"
+        requireReason
         loading={deleting}
-        onConfirm={() => void handleDelete()}
+        onConfirm={(reason) => void handleDelete(reason)}
         onCancel={() => setDeleteTarget(null)}
       />
     </div>

@@ -16,9 +16,15 @@ export interface IElectricityBillDocument extends Document {
   computedRoomTotal: number;
   variance: number;
   varianceReason: string;
-  billImageUrl?: string;
+  billImageUrl?: string | null;
   /** Cloudinary public id for the uploaded bill image (null when URL-only). */
   billImagePublicId?: string | null;
+  previousBillImages?: Array<{
+    url: string;
+    publicId?: string | null;
+    archivedAt: Date;
+    archiveReason: string;
+  }>;
   roomEntries: IRoomReadingSubdoc[];
   status: 'draft' | 'finalized' | 'distributed' | 'voided';
   notes?: string;
@@ -97,6 +103,17 @@ const electricityBillSchema = new Schema<IElectricityBillDocument>(
     billImagePublicId: {
       type: String,
       default: null,
+    },
+    previousBillImages: {
+      type: [
+        {
+          url: { type: String, required: true },
+          publicId: { type: String, default: null },
+          archivedAt: { type: Date, required: true },
+          archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
+        },
+      ],
+      default: [],
     },
     roomEntries: {
       type: [roomReadingSchema],

@@ -17,6 +17,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
@@ -434,12 +435,12 @@ function RoomsContent() {
     queryClient.invalidateQueries({ queryKey: ROOMS_COUNT_KEY });
   }, [queryClient]);
 
-  const handleDelete = async () => {
+  const handleDelete = async (reason?: string) => {
     if (!deleteTarget) return;
     setDeleting(true);
     setError('');
     try {
-      await api.delete(`rooms/${deleteTarget._id}`).json();
+      await api.delete(`rooms/${deleteTarget._id}${archiveReasonQuery(reason)}`).json();
       setDeleteResult(deleteTarget);
       setDeleteTarget(null);
       refreshRooms();
@@ -1236,6 +1237,7 @@ function RoomsContent() {
             : 'It sends no message: the residents of the room are not told.'
         }`}
         confirmLabel="Take it out of service"
+        requireReason
         loading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}

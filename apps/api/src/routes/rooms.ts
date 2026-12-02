@@ -9,6 +9,7 @@ import { reconcileOccupancy } from '../services/occupancy-reconcile.service.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import {
@@ -313,7 +314,7 @@ router.get('/', authGuard, async (c) => {
   const isActive = c.req.query('isActive');
   const roomNumber = c.req.query('roomNumber');
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { archivedAt: null };
   if (floorId) filter.floorId = floorId;
   if (sharingType) filter.sharingType = Number(sharingType);
   if (isActive !== undefined) filter.isActive = isActive === 'true';
@@ -819,26 +820,20 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
     );
   }
 
-  const room = await Room.findByIdAndUpdate(
-    id,
-    { isActive: false },
-    { returnDocument: 'after' },
-  ).lean();
-
+  const room = await Room.findById(id);
   if (!room) return notFound(c, 'Room');
 
-  // Soft-delete skips document middleware; recompute Floor.totalRooms explicitly
-  await recomputeFloorTotalRooms((room as { floorId?: unknown }).floorId);
-
-  await writeAuditLog({
+  room.isActive = false;
+  await room.save();
+  await archiveOrDelete(room, {
     userId: user.sub,
-    action: 'archive',
     resource: 'room',
-    resourceId: id,
-    details: {
-      roomNumber: (room as { roomNumber?: string }).roomNumber,
-    },
+    reason: c.req.query('reason'),
+    details: { roomNumber: room.roomNumber },
   });
+
+  // Archive skips document middleware; recompute Floor.totalRooms explicitly
+  await recomputeFloorTotalRooms(room.floorId);
 
   // The room left service. Anyone still living in it has to hear it.
   await notifyRoomOutOfService(id, String((room as { roomNumber?: string }).roomNumber ?? ''));

@@ -281,7 +281,8 @@ notifRoutes.delete('/:id', adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid notification ID');
 
-  const result = await archiveNotification(id, user.sub, c.req.query('reason')?.trim());
+  const archiveReason = c.req.query('reason')?.trim();
+  const result = await archiveNotification(id, user.sub, archiveReason);
 
   if (!result.found) {
     return notFound(c, 'Notification');
@@ -292,7 +293,7 @@ notifRoutes.delete('/:id', adminOnly, async (c) => {
     action: 'archive',
     resource: 'notification',
     resourceId: id,
-    details: { alreadyArchived: result.alreadyArchived },
+    details: { alreadyArchived: result.alreadyArchived, reason: result.archiveReason },
   });
 
   return c.json({

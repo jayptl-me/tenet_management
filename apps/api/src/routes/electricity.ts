@@ -255,25 +255,6 @@ async function notifyResidentOfSkippedShare(
   }
 }
 
-// ── Cloudinary bill-image upload helpers ────────────────
-async function deleteCloudinaryAsset(publicId?: string): Promise<void> {
-  if (!isServiceAvailable('cloudinary') || !publicId) return;
-  try {
-    const cloudName = env.CLOUDINARY_CLOUD_NAME;
-    const form = new FormData();
-    form.append('public_id', publicId);
-    await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/destroy`, {
-      method: 'POST',
-      body: form,
-      headers: {
-        Authorization: `Basic ${btoa(`${env.CLOUDINARY_API_KEY}:${env.CLOUDINARY_API_SECRET}`)}`,
-      },
-    });
-  } catch (err) {
-    logger.warn({ err, publicId }, 'Failed to delete Cloudinary asset');
-  }
-}
-
 // ── Cast helpers ────────────────────────────────────────
 type CountFn = (filter: Record<string, unknown>) => Promise<number>;
 const billCountDocs = ElectricityBill.countDocuments.bind(ElectricityBill) as unknown as CountFn;
@@ -304,15 +285,23 @@ const updateBillSchema = createBillSchema.partial();
 interface BillImageInfo {
   billImageUrl?: string | null;
   billImagePublicId?: string | null;
+  previousBillImages?: Array<{
+    url: string;
+    publicId?: string | null;
+    archivedAt: Date;
+    archiveReason: string;
+  }>;
 }
 
 function billImagePayload(bill: {
   billImageUrl?: string | null;
   billImagePublicId?: string | null;
+  previousBillImages?: BillImageInfo['previousBillImages'];
 }): BillImageInfo {
   return {
     billImageUrl: bill.billImageUrl ?? null,
     billImagePublicId: bill.billImagePublicId ?? null,
+    previousBillImages: bill.previousBillImages ?? [],
   };
 }
 
@@ -1206,11 +1195,6 @@ electricity.post('/:id/image', authGuard, adminOnly, async (c) => {
       throw new ValidationError('File size must be under 5MB.');
     }
 
-    // Delete previous asset to prevent storage leaks
-    if (bill.billImagePublicId) {
-      await deleteCloudinaryAsset(bill.billImagePublicId);
-    }
-
     const uploadForm = new FormData();
     uploadForm.append('file', file);
     uploadForm.append('public_id', `electricity/${id}/bill_${Date.now()}`);
@@ -1244,6 +1228,17 @@ electricity.post('/:id/image', authGuard, adminOnly, async (c) => {
       public_id: string;
     };
 
+    if (bill.billImageUrl) {
+      bill.previousBillImages = [
+        ...(bill.previousBillImages ?? []),
+        {
+          url: bill.billImageUrl,
+          publicId: bill.billImagePublicId ?? null,
+          archivedAt: new Date(),
+          archiveReason: 'Replaced by a new bill image',
+        },
+      ];
+    }
     bill.billImageUrl = result.secure_url;
     bill.billImagePublicId = result.public_id;
     await bill.save();
@@ -1438,11 +1433,19 @@ electricity.delete('/:id/image', authGuard, adminOnly, async (c) => {
   const bill = await ElectricityBill.findById(id);
   if (!bill) return notFound(c, 'Electricity bill');
 
-  if (bill.billImagePublicId) {
-    await deleteCloudinaryAsset(bill.billImagePublicId);
+  if (bill.billImageUrl) {
+    bill.previousBillImages = [
+      ...(bill.previousBillImages ?? []),
+      {
+        url: bill.billImageUrl,
+        publicId: bill.billImagePublicId ?? null,
+        archivedAt: new Date(),
+        archiveReason: c.req.query('reason')?.trim().slice(0, 500) || 'Bill image link cleared',
+      },
+    ];
   }
 
-  bill.billImageUrl = undefined;
+  bill.billImageUrl = null;
   bill.billImagePublicId = null;
   await bill.save();
 
@@ -1452,7 +1455,10 @@ electricity.delete('/:id/image', authGuard, adminOnly, async (c) => {
     action: 'update',
     resource: 'electricity',
     resourceId: id,
-    details: { billImageRemoved: true },
+    details: {
+      billImageRemoved: true,
+      reason: c.req.query('reason')?.trim().slice(0, 500) || 'Bill image link cleared',
+    },
   });
 
   return c.json({ success: true, data: billImagePayload(bill) });

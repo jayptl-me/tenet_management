@@ -33,7 +33,8 @@ export interface WriteAuditLogParams {
 
 /**
  * Persist an audit log entry using the closed AuditLog.action enum.
- * Failures are logged but never throw — audit must not break primary flows.
+ * Non-archive failures are logged but never throw. Archive failures throw: an archive
+ * without its audit row must never be reported as complete.
  */
 export async function writeAuditLog(params: WriteAuditLogParams): Promise<void> {
   try {
@@ -54,5 +55,6 @@ export async function writeAuditLog(params: WriteAuditLogParams): Promise<void> 
       { err, action: params.action, resource: params.resource },
       'Failed to write audit log',
     );
+    if (params.action === 'archive') throw err;
   }
 }

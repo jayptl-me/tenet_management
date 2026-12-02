@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -394,11 +395,11 @@ export default function RoomDetailPage() {
    * The office refuses while a resident still occupies it, and it tells the
    * residents of the room nothing.
    */
-  const handleOutOfService = async () => {
+  const handleOutOfService = async (reason?: string) => {
     if (!room) return;
     setOutOfServiceBusy(true);
     try {
-      await api.delete(`rooms/${room._id}`).json();
+      await api.delete(`rooms/${room._id}${archiveReasonQuery(reason)}`).json();
       setOutOfServiceOpen(false);
       setWriteResult(
         `Room ${room.roomNumber} is out of service. The record is kept and the residents were not told.`,
@@ -1029,8 +1030,9 @@ export default function RoomDetailPage() {
             : 'It sends no message: the residents of the room are not told.'
         }`}
         confirmLabel="Take it out of service"
+        requireReason
         loading={outOfServiceBusy}
-        onConfirm={() => void handleOutOfService()}
+        onConfirm={(reason) => void handleOutOfService(reason)}
         onCancel={() => setOutOfServiceOpen(false)}
       />
     </FormPage>

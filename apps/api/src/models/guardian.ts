@@ -9,6 +9,9 @@ export interface IGuardianDocument extends Document {
   email?: string;
   relation: string;
   isActive: boolean;
+  archivedAt?: Date | null;
+  archivedBy?: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -51,6 +54,9 @@ const guardianSchema = new Schema<IGuardianDocument>(
       type: Boolean,
       default: true,
     },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
   },
   {
     timestamps: true,

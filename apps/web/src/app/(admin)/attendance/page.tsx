@@ -15,6 +15,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson, type ApiQueryError } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
@@ -618,12 +619,12 @@ function AttendanceContent() {
     });
   }, [dayRecords, boardDay, serverToday]);
 
-  const handleDelete = async () => {
+  const handleDelete = async (reason?: string) => {
     if (!deleteTarget) return;
     setDeleting(true);
     setError('');
     try {
-      await api.delete(`attendance/${deleteTarget._id}`).json();
+      await api.delete(`attendance/${deleteTarget._id}${archiveReasonQuery(reason)}`).json();
       setDeleteTarget(null);
       setWriteResult(
         'Archived. The row is closed in the audit trail; the resident was not notified.',
@@ -1585,11 +1586,12 @@ function AttendanceContent() {
 
       <ConfirmModal
         open={deleteTarget !== null}
-        title="Delete the attendance record"
+        title="Archive the attendance record"
         message={`Archive the record of ${deleteTarget ? residentNameOfRow(deleteTarget) : 'this resident'} for ${deleteTarget ? formatYmd(deleteTarget.date) : 'this day'}? The row closes in the audit trail and the resident is not notified.`}
-        confirmLabel="Delete the record"
+        confirmLabel="Archive the record"
+        requireReason
         loading={deleting}
-        onConfirm={() => void handleDelete()}
+        onConfirm={(reason) => void handleDelete(reason)}
         onCancel={() => setDeleteTarget(null)}
       />
     </div>
