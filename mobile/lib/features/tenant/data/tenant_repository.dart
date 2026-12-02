@@ -613,35 +613,31 @@ class TenantRepository {
 
   /// Fetch complete room details (beds, roommates, room amenities, photos) for the tenant.
   Future<Map<String, dynamic>?> myRoomDetails([String? tenantId]) async {
-    try {
-      String? tid = tenantId;
-      if (tid == null || tid.isEmpty) {
-        final me = await myAuthProfile();
-        tid = me?['tenantId']?.toString();
-      }
-      if (tid == null || tid.isEmpty) return null;
-      final profile = await _api.getJson('tenants/$tid', parse: (d) => d);
-      if (profile is! Map) return null;
-      final roomData = profile['room'];
-      String? roomId;
-      if (roomData is Map && roomData['_id'] != null) {
-        roomId = roomData['_id'].toString();
-      } else if (profile['roomId'] != null) {
-        roomId = profile['roomId'].toString();
-      }
-      if (roomId == null || roomId.isEmpty) return null;
-      final room = await _api.getJson('rooms/$roomId', parse: (d) => d);
-      if (room is! Map) return null;
-      final result = Map<String, dynamic>.from(room);
-      result['myBedId'] = profile['bedId']?.toString();
-      result['myMoveInDate'] = profile['moveInDate'];
-      result['myMonthlyRent'] = profile['monthlyRent'];
-      result['myDepositPaid'] = profile['depositPaid'];
-      result['myTenantId'] = tid;
-      return result;
-    } catch (_) {
-      return null;
+    String? tid = tenantId;
+    if (tid == null || tid.isEmpty) {
+      final me = await myAuthProfile();
+      tid = me?['tenantId']?.toString();
     }
+    if (tid == null || tid.isEmpty) return null;
+    final profile = await _api.getJson('tenants/$tid', parse: (d) => d);
+    if (profile is! Map) return null;
+    final roomData = profile['room'];
+    String? roomId;
+    if (roomData is Map && roomData['_id'] != null) {
+      roomId = roomData['_id'].toString();
+    } else if (profile['roomId'] != null) {
+      roomId = profile['roomId'].toString();
+    }
+    if (roomId == null || roomId.isEmpty) return null;
+    final room = await _api.getJson('rooms/$roomId', parse: (d) => d);
+    if (room is! Map) return null;
+    final result = Map<String, dynamic>.from(room);
+    result['myBedId'] = profile['bedId']?.toString();
+    result['myMoveInDate'] = profile['moveInDate'];
+    result['myMonthlyRent'] = profile['monthlyRent'];
+    result['myDepositPaid'] = profile['depositPaid'];
+    result['myTenantId'] = tid;
+    return result;
   }
 
   List<Map<String, dynamic>> _asMapList(dynamic data) {
