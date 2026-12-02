@@ -838,7 +838,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
-            'Name and email can only be changed by the PG admin.',
+            'Name and email can only be changed by the PG manager.',
             style: TextStyle(
               fontSize: 12,
               color: cs.onSurfaceVariant,
@@ -874,7 +874,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                   child: OutlinedButton.icon(
                     onPressed: () => context.push('/tenant/room'),
                     icon: const Icon(Icons.meeting_room_outlined, size: 18),
-                    label: const Text('View Room & Roommates Hub'),
+                    label: const Text('View room and roommates'),
                   ),
                 ),
               ],
@@ -1029,7 +1029,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                 ),
                 const Divider(height: 20),
                 Text(
-                  'Uploads are reviewed by the PG admin. Replacing a document '
+                  'Uploads are reviewed by the PG manager. Replacing a document '
                   'resets verification until the office re-checks it.',
                   style: TextStyle(
                     fontSize: 12,

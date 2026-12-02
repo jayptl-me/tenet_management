@@ -9,9 +9,11 @@ import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
 
 class TenantComplaintsScreen extends ConsumerStatefulWidget {
-  const TenantComplaintsScreen({super.key, this.initialCategory});
+  const TenantComplaintsScreen(
+      {super.key, this.initialCategory, this.initialFilter});
 
   final String? initialCategory;
+  final String? initialFilter;
 
   @override
   ConsumerState<TenantComplaintsScreen> createState() =>
@@ -29,6 +31,10 @@ class _TenantComplaintsScreenState
   @override
   void initState() {
     super.initState();
+    const filters = {'all', 'open', 'resolved', 'dismissed'};
+    if (filters.contains(widget.initialFilter)) {
+      _activeFilter = widget.initialFilter!;
+    }
     Future.microtask(_bootstrap);
   }
 
@@ -152,28 +158,24 @@ class _TenantComplaintsScreenState
             ],
 
             // ── Status Filter Chips ──
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildFilterChip('all', 'All ${_rows.length}'),
-                  const SizedBox(width: 8),
-                  _buildFilterChip(
-                    'open',
-                    'Active ${_rows.where((c) => c['status'] == 'open' || c['status'] == 'in_progress').length}',
-                  ),
-                  const SizedBox(width: 8),
-                  _buildFilterChip(
-                    'resolved',
-                    'Resolved ${_rows.where((c) => c['status'] == 'resolved').length}',
-                  ),
-                  const SizedBox(width: 8),
-                  _buildFilterChip(
-                    'dismissed',
-                    'Closed ${_rows.where((c) => c['status'] == 'dismissed').length}',
-                  ),
-                ],
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _buildFilterChip('all', 'All ${_rows.length}'),
+                _buildFilterChip(
+                  'open',
+                  'Active ${_rows.where((c) => c['status'] == 'open' || c['status'] == 'in_progress').length}',
+                ),
+                _buildFilterChip(
+                  'resolved',
+                  'Resolved ${_rows.where((c) => c['status'] == 'resolved').length}',
+                ),
+                _buildFilterChip(
+                  'dismissed',
+                  'Closed ${_rows.where((c) => c['status'] == 'dismissed').length}',
+                ),
+              ],
             ),
             const SizedBox(height: 14),
 
@@ -251,7 +253,12 @@ class _TenantComplaintsScreenState
     return ChoiceChip(
       label: Text(label),
       selected: active,
-      onSelected: (_) => setState(() => _activeFilter = key),
+      onSelected: (_) {
+        setState(() => _activeFilter = key);
+        context.go(key == 'all'
+            ? '/tenant/complaints'
+            : '/tenant/complaints?status=$key');
+      },
       labelStyle: TextStyle(
         fontSize: 12,
         fontWeight: active ? FontWeight.w700 : FontWeight.w500,
@@ -260,6 +267,20 @@ class _TenantComplaintsScreenState
       selectedColor: AppTheme.brand,
     );
   }
+}
+
+String humanLabel(String value) {
+  final words = value
+      .replaceAll('_', ' ')
+      .replaceAll('-', ' ')
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
+      .map((word) {
+    if (word.toLowerCase() == 'wifi') return 'Wi-Fi';
+    return '${word[0].toUpperCase()}${word.substring(1).toLowerCase()}';
+  }).join(' ');
+  return words.isEmpty ? 'Other' : words;
 }
 
 // ── Complaint Item Card ──────────────────────────────────────
@@ -364,7 +385,10 @@ class _ComplaintCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 6),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Container(
                           width: 7,
@@ -374,39 +398,34 @@ class _ComplaintCard extends StatelessWidget {
                             shape: BoxShape.circle,
                           ),
                         ),
-                        const SizedBox(width: 5),
                         Text(
-                          priority.toUpperCase(),
+                          humanLabel(priority),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: pColor,
                           ),
                         ),
-                        const SizedBox(width: 8),
                         Text(
                           '·',
                           style: TextStyle(
                               color: colorScheme.outline,
                               fontWeight: FontWeight.bold),
                         ),
-                        const SizedBox(width: 8),
                         Text(
-                          category.replaceAll('_', ' '),
+                          humanLabel(category),
                           style: TextStyle(
                             fontSize: 11,
                             color: colorScheme.onSurfaceVariant,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                        const SizedBox(width: 8),
                         Text(
                           '·',
                           style: TextStyle(
                               color: colorScheme.outline,
                               fontWeight: FontWeight.bold),
                         ),
-                        const SizedBox(width: 8),
                         Text(
                           formatDate(createdAt),
                           style: TextStyle(

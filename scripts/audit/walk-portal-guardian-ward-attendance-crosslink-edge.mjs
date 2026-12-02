@@ -67,7 +67,7 @@ async function clickRailDestination(page, label) {
 const state = await guardianLoginState();
 for (const [label, slug, expected, marker] of [
   ['Leaves', 'leaves', '#/guardian/leaves', 'Leave'],
-  ['Notices', 'notices', '#/guardian/notices', 'Welcome to Sunrise PG!'],
+  ['Notices', 'notices', '#/guardian/notices', 'Welcome to Sunrise PG'],
 ]) {
   const texts = [];
   for (const mode of ['light', 'dark']) {
