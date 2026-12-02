@@ -967,6 +967,24 @@ if (activeRooms.length > 0) {
   ))
     ? 1
     : 0;
+
+  await db.collection('electricitybills').updateOne(
+    { month: currentMonth },
+    {
+      $set: {
+        billImageUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+        billImagePublicId: 'electricity/capture/current-month-bill',
+        previousBillImages: [
+          {
+            url: 'https://res.cloudinary.com/demo/image/upload/balloons.jpg',
+            publicId: 'electricity/capture/superseded-bill',
+            archivedAt: now,
+            archiveReason: 'Superseded by the meter photo used for the current bill',
+          },
+        ],
+      },
+    },
+  );
 }
 
 inserted.enquiries = (await ensure(
