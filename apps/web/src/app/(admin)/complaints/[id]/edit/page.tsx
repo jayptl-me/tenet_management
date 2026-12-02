@@ -22,6 +22,7 @@ import { tenantDisplayName, tenantRoomNumber, type PopulatedTenantRef } from '@/
 const CATEGORY_OPTIONS = [
   { value: 'wifi', label: 'Wi-Fi' },
   { value: 'water', label: 'Water' },
+  { value: 'geyser', label: 'Geyser' },
   { value: 'electricity', label: 'Electricity' },
   { value: 'food_quality', label: 'Food Quality' },
   { value: 'cleaning_room', label: 'Cleaning - Room' },

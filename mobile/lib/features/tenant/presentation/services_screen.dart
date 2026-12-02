@@ -277,7 +277,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                                         : const <String>[];
                                 const fallbackCategoryMap = {
                                   'water_supply': 'water',
-                                  'geyser': 'water',
+                                  'geyser': 'geyser',
                                   'washing_machine': 'washing_machine',
                                   'fridge': 'fridge',
                                 };

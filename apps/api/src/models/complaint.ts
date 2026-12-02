@@ -36,6 +36,7 @@ const complaintSchema = new Schema<IComplaintDocument>(
       enum: [
         'wifi',
         'water',
+        'geyser',
         'electricity',
         'food_quality',
         'cleaning_room',

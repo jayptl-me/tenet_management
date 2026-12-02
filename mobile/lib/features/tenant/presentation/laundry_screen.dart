@@ -173,9 +173,22 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    DateTime? slotMoment(Map<String, dynamic> slot) {
+      final date = DateTime.tryParse(slot['slotDate']?.toString() ?? '');
+      if (date == null) return null;
+      final timeParts = (slot['slotTime']?.toString() ?? '00:00').split(':');
+      final hour = int.tryParse(timeParts.first) ?? 0;
+      final minute = timeParts.length > 1 ? int.tryParse(timeParts[1]) ?? 0 : 0;
+      return DateTime(date.year, date.month, date.day, hour, minute);
+    }
+
+    final now = DateTime.now();
     final activeSlots = _slots.where((slot) {
       final status = slot['status']?.toString();
-      return status == 'booked' || status == 'confirmed';
+      final moment = slotMoment(slot);
+      return (status == 'booked' || status == 'confirmed') &&
+          moment != null &&
+          !moment.isBefore(now);
     }).toList()
       ..sort((a, b) => '${a['slotDate']} ${a['slotTime']}'.compareTo(
             '${b['slotDate']} ${b['slotTime']}',

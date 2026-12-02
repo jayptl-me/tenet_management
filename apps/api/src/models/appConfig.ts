@@ -183,7 +183,7 @@ export const DEFAULT_AMENITY_DEFINITIONS = [
     showAsStatusLabel: false,
     isPerFloor: true,
     isArchived: false,
-    applicableComplaintCategories: ['water'],
+    applicableComplaintCategories: ['geyser'],
   },
   {
     key: 'washing_machine',
