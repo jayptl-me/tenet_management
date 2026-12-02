@@ -17,14 +17,28 @@ class ThemePreferenceState {
 class ThemePreferenceNotifier extends StateNotifier<ThemePreferenceState> {
   ThemePreferenceNotifier(this.ref) : super(const ThemePreferenceState()) {
     _load();
+    ref.listen<AuthState>(authProvider, (_, next) {
+      final raw = next.user?.themePreference;
+      if (raw != null && raw.isNotEmpty) _applyAccountPreference(raw);
+    });
   }
   final Ref ref;
+
+  PortalThemeId _parse(String raw) => PortalThemeId.values
+      .firstWhere((x) => x.name == raw, orElse: () => PortalThemeId.softClay);
+
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
     final raw = p.getString('tenet_theme') ?? 'softClay';
-    final id = PortalThemeId.values
-        .firstWhere((x) => x.name == raw, orElse: () => PortalThemeId.softClay);
+    state = state.copyWith(id: _parse(raw));
+  }
+
+  Future<void> _applyAccountPreference(String raw) async {
+    final id = _parse(raw);
+    if (id == state.id) return;
     state = state.copyWith(id: id);
+    final p = await SharedPreferences.getInstance();
+    await p.setString('tenet_theme', id.name);
   }
 
   Future<void> select(PortalThemeId id) async {
