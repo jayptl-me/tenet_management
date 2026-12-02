@@ -706,7 +706,7 @@ function VisitorsContent() {
         return (
           <div className="text-xs font-semibold whitespace-nowrap text-(--color-text-primary)">
             {formatDateTime(row.expectedArrival)}
-            {expected.overdue ? (
+            {row.status === 'expected' && expected.overdue ? (
               <span className="text-(--color-warning-700)">
                 {' '}
                 · overdue {expected.label.replace('Overdue by ', '')}

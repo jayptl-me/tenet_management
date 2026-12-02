@@ -598,7 +598,13 @@ export default function VisitorDetailPage() {
                   Time on premises
                 </p>
                 <p className="text-sm font-bold text-(--color-text-primary)">
-                  {durationMs == null ? '—' : formatDuration(durationMs)}
+                  {durationMs == null
+                    ? status === 'departed'
+                      ? 'Arrival stamp missing'
+                      : '—'
+                    : status === 'arrived'
+                      ? `since ${formatDateTime(visitor?.actualArrival)}`
+                      : formatDuration(durationMs)}
                 </p>
               </div>
               <div>
