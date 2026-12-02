@@ -12,8 +12,7 @@ class TenantLeavesScreen extends ConsumerStatefulWidget {
   const TenantLeavesScreen({super.key});
 
   @override
-  ConsumerState<TenantLeavesScreen> createState() =>
-      _TenantLeavesScreenState();
+  ConsumerState<TenantLeavesScreen> createState() => _TenantLeavesScreenState();
 }
 
 class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
@@ -21,6 +20,7 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
+  String? _privacyError;
   String _privacy = 'hidden';
   bool _privacySaving = false;
 
@@ -34,39 +34,48 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _privacyError = null;
       _featureDisabled = false;
     });
-    try {
-      final repo = ref.read(tenantRepositoryProvider);
-      final results = await Future.wait([repo.myLeaves(), repo.myPrivacy()]);
-      if (!mounted) return;
-      setState(() {
-        _leaves = results[0] as List<Map<String, dynamic>>;
-        _privacy = results[1] as String;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _featureDisabled = e.isFeatureDisabled;
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = userErrorMessage(e);
-        _loading = false;
-      });
-    }
+    final repo = ref.read(tenantRepositoryProvider);
+    String? leavesError;
+    String? privacyError;
+    var featureDisabled = false;
+    final leavesFuture = () async {
+      try {
+        return await repo.myLeaves();
+      } catch (e) {
+        leavesError = userErrorMessage(e);
+        if (e is ApiException && e.isFeatureDisabled) featureDisabled = true;
+        return <Map<String, dynamic>>[];
+      }
+    }();
+    final privacyFuture = () async {
+      try {
+        return await repo.myPrivacy();
+      } catch (e) {
+        privacyError = userErrorMessage(e);
+        return _privacy;
+      }
+    }();
+    final results = await Future.wait([leavesFuture, privacyFuture]);
+    if (!mounted) return;
+    setState(() {
+      _leaves = results[0] as List<Map<String, dynamic>>;
+      _privacy = results[1] as String;
+      _error = leavesError;
+      _privacyError = privacyError;
+      _featureDisabled = featureDisabled;
+      _loading = false;
+    });
   }
-
 
   Future<void> _updatePrivacy(String value) async {
     if (_privacySaving || value == _privacy) return;
     setState(() => _privacySaving = true);
     try {
-      final saved = await ref.read(tenantRepositoryProvider).updateMyPrivacy(value);
+      final saved =
+          await ref.read(tenantRepositoryProvider).updateMyPrivacy(value);
       if (!mounted) return;
       setState(() => _privacy = saved);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -173,6 +182,13 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
                         ErrorBanner(message: _error!, onRetry: _load),
                         const SizedBox(height: 12),
                       ],
+                      if (_privacyError != null && _error == null) ...[
+                        const ErrorBanner(
+                          message:
+                              'Guardian privacy preference could not be loaded. Leave applications remain available.',
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(14),
@@ -195,7 +211,8 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
                               DropdownButtonFormField<String>(
                                 initialValue: _privacy,
                                 decoration: const InputDecoration(
-                                  labelText: 'Share leave details with guardian',
+                                  labelText:
+                                      'Share leave details with guardian',
                                   border: OutlineInputBorder(),
                                 ),
                                 items: const [
@@ -215,7 +232,9 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
                                 onChanged: _privacySaving
                                     ? null
                                     : (value) {
-                                        if (value != null) _updatePrivacy(value);
+                                        if (value != null) {
+                                          _updatePrivacy(value);
+                                        }
                                       },
                               ),
                             ],
@@ -223,7 +242,7 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      if (_leaves.isEmpty)
+                      if (_leaves.isEmpty && _error == null)
                         EmptyState(
                           message: 'No leave applications',
                           hint: 'Apply for leave and the manager will decide '
@@ -347,8 +366,7 @@ class _LeaveCreateSheet extends ConsumerStatefulWidget {
   final VoidCallback onCreated;
 
   @override
-  ConsumerState<_LeaveCreateSheet> createState() =>
-      _LeaveCreateSheetState();
+  ConsumerState<_LeaveCreateSheet> createState() => _LeaveCreateSheetState();
 }
 
 class _LeaveCreateSheetState extends ConsumerState<_LeaveCreateSheet> {
