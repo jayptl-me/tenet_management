@@ -88,7 +88,9 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
     if (lower.contains('water')) {
       return Icons.water_drop_outlined;
     }
-    if (lower.contains('power') || lower.contains('generator') || lower.contains('electricity')) {
+    if (lower.contains('power') ||
+        lower.contains('generator') ||
+        lower.contains('electricity')) {
       return Icons.bolt;
     }
     if (lower.contains('clean') || lower.contains('housekeeping')) {
@@ -138,7 +140,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
             ],
             if (_loading)
               const SkeletonList(cardCount: 4, height: 80)
-            else if (_services.isEmpty)
+            else if (_services.isEmpty && _error == null)
               const EmptyState(
                 message: 'No service statuses recorded for your floor.',
                 hint: 'Your manager records the status of each service. '
@@ -266,7 +268,8 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                                 final cat = Uri.encodeComponent(
                                   categoryMap[svcType] ?? svcType,
                                 );
-                                context.push('/tenant/complaints?category=$cat');
+                                context
+                                    .push('/tenant/complaints?category=$cat');
                               },
                               icon: const Icon(Icons.report_problem_outlined,
                                   size: 16),
