@@ -10,7 +10,7 @@ import {
   Info,
   MessageCircle,
   Pencil,
-  Trash2,
+  Archive,
   Users,
   CheckCircle2,
   Clock,
@@ -133,8 +133,8 @@ export default function NotificationDetailPage() {
               Edit Notification
             </Button>
             <Button variant="danger" onClick={() => setShowDeleteModal(true)}>
-              <Trash2 className="h-4 w-4" />
-              Delete
+              <Archive className="h-4 w-4" />
+              Archive
             </Button>
           </div>
         ) : undefined
