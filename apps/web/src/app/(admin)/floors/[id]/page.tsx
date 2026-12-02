@@ -79,6 +79,7 @@ interface FloorRoomStats {
   vacantBeds: number;
   occupancyPct: number;
   potentialRent: number;
+  rentRoomCount?: number;
 }
 
 interface FloorRoomsBody {
@@ -309,6 +310,10 @@ export default function FloorDetailPage() {
     const down = services.filter((service) => service.status === 'down').length;
     const degraded = services.filter((service) => service.status === 'degraded').length;
     const operational = services.filter((service) => service.status === 'operational').length;
+    const openComplaints = services.reduce(
+      (sum, service) => sum + (service.openComplaintCount ?? 0),
+      0,
+    );
     if (services.length === 0) {
       return {
         label: 'No services set up',
@@ -330,6 +335,15 @@ export default function FloorDetailPage() {
     if (degraded > 0) {
       return {
         label: `${degraded} service${degraded === 1 ? '' : 's'} degraded`,
+        variant: 'warning' as const,
+        down,
+        degraded,
+        operational,
+      };
+    }
+    if (openComplaints > 0) {
+      return {
+        label: `${openComplaints} open complaint${openComplaints === 1 ? '' : 's'}`,
         variant: 'warning' as const,
         down,
         degraded,
@@ -491,7 +505,10 @@ export default function FloorDetailPage() {
                       stats?.vacantBeds ?? Math.max(0, bedsOfActiveRooms.length - occupiedBeds),
                     )}
                   />
-                  <DetailRow label="Floor rent /mo" value={fmtMoney(stats?.potentialRent ?? 0)} />
+                  <DetailRow
+                    label="Floor rent /mo"
+                    value={`${fmtMoney(stats?.potentialRent ?? 0)} · ${stats?.rentRoomCount ?? rooms.length} rooms`}
+                  />
                   <DetailRow label="Created" value={formatDate(floor.createdAt)} />
                 </DetailList>
               </DetailCard>

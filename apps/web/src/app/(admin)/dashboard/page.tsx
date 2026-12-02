@@ -471,6 +471,7 @@ export default function DashboardPage() {
       })
     : '';
   const todayLabel = mountNow.toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
     weekday: 'long',
     day: 'numeric',
     month: 'long',

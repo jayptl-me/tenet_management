@@ -339,7 +339,7 @@ describe('Silent state closures: the state changes that used to happen in silenc
     expect(await notificationsFor(adminId)).toHaveLength(0);
   });
 
-  it('a distribution that leaves an invoice alone tells the office which one and why', async () => {
+  it('a distribution that charges nobody is refused and still explains the skipped invoice', async () => {
     const { adminId, adminToken } = await seedAdmin();
     const { floorId } = await seedFloor();
     const { roomId, roomNumber } = await seedRoom(floorId);
@@ -354,7 +354,8 @@ describe('Silent state closures: the state changes that used to happen in silenc
     expect(finalized.status).toBe(200);
 
     const res = await req('POST', `/api/v1/electricity/${billId}/distribute`, adminToken);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(409);
+    expect(String((res.json.error as Json).code)).toBe('DISTRIBUTION_CHARGED_NOBODY');
 
     // The office is told which invoice was left alone and why.
     const operator = await notificationsFor(adminId);
@@ -365,12 +366,15 @@ describe('Silent state closures: the state changes that used to happen in silenc
     expect(String(operator[0]!.body)).toContain(roomNumber);
     expect(dataOf(operator[0]!).billId).toBe(billId);
 
-    // The response carries the same per-item outcome.
-    const data = res.json.data as Json;
-    const skipped = data.skipped as Json[];
+    // The refusal carries the same per-item outcome, and the bill stays
+    // finalized so the office can fix the cause and charge it later.
+    const details = (res.json.error as Json).details as Json;
+    const skipped = details.skipped as Json[];
     expect(skipped).toHaveLength(1);
     expect(String(skipped[0]!.invoiceId)).toBe(invoiceId);
     expect(String(skipped[0]!.code)).toBe('INVOICE_CANCELLED');
+    const reread = await req('GET', `/api/v1/electricity/${billId}`, adminToken);
+    expect((reread.json.data as Json).status).toBe('finalized');
 
     // The resident whose share was left out is told that nothing is owed.
     const mine = await notificationsFor(residentId);
@@ -379,6 +383,27 @@ describe('Silent state closures: the state changes that used to happen in silenc
     expect(String(mine[0]!.body)).toContain('INV-202610');
     expect(String(mine[0]!.body)).toContain('do not owe');
     expect(String(mine[0]!.body)).toContain('2026-10');
+  });
+
+  it('a successful distribution writes the same bill id and share the bill detail prints', async () => {
+    const { adminToken } = await seedAdmin();
+    const { floorId } = await seedFloor();
+    const { roomId } = await seedRoom(floorId);
+    await seedResident('elec-share', roomId);
+
+    const billId = await createElectricityBill(adminToken, roomId, '2026-12', 500);
+    const finalized = await req('POST', `/api/v1/electricity/${billId}/finalize`, adminToken);
+    expect(finalized.status).toBe(200);
+
+    const distributed = await req('POST', `/api/v1/electricity/${billId}/distribute`, adminToken);
+    expect(distributed.status).toBe(200);
+
+    const detail = await req('GET', `/api/v1/electricity/${billId}`, adminToken);
+    const linked = ((detail.json.data as Json).linkedInvoices as Json[]) ?? [];
+    expect(linked).toHaveLength(1);
+    expect(linked[0]!.electricityAmount).toBe(500);
+    const invoice = await Invoice.findById(String(linked[0]!._id)).lean();
+    expect(String((invoice as AnyDoc | null)?.electricityBillId)).toBe(billId);
   });
 
   it('a bill whose readings disagree is refused with the code and the numbers', async () => {

@@ -620,6 +620,7 @@ electricity.get('/:id', authGuard, async (c) => {
       safeFilter({
         month: bill.month,
         tenantId: { $in: tenantObjIds },
+        electricityBillId: new mongoose.Types.ObjectId(id),
       }),
     )
       .select('_id invoiceNumber tenantId electricityAmount totalAmount status dueDate')
@@ -1002,6 +1003,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
 
             // Update electricity on existing invoice (amounts are source of truth)
             existing.electricityAmount = sharePerTenant;
+            existing.electricityBillId = id as unknown as typeof existing.electricityBillId;
             const items = (existing.lineItems ?? []).filter(
               (li) => !String(li.description).toLowerCase().startsWith('electricity'),
             );
@@ -1078,7 +1080,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
               });
             }
           } else {
-            await generateSingleInvoice({ tenantId, month });
+            await generateSingleInvoice({ tenantId, month, electricityBillId: id });
             created++;
             distributed++;
 
@@ -1105,6 +1107,40 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
       logger.error({ err }, 'Electricity distribute room failed');
       errors++;
     }
+  }
+
+  // A money step that charged nobody is not complete. Roll the status back
+  // and refuse the transition so the office can fix the occupants or invoices
+  // and distribute again; never render zero movement as a finished charge.
+  if (distributed === 0) {
+    await ElectricityBill.findByIdAndUpdate(id, { status: 'finalized' });
+    const refusingUser = c.get('user');
+    await notifyOperatorOfSkippedShares(refusingUser.sub, month, id, skipped);
+    await writeAuditLog({
+      userId: refusingUser.sub,
+      action: 'update',
+      resource: 'electricity',
+      resourceId: id,
+      details: {
+        status: 'distribution_refused',
+        month,
+        distributed,
+        errors,
+        skippedCount: skipped.length,
+      },
+    });
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'DISTRIBUTION_CHARGED_NOBODY',
+          message:
+            'No resident invoice received a share, so the bill was not distributed. Fix the room occupancy or the skipped invoices and distribute it again.',
+          details: { skippedCount: skipped.length, skipped },
+        },
+      },
+      409,
+    );
   }
 
   // Roll the claim back when any tenant path failed so admins can retry.

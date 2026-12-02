@@ -136,7 +136,7 @@ export function QuickCreate() {
     });
   }, [search, appConfig]);
 
-  if (pathname.startsWith('/visitors')) return null;
+  if (pathname.startsWith('/visitors') || pathname.startsWith('/electricity')) return null;
 
   return (
     <>

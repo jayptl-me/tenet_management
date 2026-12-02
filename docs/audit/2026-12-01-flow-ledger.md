@@ -2196,3 +2196,20 @@ Independent review of the landed no-delete work found five archive-integrity def
 Automated proof on the lane: API typecheck exit 0; web typecheck exit 0; focused archive/module suites exit 0 (`Test Files 2 passed (2)`, `Tests 7 passed (7)`); full API suite exit 0 (`Test Files 30 passed (30)`, `Tests 185 passed (185)`); product-copy guard exit 0 with 0 new findings; archive-actions guard exit 0; web lint exit 0 with pre-existing warnings only. Flutter tests NOT RUN for this batch because no mobile file changed; root format check was red only on three pre-existing receipt files (`Code style issues found in 3 files`).
 
 Pinned capture proof now exists in `docs/audit/captures/2026-12-03-archive-integrity-v4/`. The build receipt is `docs/audit/captures/2026-12-03-archive-integrity-v4/BUILD.txt` with `sha` and `source_sha` `bc508176b88838b189fa33675c4f65991d66ae48`, built at `2026-12-02T20:21:07Z`; no product-source file differs from that sha through the evidence commit. One clean focused admin pass rendered 36 screens / 72 images in one fresh directory: list, detail, new and edit for rooms, tenants, assets, guardians, attendance, visitors, notifications and electricity, plus room/tenant archive-reason confirmations and electricity earlier-file/clear-link evidence. Tenant, guardian and visitor portal surfaces were not re-rendered because no portal file changed in this batch. Capture runner exit: `ADMIN_CAPTURE=0` with `shots: 72, failures: []`. Manifest validation exit 0: admin screens 36, images 72, byte-identical light/dark pairs 0, missing pair halves 0, unclaimed images 0. The key electricity evidence and reason-modal screens were visually inspected before this ledger row was written. `dj/features` remains held at `43dcec0f2913b48b014426f5212fb176c62d4330`; this batch is landed nowhere and is awaiting Jay's independent audit.
+
+
+## 2026-12-03 third-review truth batch — landed on lane, not yet audited
+
+| feature | flow | state | status | proof |
+|---|---|---:|---|---|
+| electricity | distribution | zero invoices charged | GREEN on lane | server refuses transition, bill stays finalized; focused suite 9/9 |
+| electricity | distribution | share shown on bill | GREEN on lane | invoice rows carry electricityBillId and detail reads only that lineage |
+| invoices | generation | billing month before move-in | GREEN on lane | server rejects pre-stay invoice month |
+| guardians | invoice rows | period legibility | GREEN on lane | billing month renders in words |
+| enquiries | edit | unknown stored source | GREEN on lane | invalid legacy value is read-only and is not overwritten; seed uses phone_call |
+| dashboard/attendance | today | one house day | PARTIAL | dashboard and attendance calendar render Asia/Kolkata/house day consistently; full visual proof pending |
+| floors | service health | open complaints | GREEN on lane | floor health counts service open complaints instead of claiming all OK |
+| floors | rent summary | printed room rent sum | GREEN on lane | floor rent sums all rooms the floor page prints and labels room count |
+| floors | edit counters | washing machines | GREEN on lane | edit rail reads same washing-machines endpoint as detail |
+| assets | detail | place/floor/threshold truth | GREEN on lane | place note separated, no-floor title fixed, unset threshold stated |
+| electricity | detail layout | clipping | GREEN on lane | tables horizontally scroll at narrow width; quick-create FAB hidden on electricity routes |

@@ -203,7 +203,7 @@ function formDataOf(file: File): FormData {
  * this module. The three states and their order are the model's and the
  * routes', so the card cannot drift from what the office can do.
  */
-function BillProgression({ status }: { status: string }) {
+function BillProgression({ status, chargedCount }: { status: string; chargedCount: number }) {
   const current = BILL_STATES.findIndex((state) => state.key === status);
   return (
     <ol className="space-y-3">
@@ -660,9 +660,11 @@ export default function ElectricityBillDetailPage() {
                     <DetailRow
                       label="Residents charged"
                       value={
-                        bill?.status === 'distributed'
+                        chargedInvoices.length > 0
                           ? String(chargedInvoices.length)
-                          : 'Not distributed yet'
+                          : bill?.status === 'distributed'
+                            ? '0 — nothing charged'
+                            : 'Not distributed yet'
                       }
                     />
                     <DetailRow label="Recorded" value={formatDate(bill.createdAt)} />
@@ -723,8 +725,9 @@ export default function ElectricityBillDetailPage() {
                   {bill.status === 'distributed' ? (
                     <>
                       <p className="text-xs font-medium text-(--color-text-secondary)">
-                        Every charged resident receives an electricity bill notification with their
-                        share and the month.
+                        {chargedInvoices.length > 0
+                          ? 'Every charged resident receives an electricity bill notification with their share and the month.'
+                          : 'No resident invoice carries a share of this bill, so nobody was charged or told. This bill is not a completed money step.'}
                       </p>
                       {unchargedInvoices.length > 0 && (
                         <p className="text-2xs mt-2 font-medium text-(--color-warning-700)">
@@ -747,7 +750,7 @@ export default function ElectricityBillDetailPage() {
           >
             {/* Where the bill stands, and what each step means. */}
             <DetailCard title="Bill progress" icon={<CheckCircle2 />}>
-              <BillProgression status={bill.status} />
+              <BillProgression status={bill.status} chargedCount={chargedInvoices.length} />
             </DetailCard>
 
             {/* The question this module exists to answer: do the numbers add

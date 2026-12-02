@@ -62,6 +62,7 @@ interface FloorStats {
   vacantBeds: number;
   occupancyPct: number;
   potentialRent: number;
+  rentRoomCount?: number;
   services: FloorServiceSummary;
 }
 
@@ -329,6 +330,9 @@ function FloorsContent() {
       accessor: (row) => (
         <span className="text-(--color-text-secondary) tabular-nums">
           {fmtMoney(row.stats.potentialRent)}
+          <span className="text-2xs block text-(--color-text-muted)">
+            {row.stats.rentRoomCount ?? row.stats.activeRooms} rooms counted
+          </span>
         </span>
       ),
     },
