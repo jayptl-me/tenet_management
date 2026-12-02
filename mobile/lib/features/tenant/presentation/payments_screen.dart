@@ -775,7 +775,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     } catch (e) {
       receiptError = userErrorMessage(e);
     } finally {
-      if (mounted) Navigator.pop(context);
+      if (mounted) Navigator.of(context, rootNavigator: true).pop();
     }
 
     if (!mounted) return;
