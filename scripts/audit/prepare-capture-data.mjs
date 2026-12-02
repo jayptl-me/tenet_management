@@ -1058,7 +1058,8 @@ if (billedRooms.length > 0) {
     let invoiceSequence = 900;
     for (const entry of roomEntries) {
       const occupants = tenants.filter((tenant) => {
-        if (String(tenant.roomId) !== String(entry.roomId) || tenant.isActive === false) return false;
+        if (String(tenant.roomId) !== String(entry.roomId) || tenant.isActive === false)
+          return false;
         const moveIn = tenant.moveInDate ? new Date(tenant.moveInDate) : null;
         const moveOut = tenant.moveOutDate ? new Date(tenant.moveOutDate) : null;
         return (!moveIn || moveIn <= monthEnd) && (!moveOut || moveOut >= monthStart);
