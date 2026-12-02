@@ -244,7 +244,7 @@ class _GuardianAttendanceScreenState
                         ],
                       ),
                       const SizedBox(height: 8),
-                      if (_filtered.isEmpty)
+                      if (_filtered.isEmpty && _error == null)
                         EmptyState(
                           message: 'No attendance records',
                           hint: _statusFilter == null &&

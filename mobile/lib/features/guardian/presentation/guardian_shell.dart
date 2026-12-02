@@ -12,8 +12,9 @@ class GuardianShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final features =
-        ref.watch(appFeaturesProvider).valueOrNull ?? const AppFeatures();
+    final featuresState = ref.watch(appFeaturesProvider);
+    final features = featuresState.valueOrNull ?? const AppFeatures();
+    final featuresLoaded = featuresState.hasValue;
     final destinations = <NavigationDestination>[
       const NavigationDestination(
         icon: Icon(Icons.shield_outlined),
@@ -41,9 +42,11 @@ class GuardianShell extends ConsumerWidget {
     var selectedIndex = branchMap.indexOf(navigationShell.currentIndex);
     if (selectedIndex < 0) {
       selectedIndex = 0;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        navigationShell.goBranch(0);
-      });
+      if (featuresLoaded) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          navigationShell.goBranch(0);
+        });
+      }
     }
 
     return LayoutBuilder(
