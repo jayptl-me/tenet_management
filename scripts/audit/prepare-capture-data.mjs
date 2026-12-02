@@ -996,6 +996,43 @@ if (activeRooms.length > 0) {
     },
   );
 
+  const previousMonthYear = now.getFullYear() - (now.getMonth() === 0 ? 1 : 0);
+  const previousMonthNumber = (now.getMonth() + 11) % 12;
+  const previousMonth = `${previousMonthYear}-${String(previousMonthNumber + 1).padStart(2, '0')}`;
+  const previousEntries = activeRooms.map((room, index) => {
+    const units = 38 + index * 6;
+    const ratePerUnit = 9;
+    const previousReading = 1120 + index * 130;
+    return {
+      roomId: room._id,
+      previousReading,
+      currentReading: previousReading + units,
+      unitsConsumed: units,
+      ratePerUnit,
+      amount: units * ratePerUnit,
+    };
+  });
+  const previousTotal = previousEntries.reduce((sum, row) => sum + row.amount, 0);
+  await db.collection('electricitybills').updateOne(
+    { month: previousMonth },
+    {
+      $set: {
+        month: previousMonth,
+        totalBillAmount: previousTotal,
+        computedRoomTotal: previousTotal,
+        variance: 0,
+        varianceReason: '',
+        roomEntries: previousEntries,
+        status: 'distributed',
+        notes: 'Meter reading for last month',
+        archivedAt: null,
+        billImageUrl: 'https://res.cloudinary.com/demo/image/upload/multi_page_pdf.pdf',
+        billImagePublicId: 'electricity/capture/previous-month-bill',
+      },
+    },
+    { upsert: true },
+  );
+
   const nextMonthYear = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
   const nextMonthNumber = (now.getMonth() + 1) % 12;
   const nextMonth = `${nextMonthYear}-${String(nextMonthNumber + 1).padStart(2, '0')}`;
