@@ -608,12 +608,12 @@ export default function FloorDetailPage() {
                   tone: 'default',
                 },
                 {
-                  label: 'Services not working',
+                  label: 'Service outages',
                   value: String(serviceHealth.down + serviceHealth.degraded),
                   hint:
                     services.length === 0
                       ? 'no service is tracked on this floor'
-                      : `of ${services.length} tracked service(s)`,
+                      : `of ${services.length} tracked service(s); complaints are counted separately`,
                   tone: serviceHealth.down + serviceHealth.degraded > 0 ? 'danger' : 'success',
                 },
               ]}

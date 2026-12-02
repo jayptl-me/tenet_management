@@ -307,7 +307,7 @@ export function FloorServiceGrid({
           ) : (
             <span className="text-10 inline-flex items-center gap-1 rounded-full bg-(--color-success-100) px-2 py-0.5 font-semibold text-(--color-success-700)">
               <span className="h-1.5 w-1.5 rounded-full bg-(--color-success-500)" />
-              All OK
+              No outage
             </span>
           )}
           {totalComplaints > 0 && (
