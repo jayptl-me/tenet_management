@@ -323,13 +323,13 @@ if (tenants.length >= 3 && admin) {
   await db
     .collection('visitors')
     .updateOne(
-      { visitorName: 'Kabir Malhotra' },
+      { visitorName: 'Kabir Malhotra', archivedAt: null },
       { $set: { status: 'arrived', actualArrival: arrival, actualDeparture: null } },
     );
   await db
     .collection('visitors')
     .updateOne(
-      { visitorName: 'Nisha Rao' },
+      { visitorName: 'Nisha Rao', archivedAt: null },
       { $set: { status: 'departed', actualArrival: arrival, actualDeparture: departure } },
     );
 
