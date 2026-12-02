@@ -82,7 +82,7 @@ class _TenantElectricityScreenState
     return Scaffold(
       appBar: AppBar(
         leading: const TenantBackButton(),
-        title: const Text('Electricity & Submeter'),
+        title: const Text('Electricity'),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -104,15 +104,15 @@ class _TenantElectricityScreenState
                   children: [
                     Text(
                       _roomNumber != null && _roomNumber!.isNotEmpty
-                          ? 'Room $_roomNumber Submeter'
-                          : 'Room Submeter',
+                          ? 'Room $_roomNumber electricity share'
+                          : 'Your electricity share',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                             fontWeight: FontWeight.w800,
                           ),
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'Monthly electricity units and share breakdown.',
+                      'What your room used and what you owe.',
                       style: TextStyle(
                         color: AppTheme.muted,
                         fontWeight: FontWeight.w600,
@@ -155,7 +155,8 @@ class _TenantElectricityScreenState
                     separatorBuilder: (_, __) => const SizedBox(width: 8),
                     itemBuilder: (context, i) {
                       final item = _readings[i];
-                      final month = item['month']?.toString() ?? '--';
+                      final month =
+                          formatMonthLabel(item['month']?.toString() ?? '');
                       final isSelected = i == _selectedIndex;
                       return ChoiceChip(
                         label: Text(month),
@@ -182,7 +183,14 @@ class _TenantElectricityScreenState
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              selectedReading['month']?.toString() ?? 'Bill',
+                              formatMonthLabel(selectedReading['month']
+                                              ?.toString() ??
+                                          '') ==
+                                      ''
+                                  ? 'Bill'
+                                  : formatMonthLabel(
+                                      selectedReading['month']?.toString() ??
+                                          ''),
                               style: Theme.of(context)
                                   .textTheme
                                   .titleMedium
@@ -228,7 +236,7 @@ class _TenantElectricityScreenState
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${selectedReading['occupantCount'] ?? 1} occupant(s) sharing ${formatMoney(selectedReading['roomTotalAmount'] as num?)} total',
+                                'Split between ${selectedReading['occupantCount'] ?? 1} resident${(selectedReading['occupantCount'] ?? 1) == 1 ? '' : 's'} · room total ${formatMoney(selectedReading['roomTotalAmount'] as num?)}',
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: cs.onSurfaceVariant,
@@ -309,14 +317,14 @@ class _TenantElectricityScreenState
                                   size: 16, color: AppTheme.muted),
                               SizedBox(width: 6),
                               Text(
-                                'Bill reconciliation note',
+                                'Why this bill needs attention',
                                 style: TextStyle(fontWeight: FontWeight.w800),
                               ),
                             ],
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Room readings total ${formatMoney(selectedReading['computedRoomTotal'] as num? ?? selectedReading['roomTotalAmount'] as num?)} vs bill total. Variance: ${formatMoney(selectedReading['variance'] as num?)}.',
+                            'The room reading and the office bill differ by ${formatMoney(selectedReading['variance'] as num?)}. The room reading total is ${formatMoney(selectedReading['computedRoomTotal'] as num? ?? selectedReading['roomTotalAmount'] as num?)}.',
                             style: const TextStyle(fontSize: 13, height: 1.4),
                           ),
                           if ('${selectedReading['varianceReason'] ?? ''}'
@@ -406,7 +414,7 @@ class _TenantElectricityScreenState
                       onTap: () => setState(() => _selectedIndex = idx),
                       leading: const Icon(Icons.calendar_today_outlined),
                       title: Text(
-                        r['month']?.toString() ?? '--',
+                        formatMonthLabel(r['month']?.toString() ?? ''),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(

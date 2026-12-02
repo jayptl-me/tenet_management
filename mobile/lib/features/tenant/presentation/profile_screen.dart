@@ -961,8 +961,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                   leading: const Icon(Icons.family_restroom_outlined, size: 20),
                   title: _label(context, 'Relation'),
                   trailing: Text(
-                    (emergency?['relation']?.toString() ?? '--')
-                        .replaceAll('_', ' '),
+                    _personLabel((emergency?['relation']?.toString() ?? '--')
+                        .replaceAll('_', ' ')),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -1145,6 +1145,16 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
             ?.copyWith(fontWeight: FontWeight.w800),
       ),
     );
+  }
+
+  String _personLabel(String value) {
+    if (value.trim().isEmpty || value == '--') return '--';
+    return value
+        .split(RegExp(r'\s+'))
+        .map((word) => word.isEmpty
+            ? word
+            : word[0].toUpperCase() + word.substring(1).toLowerCase())
+        .join(' ');
   }
 
   Widget _label(BuildContext context, String label) {

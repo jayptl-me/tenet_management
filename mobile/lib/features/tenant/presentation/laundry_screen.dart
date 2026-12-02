@@ -173,6 +173,15 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final activeSlots = _slots.where((slot) {
+      final status = slot['status']?.toString();
+      return status == 'booked' || status == 'confirmed';
+    }).toList()
+      ..sort((a, b) => '${a['slotDate']} ${a['slotTime']}'.compareTo(
+            '${b['slotDate']} ${b['slotTime']}',
+          ));
+    final nextSlot = activeSlots.isEmpty ? null : activeSlots.first;
+
     return Scaffold(
       appBar: AppBar(
         leading: const TenantBackButton(),
@@ -199,6 +208,46 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                     children: [
                       if (_error != null) ...[
                         ErrorBanner(message: _error!, onRetry: _load),
+                        const SizedBox(height: 12),
+                      ],
+                      if (nextSlot != null) ...[
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Your next laundry slot',
+                                  style: TextStyle(fontWeight: FontWeight.w800),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${formatDate(nextSlot['slotDate'])} · ${formatTime(nextSlot['slotTime'])}',
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                    StatusChip(
+                                      label: nextSlot['status']?.toString() ??
+                                          'booked',
+                                    ),
+                                  ],
+                                ),
+                                if ((nextSlot['notes']?.toString() ?? '')
+                                    .isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(nextSlot['notes'].toString()),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
                         const SizedBox(height: 12),
                       ],
                       Card(
@@ -313,7 +362,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
 
                           return ListCard(
                             title:
-                                '${s['slotDate'] ?? ''} · ${s['slotTime'] ?? ''}',
+                                '${formatDate(s['slotDate'])} · ${formatTime(s['slotTime'])}',
                             subtitle: [
                               if (s['items'] != null)
                                 '${s['items']} item${s['items'] == 1 ? '' : 's'}',
