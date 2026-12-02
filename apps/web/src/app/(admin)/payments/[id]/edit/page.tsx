@@ -166,8 +166,8 @@ export default function EditPaymentPage() {
   const invoiceHref = typeof invoice === 'string' ? invoice : (invoice?._id ?? '');
   const invoiceLabel =
     typeof invoice === 'object'
-      ? (invoice?.invoiceNumber ?? invoiceHref) + (invoice?.month ? ` · ${invoice.month}` : '')
-      : invoiceHref;
+      ? (invoice?.invoiceNumber ?? 'Linked invoice') + (invoice?.month ? ` · ${invoice.month}` : '')
+      : 'Linked invoice';
 
   // The money of the invoice this payment settles, from the office. The rail
   // shows the balance the office reports and what this amount would leave of
