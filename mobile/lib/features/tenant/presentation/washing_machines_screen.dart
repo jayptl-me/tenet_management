@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/theme/app_theme.dart';
 import '../data/tenant_repository.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../../../core/utils/user_error_message.dart';
@@ -24,6 +25,8 @@ class _TenantWashingMachinesScreenState
   Map<String, dynamic>? _floorInfo;
   Timer? _countdownTimer;
   String? _myTenantId;
+  String? _claimingId;
+  String? _releasingId;
 
   @override
   void initState() {
@@ -56,16 +59,20 @@ class _TenantWashingMachinesScreenState
       // 2. Tenant-scoped list (server resolves the caller's floor in one hop).
       // Falls back to the floor route when the direct list is unavailable.
       List<Map<String, dynamic>> machines = [];
+      var directListUnavailable = false;
       try {
         machines = await repo.myWashingMachines();
-      } catch (_) {
-        machines = [];
+      } on ApiException catch (e) {
+        if (e.statusCode == 404) {
+          directListUnavailable = true;
+        } else {
+          rethrow;
+        }
       }
       if (!mounted) return;
-      if (machines.isEmpty) {
-        final floorId = _myTenantId != null
-            ? await repo.myFloorId(_myTenantId!)
-            : null;
+      if (directListUnavailable) {
+        final floorId =
+            _myTenantId != null ? await repo.myFloorId(_myTenantId!) : null;
         if (!mounted) return;
         if (floorId == null || floorId.isEmpty) {
           setState(() {
@@ -135,11 +142,12 @@ class _TenantWashingMachinesScreenState
   }
 
   Future<void> _claim(String machineId) async {
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _claimingId = machineId;
+    });
     try {
-      await ref
-          .read(tenantRepositoryProvider)
-          .claimWashingMachine(machineId);
+      await ref.read(tenantRepositoryProvider).claimWashingMachine(machineId);
       await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -152,11 +160,16 @@ class _TenantWashingMachinesScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = userErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _claimingId = null);
     }
   }
 
   Future<void> _release(String machineId) async {
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _releasingId = machineId;
+    });
     try {
       await ref.read(tenantRepositoryProvider).releaseWashingMachine(machineId);
       await _load();
@@ -171,6 +184,8 @@ class _TenantWashingMachinesScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = userErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _releasingId = null);
     }
   }
 
@@ -195,48 +210,25 @@ class _TenantWashingMachinesScreenState
     return claimedUserId == _myTenantId;
   }
 
-  Color _statusDotColor(String status) {
+  Color _statusColor(String status, Brightness brightness) {
     switch (status) {
       case 'available':
-        return Colors.green;
+        return brightness == Brightness.dark
+            ? AppTheme.successDark
+            : AppTheme.success;
       case 'in_use':
-        return Colors.orange;
       case 'under_maintenance':
-        return Colors.amber;
+        return brightness == Brightness.dark
+            ? AppTheme.warningDark
+            : AppTheme.warningText;
       case 'down':
-        return Colors.red;
+        return brightness == Brightness.dark
+            ? AppTheme.dangerDark
+            : AppTheme.dangerText;
       default:
-        return Colors.grey;
-    }
-  }
-
-  Color _statusLabelColor(String status) {
-    switch (status) {
-      case 'available':
-        return Colors.green.shade700;
-      case 'in_use':
-        return Colors.orange.shade800;
-      case 'under_maintenance':
-        return Colors.amber.shade800;
-      case 'down':
-        return Colors.red.shade700;
-      default:
-        return Colors.grey.shade700;
-    }
-  }
-
-  Color _statusBgColor(String status) {
-    switch (status) {
-      case 'available':
-        return Colors.green.shade50;
-      case 'in_use':
-        return Colors.orange.shade50;
-      case 'under_maintenance':
-        return Colors.amber.shade50;
-      case 'down':
-        return Colors.red.shade50;
-      default:
-        return Colors.grey.shade50;
+        return brightness == Brightness.dark
+            ? AppTheme.mutedSoft
+            : AppTheme.muted;
     }
   }
 
@@ -275,10 +267,9 @@ class _TenantWashingMachinesScreenState
                     children: [
                       if (_error != null)
                         ErrorBanner(message: _error!, onRetry: _load),
-                      if (_machines.isEmpty)
+                      if (_machines.isEmpty && _error == null)
                         const EmptyState(
-                            message:
-                                'No washing machines on your floor',
+                            message: 'No washing machines on your floor',
                             hint: 'No machine is listed for your floor yet. '
                                 'Nothing to do here.')
                       else
@@ -305,9 +296,12 @@ class _TenantWashingMachinesScreenState
     final remaining = _remainingTime(timerEndsAt);
     final isTimerActive = remaining.isNotEmpty && remaining != 'Time up';
     final isClaimedByMe = _isClaimedByCurrentTenant(currentUser);
-    final dotColor = _statusDotColor(status);
-    final bgColor = _statusBgColor(status);
-    final labelColor = _statusLabelColor(status);
+    final brightness = Theme.of(context).brightness;
+    final tokens = AppTheme.tokensOf(context);
+    final dotColor = _statusColor(status, brightness);
+    final bgColor =
+        dotColor.withValues(alpha: brightness == Brightness.dark ? 0.2 : 0.12);
+    final labelColor = dotColor;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -327,7 +321,7 @@ class _TenantWashingMachinesScreenState
                   height: 40,
                   decoration: BoxDecoration(
                     color: dotColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(tokens.radius),
                   ),
                   child: Icon(
                     Icons.local_laundry_service_outlined,
@@ -341,24 +335,22 @@ class _TenantWashingMachinesScreenState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(label,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700)),
+                          style: theme.textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700)),
                       if (machineNumber != null)
                         Text('Machine #$machineNumber',
                             style: theme.textTheme.bodySmall?.copyWith(
-                                color:
-                                    theme.colorScheme.onSurfaceVariant)),
+                                color: theme.colorScheme.onSurfaceVariant)),
                     ],
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: bgColor,
-                    borderRadius: BorderRadius.circular(20),
-                    border:
-                        Border.all(color: dotColor.withValues(alpha: 0.3)),
+                    borderRadius: BorderRadius.circular(tokens.radius * 2),
+                    border: Border.all(color: dotColor.withValues(alpha: 0.3)),
                   ),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Container(
@@ -386,21 +378,20 @@ class _TenantWashingMachinesScreenState
                   decoration: BoxDecoration(
                     color: theme.colorScheme.surfaceContainerHighest
                         .withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(tokens.radius),
                   ),
                   child: Column(children: [
                     if (isTimerActive)
                       Row(children: [
-                        const Icon(Icons.timer_outlined,
-                            size: 16, color: Colors.orange),
+                        Icon(Icons.timer_outlined, size: 16, color: dotColor),
                         const SizedBox(width: 6),
                         Text(
                           remaining,
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w800,
                             color: remaining == 'Time up'
-                                ? Colors.red
-                                : Colors.orange.shade800,
+                                ? _statusColor('down', brightness)
+                                : dotColor,
                             fontFamily: 'monospace',
                           ),
                         ),
@@ -408,8 +399,8 @@ class _TenantWashingMachinesScreenState
                     if (currentUser != null) ...[
                       if (isTimerActive) const SizedBox(height: 6),
                       Row(children: [
-                        const Icon(Icons.person_outline,
-                            size: 16, color: Colors.grey),
+                        Icon(Icons.person_outline,
+                            size: 16, color: tokens.muted),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
@@ -430,28 +421,31 @@ class _TenantWashingMachinesScreenState
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: () =>
-                        _claim(machine['_id']?.toString() ?? ''),
+                    onPressed: _claimingId == null
+                        ? () => _claim(machine['_id']?.toString() ?? '')
+                        : null,
                     icon: const Icon(Icons.play_arrow, size: 18),
-                    label: const Text('Claim'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.green.shade600,
-                      foregroundColor: Colors.white,
-                    ),
+                    label: Text(
+                        _claimingId == (machine['_id']?.toString() ?? '')
+                            ? 'Claiming...'
+                            : 'Claim'),
                   ),
                 ),
               if (isClaimedByMe && status == 'in_use')
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: () =>
-                        _release(machine['_id']?.toString() ?? ''),
+                    onPressed: _releasingId == null
+                        ? () => _release(machine['_id']?.toString() ?? '')
+                        : null,
                     icon: const Icon(Icons.stop, size: 18),
-                    label: const Text('Release'),
+                    label: Text(
+                        _releasingId == (machine['_id']?.toString() ?? '')
+                            ? 'Releasing...'
+                            : 'Release'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.orange.shade800,
-                      side:
-                          BorderSide(color: Colors.orange.shade300),
+                      foregroundColor: dotColor,
+                      side: BorderSide(color: dotColor),
                     ),
                   ),
                 ),
