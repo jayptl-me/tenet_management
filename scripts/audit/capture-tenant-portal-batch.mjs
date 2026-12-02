@@ -8,6 +8,8 @@ import {
   portalResult,
 } from './portal-edge-lib.mjs';
 
+const sizeTag = process.env.PORTAL_CAPTURE_WIDTH === '390' ? 'phone-' : '';
+
 const routes = [
   ['home', '/tenant'],
   ['room', '/tenant/room'],
@@ -25,7 +27,7 @@ try {
   const state = await portalLoginState(browser);
   for (const [slug, path] of routes) {
     try {
-      await captureBothModes(browser, state, path, `batch-tenant-${slug}`);
+      await captureBothModes(browser, state, path, `batch-tenant-${sizeTag}${slug}`);
       result.passed += 2;
       console.log(`captured batch-tenant-${slug}`);
     } catch (error) {
