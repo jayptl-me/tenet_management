@@ -13,7 +13,8 @@ class TenantNoticesScreen extends ConsumerStatefulWidget {
   const TenantNoticesScreen({super.key});
 
   @override
-  ConsumerState<TenantNoticesScreen> createState() => _TenantNoticesScreenState();
+  ConsumerState<TenantNoticesScreen> createState() =>
+      _TenantNoticesScreenState();
 }
 
 class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
@@ -62,9 +63,8 @@ class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
     final body = notice['content']?.toString() ??
         notice['body']?.toString() ??
         'No content provided.';
-    final date = notice['createdAt'] != null
-        ? formatDate(notice['createdAt'])
-        : null;
+    final date =
+        notice['createdAt'] != null ? formatDate(notice['createdAt']) : null;
 
     showDialog<void>(
       context: context,
@@ -143,7 +143,7 @@ class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
                         ErrorBanner(message: _error!, onRetry: _load),
                         const SizedBox(height: 12),
                       ],
-                      if (_rows.isEmpty)
+                      if (_rows.isEmpty && _error == null)
                         EmptyState(
                           message: 'No notices',
                           hint: 'The manager has not posted a notice yet. '
