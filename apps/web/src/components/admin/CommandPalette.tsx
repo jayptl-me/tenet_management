@@ -259,7 +259,7 @@ function buildCommands(
     },
     {
       id: 'audit-logs',
-      label: 'Audit Logs',
+      label: 'Audit trail',
       category: 'Reports',
       href: '/audit-logs',
       keywords: ['history', 'trail'],

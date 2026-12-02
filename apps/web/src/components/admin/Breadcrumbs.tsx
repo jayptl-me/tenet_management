@@ -35,7 +35,7 @@ const LABEL_MAP: Record<string, string> = {
   attendance: 'Attendance',
   assets: 'Assets',
   export: 'Export',
-  'audit-logs': 'Audit Logs',
+  'audit-logs': 'Audit trail',
   settings: 'Settings',
   new: 'New',
   edit: 'Edit',
