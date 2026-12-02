@@ -1,11 +1,26 @@
 import { createRequire } from 'node:module';
-import { mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 export const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
   '@playwright/test',
 );
 export const PORTAL = process.env.PORTAL_BASE_URL ?? 'http://localhost:8080';
 export const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
 mkdirSync(OUT, { recursive: true });
+
+const DEVELOPER_COPY = /apps\/api\/src|\b(?:GET|POST|PUT|PATCH|DELETE) \/|\b[Tt]he server\b/;
+let buildVerified = false;
+export function verifyCaptureBuild() {
+  if (buildVerified) return;
+  const receipt = `${OUT}/BUILD.txt`;
+  if (!existsSync(receipt)) throw new Error(`capture build receipt missing: ${receipt}`);
+  const sha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
+  const text = readFileSync(receipt, 'utf8');
+  if (!text.includes(`sha: ${sha}`)) {
+    throw new Error(`capture build receipt is for another sha; expected ${sha}`);
+  }
+  buildVerified = true;
+}
 export function portalResult() {
   return { attempted: true, passed: 0, failed: 0, notes: [] };
 }
@@ -79,6 +94,10 @@ export async function semantics(page) {
   ).join('\n');
 }
 export async function capturePortal(page, name, mode) {
+  verifyCaptureBuild();
+  const rendered = await semantics(page);
+  const match = DEVELOPER_COPY.exec(rendered);
+  if (match) throw new Error(`${name}-${mode} renders developer copy: ${match[0]}`);
   const file = `${OUT}/${name}-${mode}.png`;
   await page.screenshot({ path: file, fullPage: true });
   return statSync(file).size;

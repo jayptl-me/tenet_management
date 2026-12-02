@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$ROOT"
+SHA="$(git rev-parse HEAD)"
+CAPTURE_DIR="${CAPTURE_DIR:-docs/audit/captures/2026-12-01}"
+SOURCE_DIRTY="$(git status --porcelain -- apps/web/src mobile/lib apps/api/src)"
+if [ -n "$SOURCE_DIRTY" ]; then
+  echo "capture build refused: product source is not the exact HEAD tree" >&2
+  echo "$SOURCE_DIRTY" >&2
+  exit 1
+fi
+mkdir -p "$CAPTURE_DIR"
+for port in 3000 8080; do
+  pids="$(lsof -ti:"$port" 2>/dev/null || true)"
+  if [ -n "$pids" ]; then kill $pids 2>/dev/null || true; fi
+done
+sleep 2
+rm -rf apps/web/.next
+(cd apps/web && bun run build)
+(cd apps/web && nohup bun run start >/tmp/tenet-capture-admin.log 2>&1 & echo $! >/tmp/tenet-capture-admin.pid)
+for i in $(seq 1 90); do
+  curl -fsS http://localhost:3000/login >/dev/null 2>&1 && break
+  sleep 1
+  if [ "$i" = 90 ]; then echo "admin capture server did not start" >&2; exit 1; fi
+done
+(cd mobile && flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1)
+nohup python3 -m http.server 8080 --bind 127.0.0.1 --directory mobile/build/web >/tmp/tenet-capture-portal.log 2>&1 & echo $! >/tmp/tenet-capture-portal.pid
+for i in $(seq 1 30); do
+  curl -fsS http://localhost:8080/ >/dev/null 2>&1 && break
+  sleep 1
+  if [ "$i" = 30 ]; then echo "portal capture server did not start" >&2; exit 1; fi
+done
+{
+  echo "sha: $SHA"
+  echo "built_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "admin_command: rm -rf apps/web/.next && (cd apps/web && bun run build) && (cd apps/web && bun run start)"
+  echo "portal_command: (cd mobile && flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1) && python3 -m http.server 8080 --directory mobile/build/web"
+  echo "admin_pid: $(cat /tmp/tenet-capture-admin.pid)"
+  echo "portal_pid: $(cat /tmp/tenet-capture-portal.pid)"
+} > "$CAPTURE_DIR/BUILD.txt"
+cat "$CAPTURE_DIR/BUILD.txt"
