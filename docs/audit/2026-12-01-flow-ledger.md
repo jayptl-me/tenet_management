@@ -2256,3 +2256,4 @@ Automated proof: web typecheck exit 0; web unit suite exit 0 (`28 pass`, `0 fail
 | notifications | proof batch   | identical list/new captures          | GREEN on lane | carried forward from previous lane commit: list now opens history while new remains compose                                                                  |
 
 Automated proof: web typecheck exit 0; web unit suite exit 0 (`28 pass`, `0 fail`); web lint exit 0 with pre-existing warnings only; product-copy guard exit 0 with 0 new findings. Fixture proof: capture preparation exit 0 and a direct database read found `INV-202606-002` with tenant moveInDate `2026-06-01T00:00:00.000Z`. Browser proof NOT RUN yet: the one-sha full batch is still to be recaptured.
+| assets | stock truth | zero threshold rendered as a real threshold | GREEN on lane | detail now treats zero as Not set and says no low-stock threshold is set; web typecheck exit 0 |
