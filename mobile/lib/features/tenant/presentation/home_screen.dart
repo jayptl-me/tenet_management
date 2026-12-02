@@ -145,9 +145,10 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                     children: [
                       Text(
                         'Welcome${user != null ? ', ${user.name}' : ''}',
-                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
+                        style:
+                            Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -166,7 +167,8 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                     borderRadius: BorderRadius.circular(20),
                     onTap: () => context.push('/tenant/room'),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: Theme.of(context).colorScheme.primaryContainer,
                         borderRadius: BorderRadius.circular(20),
@@ -183,7 +185,9 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                           Icon(
                             Icons.bed_outlined,
                             size: 16,
-                            color: Theme.of(context).colorScheme.onPrimaryContainer,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onPrimaryContainer,
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -191,7 +195,9 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: Theme.of(context).colorScheme.onPrimaryContainer,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onPrimaryContainer,
                             ),
                           ),
                         ],
@@ -267,7 +273,8 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                   ),
                 if (features.laundryEnabled)
                   ActionChip(
-                    avatar: const Icon(Icons.local_laundry_service_outlined, size: 16),
+                    avatar: const Icon(Icons.local_laundry_service_outlined,
+                        size: 16),
                     label: const Text('Laundry',
                         style: TextStyle(fontWeight: FontWeight.w700)),
                     onPressed: () => context.push('/tenant/laundry'),
@@ -295,7 +302,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
             const SizedBox(height: 8),
             if (_loading)
               const SkeletonList(count: 3)
-            else if (_invoices.isEmpty)
+            else if (_invoices.isEmpty && _error == null)
               EmptyState(
                 message: 'No invoices yet',
                 hint: 'Your outstanding balance and every open bill are on '
@@ -340,7 +347,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
             const SizedBox(height: 8),
             if (_loading)
               const SkeletonList(count: 2)
-            else if (_complaints.isEmpty)
+            else if (_complaints.isEmpty && _error == null)
               EmptyState(
                 message: 'No complaints',
                 hint: 'Nothing to report right now. Raise an issue from the '
@@ -353,8 +360,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                 final id = c['_id']?.toString() ?? c['id']?.toString() ?? '';
                 return ListCard(
                   title: c['title']?.toString() ?? 'Complaint',
-                  trailing:
-                      StatusChip(label: c['status']?.toString() ?? '--'),
+                  trailing: StatusChip(label: c['status']?.toString() ?? '--'),
                   onTap: id.isEmpty
                       ? () => context.push('/tenant/complaints')
                       : () => context.push('/tenant/complaints/$id'),
