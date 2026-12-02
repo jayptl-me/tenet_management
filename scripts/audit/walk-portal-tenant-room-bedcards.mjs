@@ -21,7 +21,7 @@ check(
   'room-bedcards-occupied-content-visible',
   occupied.lightText.includes('Since 01 Jun 2025') &&
     occupied.lightText.includes('₹8,000 / month') &&
-    occupied.lightText.includes('Audit Spine Tenant') &&
+    occupied.lightText.includes('Aarav Kapoor') &&
     occupied.darkText.includes('₹8,000 / month'),
   occupied.lightText.slice(0, 1800),
 );

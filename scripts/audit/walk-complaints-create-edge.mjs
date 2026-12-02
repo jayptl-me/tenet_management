@@ -18,7 +18,7 @@ async function fillValid() {
   await page.getByRole('button', { name: /^Tenant$/i }).click();
   await page.getByRole('option').first().click();
   await page.waitForTimeout(1300);
-  await page.getByLabel(/^Title$/i).fill('Audit complaint edge proof');
+  await page.getByLabel(/^Title$/i).fill('Bathroom tap leaking');
   await page
     .getByLabel(/^Description$/i)
     .fill('This complaint proves the complaint creation edge states.');
@@ -71,7 +71,7 @@ await page.route('**/api/v1/complaints', (r) => {
   return r.continue();
 });
 await open();
-await page.getByLabel(/^Title$/i).fill('Audit complaint edge proof');
+await page.getByLabel(/^Title$/i).fill('Bathroom tap leaking');
 await page
   .getByLabel(/^Description$/i)
   .fill('This complaint proves validation before the server write.');

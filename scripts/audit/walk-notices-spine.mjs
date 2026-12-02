@@ -14,8 +14,8 @@ const token = await loginToken();
 const { browser, page } = await adminPage();
 const result = spineResult();
 const stamp = Date.now().toString().slice(-8);
-const title = `Audit spine notice ${stamp}`;
-const content = `Audit spine notice content ${stamp}`;
+const title = `Water supply maintenance ${stamp}`;
+const content = `Water supply will be off from 10 AM to 2 PM ${stamp}`;
 
 await page.goto(`${WEB}/notices/new`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);

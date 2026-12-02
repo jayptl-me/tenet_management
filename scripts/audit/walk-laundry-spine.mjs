@@ -59,7 +59,7 @@ await page.waitForURL(/dashboard/, { timeout: 15000 });
 
 const minute = Math.floor(Date.now() / 1000) % 1440;
 const slotTime = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
-const note = `Audit spine laundry ${slotTime}`;
+const note = `Two shirts and a bedsheet ${slotTime}`;
 
 await page.goto(`${WEB}/laundry/new`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
@@ -89,7 +89,7 @@ await page.waitForTimeout(1800);
 text = (await page.locator('body').innerText()) ?? '';
 if (
   /Laundry/i.test(text) &&
-  /Audit Spine Tenant|Rahul Sharma|Priya Mehta/i.test(text) &&
+  /Aarav Kapoor|Rahul Sharma|Priya Mehta/i.test(text) &&
   text.includes(slotTime) &&
   !/No laundry/i.test(text)
 )

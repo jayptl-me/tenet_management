@@ -72,16 +72,16 @@ let enquiry = enquiries.find((q) => q.phone === '+919000000004') ?? enquiries[0]
 if (!enquiries.some((q) => q.phone === '+919000000004')) {
   await page.goto(`${WEB}/enquiries/new`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
-  await page.getByLabel(/^Name$/i).fill('Audit Spine Enquiry');
+  await page.getByLabel(/^Name$/i).fill('Ishita Verma');
   await page.getByLabel(/^Phone$/i).fill('+919000000004');
   await page.getByLabel(/^Email$/i).fill('audit.spine.enquiry@example.com');
-  await page.getByLabel(/Initial Message/i).fill('Audit spine enquiry message');
+  await page.getByLabel(/Initial Message/i).fill('Asking about a twin-sharing room');
   await captureBoth(page, 'people-admin-enquiry-create-filled');
   await page.getByRole('button', { name: /Save Enquiry/i }).click();
   await page.waitForURL('**/enquiries', { timeout: 10000 });
   await page.waitForTimeout(1600);
   let text = (await page.locator('body').innerText()) ?? '';
-  if (/Enquiries/i.test(text) && /Audit Spine Enquiry/i.test(text)) result.passed += 1;
+  if (/Enquiries/i.test(text) && /Ishita Verma/i.test(text)) result.passed += 1;
   else result.failed += 1;
   await captureBoth(page, 'people-admin-enquiry-create-success-list');
   enquiries = await apiData('enquiries?limit=100');
@@ -91,15 +91,14 @@ if (!enquiry?._id) throw new Error('enquiry missing');
 await page.goto(`${WEB}/enquiries`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1600);
 let text = (await page.locator('body').innerText()) ?? '';
-if (/Enquiries/i.test(text) && /Audit Spine Enquiry/i.test(text) && !/No enquiries/i.test(text))
+if (/Enquiries/i.test(text) && /Ishita Verma/i.test(text) && !/No enquiries/i.test(text))
   result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'people-admin-enquiries-list-success');
 await page.goto(`${WEB}/enquiries/${enquiry._id}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1600);
 text = (await page.locator('body').innerText()) ?? '';
-if (/Audit Spine Enquiry/i.test(text) && /Phone|Sharing|Source|Message/i.test(text))
-  result.passed += 1;
+if (/Ishita Verma/i.test(text) && /Phone|Sharing|Source|Message/i.test(text)) result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'people-admin-enquiry-detail-success');
 console.log(JSON.stringify({ ok: result.failed === 0, enquirySpineWalk: result }, null, 2));

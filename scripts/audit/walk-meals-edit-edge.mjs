@@ -69,7 +69,7 @@ check(
 );
 await captureBoth(page, 'home-admin-meals-edit-impossible');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
-const comment = `Audit edge meal correction ${new Date().toISOString().slice(11, 16)}`;
+const comment = `Lunch was fresh and warm ${new Date().toISOString().slice(11, 16)}`;
 await open();
 await page.getByLabel(/^Comment/i).fill(comment);
 await page.getByRole('button', { name: /Save Changes/i }).click();

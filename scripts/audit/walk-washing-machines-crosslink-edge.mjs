@@ -27,9 +27,7 @@ const floor = await page
   .catch(() => null);
 check(
   'washing-crosslink-success-visible',
-  Boolean(floor) &&
-    text.includes('Audit Spine Machine Replacement') &&
-    text.includes('Ground Floor'),
+  Boolean(floor) && text.includes('Ground floor machine 3') && text.includes('Ground Floor'),
   `floor=${floor} ${text.slice(0, 1200)}`,
 );
 await captureBoth(page, 'home-admin-washing-machines-crosslink-success');

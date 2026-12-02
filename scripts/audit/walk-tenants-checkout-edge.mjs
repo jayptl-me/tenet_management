@@ -27,7 +27,7 @@ const res = await fetch(`${API}/tenants`, {
   method: 'POST',
   headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
   body: JSON.stringify({
-    name: `Checkout Edge ${stamp}`,
+    name: `Aarav Kapoor ${stamp}`,
     email: `checkout.edge.${stamp}@example.com`,
     phone: `+919${String(stamp).slice(-9)}`,
     roomId: room._id,

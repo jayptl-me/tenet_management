@@ -35,7 +35,7 @@ async function resetCheckout() {
   await fetch(`${API}/attendance/${row._id}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${a}` },
-    body: JSON.stringify({ checkOut: '', notes: 'checkout edge proof reset' }),
+    body: JSON.stringify({ checkOut: '', notes: 'Night shift sign-out' }),
   });
   return { ...row, checkOut: null };
 }

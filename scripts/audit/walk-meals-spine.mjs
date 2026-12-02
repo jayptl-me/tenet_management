@@ -68,7 +68,7 @@ if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice
 // Meals spine: record one meal rating, then prove list/detail success.
 let meals = await apiData('meals/feedback?limit=100');
 if (!Array.isArray(meals)) meals = [];
-let meal = meals.find((m) => /audit spine meal comment/i.test(m.comment ?? '')) ?? meals[0];
+let meal = meals.find((m) => /Lunch was fresh and warm/i.test(m.comment ?? '')) ?? meals[0];
 if (true) {
   await page.goto(`${WEB}/meals/new`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
@@ -79,17 +79,17 @@ if (true) {
   await page.getByRole('combobox', { name: /^Meal$/i }).click();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await page.getByLabel(/^Comment$/i).fill('Audit spine meal comment');
+  await page.getByLabel(/^Comment$/i).fill('Lunch was fresh and warm');
   await captureBoth(page, 'home-admin-meal-create-filled');
   await page.getByRole('button', { name: /Save the rating/i }).click();
   await page.waitForURL('**/meals', { timeout: 10000 });
   await page.waitForTimeout(1800);
   let text = (await page.locator('body').innerText()) ?? '';
-  if (/Meal/i.test(text) && /Audit spine meal comment|Breakfast/i.test(text)) result.passed += 1;
+  if (/Meal/i.test(text) && /Lunch was fresh and warm|Breakfast/i.test(text)) result.passed += 1;
   else result.failed += 1;
   await captureBoth(page, 'home-admin-meal-create-success-list');
   meals = await apiData('meals/feedback?limit=100');
-  meal = meals.find((m) => /audit spine meal comment/i.test(m.comment ?? ''));
+  meal = meals.find((m) => /Lunch was fresh and warm/i.test(m.comment ?? ''));
 } else result.passed += 1;
 if (!meal?._id) throw new Error('meal rating missing');
 await page.goto(`${WEB}/meals`, { waitUntil: 'domcontentloaded' });
@@ -97,7 +97,7 @@ await page.waitForTimeout(1800);
 let text = (await page.locator('body').innerText()) ?? '';
 if (
   /Meal/i.test(text) &&
-  /Audit spine meal comment|Breakfast|rating/i.test(text) &&
+  /Lunch was fresh and warm|Breakfast|rating/i.test(text) &&
   !/No meal/i.test(text)
 )
   result.passed += 1;
@@ -106,7 +106,7 @@ await captureBoth(page, 'home-admin-meals-list-success');
 await page.goto(`${WEB}/meals/${meal._id}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1600);
 text = (await page.locator('body').innerText()) ?? '';
-if (/Audit spine meal comment/i.test(text) && /Breakfast|rating|Resident/i.test(text))
+if (/Lunch was fresh and warm/i.test(text) && /Breakfast|rating|Resident/i.test(text))
   result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'home-admin-meal-detail-success');

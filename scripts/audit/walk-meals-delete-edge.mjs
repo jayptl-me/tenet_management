@@ -17,7 +17,7 @@ async function open(wait = 4200) {
 }
 async function dialog() {
   await open();
-  const row = page.locator('tr').filter({ hasText: 'Audit edge meal correction' }).first();
+  const row = page.locator('tr').filter({ hasText: 'Lunch was fresh and warm' }).first();
   await row.getByRole('button', { name: 'Delete' }).click();
   await page.waitForTimeout(600);
 }
@@ -41,7 +41,7 @@ await page.waitForTimeout(1300);
 let text = await textOf(page);
 check(
   'meals-delete-error-visible',
-  text.includes('forced meal delete failure') && text.includes('Audit edge meal correction'),
+  text.includes('forced meal delete failure') && text.includes('Lunch was fresh and warm'),
   text.slice(0, 1800),
 );
 await captureBoth(page, 'home-admin-meals-retire-error');

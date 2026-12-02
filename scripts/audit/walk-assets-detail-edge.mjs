@@ -64,7 +64,7 @@ await page.waitForTimeout(5200);
 text = await bodyText(page);
 check(
   'asset-detail-partial-visible',
-  /Audit Spine Asset 20261201/.test(text) && text.includes('forced asset audit failure'),
+  /Vacuum Cleaner/.test(text) && text.includes('forced asset audit failure'),
   text.slice(0, 1000),
 );
 await captureBoth(page, 'money-admin-assets-detail-partial');

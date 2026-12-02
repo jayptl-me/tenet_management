@@ -15,9 +15,9 @@ async function submitForm(page) {
   await page.waitForTimeout(1800);
   await page.click('input[aria-label="Issue Title"]');
   await page.keyboard.press('Control+a');
-  await page.keyboard.type('Complaint edge proof issue', { delay: 18 });
+  await page.keyboard.type('Bathroom tap leaking', { delay: 18 });
   await page.click('textarea[aria-label="Description"]');
-  await page.keyboard.type('Complaint edge proof description with enough detail.', {
+  await page.keyboard.type('The bathroom tap leaks through the night and the floor stays wet.', {
     delay: 18,
   });
   await page.mouse.click(554, 844);

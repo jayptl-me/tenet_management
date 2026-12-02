@@ -64,7 +64,7 @@ check(
 );
 await captureBoth(page, 'comms-admin-notices-edit-impossible');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
-const title = `Audit spine notice edited ${new Date().toISOString().slice(11, 16)}`;
+const title = `Water supply maintenance ${new Date().toISOString().slice(11, 16)}`;
 await open();
 await page.getByLabel(/^Title$/i).fill(title);
 await page.getByRole('button', { name: /Save Changes/i }).click();

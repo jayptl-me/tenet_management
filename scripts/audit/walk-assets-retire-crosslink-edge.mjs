@@ -24,7 +24,7 @@ async function createAsset(name, extra = {}) {
     body: JSON.stringify({
       name,
       category: 'other',
-      location: 'Edge proof storage',
+      location: 'Store room',
       quantity: 1,
       lowStockThreshold: 0,
       status: 'available',

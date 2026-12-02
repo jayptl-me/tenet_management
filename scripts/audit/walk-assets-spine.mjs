@@ -68,21 +68,20 @@ if (!successInvoice?._id || paidRows.length === 0) throw new Error('need invoice
 // Assets spine: create one asset if absent, then prove list/detail success.
 let assets = await apiData('assets?limit=100');
 if (!Array.isArray(assets)) assets = [];
-let asset = assets.find((a) => a.name === 'Audit Spine Asset 20261201') ?? assets[0];
-if (!assets.some((a) => a.name === 'Audit Spine Asset 20261201')) {
+let asset = assets.find((a) => a.name === 'Vacuum Cleaner') ?? assets[0];
+if (!assets.some((a) => a.name === 'Vacuum Cleaner')) {
   await page.goto(`${WEB}/assets/new`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1400);
-  await page.getByLabel(/^Name$/i).fill('Audit Spine Asset 20261201');
+  await page.getByLabel(/^Name$/i).fill('Vacuum Cleaner');
   await page.getByRole('combobox', { name: /Category/i }).click();
   await page.getByRole('option', { name: /Appliance/i }).click();
-  await page.getByLabel(/Location/i).fill('Audit spine storage');
+  await page.getByLabel(/Location/i).fill('Store room');
   await captureBoth(page, 'money-admin-asset-create-filled');
   await page.getByRole('button', { name: /Register it/i }).click();
   await page.waitForURL('**/assets/*', { timeout: 10000 });
   await page.waitForTimeout(1600);
   let text = (await page.locator('body').textContent()) ?? '';
-  if (/Audit Spine Asset 20261201/i.test(text) && /Appliance|available/i.test(text))
-    result.passed += 1;
+  if (/Vacuum Cleaner/i.test(text) && /Appliance|available/i.test(text)) result.passed += 1;
   else result.failed += 1;
   await captureBoth(page, 'money-admin-asset-create-success-detail');
   asset = { _id: page.url().split('/').pop() };
@@ -92,7 +91,7 @@ await page.waitForTimeout(1600);
 let text = (await page.locator('body').textContent()) ?? '';
 if (
   /Assets/i.test(text) &&
-  /Audit Spine Asset 20261201|Samsung Fridge|Washing Machine/i.test(text) &&
+  /Vacuum Cleaner|Samsung Fridge|Washing Machine/i.test(text) &&
   !/No assets/i.test(text)
 )
   result.passed += 1;
@@ -101,10 +100,7 @@ await captureBoth(page, 'money-admin-assets-list-success');
 await page.goto(`${WEB}/assets/${asset._id}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1600);
 text = (await page.locator('body').textContent()) ?? '';
-if (
-  /Asset|Audit Spine Asset 20261201|Samsung Fridge/i.test(text) &&
-  /Location|State|Count/i.test(text)
-)
+if (/Asset|Vacuum Cleaner|Samsung Fridge/i.test(text) && /Location|State|Count/i.test(text))
   result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'money-admin-asset-detail-success');

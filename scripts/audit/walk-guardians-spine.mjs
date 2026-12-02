@@ -72,10 +72,10 @@ const email = 'audit.spine.guardian@example.com';
 let guardian = guardians.find((g) => g.email === email) ?? guardians[0];
 if (!guardians.some((g) => g.email === email)) {
   const tenants = await apiData('tenants?limit=100&isActive=true');
-  const tenant = tenants.find((t) => t.user?.name === 'Audit Spine Tenant') ?? tenants[0];
+  const tenant = tenants.find((t) => t.user?.name === 'Aarav Kapoor') ?? tenants[0];
   await page.goto(`${WEB}/guardians/new?tenantId=${tenant._id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
-  await page.getByLabel(/Full name/i).fill('Audit Spine Guardian');
+  await page.getByLabel(/Full name/i).fill('Rohan Kapoor');
   await page.getByLabel(/^Phone$/i).fill('+919000000002');
   await page.getByLabel(/Email/i).fill(email);
   await page.getByRole('combobox', { name: /Relation/i }).click();
@@ -105,7 +105,7 @@ await page.waitForTimeout(1600);
 let text = (await page.locator('body').innerText()) ?? '';
 if (
   /Guardians/i.test(text) &&
-  /Audit Spine Guardian|Sunita|Rajesh/i.test(text) &&
+  /Rohan Kapoor|Sunita|Rajesh/i.test(text) &&
   !/No guardians/i.test(text)
 )
   result.passed += 1;
@@ -114,7 +114,7 @@ await captureBoth(page, 'people-admin-guardians-list-success');
 await page.goto(`${WEB}/guardians/${guardian._id}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1600);
 text = (await page.locator('body').innerText()) ?? '';
-if (/Audit Spine Guardian|Sunita|Rajesh/i.test(text) && /Resident|Relation|Phone|Email/i.test(text))
+if (/Rohan Kapoor|Sunita|Rajesh/i.test(text) && /Resident|Relation|Phone|Email/i.test(text))
   result.passed += 1;
 else result.failed += 1;
 await captureBoth(page, 'people-admin-guardian-detail-success');

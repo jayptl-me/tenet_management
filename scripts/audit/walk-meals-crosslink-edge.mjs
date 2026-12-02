@@ -31,7 +31,7 @@ const room = await page
   .catch(() => null);
 check(
   'meals-crosslink-success-visible',
-  Boolean(tenant && room) && text.includes('Audit edge meal correction'),
+  Boolean(tenant && room) && text.includes('Lunch was fresh and warm'),
   `tenant=${tenant} room=${room}`,
 );
 await captureBoth(page, 'home-admin-meals-crosslink-success');

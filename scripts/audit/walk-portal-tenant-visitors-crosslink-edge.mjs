@@ -57,7 +57,7 @@ shots = await captureBothModes(
 check(
   result,
   'tenant-visitor-detail-crosslink-loading',
-  !shots.lightText.includes('Cancel Edge Visitor') &&
+  !shots.lightText.includes('Farah Khan') &&
     !shots.lightText.includes('server is temporarily unavailable'),
   shots.lightText.slice(0, 1600),
 );
@@ -104,8 +104,7 @@ shots = await captureBothModes(
 check(
   result,
   'tenant-visitor-detail-crosslink-success',
-  shots.lightText.includes('DIGITAL VISITOR PASS') &&
-    shots.lightText.includes('Cancel Edge Visitor'),
+  shots.lightText.includes('DIGITAL VISITOR PASS') && shots.lightText.includes('Farah Khan'),
   shots.lightText.slice(0, 1800),
 );
 await finishPortal(browser, result, 'portalTenantVisitorsCrosslinkEdgeWalk');
