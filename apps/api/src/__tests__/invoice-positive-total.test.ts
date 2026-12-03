@@ -19,7 +19,7 @@ const tenantCreate = Tenant.create.bind(Tenant) as unknown as (doc: AnyDoc) => P
 async function seedTenant(rent: number, label: string) {
   const n = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const floor = await floorCreate({
-    floorNumber: 90 + (Date.now() % 9),
+    floorNumber: 100000 + Math.floor(Math.random() * 1800000000),
     label: `Invoice Floor ${n}`,
     totalRooms: 1,
   });
