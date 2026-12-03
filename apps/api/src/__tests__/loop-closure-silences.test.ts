@@ -192,7 +192,7 @@ describe('Loop closures: the state changes that used to happen in silence', () =
     expect(mine).toHaveLength(1);
     expect(mine[0]!.type).toBe('payment_reminder');
     expect(String(mine[0]!.title)).toContain('voided');
-    expect(String(mine[0]!.body)).toContain('9000.00');
+    expect(String(mine[0]!.body)).toContain('₹9,000');
     expect(dataOf(mine[0]!).paymentId).toBe(paymentId);
     expect(dataOf(mine[0]!).invoiceId).toBe(invoiceId);
 
@@ -220,7 +220,7 @@ describe('Loop closures: the state changes that used to happen in silence', () =
     expect(mine[0]!.type).toBe('payment_reminder');
     expect(mine[0]!.title).toBe('Invoice cancelled');
     expect(String(mine[0]!.body)).toContain(invoiceNumber);
-    expect(String(mine[0]!.body)).toContain('2026-02');
+    expect(String(mine[0]!.body)).toContain('February 2026');
     expect(dataOf(mine[0]!).invoiceId).toBe(invoiceId);
 
     // The admin who cancelled it is not the recipient.

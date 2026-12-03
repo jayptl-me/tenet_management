@@ -385,7 +385,7 @@ describe('Notification gaps: a state change a resident waits on notifies them', 
     const mine = await notificationsFor(residentId);
     expect(mine).toHaveLength(1);
     expect(mine[0]!.type).toBe('service_update');
-    expect(String(mine[0]!.body)).toContain('2030-01-15');
+    expect(String(mine[0]!.body)).toContain('15 Jan 2030');
     expect(dataOf(mine[0]!).slotId).toBe(String(slot._id));
   });
 
@@ -405,8 +405,8 @@ describe('Notification gaps: a state change a resident waits on notifies them', 
     const mine = await notificationsFor(residentId);
     expect(mine).toHaveLength(1);
     expect(mine[0]!.type).toBe('payment_reminder');
-    expect(String(mine[0]!.body)).toContain('9500.00');
-    expect(String(mine[0]!.body)).toContain('2026-09');
+    expect(String(mine[0]!.body)).toContain('₹9,500');
+    expect(String(mine[0]!.body)).toContain('September 2026');
     expect(dataOf(mine[0]!).invoiceId).toBe(invoiceId);
   });
 
@@ -468,7 +468,7 @@ describe('Notification gaps: a state change a resident waits on notifies them', 
     expect(mine).toHaveLength(1);
     expect(mine[0]!.type).toBe('payment_reminder');
     expect(String(mine[0]!.body)).toContain('INV-202001');
-    expect(String(mine[0]!.body)).toContain('2020-01');
+    expect(String(mine[0]!.body)).toContain('January 2020');
     expect(dataOf(mine[0]!).invoiceId).toBe(invoiceId);
   });
 
