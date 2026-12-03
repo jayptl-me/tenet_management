@@ -2564,3 +2564,4 @@ Exact clean-clone grade at `d18442077b1db2131e17b16d6790126f78714c24` is GREEN w
 | sidebar      | bottom scroll fade | the bottom fade could cover a whole navigation row and make it read disabled              | GREEN on lane | the fade is reduced to a short scroll hint while bottom clearance keeps rows scrollable clear of it                                  |
 
 This section is side-branch-only on `unit/failed-read-empty`, not merged and not yet audited.
+| sidebar      | bottom navigation boundary | reducing the fade alone left the row clipped by the scrollport boundary | GREEN on lane | navigation sections now open as a compact accordion, the overlay fade is removed rather than merely shortened, and a browser geometry test measures the last visible row opacity and bottom edge |
