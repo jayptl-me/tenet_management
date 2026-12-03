@@ -37,6 +37,8 @@ export interface DataTableProps<T> {
   onSearchChange?: (value: string) => void;
   pagination?: DataTablePagination;
   emptyState?: React.ReactNode;
+  readFailed?: boolean;
+  onRetry?: () => void;
   onRowClick?: (row: T) => void;
   className?: string;
   animate?: boolean;
@@ -91,6 +93,8 @@ export function DataTable<T>({
   onSearchChange,
   pagination,
   emptyState,
+  readFailed = false,
+  onRetry,
   onRowClick,
   className,
   animate = true,
@@ -127,6 +131,27 @@ export function DataTable<T>({
   };
 
   const clearSelection = () => onSelectionChange?.(new Set<string>());
+
+  if (!isLoading && readFailed) {
+    return (
+      <div
+        className="rounded-[var(--radius-xl)] border border-(--border-color) bg-(--color-card-bg) px-6 py-10 text-center shadow-[var(--shadow-sm)]"
+        role="alert"
+      >
+        <p className="text-15 font-semibold text-(--color-text-primary)">
+          The list could not be read
+        </p>
+        <p className="text-13 mt-1 text-(--color-text-muted)">
+          No rows are shown because the read did not complete.
+        </p>
+        {onRetry && (
+          <Button className="mt-4" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
+      </div>
+    );
+  }
 
   // A null empty state means the caller has already explained the failure
   // above the list. Drawing a framed header and an empty 200px body underneath

@@ -823,6 +823,8 @@ function TenantsContent() {
         data={tenants}
         keyExtractor={(row: TenantRow) => row._id}
         isLoading={isLoading}
+        readFailed={Boolean(queryError)}
+        onRetry={queryError ? () => void refetchTenants() : undefined}
         onRowClick={(row) => router.push(`/tenants/${row._id}`)}
         pagination={{
           page,

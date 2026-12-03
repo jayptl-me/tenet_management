@@ -773,6 +773,8 @@ function LaundryContent() {
         data={slots}
         keyExtractor={(row: LaundryRow) => row._id}
         isLoading={isLoading}
+        readFailed={listReadFailed}
+        onRetry={listReadFailed ? () => void refetchLaundry() : undefined}
         onRowClick={(row) => router.push(`/laundry/${row._id}`)}
         pagination={{
           page,

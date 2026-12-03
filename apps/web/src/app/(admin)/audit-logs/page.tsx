@@ -500,6 +500,8 @@ function AuditLogsContent() {
         data={logs}
         keyExtractor={(row: AuditLogRow) => row._id}
         isLoading={isLoading}
+        readFailed={fetchErrorMessage !== ''}
+        onRetry={fetchErrorMessage ? () => void refetchAuditLogs() : undefined}
         onRowClick={(row) => setSelectedLog(row)}
         pagination={{
           page,

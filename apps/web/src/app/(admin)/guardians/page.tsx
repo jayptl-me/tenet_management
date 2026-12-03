@@ -602,6 +602,8 @@ function GuardiansContent() {
         data={visibleGuardians}
         keyExtractor={(row: GuardianRow) => row._id}
         isLoading={isLoading}
+        readFailed={Boolean(queryError)}
+        onRetry={queryError ? () => void refetchGuardians() : undefined}
         onRowClick={(row) => router.push(`/guardians/${row._id}`)}
         pagination={{
           page,
