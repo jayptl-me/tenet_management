@@ -194,6 +194,9 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
             '${b['slotDate']} ${b['slotTime']}',
           ));
     final nextSlot = activeSlots.isEmpty ? null : activeSlots.first;
+    final historySlots = nextSlot == null
+        ? _slots
+        : _slots.where((slot) => !identical(slot, nextSlot)).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -356,7 +359,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      if (_slots.isEmpty && _error == null)
+                      if (historySlots.isEmpty && _error == null)
                         EmptyState(
                           message: 'No laundry slots',
                           hint: 'No slot is booked yet. Use the booking form '
@@ -365,7 +368,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                           onAction: _scrollToBooking,
                         )
                       else
-                        ..._slots.map((s) {
+                        ...historySlots.map((s) {
                           final status = s['status']?.toString() ?? '--';
                           final canCancel =
                               status == 'booked' || status == 'confirmed';

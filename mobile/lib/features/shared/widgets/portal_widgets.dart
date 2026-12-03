@@ -613,6 +613,25 @@ String invoiceMoneyLine(Map<String, dynamic> invoice) {
   return month.isEmpty ? money : '${formatMonthLabel(month)} · $money';
 }
 
+({Object? checkIn, Object? checkOut}) attendanceDisplayTimes(
+  Map<String, dynamic> record,
+) {
+  final sessions =
+      (record['sessions'] as List?)?.whereType<Map>().toList() ?? [];
+  Object? firstIn = record['checkIn'];
+  Object? lastOut = record['checkOut'];
+  if (sessions.isNotEmpty) {
+    firstIn = sessions.first['checkIn'] ?? firstIn;
+    for (final session in sessions.reversed) {
+      if (session['checkOut'] != null) {
+        lastOut = session['checkOut'];
+        break;
+      }
+    }
+  }
+  return (checkIn: firstIn, checkOut: lastOut);
+}
+
 String formatDate(dynamic value) {
   if (value == null) return '—';
   try {

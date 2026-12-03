@@ -463,6 +463,17 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
   }
 
   const checkedOutAt = new Date();
+  const activeSession = [...(record.sessions ?? [])]
+    .reverse()
+    .find((session) => session.checkIn && !session.checkOut);
+  const sessionCheckIn = activeSession?.checkIn ? new Date(activeSession.checkIn) : null;
+  if (sessionCheckIn && checkedOutAt.getTime() < sessionCheckIn.getTime()) {
+    return badRequest(
+      c,
+      'Check-out cannot be earlier than the active check-in.',
+      'CHECKOUT_BEFORE_CHECKIN',
+    );
+  }
   record.checkOut = checkedOutAt;
   record.status = 'present';
   const openSession = [...(record.sessions ?? [])]
