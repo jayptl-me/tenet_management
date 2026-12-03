@@ -644,8 +644,8 @@ export default function DashboardPage() {
       </section>
 
       {/* ── The building ───────────────────────────────────────────── */}
-      <section aria-label="The building" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Surface as="div" variant="card" padding="md" className="lg:col-span-2">
+      <section aria-label="The building" className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <Surface as="div" variant="card" padding="md" className="xl:col-span-2">
           <PanelHeader
             title="The building, bed by bed"
             subtitle={bedsSubtitle}
@@ -706,8 +706,8 @@ export default function DashboardPage() {
       </section>
 
       {/* ── The money ──────────────────────────────────────────────── */}
-      <section aria-label="The money" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Surface as="div" variant="card" padding="md" className="lg:col-span-2">
+      <section aria-label="The money" className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <Surface as="div" variant="card" padding="md" className="xl:col-span-2">
           <PanelHeader
             title={`Money of ${monthName}`}
             subtitle={moneySubtitle}
