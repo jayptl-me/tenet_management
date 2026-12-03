@@ -194,6 +194,10 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
             '${b['slotDate']} ${b['slotTime']}',
           ));
     final nextSlot = activeSlots.isEmpty ? null : activeSlots.first;
+    final nextSlotId = nextSlot == null
+        ? ''
+        : nextSlot['_id']?.toString() ?? nextSlot['id']?.toString() ?? '';
+    final nextSlotCancelling = _cancellingId == nextSlotId;
     final historySlots = nextSlot == null
         ? _slots
         : _slots.where((slot) => !identical(slot, nextSlot)).toList();
@@ -252,6 +256,23 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                                     StatusChip(
                                       label: nextSlot['status']?.toString() ??
                                           'booked',
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Cancel slot',
+                                      iconSize: 20,
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: nextSlotCancelling
+                                          ? null
+                                          : () => _cancelSlot(nextSlotId),
+                                      icon: nextSlotCancelling
+                                          ? const SizedBox(
+                                              width: 16,
+                                              height: 16,
+                                              child: CircularProgressIndicator(
+                                                  strokeWidth: 2),
+                                            )
+                                          : const Icon(Icons.close,
+                                              color: AppTheme.danger),
                                     ),
                                   ],
                                 ),
@@ -370,8 +391,11 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                       else
                         ...historySlots.map((s) {
                           final status = s['status']?.toString() ?? '--';
+                          final moment = slotMoment(s);
                           final canCancel =
-                              status == 'booked' || status == 'confirmed';
+                              (status == 'booked' || status == 'confirmed') &&
+                                  moment != null &&
+                                  moment.isAfter(now);
                           final slotId =
                               s['_id']?.toString() ?? s['id']?.toString() ?? '';
                           final isCancelling = _cancellingId == slotId;
