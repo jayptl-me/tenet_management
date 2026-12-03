@@ -1,0 +1,41 @@
+surface: Next.js production server (`next start`), seeded local API and Mongo fixture
+built_at: 2026-12-03T15:25:00+05:30
+
+source_shas:
+  font_proof_and_theme_compare: 46dee63958f3046fc7631604d4bfc6901d3189b9
+  layout_1024: 5107e537e5f47142036352dfb61244a9146fdccb
+
+commands:
+  font build: env -u NODE_ENV bunx next build; env -u NODE_ENV bunx next start -p 3013
+  layout build: env -u NODE_ENV bunx next build; env -u NODE_ENV bunx next start -p 3014
+  captures: Playwright chromium, viewport as named, scrollY 0, same seeded local data
+
+screen list:
+  images/admin-dashboard-1440-light.png — font offline proof at 1440 light, brutalist
+  images/admin-dashboard-1024-light.png — after layout proof
+  images/admin-dashboard-1024-dark.png — after layout proof
+  images/admin-tenants-1024-light.png — after tenant-table proof
+  images/admin-tenants-1024-dark.png — after tenant-table proof
+  images/theme-compare-dashboard-brutalist-light.png — A-009 comparison
+  images/theme-compare-dashboard-brutalist-dark.png — A-009 comparison
+  images/theme-compare-dashboard-saas-light.png — A-009 comparison
+  images/theme-compare-dashboard-saas-dark.png — A-009 comparison
+
+network proof:
+  The font proof browser context aborted every non-localhost request before network use. Zero external requests were attempted, including zero fonts.googleapis.com or fonts.gstatic.com attempts. Seventeen font files were served from the local Next origin. The generated CSS contains font-display:swap.
+
+theme comparison provenance:
+  Only the effective data-theme/data-mode inputs changed across the four A-009 captures. The theme files themselves were not edited for the comparison. Both captures in each pair used the same server, seed data, 1440x900 viewport and scrollY 0.
+
+layout provenance:
+  The 1024 captures are after-images at the layout branch sha. No before images are packaged here; the before evidence is the measured 224px card width recorded in the commit body, not a reconstructed picture.
+
+known reading note:
+  In the tenant table after capture, the low-value Identity (KYC) column is hidden below xl, the Status pill is fully inside the first viewport, and the remaining actions column is reachable by horizontal table scroll.
+
+dark dashboard before note:
+  There is no dark dashboard before-capture for the earlier chart-axis contrast proof; this courier does not reconstruct one.
+
+manifest retirement:
+  evidence/theme-contrast@0e7b3966c890244e706ef78a7e3ce16ef7ce0e21 retired: accepted content, oversized whole-repo courier, retained unmerged and not deleted.
+  evidence/sweep-03138634@c3dc54c9cd243388370b9efa3ca0520813be7a3a retired: oversized whole-repo courier, retained unmerged and not deleted.

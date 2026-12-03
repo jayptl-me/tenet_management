@@ -1,0 +1,23 @@
+font_before_third_party_requests=7
+font_after_external_requests_attempted=0
+font_after_google_font_requests_attempted=0
+font_after_local_font_requests=17
+font_display_swap=true
+money_tick_computed_font="JetBrains Mono", "JetBrains Mono Fallback", monospace
+money_tick_samples=₹0, ₹13K, ₹25K, ₹38K, ₹50K
+chart_card_width_before_px=224
+chart_card_width_after_px=720
+tenant_table_width_after_px=844
+tenant_table_wrapper_width_after_px=718
+tenant_kyc_visible_below_xl=false
+a009_viewport=1440x900
+a009_scrollY=0
+sha256 1fa10963f16371d90745463a94d2021ea8db42b6d5d7584d68efd31dd81fc700  theme-compare-dashboard-brutalist-dark.png
+sha256 29a1c25544c588917ea22376e77220b416ce22e6b613640c600af87718374151  theme-compare-dashboard-saas-light.png
+sha256 621bd2c00accdbb301f82d970c72a6e96bf0a5d3e90aefcf8756cf0dc9cb6849  admin-tenants-1024-dark.png
+sha256 8e2319a237cb5a8deea152a98c884ae606832d3c548ddd67d1b86fdcfe0a8303  theme-compare-dashboard-brutalist-light.png
+sha256 952ecec14c61e64e613186a177cd2c7280668f6663b8fcb99c4303ffe7416304  admin-dashboard-1024-dark.png
+sha256 97f68a4cd6f1b9c3216e91e046331a08568541dd8d3b123f1c7e90febebe4737  theme-compare-dashboard-saas-dark.png
+sha256 c70193ad979bc8d9cb281412dc6e4aa350867d6df5b4e62f2154acf8c3075f83  admin-tenants-1024-light.png
+sha256 d43ae4700fc3f4d038a03d29dfdd5c7d53e6d12e803ef56e0a623832f3e422b8  admin-dashboard-1024-light.png
+sha256 f182a8e15d056466033108cd1838a56a31985c50d29240be8abbbb7ec6e05644  admin-dashboard-1440-light.png
