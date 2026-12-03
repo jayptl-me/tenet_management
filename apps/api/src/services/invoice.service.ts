@@ -34,10 +34,28 @@ const roomFindById = Room.findById.bind(Room) as unknown as FindByIdFn;
 const billFindOne = ElectricityBill.findOne.bind(ElectricityBill) as unknown as FindOneFn;
 const paymentCreate = Payment.create.bind(Payment) as unknown as CreatePaymentFn;
 
+interface GenerateIssue {
+  tenantId: string;
+  code: string;
+  reason: string;
+}
+
 interface GenerateResult {
   generated: number;
   skipped: number;
   errors: number;
+  skippedDetails: GenerateIssue[];
+  errorDetails: GenerateIssue[];
+}
+
+export class InvoiceValidationError extends Error {
+  code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'InvoiceValidationError';
+    this.code = code;
+  }
 }
 
 interface SingleInvoiceData {
@@ -53,7 +71,13 @@ interface SingleInvoiceData {
  * Skips tenants that already have an invoice for the given month.
  */
 export async function generateMonthlyInvoices(month: string): Promise<GenerateResult> {
-  const result: GenerateResult = { generated: 0, skipped: 0, errors: 0 };
+  const result: GenerateResult = {
+    generated: 0,
+    skipped: 0,
+    errors: 0,
+    skippedDetails: [],
+    errorDetails: [],
+  };
   const activeTenants = await tenantFind(safeFilter({ isActive: true }));
 
   for (const tenantRaw of activeTenants) {
@@ -75,8 +99,19 @@ export async function generateMonthlyInvoices(month: string): Promise<GenerateRe
       await generateSingleInvoice({ tenantId, month });
       result.generated++;
     } catch (err) {
-      logger.error({ err, tenantId, month }, 'Failed to generate invoice for tenant');
-      result.errors++;
+      if (err instanceof InvoiceValidationError && err.code === 'INVOICE_TOTAL_NOT_POSITIVE') {
+        result.skipped++;
+        result.skippedDetails.push({ tenantId, code: err.code, reason: err.message });
+      } else {
+        const reason = err instanceof Error ? err.message : 'Invoice generation failed';
+        logger.error({ err, tenantId, month }, 'Failed to generate invoice for tenant');
+        result.errors++;
+        result.errorDetails.push({
+          tenantId,
+          code: err instanceof InvoiceValidationError ? err.code : 'INVOICE_GENERATION_FAILED',
+          reason,
+        });
+      }
     }
   }
 
@@ -153,6 +188,23 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
     }
   }
 
+  for (const item of lineItems) {
+    if (item.amount < 0) {
+      throw new InvoiceValidationError(
+        'INVOICE_LINE_ITEM_NEGATIVE',
+        'An invoice line cannot be negative because a credit is not representable on an invoice today.',
+      );
+    }
+  }
+
+  const totalAmount = rentAmount + electricityAmount + otherCharges;
+  if (totalAmount <= 0) {
+    throw new InvoiceValidationError(
+      'INVOICE_TOTAL_NOT_POSITIVE',
+      'An invoice must charge something before it can be issued.',
+    );
+  }
+
   const invoiceNumber = await nextInvoiceNumber(month);
 
   let dueDate: Date;
@@ -177,7 +229,7 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
     electricityAmount,
     electricityBillId: electricityBillId ? new mongoose.Types.ObjectId(electricityBillId) : null,
     otherCharges,
-    totalAmount: rentAmount + electricityAmount + otherCharges,
+    totalAmount,
     status: 'sent',
     dueDate,
   });
