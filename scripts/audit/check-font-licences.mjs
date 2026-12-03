@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const pins = {
+  'apps/web/public/fonts/LICENCES.md':
+    '216f3cc96ffdbd8ddaab4ad3a2d1bec35b7617d43790c91997e1b597528bba9a',
   'apps/web/public/fonts/dmsans/OFL.txt':
     '9af36190332437f5ecd09974de43c1f7c77a310a996cdd8ceb25628b458840e1',
   'apps/web/public/fonts/firacode/OFL.txt':
@@ -38,4 +40,4 @@ for (const [path, expected] of Object.entries(pins)) {
 }
 
 if (failed) process.exit(1);
-console.log('font licence pins: 8/8');
+console.log('font licence pins: 9/9');
