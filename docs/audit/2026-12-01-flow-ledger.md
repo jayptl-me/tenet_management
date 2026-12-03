@@ -2347,3 +2347,14 @@ The first `2026-12-03-final-checkpoint-v1` batch at the same product sha was com
 | tenant portal | invoice status | settled money beside a merely sent invoice         | GREEN on lane | capture preparation reconciles direct proof payment rows into the invoice status and balance the product's payment transitions would have maintained |
 
 Automated and browser proof are pending the one-sha full batch. This section is lane-only, not yet audited.
+
+## 2026-12-03 final checkpoint v3 — landed, not yet audited
+
+| feature       | flow             | state                                  | status        | proof                                                                                                                                                         |
+| ------------- | ---------------- | -------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| all surfaces  | exact-sha batch  | one sha across admin and three portals | GREEN on lane | `docs/audit/captures/2026-12-03-final-checkpoint-v3`, 113 screens and 226 images at sha/source_sha `2c91f3bb4774d53be7e8cfede404fec51cde8060`                 |
+| tenant portal | capture census   | all 21 ordered routes photographed     | GREEN on lane | tenant batch `passed: 42, failed: 0`, manifest 21 screens and 42 images, no missing pair halves                                                               |
+| tenant portal | invoice money    | partial invoice matches its money rows | GREEN on lane | invoice detail shows total 8,189, paid 4,000, balance 4,189, rent 8,000 and electricity 189 once; fixture status is Partial                                   |
+| tenant portal | visual remainder | horizontal overflow preserved in proof | PARKED        | invoice detail 430px, invoice list 399px and complaint detail 1039px at a 390px viewport; not fixed in this unit because not money lies, crashes or dead ends |
+
+Capture integrity: 0 byte-identical light/dark pairs, 0 unclaimed images and 0 byte-identical cross-image groups. The batch is landed, not yet audited.
