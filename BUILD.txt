@@ -1,0 +1,9 @@
+sha: 0677c9076a01e5c7c62dd796f4779ddaf240ae27 (git rev-parse 5eb9edd0e9d7c1fc248342c375fc8018f715a91f^)
+source_sha: 0677c9076a01e5c7c62dd796f4779ddaf240ae27 (git rev-parse 5eb9edd0e9d7c1fc248342c375fc8018f715a91f^)
+built_from: exact fresh clone /home/ubuntu/repos/tenet-grade-0677c90
+web_command: exact fresh clone checkout, bun install --frozen-lockfile, env -u NODE_ENV bun run build, env -u NODE_ENV bun run start -- --port 3020
+capture_command: node /tmp/capture-final-prose-0677.mjs
+viewport: 1440x900 scrollY=0
+data: seeded local API at http://localhost:8000/api/v1
+pages: services detail 6b0ee20236b9fb7376debe51; laundry edit 6b0ee20436b9fb7376debe89/edit
+theme_verification: app-config intercepted per capture; data-mode light/dark; body rgb(248, 248, 250) light and rgb(9, 9, 11) dark

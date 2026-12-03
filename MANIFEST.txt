@@ -1,0 +1,6 @@
+# path | bytes | sha256 | page/mode
+images/admin-laundry-edit-1440-dark.png | 122127 | 3827018b35bc9b131aa6607474099a12dc04cdf822750949528ee9a23d4adc56 | laundry-edit dark
+images/admin-laundry-edit-1440-light.png | 121575 | 4e9054f73053e4e946a3e2a4ad2141d5be2050d247ac756c18ab2e1c47417753 | laundry-edit light
+images/admin-services-detail-1440-dark.png | 159544 | 65fcd8be7af4b22b93f76349bfe62e8f6ade2390ea2cb03a8f9e054b266bdfd6 | services-detail dark
+images/admin-services-detail-1440-light.png | 158750 | 71944e2744f5b5f0d7bfddcdfafa9dacbc66e95f019adfde1b3550c208b6547c | services-detail light
+BUILD.txt | 795 | 9fcedf50e0490b03e1d8b3d78889d7b59f21e78df8b6f1bde3901712a08221a0 | build provenance
