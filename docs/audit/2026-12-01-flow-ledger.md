@@ -2622,8 +2622,8 @@ This section is side-branch-only on `unit/failed-read-empty`, not merged and not
 | laundry | cancel from resident portal | the next slot carried no cancel action while a past confirmed row could show one           | GREEN on lane | widget test `the next-slot card can cancel itself` was red before the change and is green after; past rows require a future slot moment |
 | laundry | cancel through API          | a past confirmed booking could be cancelled successfully and returned a misleading success | GREEN on lane | API test `cancelling a past booking is refused with a reason` observed today's 200, then passed with 409 `SLOT_PAST` and human copy     |
 
-This section is side-branch-only on `unit/laundry-cancel-past`, not merged and not yet audited.
-| laundry | cancellation time boundary | malformed slot dates and exact-now boundary behaviour needed to be explicit | GREEN on lane | an unparseable slot moment is refused as safely past; a slot whose moment is exactly now is also refused because cancellation at the start time is too late |
+`unit/laundry-cancel-past` has since merged; the boundary correction is carried forward and strengthened on `unit/laundry-cancel-authority`.
+| laundry | cancellation time boundary | malformed slot dates, malformed times and exact window-end behaviour decide whether cancellation is allowed | GREEN on lane | an unreadable slot date is refused with 409 `SLOT_DATE_UNREADABLE` and office copy rather than allowed or guessed; a valid date with an unparseable time falls back to end-of-day; cancellation uses the server-emitted window end on both server and portal and is refused at or after that end |
 
 ## 2026-12-03 privacy projection unit — side branch only, not yet audited
 
