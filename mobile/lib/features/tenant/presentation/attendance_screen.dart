@@ -486,13 +486,19 @@ class _TenantAttendanceScreenState
                                         ?.copyWith(
                                             fontWeight: FontWeight.w800)),
                               ),
-                              ...entry.value.map((r) => ListCard(
-                                    title: formatDate(r['date']),
-                                    subtitle:
-                                        'In: ${attendanceDisplayTimes(r).checkIn != null ? formatTime(attendanceDisplayTimes(r).checkIn) : '--'} · Out: ${attendanceDisplayTimes(r).checkOut != null ? formatTime(attendanceDisplayTimes(r).checkOut) : '--'}${_verificationLabel(r).isEmpty ? '' : '\n${_verificationLabel(r)}'}',
-                                    trailing: StatusChip(
-                                        label: r['status']?.toString() ?? '--'),
-                                  )),
+                              ...entry.value.map((r) {
+                                final times = attendanceDisplayTimes(r);
+                                final nextDay = attendanceCheckoutIsNextDay(r)
+                                    ? ' next day'
+                                    : '';
+                                return ListCard(
+                                  title: formatDate(r['date']),
+                                  subtitle:
+                                      'In: ${times.checkIn != null ? formatTime(times.checkIn) : '--'} · Out: ${times.checkOut != null ? formatTime(times.checkOut) : '--'}$nextDay${_verificationLabel(r).isEmpty ? '' : '\n${_verificationLabel(r)}'}',
+                                  trailing: StatusChip(
+                                      label: r['status']?.toString() ?? '--'),
+                                );
+                              }),
                             ]),
                     ],
                   ),
