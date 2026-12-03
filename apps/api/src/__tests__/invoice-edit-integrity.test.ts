@@ -320,6 +320,56 @@ describe('Invoice hard deletion is disabled for every record', () => {
   });
 });
 
+describe('Invoice update fields are honest', () => {
+  it('rejects a month change instead of returning 200 with nothing changed', async () => {
+    const s = await seedScenario();
+    const invoiceId = await seedInvoice(s.tenantId, '2026-10');
+
+    const edit = await req('PUT', `/api/v1/invoices/${invoiceId}`, s.adminToken, {
+      month: '2026-11',
+    });
+    expect(edit.status).toBe(400);
+    expect(String((edit.json.error as Json).message)).toContain('cannot be changed');
+
+    const row = await Invoice.findById(invoiceId).lean();
+    expect(row?.month).toBe('2026-10');
+  });
+
+  it('rejects a tenant change instead of returning 200 with nothing changed', async () => {
+    const s = await seedScenario();
+    const other = await seedTenant('other');
+    const invoiceId = await seedInvoice(s.tenantId, '2026-11');
+
+    const edit = await req('PUT', `/api/v1/invoices/${invoiceId}`, s.adminToken, {
+      tenantId: other.tenantId,
+    });
+    expect(edit.status).toBe(400);
+    expect(String((edit.json.error as Json).message)).toContain('cannot be changed');
+
+    const row = await Invoice.findById(invoiceId).lean();
+    expect(String(row?.tenantId)).toBe(s.tenantId);
+  });
+
+  it('derives the invoice amounts from a line-items-only edit', async () => {
+    const s = await seedScenario();
+    const invoiceId = await seedInvoice(s.tenantId, '2026-12');
+
+    const edit = await req('PUT', `/api/v1/invoices/${invoiceId}`, s.adminToken, {
+      lineItems: [
+        { description: 'Room Rent', amount: 8000, type: 'rent' },
+        { description: 'Electricity', amount: 1200, type: 'electricity' },
+        { description: 'Late fee', amount: 300, type: 'other' },
+      ],
+    });
+    expect(edit.status).toBe(200);
+    const data = edit.json.data as Json;
+    expect(data.rentAmount).toBe(8000);
+    expect(data.electricityAmount).toBe(1200);
+    expect(data.otherCharges).toBe(300);
+    expect(data.totalAmount).toBe(9500);
+  });
+});
+
 describe('The aging report and the invoice row report the same numbers', () => {
   it('the outstanding total of the aging report is the balance of the invoice', async () => {
     const s = await seedScenario();

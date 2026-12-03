@@ -754,51 +754,34 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
     }
   }
 
-  // ── Duplicate check: month + tenantId ──
+  // Month and resident identify the obligation itself. Moving an invoice to
+  // another resident or month would rewrite money history, so the office must
+  // void this invoice and issue the correct one instead.
   if (body.month !== undefined || body.tenantId !== undefined) {
-    const checkMonth = body.month ?? invoice.month;
-    const checkTenantId = body.tenantId ?? String(invoice.tenantId);
-    const tenantForMonth = await tenantFindOne({ _id: checkTenantId });
-    const moveIn = (tenantForMonth as { moveInDate?: string | Date } | null)?.moveInDate;
-    if (moveIn) {
-      const moveInDate = new Date(moveIn);
-      if (!Number.isNaN(moveInDate.getTime())) {
-        const moveInMonth = `${moveInDate.getFullYear()}-${String(moveInDate.getMonth() + 1).padStart(2, '0')}`;
-        if (checkMonth < moveInMonth) {
-          return badRequest(
-            c,
-            `Invoice month ${checkMonth} is before the resident moved in (${moveInMonth}). Choose a billing month inside the stay.`,
-            'INVOICE_BEFORE_MOVE_IN',
-          );
-        }
-      }
-    }
-
-    const exists = await Invoice.findOne(
-      safeFilter({
-        tenantId: new mongoose.Types.ObjectId(checkTenantId),
-        month: checkMonth,
-        _id: { $ne: invoice._id },
-      }),
+    return badRequest(
+      c,
+      'Invoice month and resident cannot be changed. Void this invoice and issue the correct one.',
+      'INVOICE_IDENTITY_IMMUTABLE',
     );
-    if (exists) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            code: 'DUPLICATE_INVOICE',
-            message: 'An invoice already exists for this tenant and month.',
-          },
-        },
-        409,
-      );
-    }
   }
 
   if (body.rentAmount !== undefined) invoice.rentAmount = body.rentAmount;
   if (body.electricityAmount !== undefined) invoice.electricityAmount = body.electricityAmount;
   if (body.otherCharges !== undefined) invoice.otherCharges = body.otherCharges;
-  if (body.lineItems !== undefined) invoice.lineItems = body.lineItems;
+  if (body.lineItems !== undefined) {
+    invoice.lineItems = body.lineItems;
+    let rentAmount = 0;
+    let electricityAmount = 0;
+    let otherCharges = 0;
+    for (const item of body.lineItems) {
+      if (item.type === 'rent') rentAmount += item.amount;
+      else if (item.type === 'electricity') electricityAmount += item.amount;
+      else otherCharges += item.amount;
+    }
+    invoice.rentAmount = rentAmount;
+    invoice.electricityAmount = electricityAmount;
+    invoice.otherCharges = otherCharges;
+  }
   if (body.dueDate !== undefined) invoice.dueDate = new Date(body.dueDate);
   if (body.status !== undefined) invoice.status = body.status;
   if (body.status === 'cancelled' && currentStatus !== 'cancelled') {
