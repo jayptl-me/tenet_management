@@ -32,6 +32,7 @@ import { FormPage } from '@/components/ui/FormPage';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 import { tenantLabel, tenantSublabel } from '@/lib/resource-select-presets';
 import { clsx } from 'clsx';
+import { formatMonthLabel } from '@/lib/format';
 
 interface LineItemInput {
   id: string;
@@ -215,7 +216,7 @@ function NewInvoiceForm() {
       setLineItems([
         {
           id: 'item-rent-initial',
-          description: `Room Rent (${month})`,
+          description: `Room Rent (${formatMonthLabel(month)})`,
           amount: tenantDetail.monthlyRent,
           type: 'rent',
         },
@@ -225,7 +226,9 @@ function NewInvoiceForm() {
     setLineItemOwner({ tenantId, month });
     setLineItems((prev) =>
       prev.map((item) =>
-        item.id === 'item-rent-initial' ? { ...item, description: `Room Rent (${month})` } : item,
+        item.id === 'item-rent-initial'
+          ? { ...item, description: `Room Rent (${formatMonthLabel(month)})` }
+          : item,
       ),
     );
   }
@@ -242,7 +245,7 @@ function NewInvoiceForm() {
       ...prev,
       {
         id: `item-elec-${Date.now()}`,
-        description: `Electricity Charges (${month})`,
+        description: `Electricity Charges (${formatMonthLabel(month)})`,
         amount: elecShare.tenantShare,
         type: 'electricity',
       },
@@ -456,7 +459,9 @@ function NewInvoiceForm() {
                 <div className="mt-4 flex items-start gap-2.5 rounded-(--radius-md) border border-(--color-danger-300) bg-(--color-danger-50) p-3 text-xs font-medium text-(--color-danger-900)">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-(--color-danger-600)" />
                   <div>
-                    <p className="font-bold">This resident already has an invoice for {month}.</p>
+                    <p className="font-bold">
+                      This resident already has an invoice for {formatMonthLabel(month)}.
+                    </p>
                     <p className="mt-1">
                       The office keeps one invoice per resident and month, so a second one is
                       refused. Open the invoice below and edit it, or bill a different month.
@@ -488,7 +493,7 @@ function NewInvoiceForm() {
                       >
                         <span>
                           {open.invoiceNumber ?? open._id.slice(-6)}
-                          {open.month ? ` · ${open.month}` : ''}
+                          {open.month ? ` · ${formatMonthLabel(open.month)}` : ''}
                           {open.status ? ` · ${open.status.replace(/_/g, ' ')}` : ''}
                         </span>
                         <span className="tabular-nums">
@@ -533,7 +538,10 @@ function NewInvoiceForm() {
                     size="sm"
                     variant="outline"
                     onClick={() =>
-                      addLineItem(`Room Rent (${month})`, tenantDetail?.monthlyRent ?? 0)
+                      addLineItem(
+                        `Room Rent (${formatMonthLabel(month)})`,
+                        tenantDetail?.monthlyRent ?? 0,
+                      )
                     }
                   >
                     + Rent
@@ -543,7 +551,10 @@ function NewInvoiceForm() {
                     size="sm"
                     variant={elecShare && !isElecAdded ? 'primary' : 'outline'}
                     onClick={() =>
-                      addLineItem(`Electricity Charges (${month})`, elecShare?.tenantShare ?? 0)
+                      addLineItem(
+                        `Electricity Charges (${formatMonthLabel(month)})`,
+                        elecShare?.tenantShare ?? 0,
+                      )
                     }
                   >
                     {elecShare ? `+ Electricity (₹${elecShare.tenantShare})` : '+ Electricity'}
@@ -566,7 +577,10 @@ function NewInvoiceForm() {
                   size="sm"
                   variant="outline"
                   onClick={() =>
-                    addLineItem(`Room Rent (${month})`, tenantDetail?.monthlyRent ?? 0)
+                    addLineItem(
+                      `Room Rent (${formatMonthLabel(month)})`,
+                      tenantDetail?.monthlyRent ?? 0,
+                    )
                   }
                 >
                   + Rent
@@ -575,7 +589,12 @@ function NewInvoiceForm() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => addLineItem(`Electricity (${month})`, elecShare?.tenantShare ?? 0)}
+                  onClick={() =>
+                    addLineItem(
+                      `Electricity (${formatMonthLabel(month)})`,
+                      elecShare?.tenantShare ?? 0,
+                    )
+                  }
                 >
                   {elecShare ? `+ Elec (₹${elecShare.tenantShare})` : '+ Electricity'}
                 </Button>
@@ -594,9 +613,9 @@ function NewInvoiceForm() {
                   <div className="flex items-center gap-2">
                     <Zap className="h-4 w-4 shrink-0 text-(--color-brand-600)" />
                     <p className="text-xs font-semibold text-(--color-brand-900)">
-                      Electricity bill for {month} is ready: {elecShare.unitsConsumed} units
-                      consumed in Room {elecShare.roomNumber}. Tenant share is ₹
-                      {elecShare.tenantShare.toLocaleString('en-IN')}.
+                      Electricity bill for {formatMonthLabel(month)} is ready:{' '}
+                      {elecShare.unitsConsumed} units consumed in Room {elecShare.roomNumber}.
+                      Tenant share is ₹{elecShare.tenantShare.toLocaleString('en-IN')}.
                     </p>
                   </div>
                   <Button
@@ -809,7 +828,9 @@ function NewInvoiceForm() {
               <div className="space-y-2.5 pt-1 text-xs">
                 <div className="flex justify-between text-(--color-text-secondary)">
                   <span>Billing Period</span>
-                  <span className="font-semibold text-(--color-text-primary)">{month}</span>
+                  <span className="font-semibold text-(--color-text-primary)">
+                    {formatMonthLabel(month)}
+                  </span>
                 </div>
                 <div className="flex justify-between text-(--color-text-secondary)">
                   <span>Due Date</span>
