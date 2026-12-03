@@ -489,7 +489,7 @@ class _TenantAttendanceScreenState
                               ...entry.value.map((r) => ListCard(
                                     title: formatDate(r['date']),
                                     subtitle:
-                                        'In: ${r['checkIn'] != null ? formatTime(r['checkIn']) : '--'} · Out: ${r['checkOut'] != null ? formatTime(r['checkOut']) : '--'}${_verificationLabel(r).isEmpty ? '' : '\n${_verificationLabel(r)}'}',
+                                        'In: ${attendanceDisplayTimes(r).checkIn != null ? formatTime(attendanceDisplayTimes(r).checkIn) : '--'} · Out: ${attendanceDisplayTimes(r).checkOut != null ? formatTime(attendanceDisplayTimes(r).checkOut) : '--'}${_verificationLabel(r).isEmpty ? '' : '\n${_verificationLabel(r)}'}',
                                     trailing: StatusChip(
                                         label: r['status']?.toString() ?? '--'),
                                   )),
