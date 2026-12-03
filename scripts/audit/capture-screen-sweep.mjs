@@ -134,6 +134,19 @@ async function shotWeb(page, dir, name, width, mode, report) {
     .catch(() => '');
   report.push({ file, surface: 'web', width, mode, text: text.slice(0, 3000), hash: sha(file) });
 }
+async function mapLimit(items, limit, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const index = next++;
+        results[index] = await worker(items[index]);
+      }
+    }),
+  );
+  return results;
+}
 async function captureWeb(browser, adminAuth, ids) {
   const out = `${ROOT}/web`;
   const receiptOut = `${RECEIPTS}/web`;
@@ -145,7 +158,9 @@ async function captureWeb(browser, adminAuth, ids) {
   const routes = webRoutes(ids);
   const report = [];
   const seen = new Set();
-  for (const width of (process.env.WIDTHS ?? '1440,1024').split(',').map(Number)) {
+  const widths = (process.env.WIDTHS ?? '1440,1024').split(',').map(Number);
+  const jobs = widths.flatMap((width) => routes.map((item) => ({ width, item })));
+  await mapLimit(jobs, Number(process.env.CAPTURE_CONCURRENCY ?? 4), async ({ width, item }) => {
     const context = await browser.newContext({ viewport: { width, height: 1000 } });
     await context.addInitScript(
       ({ auth }) => {
@@ -165,17 +180,14 @@ async function captureWeb(browser, adminAuth, ids) {
       { auth: adminAuth },
     );
     const page = await context.newPage();
-    for (const item of routes) {
-      await page
-        .goto(`${WEB}${item.route}`, { waitUntil: 'domcontentloaded', timeout: 20000 })
-        .catch((e) => report.push({ route: item.route, error: String(e) }));
-      await page.waitForTimeout(width === 1440 ? 1400 : 500);
-      for (const mode of ['light', 'dark'])
-        await shotWeb(page, out, item.name, width, mode, report);
-      seen.add(`${item.name}-${width}`);
-    }
+    await page
+      .goto(`${WEB}${item.route}`, { waitUntil: 'domcontentloaded', timeout: 20000 })
+      .catch((e) => report.push({ route: item.route, error: String(e) }));
+    await page.waitForTimeout(width === 1440 ? 1400 : 500);
+    for (const mode of ['light', 'dark']) await shotWeb(page, out, item.name, width, mode, report);
+    seen.add(`${item.name}-${width}`);
     await context.close();
-  }
+  });
   for (const key of seen) record(receiptOut, key);
   writeFileSync(
     `${receiptOut}/MANIFEST.txt`,
@@ -236,8 +248,13 @@ async function capturePortal(browser, auths, ids) {
   );
   const report = [];
   const seen = new Set();
-  for (const group of portalRoutes(ids)) {
-    for (const mode of ['light', 'dark']) {
+  const jobs = portalRoutes(ids).flatMap((group) =>
+    group.routes.flatMap((route) => ['light', 'dark'].map((mode) => ({ group, route, mode }))),
+  );
+  await mapLimit(
+    jobs,
+    Number(process.env.CAPTURE_CONCURRENCY ?? 4),
+    async ({ group, route, mode }) => {
       const context = await browser.newContext({
         viewport: { width: 390, height: 900 },
         colorScheme: mode,
@@ -256,36 +273,34 @@ async function capturePortal(browser, auths, ids) {
           { auth },
         );
       const page = await context.newPage();
-      for (const route of group.routes) {
-        const name = `portal-${group.role}-${slug(route)}`;
-        await page
-          .goto(`${PORTAL}/#${route}`, { waitUntil: 'domcontentloaded', timeout: 25000 })
-          .catch((e) => report.push({ route, error: String(e) }));
-        await page.waitForTimeout(Number(process.env.PORTAL_WAIT_MS ?? 4500));
-        await page
-          .evaluate(() =>
-            document
-              .querySelector('flt-semantics-placeholder')
-              ?.dispatchEvent(new MouseEvent('click', { bubbles: true })),
-          )
-          .catch(() => {});
-        await page.waitForTimeout(600);
-        const file = `${out}/${name}-${mode}.png`;
-        await page.screenshot({ path: file, fullPage: false });
-        const text = (
-          await page
-            .locator('flt-semantics')
-            .allInnerTexts()
-            .catch(() => [])
+      const name = `portal-${group.role}-${slug(route)}`;
+      await page
+        .goto(`${PORTAL}/#${route}`, { waitUntil: 'domcontentloaded', timeout: 25000 })
+        .catch((e) => report.push({ route, error: String(e) }));
+      await page.waitForTimeout(Number(process.env.PORTAL_WAIT_MS ?? 4500));
+      await page
+        .evaluate(() =>
+          document
+            .querySelector('flt-semantics-placeholder')
+            ?.dispatchEvent(new MouseEvent('click', { bubbles: true })),
         )
-          .join(' ')
-          .slice(0, 3000);
-        report.push({ file, surface: group.role, mode, text, hash: sha(file) });
-        seen.add(name);
-      }
+        .catch(() => {});
+      await page.waitForTimeout(600);
+      const file = `${out}/${name}-${mode}.png`;
+      await page.screenshot({ path: file, fullPage: false });
+      const text = (
+        await page
+          .locator('flt-semantics')
+          .allInnerTexts()
+          .catch(() => [])
+      )
+        .join(' ')
+        .slice(0, 3000);
+      report.push({ file, surface: group.role, mode, text, hash: sha(file) });
+      seen.add(name);
       await context.close();
-    }
-  }
+    },
+  );
   for (const name of seen) record(receiptOut, name);
   writeFileSync(
     `${receiptOut}/MANIFEST.txt`,
