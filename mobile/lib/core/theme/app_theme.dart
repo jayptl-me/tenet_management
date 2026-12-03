@@ -21,13 +21,14 @@ class PortalThemeTokens extends ThemeExtension<PortalThemeTokens> {
       required this.accent,
       required this.onAccent,
       required this.border,
+      required this.skeleton,
       required this.radius,
       required this.borderWidth,
       required this.editorial,
       required this.neumorph});
   final PortalThemeId id;
   final String label;
-  final Color bg, card, text, muted, accent, onAccent, border;
+  final Color bg, card, text, muted, accent, onAccent, border, skeleton;
   final double radius, borderWidth;
   final bool editorial, neumorph;
   @override
@@ -60,6 +61,9 @@ PortalThemeTokens _tokens(_Spec s, Brightness b) {
       accent: _c(x[4]),
       onAccent: _c(x[5]),
       border: _c(x[6]),
+      skeleton: Color.alphaBlend(
+          _c(x[2]).withValues(alpha: b == Brightness.light ? 0.14 : 0.22),
+          _c(x[1])),
       radius: s.radius,
       borderWidth: s.borderWidth,
       editorial: s.editorial,

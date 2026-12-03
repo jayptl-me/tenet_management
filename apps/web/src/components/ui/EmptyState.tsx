@@ -16,18 +16,29 @@ export interface EmptyStateProps {
     onClick: () => void;
   };
   className?: string;
+  /** Table and list bodies use the bare variant: no second frame inside the container. */
+  variant?: 'bare' | 'framed';
 }
 
 // ── Component ──────────────────────────────────────────
 
-export function EmptyState({ icon, title, description, action, className }: EmptyStateProps) {
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+  className,
+  variant = 'bare',
+}: EmptyStateProps) {
   return (
     <motion.div
       variants={fadeScaleIn}
       initial="hidden"
       animate="visible"
       className={clsx(
-        'flex flex-col items-center justify-center rounded-[var(--radius-xl)] border border-(--border-color) bg-(--color-card-bg) px-8 py-14 text-center shadow-[var(--shadow-card)]',
+        'flex flex-col items-center justify-center px-8 py-12 text-center',
+        variant === 'framed' &&
+          'rounded-[var(--radius-xl)] border border-(--border-color) bg-(--color-card-bg) py-14 shadow-[var(--shadow-card)]',
         className,
       )}
     >

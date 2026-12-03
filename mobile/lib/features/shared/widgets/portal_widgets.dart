@@ -187,6 +187,62 @@ class FeatureDisabledWidget extends StatelessWidget {
   }
 }
 
+/// A permission failure is not retryable by the same resident account.
+/// It gives one safe route back and names the office as the place to ask.
+class PermissionDeniedPanel extends StatelessWidget {
+  const PermissionDeniedPanel({
+    super.key,
+    required this.message,
+    required this.backLabel,
+    required this.onBack,
+  });
+
+  final String message;
+  final String backLabel;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.lock_outline, size: 48, color: colorScheme.error),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: colorScheme.onSurface,
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Ask the office if you think this account should have access.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: 240,
+              child: FilledButton.tonal(
+                onPressed: onBack,
+                child: Text(backLabel),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class ErrorBanner extends StatelessWidget {
   const ErrorBanner({
     super.key,
@@ -402,7 +458,7 @@ class _SkeletonBlockState extends State<SkeletonBlock>
       vsync: this,
       duration: const Duration(milliseconds: 1000),
     )..repeat(reverse: true);
-    _animation = Tween<double>(begin: 0.35, end: 0.85).animate(
+    _animation = Tween<double>(begin: 0.62, end: 0.95).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
     );
   }
@@ -430,7 +486,9 @@ class _SkeletonBlockState extends State<SkeletonBlock>
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = Theme.of(context).colorScheme.surfaceContainerHighest;
+    final tokens = Theme.of(context).extension<PortalThemeTokens>();
+    final baseColor = tokens?.skeleton ??
+        Theme.of(context).colorScheme.surfaceContainerHighest;
     final block = Container(
       width: widget.width,
       height: widget.height,
@@ -476,25 +534,42 @@ class SkeletonList extends StatelessWidget {
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: height != null
-                    ? SkeletonBlock(height: height!)
-                    : const Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SkeletonBlock(width: 140, height: 16),
-                                SizedBox(height: 8),
-                                SkeletonBlock(width: 200, height: 12),
-                              ],
+                child: LayoutBuilder(
+                  builder: (context, cardConstraints) {
+                    final width = cardConstraints.maxWidth;
+                    return Column(
+                      mainAxisAlignment: height != null
+                          ? MainAxisAlignment.center
+                          : MainAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SkeletonBlock(
+                                      width: width * 0.46, height: 15),
+                                  const SizedBox(height: 8),
+                                  SkeletonBlock(
+                                      width: width * 0.68, height: 11),
+                                ],
+                              ),
                             ),
-                          ),
-                          SizedBox(width: 12),
-                          SkeletonBlock(
-                              width: 60, height: 24, borderRadius: 999),
+                            const SizedBox(width: 12),
+                            const SkeletonBlock(
+                                width: 54, height: 22, borderRadius: 999),
+                          ],
+                        ),
+                        if ((height ?? 80) >= 88) ...[
+                          const SizedBox(height: 10),
+                          SkeletonBlock(width: width * 0.56, height: 11),
                         ],
-                      ),
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ),
