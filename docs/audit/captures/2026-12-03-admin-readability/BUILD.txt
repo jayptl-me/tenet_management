@@ -1,0 +1,7 @@
+sha: 40d27a7b092c3d1378434ebdcedc1a74cedfa114
+source_sha: 40d27a7b092c3d1378434ebdcedc1a74cedfa114
+built_at: 2026-12-03T08:04:39.039Z
+surface: admin
+admin_command: exact 40d27a7b092c3d1378434ebdcedc1a74cedfa114 clean clone, bun run start on port 3001
+portal_command: not run; tenant surface is not claimed by this admin-only batch
+screens: batch-admin-readability-nav-dashboard,batch-admin-readability-new-complaint,batch-admin-readability-room-detail
