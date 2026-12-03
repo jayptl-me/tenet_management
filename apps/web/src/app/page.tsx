@@ -676,8 +676,6 @@ export default function LandingPage() {
               variants={fadeScaleIn}
               className="rounded-xl border border-(--color-brand-400) bg-(--color-brand-500) p-8 text-center text-white shadow-(--shadow-lg)"
             >
-              <p className="text-5xl font-bold">500+</p>
-              <p className="text-13 mt-1 font-medium text-(--color-brand-100)">Happy Residents</p>
               <div className="mt-8 grid grid-cols-2 gap-3">
                 {[
                   { val: '24×7', label: 'Security' },
