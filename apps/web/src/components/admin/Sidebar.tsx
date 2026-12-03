@@ -249,9 +249,7 @@ export function Sidebar() {
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(
-    new Set(navSections.map((section) => section.id)),
-  );
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
   const [pinned, setPinned] = useState<string[]>(loadPinned);
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [appliedPath, setAppliedPath] = useState<string | undefined>(undefined);
@@ -500,8 +498,9 @@ export function Sidebar() {
         </div>
       )}
 
-      {/* Nav sections. The scrollport gets bottom clearance and a fade so a row
-          is never sliced silently where the pinned footer begins. */}
+      {/* Nav sections are an accordion, so the first render stays compact instead
+          of forcing the operator to read a cropped row. Bottom clearance keeps the
+          end of scrollable content visually separate from the pinned footer. */}
       <div className="relative min-h-0 flex-1">
         <div className="h-full space-y-3 overflow-y-auto px-2 pt-2 pb-24">
           {/* Pinned section */}
@@ -586,13 +585,6 @@ export function Sidebar() {
             </div>
           )}
         </div>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-4"
-          style={{
-            background: 'linear-gradient(to top, var(--color-surface-100) 0%, transparent 100%)',
-          }}
-        />
       </div>
 
       {/* Footer */}
