@@ -9,6 +9,7 @@ import { Room } from '../models/room.js';
 import { User } from '../models/user.js';
 import { Tenant } from '../models/tenant.js';
 import { AppConfig } from '../models/appConfig.js';
+import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { invalidateFeatureFlagCache } from '../middleware/featureFlags.js';
 import { signAccessToken } from '../lib/jwt.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
@@ -388,6 +389,82 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
     expect(secondOut.status).toBe(200);
     const finalSessions = (secondOut.json.data as AnyDoc).sessions as AnyDoc[];
     expect(finalSessions[1].checkOut).toBeTruthy();
+  });
+
+  it('office-entered 09:00 is stored as 09:00 in the business timezone', async () => {
+    const { tenant, adminToken } = await seedTestTenant();
+    const res = await req('POST', '/api/v1/attendance/manual', {
+      token: adminToken,
+      body: {
+        tenantId: String(tenant._id),
+        date: '2026-12-02',
+        checkIn: '09:00',
+        status: 'present',
+        method: 'manual',
+      },
+    });
+    expect(res.status).toBe(201);
+    const row = await AttendanceRecord.findOne({ tenantId: tenant._id, date: '2026-12-02' }).lean();
+    expect(row?.checkIn?.toISOString()).toBe('2026-12-02T03:30:00.000Z');
+  });
+
+  it('saving the same office attendance record twice does not move its time', async () => {
+    const { tenant, adminToken } = await seedTestTenant();
+    const created = await req('POST', '/api/v1/attendance/manual', {
+      token: adminToken,
+      body: {
+        tenantId: String(tenant._id),
+        date: '2026-12-03',
+        checkIn: '09:00',
+        status: 'present',
+        method: 'manual',
+      },
+    });
+    expect(created.status).toBe(201);
+    const first = await AttendanceRecord.findOne({
+      tenantId: tenant._id,
+      date: '2026-12-03',
+    }).lean();
+    expect(first?.checkIn).toBeTruthy();
+    const shownInIst = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(first!.checkIn!);
+    expect(shownInIst).toBe('09:00');
+
+    const id = String(first!._id);
+    for (let i = 0; i < 2; i += 1) {
+      const edit = await req('PUT', `/api/v1/attendance/${id}`, {
+        token: adminToken,
+        body: { checkInTime: shownInIst },
+      });
+      expect(edit.status).toBe(200);
+    }
+    const finalRow = await AttendanceRecord.findById(id).lean();
+    expect(finalRow?.checkIn?.toISOString()).toBe('2026-12-03T03:30:00.000Z');
+  });
+
+  it('rejects an unparseable office-entered attendance time instead of clearing it', async () => {
+    const { tenant, adminToken } = await seedTestTenant();
+    const created = await req('POST', '/api/v1/attendance/manual', {
+      token: adminToken,
+      body: {
+        tenantId: String(tenant._id),
+        date: '2026-12-04',
+        checkIn: '09:00',
+        status: 'present',
+        method: 'manual',
+      },
+    });
+    expect(created.status).toBe(201);
+    const row = await AttendanceRecord.findOne({ tenantId: tenant._id, date: '2026-12-04' }).lean();
+    const edit = await req('PUT', `/api/v1/attendance/${String(row?._id)}`, {
+      token: adminToken,
+      body: { checkInTime: 'not-a-time' },
+    });
+    expect(edit.status).toBe(400);
   });
 
   it('Notification & Audit log flow: create, deliver to tenant, read/unread status, and audit log tracking', async () => {

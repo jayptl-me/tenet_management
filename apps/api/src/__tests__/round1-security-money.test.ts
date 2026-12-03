@@ -26,6 +26,7 @@ import invoiceRoutes from '../routes/invoices.js';
 import tenantRoutes from '../routes/tenants.js';
 import authRoutes from '../routes/auth.js';
 import dashboardRoutes from '../routes/dashboard.js';
+import appConfigRoutes from '../routes/appConfig.js';
 import { updateInvoicePaymentStatus } from '../services/payment-status.service.js';
 import { generateSingleInvoice } from '../services/invoice.service.js';
 import {
@@ -51,6 +52,7 @@ api.route('/invoices', invoiceRoutes);
 api.route('/tenants', tenantRoutes);
 api.route('/auth', authRoutes);
 api.route('/dashboard', dashboardRoutes);
+api.route('/app-config', appConfigRoutes);
 app.route('/', api);
 
 async function req(method: string, path: string, opts: { token?: string; body?: unknown } = {}) {
@@ -435,6 +437,39 @@ describe('round one money truth', () => {
     });
     await updateInvoicePaymentStatus(String(invoice._id));
     expect((await Invoice.findById(invoice._id).lean())?.status).toBe('partial');
+  });
+
+  it('public app config never exposes the attendance geofence', async () => {
+    await AppConfig.findOneAndUpdate(
+      {},
+      {
+        $set: {
+          attendanceGeofence: {
+            latitude: 18.5204,
+            longitude: 73.8567,
+            radiusMeters: 150,
+            maxAccuracyMeters: 100,
+          },
+        },
+      },
+      { upsert: true },
+    );
+    const publicRes = await req('GET', '/api/v1/app-config');
+    expect(publicRes.status).toBe(200);
+    expect((publicRes.json.data as Json).attendanceGeofence).toBeUndefined();
+
+    const admin = await User.create({
+      name: 'Config Admin',
+      email: `config-admin-${Date.now()}@example.com`,
+      phone: `+9198${String(Date.now()).slice(-8)}`,
+      passwordHash: 'x',
+      role: 'admin',
+    });
+    const adminRes = await req('GET', '/api/v1/app-config', {
+      token: await tokenFor(admin, 'admin'),
+    });
+    expect(adminRes.status).toBe(200);
+    expect((adminRes.json.data as Json).attendanceGeofence).toBeTruthy();
   });
 
   it('forgot password says to ask the office when the mailer is unavailable', async () => {
