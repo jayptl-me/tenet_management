@@ -770,13 +770,53 @@ if (tenants.length >= 3 && admin) {
   // pass per person so every view of that pass carries the same host and state.
   // Earlier proof runs already wrote duplicate realistic-looking rows; archive
   // the duplicates in place and keep one canonical pass for each visitor.
-  const passRegistration = new Date();
-  passRegistration.setHours(14, 45, 0, 0);
+  const passRegistration = new Date(now.getTime() - 6 * 60 * 60000);
+  const activePassExpected = new Date(now.getTime() - 120 * 60000);
+  const activePassArrival = new Date(now.getTime() - 90 * 60000);
+  const departedPassExpected = new Date(now.getTime() - 240 * 60000);
+  const departedPassArrival = new Date(now.getTime() - 230 * 60000);
+  const departedPassDeparture = new Date(now.getTime() - 60 * 60000);
   const canonicalPasses = [
-    ['Kabir Malhotra', tenants[0], 'Family visit', '+919876501231', 'arrived', arrival, null],
-    ['Nisha Rao', tenants[1], 'Dinner with Priya', '+919876501232', 'departed', arrival, departure],
-    ['Meera Iyer', tenants[2], 'Weekend visit', '+919876501233', 'cancelled', null, null],
-    ['Arjun Shah', tenants[0], 'College admission visit', '+919876501234', 'expected', null, null],
+    [
+      'Kabir Malhotra',
+      tenants[0],
+      'Family visit',
+      '+919876501231',
+      'arrived',
+      activePassExpected,
+      activePassArrival,
+      null,
+    ],
+    [
+      'Nisha Rao',
+      tenants[1],
+      'Dinner with Priya',
+      '+919876501232',
+      'departed',
+      departedPassExpected,
+      departedPassArrival,
+      departedPassDeparture,
+    ],
+    [
+      'Meera Iyer',
+      tenants[2],
+      'Weekend visit',
+      '+919876501233',
+      'cancelled',
+      visitorTime,
+      null,
+      null,
+    ],
+    [
+      'Arjun Shah',
+      tenants[0],
+      'College admission visit',
+      '+919876501234',
+      'expected',
+      visitorTime,
+      null,
+      null,
+    ],
   ];
   for (const [
     visitorName,
@@ -784,6 +824,7 @@ if (tenants.length >= 3 && admin) {
     purpose,
     visitorPhone,
     status,
+    passExpectedArrival,
     checkIn,
     checkOut,
   ] of canonicalPasses) {
@@ -814,7 +855,7 @@ if (tenants.length >= 3 && admin) {
       visitorName,
       visitorPhone,
       purpose,
-      expectedArrival: visitorTime,
+      expectedArrival: passExpectedArrival,
       actualArrival: checkIn,
       actualDeparture: checkOut,
       status,
