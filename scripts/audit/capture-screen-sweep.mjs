@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { assertThemePair } from './image-pair-guard.mjs';
 import { execSync } from 'node:child_process';
 
 const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
@@ -120,11 +121,38 @@ function webRoutes(ids) {
   }
   return routes;
 }
-async function shotWeb(page, dir, name, width, mode, report) {
+async function waitForObservableTheme(page, mode) {
+  await page.waitForFunction(
+    (m) => {
+      const root = document.documentElement;
+      const parts = getComputedStyle(document.body).backgroundColor.match(/\d+/g)?.map(Number);
+      if (!parts || parts.length < 3) return false;
+      const luminance = (0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]) / 255;
+      return (
+        root.getAttribute('data-mode') === m && (m === 'dark' ? luminance < 0.5 : luminance > 0.5)
+      );
+    },
+    mode,
+    { timeout: 10000 },
+  );
+}
+async function installDeterministicTheme(page, mode) {
+  const pattern = '**/api/v1/app-config';
+  await page.unroute(pattern).catch(() => {});
+  await page.route(pattern, (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { theme: { preset: 'saas', mode } } }),
+    }),
+  );
   await page.evaluate((m) => {
-    document.documentElement.setAttribute('data-mode', m);
     localStorage.setItem('tenet-theme', JSON.stringify({ preset: 'saas', mode: m }));
   }, mode);
+}
+async function shotWeb(page, dir, name, width, mode, report) {
+  await installDeterministicTheme(page, mode);
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
+  await waitForObservableTheme(page, mode);
   await page.waitForTimeout(350);
   const file = `${dir}/${name}-${width}-${mode}.png`;
   await page.screenshot({ path: file, fullPage: false });
@@ -132,7 +160,15 @@ async function shotWeb(page, dir, name, width, mode, report) {
     .locator('body')
     .innerText()
     .catch(() => '');
-  report.push({ file, surface: 'web', width, mode, text: text.slice(0, 3000), hash: sha(file) });
+  report.push({
+    file,
+    surface: 'web',
+    screen: name,
+    width,
+    mode,
+    text: text.slice(0, 3000),
+    hash: sha(file),
+  });
 }
 async function mapLimit(items, limit, worker) {
   const results = new Array(items.length);
@@ -188,17 +224,34 @@ async function captureWeb(browser, adminAuth, ids) {
     seen.add(`${item.name}-${width}`);
     await context.close();
   });
+  assertReportThemePairs(report, 'web');
   for (const key of seen) record(receiptOut, key);
   writeFileSync(
     `${receiptOut}/MANIFEST.txt`,
     report
       .filter((x) => x.file)
-      .map((x) => `${x.width}x${x.mode} ${x.file}`)
+      .map((x) => `${x.screen} ${x.width}px ${x.mode} ${x.file}`)
       .join('\n') + '\n',
   );
   writeFileSync(`${out}/capture-report.json`, JSON.stringify(report, null, 2));
   return { screens: seen.size, images: report.filter((x) => x.file).length };
 }
+
+function assertReportThemePairs(report, surface) {
+  const groups = new Map();
+  for (const shot of report.filter((x) => x.file)) {
+    const base = shot.file.replace(/-(light|dark)\.png$/, '');
+    if (!groups.has(base)) groups.set(base, []);
+    groups.get(base).push(shot);
+  }
+  for (const [base, pair] of groups) {
+    const light = pair.find((x) => x.mode === 'light');
+    const dark = pair.find((x) => x.mode === 'dark');
+    if (!light || !dark) throw new Error(`${surface} capture missing a mode for ${base}`);
+    assertThemePair(light.file, dark.file);
+  }
+}
+
 function portalRoutes(ids) {
   const tenant = [
     '/tenant',
@@ -244,7 +297,7 @@ async function capturePortal(browser, auths, ids) {
   writeReceipt(
     receiptOut,
     'resident-guardian-visitor-portal',
-    `portal_command: exact ${SHA} clean clone, flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1, python http.server on port 8081`,
+    `portal_command: exact ${SHA} clean clone, flutter build web --release --base-href /, python http.server on port 8081`,
   );
   const report = [];
   const seen = new Set();
@@ -296,17 +349,18 @@ async function capturePortal(browser, auths, ids) {
       )
         .join(' ')
         .slice(0, 3000);
-      report.push({ file, surface: group.role, mode, text, hash: sha(file) });
+      report.push({ file, surface: group.role, screen: name, mode, text, hash: sha(file) });
       seen.add(name);
       await context.close();
     },
   );
+  assertReportThemePairs(report, 'portal');
   for (const name of seen) record(receiptOut, name);
   writeFileSync(
     `${receiptOut}/MANIFEST.txt`,
     report
       .filter((x) => x.file)
-      .map((x) => `${x.surface}-${x.mode} ${x.file}`)
+      .map((x) => `${x.screen} 390px ${x.mode} ${x.file}`)
       .join('\n') + '\n',
   );
   writeFileSync(`${out}/capture-report.json`, JSON.stringify(report, null, 2));
@@ -340,7 +394,7 @@ try {
   if (SURFACES.includes('portal'))
     results.portal = await capturePortal(
       browser,
-      { tenant: tenantAuth, guardian: guardianAuth },
+      { tenant: tenantAuth, guardian: guardianAuth, visitor: tenantAuth },
       ids,
     );
   console.log(JSON.stringify(results));
