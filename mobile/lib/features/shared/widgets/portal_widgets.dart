@@ -618,8 +618,8 @@ String invoiceMoneyLine(Map<String, dynamic> invoice) {
 ) {
   final sessions =
       (record['sessions'] as List?)?.whereType<Map>().toList() ?? [];
-  Object? firstIn = record['checkIn'];
-  Object? lastOut = record['checkOut'];
+  Object? firstIn = record['checkIn'] ?? record['checkInTime'];
+  Object? lastOut = record['checkOut'] ?? record['checkOutTime'];
   if (sessions.isNotEmpty) {
     firstIn = sessions.first['checkIn'] ?? firstIn;
     for (final session in sessions.reversed) {
