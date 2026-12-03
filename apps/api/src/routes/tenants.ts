@@ -1924,10 +1924,10 @@ async function buildDuesSummary(tenant: Record<string, unknown>) {
     const remaining = settlement?.balance ?? null;
     const invDoc = inv as unknown as {
       electricityAmount?: number;
-      lineItems?: Array<{ description: string; amount: number }>;
+      lineItems?: Array<{ description: string; amount: number; type?: string }>;
     };
     const lineElec = (invDoc.lineItems || [])
-      .filter((li) => /electricity/i.test(li.description))
+      .filter((li) => li.type === 'electricity')
       .reduce((s, li) => s + (li.amount || 0), 0);
     const electricityAmount = invDoc.electricityAmount ?? lineElec;
     // Pro-rate electricity portion of remaining balance
