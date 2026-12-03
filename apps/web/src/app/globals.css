@@ -1,6 +1,3 @@
-/* ── Fonts (all 8 families, display:swap for all themes) ──── */
-@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Fira+Code:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
-
 @import 'tailwindcss';
 
 /* ── Dark Variant Wiring ────────────────────────────────
@@ -107,9 +104,9 @@
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.12), 0 4px 16px rgba(0, 0, 0, 0.06);
 
   /* Typography */
-  --font-display: 'Inter', 'SF Pro Display', system-ui, sans-serif;
-  --font-body: 'Inter', 'SF Pro Text', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', monospace;
+  --font-display: var(--font-inter), 'SF Pro Display', system-ui, sans-serif;
+  --font-body: var(--font-inter), 'SF Pro Text', system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), var(--font-fira-code), 'SF Mono', monospace;
 
   /* Transition */
   --transition-duration: 150ms;
