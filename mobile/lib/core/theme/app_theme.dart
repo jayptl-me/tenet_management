@@ -74,7 +74,7 @@ const _specs = [
   _Spec(
       PortalThemeId.softClay,
       'Soft Clay',
-      [0xF3EDE6, 0xFFFBF6, 0x2B2521, 0x8A7F76, 0xB4553A, 0xFFFFFF, 0xE7DDD3],
+      [0xF3EDE6, 0xFFFBF6, 0x2B2521, 0x6B6259, 0xB4553A, 0xFFFFFF, 0xE7DDD3],
       [0x221D19, 0x2C2621, 0xF1E9E1, 0xB3A79C, 0xD97757, 0x1A1512, 0x3A332C],
       14),
   _Spec(
@@ -93,14 +93,14 @@ const _specs = [
   _Spec(
       PortalThemeId.softNeumorph,
       'Soft Neumorph',
-      [0xEEF1F7, 0xEEF1F7, 0x2A2F45, 0x6B7390, 0x5C6BFF, 0xFFFFFF, 0xE2E6F0],
+      [0xEEF1F7, 0xEEF1F7, 0x2A2F45, 0x5F6680, 0x5C6BFF, 0xFFFFFF, 0xE2E6F0],
       [0x12141C, 0x1A1D28, 0xE6E9F5, 0x9AA2BF, 0x7C8AFF, 0x0E1020, 0x232838],
       20,
       neumorph: true),
   _Spec(
       PortalThemeId.sageSand,
       'Sage & Sand',
-      [0xF2F4EC, 0xFBFCF7, 0x243024, 0x6E7A66, 0x5F7A52, 0xFFFFFF, 0xDDE3D3],
+      [0xF2F4EC, 0xFBFCF7, 0x243024, 0x5F6D59, 0x5F7A52, 0xFFFFFF, 0xDDE3D3],
       [0x161A14, 0x1E231A, 0xE8EDE2, 0xA3B096, 0x8FA97E, 0x10160E, 0x2C3526],
       16),
   _Spec(
@@ -194,6 +194,7 @@ class AppTheme {
             onError: Colors.white,
             surface: t.card,
             onSurface: t.text,
+            onSurfaceVariant: t.muted,
             outline: t.border,
             outlineVariant: t.border),
         extensions: [t]);
