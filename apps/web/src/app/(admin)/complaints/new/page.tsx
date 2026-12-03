@@ -131,6 +131,7 @@ function ComplaintForm() {
   }, [prefilledCategory, setValue]);
 
   const selectedTenantId = useWatch({ control, name: 'tenantId' });
+  const selectedPriority = useWatch({ control, name: 'priority' });
 
   // Default the room to the tenant's own room (server enforces it for tenants;
   // admins may override for common-area filings).
@@ -326,13 +327,27 @@ function ComplaintForm() {
                 {...register('priority')}
               />
               <div className="flex flex-wrap gap-1" aria-label="Priority scale">
-                {PRIORITY_OPTIONS.map((opt) => (
-                  <StatusBadge
-                    key={opt.value}
-                    variant={statusToVariant(opt.value)}
-                    label={opt.label}
-                  />
-                ))}
+                {PRIORITY_OPTIONS.map((opt) => {
+                  const active = opt.value === selectedPriority;
+                  return active ? (
+                    <StatusBadge
+                      key={opt.value}
+                      variant={statusToVariant(opt.value)}
+                      label={opt.label}
+                    />
+                  ) : (
+                    <span
+                      key={opt.value}
+                      className="font-display inline-flex items-center gap-1.5 rounded-[var(--radius-full)] border-[length:var(--bw-default)] border-(--border-color) px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-(--color-text-secondary)"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full bg-(--color-text-muted)"
+                      />
+                      {opt.label}
+                    </span>
+                  );
+                })}
               </div>
             </div>
           </FormGrid>

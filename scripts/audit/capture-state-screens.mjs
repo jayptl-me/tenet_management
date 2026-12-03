@@ -33,7 +33,7 @@ function receipt(dir, surface) {
   );
 }
 receipt(ADMIN_OUT, 'admin');
-receipt(TENANT_OUT, 'tenant');
+if (process.env.SKIP_TENANT !== '1') receipt(TENANT_OUT, 'tenant');
 
 import { readFileSync, statSync } from 'node:fs';
 

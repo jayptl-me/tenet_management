@@ -63,6 +63,27 @@ function mapMealFeedback(doc: Record<string, unknown>) {
   };
 }
 
+function formatMealDayForResident(dateStr: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return dateStr;
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  const month = months[Number(match[2]) - 1];
+  return month ? `${Number(match[3])} ${month} ${match[1]}` : dateStr;
+}
+
 // ── Resident notifications ────────────────────────────────
 // A resident who rates the food is waiting to hear what the kitchen did
 // about it. The recipient is the tenant who left the feedback, resolved from
@@ -384,7 +405,7 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
           { path: 'user', select: 'name email phone' },
           {
             path: 'room',
-            select: 'roomNumber floor',
+            select: 'roomNumber floorId',
             populate: { path: 'floor', select: 'label floorNumber' },
           },
         ],
@@ -417,7 +438,7 @@ meals.get('/:id', authGuard, adminOnly, async (c) => {
         { path: 'userId', select: 'name email phone' },
         {
           path: 'roomId',
-          select: 'roomNumber floor',
+          select: 'roomNumber floorId',
           populate: { path: 'floor', select: 'label floorNumber' },
         },
       ],
@@ -485,7 +506,7 @@ meals.put(
       // did about it.
       if (body.status !== undefined && body.status !== previous.status) {
         const mealLabel = String(previous.mealType ?? 'meal');
-        const mealDate = String(previous.date ?? '');
+        const mealDate = formatMealDayForResident(String(previous.date ?? ''));
         await notifyTenantOfMealFeedback(previous.tenantId, {
           title: 'Meal feedback update',
           body:

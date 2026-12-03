@@ -336,7 +336,10 @@ export function FloorServiceGrid({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1">
                   <span className={`inline-block h-2 w-2 flex-shrink-0 rounded-full ${cfg.dot}`} />
-                  <span className={`truncate text-xs font-semibold ${cfg.text}`}>
+                  <span
+                    className={`text-xs leading-tight font-semibold break-words ${cfg.text}`}
+                    title={resolveLabel(svc.serviceType)}
+                  >
                     {resolveLabel(svc.serviceType)}
                   </span>
                 </div>

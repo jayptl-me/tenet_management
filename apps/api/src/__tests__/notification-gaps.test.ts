@@ -360,7 +360,31 @@ describe('Notification gaps: a state change a resident waits on notifies them', 
     expect(mine).toHaveLength(1);
     expect(mine[0]!.type).toBe('meal_feedback');
     expect(String(mine[0]!.body)).toContain('lunch');
+    expect(String(mine[0]!.body)).toContain('1 Oct 2026');
+    expect(String(mine[0]!.body)).not.toContain('2026-10-01');
     expect(dataOf(mine[0]!).feedbackId).toBe(String(feedback._id));
+  });
+
+  it('meal feedback detail carries the resident floor through the room', async () => {
+    const { adminToken } = await seedAdmin();
+    const { floorId, floorLabel } = await seedFloor();
+    const { roomId } = await seedRoom(floorId);
+    const { tenantId } = await seedResident('meal-floor', roomId);
+    const feedback = await mealCreate({
+      tenantId,
+      date: '2026-10-01',
+      mealType: 'lunch',
+      rating: 3,
+      categories: ['taste'],
+      status: 'submitted',
+    });
+
+    const res = await req('GET', `/api/v1/meals/${String(feedback._id)}`, adminToken);
+    expect(res.status).toBe(200);
+    const tenant = (res.json.data as AnyDoc).tenant as AnyDoc;
+    const room = tenant.room as AnyDoc;
+    const floor = room.floor as AnyDoc;
+    expect(floor.label).toBe(floorLabel);
   });
 
   it('a confirmed laundry slot notifies the resident who booked it', async () => {

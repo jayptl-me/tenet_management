@@ -25,7 +25,7 @@ export function niceCeiling(value: number): number {
   const magnitude = 10 ** Math.floor(Math.log10(roughStep));
   const scaled = roughStep / magnitude;
   const steps =
-    value < 100 && Number.isInteger(value) ? [1, 2, 4, 5, 10] : [1, 1.25, 1.5, 2, 2.5, 4, 5, 10];
+    value < 100 && Number.isInteger(value) ? [1, 2, 3, 4, 5, 10] : [1, 1.25, 1.5, 2, 2.5, 4, 5, 10];
   const step = (steps.find((candidate) => scaled <= candidate) ?? 10) * magnitude;
   return step * 4;
 }
@@ -241,7 +241,7 @@ export function LineChart({
                   key={`y-label-${i}`}
                   x={6}
                   y={Math.min(chartAreaH - 6, Math.max(7, gr.y))}
-                  fill="var(--chart-axis)"
+                  fill="var(--color-text-secondary)"
                   fontFamily="var(--font-mono, monospace)"
                   fontSize={11}
                   fontWeight={500}
@@ -326,7 +326,9 @@ export function LineChart({
                   textAnchor={
                     index === 0 ? 'start' : index === labels.length - 1 ? 'end' : 'middle'
                   }
-                  fill={hoverIdx === index ? 'var(--color-text-primary)' : 'var(--chart-axis)'}
+                  fill={
+                    hoverIdx === index ? 'var(--color-text-primary)' : 'var(--color-text-secondary)'
+                  }
                   fontSize={11}
                   fontWeight={hoverIdx === index ? 700 : 500}
                 >
