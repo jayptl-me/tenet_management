@@ -434,7 +434,7 @@ class _ComplaintCard extends StatelessWidget {
                           formatDate(createdAt),
                           style: TextStyle(
                             fontSize: 11,
-                            color: colorScheme.outline,
+                            color: colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
