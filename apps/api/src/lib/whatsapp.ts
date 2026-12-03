@@ -1,3 +1,5 @@
+import { formatHumanDate, formatHumanMonth, formatMoneyINR } from './presentation.js';
+
 /**
  * Zero-dependency WhatsApp share URL builder.
  * Uses https://wa.me/ deep link — no API keys, no templates, no paid messaging.
@@ -33,10 +35,10 @@ export function formatInvoiceShareText(params: {
   const lines = [
     `Hello ${params.tenantName},`,
     '',
-    `Your invoice for ${params.month} is ready:`,
+    `Your invoice for ${formatHumanMonth(params.month)} is ready:`,
     `Room: ${params.roomNumber}`,
     `Invoice: ${params.invoiceNumber}`,
-    `Amount Due: Rs.${params.totalAmount.toLocaleString('en-IN')}`,
+    `Amount Due: ${formatMoneyINR(params.totalAmount)}`,
     '',
     `Pay via UPI: ${params.upiId}`,
     '',
@@ -58,7 +60,7 @@ export function formatPaymentReminderText(params: {
   const lines = [
     `Hello ${params.tenantName},`,
     '',
-    `Reminder: Your payment of Rs.${params.amount.toLocaleString('en-IN')} for ${params.month} is due by ${params.dueDate}.`,
+    `Reminder: Your payment of ${formatMoneyINR(params.amount)} for ${formatHumanMonth(params.month)} is due by ${formatHumanDate(params.dueDate)}.`,
     '',
     `Pay via UPI: ${params.upiId}`,
     '',

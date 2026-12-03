@@ -2372,3 +2372,12 @@ Capture integrity: 0 byte-identical light/dark pairs, 0 unclaimed images and 0 b
 | audit capture | phone proof   | full-page stills preserved horizontal dead space       | GREEN on lane | portal capture stills are clipped to the configured phone width after the full-height render                                               |
 
 Automated checks before commit: root typecheck exit 0; Flutter analyze exit 0; Flutter tests 78/78; presentation formatter tests 4/4. Browser proof is pending the one-sha full batch. This section is lane-only, not yet audited.
+
+### Copy-format sweep correction — lane only, not yet audited
+
+| feature       | flow          | state                                                      | status        | proof                                                                                                                                |
+| ------------- | ------------- | ---------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| notifications | resident copy | scheduler, job-route, laundry and WhatsApp copy still raw  | GREEN on lane | overdue month, laundry date and WhatsApp invoice/payment share text now use the same money/date/month presentation rules             |
+| audit capture | fixture truth | old capture-database notifications kept pre-fix raw shapes | GREEN on lane | capture preparation rewrites visible notification text in place, leaves machine data untouched and removes no row; bad-count check 0 |
+
+Automated checks for this correction: API typecheck exit 0; API tests 31/31 files, 191/191 tests. Browser proof is pending the one-sha full batch. This section is lane-only, not yet audited.
