@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/network/open_bytes.dart';
 import '../../../core/network/open_bytes_web.dart'
     if (dart.library.io) '../../../core/network/open_bytes_web_stub.dart';
@@ -28,6 +29,7 @@ class _TenantInvoiceDetailScreenState
   bool _loading = true;
   String? _error;
   bool _pdfLoading = false;
+  bool _permissionDenied = false;
 
   @override
   void initState() {
@@ -39,6 +41,7 @@ class _TenantInvoiceDetailScreenState
     setState(() {
       _loading = true;
       _error = null;
+      _permissionDenied = false;
     });
     try {
       final data = await ref
@@ -76,6 +79,7 @@ class _TenantInvoiceDetailScreenState
       if (!mounted) return;
       setState(() {
         _error = userErrorMessage(e);
+        _permissionDenied = e is ApiException && e.statusCode == 403;
         _loading = false;
       });
     }
@@ -140,7 +144,14 @@ class _TenantInvoiceDetailScreenState
                 padding: const EdgeInsets.all(16),
                 children: [
                   if (_error != null) ...[
-                    ErrorBanner(message: _error!, onRetry: _load),
+                    if (_permissionDenied)
+                      PermissionDeniedPanel(
+                        message: _error!,
+                        backLabel: 'Back to invoices',
+                        onBack: () => context.go('/tenant/invoices'),
+                      )
+                    else
+                      ErrorBanner(message: _error!, onRetry: _load),
                     const SizedBox(height: 12),
                   ],
                   if (_electricityError) ...[

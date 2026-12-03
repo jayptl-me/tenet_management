@@ -253,7 +253,9 @@ export function DataTable<T>({
                   colSpan={columns.length + (selectable ? 1 : 0)}
                   className="px-4 py-16 text-center"
                 >
-                  {emptyState ?? (
+                  {emptyState !== undefined ? (
+                    emptyState
+                  ) : (
                     <div className="flex flex-col items-center gap-2">
                       <p className="text-15 font-semibold text-(--color-text-muted)">
                         No data found
