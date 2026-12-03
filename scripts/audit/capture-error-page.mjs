@@ -38,8 +38,19 @@ try {
     }, mode);
     const page = await context.newPage();
     const response = await page.goto(`${WEB}/crash-capture`, { waitUntil: 'domcontentloaded' });
-    if (!response) throw new Error('crash capture route did not respond');
-    await page.waitForTimeout(1200);
+    if (!response || response.status() !== 500) {
+      throw new Error(`expected real 500 error boundary, got ${response?.status()}`);
+    }
+    await page.waitForTimeout(1000);
+    await page.evaluate((m) => {
+      document.documentElement.setAttribute('data-mode', m);
+      localStorage.setItem('tenet-theme', JSON.stringify({ preset: 'saas', mode: m }));
+    }, mode);
+    const text = await page.locator('body').innerText();
+    if (!text.includes('This page could not finish loading.') || !text.includes('Try again')) {
+      throw new Error('error boundary copy absent');
+    }
+    await page.waitForTimeout(500);
     await page.screenshot({ path: `${OUT}/batch-error-page-${mode}.png`, fullPage: false });
     await context.close();
     console.log(`captured batch-error-page-${mode}`);
