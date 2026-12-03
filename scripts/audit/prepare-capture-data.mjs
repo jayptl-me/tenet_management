@@ -946,6 +946,14 @@ if (tenants.length >= 3 && admin) {
     );
   }
 
+  await db
+    .collection('appconfigs')
+    .updateMany(
+      {},
+      { $set: { 'amenityDefinitions.$[amenity].applicableComplaintCategories': ['geyser'] } },
+      { arrayFilters: [{ 'amenity.key': 'geyser' }] },
+    );
+
   await db.collection('attendancerecords').updateMany(
     { tenantId: tenants[0]._id, date: today },
     {
