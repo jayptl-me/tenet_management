@@ -568,6 +568,47 @@ if (tenants.length >= 3 && admin) {
       )
     )
       inserted.visitors += 1;
+
+    const visitor = await db.collection('visitors').findOne({ visitorName, tenantId: tenant._id });
+    if (visitor?.approvedBy) {
+      const approvalExists = await db.collection('auditlogs').findOne({
+        action: 'visitor_approve',
+        resource: 'visitor',
+        resourceId: String(visitor._id),
+      });
+      if (!approvalExists) {
+        const approvalTime = new Date(now.getTime() - 45 * 60000);
+        await db.collection('auditlogs').insertOne({
+          userId: visitor.approvedBy,
+          action: 'visitor_approve',
+          resource: 'visitor',
+          resourceId: String(visitor._id),
+          details: { previousStatus: 'cancelled', status: 'expected' },
+          timestamp: approvalTime,
+          createdAt: approvalTime,
+        });
+      }
+      if (visitor.status === 'cancelled') {
+        const cancelExists = await db.collection('auditlogs').findOne({
+          action: 'update',
+          resource: 'visitor',
+          resourceId: String(visitor._id),
+          'details.transition': 'cancel',
+        });
+        if (!cancelExists) {
+          const cancelTime = new Date(now.getTime() - 30 * 60000);
+          await db.collection('auditlogs').insertOne({
+            userId: visitor.approvedBy,
+            action: 'update',
+            resource: 'visitor',
+            resourceId: String(visitor._id),
+            details: { transition: 'cancel', previousStatus: 'expected', status: 'cancelled' },
+            timestamp: cancelTime,
+            createdAt: cancelTime,
+          });
+        }
+      }
+    }
   }
 
   // Attendance has a unique resident/day key even for archived rows. Restore an
