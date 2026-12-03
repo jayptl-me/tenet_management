@@ -28,6 +28,7 @@ import {
   Scale,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { humanizeMonthText, formatMonthLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -774,7 +775,7 @@ export default function InvoiceDetailPage() {
                         >
                           <span>
                             {open.invoiceNumber ?? open._id.slice(-6)}
-                            {open.month ? ` · ${open.month}` : ''}
+                            {open.month ? ` · ${formatMonthLabel(open.month)}` : ''}
                           </span>
                           <span className="tabular-nums">
                             {typeof open.remaining === 'number'
@@ -1092,7 +1093,7 @@ export default function InvoiceDetailPage() {
                       key={idx}
                       className="flex items-center justify-between px-6 py-3 font-semibold text-(--color-text-primary)"
                     >
-                      <span>{item.description}</span>
+                      <span>{humanizeMonthText(item.description)}</span>
                       <span className="text-right tabular-nums">{formatCurrency(item.amount)}</span>
                     </div>
                   ))}

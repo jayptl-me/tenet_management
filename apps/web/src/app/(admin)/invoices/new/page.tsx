@@ -32,7 +32,7 @@ import { FormPage } from '@/components/ui/FormPage';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 import { tenantLabel, tenantSublabel } from '@/lib/resource-select-presets';
 import { clsx } from 'clsx';
-import { formatMonthLabel } from '@/lib/format';
+import { formatDateLabel, formatMonthLabel } from '@/lib/format';
 
 interface LineItemInput {
   id: string;
@@ -835,7 +835,7 @@ function NewInvoiceForm() {
                 <div className="flex justify-between text-(--color-text-secondary)">
                   <span>Due Date</span>
                   <span className="font-semibold text-(--color-text-primary)">
-                    {dueDate || '5th of the billing month'}
+                    {dueDate ? formatDateLabel(dueDate) : '5th of the billing month'}
                   </span>
                 </div>
                 <div className="flex justify-between text-(--color-text-secondary)">
