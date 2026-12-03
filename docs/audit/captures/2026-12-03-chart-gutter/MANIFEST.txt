@@ -1,0 +1,16 @@
+web dashboard-chart-1-1024-dark.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/dashboard-chart-1-1024-dark.png
+web dashboard-chart-1-1024-light.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/dashboard-chart-1-1024-light.png
+web dashboard-chart-1-1440-dark.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/dashboard-chart-1-1440-dark.png
+web dashboard-chart-1-1440-light.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/dashboard-chart-1-1440-light.png
+web dashboard-chart-2-1024-dark.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/dashboard-chart-2-1024-dark.png
+web dashboard-chart-2-1024-light.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/dashboard-chart-2-1024-light.png
+web dashboard-chart-2-1440-dark.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/dashboard-chart-2-1440-dark.png
+web dashboard-chart-2-1440-light.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/dashboard-chart-2-1440-light.png
+web dashboard-chart-3-1024-dark.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/dashboard-chart-3-1024-dark.png
+web dashboard-chart-3-1024-light.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/dashboard-chart-3-1024-light.png
+web dashboard-chart-3-1440-dark.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/dashboard-chart-3-1440-dark.png
+web dashboard-chart-3-1440-light.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/dashboard-chart-3-1440-light.png
+web invoices-chart-1-1024-dark.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/invoices-chart-1-1024-dark.png
+web invoices-chart-1-1024-light.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/invoices-chart-1-1024-light.png
+web invoices-chart-1-1440-dark.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/invoices-chart-1-1440-dark.png
+web invoices-chart-1-1440-light.png /home/ubuntu/repos/tenet-management/docs/audit/captures/2026-12-03-chart-gutter/images/web/invoices-chart-1-1440-light.png
