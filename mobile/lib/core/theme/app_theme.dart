@@ -166,6 +166,24 @@ class AppTheme {
     );
   }
 
+  static ({Color bg, Color text, Color border}) dangerBannerColors(
+    BuildContext context,
+  ) {
+    if (Theme.of(context).brightness == Brightness.dark) {
+      final tokens = tokensOf(context);
+      return (
+        bg: Color.alphaBlend(danger.withValues(alpha: 0.16), tokens.card),
+        text: dangerDark,
+        border: dangerDark.withValues(alpha: 0.45),
+      );
+    }
+    return (
+      bg: dangerSoft,
+      text: dangerText,
+      border: danger.withValues(alpha: 0.35),
+    );
+  }
+
   static List<PortalThemeTokens> themes(Brightness b) =>
       [for (final s in _specs) _tokens(s, b)];
   static PortalThemeTokens tokensOf(BuildContext context) =>
@@ -188,6 +206,10 @@ class AppTheme {
             brightness: brightness,
             primary: t.accent,
             onPrimary: t.onAccent,
+            primaryContainer: Color.alphaBlend(
+                t.accent.withValues(alpha: brightness == Brightness.dark ? .22 : .16),
+                t.card),
+            onPrimaryContainer: t.text,
             secondary: t.accent,
             onSecondary: t.onAccent,
             error: danger,
@@ -252,7 +274,7 @@ class AppTheme {
             fillColor: t.card,
             border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(t.radius),
-                borderSide: BorderSide(color: t.border, width: t.borderWidth)),
+                borderSide: BorderSide(color: t.muted, width: t.borderWidth)),
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 14)),
         filledButtonTheme: FilledButtonThemeData(

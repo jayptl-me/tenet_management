@@ -14,8 +14,8 @@
   --color-brand-300: #5eead4;
   --color-brand-400: #2dd4bf;
   --color-brand-500: #14b8a6;
-  --color-brand-600: #0d9488;
-  --color-brand-700: #0f766e;
+  --color-brand-600: #0f766e;
+  --color-brand-700: #115e59;
   --color-brand-800: #115e59;
   --color-brand-900: #134e4a;
   --color-brand-950: #042f2e;
@@ -255,7 +255,7 @@
   /* Chart / data-viz */
   --chart-grid: var(--color-surface-200);
   --chart-grid-strong: var(--color-surface-300);
-  --chart-axis: var(--color-surface-500);
+  --chart-axis: var(--color-surface-600);
   --chart-label: var(--color-surface-600);
   --chart-bar: var(--color-brand-500);
   --chart-bar-secondary: var(--color-surface-300);
@@ -557,7 +557,7 @@
   /* Chart / data-viz - dark */
   --chart-grid: var(--color-surface-200);
   --chart-grid-strong: var(--color-surface-300);
-  --chart-axis: var(--color-surface-500);
+  --chart-axis: var(--color-surface-600);
   --chart-label: var(--color-surface-600);
   --chart-bar: var(--color-brand-500);
   --chart-bar-secondary: var(--color-surface-300);
