@@ -2553,3 +2553,12 @@ Exact clean-clone grade at `d18442077b1db2131e17b16d6790126f78714c24` is GREEN w
 | visitor operations      | resident arrive/depart | tenant self-service stamping is absent                                    | OPEN          | queued as DQ-001 because making residents stamp gate events changes the operating model                                               |
 | typography              | numeric truth          | numbers are not consistently mono across both surfaces                    | OPEN          | queued as DQ-002 because the fix needs a shared numeric typography token                                                              |
 | dashboard chart         | axis labels            | placement is unresolved                                                   | OPEN          | queued as DQ-003 and parked for Jay as A-007; `LineChart.tsx` was not touched                                                         |
+
+## 2026-12-03 invented proof removal unit — side branch only, not yet audited
+
+| feature       | flow                 | state                                                                                       | status        | proof                                                                                                                              |
+| ------------- | -------------------- | ------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| public landing | testimonials         | an empty testimonial configuration fell back to two invented named residents and quotes     | GREEN on lane | render test was red before removal; empty config now renders no testimonials section or testimonial navigation target                  |
+| public landing | marketing statistics | `99% Occupancy` and `4.8 Avg Rating` were hard-coded twice with no query behind either      | GREEN on lane | all four literals were removed without replacement; render test asserts neither value appears for an empty configuration             |
+
+This section is side-branch-only on `unit/no-invented-proof`, not merged and not yet audited.
