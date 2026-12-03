@@ -196,7 +196,8 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
   const tenantUserId = tenant.userId;
   if (tenantUserId) {
     try {
-      const dueDateText = formatHumanDate(dueDate.toISOString().slice(0, 10));
+      const dueDateIso = dueDate.toISOString().slice(0, 10);
+      const dueDateText = formatHumanDate(dueDateIso);
       await createNotification({
         targetType: 'individual',
         targetIds: [String(tenantUserId)],
@@ -208,7 +209,7 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
           invoiceNumber,
           month,
           amount: String(invoice.totalAmount),
-          dueDate: dueDateText,
+          dueDate: dueDateIso,
         },
         sendPush: true,
       });
