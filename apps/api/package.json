@@ -9,7 +9,7 @@
     "start": "bun run dist/index.js",
     "lint": "oxlint src/",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=2",
     "test:watch": "vitest",
     "seed": "bun run src/scripts/seed.ts",
     "seed:dashboard": "bun run src/scripts/seed-dashboard-telemetry.ts",

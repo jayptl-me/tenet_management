@@ -14,8 +14,8 @@
   --color-brand-300: #fcd34d;
   --color-brand-400: #fbbf24;
   --color-brand-500: #f59e0b;
-  --color-brand-600: #d97706;
-  --color-brand-700: #b45309;
+  --color-brand-600: #b45309;
+  --color-brand-700: #92400e;
   --color-brand-800: #92400e;
   --color-brand-900: #78350f;
   --color-brand-950: #451a03;
@@ -145,9 +145,9 @@
   --glass-border: var(--border-color);
 
   /* Typography - Bold, chunky, uppercase monospace labels */
-  --font-display: 'Syne', sans-serif;
-  --font-body: 'DM Sans', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-display: var(--font-syne), sans-serif;
+  --font-body: var(--font-dm-sans), sans-serif;
+  --font-mono: var(--font-jetbrains-mono), monospace;
 
   /* Transition - Fast, snappy */
   --transition-duration: 150ms;
@@ -218,9 +218,9 @@
   --badge-danger-bg: var(--color-danger-100);
   --badge-danger-text: var(--color-danger-800);
   --badge-danger-border: var(--color-danger-200);
-  --badge-info-bg: var(--color-brand-100);
-  --badge-info-text: var(--color-brand-800);
-  --badge-info-border: var(--color-brand-200);
+  --badge-info-bg: var(--color-info-100);
+  --badge-info-text: var(--color-info-800);
+  --badge-info-border: var(--color-info-200);
   --badge-neutral-bg: var(--color-surface-100);
   --badge-neutral-text: var(--color-text-secondary);
   --badge-neutral-border: var(--color-surface-200);
@@ -246,7 +246,7 @@
   /* Chart / data-viz */
   --chart-grid: var(--color-surface-200);
   --chart-grid-strong: var(--color-surface-300);
-  --chart-axis: var(--color-surface-500);
+  --chart-axis: var(--color-surface-600);
   --chart-label: var(--color-surface-600);
   --chart-bar: var(--color-brand-500);
   --chart-bar-secondary: var(--color-surface-300);
@@ -422,9 +422,9 @@
   --glass-border: var(--border-color);
 
   /* Typography - Same as light (dark mode does not inherit light block) */
-  --font-display: 'Syne', sans-serif;
-  --font-body: 'DM Sans', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-display: var(--font-syne), sans-serif;
+  --font-body: var(--font-dm-sans), sans-serif;
+  --font-mono: var(--font-jetbrains-mono), monospace;
 
   /* Transition - Same as light */
   --transition-duration: 150ms;
@@ -531,7 +531,7 @@
   /* Chart / data-viz dark */
   --chart-grid: var(--color-surface-200);
   --chart-grid-strong: var(--color-surface-300);
-  --chart-axis: var(--color-surface-500);
+  --chart-axis: var(--color-surface-600);
   --chart-label: var(--color-surface-600);
   --chart-bar: var(--color-brand-500);
   --chart-bar-secondary: var(--color-surface-300);
