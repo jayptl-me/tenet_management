@@ -259,10 +259,13 @@ export function LineChart({
     );
   }
 
-  // ── Modern Smooth Area/Line Mode ───────────────────────
+  // ── Measured Area/Line Mode ────────────────────────────
+  const xForIndex = (index: number) =>
+    data.length <= 1 ? padX + innerW / 2 : padX + (index / (data.length - 1)) * innerW;
+
   const pointsFor = (key: string) =>
     data.map((d, i) => {
-      const x = data.length <= 1 ? padX + innerW / 2 : padX + (i / (data.length - 1)) * innerW;
+      const x = xForIndex(i);
       const val = d[key] ?? 0;
       const y = chartAreaH - ((val - minVal) / range) * chartAreaH;
       return { x, y, val };
@@ -278,8 +281,7 @@ export function LineChart({
     return { ...line, pts, curveD, areaD };
   });
 
-  const activeX =
-    hoverIdx !== null && data.length > 1 ? padX + (hoverIdx / (data.length - 1)) * innerW : null;
+  const activeX = hoverIdx !== null ? xForIndex(hoverIdx) : null;
 
   return (
     <div className="w-full" role="region" aria-label="Trend chart">
@@ -312,9 +314,9 @@ export function LineChart({
           onMouseLeave={() => setHoverIdx(null)}
         >
           <svg
-            viewBox={`0 0 ${width} ${chartAreaH}`}
+            viewBox={`0 0 ${width} ${chartAreaH + baselineH}`}
             width={width}
-            height={chartAreaH}
+            height={chartAreaH + baselineH}
             className="block overflow-visible"
             role="img"
           >
@@ -374,7 +376,7 @@ export function LineChart({
                 />
               ))}
 
-            {/* Smooth Curves */}
+            {/* Measured trend lines */}
             {seriesData.map((s) => (
               <path
                 key={`curve-${s.key}`}
@@ -428,6 +430,25 @@ export function LineChart({
                   </g>
                 );
               })}
+
+            {/* X-axis labels sit at the same measured x positions as the points. */}
+            {labels.map((label, index) =>
+              index % labelInterval === 0 ? (
+                <text
+                  key={`x-label-${index}`}
+                  x={xForIndex(index)}
+                  y={chartAreaH + 17}
+                  textAnchor={
+                    index === 0 ? 'start' : index === labels.length - 1 ? 'end' : 'middle'
+                  }
+                  fill={hoverIdx === index ? 'var(--color-text-primary)' : 'var(--chart-axis)'}
+                  fontSize={10}
+                  fontWeight={hoverIdx === index ? 700 : 500}
+                >
+                  {label}
+                </text>
+              ) : null,
+            )}
           </svg>
 
           {/* Invisible Interactive Column Scrubbers for Snappy Hover */}
@@ -446,9 +467,9 @@ export function LineChart({
             <div
               className="pointer-events-none absolute z-20 transition-all duration-75"
               style={{
-                left: `${((hoverIdx + 0.5) / data.length) * 100}%`,
-                top: '0px',
-                transform: `translate(${hoverIdx === 0 ? '0%' : hoverIdx === data.length - 1 ? '-100%' : '-50%'}, -110%)`,
+                left: activeX ?? 0,
+                top: 8,
+                transform: `translateX(${hoverIdx === 0 ? '0%' : hoverIdx === data.length - 1 ? '-100%' : '-50%'})`,
               }}
             >
               <div className={clsx(chartTooltipClass, 'min-w-[130px] shadow-[var(--shadow-md)]')}>
@@ -480,25 +501,6 @@ export function LineChart({
               </div>
             </div>
           )}
-
-          {/* X-Axis Labels */}
-          <div className="mt-1 flex justify-between px-2">
-            {labels.map((lab, i) =>
-              i % labelInterval === 0 ? (
-                <span
-                  key={i}
-                  className={clsx(
-                    'text-10 font-medium text-(--chart-axis) transition-colors',
-                    hoverIdx === i && 'font-bold text-(--color-text-primary)',
-                  )}
-                >
-                  {lab}
-                </span>
-              ) : (
-                <span key={i} />
-              ),
-            )}
-          </div>
         </div>
       </div>
 
