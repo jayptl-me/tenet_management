@@ -51,6 +51,34 @@ void main() {
       );
 
       testWidgets(
+        'muted text clears 4.5:1 on card and background in ${id.name} ${brightness.name}',
+        (tester) async {
+          late final Color muted;
+          late final Color card;
+          late final Color bg;
+          late final Color schemeMuted;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.forMode(id, brightness),
+              home: Builder(
+                builder: (context) {
+                  muted = AppTheme.tokensOf(context).muted;
+                  card = AppTheme.tokensOf(context).card;
+                  bg = AppTheme.tokensOf(context).bg;
+                  schemeMuted = Theme.of(context).colorScheme.onSurfaceVariant;
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          );
+
+          expect(schemeMuted, muted);
+          expect(_contrast(muted, card), greaterThanOrEqualTo(4.5));
+          expect(_contrast(muted, bg), greaterThanOrEqualTo(4.5));
+        },
+      );
+
+      testWidgets(
         'danger balance text clears 4.5:1 in ${id.name} ${brightness.name}',
         (tester) async {
           late final Color dangerText;
