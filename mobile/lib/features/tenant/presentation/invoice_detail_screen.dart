@@ -283,9 +283,28 @@ class _TenantInvoiceDetailScreenState
         Card(
           child: Column(
             children: [
-              if (lineItems == null || lineItems.isEmpty)
-                const ListTile(title: Text('No line items'))
-              else
+              if (lineItems == null || lineItems.isEmpty) ...[
+                const ListTile(title: Text('No line items')),
+                const Divider(height: 1),
+                ListTile(
+                  dense: true,
+                  title: const Text('Rent',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  trailing: Text(formatMoney(inv['rentAmount'] as num?)),
+                ),
+                ListTile(
+                  dense: true,
+                  title: const Text('Electricity',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  trailing: Text(formatMoney(inv['electricityAmount'] as num?)),
+                ),
+                ListTile(
+                  dense: true,
+                  title: const Text('Other charges',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  trailing: Text(formatMoney(inv['otherCharges'] as num?)),
+                ),
+              ] else
                 ...lineItems.map((item) {
                   final m = item is Map ? Map<String, dynamic>.from(item) : {};
                   return ListTile(
@@ -295,25 +314,6 @@ class _TenantInvoiceDetailScreenState
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                   );
                 }),
-              const Divider(height: 1),
-              ListTile(
-                dense: true,
-                title: const Text('Rent',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                trailing: Text(formatMoney(inv['rentAmount'] as num?)),
-              ),
-              ListTile(
-                dense: true,
-                title: const Text('Electricity',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                trailing: Text(formatMoney(inv['electricityAmount'] as num?)),
-              ),
-              ListTile(
-                dense: true,
-                title: const Text('Other charges',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                trailing: Text(formatMoney(inv['otherCharges'] as num?)),
-              ),
             ],
           ),
         ),
