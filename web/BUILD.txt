@@ -1,0 +1,19 @@
+sha: b9c2b69512b5753a1dff494bedd51d39e2ced85b
+source_sha: before=031386348164a3186b50c2336c65176db1370ce5; after=b9c2b69512b5753a1dff494bedd51d39e2ced85b
+built_at: captures taken 2026-12-03T14:05:30Z through 2026-12-03T14:08:30Z; evidence packaged 2026-12-03T14:33Z
+surface: apps/web Next.js dev server at http://localhost:3012 against apps/api at http://localhost:8000/api/v1; viewport 1440x900; no production build was used for these captures
+command_list_detail: PHASE=before|after node --input-type=module -e "$(cat web/capture-list-detail.mjs)" from apps/web
+command_dashboard: node --input-type=module -e "$(cat web/capture-dashboard.mjs)" from apps/web
+credential_note: the harness used the local seeded admin account; the password is deliberately not committed and the copied scripts read TENET_CAPTURE_ADMIN_PASSWORD instead
+screens:
+  - admin-leaves-1440-light-before.png
+  - admin-leaves-1440-light-after.png
+  - admin-leaves-1440-dark-before.png
+  - admin-leaves-1440-dark-after.png
+  - admin-tenants-detail-1440-light-before.png
+  - admin-tenants-detail-1440-light-after.png
+  - admin-tenants-detail-1440-dark-before.png
+  - admin-tenants-detail-1440-dark-after.png
+  - admin-dashboard-1440-light-after.png
+  - admin-dashboard-1440-dark-after.png
+provenance_note: the before captures were taken with the relevant web theme files restored to source_sha 031386348164a3186b50c2336c65176db1370ce5; the after list/detail captures were taken from the working tree whose theme diff was then committed unchanged as b9c2b69512b5753a1dff494bedd51d39e2ced85b; the dashboard captures were taken after that commit existed.

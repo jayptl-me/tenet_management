@@ -1,0 +1,5 @@
+Measurement method: WCAG relative luminance computed from the theme tokens' hex values at source_sha b9c2b69512b5753a1dff494bedd51d39e2ced85b; ratios rounded to two decimals.
+brand-600 as text on brutalist light page background: 4.81:1 (#b45309 on #fafaf9)
+white text on brutalist light brand-600 fill: 5.02:1 (#ffffff on #b45309)
+chart-axis on brutalist light chart card: 7.63:1 (#57534e on #ffffff)
+chart-axis on brutalist dark chart card: 6.93:1 (#a8a29e on #1c1917)
