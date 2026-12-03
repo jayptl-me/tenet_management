@@ -187,7 +187,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
       final moment = cancelCutoff(slot);
       return (status == 'booked' || status == 'confirmed') &&
           moment != null &&
-          !moment.isBefore(now);
+          moment.isAfter(now);
     }).toList()
       ..sort((a, b) => '${a['slotDate']} ${a['slotTime']}'.compareTo(
             '${b['slotDate']} ${b['slotTime']}',
@@ -398,16 +398,29 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                           final slotId =
                               s['_id']?.toString() ?? s['id']?.toString() ?? '';
                           final isCancelling = _cancellingId == slotId;
+                          final cancellableStatus =
+                              status == 'booked' || status == 'confirmed';
+                          final cancellationNote = !cancellableStatus ||
+                                  canCancel
+                              ? null
+                              : moment == null
+                                  ? "Cancellation isn't available for this booking — ask the office."
+                                  : 'This booking window has closed.';
+                          final details = [
+                            if (s['items'] != null)
+                              '${s['items']} item${s['items'] == 1 ? '' : 's'}',
+                            if ((s['notes']?.toString() ?? '').isNotEmpty)
+                              s['notes'].toString(),
+                          ].join(' · ');
+                          final subtitle = [
+                            if (details.isNotEmpty) details,
+                            if (cancellationNote != null) cancellationNote,
+                          ].join('\n');
 
                           return ListCard(
                             title:
                                 '${formatDate(s['slotDate'])}\n${formatTime(s['slotTime'])}',
-                            subtitle: [
-                              if (s['items'] != null)
-                                '${s['items']} item${s['items'] == 1 ? '' : 's'}',
-                              if ((s['notes']?.toString() ?? '').isNotEmpty)
-                                s['notes'].toString(),
-                            ].join(' · '),
+                            subtitle: subtitle.isEmpty ? null : subtitle,
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [

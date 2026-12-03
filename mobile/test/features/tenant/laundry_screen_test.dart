@@ -146,4 +146,118 @@ void main() {
     expect(find.text('Your next laundry slot'), findsNothing);
     expect(find.byTooltip('Cancel slot'), findsNothing);
   });
+
+  testWidgets('an unreadable cutoff tells the resident to ask the office',
+      (tester) async {
+    final repo = MockTenantRepository();
+    final now = DateTime(2026, 12, 10, 9);
+    when(() => repo.laundrySlots()).thenAnswer((_) async => [
+          {
+            '_id': 'unreadable-slot',
+            'slotDate': 'not-a-readable-date',
+            'slotTime': '08:00-10:00',
+            'cancelCutoff': null,
+            'status': 'booked',
+          },
+        ]);
+
+    await pumpLaundryScreen(tester, repo, now: () => now);
+
+    expect(find.byTooltip('Cancel slot'), findsNothing);
+    expect(
+      find.text(
+          "Cancellation isn't available for this booking — ask the office."),
+      findsOneWidget,
+    );
+    expect(find.text('This booking window has closed.'), findsNothing);
+  });
+
+  testWidgets('a closed cutoff says the booking window has closed',
+      (tester) async {
+    final repo = MockTenantRepository();
+    final now = DateTime(2026, 12, 10, 10, 1);
+    when(() => repo.laundrySlots()).thenAnswer((_) async => [
+          {
+            '_id': 'closed-slot',
+            'slotDate': '2026-12-10',
+            'slotTime': '08:00-10:00',
+            'cancelCutoff':
+                DateTime(2026, 12, 10, 10).toUtc().toIso8601String(),
+            'status': 'booked',
+          },
+        ]);
+
+    await pumpLaundryScreen(tester, repo, now: () => now);
+
+    expect(find.byTooltip('Cancel slot'), findsNothing);
+    expect(find.text('This booking window has closed.'), findsOneWidget);
+    expect(
+      find.text(
+          "Cancellation isn't available for this booking — ask the office."),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a laundry range renders both window ends', (tester) async {
+    final repo = MockTenantRepository();
+    final now = DateTime(2026, 12, 10, 9);
+    when(() => repo.laundrySlots()).thenAnswer((_) async => [
+          {
+            '_id': 'range-slot',
+            'slotDate': '2026-12-10',
+            'slotTime': '08:00-10:00',
+            'cancelCutoff':
+                DateTime(2026, 12, 10, 10).toUtc().toIso8601String(),
+            'status': 'booked',
+          },
+        ]);
+
+    await pumpLaundryScreen(tester, repo, now: () => now);
+
+    final nextCard = find.ancestor(
+      of: find.text('Your next laundry slot'),
+      matching: find.byType(Card),
+    );
+    expect(
+      find.descendant(of: nextCard, matching: find.textContaining('08:00')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: nextCard, matching: find.textContaining('10:00')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a single laundry time grows no fake window end', (tester) async {
+    final repo = MockTenantRepository();
+    final now = DateTime(2026, 12, 10, 8);
+    when(() => repo.laundrySlots()).thenAnswer((_) async => [
+          {
+            '_id': 'single-slot',
+            'slotDate': '2026-12-10',
+            'slotTime': '09:00',
+            'cancelCutoff': DateTime(2026, 12, 10, 9).toUtc().toIso8601String(),
+            'status': 'booked',
+          },
+        ]);
+
+    await pumpLaundryScreen(tester, repo, now: () => now);
+
+    final nextCard = find.ancestor(
+      of: find.text('Your next laundry slot'),
+      matching: find.byType(Card),
+    );
+    expect(
+      find.descendant(of: nextCard, matching: find.textContaining('09:00')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: nextCard, matching: find.textContaining('10:00')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: nextCard, matching: find.textContaining('–')),
+      findsNothing,
+    );
+  });
 }
