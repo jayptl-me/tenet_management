@@ -78,7 +78,7 @@ async function captureWeb(browser, adminAuth, ids) {
   const routes = webRoutes(ids);
   const report = [];
   const seen = new Set();
-  for (const width of [1440, 1024]) {
+  for (const width of (process.env.WIDTHS ?? '1440,1024').split(',').map(Number)) {
     const context = await browser.newContext({ viewport: { width, height: 1000 } });
     await context.addInitScript(({ auth }) => {
       localStorage.setItem('pg-auth-storage', JSON.stringify({ state: { user: auth.user, accessToken: auth.accessToken, refreshToken: auth.refreshToken, isAuthenticated: true }, version: 0 }));
@@ -129,7 +129,7 @@ async function capturePortal(browser, auths, ids) {
       for (const route of group.routes) {
         const name = `portal-${group.role}-${slug(route)}`;
         await page.goto(`${PORTAL}/#${route}`, { waitUntil: 'domcontentloaded', timeout: 25000 }).catch((e) => report.push({ route, error: String(e) }));
-        await page.waitForTimeout(4500);
+        await page.waitForTimeout(Number(process.env.PORTAL_WAIT_MS ?? 4500));
         await page.evaluate(() => document.querySelector('flt-semantics-placeholder')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))).catch(() => {});
         await page.waitForTimeout(600);
         const file = `${out}/${name}-${mode}.png`;

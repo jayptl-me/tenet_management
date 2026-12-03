@@ -114,6 +114,9 @@ const _specs = [
 
 class AppTheme {
   AppTheme._();
+  static Color mutedFor(BuildContext context) =>
+      Theme.of(context).colorScheme.onSurfaceVariant;
+
   static const danger = Color(0xFFDC2626),
       dangerSoft = Color(0xFFFEF2F2),
       dangerText = Color(0xFF991B1B),
@@ -131,7 +134,7 @@ class AppTheme {
       mutedSoft = Color(0xFF94A3B8),
       brand = Color(0xFF0F766E),
       brandDark = Color(0xFF115E59),
-      surface = Color(0xFFF8FAFC),
+      surface = Color(0xFFF3EDE6),
       card = Color(0xFFFFFFFF);
 
   /// Danger copy is a brightness pair: the dark red that reads on a light

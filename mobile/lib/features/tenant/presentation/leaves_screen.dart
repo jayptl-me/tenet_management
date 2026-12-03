@@ -478,8 +478,8 @@ class _LeaveCreateSheetState extends ConsumerState<_LeaveCreateSheet> {
                         ? 'End date must be on or after start date'
                         : '$days day${days == 1 ? '' : 's'} inclusive';
                   })(),
-                  style: const TextStyle(
-                    color: AppTheme.muted,
+                  style: TextStyle(
+                    color: AppTheme.mutedFor(context),
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),

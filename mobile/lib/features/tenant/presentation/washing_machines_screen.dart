@@ -212,8 +212,8 @@ class _TenantWashingMachinesScreenState
             : AppTheme.dangerText;
       default:
         return brightness == Brightness.dark
-            ? AppTheme.mutedSoft
-            : AppTheme.muted;
+            ? AppTheme.mutedFor(context)
+            : AppTheme.mutedFor(context);
     }
   }
 
