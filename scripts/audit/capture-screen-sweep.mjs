@@ -348,7 +348,7 @@ try {
   if (SURFACES.includes('portal'))
     results.portal = await capturePortal(
       browser,
-      { tenant: tenantAuth, guardian: guardianAuth },
+      { tenant: tenantAuth, guardian: guardianAuth, visitor: tenantAuth },
       ids,
     );
   console.log(JSON.stringify(results));
