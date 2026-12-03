@@ -222,7 +222,7 @@ This means each theme can have a dark mode by setting `data-theme="brutalist-dar
 
 ### 3.1 Color Tokens (per theme)
 
-Each theme defines a complete 11-step color scale for brand, surface, danger, success, and warning.
+Each theme defines its colour scales at these lengths: brand 11 steps (50-950), surface 11 steps (50-950), accent 10 steps (50-900), danger 10 steps (50-900), info 10 steps (50-900), neutral 10 steps (50-900), success 10 steps (50-900), warning 10 steps (50-900).
 
 ```css
 /* Brutalist */
