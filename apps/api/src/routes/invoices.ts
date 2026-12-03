@@ -430,7 +430,14 @@ invoices.post(
 
     return c.json({
       success: true,
-      data: { month, generated: result.generated, skipped: result.skipped, errors: result.errors },
+      data: {
+        month,
+        generated: result.generated,
+        skipped: result.skipped,
+        errors: result.errors,
+        skippedDetails: result.skippedDetails,
+        errorDetails: result.errorDetails,
+      },
     });
   },
 );
