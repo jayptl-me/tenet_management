@@ -917,9 +917,7 @@ function VisitorsContent() {
           // The empty state answers the question the operator asked. An empty
           // gate and an empty filter are not the same thing. A server failure is
           // never rendered as either one.
-          queryError ? (
-            <></>
-          ) : filtersActive ? (
+          queryError ? null : filtersActive ? (
             <EmptyState
               icon={<DoorOpen className="h-10 w-10" />}
               title="No visitor in this view"

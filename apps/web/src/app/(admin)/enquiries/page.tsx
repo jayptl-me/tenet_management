@@ -454,9 +454,7 @@ function EnquiriesContent() {
           },
         }}
         emptyState={
-          fetchErrorMessage ? (
-            <></>
-          ) : (
+          fetchErrorMessage ? null : (
             <EmptyState
               icon={<MessageSquareMore className="h-12 w-12" />}
               title="No enquiries found"

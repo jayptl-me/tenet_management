@@ -540,9 +540,7 @@ function FloorsContent() {
           isLoading={isLoading}
           onRowClick={(row) => router.push(`/floors/${row._id}`)}
           emptyState={
-            queryErrorMessage ? (
-              <></>
-            ) : filtersActive ? (
+            queryErrorMessage ? null : filtersActive ? (
               <EmptyState
                 icon={<Building2 className="h-10 w-10" />}
                 title="No floor in this view"
