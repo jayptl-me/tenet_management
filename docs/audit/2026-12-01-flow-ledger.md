@@ -2337,3 +2337,13 @@ Automated proof before capture: web typecheck exit 0; API typecheck exit 0; life
 | exact grade      | receipt                 | fresh-clone checks                           | landed, not yet audited | `docs/audit/receipts/d57dbce69a6476281a77dee4353c022cbc45f490.md`: API 30/30 files and 187/187 tests, Flutter 78/78, all grade exits 0                                              |
 
 The first `2026-12-03-final-checkpoint-v1` batch at the same product sha was completed before the visitor fixture correction arrived and is superseded dry-run evidence. It is preserved in history, not deleted, and is not the stable checkpoint evidence.
+
+## 2026-12-03 tenant surface census and invoice money truth — lane only, not yet audited
+
+| feature       | flow           | state                                              | status        | proof                                                                                                                                                |
+| ------------- | -------------- | -------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| tenant portal | capture census | only 8 of 21 routes photographed                   | GREEN on lane | tenant capture runner now walks 19 static routes plus the first populated invoice and complaint detail routes, 21 screens in all                     |
+| tenant portal | invoice detail | component rows repeated the itemized rent and bill | GREEN on lane | detail renders the invoice's named line items once; rent/electricity/other fallback rows render only when the invoice carries no line-item rows      |
+| tenant portal | invoice status | settled money beside a merely sent invoice         | GREEN on lane | capture preparation reconciles direct proof payment rows into the invoice status and balance the product's payment transitions would have maintained |
+
+Automated and browser proof are pending the one-sha full batch. This section is lane-only, not yet audited.
