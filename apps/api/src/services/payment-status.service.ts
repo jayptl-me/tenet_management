@@ -169,8 +169,8 @@ export async function updateInvoicePaymentStatus(invoiceId: string): Promise<voi
 
   // Cancel any excess pending / pending_verification rows beyond the first,
   // and cancel any pending row whose amount exceeds the remaining balance.
-  const openPayments = allActive.filter(
-    (p) => p.status === 'pending' || p.status === 'pending_verification',
+  const openPayments = allActive.filter((p) =>
+    (OPEN_PAYMENT_STATUSES as readonly string[]).includes(String(p.status)),
   );
   let keepFirst = true;
 
@@ -225,6 +225,8 @@ export async function updateInvoicePaymentStatus(invoiceId: string): Promise<voi
  * Only paid payment rows count: a pending, pending_verification or cancelled
  * row never reduces the balance.
  */
+export const OPEN_PAYMENT_STATUSES = ['pending', 'pending_verification', 'overdue'] as const;
+
 /**
  * Find the open obligation row for an invoice across both stored invoice-id
  * shapes. This is a raw-driver read for the same reason as settlement reads:
@@ -235,7 +237,7 @@ export async function findOpenInvoicePaymentRow(
 ): Promise<Record<string, unknown> | null> {
   const rows = await paymentFindRaw({
     invoiceId: { $in: invoiceIdCandidates(invoiceId) },
-    status: { $in: ['pending', 'pending_verification'] },
+    status: { $in: [...OPEN_PAYMENT_STATUSES] },
   });
   rows.sort((a, b) => {
     const at = new Date(String(a.createdAt ?? 0)).getTime();

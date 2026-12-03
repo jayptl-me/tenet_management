@@ -7,7 +7,7 @@ import '../network/api_client.dart';
 /// Used to hide gated portal nav before the user hits a 403.
 class AppFeatures {
   const AppFeatures({
-    this.attendanceEnabled = false,
+    this.attendanceEnabled = true,
     this.laundryEnabled = true,
     this.messEnabled = true,
     this.messFeedbackEnabled = true,
@@ -44,7 +44,7 @@ class AppFeatures {
     }
 
     return AppFeatures(
-      attendanceEnabled: flag('attendanceEnabled', defaultValue: false),
+      attendanceEnabled: flag('attendanceEnabled'),
       laundryEnabled: flag('laundryEnabled'),
       messEnabled: f['messEnabled'] is bool
           ? f['messEnabled'] as bool
