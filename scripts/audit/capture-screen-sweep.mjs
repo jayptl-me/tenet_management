@@ -323,13 +323,13 @@ try {
   const ids = {};
   for (const [key, endpoint] of Object.entries(idEndpoint))
     ids[key] = await firstId(adminAuth, endpoint);
-  const tenantComplaints = await fetch(`${API}/complaints?limit=1`, {
+  const tenantComplaints = await fetch(`${API}/complaints/my`, {
     headers: { authorization: `Bearer ${tenantAuth.accessToken}` },
   })
     .then((r) => r.json())
     .catch(() => ({}));
   ids.portalComplaint = tenantComplaints.data?.[0]?._id ?? tenantComplaints.data?.[0]?.id;
-  const tenantInvoices = await fetch(`${API}/invoices?limit=1`, {
+  const tenantInvoices = await fetch(`${API}/invoices/my`, {
     headers: { authorization: `Bearer ${tenantAuth.accessToken}` },
   })
     .then((r) => r.json())
