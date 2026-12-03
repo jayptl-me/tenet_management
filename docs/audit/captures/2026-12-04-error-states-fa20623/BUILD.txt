@@ -1,0 +1,6 @@
+sha: 4f1ed955cad987c1efc84d3361e766ca77603f29
+source_sha: fa20623a2c5946d8419ab3506fc6c299dbe89822
+built_at: 2026-12-03T22:15:44Z
+portal_command: (cd mobile && flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1) && python3 -m http.server 8080 --directory mobile/build/web
+portal_pid: 2301875
+screens: phone-guardian-home-error,phone-resident-home-error,phone-visitor-home-error
