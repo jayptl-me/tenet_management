@@ -7,6 +7,7 @@ describe('LineChart scale and geometry', () => {
   it('uses readable zero-based axis tops instead of inflated raw maxima', () => {
     expect(niceCeiling(34)).toBe(40);
     expect(niceCeiling(6)).toBe(8);
+    expect(niceCeiling(9)).toBe(12);
     expect(niceCeiling(44923)).toBe(50000);
     expect(niceCeiling(0)).toBe(1);
   });
@@ -32,5 +33,7 @@ describe('LineChart scale and geometry', () => {
     expect(html).not.toContain('preserveAspectRatio="none"');
     expect(html).toContain('role="img"');
     expect(html).toContain('viewBox="0 0 600 246"');
+    expect(html).toContain('fill="var(--color-text-secondary)"');
+    expect(html).not.toContain('fill="var(--chart-axis)"');
   });
 });

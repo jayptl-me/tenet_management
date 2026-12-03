@@ -147,7 +147,7 @@ async function seedTestTenant() {
 
 describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
   it('Attendance trust flow: adults self-report, minors require geofence and admin review', async () => {
-    // Current suite execution is inside the configured 5 AM-11 PM IST check-in window.
+    // The file-level currentHourInTZ mock above keeps this inside the 5 AM-11 PM IST window on every host.
     await AppConfig.findOneAndUpdate(
       {},
       {
