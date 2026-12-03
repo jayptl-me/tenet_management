@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Capture the resident portal's primary populated screens against the pinned build. */
+/* Capture every resident portal screen against the pinned build. */
 import {
   captureBothModes,
   chromium,
@@ -9,32 +9,87 @@ import {
 } from './portal-edge-lib.mjs';
 
 const sizeTag = process.env.PORTAL_CAPTURE_WIDTH === '390' ? 'phone-' : '';
+const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
 
-const routes = [
+async function tenantApi(path) {
+  const login = await fetch(`${API}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'rahul@example.com', password: 'password123' }),
+  });
+  const loginBody = await login.json().catch(() => ({}));
+  if (!login.ok) throw new Error(`tenant login: HTTP ${login.status}`);
+  const token = loginBody.data?.accessToken;
+  const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  return body.data ?? body;
+}
+
+function rowId(row) {
+  return row?._id?.toString() ?? row?.id?.toString() ?? '';
+}
+
+async function detailRoutes() {
+  const routes = [];
+  const invoices = await tenantApi('invoices/my').catch(() => []);
+  const invoiceRows = Array.isArray(invoices) ? invoices : [];
+  const invoice =
+    invoiceRows.find((row) => row.invoiceNumber === 'INV-202612-006') ??
+    invoiceRows.find((row) => row.month === '2026-12') ??
+    invoiceRows[0];
+  const invoiceId = rowId(invoice);
+  if (!invoiceId) throw new Error('tenant invoice detail capture has no populated invoice row');
+  routes.push(['invoice-detail', `/tenant/invoices/${invoiceId}`]);
+
+  const complaints = await tenantApi('complaints/my').catch(() => []);
+  const complaintRows = Array.isArray(complaints) ? complaints : [];
+  const complaint = complaintRows[0];
+  const complaintId = rowId(complaint);
+  if (!complaintId)
+    throw new Error('tenant complaint detail capture has no populated complaint row');
+  routes.push(['complaint-detail', `/tenant/complaints/${complaintId}`]);
+  return routes;
+}
+
+const staticRoutes = [
   ['home', '/tenant'],
-  ['room', '/tenant/room'],
-  ['attendance', '/tenant/attendance'],
+  ['invoices', '/tenant/invoices'],
+  ['dues', '/tenant/dues'],
   ['payments', '/tenant/payments'],
+  ['visitors', '/tenant/visitors'],
+  ['more', '/tenant/more'],
   ['complaints', '/tenant/complaints'],
-  ['notices', '/tenant/notices'],
+  ['meals', '/tenant/meals'],
   ['laundry', '/tenant/laundry'],
+  ['washing-machines', '/tenant/washing-machines'],
+  ['notices', '/tenant/notices'],
   ['profile', '/tenant/profile'],
+  ['services', '/tenant/services'],
+  ['electricity', '/tenant/electricity'],
+  ['leaves', '/tenant/leaves'],
+  ['attendance', '/tenant/attendance'],
+  ['room', '/tenant/room'],
+  ['settings', '/tenant/settings'],
+  ['notifications', '/tenant/notifications'],
 ];
 
 const browser = await chromium.launch({ headless: true });
 const result = portalResult();
 try {
   const state = await portalLoginState(browser);
+  const routes = [...staticRoutes, ...(await detailRoutes())];
   for (const [slug, path] of routes) {
+    const captureName = `batch-tenant-${sizeTag}${slug}`;
     try {
-      await captureBothModes(browser, state, path, `batch-tenant-${sizeTag}${slug}`);
+      await captureBothModes(browser, state, path, captureName);
       result.passed += 2;
-      console.log(`captured batch-tenant-${slug}`);
+      console.log(`captured ${captureName}`);
     } catch (error) {
       result.failed += 1;
       result.notes.push(`${slug}: ${error instanceof Error ? error.message : String(error)}`);
       console.error(
-        `FAILED batch-tenant-${slug}: ${error instanceof Error ? error.message : String(error)}`,
+        `FAILED ${captureName}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }

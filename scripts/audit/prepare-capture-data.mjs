@@ -1306,6 +1306,34 @@ if (billedRooms.length > 0) {
     },
   );
 
+  // Payment rows in the capture house are written directly for proof, so the
+  // invoice rows they settle must be reconciled here just as the product's
+  // payment transitions reconcile them. A partially settled invoice may not
+  // keep saying it is merely sent.
+  for (const invoice of await db
+    .collection('invoices')
+    .find({ status: { $ne: 'cancelled' } })
+    .toArray()) {
+    const invoiceIdText = String(invoice._id);
+    const settledPayments = await db
+      .collection('payments')
+      .find({ invoiceId: { $in: [invoice._id, invoiceIdText] }, status: 'paid' })
+      .toArray();
+    const paidAmount = settledPayments.reduce(
+      (sum, payment) => sum + (Number(payment.amount) || 0),
+      0,
+    );
+    const total = Number(invoice.totalAmount ?? 0);
+    const balance = Math.max(0, Math.round((total - paidAmount) * 100) / 100);
+    const status = paidAmount > 0 ? (balance <= 0.001 ? 'paid' : 'partial') : invoice.status;
+    await db
+      .collection('invoices')
+      .updateOne(
+        { _id: invoice._id },
+        { $set: { status, outstandingBalance: balance, updatedAt: now } },
+      );
+  }
+
   const [currentYear, currentMonthNumber] = currentMonth.split('-').map(Number);
   const previousMonthYear = currentMonthNumber === 1 ? currentYear - 1 : currentYear;
   const previousMonthNumber = currentMonthNumber === 1 ? 12 : currentMonthNumber - 1;
