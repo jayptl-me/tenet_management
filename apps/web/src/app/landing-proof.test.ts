@@ -12,6 +12,7 @@ describe('landing page proof', () => {
     expect(html).not.toContain('99%');
     expect(html).not.toContain('4.8');
     expect(html).not.toContain('500+');
-    expect(html).not.toMatch(/\d+\s*(?:\+|k|K)\s*(?:Happy\s+)?Residents/);
+    expect(html).not.toMatch(/\d[\d,.]*\s*(?:\+|k|K)?\s*(?:Happy\s+)?Residents/);
+    expect(html).not.toMatch(/\b\d{1,3}\s*%\s*(?:occupancy|Occupied)/i);
   });
 });
