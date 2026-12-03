@@ -446,6 +446,23 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
     expect(finalRow?.checkIn?.toISOString()).toBe('2026-12-03T03:30:00.000Z');
   });
 
+  it('rejects an unparseable office-entered attendance time on manual creation', async () => {
+    const { tenant, adminToken } = await seedTestTenant();
+    const res = await req('POST', '/api/v1/attendance/manual', {
+      token: adminToken,
+      body: {
+        tenantId: String(tenant._id),
+        date: '2026-12-05',
+        checkIn: 'not-a-time',
+        status: 'present',
+        method: 'manual',
+      },
+    });
+    expect(res.status).toBe(400);
+    const row = await AttendanceRecord.findOne({ tenantId: tenant._id, date: '2026-12-05' }).lean();
+    expect(row).toBeNull();
+  });
+
   it('rejects an unparseable office-entered attendance time instead of clearing it', async () => {
     const { tenant, adminToken } = await seedTestTenant();
     const created = await req('POST', '/api/v1/attendance/manual', {
