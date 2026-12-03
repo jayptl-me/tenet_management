@@ -245,6 +245,7 @@ function GuardiansContent() {
     data: listBody,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchGuardians,
   } = useApiBodyQuery<GuardiansListBody>(
     [...GUARDIANS_LIST_KEY, page, perPage, search, wardFilter],
     `guardians?${listParams.toString()}`,
@@ -508,7 +509,10 @@ function GuardiansContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(queryError) || error} />
+      <ErrorBanner
+        message={errorMessage(queryError) || error}
+        onRetry={queryError ? () => void refetchGuardians() : undefined}
+      />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">

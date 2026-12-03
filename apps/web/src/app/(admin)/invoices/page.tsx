@@ -36,7 +36,6 @@ import { AgingBars, type AgingBucket } from '@/components/ui/AgingBars';
 import { TableActions } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
-import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LineChart } from '@/components/ui/LineChart';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
@@ -742,7 +741,10 @@ function InvoicesContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(queryError) || error} />
+      <ErrorBanner
+        message={errorMessage(queryError) || error}
+        onRetry={queryError ? () => void refetchInvoices() : undefined}
+      />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
@@ -853,13 +855,7 @@ function InvoicesContent() {
       {/* Aging + collection trend row lives under the table: it is analysis of
           the list, and above the table it pushed the first data row off the
           screen. */}
-      {queryError ? (
-        <ErrorState
-          title="Invoices could not be loaded"
-          description={errorMessage(queryError)}
-          onRetry={() => void refetchInvoices()}
-        />
-      ) : (
+      {queryError ? null : (
         <DataTable
           columns={columns}
           data={invoices}

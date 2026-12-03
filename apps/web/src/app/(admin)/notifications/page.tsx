@@ -34,6 +34,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { TableActions } from '@/components/ui/TableActions';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { toast } from 'sonner';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
@@ -694,9 +695,7 @@ function NotificationsContent() {
           </div>
 
           {historyError ? (
-            <div className="rounded-(--radius-lg) border border-(--color-danger-300) bg-(--color-danger-50) px-4 py-3 text-sm font-semibold text-(--color-danger-700)">
-              {historyError}
-            </div>
+            <ErrorBanner message={historyError} onRetry={() => void fetchHistory()} />
           ) : null}
 
           <DataTable
