@@ -68,6 +68,7 @@ export default function NoticesPage() {
 
   const listErrorMessage = errorMessage(queryError);
   const listReadFailed = listErrorMessage !== '';
+  const filtersActive = Boolean(search || targetFilter);
   const notices = data?.data ?? [];
   const total = data?.meta.total ?? 0;
 
@@ -225,6 +226,8 @@ export default function NoticesPage() {
         data={notices}
         keyExtractor={(row: NoticeRow) => row._id}
         isLoading={isLoading}
+        readFailed={listReadFailed}
+        onRetry={listReadFailed ? () => void refetchNotices() : undefined}
         onRowClick={(row) => router.push(`/notices/${row._id}`)}
         pagination={{
           page,
@@ -237,7 +240,21 @@ export default function NoticesPage() {
           },
         }}
         emptyState={
-          listReadFailed ? null : (
+          listReadFailed ? null : filtersActive ? (
+            <EmptyState
+              icon={<Megaphone className="h-12 w-12" />}
+              title="No notice in this view"
+              description="The office reports no notice for the filters above."
+              action={{
+                label: 'Clear the filters',
+                onClick: () => {
+                  setSearch('');
+                  setTargetFilter('');
+                  setPage(1);
+                },
+              }}
+            />
+          ) : (
             <EmptyState
               icon={<Megaphone className="h-12 w-12" />}
               title="No notices yet"

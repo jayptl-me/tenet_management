@@ -825,6 +825,16 @@ function AssetsContent() {
         data={displayedRows}
         keyExtractor={(row: AssetRow) => row._id}
         isLoading={isLoading}
+        readFailed={fetchErrorMessage !== ''}
+        onRetry={
+          listError
+            ? () => void refetchAssets()
+            : lowStockError
+              ? () => void refetchLowStock()
+              : serviceDueError
+                ? () => void refetchServiceDue()
+                : undefined
+        }
         onRowClick={(row) => router.push(`/assets/${row._id}`)}
         pagination={{
           page,

@@ -137,9 +137,9 @@
   --shadow-tooltip: 0 4px 12px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.06);
 
   /* ── Typography Scale (Linear-inspired) ───────────────── */
-  --font-display: 'Inter', 'SF Pro Display', system-ui, -apple-system, sans-serif;
-  --font-body: 'Inter', 'SF Pro Text', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', monospace;
+  --font-display: var(--font-inter), 'SF Pro Display', system-ui, -apple-system, sans-serif;
+  --font-body: var(--font-inter), 'SF Pro Text', system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), var(--font-fira-code), 'SF Mono', monospace;
 
   /* Font sizes — aliased to the canonical scale, never declared here, so a
      second scale cannot creep back in. The values are unchanged. */
@@ -271,7 +271,7 @@
   /* ── Chart / data-viz tokens (theme-reactive) ─────────── */
   --chart-grid: var(--color-surface-200);
   --chart-grid-strong: var(--color-surface-300);
-  --chart-axis: var(--color-surface-500);
+  --chart-axis: var(--color-surface-600);
   --chart-label: var(--color-surface-600);
   --chart-bar: var(--color-brand-500);
   --chart-bar-secondary: var(--color-surface-300);
@@ -576,7 +576,7 @@
   /* Chart / data-viz — dark */
   --chart-grid: var(--color-surface-200);
   --chart-grid-strong: var(--color-surface-300);
-  --chart-axis: var(--color-surface-500);
+  --chart-axis: var(--color-surface-600);
   --chart-label: var(--color-surface-600);
   --chart-bar: var(--color-brand-500);
   --chart-bar-secondary: var(--color-surface-300);

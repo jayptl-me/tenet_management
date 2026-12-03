@@ -93,7 +93,7 @@ const _specs = [
   _Spec(
       PortalThemeId.softNeumorph,
       'Soft Neumorph',
-      [0xEEF1F7, 0xEEF1F7, 0x2A2F45, 0x5F6680, 0x5C6BFF, 0xFFFFFF, 0xE2E6F0],
+      [0xEEF1F7, 0xEEF1F7, 0x2A2F45, 0x5F6680, 0x4F5BE8, 0xFFFFFF, 0xE2E6F0],
       [0x12141C, 0x1A1D28, 0xE6E9F5, 0x9AA2BF, 0x7C8AFF, 0x0E1020, 0x232838],
       20,
       neumorph: true),
@@ -166,6 +166,24 @@ class AppTheme {
     );
   }
 
+  static ({Color bg, Color text, Color border}) dangerBannerColors(
+    BuildContext context,
+  ) {
+    if (Theme.of(context).brightness == Brightness.dark) {
+      final tokens = tokensOf(context);
+      return (
+        bg: Color.alphaBlend(danger.withValues(alpha: 0.16), tokens.card),
+        text: dangerDark,
+        border: dangerDark.withValues(alpha: 0.45),
+      );
+    }
+    return (
+      bg: dangerSoft,
+      text: dangerText,
+      border: danger.withValues(alpha: 0.35),
+    );
+  }
+
   static List<PortalThemeTokens> themes(Brightness b) =>
       [for (final s in _specs) _tokens(s, b)];
   static PortalThemeTokens tokensOf(BuildContext context) =>
@@ -188,10 +206,20 @@ class AppTheme {
             brightness: brightness,
             primary: t.accent,
             onPrimary: t.onAccent,
+            primaryContainer: Color.alphaBlend(
+                t.accent.withValues(
+                    alpha: brightness == Brightness.dark ? .22 : .16),
+                t.card),
+            onPrimaryContainer: t.text,
             secondary: t.accent,
             onSecondary: t.onAccent,
             error: danger,
             onError: Colors.white,
+            errorContainer: brightness == Brightness.dark
+                ? Color.alphaBlend(danger.withValues(alpha: .16), t.card)
+                : dangerSoft,
+            onErrorContainer:
+                brightness == Brightness.dark ? dangerDark : dangerText,
             surface: t.card,
             onSurface: t.text,
             onSurfaceVariant: t.muted,
@@ -252,7 +280,7 @@ class AppTheme {
             fillColor: t.card,
             border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(t.radius),
-                borderSide: BorderSide(color: t.border, width: t.borderWidth)),
+                borderSide: BorderSide(color: t.muted, width: t.borderWidth)),
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 14)),
         filledButtonTheme: FilledButtonThemeData(

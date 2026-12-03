@@ -1,44 +1,46 @@
 #!/usr/bin/env bash
-# Exact-sha grade entry point. The 2026-12-03 false-red build came from
-# exporting NODE_ENV from apps/api/.env into the Next.js web build. Every web
-# command below is therefore invoked literally with NODE_ENV removed. There is
-# deliberately no retry path: a failed gate is red.
+# Exact-sha grade entry point. Every command is written out in full so the
+# execution environment can inspect what will run. Web commands explicitly
+# remove NODE_ENV because a leaked non-standard value changes the Next runtime.
+# There is deliberately no retry path: a failed gate is red.
 set -u
 cd "$(dirname "$0")/.."
-
-unset NODE_ENV
-if [ -n "${NODE_ENV:-}" ]; then
-  echo "NODE_ENV leaked into web grade environment" >&2
-  exit 97
-fi
 
 bun install --frozen-lockfile
 code=$?
 echo "INSTALL:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-cd apps/api && bun run typecheck
+bun run --cwd apps/api typecheck
 code=$?
-cd ../..
 echo "API_TYPECHECK:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-cd apps/api && bun run lint
+bun run --cwd apps/api lint
 code=$?
-cd ../..
 echo "API_LINT:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-cd apps/api && bunx prettier --check "src/**/*.ts"
+(
+  cd apps/api || exit 98
+  bunx prettier --check "src/**/*.ts"
+)
 code=$?
-cd ../..
 echo "API_FORMAT:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-cd apps/api && RESEND_API_KEY=re_demo bun --env-file=.env run test
+(
+  export RESEND_API_KEY=re_demo
+  cd apps/api || exit 98
+  bun run test
+)
 code=$?
-cd ../..
 echo "API_TEST:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+bun scripts/audit/check-font-licences.mjs
+code=$?
+echo "FONT_LICENCES:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
 env -u NODE_ENV bun run --cwd apps/web typecheck
@@ -66,22 +68,26 @@ code=$?
 echo "WEB_BUILD:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-cd mobile && flutter pub get
+(
+  cd mobile || exit 98
+  flutter pub get
+)
 code=$?
-cd ..
 echo "FLUTTER_PUB:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-cd mobile && flutter analyze
+(
+  cd mobile || exit 98
+  flutter analyze
+)
 code=$?
-cd ..
 echo "FLUTTER_ANALYZE:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-cd mobile && flutter test
+(
+  cd mobile || exit 98
+  flutter test
+)
 code=$?
-cd ..
 echo "FLUTTER_TEST:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
-
-echo "GRADE:0"

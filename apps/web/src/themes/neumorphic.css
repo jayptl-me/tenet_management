@@ -151,9 +151,9 @@
   --glass-border: var(--border-color);
 
   /* Typography — Rounded geometric */
-  --font-display: 'Poppins', sans-serif;
-  --font-body: 'Inter', sans-serif;
-  --font-mono: 'Fira Code', monospace;
+  --font-display: var(--font-poppins), sans-serif;
+  --font-body: var(--font-inter), sans-serif;
+  --font-mono: var(--font-fira-code), monospace;
 
   /* Transition — Slower, smoother */
   --transition-duration: 300ms;
@@ -253,7 +253,7 @@
   /* Chart / data-viz */
   --chart-grid: var(--color-surface-200);
   --chart-grid-strong: var(--color-surface-300);
-  --chart-axis: var(--color-surface-500);
+  --chart-axis: var(--color-surface-600);
   --chart-label: var(--color-surface-600);
   --chart-bar: var(--color-brand-500);
   --chart-bar-secondary: var(--color-surface-300);
@@ -443,9 +443,9 @@
   --radius-full: 9999px;
 
   /* Typography — Same as light (must be repeated) */
-  --font-display: 'Poppins', sans-serif;
-  --font-body: 'Inter', sans-serif;
-  --font-mono: 'Fira Code', monospace;
+  --font-display: var(--font-poppins), sans-serif;
+  --font-body: var(--font-inter), sans-serif;
+  --font-mono: var(--font-fira-code), monospace;
 
   /* Layout — Same as light */
   --sidebar-width: 280px;
@@ -553,7 +553,7 @@
   /* Chart / data-viz dark */
   --chart-grid: var(--color-surface-200);
   --chart-grid-strong: var(--color-surface-300);
-  --chart-axis: var(--color-surface-500);
+  --chart-axis: var(--color-surface-700);
   --chart-label: var(--color-surface-600);
   --chart-bar: var(--color-brand-500);
   --chart-bar-secondary: var(--color-surface-300);

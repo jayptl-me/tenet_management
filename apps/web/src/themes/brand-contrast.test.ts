@@ -23,6 +23,24 @@ function token(block: string, name: string): string | null {
   return match?.[1] ?? null;
 }
 
+function tokenValue(block: string, name: string): string | null {
+  const direct = new RegExp(`${name}:\\s*([^;]+);`).exec(block)?.[1]?.trim();
+  if (!direct) return null;
+  if (/^#[0-9a-fA-F]{6}$/.test(direct)) return direct;
+  const nested = /^var\((--[a-zA-Z0-9-]+)\)$/.exec(direct);
+  if (!nested) return null;
+  return tokenValue(block, nested[1]);
+}
+
+function themeBlocks(file: string): Array<{ file: string; selector: string; body: string }> {
+  const css = readFileSync(join(__dirname, file), 'utf8');
+  return Array.from(css.matchAll(/([^{}]+)\{([^{}]+)\}/g)).map((match) => ({
+    file,
+    selector: match[1],
+    body: match[2],
+  }));
+}
+
 describe('brand button contrast', () => {
   test('every static theme keeps on-brand ink at WCAG AA on the primary fill', () => {
     const rows: string[] = [];
@@ -42,5 +60,43 @@ describe('brand button contrast', () => {
   test('dynamic custom brand ink chooses the readable side', () => {
     expect(accessibleBrandInk('hsl(38, 92%, 48%)')).toBe('#000000');
     expect(accessibleBrandInk('hsl(239, 84%, 48%)')).toBe('#ffffff');
+  });
+});
+
+describe('semantic theme token contrast', () => {
+  test('brand-600 reads as text on its own page background in every theme mode', () => {
+    const failures: string[] = [];
+    for (const file of readdirSync(__dirname).filter((name) => name.endsWith('.css'))) {
+      for (const block of themeBlocks(file)) {
+        const brand = tokenValue(block.body, '--color-brand-600');
+        const page = tokenValue(block.body, '--color-page-bg');
+        if (!brand || !page) continue;
+        const ratio = contrastRatio(brand, page);
+        if (ratio < 4.5) {
+          failures.push(
+            `${file} ${block.selector.trim()}: ${brand} on ${page} = ${ratio.toFixed(2)}`,
+          );
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  test('chart axis reads against its chart card in both modes', () => {
+    const failures: string[] = [];
+    for (const file of readdirSync(__dirname).filter((name) => name.endsWith('.css'))) {
+      for (const block of themeBlocks(file)) {
+        const axis = tokenValue(block.body, '--chart-axis');
+        const card = tokenValue(block.body, '--color-card-bg');
+        if (!axis || !card) continue;
+        const ratio = contrastRatio(axis, card);
+        if (ratio < 4.5) {
+          failures.push(
+            `${file} ${block.selector.trim()}: ${axis} on ${card} = ${ratio.toFixed(2)}`,
+          );
+        }
+      }
+    }
+    expect(failures).toEqual([]);
   });
 });
