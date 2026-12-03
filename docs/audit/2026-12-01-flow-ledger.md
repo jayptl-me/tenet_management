@@ -16,6 +16,10 @@ Prior evidence note: `docs/audit/2026-11-30-ui-flow-fixing-list.md` covered a su
 
 The floor, notice, enquiry, complaint and meal-rating retire rows no longer mean hard delete. Those routes archive, and the admin controls now say Archive, explain that the record stays on file and leaves the resident-facing active list, and report archived rather than deleted. The pinned rebuild and light/dark recapture landed at product sha `f118682207a4a98d0156d5e000bc87ae39c2dd40`: 146 admin captures, 8 visitor-desk captures, 16 tenant-portal captures and 10 guardian-portal captures under `docs/audit/captures/2026-12-01/{admin,visitor,tenant,guardian}/`. The retire-delete rows still need their row-by-row audit before they can be called green.
 
+## 2026-12-03 state remediation addendum
+
+The designed state surfaces for admin notices/rooms and tenant notices/invoice detail were re-walked after five visual defects were fixed: table empty states render without a second card frame, failed loads no longer offer empty-result copy, denied admin access suppresses write actions and metrics, tenant loading cards carry themed skeleton rows, and tenant permission denial routes back to invoices instead of offering Retry. The additive proof batch is `docs/audit/captures/2026-12-03-state-screens-repair/`, built from product sha `3c6d5caf7269f9018a4ed5379415b2cc6a686a09`, with 8 screens and 16 images, no missing light/dark half and no byte-identical theme pair.
+
 ## Totals
 
 Live counts are recomputed when rows change. Initial rows are RED because they are not yet proven on this branch.
