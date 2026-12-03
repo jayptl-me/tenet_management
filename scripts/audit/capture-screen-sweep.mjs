@@ -132,7 +132,15 @@ async function shotWeb(page, dir, name, width, mode, report) {
     .locator('body')
     .innerText()
     .catch(() => '');
-  report.push({ file, surface: 'web', width, mode, text: text.slice(0, 3000), hash: sha(file) });
+  report.push({
+    file,
+    surface: 'web',
+    screen: name,
+    width,
+    mode,
+    text: text.slice(0, 3000),
+    hash: sha(file),
+  });
 }
 async function mapLimit(items, limit, worker) {
   const results = new Array(items.length);
@@ -193,7 +201,7 @@ async function captureWeb(browser, adminAuth, ids) {
     `${receiptOut}/MANIFEST.txt`,
     report
       .filter((x) => x.file)
-      .map((x) => `${x.width}x${x.mode} ${x.file}`)
+      .map((x) => `${x.screen} ${x.width}px ${x.mode} ${x.file}`)
       .join('\n') + '\n',
   );
   writeFileSync(`${out}/capture-report.json`, JSON.stringify(report, null, 2));
@@ -296,7 +304,7 @@ async function capturePortal(browser, auths, ids) {
       )
         .join(' ')
         .slice(0, 3000);
-      report.push({ file, surface: group.role, mode, text, hash: sha(file) });
+      report.push({ file, surface: group.role, screen: name, mode, text, hash: sha(file) });
       seen.add(name);
       await context.close();
     },
@@ -306,7 +314,7 @@ async function capturePortal(browser, auths, ids) {
     `${receiptOut}/MANIFEST.txt`,
     report
       .filter((x) => x.file)
-      .map((x) => `${x.surface}-${x.mode} ${x.file}`)
+      .map((x) => `${x.screen} 390px ${x.mode} ${x.file}`)
       .join('\n') + '\n',
   );
   writeFileSync(`${out}/capture-report.json`, JSON.stringify(report, null, 2));
