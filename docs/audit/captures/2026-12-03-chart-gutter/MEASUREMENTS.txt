@@ -1,0 +1,10 @@
+breakpoint,instance,widest label,width px,leftPad px
+1440,dashboard-1,12,13.20,26
+1440,dashboard-2,₹13K,26.82,39
+1440,dashboard-3,1.25,26.41,39
+1440,invoices-1,₹13K,26.82,39
+1024,dashboard-1,12,13.20,26
+1024,dashboard-2,₹13K,26.82,39
+1024,dashboard-3,1.25,26.41,39
+1024,invoices-1,₹13K,26.82,39
+hard-case,currency,₹1.2L,33.11,46
