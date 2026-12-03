@@ -2584,3 +2584,4 @@ This section is side-branch-only on `unit/no-invented-proof`, not merged and not
 
 This section is side-branch-only on `unit/failed-read-empty`, not merged and not yet audited.
 | sidebar      | bottom navigation boundary | reducing the fade alone left the row clipped by the scrollport boundary | GREEN on lane | navigation sections now open as a compact accordion, the overlay fade is removed rather than merely shortened, and a browser geometry test measures the last visible row opacity and bottom edge |
+| theme tokens | contrast and semantic state colour | amber links, chart axes, portal containers, danger and warning panels, and form boundaries failed contrast or mode isolation | GREEN on lane | theme tokens now carry the correction rather than page call sites, every preset is guarded by computed-ratio tests, and the portal scheme owns container, danger, warning and form-boundary contrast |

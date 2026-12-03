@@ -312,8 +312,10 @@ class _LeaveSubtitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rejected = status.toLowerCase() == 'rejected';
-    final bg = rejected ? AppTheme.dangerSoft : AppTheme.warningSoft;
-    final fg = rejected ? AppTheme.dangerText : AppTheme.warningText;
+    final warning = AppTheme.warningBannerColors(context);
+    final danger = AppTheme.dangerBannerColors(context);
+    final bg = rejected ? danger.bg : warning.bg;
+    final fg = rejected ? danger.text : warning.text;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
