@@ -40,6 +40,17 @@ void main() {
     );
   });
 
+  test('next-day attendance checkout uses checkOutTime fallback fields', () {
+    expect(
+      attendanceCheckoutIsNextDay({
+        'date': '2026-12-02',
+        'checkInTime': '2026-12-02T08:42:00.000Z',
+        'checkOutTime': '2026-12-02T18:36:00.000Z',
+      }),
+      isTrue,
+    );
+  });
+
   test('attendance rows derive display times from sessions when present', () {
     final times = attendanceDisplayTimes({
       'checkIn': '2026-12-03T08:42:00.000Z',

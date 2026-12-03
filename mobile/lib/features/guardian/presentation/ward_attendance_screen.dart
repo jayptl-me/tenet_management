@@ -295,10 +295,13 @@ class _GuardianAttendanceScreenState
                                         fontWeight: FontWeight.w800)),
                               ),
                               ...entry.value.map((r) {
+                                final nextDay = attendanceCheckoutIsNextDay(r)
+                                    ? ' next day'
+                                    : '';
                                 return ListCard(
                                   title: formatDate(r['date']),
                                   subtitle:
-                                      'In: ${formatTime(r['checkInTime'] ?? r['checkIn'])}\nOut: ${formatTime(r['checkOutTime'] ?? r['checkOut'])}',
+                                      'In: ${formatTime(r['checkInTime'] ?? r['checkIn'])}\nOut: ${formatTime(r['checkOutTime'] ?? r['checkOut'])}$nextDay',
                                   trailing: StatusChip(
                                     label: r['status']?.toString() ?? '--',
                                   ),
