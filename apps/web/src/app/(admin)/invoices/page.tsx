@@ -682,7 +682,7 @@ function InvoicesContent() {
     },
     {
       header: 'Month',
-      accessor: (row) => row.month,
+      accessor: (row) => invoiceMonthLabel(row.month),
     },
     {
       header: 'Amount',

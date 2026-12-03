@@ -456,7 +456,7 @@ export default function MenuDetailPage() {
           {/* The record itself. */}
           <DetailCard title="The record" icon={<Info />}>
             <DetailList>
-              <DetailRow label="Date" value={menu.date} />
+              <DetailRow label="Date" value={longDate(menu.date)} />
               <DetailRow label="State" value={stateLabel} />
               <DetailRow
                 label="Slots with no dish"

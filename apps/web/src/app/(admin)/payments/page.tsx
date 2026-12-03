@@ -14,6 +14,7 @@ import {
   Search,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { formatMonthLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
@@ -754,7 +755,7 @@ function PaymentsContent() {
       <PageBand
         metrics={[
           {
-            label: `Collected · ${summary?.month ?? summaryMonth}`,
+            label: `Collected · ${formatMonthLabel(summary?.month ?? summaryMonth)}`,
             value: fmtMoney(summary?.collected ?? 0),
             hint: summary
               ? `${delta(summary.collected, prevSummary?.collected).label}${moneyScopeNote}`
@@ -763,14 +764,14 @@ function PaymentsContent() {
             tone: 'success',
           },
           {
-            label: `Expected · ${summary?.month ?? summaryMonth}`,
+            label: `Expected · ${formatMonthLabel(summary?.month ?? summaryMonth)}`,
             value: fmtMoney(summary?.expected ?? 0),
             hint: summary ? delta(summary.expected, prevSummary?.expected).label : undefined,
             icon: summary ? deltaIcon(summary.expected, prevSummary?.expected) : undefined,
             tone: 'brand',
           },
           {
-            label: `Pending · ${summary?.month ?? summaryMonth}`,
+            label: `Pending · ${formatMonthLabel(summary?.month ?? summaryMonth)}`,
             value: fmtMoney(summary?.pending ?? 0),
             hint:
               summary && summary.expected > 0

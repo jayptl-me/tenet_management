@@ -252,7 +252,7 @@ export default function GuardianDetailPage() {
     .map((invoice) => ({
       date: String(invoice.dueDate).slice(0, 10),
       type: 'invoice' as const,
-      title: `Invoice ${invoice.month ?? ''}`,
+      title: `Invoice ${formatBillingMonth(invoice.month)}`,
       subtitle: typeof invoice.totalAmount === 'number' ? fmtMoney(invoice.totalAmount) : undefined,
       id: invoice._id,
     }));
@@ -496,7 +496,9 @@ export default function GuardianDetailPage() {
                     ? 'reading'
                     : duesErrorMessage
                       ? 'unavailable'
-                      : (oldestCycle ?? 'none')}
+                      : oldestCycle
+                        ? formatBillingMonth(oldestCycle)
+                        : 'none'}
                 </p>
                 <p>
                   Unresolved payments:{' '}

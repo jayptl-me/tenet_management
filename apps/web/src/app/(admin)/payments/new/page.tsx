@@ -21,6 +21,7 @@ import {
   FilePlus2,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { formatMonthLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { Input } from '@/components/ui/Input';
@@ -645,7 +646,7 @@ function NewPaymentForm() {
                           </div>
                           <div className="mt-2 flex items-baseline justify-between gap-2 border-t border-(--border-color) pt-2">
                             <span className="text-xs font-medium text-(--color-text-muted)">
-                              {inv.month}
+                              {formatMonthLabel(inv.month)}
                             </span>
                             <span className="text-sm font-bold text-(--color-danger-700) tabular-nums">
                               {bal != null ? (
@@ -841,7 +842,7 @@ function NewPaymentForm() {
                   <div className="flex items-center justify-between">
                     <span className="font-medium text-(--color-text-muted)">Billing Month</span>
                     <span className="font-semibold text-(--color-text-primary)">
-                      {selectedInvoice.month}
+                      {formatMonthLabel(selectedInvoice.month)}
                     </span>
                   </div>
                   <div className="space-y-1 border-t border-(--border-color) pt-2">
