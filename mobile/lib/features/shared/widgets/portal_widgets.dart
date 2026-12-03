@@ -632,6 +632,23 @@ String invoiceMoneyLine(Map<String, dynamic> invoice) {
   return (checkIn: firstIn, checkOut: lastOut);
 }
 
+bool attendanceCheckoutIsNextDay(Map<String, dynamic> record) {
+  final checkOut = attendanceDisplayTimes(record).checkOut;
+  final date = record['date']?.toString();
+  if (checkOut == null || date == null || date.length < 10) return false;
+  try {
+    final pgTime = DateTime.parse(
+      checkOut.toString(),
+    ).toUtc().add(const Duration(hours: 5, minutes: 30));
+    return DateFormat('yyyy-MM-dd')
+            .format(pgTime)
+            .compareTo(date.substring(0, 10)) >
+        0;
+  } catch (_) {
+    return false;
+  }
+}
+
 String formatDate(dynamic value) {
   if (value == null) return '—';
   try {
@@ -653,7 +670,7 @@ String formatTime(dynamic value) {
       final m = int.parse(hhmm.group(2)!);
       final now = DateTime.now();
       final dt = DateTime(now.year, now.month, now.day, h, m);
-      return DateFormat('hh:mm a').format(dt);
+      return DateFormat('hh:mm\u00A0a').format(dt);
     }
     final d = value is DateTime ? value : DateTime.parse(str);
     // Attendance and rent records are business instants in the PG's Indian
@@ -661,7 +678,7 @@ String formatTime(dynamic value) {
     // UTC instant plus 5h30 keeps the portal truthful even when the browser or
     // test host itself runs in UTC.
     final pgTime = d.toUtc().add(const Duration(hours: 5, minutes: 30));
-    return '${DateFormat('hh:mm a').format(pgTime)} IST';
+    return '${DateFormat('hh:mm\u00A0a').format(pgTime)}\u00A0IST';
   } catch (_) {
     return value.toString();
   }
