@@ -2358,3 +2358,17 @@ Automated and browser proof are pending the one-sha full batch. This section is 
 | tenant portal | visual remainder | horizontal overflow preserved in proof | PARKED        | invoice detail 430px, invoice list 399px and complaint detail 1039px at a 390px viewport; not fixed in this unit because not money lies, crashes or dead ends |
 
 Capture integrity: 0 byte-identical light/dark pairs, 0 unclaimed images and 0 byte-identical cross-image groups. The batch is landed, not yet audited.
+
+## 2026-12-03 tenant census round-one fixes — lane only, not yet audited
+
+| feature       | flow          | state                                                  | status        | proof                                                                                                                                      |
+| ------------- | ------------- | ------------------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| notifications | resident copy | money, months and dates read in raw machine shapes     | GREEN on lane | shared API presentation formatters now write rupee-grouped money, month names and `02 Dec 2026` dates in resident-facing messages          |
+| notifications | walk data     | audit walk leave text reached a resident inbox         | GREEN on lane | capture preparation treats Portal spine rows as fixture data and archives them without deletion; visible Portal spine notification count 0 |
+| tenant portal | invoice list  | phone-width filter row clipped the Overdue chip        | GREEN on lane | filter chips wrap inside the phone column instead of running off the first viewport                                                        |
+| tenant portal | leaves        | certification tenant photographed only an empty state  | GREEN on lane | capture preparation gives Rahul one pending and one rejected application with a readable office reason                                     |
+| tenant portal | settings      | theme proof state leaked into certification captures   | GREEN on lane | capture preparation resets Rahul to Soft Clay and portal capture contexts prime Soft Clay before the app loads                             |
+| tenant portal | settings      | six theme previews were near-identical miniature cards | GREEN on lane | previews now use each theme's own typography, surface, border, radius, shadow, accent and button shape in light and dark                   |
+| audit capture | phone proof   | full-page stills preserved horizontal dead space       | GREEN on lane | portal capture stills are clipped to the configured phone width after the full-height render                                               |
+
+Automated checks before commit: root typecheck exit 0; Flutter analyze exit 0; Flutter tests 78/78; presentation formatter tests 4/4. Browser proof is pending the one-sha full batch. This section is lane-only, not yet audited.

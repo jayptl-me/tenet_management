@@ -16,6 +16,7 @@ import { generateUpiQr, generateTransactionRef, getPgUpiConfig } from '../lib/up
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { logger } from '../lib/logger.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
 import {
   updateInvoicePaymentStatus,
   getInvoiceBalance,
@@ -588,7 +589,7 @@ payments.post(
     if (body.amount > balance + 0.001) {
       return badRequest(
         c,
-        `Amount exceeds remaining balance of ₹${balance.toFixed(2)}`,
+        `Amount exceeds remaining balance of ${formatMoneyINR(balance)}`,
         'AMOUNT_EXCEEDS_BALANCE',
       );
     }
@@ -794,7 +795,7 @@ payments.post(
     // The money is settled: tell the resident it landed.
     await notifyTenantOfPayment(body.tenantId, {
       title: 'Payment recorded',
-      body: `Your payment of ₹${body.amount.toFixed(2)} for ${String(invoice.month ?? '')} has been recorded.`,
+      body: `Your payment of ${formatMoneyINR(body.amount)} for ${formatHumanMonth(invoice.month)} has been recorded.`,
       type: 'payment_verified',
       data: { paymentId, invoiceId: body.invoiceId },
     });
@@ -1173,7 +1174,7 @@ payments.post(
     if (body.status === 'paid') {
       await notifyTenantOfPayment(payment.tenantId, {
         title: 'Payment verified',
-        body: `Your payment of ₹${amount.toFixed(2)} for ${month} has been verified.`,
+        body: `Your payment of ${formatMoneyINR(amount)} for ${formatHumanMonth(month)} has been verified.`,
         type: 'payment_verified',
         data: { paymentId, invoiceId },
       });
@@ -1181,7 +1182,7 @@ payments.post(
       await notifyTenantOfPayment(payment.tenantId, {
         title: 'Payment not verified',
         body:
-          `Your payment of ₹${amount.toFixed(2)} for ${month} could not be verified. ` +
+          `Your payment of ${formatMoneyINR(amount)} for ${formatHumanMonth(month)} could not be verified. ` +
           `The amount is still due, please submit the payment again.` +
           (body.notes ? ` Reason: ${body.notes}` : ''),
         type: 'payment_reminder',
@@ -1418,7 +1419,7 @@ payments.put('/:id', authGuard, adminOnly, zValidator('json', updatePaymentSchem
     title: 'Payment updated',
     body:
       updateData.amount !== undefined
-        ? `The office changed your payment to ${Number(updateData.amount).toFixed(2)}.`
+        ? `The office changed your payment to ${formatMoneyINR(updateData.amount)}.`
         : 'The office updated your payment.',
     type: 'payment_reminder',
     data: { paymentId: id },
@@ -1521,7 +1522,7 @@ payments.post(
     if (body.approved) {
       await notifyTenantOfPayment(payment.tenantId, {
         title: 'Payment verified',
-        body: `Your payment of ₹${amount.toFixed(2)} for ${month} has been verified.`,
+        body: `Your payment of ${formatMoneyINR(amount)} for ${formatHumanMonth(month)} has been verified.`,
         type: 'payment_verified',
         data: { paymentId: id, invoiceId },
       });
@@ -1529,7 +1530,7 @@ payments.post(
       await notifyTenantOfPayment(payment.tenantId, {
         title: 'Payment not verified',
         body:
-          `Your payment of ₹${amount.toFixed(2)} for ${month} was not verified. ` +
+          `Your payment of ${formatMoneyINR(amount)} for ${formatHumanMonth(month)} was not verified. ` +
           `The amount is still due, please submit the payment again.` +
           (body.notes ? ` Reason: ${body.notes}` : ''),
         type: 'payment_reminder',
@@ -1615,7 +1616,7 @@ payments.post(
     await notifyTenantOfPayment(payment.tenantId, {
       title: 'Payment voided',
       body:
-        `Your payment of ₹${voidedAmount.toFixed(2)} for ${voidedMonth} was voided, ` +
+        `Your payment of ${formatMoneyINR(voidedAmount)} for ${formatHumanMonth(voidedMonth)} was voided, ` +
         `so the amount is due again.` +
         (body.notes ? ` Reason: ${body.notes}` : ''),
       type: 'payment_reminder',

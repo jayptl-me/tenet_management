@@ -32,6 +32,7 @@ import { InvoicePdf } from '../templates/InvoicePdf.js';
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { getPgUpiConfig } from '../lib/upi.js';
 import { logger } from '../lib/logger.js';
+import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
 // ── Cast helpers ────────────────────────────────────────
@@ -733,7 +734,7 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
       const message =
         remaining == null
           ? 'Cannot cancel: the outstanding amount of this invoice is unknown.'
-          : `Cannot cancel: invoice still has ₹${remaining.toLocaleString('en-IN')} outstanding.`;
+          : `Cannot cancel: invoice still has ${formatMoneyINR(remaining)} outstanding.`;
       return c.json(
         {
           success: false,
@@ -908,7 +909,7 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
     await notifyTenantOfInvoice(invoice.tenantId, {
       title: 'Invoice cancelled',
       body:
-        `Your invoice ${String(invoice.invoiceNumber ?? '')} for ${String(invoice.month ?? '')} ` +
+        `Your invoice ${String(invoice.invoiceNumber ?? '')} for ${formatHumanMonth(invoice.month)} ` +
         `was cancelled by the PG office. Any amount already paid stays on record.`,
       type: 'payment_reminder',
       data: { invoiceId: id, invoiceNumber: String(invoice.invoiceNumber ?? '') },
@@ -922,9 +923,9 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
     await notifyTenantOfInvoice(invoice.tenantId, {
       title: 'Invoice updated',
       body:
-        `Your invoice ${String(invoice.invoiceNumber ?? '')} for ${String(invoice.month ?? '')} ` +
-        `was updated. The amount is now ₹${newTotal.toFixed(2)}, ` +
-        `previously ₹${previousTotal.toFixed(2)}.`,
+        `Your invoice ${String(invoice.invoiceNumber ?? '')} for ${formatHumanMonth(invoice.month)} ` +
+        `was updated. The amount is now ${formatMoneyINR(newTotal)}, ` +
+        `previously ${formatMoneyINR(previousTotal)}.`,
       type: 'payment_reminder',
       data: { invoiceId: id, invoiceNumber: String(invoice.invoiceNumber ?? '') },
     });

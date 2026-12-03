@@ -12,6 +12,7 @@ import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../l
 import { requireFeature } from '../middleware/featureFlags.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
+import { formatHumanDate } from '../lib/presentation.js';
 
 /** Inclusive YYYY-MM-DD range as calendar strings (no timezone shift). */
 function eachDateInclusive(fromDate: string, toDate: string): string[] {
@@ -190,14 +191,16 @@ async function notifyLeaveDecision(notice: LeaveDecisionNotice): Promise<void> {
     }
 
     const reason = notice.decisionReason?.trim();
+    const fromDate = formatHumanDate(notice.fromDate);
+    const toDate = formatHumanDate(notice.toDate);
     const body =
       notice.outcome === 'approved'
-        ? `Your leave from ${notice.fromDate} to ${notice.toDate} (${notice.leaveReason}) was approved.` +
+        ? `Your leave from ${fromDate} to ${toDate} (${notice.leaveReason}) was approved.` +
           (reason ? ` Note: ${reason}` : '')
         : notice.outcome === 'rejected'
-          ? `Your leave from ${notice.fromDate} to ${notice.toDate} (${notice.leaveReason}) was rejected.` +
+          ? `Your leave from ${fromDate} to ${toDate} (${notice.leaveReason}) was rejected.` +
             ` Reason: ${reason && reason.length > 0 ? reason : 'no reason was given'}.`
-          : `Your leave from ${notice.fromDate} to ${notice.toDate} (${notice.leaveReason}) was cancelled` +
+          : `Your leave from ${fromDate} to ${toDate} (${notice.leaveReason}) was cancelled` +
             (notice.cancelledByOffice ? ' by the PG office.' : '.');
 
     await createNotification({

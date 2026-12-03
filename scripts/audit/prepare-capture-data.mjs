@@ -9,7 +9,7 @@ const { ObjectId } = mongoose.Types;
 
 const uri = process.env.MONGODB_URI ?? 'mongodb://localhost:27017/pg_management?replicaSet=rs0';
 const fixtureText =
-  /\baudit\b|\bcross empty\b|\bedge\b|\bcheckout\b|portal meal feedback|\b\d{13}\b/i;
+  /\baudit\b|\bcross empty\b|\bedge\b|\bcheckout\b|portal spine|portal meal feedback|\b\d{13}\b/i;
 const now = new Date();
 const captureTimeZone = process.env.PG_TIMEZONE ?? 'Asia/Kolkata';
 const captureDateFormatter = new Intl.DateTimeFormat('en-CA', {
@@ -484,6 +484,11 @@ const activeResidentUsers = await db
   .find({ role: { $in: ['tenant', 'guardian'] } })
   .toArray();
 for (const residentUser of activeResidentUsers) {
+  if (residentUser.email === 'rahul@example.com') {
+    await db
+      .collection('users')
+      .updateOne({ _id: residentUser._id }, { $set: { themePreference: 'softClay' } });
+  }
   const unreadRows = await db
     .collection('notifications')
     .find({ unreadBy: residentUser._id })
@@ -1147,6 +1152,54 @@ if (tenants.length >= 3 && admin) {
   ))
     ? 1
     : 0;
+
+  // The certification tenant logs in as Rahul. His leave history must show the
+  // two states a resident actually reads: one request still with the office and
+  // one refused with its reason.
+  const captureTenantUser = await db.collection('users').findOne({ email: 'rahul@example.com' });
+  const captureTenant = captureTenantUser
+    ? await db.collection('tenants').findOne({ userId: captureTenantUser._id })
+    : null;
+  if (captureTenant) {
+    const pendingFrom = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+    const pendingTo = new Date(Date.now() + 12 * 86400000).toISOString().slice(0, 10);
+    const rejectedFrom = new Date(Date.now() - 21 * 86400000).toISOString().slice(0, 10);
+    const rejectedTo = new Date(Date.now() - 19 * 86400000).toISOString().slice(0, 10);
+    await ensure(
+      'leaveapplications',
+      { tenantId: captureTenant._id, fromDate: pendingFrom, reason: "Cousin's wedding in Indore" },
+      {
+        tenantId: captureTenant._id,
+        fromDate: pendingFrom,
+        toDate: pendingTo,
+        reason: "Cousin's wedding in Indore",
+        status: 'pending',
+        approvedBy: null,
+        approvedAt: null,
+        adminNotes: '',
+        archivedAt: null,
+        archivedBy: null,
+        archiveReason: '',
+      },
+    );
+    await ensure(
+      'leaveapplications',
+      { tenantId: captureTenant._id, fromDate: rejectedFrom, reason: 'Weekend trip with friends' },
+      {
+        tenantId: captureTenant._id,
+        fromDate: rejectedFrom,
+        toDate: rejectedTo,
+        reason: 'Weekend trip with friends',
+        status: 'rejected',
+        approvedBy: admin?._id ?? null,
+        approvedAt: new Date(Date.now() - 20 * 86400000),
+        adminNotes: 'The room already has two approved absences that weekend.',
+        archivedAt: null,
+        archivedBy: null,
+        archiveReason: '',
+      },
+    );
+  }
 }
 
 const occupiedRoomIds = new Set(
