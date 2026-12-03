@@ -1419,6 +1419,12 @@ if (billedRooms.length > 0) {
     }
   }
 
+  const lowProofPayments = await db
+    .collection('payments')
+    .find({ month: currentMonth, amount: { $lte: 1 }, status: { $ne: 'cancelled' } })
+    .project({ _id: 1 })
+    .toArray();
+  const lowProofPaymentIds = lowProofPayments.map((payment) => String(payment._id));
   await db.collection('payments').updateMany(
     { month: currentMonth, amount: { $lte: 1 }, status: { $ne: 'cancelled' } },
     {
@@ -1430,6 +1436,18 @@ if (billedRooms.length > 0) {
       },
     },
   );
+  if (lowProofPaymentIds.length > 0) {
+    await db.collection('notifications').updateMany(
+      { 'data.paymentId': { $in: lowProofPaymentIds }, archivedAt: null },
+      {
+        $set: {
+          archivedAt: now,
+          archiveReason: 'Proof payment of one rupee voided out of capture money state',
+          updatedAt: now,
+        },
+      },
+    );
+  }
 
   // Payment rows in the capture house are written directly for proof, so the
   // invoice rows they settle must be reconciled here just as the product's

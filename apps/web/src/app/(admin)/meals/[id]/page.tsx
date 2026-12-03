@@ -120,9 +120,10 @@ function formatStamp(stamp: string | undefined | null): string {
  * rating or acted on it.
  */
 function residentMessage(mealType: string, day: string, next: 'acknowledged' | 'actioned'): string {
+  const writtenDay = formatDay(day);
   return next === 'actioned'
-    ? `We have acted on your feedback about the ${mealType} on ${day}.`
-    : `We have read your feedback about the ${mealType} on ${day}.`;
+    ? `We have acted on your feedback about the ${mealType} on ${writtenDay}.`
+    : `We have read your feedback about the ${mealType} on ${writtenDay}.`;
 }
 
 /**
