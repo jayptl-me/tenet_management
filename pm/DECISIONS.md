@@ -266,3 +266,32 @@ measured; `complaints/page.tsx:286-288` reads dates only);
 `apps/web/src/app/(admin)/dashboard/page.tsx:788,812`; `apps/api/src/routes/enquiries.ts:68-80`;
 `apps/api/src/models/visitor.ts:56`; `mobile/lib/features/shared/widgets/portal_widgets.dart:32-33,144-175`;
 `apps/web/src/components/ui/ResponsiveContainer.tsx`, `KpiHeader.tsx`, `StatusTabs.tsx`, `FilterChips.tsx` (2 users each).
+
+
+## 2026-11-30 all-projects question page: Jay's answers
+Jay's answers to the all-projects question page (six-sessions/pm/2026-11-30-all-open-questions.html), copied 17:01:58 IST 30 Nov, booked 2026-11-30T11:33:39Z. Jay: "ntg starts now juspt thigns ot be updated nin md fiels for future agents" — these are rulings for the next agent; no work was started by this booking. Reasons: none given on this page (the reasons-owed backlog was closed by his bulk pick, so these carry 'no reason given' unless a note says otherwise).
+- Goal #11: merge PR #3 (the join) into main on a green check.
+- Goal #10: close PR #4 with a note pointing at Devin's new branch.
+- Goal #12: turn on branch protection for main and dj/features. Jay's note on the shape is being confirmed (merges only through PRs he clicks).
+- Units 1-2: bump next to 16.4.5 and zod 3 to 4.6.6 together (Jay picked B over the recommended split).
+- Parent model of the lane run: settled by MODEL-ORDER (free TokenRouter DeepSeek first, variant=high).
+- 2026-11-30T11:38:15Z branch protection clarified. Jay: "they allowed to merged to dj features on grenn ofcc its jsut about testing, stagign adn main acorss any project right?" Lanes keep landing on dj/features on a green receipt. Protection covers testing, staging and main only. This replaces "main and dj/features" in the row above.
+
+## 2026-12-02 landing receipt ruling (Jay)
+Jay: "no landing shall wait on mini arm ... devin grens on installs typecheks lint format test builds flutter analyze/test and builds and captues are counted the same as fleet just make the devin session do this for us simple and recipet say its green on devin compute fleet is ntg but compute sesison when we have devin cloud vm why to bother our compute boxes man"
+
+Ruling: for work a cloud VM agent builds and tests itself, the receipt is that agent's own full gate run on a fresh clone of the exact sha (bun install --frozen-lockfile, typecheck, lint, format:check, test, build; flutter analyze, flutter test), with the real exit lines and a committed receipt at docs/audit/receipts/<sha>.md. No fleet submit tenetpg for Tenet landings. A red still blocks; a subset is never a pass; the sha in the receipt must be the sha that lands.
+
+Neuron draft (not applied): YardA memories/jay/drafts/devin/2026-12-02-cloud-self-grade-neuron.md, options A-D, awaiting Jay's shape pick.
+
+Picked: A (Self-grade only), Jay 2026-12-02. Conditions kept in force: fresh clone of the exact sha, full gate set, real exit lines, receipt committed at docs/audit/receipts/<sha>.md, a red still blocks, a subset is never a pass.
+
+## 2026-12-02 product rulings (Jay, answers round)
+- Deletion policy: **no hard delete anywhere.** Money records (payments, invoices, electricity) are voided/reversed, never deleted. Other records with history (tenant, visitor, attendance, leave) are closed/checkout and archived, never deleted. Every removal writes an audit entry.
+- Proof of visuals: **videos preferred where a walkthrough beats a still.** Devin records short screen walkthroughs for the key journeys and stills for the rest; the orchestrator shows them in T3 Code, then they rotate out (not committed to GitHub; stills remain the committed proof).
+- Merges/closes (GitHub): superseded PRs #1, #2, #4 closed 2026-12-02. PR #3 (join main) held: GitGuardian reports 1 secret in 107 commits; waits on Jay.
+
+## 2026-12-02 PR #3 and branch protection (Jay)
+- PR #3 (join main) CLOSED: 197 commits behind the working line; its red is a test-fixture password (Tenant@123) in apps/web/e2e/auth.spec.ts, not a live secret; no live deploy URL exists. main will be rebuilt from the current dj/features when a deploy is actually needed, with the test credentials moved out of the specs first.
+- main branch protection ON: pull requests required, force pushes and deletions blocked. testing/staging do not exist on origin; they cannot be protected until created.
+- Open PRs after this: none.
