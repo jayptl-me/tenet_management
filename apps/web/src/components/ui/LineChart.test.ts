@@ -31,5 +31,6 @@ describe('LineChart scale and geometry', () => {
     );
     expect(html).not.toContain('preserveAspectRatio="none"');
     expect(html).toContain('role="img"');
+    expect(html).toContain('viewBox="0 0 600 246"');
   });
 });
