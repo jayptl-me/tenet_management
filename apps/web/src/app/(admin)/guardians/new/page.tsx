@@ -293,8 +293,8 @@ function NewGuardianForm() {
                 <li className="text-2xs flex items-start gap-2 font-medium text-(--color-text-secondary)">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-success-600)" />
                   <span>
-                    The office refuses a phone or an email another account already uses
-                    (DUPLICATE_USER), and it refuses a resident it does not hold (TENANT_NOT_FOUND).
+                    The office refuses a phone or an email another account already uses, and it
+                    refuses a resident it does not hold.
                   </span>
                 </li>
               </ul>

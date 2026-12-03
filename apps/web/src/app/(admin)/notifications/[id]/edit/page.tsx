@@ -92,6 +92,7 @@ export default function EditNotificationPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [submitError, setSubmitError] = useState('');
   const [pickerValue, setPickerValue] = useState('');
+  const [targetNames, setTargetNames] = useState<Record<string, string>>({});
 
   const {
     register,
@@ -108,6 +109,32 @@ export default function EditNotificationPage() {
   const currentTarget = useWatch({ control, name: 'targetType' }) ?? 'all';
   const targetIdsRaw = useWatch({ control, name: 'targetIds' }) ?? '';
   const selectedIds = parseTargetIds(targetIdsRaw);
+
+  useEffect(() => {
+    if (currentTarget === 'all') {
+      setTargetNames({});
+      return;
+    }
+    const endpoint =
+      currentTarget === 'floor'
+        ? 'floors'
+        : currentTarget === 'room'
+          ? 'rooms?isActive=true'
+          : 'tenants?isActive=true';
+    api
+      .get(endpoint)
+      .json<{ success: boolean; data: Array<Record<string, any>> }>()
+      .then((res) => {
+        const names: Record<string, string> = {};
+        for (const item of res.data ?? []) {
+          if (currentTarget === 'floor') names[String(item._id)] = floorLabel(item as never);
+          else if (currentTarget === 'room') names[String(item._id)] = roomLabel(item as never);
+          else names[String(item.userId)] = tenantLabel(item as never);
+        }
+        setTargetNames(names);
+      })
+      .catch(() => setTargetNames({}));
+  }, [currentTarget]);
 
   useEffect(() => {
     if (!id) return;
@@ -301,7 +328,9 @@ export default function EditNotificationPage() {
                           className="inline-flex items-center gap-1.5 rounded-full border border-(--border-color) bg-(--color-field-bg) px-2.5 py-1 text-xs font-medium text-(--color-text-secondary) hover:border-(--color-danger-300) hover:text-(--color-danger-600)"
                           title="Remove"
                         >
-                          <span className="max-w-[12rem] truncate font-mono">{tid}</span>
+                          <span className="max-w-[12rem] truncate">
+                            {targetNames[tid] ?? 'Saved target'}
+                          </span>
                           <span aria-hidden="true">x</span>
                         </button>
                       ))}
