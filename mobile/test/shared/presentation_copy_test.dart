@@ -71,4 +71,8 @@ void main() {
     expect(humanStatusLabel('high'), 'High');
     expect(humanStatusLabel('pending_verification'), 'Awaiting verification');
   });
+  test('humanizeMonthText humanizes machine months inside invoice lines', () {
+    expect(
+        humanizeMonthText('Room Rent - 2026-12'), 'Room Rent - December 2026');
+  });
 }

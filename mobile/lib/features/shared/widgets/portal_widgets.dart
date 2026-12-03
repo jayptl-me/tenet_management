@@ -28,6 +28,13 @@ String formatMonthLabel(Object? value) {
   return DateFormat('MMMM yyyy').format(DateTime(year, month));
 }
 
+String humanizeMonthText(Object? value) {
+  final raw = value?.toString() ?? '';
+  return raw.replaceAllMapped(RegExp(r'\b(20\d{2}-\d{2})\b'), (match) {
+    return formatMonthLabel(match.group(1));
+  });
+}
+
 class TenantBackButton extends StatelessWidget {
   const TenantBackButton({super.key});
 
