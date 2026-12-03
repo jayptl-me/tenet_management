@@ -387,7 +387,7 @@ export default function EditAttendancePage() {
                 <p className="text-xs text-(--color-text-muted)">
                   Recorded by {attendanceData.recordedBy.name ?? 'the gate'}
                   {attendanceData.updatedAt
-                    ? ` · Last changed ${String(attendanceData.updatedAt).slice(0, 10)}`
+                    ? ` · Last changed ${formatDateLabel(String(attendanceData.updatedAt).slice(0, 10))}`
                     : ''}
                 </p>
               )}
