@@ -9,7 +9,7 @@ const bannedWrites = [
   'deleteMany(',
   '.remove(',
 ];
-const sourceRoots = ['src/routes', 'src/models', 'src/scripts', 'src/lib'];
+const sourceRoots = ['src'];
 
 function scanText(file: string, text: string): string[] {
   const offenders: string[] = [];
@@ -28,7 +28,7 @@ function scanText(file: string, text: string): string[] {
 function tsFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) return tsFiles(path);
+    if (entry.isDirectory()) return entry.name === '__tests__' ? [] : tsFiles(path);
     return entry.isFile() && entry.name.endsWith('.ts') ? [path] : [];
   });
 }
@@ -41,10 +41,13 @@ describe('hard-delete guard', () => {
     ]);
   });
 
-  it('routes, models, scripts and lib contain no hard-delete writes', () => {
-    const offenders = sourceRoots.flatMap((root) =>
-      tsFiles(root).flatMap((file) => scanText(file, readFileSync(file, 'utf8'))),
-    );
+  it('all non-test source files contain no hard-delete writes', () => {
+    const files = sourceRoots.flatMap((root) => tsFiles(root));
+    expect(files).toContain('src/scripts/seed-dashboard-telemetry.ts');
+    expect(files).toContain('src/lib/archive-or-delete.ts');
+    expect(files.some((file) => file.includes('__tests__'))).toBe(false);
+    expect(files.length).toBeGreaterThan(20);
+    const offenders = files.flatMap((file) => scanText(file, readFileSync(file, 'utf8')));
     expect(offenders.join('\n')).toBe('');
   });
 });
