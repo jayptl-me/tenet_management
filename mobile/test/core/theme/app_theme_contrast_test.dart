@@ -85,9 +85,10 @@ void main() {
     final match = RegExp(r'class ErrorBanner[\s\S]*?\nclass StatusChip')
         .firstMatch(source);
     expect(match, isNotNull);
-    expect(match![0], contains('colorScheme.errorContainer'));
-    expect(match![0], contains('colorScheme.onErrorContainer'));
-    expect(match![0], isNot(contains('AppTheme.danger')));
-    expect(match![0], isNot(contains('Color(')));
+    final bannerSource = match?[0] ?? '';
+    expect(bannerSource, contains('colorScheme.errorContainer'));
+    expect(bannerSource, contains('colorScheme.onErrorContainer'));
+    expect(bannerSource, isNot(contains('AppTheme.danger')));
+    expect(bannerSource, isNot(contains('Color(')));
   });
 }
