@@ -8,6 +8,7 @@ import { nextInvoiceNumber } from '../models/counter.js';
 import { logger } from '../lib/logger.js';
 import { safeFilter } from '../lib/routeUtils.js';
 import { createNotification } from './notification.service.js';
+import { formatHumanDate, formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
 import type { IInvoiceLineItemSubdoc } from '../models/invoice.js';
 
 // ── Cast helpers (Mongoose 9 strict types) ─────────────
@@ -195,12 +196,12 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
   const tenantUserId = tenant.userId;
   if (tenantUserId) {
     try {
-      const dueDateText = dueDate.toISOString().slice(0, 10);
+      const dueDateText = formatHumanDate(dueDate.toISOString().slice(0, 10));
       await createNotification({
         targetType: 'individual',
         targetIds: [String(tenantUserId)],
         title: 'Invoice issued',
-        body: `Your invoice ${invoiceNumber} for ${month} of ₹${invoice.totalAmount.toFixed(2)} is ready. Payment is due by ${dueDateText}.`,
+        body: `Your invoice ${invoiceNumber} for ${formatHumanMonth(month)} of ${formatMoneyINR(invoice.totalAmount)} is ready. Payment is due by ${dueDateText}.`,
         type: 'payment_reminder',
         data: {
           invoiceId: String(invoice._id),

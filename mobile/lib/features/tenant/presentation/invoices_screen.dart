@@ -65,28 +65,24 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
               ErrorBanner(message: _error!, onRetry: _load),
               const SizedBox(height: 12),
             ],
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final s in [
-                    '',
-                    'sent',
-                    'partial',
-                    'paid',
-                    'overdue',
-                    'cancelled'
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(s.isEmpty ? 'All' : humanStatusLabel(s)),
-                        selected: _statusFilter == s,
-                        onSelected: (_) => setState(() => _statusFilter = s),
-                      ),
-                    ),
-                ],
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final s in [
+                  '',
+                  'sent',
+                  'partial',
+                  'paid',
+                  'overdue',
+                  'cancelled'
+                ])
+                  ChoiceChip(
+                    label: Text(s.isEmpty ? 'All' : humanStatusLabel(s)),
+                    selected: _statusFilter == s,
+                    onSelected: (_) => setState(() => _statusFilter = s),
+                  ),
+              ],
             ),
             const SizedBox(height: 12),
             if (_loading)

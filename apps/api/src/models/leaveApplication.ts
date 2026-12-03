@@ -10,6 +10,9 @@ export interface ILeaveApplicationDocument extends Document {
   approvedBy: Schema.Types.ObjectId | null;
   approvedAt: Date | null;
   adminNotes?: string;
+  archivedAt?: Date | null;
+  archivedBy?: Schema.Types.ObjectId | null;
+  archiveReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -58,6 +61,9 @@ const leaveApplicationSchema = new Schema<ILeaveApplicationDocument>(
       maxlength: [500, 'Admin notes cannot exceed 500 characters'],
       default: '',
     },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
   },
   {
     timestamps: true,
