@@ -648,6 +648,9 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
   });
 
   it('P1-T1: unique active bed index rejects second active tenant on same bed', async () => {
+    // Mongoose starts automatic index creation asynchronously. A parallel
+    // suite can otherwise reach this insert before the unique index exists.
+    await Tenant.ensureIndexes();
     const floor = await floorCreate({
       floorNumber: 980 + (Date.now() % 10),
       label: `Bed Floor ${Date.now()}`,
