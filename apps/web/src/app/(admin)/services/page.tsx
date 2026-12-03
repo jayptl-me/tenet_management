@@ -17,7 +17,6 @@ import {
   MoonStar,
   Plus,
   Refrigerator,
-  RotateCcw,
   ScrollText,
   Shield,
   Shirt,
@@ -323,7 +322,6 @@ function ServicesContent() {
 
   const [error, setError] = useState('');
   const [writeResult, setWriteResult] = useState('');
-  const [seeding, setSeeding] = useState(false);
   const [target, setTarget] = useState<{ cell: ServiceCell; floor: FloorOverview } | null>(null);
   const [nextStatus, setNextStatus] = useState('operational');
   const [note, setNote] = useState('');
@@ -482,33 +480,6 @@ function ServicesContent() {
   };
 
   /**
-   * Create the service rows the floors are missing.
-   *
-   * The office walks every floor and creates only the keys that are missing,
-   * so the run is idempotent. The new rows start operational and the office
-   * tells nobody: a row that was missing is a row nobody had reported.
-   */
-  const handleSeed = async () => {
-    setSeeding(true);
-    setError('');
-    setWriteResult('');
-    try {
-      const res = await api.post('floors/reseed-services').json<{
-        success: boolean;
-        data: { floorsTouched: number; rowsCreated: number };
-      }>();
-      setWriteResult(
-        `Created ${res.data.rowsCreated} missing service row(s) across ${res.data.floorsTouched} floor(s). They start operational and nobody is told.`,
-      );
-      refresh();
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setSeeding(false);
-    }
-  };
-
-  /**
    * The CSV of the set in the address bar.
    *
    * The file carries the rows the board shows, and the report says how many
@@ -618,16 +589,6 @@ function ServicesContent() {
         description="What is working and what is not, per floor, and who was told"
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => void handleSeed()}
-              disabled={seeding}
-              loading={seeding}
-              title="Create only the service rows the floors are missing."
-            >
-              <RotateCcw className="h-4 w-4" />
-              Seed the missing rows
-            </Button>
             <Button onClick={() => router.push('/services/new')}>
               <Plus className="h-4 w-4" />
               Provision a service

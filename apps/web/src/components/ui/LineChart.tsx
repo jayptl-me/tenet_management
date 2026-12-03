@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useId, useMemo } from 'react';
+import { useState, useId, useMemo, useLayoutEffect, useRef } from 'react';
 import { chartTokens, chartTooltipClass } from '@/lib/chart-theme';
 import { clsx } from 'clsx';
 
@@ -10,26 +10,24 @@ function formatCurrencyLabel(n: number): string {
   return `₹${Math.round(n)}`;
 }
 
-/** Compute smooth cubic Bézier spline curve through points */
-function getSmoothCurvePath(points: Array<{ x: number; y: number }>): string {
+/** Draw exactly through the measured points; a curve must not invent a peak or a dip. */
+export function getLinePath(points: Array<{ x: number; y: number }>): string {
   if (points.length === 0) return '';
-  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
-  if (points.length === 2) {
-    return `M ${points[0].x} ${points[0].y} L ${points[1].x} ${points[1].y}`;
-  }
+  return points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
+    .join(' ');
+}
 
-  let d = `M ${points[0].x} ${points[0].y}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i];
-    const p1 = points[i + 1];
-    const dx = p1.x - p0.x;
-    const cp1x = p0.x + dx * 0.45;
-    const cp1y = p0.y;
-    const cp2x = p1.x - dx * 0.45;
-    const cp2y = p1.y;
-    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
-  }
-  return d;
+/** Round the top of a zero-based four-row axis up to readable, evenly spaced ticks. */
+export function niceCeiling(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  const roughStep = value / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const scaled = roughStep / magnitude;
+  const steps =
+    value < 100 && Number.isInteger(value) ? [1, 2, 4, 5, 10] : [1, 1.25, 1.5, 2, 2.5, 4, 5, 10];
+  const step = (steps.find((candidate) => scaled <= candidate) ?? 10) * magnitude;
+  return step * 4;
 }
 
 export interface LineChartSeries {
@@ -54,8 +52,8 @@ export interface LineChartProps {
 }
 
 /**
- * Modern Tremor & Linear style theme-aware curved area chart.
- * Features smooth cubic Bézier splines, gradient glow area fills,
+ * Measured theme-aware trend chart.
+ * Features exact point-to-point lines, gradient glow area fills,
  * interactive cursor-tracking crosshair, and rich dynamic tooltips.
  */
 export function LineChart({
@@ -76,16 +74,34 @@ export function LineChart({
   const baselineH = 26;
   const yLabelW = 58;
   const padX = 14;
-  const width = 600;
-  const innerW = width - padX * 2;
+  const plotRef = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(600);
+
+  useLayoutEffect(() => {
+    const element = plotRef.current;
+    if (!element) return;
+    const measure = () => {
+      const next = Math.round(element.getBoundingClientRect().width);
+      if (next > 0) setWidth((current) => (current === next ? current : next));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const innerW = Math.max(1, width - padX * 2);
 
   const allValues = useMemo(
     () => data.flatMap((d) => lines.map((l) => d[l.key] ?? 0)),
     [data, lines],
   );
 
-  const rawMax = Math.max(...allValues, 1);
-  const maxVal = rawMax * 1.18;
+  const maxVal = niceCeiling(Math.max(...allValues, 1));
   const minVal = 0;
   const range = maxVal - minVal || 1;
 
@@ -100,7 +116,8 @@ export function LineChart({
     return { y, value: rawVal };
   });
 
-  const formatVal = (v: number) => (isCurrency ? formatCurrencyLabel(v) : String(Math.round(v)));
+  const formatVal = (v: number) =>
+    isCurrency ? formatCurrencyLabel(v) : String(Math.round(v * 100) / 100);
 
   // Legend swatches
   const legend = showLegend && lines.length > 0 && (
@@ -253,7 +270,7 @@ export function LineChart({
 
   const seriesData = lines.map((line) => {
     const pts = pointsFor(line.key);
-    const curveD = getSmoothCurvePath(pts);
+    const curveD = getLinePath(pts);
     const areaD =
       pts.length > 1
         ? `${curveD} L ${pts[pts.length - 1].x} ${chartAreaH} L ${pts[0].x} ${chartAreaH} Z`
@@ -265,7 +282,7 @@ export function LineChart({
     hoverIdx !== null && data.length > 1 ? padX + (hoverIdx / (data.length - 1)) * innerW : null;
 
   return (
-    <div className="w-full" role="region" aria-label="Curved Area Trend Chart">
+    <div className="w-full" role="region" aria-label="Trend chart">
       <div className="flex gap-0">
         {/* Y-Axis Labels */}
         {showGrid && (
@@ -289,14 +306,16 @@ export function LineChart({
 
         {/* Chart Surface */}
         <div
+          ref={plotRef}
           className="relative flex-1"
           style={{ height: chartAreaH + baselineH }}
           onMouseLeave={() => setHoverIdx(null)}
         >
           <svg
             viewBox={`0 0 ${width} ${chartAreaH}`}
-            className="h-full w-full overflow-visible"
-            preserveAspectRatio="none"
+            width={width}
+            height={chartAreaH}
+            className="block overflow-visible"
             role="img"
           >
             <defs>
