@@ -545,7 +545,7 @@ function ElectricityContent() {
             onClick={(event) => event.stopPropagation()}
             className="font-semibold text-(--color-brand-600) hover:underline"
           >
-            {row.month}
+            {formatMonthLabel(row.month)}
           </Link>
           <span className="text-2xs block text-(--color-text-muted)">
             {row.roomEntries?.length ?? 0} room(s) on the bill
@@ -759,7 +759,7 @@ function ElectricityContent() {
                   onClick={(event) => event.stopPropagation()}
                   className="text-sm font-semibold text-(--color-brand-600) hover:underline"
                 >
-                  {row.month}
+                  {formatMonthLabel(row.month)}
                 </Link>
                 <StatusBadge
                   variant={statusToVariant(row.status)}
