@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exact-sha grade entry point. The 2026-12-03 false-red build came from
-# exporting NODE_ENV from apps/api/.env into the Next.js web build; keep the API
-# environment scoped to API commands and explicitly remove NODE_ENV from every
+# exporting NODE_ENV from the API environment into the Next.js web build; keep
+# API configuration scoped to API commands and explicitly remove NODE_ENV from every
 # web command. There is deliberately no retry path: a failed gate is red.
 set -u
 cd "$(dirname "$0")/.."
@@ -27,7 +27,7 @@ run INSTALL bun install --frozen-lockfile
 run API_TYPECHECK bun run --cwd apps/api typecheck
 run API_LINT bun run --cwd apps/api lint
 run API_FORMAT bash -c 'cd apps/api && bunx prettier --check "src/**/*.ts"'
-run API_TEST bash -c 'set -a; source apps/api/.env >/dev/null 2>&1; set +a; export RESEND_API_KEY=re_demo; cd apps/api; exec bun run test'
+run API_TEST bash -c 'export RESEND_API_KEY=re_demo; cd apps/api; exec bun run test'
 run WEB_TYPECHECK web bun run --cwd apps/web typecheck
 run WEB_LINT web bun run --cwd apps/web lint
 run WEB_FORMAT web bunx prettier --check .
