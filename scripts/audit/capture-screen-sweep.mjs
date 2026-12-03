@@ -13,9 +13,13 @@ const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3001';
 const PORTAL = process.env.PORTAL_BASE_URL ?? 'http://localhost:8081';
 const SHA = process.env.CAPTURE_SHA;
 if (!SHA) throw new Error('CAPTURE_SHA is required');
-const ROOT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-03-screen-sweep';
+const ROOT =
+  process.env.CAPTURE_DIR ??
+  `${process.env.HOME}/.agents/artifacts/tenet-pg-management/2026-12-03/screen-sweep`;
+const RECEIPTS = process.env.RECEIPT_DIR ?? 'docs/audit/captures/2026-12-03-screen-sweep';
 const SURFACES = (process.env.SURFACES ?? 'admin,portal').split(',');
 mkdirSync(ROOT, { recursive: true });
+mkdirSync(RECEIPTS, { recursive: true });
 
 const idEndpoint = {
   assets: 'assets',
@@ -132,8 +136,9 @@ async function shotWeb(page, dir, name, width, mode, report) {
 }
 async function captureWeb(browser, adminAuth, ids) {
   const out = `${ROOT}/web`;
+  const receiptOut = `${RECEIPTS}/web`;
   writeReceipt(
-    out,
+    receiptOut,
     'admin-and-auth-web',
     `admin_command: exact ${SHA} clean clone, bun run start on port 3001`,
   );
@@ -171,7 +176,14 @@ async function captureWeb(browser, adminAuth, ids) {
     }
     await context.close();
   }
-  for (const key of seen) record(out, key);
+  for (const key of seen) record(receiptOut, key);
+  writeFileSync(
+    `${receiptOut}/MANIFEST.txt`,
+    report
+      .filter((x) => x.file)
+      .map((x) => `${x.width}x${x.mode} ${x.file}`)
+      .join('\n') + '\n',
+  );
   writeFileSync(`${out}/capture-report.json`, JSON.stringify(report, null, 2));
   return { screens: seen.size, images: report.filter((x) => x.file).length };
 }
@@ -216,8 +228,9 @@ function portalRoutes(ids) {
 }
 async function capturePortal(browser, auths, ids) {
   const out = `${ROOT}/portal`;
+  const receiptOut = `${RECEIPTS}/portal`;
   writeReceipt(
-    out,
+    receiptOut,
     'resident-guardian-visitor-portal',
     `portal_command: exact ${SHA} clean clone, flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1, python http.server on port 8081`,
   );
@@ -273,7 +286,14 @@ async function capturePortal(browser, auths, ids) {
       await context.close();
     }
   }
-  for (const name of seen) record(out, name);
+  for (const name of seen) record(receiptOut, name);
+  writeFileSync(
+    `${receiptOut}/MANIFEST.txt`,
+    report
+      .filter((x) => x.file)
+      .map((x) => `${x.surface}-${x.mode} ${x.file}`)
+      .join('\n') + '\n',
+  );
   writeFileSync(`${out}/capture-report.json`, JSON.stringify(report, null, 2));
   return { screens: seen.size, images: report.filter((x) => x.file).length };
 }
