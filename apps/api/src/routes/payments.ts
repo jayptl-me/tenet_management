@@ -21,6 +21,7 @@ import {
   getInvoiceBalance,
   getInvoicePendingSubmissionAmount,
   getInvoiceSettlement,
+  getInvoiceSettlements,
   reconcileInvoicePayments,
   roundMoney,
 } from '../services/payment-status.service.js';
@@ -145,25 +146,37 @@ export async function getPaymentsMonthSummary(currentMonth: string): Promise<{
   expected: number;
   pending: number;
 }> {
-  const [paidAgg, expectedAgg] = await Promise.all([
-    paymentAggregate([
-      { $match: { status: 'paid', month: currentMonth } },
-      { $group: { _id: null, total: { $sum: '$amount' } } },
-    ]),
-    paymentAggregate([
-      { $match: { month: currentMonth, status: { $ne: 'cancelled' } } },
-      { $group: { _id: null, total: { $sum: '$amount' } } },
-    ]),
-  ]);
+  const invoiceRows = (await Invoice.find(
+    safeFilter({ month: currentMonth, status: { $ne: 'cancelled' } }),
+  )
+    .select('_id totalAmount')
+    .lean()) as unknown as Array<Record<string, unknown>>;
+  const invoiceIds: string[] = [];
+  const totals: Record<string, number | undefined> = {};
+  for (const row of invoiceRows) {
+    const id = String(row._id ?? '');
+    if (!id) continue;
+    invoiceIds.push(id);
+    const total = row.totalAmount;
+    totals[id] = typeof total === 'number' && Number.isFinite(total) ? total : undefined;
+  }
 
-  const collected = ((paidAgg as Array<Record<string, unknown>>)[0]?.total as number) ?? 0;
-  const expected = ((expectedAgg as Array<Record<string, unknown>>)[0]?.total as number) ?? 0;
+  const settlements = await getInvoiceSettlements(invoiceIds, totals);
+  let expected = 0;
+  let collected = 0;
+  let pending = 0;
+  for (const id of invoiceIds) {
+    const settlement = settlements.get(id);
+    expected += settlement?.totalAmount ?? 0;
+    collected += settlement?.paidAmount ?? 0;
+    pending += settlement?.balance ?? 0;
+  }
 
   return {
     month: currentMonth,
-    collected,
-    expected,
-    pending: expected - collected,
+    collected: roundMoney(collected),
+    expected: roundMoney(expected),
+    pending: roundMoney(pending),
   };
 }
 
