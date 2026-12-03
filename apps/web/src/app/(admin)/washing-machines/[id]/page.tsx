@@ -153,7 +153,7 @@ function eventTitle(event: AuditEvent): string {
   const status = detailString(event.details, 'status');
   if (status !== null) return `The state was set to ${statusLabel(status)}`;
   if (event.action === 'create') return 'The machine was registered';
-  if (event.action === 'delete') return 'The machine was deleted';
+  if (event.action === 'archive') return 'The machine was archived';
   return 'The machine was written';
 }
 
@@ -176,7 +176,7 @@ function eventDescription(event: AuditEvent): string {
   if (event.action === 'create') {
     return `${actor} registered the machine on its floor.`;
   }
-  if (event.action === 'delete') {
+  if (event.action === 'archive') {
     return `${actor} removed the machine from the register.`;
   }
   return `${actor} wrote the machine.`;
@@ -194,7 +194,7 @@ function eventTone(event: AuditEvent): 'success' | 'warning' | 'danger' | 'info'
     if (status === 'available') return 'success';
   }
   if (event.action === 'create') return 'success';
-  if (event.action === 'delete') return 'danger';
+  if (event.action === 'archive') return 'danger';
   return 'neutral';
 }
 

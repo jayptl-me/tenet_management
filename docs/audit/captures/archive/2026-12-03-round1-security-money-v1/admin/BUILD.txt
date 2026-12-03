@@ -1,0 +1,4 @@
+sha: 7442512556a08f78471f49c846afb693e1b21fdd
+source_sha: 7442512556a08f78471f49c846afb693e1b21fdd
+built_at: 2026-12-03T03:29:15Z
+screens: batch-admin-complaints-detail,batch-admin-complaints-edit,batch-admin-complaints-list,batch-admin-complaints-new,batch-admin-dashboard,batch-admin-floors-detail,batch-admin-floors-edit,batch-admin-floors-list,batch-admin-floors-new,batch-admin-rooms-archive-reason,batch-admin-rooms-detail,batch-admin-rooms-edit,batch-admin-rooms-list,batch-admin-rooms-new

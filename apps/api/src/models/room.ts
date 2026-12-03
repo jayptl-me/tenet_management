@@ -174,17 +174,6 @@ roomSchema.post('save', async function (doc: IRoomDocument) {
   }
 });
 
-// ── Post-remove: decrement Floor.totalRooms on deletion ─
-roomSchema.post('findOneAndDelete', async function (doc: IRoomDocument | null) {
-  if (!doc) return;
-  try {
-    const count = await Room.countDocuments({ floorId: doc.floorId, isActive: true });
-    await Floor.findByIdAndUpdate(doc.floorId, { totalRooms: count });
-  } catch {
-    // Silently ignore
-  }
-});
-
 // ── Static: auto-generate beds from sharingType ─────────
 roomSchema.statics.generateBeds = function (sharingType: SharingType): IBedSubdoc[] {
   const count = sharingType === 2 ? 2 : sharingType === 3 ? 3 : 4;

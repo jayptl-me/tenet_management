@@ -24,6 +24,9 @@ export interface IPaymentDocument extends Document {
   voidReason?: string;
   screenshotUrl?: string;
   notes?: string;
+  archivedAt?: Date | null;
+  archiveReason?: string;
+  captureSeed?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -120,6 +123,9 @@ const paymentSchema = new Schema<IPaymentDocument>(
       maxlength: [500, 'Notes cannot exceed 500 characters'],
       default: '',
     },
+    archivedAt: { type: Date, default: null },
+    archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
+    captureSeed: { type: Boolean, default: false },
   },
   {
     timestamps: true,

@@ -766,8 +766,6 @@ async function run(): Promise<void> {
 
   // 9. Seed Invoices & Payments for 6 Months (Revenue Trend & Payment Funnel)
   logger.info('Seeding 6 months of invoices and payments...');
-  await Invoice.deleteMany({});
-  await Payment.deleteMany({});
 
   const months: string[] = [];
   for (let i = 5; i >= 0; i--) {
@@ -777,9 +775,40 @@ async function run(): Promise<void> {
   }
   const currentMonth = months[months.length - 1];
 
+  const legacyFixtureInvoiceNumbers: string[] = [];
+  let legacyFixtureCounter = 1;
+  for (const mStr of months) {
+    for (let tIdx = 0; tIdx < tenants.length; tIdx++) {
+      legacyFixtureInvoiceNumbers.push(
+        `INV-${mStr.replace('-', '')}-${String(legacyFixtureCounter++).padStart(3, '0')}`,
+      );
+    }
+  }
+  const priorFixtureInvoices = await Invoice.find({
+    $or: [{ captureSeed: true }, { invoiceNumber: { $in: legacyFixtureInvoiceNumbers } }],
+  })
+    .select('_id invoiceNumber')
+    .lean();
+  const priorFixtureInvoiceIds = priorFixtureInvoices.map((invoice) => invoice._id);
+  if (priorFixtureInvoiceIds.length > 0) {
+    const archiveReason = 'dashboard telemetry fixture reseed';
+    await Invoice.collection.updateMany(
+      { _id: { $in: priorFixtureInvoiceIds } },
+      { $set: { archivedAt: now, archiveReason, status: 'cancelled' } },
+    );
+    await Payment.collection.updateMany(
+      { invoiceId: { $in: priorFixtureInvoiceIds } },
+      { $set: { archivedAt: now, archiveReason, status: 'cancelled' } },
+    );
+  }
+
   const invoiceDocs = [];
   const paymentDocs = [];
-  let invoiceCounter = 1;
+  let invoiceCounter =
+    priorFixtureInvoices.reduce((highest, invoice) => {
+      const suffix = Number(String(invoice.invoiceNumber).slice(-3));
+      return Number.isFinite(suffix) ? Math.max(highest, suffix) : highest;
+    }, 0) + 1;
 
   for (let mIdx = 0; mIdx < months.length; mIdx++) {
     const mStr = months[mIdx];
@@ -817,6 +846,7 @@ async function run(): Promise<void> {
         totalAmount: total,
         dueDate,
         status,
+        captureSeed: true,
       };
       invoiceDocs.push(invDoc);
     }
@@ -835,6 +865,7 @@ async function run(): Promise<void> {
         type: 'rent',
         method: 'upi',
         status: 'paid',
+        captureSeed: true,
         month: inv.month,
         dueDate: inv.dueDate,
         paidAt: new Date(inv.dueDate.getTime() - 24 * 60 * 60 * 1000),
@@ -848,6 +879,7 @@ async function run(): Promise<void> {
         type: 'rent',
         method: 'upi',
         status: 'paid',
+        captureSeed: true,
         month: inv.month,
         dueDate: inv.dueDate,
         paidAt: new Date(inv.dueDate.getTime()),

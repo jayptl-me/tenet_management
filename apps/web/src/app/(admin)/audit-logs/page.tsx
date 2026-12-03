@@ -40,7 +40,6 @@ interface AuditLogsListBody {
 const DEFAULT_ACTIONS = [
   'create',
   'update',
-  'delete',
   'login',
   'logout',
   'payment_verify',

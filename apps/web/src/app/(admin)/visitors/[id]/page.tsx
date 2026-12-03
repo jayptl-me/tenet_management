@@ -186,8 +186,8 @@ function auditSummary(entry: AuditEntry): string {
   if (entry.action === 'create') {
     return 'The pass was registered.';
   }
-  if (entry.action === 'delete') {
-    return 'The pass was deleted.';
+  if (entry.action === 'archive') {
+    return 'The pass was archived.';
   }
   if (entry.action === 'update') {
     return 'The details of the pass changed (name, phone, purpose or the expected hour).';
@@ -487,7 +487,7 @@ export default function VisitorDetailPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <StatusBadge
                             variant={
-                              entry.action === 'delete'
+                              entry.action === 'archive'
                                 ? 'danger'
                                 : entry.action === 'visitor_approve'
                                   ? 'success'

@@ -1,0 +1,4 @@
+sha: b498b833f3cab356fcffcd4b36e41e573cd3dffe
+source_sha: b498b833f3cab356fcffcd4b36e41e573cd3dffe
+built_at: 2026-12-03T03:50:46Z
+screens: batch-visitor-portal-phone-home,batch-visitor-portal-phone-register,batch-visitor-portal-phone-status
