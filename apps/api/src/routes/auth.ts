@@ -9,6 +9,7 @@ import { authGuard } from '../middleware/auth.js';
 import { authLimiter, refreshLimiter, passwordResetLimiter } from '../middleware/rateLimiter.js';
 import { logger } from '../lib/logger.js';
 import { sendPasswordResetEmail } from '../services/email.service.js';
+import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
 const auth = new Hono();
@@ -325,7 +326,9 @@ auth.post(
       return c.json({
         success: true,
         data: {
-          message: 'If an account exists with this email, a password reset link has been sent.',
+          message: isServiceAvailable('resend')
+            ? 'If an account exists with this email, a password reset link has been sent.'
+            : 'Password reset email is unavailable right now. Ask the office to reset your password.',
         },
       });
     }
@@ -347,7 +350,9 @@ auth.post(
     return c.json({
       success: true,
       data: {
-        message: 'If an account exists with this email, a password reset link has been sent.',
+        message: sent
+          ? 'If an account exists with this email, a password reset link has been sent.'
+          : 'Password reset email is unavailable right now. Ask the office to reset your password.',
       },
     });
   },

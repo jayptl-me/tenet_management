@@ -67,6 +67,20 @@ class TenantRepository {
     );
   }
 
+  Future<String> uploadComplaintPhoto({
+    required String filename,
+    required List<int> bytes,
+  }) async {
+    final data = await _api.postMultipartBytes(
+      'complaints/upload-photo',
+      fieldName: 'file',
+      filename: filename,
+      bytes: bytes,
+    );
+    if (data is Map && data['url'] != null) return data['url'].toString();
+    throw StateError('The server did not return the stored photo URL.');
+  }
+
   Future<void> appendComplaintPhotos(
     String complaintId,
     List<String> photos,

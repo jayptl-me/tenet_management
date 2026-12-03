@@ -3,6 +3,7 @@ import { Payment } from '../models/payment.js';
 import { Invoice } from '../models/invoice.js';
 import { safeFilter } from '../lib/routeUtils.js';
 import { logger } from '../lib/logger.js';
+import { isBusinessDatePastInTZ } from '../lib/dates.js';
 
 type FindOneFn = (filter: Record<string, unknown>) => Promise<unknown>;
 /** The raw driver surface this service needs from a collection. */
@@ -203,7 +204,7 @@ export async function updateInvoicePaymentStatus(invoiceId: string): Promise<voi
   } else {
     // No paid amount: leave overdue if already overdue, else sent (never sticky paid).
     const due = invoice.dueDate ? new Date(invoice.dueDate as string | Date) : null;
-    const pastDue = due != null && !Number.isNaN(due.getTime()) && due.getTime() < Date.now();
+    const pastDue = isBusinessDatePastInTZ(due);
     newStatus = currentStatus === 'overdue' || pastDue ? 'overdue' : 'sent';
   }
 
@@ -400,7 +401,7 @@ function expectedInvoiceStatus(
   if (total != null && total > 0 && paid >= total) return 'paid';
   if (paid > 0) return 'partial';
   const due = invoice.dueDate ? new Date(invoice.dueDate as string | Date) : null;
-  const pastDue = due != null && !Number.isNaN(due.getTime()) && due.getTime() < Date.now();
+  const pastDue = isBusinessDatePastInTZ(due);
   return currentStatus === 'overdue' || pastDue ? 'overdue' : 'sent';
 }
 

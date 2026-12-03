@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -471,7 +472,6 @@ class _RaiseComplaintBottomSheetState
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descController = TextEditingController();
-  final _photoInputController = TextEditingController();
 
   String _category = 'wifi';
   String _priority = 'medium';
@@ -510,27 +510,35 @@ class _RaiseComplaintBottomSheetState
   void dispose() {
     _titleController.dispose();
     _descController.dispose();
-    _photoInputController.dispose();
     super.dispose();
   }
 
-  void _addPhotoUrl() {
-    final text = _photoInputController.text.trim();
-    if (text.isEmpty) return;
+  Future<void> _addPhoto() async {
     if (_photos.length >= 5) {
       setState(() => _sheetError = 'Maximum 5 photos allowed.');
       return;
     }
-    final uri = Uri.tryParse(text);
-    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
-      setState(() => _sheetError = 'Enter a valid http(s) URL.');
-      return;
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1800,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final url = await ref.read(tenantRepositoryProvider).uploadComplaintPhoto(
+            filename: picked.name,
+            bytes: bytes,
+          );
+      if (!mounted) return;
+      setState(() {
+        _photos.add(url);
+        _sheetError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _sheetError = userErrorMessage(e));
     }
-    setState(() {
-      _photos.add(text);
-      _photoInputController.clear();
-      _sheetError = null;
-    });
   }
 
   Future<void> _submit() async {
@@ -828,7 +836,7 @@ class _RaiseComplaintBottomSheetState
                         ),
                         if (_photos.length < 5)
                           Text(
-                            'HTTPS links',
+                            'Stored securely',
                             style: TextStyle(
                                 fontSize: 11, color: colorScheme.outline),
                           ),
@@ -862,32 +870,18 @@ class _RaiseComplaintBottomSheetState
                     ],
 
                     if (_photos.length < 5)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _photoInputController,
-                              decoration: const InputDecoration(
-                                hintText: 'https://...',
-                                prefixIcon: Icon(Icons.link, size: 18),
-                                isDense: true,
-                              ),
-                              onSubmitted: (_) => _addPhotoUrl(),
-                            ),
+                      OutlinedButton.icon(
+                        onPressed: _addPhoto,
+                        icon: const Icon(Icons.add_photo_alternate_outlined,
+                            size: 18),
+                        label: const Text('Choose photo'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          const SizedBox(width: 8),
-                          OutlinedButton(
-                            onPressed: _addPhotoUrl,
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            child: const Text('Add'),
-                          ),
-                        ],
+                        ),
                       ),
                     const SizedBox(height: 24),
 

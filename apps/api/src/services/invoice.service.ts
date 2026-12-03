@@ -1,4 +1,10 @@
 import mongoose from 'mongoose';
+import {
+  addMonthsToMonthKey,
+  dateStringInTZ,
+  monthStringInTZ,
+  makeDateInTZ,
+} from '../lib/dates.js';
 import { Invoice, type IInvoiceDocument } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';
@@ -115,20 +121,16 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
     lineItems = params.lineItems;
     rentAmount = 0;
     for (const item of lineItems) {
-      const descLower = item.description.toLowerCase();
-      if (descLower.includes('rent')) {
-        rentAmount += item.amount;
-      } else if (descLower.includes('electricity') || descLower.includes('power')) {
-        electricityAmount += item.amount;
-      } else {
-        otherCharges += item.amount;
-      }
+      if (item.type === 'rent') rentAmount += item.amount;
+      else if (item.type === 'electricity') electricityAmount += item.amount;
+      else otherCharges += item.amount;
     }
   } else {
     lineItems = [
       {
         description: `Room Rent - Room ${room.roomNumber} (${room.sharingType}-sharing)`,
         amount: rentAmount,
+        type: 'rent',
       },
     ];
 
@@ -143,6 +145,7 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
         lineItems.push({
           description: `Electricity Charges - ${month}`,
           amount: shareInfo.share,
+          type: 'electricity',
         });
       }
     } catch {
@@ -156,13 +159,13 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
   if (params.dueDate) {
     dueDate = new Date(params.dueDate);
   } else {
-    // Determine due date: 5th of the month
-    const [year, monthNum] = month.split('-').map(Number);
-    dueDate = new Date(year!, monthNum! - 1, 5);
-    const now = new Date();
-    if (dueDate < now) {
-      dueDate.setMonth(dueDate.getMonth() + 1);
+    // Determine the due date in the business timezone: the month's 5th,
+    // rolling forward only after that business date has passed.
+    let dueDateKey = `${month}-05`;
+    if (dueDateKey < dateStringInTZ()) {
+      dueDateKey = `${addMonthsToMonthKey(month, 1)}-05`;
     }
+    dueDate = makeDateInTZ(dueDateKey, '23:59:59') ?? new Date(dueDateKey);
   }
 
   const invoice = await invoiceCreate({
@@ -175,7 +178,7 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
     electricityBillId: electricityBillId ? new mongoose.Types.ObjectId(electricityBillId) : null,
     otherCharges,
     totalAmount: rentAmount + electricityAmount + otherCharges,
-    status: 'draft',
+    status: 'sent',
     dueDate,
   });
 
@@ -287,8 +290,5 @@ export async function calculateElectricityShare(tenantId: string, month: string)
  * Returns the current month in YYYY-MM format.
  */
 export function getCurrentMonth(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  return `${year}-${month}`;
+  return monthStringInTZ(new Date());
 }

@@ -19,7 +19,11 @@ import { uploadEvidenceImage } from '../services/storage.service.js';
 const complaints = new Hono();
 
 // ── Schemas ─────────────────────────────────────────────
-const photoUrlSchema = z.string().url('Photo must be a valid URL').max(2048, 'Photo URL too long');
+const photoUrlSchema = z
+  .string()
+  .url('Photo must be a valid URL')
+  .max(2048, 'Photo URL too long')
+  .refine((value) => /^https?:\/\//i.test(value), 'Photo URL must use http or https');
 
 const createComplaintSchema = z.strictObject({
   /** Required when an admin files on behalf of a tenant. Ignored for tenant role. */
@@ -208,7 +212,29 @@ complaints.get('/my', authGuard, tenantOnly, async (c) => {
 });
 
 // ── POST /complaints/upload-photo — multipart evidence upload ──
-complaints.post('/upload-photo', authGuard, adminOnly, async (c) => {
+complaints.post('/upload-photo', authGuard, async (c) => {
+  const authUser = c.get('user');
+  if (authUser.role !== 'admin' && authUser.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Only admins or tenants can upload complaint photos.',
+        },
+      },
+      403,
+    );
+  }
+  if (authUser.role === 'tenant') {
+    const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub }))
+      .select('_id')
+      .lean();
+    if (!tenant) {
+      return badRequest(c, 'No tenant profile found for this user.', 'TENANT_REQUIRED');
+    }
+  }
+
   const body = await c.req.parseBody();
   const file = body?.file as File | undefined;
   if (!file || !(file instanceof File)) {

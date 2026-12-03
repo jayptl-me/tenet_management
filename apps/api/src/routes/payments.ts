@@ -26,13 +26,14 @@ import {
   reconcileInvoicePayments,
   roundMoney,
 } from '../services/payment-status.service.js';
+import { getMonthInvoiceMoney } from '../services/monthly-invoice-money.service.js';
+import { monthStringInTZ, monthKeysEndingInTZ, makeDateInTZ } from '../lib/dates.js';
 import { createNotification } from '../services/notification.service.js';
 import type { INotificationType } from '@pg/types';
 
 /** Default due date: 5th of the invoice billing month. */
 function dueDateForMonth(month: string): Date {
-  const [year, monthNum] = month.split('-').map(Number);
-  return new Date(year!, monthNum! - 1, 5);
+  return makeDateInTZ(`${month}-05`, '23:59:59') ?? new Date(`${month}-05T23:59:59+05:30`);
 }
 
 function resolveInvoiceDueDate(invoice: Record<string, unknown>): Date {
@@ -147,38 +148,7 @@ export async function getPaymentsMonthSummary(currentMonth: string): Promise<{
   expected: number;
   pending: number;
 }> {
-  const invoiceRows = (await Invoice.find(
-    safeFilter({ month: currentMonth, status: { $ne: 'cancelled' } }),
-  )
-    .select('_id totalAmount')
-    .lean()) as unknown as Array<Record<string, unknown>>;
-  const invoiceIds: string[] = [];
-  const totals: Record<string, number | undefined> = {};
-  for (const row of invoiceRows) {
-    const id = String(row._id ?? '');
-    if (!id) continue;
-    invoiceIds.push(id);
-    const total = row.totalAmount;
-    totals[id] = typeof total === 'number' && Number.isFinite(total) ? total : undefined;
-  }
-
-  const settlements = await getInvoiceSettlements(invoiceIds, totals);
-  let expected = 0;
-  let collected = 0;
-  let pending = 0;
-  for (const id of invoiceIds) {
-    const settlement = settlements.get(id);
-    expected += settlement?.totalAmount ?? 0;
-    collected += settlement?.paidAmount ?? 0;
-    pending += settlement?.balance ?? 0;
-  }
-
-  return {
-    month: currentMonth,
-    collected: roundMoney(collected),
-    expected: roundMoney(expected),
-    pending: roundMoney(pending),
-  };
+  return getMonthInvoiceMoney(currentMonth);
 }
 
 /**
@@ -426,10 +396,7 @@ payments.get('/summary', authGuard, adminOnly, async (c) => {
     }
     currentMonth = monthParam;
   } else {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    currentMonth = `${year}-${month}`;
+    currentMonth = monthStringInTZ(new Date());
   }
 
   const data = await getPaymentsMonthSummary(currentMonth);
@@ -441,32 +408,9 @@ payments.get('/summary', authGuard, adminOnly, async (c) => {
 payments.get('/trend', authGuard, adminOnly, async (c) => {
   const monthsParam = Number(c.req.query('months')) || 6;
   const months = Math.min(12, Math.max(1, Math.floor(monthsParam)));
-
-  const now = new Date();
-  const monthKeys: string[] = [];
-  for (let i = months - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    monthKeys.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-  }
-
-  const collectedAgg = (await paymentAggregate([
-    { $match: { status: 'paid', month: { $in: monthKeys } } },
-    { $group: { _id: '$month', total: { $sum: '$amount' } } },
-  ])) as Array<Record<string, unknown>>;
-  const expectedAgg = (await paymentAggregate([
-    { $match: { month: { $in: monthKeys }, status: { $ne: 'cancelled' } } },
-    { $group: { _id: '$month', total: { $sum: '$amount' } } },
-  ])) as Array<Record<string, unknown>>;
-
-  const collectedMap = new Map(collectedAgg.map((r) => [String(r._id), (r.total as number) ?? 0]));
-  const expectedMap = new Map(expectedAgg.map((r) => [String(r._id), (r.total as number) ?? 0]));
-
-  const data = monthKeys.map((month) => ({
-    month,
-    collected: collectedMap.get(month) ?? 0,
-    expected: expectedMap.get(month) ?? 0,
-  }));
-
+  const data = await Promise.all(
+    monthKeysEndingInTZ(months).map((month) => getMonthInvoiceMoney(month)),
+  );
   return c.json({ success: true, data });
 });
 
@@ -1599,6 +1543,42 @@ payments.post(
         },
         422,
       );
+    }
+    // A void reverses the cash row, not the resident's obligation. Restore
+    // one open obligation for the unpaid balance so the ledger keeps showing
+    // what is owed; the canonical status write then reconciles duplicates.
+    const settlementAfterVoid = await getInvoiceSettlement(String(payment.invoiceId), undefined);
+    const obligation = settlementAfterVoid.balance ?? 0;
+    if (obligation > 0.01) {
+      const openRow = await paymentFindOne(
+        safeFilter({
+          invoiceId: payment.invoiceId,
+          status: { $in: ['pending', 'pending_verification'] },
+        }),
+      );
+      if (openRow) {
+        const openDoc = openRow as {
+          amount?: number;
+          month?: string;
+          dueDate?: Date;
+          save: () => Promise<unknown>;
+        };
+        openDoc.amount = roundMoney(obligation);
+        openDoc.month = String(payment.month ?? openDoc.month ?? '');
+        openDoc.dueDate = payment.dueDate as Date;
+        await openDoc.save();
+      } else {
+        await paymentCreate({
+          tenantId: payment.tenantId,
+          invoiceId: payment.invoiceId,
+          amount: roundMoney(obligation),
+          type: payment.type ?? 'rent',
+          method: payment.method ?? 'upi',
+          status: 'pending',
+          month: payment.month,
+          dueDate: payment.dueDate ?? resolveInvoiceDueDate({ month: payment.month }),
+        });
+      }
     }
     await updateInvoicePaymentStatus(String(payment.invoiceId));
 

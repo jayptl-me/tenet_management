@@ -106,3 +106,40 @@ export function makeDateInTZ(dateStr: string, timeStr: string): Date | null {
   const offset = tzOffsetMs(new Date(utcGuess));
   return new Date(utcGuess - offset);
 }
+
+/** Adds a signed number of calendar months to a YYYY-MM month key. */
+export function addMonthsToMonthKey(monthKey: string, delta: number): string {
+  const [yearRaw, monthRaw] = monthKey.split('-').map(Number);
+  const year = yearRaw ?? 1970;
+  const monthIndex = (monthRaw ?? 1) - 1 + delta;
+  const resultYear = year + Math.floor(monthIndex / 12);
+  const resultMonth = (((monthIndex % 12) + 12) % 12) + 1;
+  return `${resultYear}-${String(resultMonth).padStart(2, '0')}`;
+}
+
+/** Returns count month keys ending in the current business month in PG timezone. */
+export function monthKeysEndingInTZ(count: number, at: Date = new Date()): string[] {
+  const end = monthStringInTZ(at);
+  const keys: string[] = [];
+  for (let i = count - 1; i >= 0; i--) keys.push(addMonthsToMonthKey(end, -i));
+  return keys;
+}
+
+/**
+ * True only after the due date's business calendar day has ended in PG timezone.
+ * A due date of the 5th is current for the whole 5th and becomes overdue on the 6th.
+ */
+export function isBusinessDatePastInTZ(
+  dueDate: Date | string | null | undefined,
+  at: Date = new Date(),
+): boolean {
+  if (dueDate == null) return false;
+  const due = dueDate instanceof Date ? dueDate : new Date(dueDate);
+  if (Number.isNaN(due.getTime())) return false;
+  return dateStringInTZ(due) < dateStringInTZ(at);
+}
+
+/** Instant at which the current business day starts in PG timezone. */
+export function startOfTodayInTZ(at: Date = new Date()): Date {
+  return makeDateInTZ(dateStringInTZ(at), '00:00:00') ?? at;
+}

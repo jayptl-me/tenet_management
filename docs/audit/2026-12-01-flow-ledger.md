@@ -2396,3 +2396,16 @@ Automated checks for this correction: API typecheck exit 0; API tests 31/31 file
 | exact grade   | receipt          | fresh-clone checks                                          | GREEN on lane | `docs/audit/receipts/29c9ac82b51924e5fb25c97da76301e7f03cb054.md`: API 31/31 files and 192/192 tests, Flutter 78/78, all grade exits 0                         |
 
 Capture integrity: 0 missing pair halves, 0 byte-identical light/dark pairs, 0 unclaimed images and 0 byte-identical cross-image groups. The batch is landed, not yet audited.
+
+## 2026-12-03 round-one security and money — lane only, not yet audited
+
+| feature | flow | state | status | proof |
+| --- | --- | --- | --- | --- |
+| residents | building data isolation | a resident could page rooms, floors, laundry occupants, washing-machine users and guardian-visible leave details | GREEN on lane | round-one audit tests require own-room detail, admin-only floor/room lists, own laundry slot, own-floor machine detail, active guardian link and guardian leave-sharing scope |
+| tenant portal | complaint photo attach | residents could paste any URL scheme but could not upload a real photo | GREEN on lane | complaint photo URLs are constrained to http/https; residents use the ownership-scoped upload route and the app sends the stored URL |
+| invoices | generation and release | a generated draft announced money the resident could not open, and draft release silently did nothing | GREEN on lane | generation now issues a sent invoice with its full open obligation; releasing a manual draft is a tested office transition that opens resident access and the obligation together |
+| money | month truth | collected, expected, overdue and pending disagreed across dashboard, payments, electricity, invoices and jobs | GREEN on lane | dashboard, summary and trend use one month-invoice-money service; distribute and void use canonical settlement/status logic; overdue starts after the business due date ends in IST |
+| invoices | line-item truth | free text was bucketed by substring into rent, electricity or other | GREEN on lane | invoice line items carry explicit type and creation/edit surfaces require it |
+| access copy | forgot password | the app claimed mail was sent when no mailer existed | GREEN on lane | unavailable mail now tells the resident to ask the office on both existing-account and unknown-account branches |
+
+Automated checks before commit: root typecheck exit 0; lint exit 0; Flutter analyze exit 0; API tests 32/32 files and 204/204 tests; Flutter tests 78/78. Browser proof is pending the focused round-one batch. This section is lane-only, not yet audited.

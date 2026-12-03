@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
@@ -62,63 +63,20 @@ class _TenantComplaintDetailScreenState
       return;
     }
 
-    final controller = TextEditingController();
-    final url = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add photo evidence'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Attach a photo URL (HTTPS) to provide more context (${5 - currentCount} remaining).',
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(
-                labelText: 'Photo URL',
-                hintText: 'https://...',
-                prefixIcon: Icon(Icons.link, size: 18),
-              ),
-              autofocus: true,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final text = controller.text.trim();
-              if (text.isNotEmpty) {
-                Navigator.pop(ctx, text);
-              }
-            },
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    );
-
-    if (url == null || url.isEmpty || !mounted) return;
-
-    if (!url.startsWith('https://') && !url.startsWith('http://')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid URL. Expected http:// or https://')),
-      );
-      return;
-    }
-
     try {
-      await ref.read(tenantRepositoryProvider).appendComplaintPhotos(
-            widget.complaintId,
-            [url],
-          );
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1800,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      final repository = ref.read(tenantRepositoryProvider);
+      final url = await repository.uploadComplaintPhoto(
+        filename: picked.name,
+        bytes: bytes,
+      );
+      await repository.appendComplaintPhotos(widget.complaintId, [url]);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Photo attached successfully')),

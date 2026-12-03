@@ -377,7 +377,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       invoiceNumber: `INV-202606-${String(i + 1).padStart(3, '0')}`,
       tenantId: tenantPairs[i].tenantId,
       month,
-      lineItems: [{ description: 'Room Rent', amount: 6500 }],
+      lineItems: [{ description: 'Room Rent', amount: 6500, type: 'rent' }],
       rentAmount: 6500,
       electricityAmount: 0,
       otherCharges: 0,

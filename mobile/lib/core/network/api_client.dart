@@ -49,7 +49,8 @@ String _statusMessage(int? status, String? backendMessage) {
     case 504:
       return 'The server is temporarily unavailable. Please try again shortly.';
     default:
-      return backendMessage ?? 'The request could not be completed. Please try again.';
+      return backendMessage ??
+          'The request could not be completed. Please try again.';
   }
 }
 
@@ -65,7 +66,6 @@ String _dioFallbackMessage(DioException e) {
   return _statusMessage(e.response?.statusCode, null);
 }
 
-
 class ApiClient {
   ApiClient({
     required TokenStorage storage,
@@ -76,7 +76,10 @@ class ApiClient {
         baseUrl: Env.apiBaseUrl,
         connectTimeout: const Duration(seconds: 20),
         receiveTimeout: const Duration(seconds: 30),
-        headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
       ),
     );
 
@@ -107,7 +110,6 @@ class ApiClient {
         },
       ),
     );
-
   }
 
   late final Dio _dio;
@@ -194,7 +196,31 @@ class ApiClient {
           MapEntry(name, await MultipartFile.fromFile(filePath)),
         );
       }
-      fields?.forEach((key, value) => formData.fields.add(MapEntry(key, value)));
+      fields
+          ?.forEach((key, value) => formData.fields.add(MapEntry(key, value)));
+      final res = await _dio.post(_normalizePath(path), data: formData);
+      return _unwrap(res.data);
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  /// Authenticated multipart upload for in-memory picker bytes.
+  Future<dynamic> postMultipartBytes(
+    String path, {
+    required String fieldName,
+    required String filename,
+    required List<int> bytes,
+    String? contentType,
+  }) async {
+    try {
+      final formData = FormData();
+      formData.files.add(
+        MapEntry(
+          fieldName,
+          MultipartFile.fromBytes(bytes, filename: filename),
+        ),
+      );
       final res = await _dio.post(_normalizePath(path), data: formData);
       return _unwrap(res.data);
     } on DioException catch (e) {
