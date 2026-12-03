@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Additive state-screen captures pinned to the a97446e8 product build. */
+/* Additive state-screen captures pinned to one exact product build. */
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -11,7 +11,7 @@ const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
 const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3001';
 const PORTAL = process.env.PORTAL_BASE_URL ?? 'http://localhost:8081';
 const ROOT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-03-state-screens';
-const SHA = 'a97446e8a64996df9e2fb5a30df21f65cd756de3';
+const SHA = process.env.CAPTURE_SHA ?? 'a97446e8a64996df9e2fb5a30df21f65cd756de3';
 const ADMIN_OUT = `${ROOT}/admin`;
 const TENANT_OUT = `${ROOT}/tenant`;
 mkdirSync(ADMIN_OUT, { recursive: true });
@@ -25,8 +25,8 @@ function receipt(dir, surface) {
       `source_sha: ${SHA}`,
       `built_at: ${new Date().toISOString()}`,
       `surface: ${surface}`,
-      'admin_command: exact a97446e8 clean clone, bun run start on port 3001',
-      'portal_command: exact a97446e8 clean clone, flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1, python http.server on port 8081',
+      `admin_command: exact ${SHA} clean clone, bun run start on port 3001`,
+      `portal_command: exact ${SHA} clean clone, flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1, python http.server on port 8081`,
       'screens:',
       '',
     ].join('\n'),
