@@ -10,7 +10,7 @@ import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
 import { requireFeature } from '../middleware/featureFlags.js';
-import { todayInTZ, currentHourInTZ } from '../lib/dates.js';
+import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import type mongoose from 'mongoose';
 
@@ -514,8 +514,8 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
     const record = await attendanceCreate({
       tenantId: body.tenantId,
       date: body.date,
-      checkIn: body.checkIn ? new Date(`${body.date}T${body.checkIn}:00`) : null,
-      checkOut: body.checkOut ? new Date(`${body.date}T${body.checkOut}:00`) : null,
+      checkIn: body.checkIn ? parseTimeOnDate(body.date, body.checkIn) : null,
+      checkOut: body.checkOut ? parseTimeOnDate(body.date, body.checkOut) : null,
       status: body.status,
       method: body.method,
       notes: body.notes ?? '',
@@ -946,15 +946,9 @@ function parseTimeOnDate(dateStr: string, timeStr: string): Date | null {
     const d = new Date(timeStr);
     return Number.isNaN(d.getTime()) ? null : d;
   }
-  // HH:mm or HH:mm:ss
-  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(timeStr);
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  const seconds = Number(match[3] ?? 0);
-  const d = new Date(`${dateStr}T00:00:00`);
-  d.setHours(hours, minutes, seconds, 0);
-  return d;
+  // HH:mm or HH:mm:ss is a resident-facing wall clock in the business timezone,
+  // never the host's own zone.
+  return makeDateInTZ(dateStr, timeStr);
 }
 
 // ── POST /attendance/:id/verify — admin verifies or rejects self-reported proof ──
@@ -1043,12 +1037,18 @@ attendance.put(
     const checkInRaw = body.checkInTime ?? body.checkIn;
     const checkOutRaw = body.checkOutTime ?? body.checkOut;
     if (checkInRaw !== undefined) {
-      existing.checkIn =
-        checkInRaw === '' || checkInRaw === null ? null : parseTimeOnDate(dateStr, checkInRaw);
+      const parsed = parseTimeOnDate(dateStr, checkInRaw);
+      if (checkInRaw !== '' && checkInRaw !== null && !parsed) {
+        return badRequest(c, 'Check-in time could not be parsed.', 'INVALID_ATTENDANCE_TIME');
+      }
+      existing.checkIn = checkInRaw === '' || checkInRaw === null ? null : parsed;
     }
     if (checkOutRaw !== undefined) {
-      existing.checkOut =
-        checkOutRaw === '' || checkOutRaw === null ? null : parseTimeOnDate(dateStr, checkOutRaw);
+      const parsed = parseTimeOnDate(dateStr, checkOutRaw);
+      if (checkOutRaw !== '' && checkOutRaw !== null && !parsed) {
+        return badRequest(c, 'Check-out time could not be parsed.', 'INVALID_ATTENDANCE_TIME');
+      }
+      existing.checkOut = checkOutRaw === '' || checkOutRaw === null ? null : parsed;
     }
 
     existing.verificationStatus = 'verified';

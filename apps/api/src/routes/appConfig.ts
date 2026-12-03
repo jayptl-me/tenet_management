@@ -216,6 +216,7 @@ appConfig.get('/', async (c) => {
   if (!isAdmin) {
     delete data.gstNumber;
     delete data.panNumber;
+    delete data.attendanceGeofence;
   }
 
   return c.json({ success: true, data });
