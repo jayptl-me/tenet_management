@@ -1,0 +1,10 @@
+7e6b5a9abb2528192e4f3b322d7a93b8fc123371f187b4d81025af5dbbb797fd  images/admin-dashboard-1440-dark-after.png
+104892289e62572f9b7807a30ed41d1aeb30fe80660529dad1e29e6b4d15e70a  images/admin-dashboard-1440-light-after.png
+63a5a9216b8607bdd4f7859d49f7125ba32075b8cd11fa5f6cb8f2d61fba7bc6  images/admin-leaves-1440-dark-after.png
+63a5a9216b8607bdd4f7859d49f7125ba32075b8cd11fa5f6cb8f2d61fba7bc6  images/admin-leaves-1440-dark-before.png
+9db8ea4a9273e71e1bbddeb5e81b218398928914308c906b76cef0290efe3139  images/admin-leaves-1440-light-after.png
+007192e3a5cc151dee1576cf0131e77269c333fb452b7b5da6740974f2504ae6  images/admin-leaves-1440-light-before.png
+5fb35088647a4b41b6d417c797d72cc3579ff1c50e16ab9be6e3c9e6cb429c14  images/admin-tenants-detail-1440-dark-after.png
+5fb35088647a4b41b6d417c797d72cc3579ff1c50e16ab9be6e3c9e6cb429c14  images/admin-tenants-detail-1440-dark-before.png
+b7fc942e45a640cca9e1a58f45e5d8ba20af1314157c45cacd6d0042f0fc22e6  images/admin-tenants-detail-1440-light-after.png
+d3e751dc34462f1b8b1bd2729e2eebfd237f5872bbe17e1faaec006772e1b761  images/admin-tenants-detail-1440-light-before.png
