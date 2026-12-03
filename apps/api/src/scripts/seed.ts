@@ -84,7 +84,6 @@ async function seedAppConfig(): Promise<void> {
       { name: 'Priya M.', occupation: 'Designer', rating: 4, quote: 'Clean rooms and great food.' },
     ],
     features: {
-      attendanceEnabled: true,
       laundryEnabled: true,
       messEnabled: true,
       messFeedbackEnabled: true,
