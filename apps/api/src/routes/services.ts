@@ -81,6 +81,7 @@ async function enrichWithComplaintCounts(
         {
           $match: {
             status: { $in: ['open', 'in_progress'] },
+            archivedAt: null,
             roomId: { $in: allRoomIds.map((id) => new mongoose.Types.ObjectId(id)) },
           },
         },

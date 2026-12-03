@@ -287,6 +287,51 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
     }
   });
 
+  it('SV-2: service complaint counts exclude archived complaints', async () => {
+    const { token, admin } = await makeAdminToken();
+    const floor = await floorCreate({
+      floorNumber: 850 + (Date.now() % 40),
+      label: `SV Count ${Date.now()}`,
+      totalRooms: 1,
+    });
+    const room = await roomCreate({
+      roomNumber: `SV${String(Date.now()).slice(-5)}`,
+      floorId: floor._id,
+      sharingType: 2,
+      monthlyRent: 8000,
+      beds: Room.generateBeds(2),
+      isActive: true,
+    });
+    await ServiceStatus.create({
+      floorId: floor._id,
+      serviceType: 'wifi',
+      status: 'operational',
+      lastUpdatedBy: admin._id,
+    });
+    const complaintBase = {
+      tenantId: new mongoose.Types.ObjectId(),
+      roomId: room._id,
+      category: 'wifi',
+      title: 'Wi-Fi drops at night',
+      description: 'The wireless connection drops every few minutes.',
+      priority: 'medium',
+      status: 'open',
+    };
+    await complaintCreate(complaintBase);
+    await complaintCreate({
+      ...complaintBase,
+      title: 'Archived Wi-Fi drops at night',
+      archivedAt: new Date(),
+    });
+
+    const res = await jsonReq('GET', `/api/v1/services?floorId=${String(floor._id)}`, token);
+    expect(res.status).toBe(200);
+    const rows =
+      (res.body.data as Array<{ serviceType?: string; openComplaintCount?: number }>) ?? [];
+    const wifi = rows.find((row) => row.serviceType === 'wifi');
+    expect(wifi?.openComplaintCount).toBe(1);
+  });
+
   it('N1/N2: tenant notice feed includes floor and room targeted notices', async () => {
     const { admin } = await makeAdminToken();
     const floor = await floorCreate({
