@@ -185,7 +185,7 @@ export default function MenuDetailPage() {
     try {
       await api.delete(`menus/${menu._id}`).json();
       setWriteResult(
-        `The day was deleted and the office wrote an update entry in the audit log. The residents read the day when they open the portal.`,
+        `The day was archived and the office wrote an archive entry in the audit log. The residents read the day when they open the portal.`,
       );
       refresh();
       router.push('/menus');
@@ -328,7 +328,7 @@ export default function MenuDetailPage() {
             )}
             <Button variant="outline" size="sm" onClick={() => setDeleteOpen(true)}>
               <Trash2 className="h-4 w-4" />
-              Delete the day
+              Archive the day
             </Button>
           </div>
         ) : undefined
@@ -517,8 +517,8 @@ export default function MenuDetailPage() {
                       ? 'The day was planned'
                       : entry.action === 'update'
                         ? 'The day was changed'
-                        : entry.action === 'delete'
-                          ? 'The day was deleted'
+                        : entry.action === 'archive'
+                          ? 'The day was archived'
                           : `The day was ${entry.action}`;
                   return {
                     id: entry._id,
@@ -527,7 +527,7 @@ export default function MenuDetailPage() {
                     description: [who, detailsDate ? `for ${detailsDate}` : null]
                       .filter((part): part is string => part !== null)
                       .join(' '),
-                    status: entry.action === 'delete' ? 'danger' : 'info',
+                    status: entry.action === 'archive' ? 'danger' : 'info',
                   };
                 })}
               />
@@ -550,9 +550,9 @@ export default function MenuDetailPage() {
 
       <ConfirmModal
         open={deleteOpen}
-        title="Delete the menu of this day"
-        message={`The office deletes the menu of ${menu ? longDate(menu.date) : 'this day'} and writes a delete entry in the audit log. The residents who already read it are not told, and a resident who opens the portal on that day sees no menu at all.`}
-        confirmLabel="Delete the day"
+        title="Archive the menu of this day"
+        message={`The office archives the menu of ${menu ? longDate(menu.date) : 'this day'} and writes an archive entry in the audit log. The record and its audit line stay readable; the residents who already read it are not told, and a resident who opens the portal on that day sees no active menu.`}
+        confirmLabel="Archive the day"
         loading={deleting}
         onConfirm={() => void handleDelete()}
         onCancel={() => setDeleteOpen(false)}
