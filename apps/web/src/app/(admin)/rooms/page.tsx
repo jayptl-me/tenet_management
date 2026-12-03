@@ -19,7 +19,8 @@ import {
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
-import { ApiQueryError, errorMessage, queryJson } from '@/lib/query';
+import { errorMessage, queryJson } from '@/lib/query';
+import { isForbiddenQueryError } from '@/lib/access';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
@@ -767,7 +768,7 @@ function RoomsContent() {
 
   const filtersActive = Boolean(search || floorFilter || sharingFilter || statusFilter);
   const roomListError = errorMessage(queryError);
-  const accessDenied = queryError instanceof ApiQueryError && queryError.code === 'FORBIDDEN';
+  const accessDenied = isForbiddenQueryError(queryError);
   const deleteOccupied = deleteTarget
     ? bedsOf(deleteTarget).filter((bed) => bed.isOccupied).length
     : 0;
