@@ -153,9 +153,9 @@
   --glass-border: var(--border-color);
 
   /* Typography - Modern geometric */
-  --font-display: 'Plus Jakarta Sans', sans-serif;
-  --font-body: 'Inter', sans-serif;
-  --font-mono: 'IBM Plex Mono', monospace;
+  --font-display: var(--font-plus-jakarta-sans), sans-serif;
+  --font-body: var(--font-inter), sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), monospace;
 
   /* Transition - Smooth, Material-like */
   --transition-duration: 250ms;
@@ -449,9 +449,9 @@
   --radius-full: 9999px;
 
   /* Typography - Same as light (must be repeated) */
-  --font-display: 'Plus Jakarta Sans', sans-serif;
-  --font-body: 'Inter', sans-serif;
-  --font-mono: 'IBM Plex Mono', monospace;
+  --font-display: var(--font-plus-jakarta-sans), sans-serif;
+  --font-body: var(--font-inter), sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), monospace;
 
   /* Layout - Same as light */
   --sidebar-width: 272px;

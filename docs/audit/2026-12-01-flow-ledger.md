@@ -2604,3 +2604,4 @@ This section is side-branch-only on `unit/laundry-cancel-past`, not merged and n
 | laundry     | slot list/create/detail | guardian and unknown roles fell through to administrator visibility or resident booking   | GREEN on lane | laundry routes use the existing admin-or-tenant role allow-list before validation or lookup; the role-route matrix scans responses recursively         |
 
 This section is side-branch-only on `unit/privacy-projection`, not merged and not yet audited.
+| admin shell typography | font loading and offline rendering | all eight theme families were loaded through a render-blocking third-party Google CSS import | GREEN on lane | the families are build-time self-hosted through next/font, theme tokens use local font variables, licence texts ship with the app, external font egress measured zero, and offline production capture shows money chart ticks in JetBrains Mono |

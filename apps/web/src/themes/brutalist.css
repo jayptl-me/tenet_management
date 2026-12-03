@@ -145,9 +145,9 @@
   --glass-border: var(--border-color);
 
   /* Typography - Bold, chunky, uppercase monospace labels */
-  --font-display: 'Syne', sans-serif;
-  --font-body: 'DM Sans', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-display: var(--font-syne), sans-serif;
+  --font-body: var(--font-dm-sans), sans-serif;
+  --font-mono: var(--font-jetbrains-mono), monospace;
 
   /* Transition - Fast, snappy */
   --transition-duration: 150ms;
@@ -422,9 +422,9 @@
   --glass-border: var(--border-color);
 
   /* Typography - Same as light (dark mode does not inherit light block) */
-  --font-display: 'Syne', sans-serif;
-  --font-body: 'DM Sans', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-display: var(--font-syne), sans-serif;
+  --font-body: var(--font-dm-sans), sans-serif;
+  --font-mono: var(--font-jetbrains-mono), monospace;
 
   /* Transition - Same as light */
   --transition-duration: 150ms;

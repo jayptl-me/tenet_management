@@ -1,8 +1,72 @@
 import type { Metadata } from 'next';
+import {
+  DM_Sans,
+  Fira_Code,
+  IBM_Plex_Mono,
+  Inter,
+  JetBrains_Mono,
+  Plus_Jakarta_Sans,
+  Poppins,
+  Syne,
+} from 'next/font/google';
 import './globals.css';
 import { ThemeProvider } from '@/themes/ThemeProvider';
 import ServerWakeupOverlay from '@/components/shared/ServerWakeupOverlay';
 import AppProviders from '@/components/shared/AppProviders';
+
+const syne = Syne({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-syne',
+});
+const dmSans = DM_Sans({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-dm-sans',
+});
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-jetbrains-mono',
+});
+const poppins = Poppins({
+  weight: ['400', '500', '600', '700', '800'],
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-poppins',
+});
+const inter = Inter({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-inter',
+});
+const firaCode = Fira_Code({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-fira-code',
+});
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-plus-jakarta-sans',
+});
+const ibmPlexMono = IBM_Plex_Mono({
+  weight: ['400', '500', '600', '700'],
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-ibm-plex-mono',
+});
+
+const fontVariables = [
+  syne.variable,
+  dmSans.variable,
+  jetbrainsMono.variable,
+  poppins.variable,
+  inter.variable,
+  firaCode.variable,
+  plusJakartaSans.variable,
+  ibmPlexMono.variable,
+].join(' ');
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
 
@@ -69,7 +133,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className="h-full antialiased"
+      className={`h-full antialiased ${fontVariables}`}
       data-theme="saas"
       data-mode="light"
       suppressHydrationWarning
