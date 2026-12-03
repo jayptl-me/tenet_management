@@ -537,12 +537,12 @@ export default function RoomDetailPage() {
                 <div className="space-y-3">
                   <div>
                     <p className="text-xs font-bold text-(--color-text-primary)">
-                      Give a bed to a resident
+                      {roomIsInService ? 'Give a bed to a resident' : 'No bed can be given'}
                     </p>
                     <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      Moving the resident frees the bed they hold and takes the free bed of this
-                      room, writes a tenant_transfer entry in the audit log and leaves their rent
-                      where it is. It sends no message, so the resident finds out from the portal.
+                      {roomIsInService
+                        ? 'Moving the resident frees the bed they hold and takes the free bed of this room, writes a tenant_transfer entry in the audit log and leaves their rent where it is. It sends no message, so the resident finds out from the portal.'
+                        : 'The room is out of service, so no resident can be moved into it. Bring the room back into service before assigning a bed.'}
                     </p>
                   </div>
 
@@ -608,27 +608,28 @@ export default function RoomDetailPage() {
                       )}
                   </div>
 
-                  <div>
-                    <p className="text-xs font-bold text-(--color-text-primary)">
-                      Take the room out of service
-                    </p>
-                    <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                      Retiring keeps the record and takes the room out of the lists a new resident
-                      is picked from. It recounts the rooms on the floor and writes an archive entry
-                      in the audit log. It refuses while a resident still occupies the room, and it
-                      tells the residents nothing.
-                    </p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="mt-2"
-                      onClick={() => setOutOfServiceOpen(true)}
-                      disabled={!roomIsInService}
-                    >
-                      <Power className="h-4 w-4" />
-                      Take it out of service
-                    </Button>
-                  </div>
+                  {roomIsInService && (
+                    <div>
+                      <p className="text-xs font-bold text-(--color-text-primary)">
+                        Take the room out of service
+                      </p>
+                      <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
+                        Retiring keeps the record and takes the room out of the lists a new resident
+                        is picked from. It recounts the rooms on the floor and writes an archive
+                        entry in the audit log. It refuses while a resident still occupies the room,
+                        and it tells the residents nothing.
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-2"
+                        onClick={() => setOutOfServiceOpen(true)}
+                      >
+                        <Power className="h-4 w-4" />
+                        Take it out of service
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </DetailCard>
             </>
