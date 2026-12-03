@@ -39,7 +39,9 @@ class _GuardianAttendanceScreenState
 
   List<Map<String, dynamic>> get _filtered {
     if (_statusFilter == null || _statusFilter!.isEmpty) return _rows;
-    return _rows.where((r) => r['status']?.toString() == _statusFilter).toList();
+    return _rows
+        .where((r) => r['status']?.toString() == _statusFilter)
+        .toList();
   }
 
   Map<String, List<Map<String, dynamic>>> get _groupedByMonth {
@@ -58,8 +60,18 @@ class _GuardianAttendanceScreenState
       final parts = key.split('-');
       final dt = DateTime(int.parse(parts[0]), int.parse(parts[1]));
       const months = [
-        'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December'
+        'January',
+        'February',
+        'March',
+        'April',
+        'May',
+        'June',
+        'July',
+        'August',
+        'September',
+        'October',
+        'November',
+        'December'
       ];
       return '${months[dt.month - 1]} ${dt.year}';
     } catch (_) {
@@ -178,13 +190,15 @@ class _GuardianAttendanceScreenState
                           ChoiceChip(
                             label: const Text('All'),
                             selected: _statusFilter == null,
-                            onSelected: (_) => setState(() => _statusFilter = null),
+                            onSelected: (_) =>
+                                setState(() => _statusFilter = null),
                           ),
                           ..._statusOptions.map((s) => ChoiceChip(
                                 label: Text(humanStatusLabel(s)),
                                 selected: _statusFilter == s,
-                                onSelected: (_) => setState(
-                                    () => _statusFilter = _statusFilter == s ? null : s),
+                                onSelected: (_) => setState(() =>
+                                    _statusFilter =
+                                        _statusFilter == s ? null : s),
                               )),
                         ],
                       ),
@@ -225,8 +239,8 @@ class _GuardianAttendanceScreenState
                                 _load();
                               },
                               icon: const Icon(Icons.date_range, size: 16),
-                              label: Text(
-                                  _toDate == null ? 'To' : _fmt(_toDate)!),
+                              label:
+                                  Text(_toDate == null ? 'To' : _fmt(_toDate)!),
                             ),
                           ),
                           if (_fromDate != null || _toDate != null)
@@ -274,15 +288,17 @@ class _GuardianAttendanceScreenState
                       else
                         ..._groupedByMonth.entries.expand((entry) => [
                               Padding(
-                                padding: const EdgeInsets.only(top: 12, bottom: 4),
+                                padding:
+                                    const EdgeInsets.only(top: 12, bottom: 4),
                                 child: Text(_monthLabel(entry.key),
-                                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800)),
                               ),
                               ...entry.value.map((r) {
                                 return ListCard(
                                   title: formatDate(r['date']),
                                   subtitle:
-                                      'In: ${formatTime(r['checkInTime'] ?? r['checkIn'])} · Out: ${formatTime(r['checkOutTime'] ?? r['checkOut'])}',
+                                      'In: ${formatTime(r['checkInTime'] ?? r['checkIn'])}\nOut: ${formatTime(r['checkOutTime'] ?? r['checkOut'])}',
                                   trailing: StatusChip(
                                     label: r['status']?.toString() ?? '--',
                                   ),
