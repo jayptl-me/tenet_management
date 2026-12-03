@@ -68,7 +68,7 @@ export function LineChart({
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const baselineH = 26;
-  const padX = 48;
+  const rightPad = 12;
   const fillHeight = height === 'fill';
   const fixedHeight = typeof height === 'number' ? height : 220;
   const plotRef = useRef<HTMLDivElement | null>(null);
@@ -103,7 +103,7 @@ export function LineChart({
     80,
     (fillHeight ? plotSize.height : fixedHeight + baselineH) - baselineH,
   );
-  const innerW = Math.max(1, width - padX * 2);
+  const [leftPad, setLeftPad] = useState(48);
 
   const allValues = useMemo(
     () => data.flatMap((d) => lines.map((l) => d[l.key] ?? 0)),
@@ -128,6 +128,23 @@ export function LineChart({
   const formatVal = (v: number) =>
     isCurrency ? formatCurrencyLabel(v) : String(Math.round(v * 100) / 100);
 
+  useLayoutEffect(() => {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.font = '500 11px monospace';
+    const widest = Math.max(
+      ...gridRows.map((row) => context.measureText(formatVal(row.value)).width),
+      0,
+    );
+    setLeftPad((current) => {
+      const next = Math.ceil(widest + 12);
+      return current === next ? current : next;
+    });
+  });
+
+  const innerW = Math.max(1, width - leftPad - rightPad);
+
   // Legend swatches
   const legend = showLegend && lines.length > 0 && (
     <div className="mt-3.5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
@@ -146,7 +163,7 @@ export function LineChart({
 
   // ── Measured Area/Line Mode ────────────────────────────
   const xForIndex = (index: number) =>
-    data.length <= 1 ? padX + innerW / 2 : padX + (index / (data.length - 1)) * innerW;
+    data.length <= 1 ? leftPad + innerW / 2 : leftPad + (index / (data.length - 1)) * innerW;
 
   const pointsFor = (key: string) =>
     data.map((d, i) => {
@@ -186,7 +203,7 @@ export function LineChart({
             viewBox={`0 0 ${width} ${chartAreaH + baselineH}`}
             width={width}
             height={chartAreaH + baselineH}
-            className="block overflow-visible"
+            className="block overflow-hidden"
             role="img"
           >
             <defs>
@@ -223,8 +240,8 @@ export function LineChart({
               gridRows.map((gr, i) => (
                 <line
                   key={i}
-                  x1={0}
-                  x2={width}
+                  x1={leftPad}
+                  x2={width - rightPad}
                   y1={gr.y}
                   y2={gr.y}
                   stroke={i === gridCount ? 'var(--chart-grid-strong)' : 'var(--chart-grid)'}
