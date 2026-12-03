@@ -2629,3 +2629,9 @@ Red-first proof: the new scheme test failed before the fix because `errorContain
 | feature     | flow              | state                                                                                                                 | status        | proof                                                                                                                                                                                                                                                        |
 | ----------- | ----------------- | --------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | admin rooms | permission denied | the denied state had previously depended on matching the English words `admin access required` inside a human message | GREEN on lane | the candidate already used `FORBIDDEN`; this unit extracts that decision into `isForbiddenQueryError`, tests a FORBIDDEN failure whose message lacks the old phrase, and mutation-proves both assertions red when the helper is restored to message matching |
+
+## 2026-12-03 visible grade test command unit — lane only, not yet audited
+
+| feature | flow | state | status | proof |
+| --- | --- | --- | --- | --- |
+| grade tooling | API test receipt | the grade shell hid a dead `source apps/api/.env` inside the test command, so the exact-sha receipt could not be inspected by the session guard | GREEN on lane | the API test command is fully visible; the fresh clone has no `.env`, the suite supplies its own test secrets and in-memory Mongo fallback, and the grade must still prove red with `API_TEST:1` under a deliberately broken assertion |
