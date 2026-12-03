@@ -1,0 +1,17 @@
+capture_manifest_sha: d57dbce69a6476281a77dee4353c022cbc45f490
+captured_at: 2026-12-03T00:32:24.066Z
+capture_command: exact-sha admin+visitor+tenant+guardian certification batch
+screens: 5
+images: 10
+unclaimed_legacy_images_present_not_evidence: 0
+
+batch-guardian-phone-notices-dark.png sha256:30e812d897586b67d90fea8b252ea02db81f2b7b16de942fa68c03ed7bd1fa37 bytes:61005
+batch-guardian-phone-notices-light.png sha256:4bb8cea1f1f1fd4a45018f185123785bd296166edeb7fa792027117d6e01d986 bytes:60659
+batch-guardian-phone-profile-dark.png sha256:68164276b80a550a98d5ce3670e408740208f0f733f66b7fbf33b092f459c8f0 bytes:52961
+batch-guardian-phone-profile-light.png sha256:8cde226eb06381b0e6c84213e3e6a05b4c6e1869e1f7d84cc4c915e34ee51482 bytes:53773
+batch-guardian-phone-ward-attendance-dark.png sha256:5a6a090d83c03970699a481fd13614159d39caf75805c7843ed76bef08a604a4 bytes:42236
+batch-guardian-phone-ward-attendance-light.png sha256:ec29017a044cf83d9b53465479ff5ef2613dd73fcfa61a985324190adb42c2ba bytes:42370
+batch-guardian-phone-ward-home-dark.png sha256:8c0df8565aa90678f619eaaf603ac2d77249e15fdf70012b233056e67b321b30 bytes:66364
+batch-guardian-phone-ward-home-light.png sha256:997018d665ebcfa4f1c887564724deb5a05510e1d256362fc2de9867c9c041b4 bytes:66674
+batch-guardian-phone-ward-leaves-dark.png sha256:9e2ed436c05804bfbfd21a7da7c98db6ec0027b3dfe041469923fff82cb0b900 bytes:41766
+batch-guardian-phone-ward-leaves-light.png sha256:71515388c7564601502a2231e7af1a1ac60240afbf6cfa63fb5eaaf9c04a473e bytes:41228
