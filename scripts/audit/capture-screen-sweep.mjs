@@ -140,7 +140,7 @@ async function captureWeb(browser, adminAuth, ids) {
   writeReceipt(
     receiptOut,
     'admin-and-auth-web',
-    `admin_command: exact ${SHA} clean clone, bun run start on port 3001`,
+    `admin_command: exact ${SHA} clean clone, bun run start at ${WEB}`,
   );
   const routes = webRoutes(ids);
   const report = [];
