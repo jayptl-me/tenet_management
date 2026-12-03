@@ -252,7 +252,7 @@ async function capturePortal(browser, auths, ids) {
   writeReceipt(
     receiptOut,
     'resident-guardian-visitor-portal',
-    `portal_command: exact ${SHA} clean clone, flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1, python http.server on port 8081`,
+    `portal_command: exact ${SHA} clean clone, flutter build web --release --base-href /, python http.server on port 8081`,
   );
   const report = [];
   const seen = new Set();
