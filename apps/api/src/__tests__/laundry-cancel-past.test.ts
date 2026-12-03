@@ -15,53 +15,104 @@ const api = new Hono().basePath('/api/v1');
 api.route('/laundry-slots', laundryRoutes);
 app.route('/', api);
 
-describe('laundry cancel time guard', () => {
-  it('cancelling a past booking is refused with a reason', async () => {
-    const n = `${Date.now()}`;
-    const floor = await Floor.create({ floorNumber: 940001, label: `L${n}`, totalRooms: 1 });
-    const room = await Room.create({
-      roomNumber: `LR${n.slice(-4)}`,
-      floorId: floor._id,
-      sharingType: 2,
-      monthlyRent: 8000,
-      beds: Room.generateBeds(2),
-    });
-    const user = await User.create({
-      name: 'Resident',
-      email: `laundry-${n}@example.com`,
-      phone: '+919999999999',
-      passwordHash: 'x',
-      role: 'tenant',
-    });
-    const tenant = await Tenant.create({
-      userId: user._id,
-      roomId: room._id,
-      bedId: 'A',
-      moveInDate: new Date('2026-01-01'),
-      monthlyRent: 8000,
-      isActive: true,
-    });
-    const slot = await LaundrySlot.create({
-      tenantId: tenant._id,
-      slotDate: '2020-01-01',
-      slotTime: '09:00',
-      status: 'confirmed',
-    });
-    const token = await signAccessToken({
-      sub: String(user._id),
-      role: 'tenant',
-      email: user.email,
-    });
+function dateDaysFromNow(days: number): string {
+  return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
 
-    const res = await app.request(`/api/v1/laundry-slots/${slot._id}/cancel`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: '{}',
-    });
-    const body = (await res.json()) as { error?: { code?: string; message?: string } };
+async function createCancelFixture(slotDate: string, slotTime: string) {
+  const n = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const floor = await Floor.create({ floorNumber: 940001, label: `L${n}`, totalRooms: 1 });
+  const room = await Room.create({
+    roomNumber: `LR${n.slice(-4)}`,
+    floorId: floor._id,
+    sharingType: 2,
+    monthlyRent: 8000,
+    beds: Room.generateBeds(2),
+  });
+  const user = await User.create({
+    name: 'Resident',
+    email: `laundry-${n}@example.com`,
+    phone: '+919999999999',
+    passwordHash: 'x',
+    role: 'tenant',
+  });
+  const tenant = await Tenant.create({
+    userId: user._id,
+    roomId: room._id,
+    bedId: 'A',
+    moveInDate: new Date('2026-01-01'),
+    monthlyRent: 8000,
+    isActive: true,
+  });
+  const slot = await LaundrySlot.create({
+    tenantId: tenant._id,
+    slotDate,
+    slotTime,
+    status: 'confirmed',
+  });
+  const token = await signAccessToken({
+    sub: String(user._id),
+    role: 'tenant',
+    email: user.email,
+  });
+
+  return { slot, token };
+}
+
+async function cancelSlot(slotId: unknown, token: string) {
+  const res = await app.request(`/api/v1/laundry-slots/${slotId}/cancel`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const body = (await res.json()) as {
+    success?: boolean;
+    error?: { code?: string; message?: string };
+  };
+  return { res, body };
+}
+
+describe('laundry cancel time guard', () => {
+  it('cancels a future slot in the seed range format', async () => {
+    const { slot, token } = await createCancelFixture(dateDaysFromNow(2), '08:00-10:00');
+
+    const { res, body } = await cancelSlot(slot._id, token);
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect((await LaundrySlot.findById(slot._id).lean())?.status).toBe('cancelled');
+  });
+
+  it('refuses a past range-format slot with SLOT_PAST', async () => {
+    const { slot, token } = await createCancelFixture('2020-01-01', '08:00-10:00');
+
+    const { res, body } = await cancelSlot(slot._id, token);
 
     expect(res.status).toBe(409);
     expect(body.error?.code).toBe('SLOT_PAST');
     expect(body.error?.message).toContain('already passed');
+  });
+
+  it('cancelling a past single-time booking is refused with a reason', async () => {
+    const { slot, token } = await createCancelFixture('2020-01-01', '09:00');
+
+    const { res, body } = await cancelSlot(slot._id, token);
+
+    expect(res.status).toBe(409);
+    expect(body.error?.code).toBe('SLOT_PAST');
+    expect(body.error?.message).toContain('already passed');
+  });
+
+  it('does not permanently refuse an unparseable legacy time', async () => {
+    const { slot, token } = await createCancelFixture(
+      dateDaysFromNow(2),
+      'when the machine is free',
+    );
+
+    const { res, body } = await cancelSlot(slot._id, token);
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect((await LaundrySlot.findById(slot._id).lean())?.status).toBe('cancelled');
   });
 });
