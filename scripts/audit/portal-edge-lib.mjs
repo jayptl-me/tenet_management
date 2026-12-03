@@ -81,6 +81,9 @@ export async function openPortal(browser, state, mode, path, setup) {
     geolocation: { latitude: 28.6139, longitude: 77.209 },
     timezoneId: 'Asia/Kolkata',
   });
+  await context.addInitScript(() => {
+    window.localStorage.setItem('flutter.tenet_theme', JSON.stringify('softClay'));
+  });
   if (setup) await setup(context);
   const page = await context.newPage();
   await page.goto(`${PORTAL}/#${path}`, { waitUntil: 'domcontentloaded' });
@@ -127,6 +130,15 @@ export async function capturePortal(page, name, mode) {
   if (fixture) throw new Error(`${name}-${mode} renders proof fixture data: ${fixture[0]}`);
   const file = `${OUT}/${name}-${mode}.png`;
   await page.screenshot({ path: file, fullPage: true });
+  const dimensions = execSync(`identify -format '%w %h' "${file}"`, { encoding: 'utf8' })
+    .trim()
+    .split(/\s+/)
+    .map(Number);
+  if (dimensions[0] > PORTAL_VIEWPORT_WIDTH) {
+    execSync(
+      `convert "${file}" -crop ${PORTAL_VIEWPORT_WIDTH}x${dimensions[1]}+0+0 +repage "${file}"`,
+    );
+  }
   return statSync(file).size;
 }
 export async function captureBothModes(browser, state, path, name, setup, beforeCapture) {

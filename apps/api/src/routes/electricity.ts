@@ -18,6 +18,7 @@ import { updateInvoicePaymentStatus } from '../services/payment-status.service.j
 import { createNotification } from '../services/notification.service.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { logger } from '../lib/logger.js';
+import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
 
 // ── Domain error helpers (real codes so FE errorParser can map them) ──
 function billLockedError(): AppError {
@@ -197,7 +198,7 @@ async function notifyOperatorOfSkippedShares(
       targetIds: [operatorId],
       title: 'Electricity distribution left charges out',
       body:
-        `The electricity bill for ${month} was distributed, but ${skipped.length} invoice(s) ` +
+        `The electricity bill for ${formatHumanMonth(month)} was distributed, but ${skipped.length} invoice(s) ` +
         `did not receive a charge:\n${lines.join('\n')}`,
       type: 'electricity_bill',
       data: { month, billId, skippedCount: String(skipped.length) },
@@ -241,11 +242,11 @@ async function notifyResidentOfSkippedShare(
     await createNotification({
       targetType: 'individual',
       targetIds: [userIdStr],
-      title: `Electricity Bill -- ${month}`,
+      title: `Electricity bill for ${formatHumanMonth(month)}`,
       body:
-        `Your electricity charge for ${month} was not added to your invoice ` +
+        `Your electricity charge for ${formatHumanMonth(month)} was not added to your invoice ` +
         `${invoiceNumber}${roomNumber ? ` (room ${roomNumber})` : ''} ` +
-        `because ${reason}. You do not owe an electricity charge for ${month}.`,
+        `because ${reason}. You do not owe an electricity charge for ${formatHumanMonth(month)}.`,
       type: 'electricity_bill',
       data: { month, billId, invoiceNumber },
       sendPush: true,
@@ -1071,8 +1072,8 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
               createNotification({
                 targetType: 'individual',
                 targetIds: [String(tenantDoc.userId)],
-                title: `Electricity Bill -- ${month}`,
-                body: `Your electricity charge of INR ${sharePerTenant.toLocaleString('en-IN')} for ${month} has been added to your monthly invoice.`,
+                title: `Electricity bill for ${formatHumanMonth(month)}`,
+                body: `Your electricity charge of ${formatMoneyINR(sharePerTenant)} for ${formatHumanMonth(month)} has been added to your monthly invoice.`,
                 type: 'electricity_bill',
                 data: { month, billId: id, amount: String(sharePerTenant) },
               }).catch((notifErr) => {
@@ -1089,8 +1090,8 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
               createNotification({
                 targetType: 'individual',
                 targetIds: [String(tenantDoc.userId)],
-                title: `Electricity Bill -- ${month}`,
-                body: `Your electricity charge of INR ${sharePerTenant.toLocaleString('en-IN')} for ${month} has been added to your monthly invoice.`,
+                title: `Electricity bill for ${formatHumanMonth(month)}`,
+                body: `Your electricity charge of ${formatMoneyINR(sharePerTenant)} for ${formatHumanMonth(month)} has been added to your monthly invoice.`,
                 type: 'electricity_bill',
                 data: { month, billId: id, amount: String(sharePerTenant) },
               }).catch((notifErr) => {
@@ -1444,8 +1445,8 @@ electricity.post(
       createNotification({
         targetType: 'individual',
         targetIds: [notification.userId],
-        title: `Electricity charge reversed — ${month}`,
-        body: `The electricity charge on invoice ${notification.invoiceNumber} for ${month} was reversed by the PG office. Check your invoice for the current balance.`,
+        title: `Electricity charge reversed — ${formatHumanMonth(month)}`,
+        body: `The electricity charge on invoice ${notification.invoiceNumber} for ${formatHumanMonth(month)} was reversed by the PG office. Check your invoice for the current balance.`,
         type: 'electricity_bill',
         data: { month, billId: id, invoiceNumber: notification.invoiceNumber },
       }).catch((err) => {
