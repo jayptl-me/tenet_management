@@ -83,5 +83,5 @@ for (const surface of ['web', 'portal']) {
     }
 }
 const summary = { expectedImages, actualImages, findings };
-writeFileSync(`${receiptRoot}/VALIDATION.json`, JSON.stringify(summary, null, 2));
+writeFileSync(`${receiptRoot}/VALIDATION.json`, `${JSON.stringify(summary, null, 2)}\n`);
 console.log(JSON.stringify({ expectedImages, actualImages, findings: findings.length }));
