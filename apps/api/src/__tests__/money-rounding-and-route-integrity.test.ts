@@ -27,6 +27,12 @@ describe('route integrity source guards', () => {
     expect(index.indexOf("api.all('*'")).toBeLessThan(index.indexOf("app.route('/', api)"));
   });
 
+  it('refuses a check-out earlier than the active session check-in', () => {
+    const source = readFileSync('src/routes/attendance.ts', 'utf8');
+    expect(source).toContain('CHECKOUT_BEFORE_CHECKIN');
+    expect(source).toContain('checkedOutAt.getTime() < sessionCheckIn.getTime()');
+  });
+
   it('does not expose gstNumber to a resident payment or invoice payload', () => {
     for (const file of ['src/routes/payments.ts', 'src/routes/invoices.ts']) {
       const source = readFileSync(file, 'utf8');

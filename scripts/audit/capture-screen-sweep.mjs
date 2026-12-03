@@ -120,10 +120,10 @@ async function capturePortal(browser, auths, ids) {
       const auth = auths[group.role];
       if (auth) await context.addInitScript(({ auth }) => {
         const user = { ...auth.user, id: auth.user.id ?? auth.user._id };
-        localStorage.setItem('flutter.tenet_access_token', auth.accessToken);
-        localStorage.setItem('flutter.tenet_refresh_token', auth.refreshToken);
-        localStorage.setItem('flutter.tenet_user_json', JSON.stringify(user));
-        localStorage.setItem('flutter.tenet_theme', 'softClay');
+        localStorage.setItem('flutter.tenet_access_token', JSON.stringify(auth.accessToken));
+        localStorage.setItem('flutter.tenet_refresh_token', JSON.stringify(auth.refreshToken));
+        localStorage.setItem('flutter.tenet_user_json', JSON.stringify(JSON.stringify(user)));
+        localStorage.setItem('flutter.tenet_theme', JSON.stringify('softClay'));
       }, { auth });
       const page = await context.newPage();
       for (const route of group.routes) {
