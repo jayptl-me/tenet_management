@@ -510,12 +510,18 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
     return badRequest(c, 'Attendance already recorded for this date', 'ALREADY_RECORDED');
   }
 
+  const parsedCheckIn = body.checkIn ? parseTimeOnDate(body.date, body.checkIn) : null;
+  const parsedCheckOut = body.checkOut ? parseTimeOnDate(body.date, body.checkOut) : null;
+  if ((body.checkIn && !parsedCheckIn) || (body.checkOut && !parsedCheckOut)) {
+    return badRequest(c, 'Attendance time could not be parsed.', 'INVALID_ATTENDANCE_TIME');
+  }
+
   try {
     const record = await attendanceCreate({
       tenantId: body.tenantId,
       date: body.date,
-      checkIn: body.checkIn ? parseTimeOnDate(body.date, body.checkIn) : null,
-      checkOut: body.checkOut ? parseTimeOnDate(body.date, body.checkOut) : null,
+      checkIn: parsedCheckIn,
+      checkOut: parsedCheckOut,
       status: body.status,
       method: body.method,
       notes: body.notes ?? '',
