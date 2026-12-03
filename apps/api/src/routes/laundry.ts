@@ -8,6 +8,7 @@ import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../l
 import { LaundrySlot } from '../models/laundrySlot.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { formatHumanDate } from '../lib/presentation.js';
+import { makeDateInTZ } from '../lib/dates.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType } from '@pg/types';
@@ -528,6 +529,20 @@ laundry.post('/:id/cancel', authGuard, async (c) => {
         error: { code: 'FORBIDDEN', message: 'Not allowed to cancel laundry slots.' },
       },
       403,
+    );
+  }
+
+  const slotMoment = makeDateInTZ(slot.slotDate, slot.slotTime);
+  if (!slotMoment || slotMoment.getTime() <= Date.now()) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'SLOT_PAST',
+          message: 'This laundry slot has already passed, so it cannot be cancelled.',
+        },
+      },
+      409,
     );
   }
 

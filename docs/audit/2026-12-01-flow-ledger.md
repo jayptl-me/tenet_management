@@ -2553,3 +2553,12 @@ Exact clean-clone grade at `d18442077b1db2131e17b16d6790126f78714c24` is GREEN w
 | visitor operations      | resident arrive/depart | tenant self-service stamping is absent                                    | OPEN          | queued as DQ-001 because making residents stamp gate events changes the operating model                                               |
 | typography              | numeric truth          | numbers are not consistently mono across both surfaces                    | OPEN          | queued as DQ-002 because the fix needs a shared numeric typography token                                                              |
 | dashboard chart         | axis labels            | placement is unresolved                                                   | OPEN          | queued as DQ-003 and parked for Jay as A-007; `LineChart.tsx` was not touched                                                         |
+
+## 2026-12-03 laundry cancel truth unit — side branch only, not yet audited
+
+| feature | flow                  | state                                                                                       | status        | proof                                                                                                                                 |
+| ------- | --------------------- | ------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| laundry | cancel from resident portal | the next slot carried no cancel action while a past confirmed row could show one            | GREEN on lane | widget test `the next-slot card can cancel itself` was red before the change and is green after; past rows require a future slot moment |
+| laundry | cancel through API        | a past confirmed booking could be cancelled successfully and returned a misleading success  | GREEN on lane | API test `cancelling a past booking is refused with a reason` observed today's 200, then passed with 409 `SLOT_PAST` and human copy      |
+
+This section is side-branch-only on `unit/laundry-cancel-past`, not merged and not yet audited.
