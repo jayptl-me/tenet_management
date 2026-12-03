@@ -44,7 +44,8 @@ const updateSlotSchema = z.strictObject({
 function laundryCancelCutoff(slotDate: string, slotTime: string): Date | null {
   const range = /^(\d{1,2}:\d{2}(?::\d{2})?)\s*-\s*(\d{1,2}:\d{2}(?::\d{2})?)$/.exec(slotTime);
   if (range) {
-    const end = makeDateInTZ(slotDate, range[2]);
+    const endTime = range[2];
+    const end = endTime ? makeDateInTZ(slotDate, endTime) : null;
     if (end) return end;
   } else {
     const single = makeDateInTZ(slotDate, slotTime);
