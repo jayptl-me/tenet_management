@@ -275,10 +275,10 @@ class _TenantNotificationsScreenState
                         ),
                         child: ListTile(
                           onTap: () => _handleTap(n),
-                          trailing: const Icon(
+                          trailing: Icon(
                             Icons.chevron_right,
                             size: 18,
-                            color: AppTheme.muted,
+                            color: AppTheme.mutedFor(context),
                           ),
                           title: Row(
                             children: [

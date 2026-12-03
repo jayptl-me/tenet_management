@@ -303,14 +303,14 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                             fontWeight: FontWeight.w800,
                           ),
                     ),
-                    const SizedBox(height: 2),
+                    SizedBox(height: 2),
                     Text(
                       _selectedDayOffset == 0
                           ? DateFormat('EEEE, d MMMM yyyy')
                               .format(DateTime.now())
                           : 'Menu for this day',
-                      style: const TextStyle(
-                        color: AppTheme.muted,
+                      style: TextStyle(
+                        color: AppTheme.mutedFor(context),
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -380,12 +380,12 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: 10),
                         if (itemsList.isEmpty)
-                          const Text(
+                          Text(
                             'Menu items to be announced',
                             style: TextStyle(
-                              color: AppTheme.muted,
+                              color: AppTheme.mutedFor(context),
                               fontSize: 13,
                               fontStyle: FontStyle.italic,
                             ),
@@ -574,15 +574,15 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                   padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      const Icon(Icons.schedule,
-                          color: AppTheme.muted, size: 20),
-                      const SizedBox(width: 12),
+                      Icon(Icons.schedule,
+                          color: AppTheme.mutedFor(context), size: 20),
+                      SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           'Feedback opens on ${DateFormat('EEEE').format(_selectedDate)}. Switch back to "Today" to rate today\'s meals.',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: AppTheme.muted,
+                            color: AppTheme.mutedFor(context),
                             fontWeight: FontWeight.w600,
                           ),
                         ),

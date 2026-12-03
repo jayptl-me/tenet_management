@@ -570,8 +570,10 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(
-              fontSize: 11, color: AppTheme.muted, fontWeight: FontWeight.w600),
+          style: TextStyle(
+              fontSize: 11,
+              color: AppTheme.mutedFor(context),
+              fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 2),
         Text(
