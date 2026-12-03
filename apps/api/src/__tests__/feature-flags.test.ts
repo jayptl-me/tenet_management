@@ -22,7 +22,7 @@ const baseConfig: AnyDoc = {
 };
 
 const allFeaturesOn: AnyDoc = {
-  attendanceEnabled: false,
+  attendanceEnabled: true,
   laundryEnabled: true,
   messEnabled: true,
   messFeedbackEnabled: true,
@@ -52,6 +52,19 @@ describe('Feature Flag Middleware', () => {
     const body = (await res.json()) as { success: boolean; error: { code: string } };
     expect(body.success).toBe(false);
     expect(body.error.code).toBe('FEATURE_DISABLED');
+  });
+
+  it('should default attendance on for a fresh install', async () => {
+    const features = { ...allFeaturesOn } as AnyDoc;
+    delete features.attendanceEnabled;
+    await configCreate({ ...baseConfig, features });
+
+    const app = new Hono();
+    app.use('*', requireFeature('attendanceEnabled'));
+    app.get('/', (c) => c.json({ success: true }));
+
+    const res = await app.request('/');
+    expect(res.status).toBe(200);
   });
 
   it('should allow access when visitorManagementEnabled is true', async () => {

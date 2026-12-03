@@ -72,20 +72,32 @@ class TenantMoreScreen extends ConsumerWidget {
               title: const Text('Notices'),
               onTap: () => context.push('/tenant/notices'),
             ),
-          if (features.leavesEnabled)
-            ListTile(
-              leading: const Icon(Icons.event_busy_outlined),
-              title: const Text('Leave Applications'),
-              subtitle: const Text('Apply for leave'),
-              onTap: () => context.push('/tenant/leaves'),
+          ListTile(
+            leading: const Icon(Icons.event_busy_outlined),
+            title: const Text('Leave Applications'),
+            subtitle: Text(
+              features.leavesEnabled
+                  ? 'Apply for leave'
+                  : 'The office has turned this off.',
             ),
-          if (features.attendanceEnabled)
-            ListTile(
-              leading: const Icon(Icons.how_to_reg_outlined),
-              title: const Text('Attendance'),
-              subtitle: const Text('Check in / check out'),
-              onTap: () => context.push('/tenant/attendance'),
+            enabled: features.leavesEnabled,
+            onTap: features.leavesEnabled
+                ? () => context.push('/tenant/leaves')
+                : null,
+          ),
+          ListTile(
+            leading: const Icon(Icons.how_to_reg_outlined),
+            title: const Text('Attendance'),
+            subtitle: Text(
+              features.attendanceEnabled
+                  ? 'Check in / check out'
+                  : 'The office has turned this off.',
             ),
+            enabled: features.attendanceEnabled,
+            onTap: features.attendanceEnabled
+                ? () => context.push('/tenant/attendance')
+                : null,
+          ),
           ListTile(
             leading: const Icon(Icons.settings_outlined),
             title: const Text('Settings'),

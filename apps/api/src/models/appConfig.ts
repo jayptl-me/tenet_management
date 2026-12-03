@@ -327,7 +327,7 @@ const appConfigSchema = new Schema<IAppConfigDocument>(
       maxAccuracyMeters: { type: Number, min: 10, max: 1000, default: 100 },
     },
     features: {
-      attendanceEnabled: { type: Boolean, default: false },
+      attendanceEnabled: { type: Boolean, default: true },
       laundryEnabled: { type: Boolean, default: true },
       messEnabled: { type: Boolean, default: true },
       messFeedbackEnabled: { type: Boolean, default: true },

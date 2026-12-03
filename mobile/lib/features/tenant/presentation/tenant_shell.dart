@@ -69,7 +69,8 @@ class TenantShell extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth >= 900;
-        final selectedIndex = selectedBarIndex.clamp(0, destinations.length - 1);
+        final selectedIndex =
+            selectedBarIndex.clamp(0, destinations.length - 1);
 
         void selectDestination(int index) {
           final branch = branchMap[index];
@@ -118,135 +119,152 @@ class TenantShell extends ConsumerWidget {
                   onDestinationSelected: selectDestination,
                   destinations: destinations,
                 ),
-      drawer: Drawer(
-        child: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              DrawerHeader(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      features.pgName?.isNotEmpty == true
-                          ? features.pgName!
-                          : 'Tenant portal',
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+          drawer: Drawer(
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DrawerHeader(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: 0.08),
                     ),
-                    const SizedBox(height: 8),
-                    Text(user?.name ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
-                    Text(
-                      user?.email ?? '',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          features.pgName?.isNotEmpty == true
+                              ? features.pgName!
+                              : 'Tenant portal',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 18),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(user?.name ?? '',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
+                        Text(
+                          user?.email ?? '',
+                          style: TextStyle(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.person_outline),
+                    title: const Text('My Profile'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      context.push('/tenant/profile');
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.report_problem_outlined),
+                    title: const Text('Complaints'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      context.push('/tenant/complaints');
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.room_service_outlined),
+                    title: const Text('Services & Amenities'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      context.push('/tenant/services');
+                    },
+                  ),
+                  if (features.messEnabled)
+                    ListTile(
+                      leading: const Icon(Icons.restaurant_outlined),
+                      title: const Text('Meals & menu'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        context.push('/tenant/meals');
+                      },
+                    ),
+                  if (features.laundryEnabled)
+                    ListTile(
+                      leading: const Icon(Icons.local_laundry_service_outlined),
+                      title: const Text('Laundry'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        context.push('/tenant/laundry');
+                      },
+                    ),
+                  if (features.laundryEnabled)
+                    ListTile(
+                      leading: const Icon(Icons.local_laundry_service_outlined),
+                      title: const Text('Washing Machines'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        context.push('/tenant/washing-machines');
+                      },
+                    ),
+                  if (features.noticeBoardEnabled)
+                    ListTile(
+                      leading: const Icon(Icons.campaign_outlined),
+                      title: const Text('Notices'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        context.push('/tenant/notices');
+                      },
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.event_busy_outlined),
+                    title: const Text('Leave Applications'),
+                    subtitle: features.leavesEnabled
+                        ? null
+                        : const Text('The office has turned this off.'),
+                    enabled: features.leavesEnabled,
+                    onTap: features.leavesEnabled
+                        ? () {
+                            Navigator.pop(context);
+                            context.push('/tenant/leaves');
+                          }
+                        : null,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.how_to_reg_outlined),
+                    title: const Text('Attendance'),
+                    subtitle: features.attendanceEnabled
+                        ? null
+                        : const Text('The office has turned this off.'),
+                    enabled: features.attendanceEnabled,
+                    onTap: features.attendanceEnabled
+                        ? () {
+                            Navigator.pop(context);
+                            context.push('/tenant/attendance');
+                          }
+                        : null,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.notifications_outlined),
+                    title: const Text('Notifications'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      context.push('/tenant/notifications');
+                    },
+                  ),
+                  const Spacer(),
+                  ListTile(
+                    leading: const Icon(Icons.logout),
+                    title: const Text('Sign out'),
+                    onTap: () async {
+                      await ref.read(authProvider.notifier).logout();
+                      if (context.mounted) context.go('/login');
+                    },
+                  ),
+                ],
               ),
-              ListTile(
-                leading: const Icon(Icons.person_outline),
-                title: const Text('My Profile'),
-                onTap: () {
-                  Navigator.pop(context);
-                  context.push('/tenant/profile');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.report_problem_outlined),
-                title: const Text('Complaints'),
-                onTap: () {
-                  Navigator.pop(context);
-                  context.push('/tenant/complaints');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.room_service_outlined),
-                title: const Text('Services & Amenities'),
-                onTap: () {
-                  Navigator.pop(context);
-                  context.push('/tenant/services');
-                },
-              ),
-              if (features.messEnabled)
-                ListTile(
-                  leading: const Icon(Icons.restaurant_outlined),
-                  title: const Text('Meals & menu'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    context.push('/tenant/meals');
-                  },
-                ),
-              if (features.laundryEnabled)
-                ListTile(
-                  leading: const Icon(Icons.local_laundry_service_outlined),
-                  title: const Text('Laundry'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    context.push('/tenant/laundry');
-                  },
-                ),
-              if (features.laundryEnabled)
-                ListTile(
-                  leading: const Icon(Icons.local_laundry_service_outlined),
-                  title: const Text('Washing Machines'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    context.push('/tenant/washing-machines');
-                  },
-                ),
-              if (features.noticeBoardEnabled)
-                ListTile(
-                  leading: const Icon(Icons.campaign_outlined),
-                  title: const Text('Notices'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    context.push('/tenant/notices');
-                  },
-                ),
-              if (features.leavesEnabled)
-                ListTile(
-                  leading: const Icon(Icons.event_busy_outlined),
-                  title: const Text('Leave Applications'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    context.push('/tenant/leaves');
-                  },
-                ),
-              if (features.attendanceEnabled)
-                ListTile(
-                  leading: const Icon(Icons.how_to_reg_outlined),
-                  title: const Text('Attendance'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    context.push('/tenant/attendance');
-                  },
-                ),
-              ListTile(
-                leading: const Icon(Icons.notifications_outlined),
-                title: const Text('Notifications'),
-                onTap: () {
-                  Navigator.pop(context);
-                  context.push('/tenant/notifications');
-                },
-              ),
-              const Spacer(),
-              ListTile(
-                leading: const Icon(Icons.logout),
-                title: const Text('Sign out'),
-                onTap: () async {
-                  await ref.read(authProvider.notifier).logout();
-                  if (context.mounted) context.go('/login');
-                },
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
         );
       },
     );
