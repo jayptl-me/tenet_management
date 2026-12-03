@@ -11,5 +11,7 @@ describe('landing page proof', () => {
     expect(html).not.toContain('Priya Mehta');
     expect(html).not.toContain('99%');
     expect(html).not.toContain('4.8');
+    expect(html).not.toContain('500+');
+    expect(html).not.toMatch(/\d+\s*(?:\+|k|K)\s*(?:Happy\s+)?Residents/);
   });
 });
