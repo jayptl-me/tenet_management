@@ -80,4 +80,37 @@ describe('published theme scale claim', () => {
     }
     expect(scaleFailures).toEqual([]);
   });
+
+  test('@theme registers exactly the colour scale tokens the themes define', () => {
+    const globalsPath = join(__dirname, '../app/globals.css');
+    expect(existsSync(globalsPath), `${globalsPath} must exist before it is read`).toBe(true);
+
+    const globals = readFileSync(globalsPath, 'utf8');
+    const themeBlock = /@theme\s*\{([\s\S]*?)\n\}/.exec(globals)?.[1];
+    expect(themeBlock, '@theme block missing from apps/web/src/app/globals.css').toBeTruthy();
+
+    const registered = new Set(
+      Array.from(
+        themeBlock!.matchAll(/--color-([a-z]+)-(\d+)\s*:/g),
+        (match) => `${match[1]}-${match[2]}`,
+      ),
+    );
+    const defined = new Set<string>();
+    for (const file of themeFiles) {
+      for (const [family, steps] of measuredSteps(file)) {
+        for (const step of steps) defined.add(`${family}-${step}`);
+      }
+    }
+
+    const failures: string[] = [];
+    for (const token of defined) {
+      if (!registered.has(token))
+        failures.push(`${token} defined in the themes but missing from @theme`);
+    }
+    for (const token of registered) {
+      if (!defined.has(token))
+        failures.push(`${token} registered in @theme but defined in no theme`);
+    }
+    expect(failures).toEqual([]);
+  });
 });
