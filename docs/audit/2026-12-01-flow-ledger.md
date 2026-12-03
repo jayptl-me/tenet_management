@@ -2553,3 +2553,22 @@ Exact clean-clone grade at `d18442077b1db2131e17b16d6790126f78714c24` is GREEN w
 | visitor operations      | resident arrive/depart | tenant self-service stamping is absent                                    | OPEN          | queued as DQ-001 because making residents stamp gate events changes the operating model                                               |
 | typography              | numeric truth          | numbers are not consistently mono across both surfaces                    | OPEN          | queued as DQ-002 because the fix needs a shared numeric typography token                                                              |
 | dashboard chart         | axis labels            | placement is unresolved                                                   | OPEN          | queued as DQ-003 and parked for Jay as A-007; `LineChart.tsx` was not touched                                                         |
+
+## 2026-12-03 invented proof removal unit — side branch only, not yet audited
+
+| feature       | flow                 | state                                                                                       | status        | proof                                                                                                                              |
+| ------------- | -------------------- | ------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| public landing | testimonials         | an empty testimonial configuration fell back to two invented named residents and quotes     | GREEN on lane | render test was red before removal; empty config now renders no testimonials section or testimonial navigation target                  |
+| public landing | marketing statistics | `99% Occupancy` and `4.8 Avg Rating` were hard-coded twice with no query behind either      | GREEN on lane | all four literals were removed without replacement; render test asserts neither value appears for an empty configuration             |
+
+This section is side-branch-only on `unit/no-invented-proof`, not merged and not yet audited.
+
+## 2026-12-03 never-built records — no implementation in this round
+
+| feature   | flow             | state | status | proof |
+| --------- | ---------------- | ----- | ------ | ----- |
+| guardian  | complaint view   | no guardian complaint view exists at any layer; nothing is broken because nothing was built | RECORDED | `apps/api/src/routes/complaints.ts` contains no guardian handling; the dead permission is `if (user.role === 'guardian') {` inside `canAccessInvoice` in `apps/api/src/routes/invoices.ts`, granting invoice access through a portal route that does not exist |
+| visitor   | visitor-facing journey | the visitor journey has no visitor surface yet | RECORDED | visitor management exists for staff/residents, but no visitor-owned surface exists; this needs its own card and plan |
+| admin     | data-model essays under tables | thirteen admin pages print long explanatory essays beneath their tables | RECORDED | deletion is scheduled as its own prose-removal unit and was not done in this round |
+| public landing | resident-count proof | `500+ Happy Residents` remained as a hard-coded measurement after the first removal pass | GREEN on lane | the count and a generic invented-count pattern are now guarded by the render test; three meals and a staffed desk are promises, while a resident count is a measurement and none exists |
+| public landing | claims authorship | the count guard covered one exact shape but not the wider class of invented resident counts or occupancy percentages | GREEN on lane | public claims are classified into promises and measurements in docs/public-claims.md, and the render test now rejects resident-count and occupancy-percentage inventions by pattern |
