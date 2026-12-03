@@ -528,6 +528,8 @@ leaves.get('/:id', authGuard, async (c) => {
       delete (mapped as Record<string, unknown>).reason;
     }
     return c.json({ success: true, data: mapped });
+  } else if (authUser.role !== 'admin') {
+    return c.json(forbiddenLeaveAccess('Access denied.'), 403);
   }
 
   return c.json({ success: true, data: mapLeave(leave as unknown as Record<string, unknown>) });

@@ -19,6 +19,7 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
 import {
   updateInvoicePaymentStatus,
+  findOpenInvoicePaymentRow,
   getInvoiceBalance,
   getInvoicePendingSubmissionAmount,
   getInvoiceSettlement,
@@ -1550,12 +1551,8 @@ payments.post(
     const settlementAfterVoid = await getInvoiceSettlement(String(payment.invoiceId), undefined);
     const obligation = settlementAfterVoid.balance ?? 0;
     if (obligation > 0.01) {
-      const openRow = await paymentFindOne(
-        safeFilter({
-          invoiceId: payment.invoiceId,
-          status: { $in: ['pending', 'pending_verification'] },
-        }),
-      );
+      const openRowRef = await findOpenInvoicePaymentRow(String(payment.invoiceId));
+      const openRow = openRowRef?._id ? await Payment.findById(String(openRowRef._id)) : null;
       if (openRow) {
         const openDoc = openRow as {
           amount?: number;

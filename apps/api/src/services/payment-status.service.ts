@@ -201,6 +201,10 @@ export async function updateInvoicePaymentStatus(invoiceId: string): Promise<voi
     newStatus = 'partial';
   } else if (currentStatus === 'cancelled') {
     newStatus = 'cancelled';
+  } else if (currentStatus === 'draft') {
+    // Draft is the office's staging state while no money has moved. A payment
+    // already collected is caught by the paid/partial branches above.
+    newStatus = 'draft';
   } else {
     // No paid amount: leave overdue if already overdue, else sent (never sticky paid).
     const due = invoice.dueDate ? new Date(invoice.dueDate as string | Date) : null;
@@ -221,6 +225,26 @@ export async function updateInvoicePaymentStatus(invoiceId: string): Promise<voi
  * Only paid payment rows count: a pending, pending_verification or cancelled
  * row never reduces the balance.
  */
+/**
+ * Find the open obligation row for an invoice across both stored invoice-id
+ * shapes. This is a raw-driver read for the same reason as settlement reads:
+ * a legacy hex-string invoice id must not become a duplicate second obligation.
+ */
+export async function findOpenInvoicePaymentRow(
+  invoiceId: string,
+): Promise<Record<string, unknown> | null> {
+  const rows = await paymentFindRaw({
+    invoiceId: { $in: invoiceIdCandidates(invoiceId) },
+    status: { $in: ['pending', 'pending_verification'] },
+  });
+  rows.sort((a, b) => {
+    const at = new Date(String(a.createdAt ?? 0)).getTime();
+    const bt = new Date(String(b.createdAt ?? 0)).getTime();
+    return at - bt;
+  });
+  return rows[0] ?? null;
+}
+
 export async function getInvoiceSettlement(
   invoiceId: string,
   invoiceTotal?: number,
@@ -400,6 +424,7 @@ function expectedInvoiceStatus(
   const paid = settlement.paidAmount;
   if (total != null && total > 0 && paid >= total) return 'paid';
   if (paid > 0) return 'partial';
+  if (currentStatus === 'draft') return 'draft';
   const due = invoice.dueDate ? new Date(invoice.dueDate as string | Date) : null;
   const pastDue = isBusinessDatePastInTZ(due);
   return currentStatus === 'overdue' || pastDue ? 'overdue' : 'sent';

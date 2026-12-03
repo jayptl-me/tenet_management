@@ -58,8 +58,17 @@ async function req(method: string, path: string, opts: { token?: string; body?: 
   return { status: res.status, json: (await res.json()) as Json };
 }
 
-async function tokenFor(user: { _id: unknown; email?: string }, role: string, extra: Record<string, string> = {}) {
-  return signAccessToken({ sub: String(user._id), role, email: user.email ?? `${role}@example.com`, ...extra });
+async function tokenFor(
+  user: { _id: unknown; email?: string },
+  role: string,
+  extra: Record<string, string> = {},
+) {
+  return signAccessToken({
+    sub: String(user._id),
+    role,
+    email: user.email ?? `${role}@example.com`,
+    ...extra,
+  });
 }
 
 async function seedResidentHouse() {
@@ -73,30 +82,91 @@ async function seedResidentHouse() {
   const floorA = await Floor.create({ floorNumber: 910001, label: `A${n}`, totalRooms: 1 });
   const floorB = await Floor.create({ floorNumber: 910002, label: `B${n}`, totalRooms: 1 });
   const roomA = await Room.create({
-    roomNumber: `RA${n.slice(-4)}`, floorId: floorA._id, sharingType: 2, monthlyRent: 8000, beds: Room.generateBeds(2),
+    roomNumber: `RA${n.slice(-4)}`,
+    floorId: floorA._id,
+    sharingType: 2,
+    monthlyRent: 8000,
+    beds: Room.generateBeds(2),
   });
   const roomB = await Room.create({
-    roomNumber: `RB${n.slice(-4)}`, floorId: floorB._id, sharingType: 2, monthlyRent: 7000, beds: Room.generateBeds(2),
+    roomNumber: `RB${n.slice(-4)}`,
+    floorId: floorB._id,
+    sharingType: 2,
+    monthlyRent: 7000,
+    beds: Room.generateBeds(2),
   });
-  const adminUser = await User.create({ name: 'Admin', email: `a${n}@e.com`, phone: `+9191${n.slice(-8)}`, passwordHash: 'x', role: 'admin' });
-  const userA = await User.create({ name: 'Resident A', email: `ra${n}@e.com`, phone: `+9192${n.slice(-8)}`, passwordHash: 'x', role: 'tenant' });
-  const userB = await User.create({ name: 'Resident B', email: `rb${n}@e.com`, phone: `+9193${n.slice(-8)}`, passwordHash: 'x', role: 'tenant' });
-  const tenantA = await Tenant.create({ userId: userA._id, roomId: roomA._id, bedId: 'A', moveInDate: new Date('2026-01-01'), monthlyRent: 8000, isActive: true });
-  const tenantB = await Tenant.create({ userId: userB._id, roomId: roomB._id, bedId: 'A', moveInDate: new Date('2026-01-01'), monthlyRent: 7000, isActive: true });
+  const adminUser = await User.create({
+    name: 'Admin',
+    email: `a${n}@e.com`,
+    phone: `+9191${n.slice(-8)}`,
+    passwordHash: 'x',
+    role: 'admin',
+  });
+  const userA = await User.create({
+    name: 'Resident A',
+    email: `ra${n}@e.com`,
+    phone: `+9192${n.slice(-8)}`,
+    passwordHash: 'x',
+    role: 'tenant',
+  });
+  const userB = await User.create({
+    name: 'Resident B',
+    email: `rb${n}@e.com`,
+    phone: `+9193${n.slice(-8)}`,
+    passwordHash: 'x',
+    role: 'tenant',
+  });
+  const tenantA = await Tenant.create({
+    userId: userA._id,
+    roomId: roomA._id,
+    bedId: 'A',
+    moveInDate: new Date('2026-01-01'),
+    monthlyRent: 8000,
+    isActive: true,
+  });
+  const tenantB = await Tenant.create({
+    userId: userB._id,
+    roomId: roomB._id,
+    bedId: 'A',
+    moveInDate: new Date('2026-01-01'),
+    monthlyRent: 7000,
+    isActive: true,
+  });
   const adminToken = await tokenFor(adminUser, 'admin');
   const tenantAToken = await tokenFor(userA, 'tenant', { tenantId: String(tenantA._id) });
   const tenantBToken = await tokenFor(userB, 'tenant', { tenantId: String(tenantB._id) });
-  return { floorA, floorB, roomA, roomB, adminUser, userA, userB, tenantA, tenantB, adminToken, tenantAToken, tenantBToken };
+  return {
+    floorA,
+    floorB,
+    roomA,
+    roomB,
+    adminUser,
+    userA,
+    userB,
+    tenantA,
+    tenantB,
+    adminToken,
+    tenantAToken,
+    tenantBToken,
+  };
 }
 
 describe('round one resident data isolation', () => {
   it('keeps room and floor boards admin-only and redacts room money/roommate details for a tenant', async () => {
     const h = await seedResidentHouse();
-    expect((await req('GET', '/api/v1/rooms?limit=100', { token: h.tenantAToken })).status).toBe(403);
+    expect((await req('GET', '/api/v1/rooms?limit=100', { token: h.tenantAToken })).status).toBe(
+      403,
+    );
     expect((await req('GET', '/api/v1/floors', { token: h.tenantAToken })).status).toBe(403);
-    expect((await req('GET', '/api/v1/floors/overview', { token: h.tenantAToken })).status).toBe(403);
-    expect((await req('GET', `/api/v1/floors/${h.floorA._id}/rooms`, { token: h.tenantAToken })).status).toBe(403);
-    expect((await req('GET', `/api/v1/rooms/${h.roomB._id}`, { token: h.tenantAToken })).status).toBe(403);
+    expect((await req('GET', '/api/v1/floors/overview', { token: h.tenantAToken })).status).toBe(
+      403,
+    );
+    expect(
+      (await req('GET', `/api/v1/floors/${h.floorA._id}/rooms`, { token: h.tenantAToken })).status,
+    ).toBe(403);
+    expect(
+      (await req('GET', `/api/v1/rooms/${h.roomB._id}`, { token: h.tenantAToken })).status,
+    ).toBe(403);
 
     const own = await req('GET', `/api/v1/rooms/${h.roomA._id}`, { token: h.tenantAToken });
     expect(own.status).toBe(200);
@@ -109,33 +179,91 @@ describe('round one resident data isolation', () => {
 
   it('scopes laundry detail and washing-machine detail to the caller', async () => {
     const h = await seedResidentHouse();
-    const slotA = await LaundrySlot.create({ tenantId: h.tenantA._id, slotDate: '2026-12-04', slotTime: '09:00' });
-    const slotB = await LaundrySlot.create({ tenantId: h.tenantB._id, slotDate: '2026-12-04', slotTime: '10:00' });
-    expect((await req('GET', `/api/v1/laundry-slots/${slotA._id}`, { token: h.tenantAToken })).status).toBe(200);
-    expect((await req('GET', `/api/v1/laundry-slots/${slotB._id}`, { token: h.tenantAToken })).status).toBe(404);
+    const slotA = await LaundrySlot.create({
+      tenantId: h.tenantA._id,
+      slotDate: '2026-12-04',
+      slotTime: '09:00',
+    });
+    const slotB = await LaundrySlot.create({
+      tenantId: h.tenantB._id,
+      slotDate: '2026-12-04',
+      slotTime: '10:00',
+    });
+    expect(
+      (await req('GET', `/api/v1/laundry-slots/${slotA._id}`, { token: h.tenantAToken })).status,
+    ).toBe(200);
+    expect(
+      (await req('GET', `/api/v1/laundry-slots/${slotB._id}`, { token: h.tenantAToken })).status,
+    ).toBe(404);
 
-    const machineA = await WashingMachine.create({ floorId: h.floorA._id, machineNumber: 901, label: 'A machine' });
-    const machineB = await WashingMachine.create({ floorId: h.floorB._id, machineNumber: 902, label: 'B machine' });
-    expect((await req('GET', `/api/v1/washing-machines/${machineA._id}`, { token: h.tenantAToken })).status).toBe(200);
-    expect((await req('GET', `/api/v1/washing-machines/${machineB._id}`, { token: h.tenantAToken })).status).toBe(403);
+    const machineA = await WashingMachine.create({
+      floorId: h.floorA._id,
+      machineNumber: 901,
+      label: 'A machine',
+    });
+    const machineB = await WashingMachine.create({
+      floorId: h.floorB._id,
+      machineNumber: 902,
+      label: 'B machine',
+    });
+    expect(
+      (await req('GET', `/api/v1/washing-machines/${machineA._id}`, { token: h.tenantAToken }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await req('GET', `/api/v1/washing-machines/${machineB._id}`, { token: h.tenantAToken }))
+        .status,
+    ).toBe(403);
   });
 
   it('applies guardian leave sharing and active-link checks on detail access', async () => {
     const h = await seedResidentHouse();
-    const guardianUser = await User.create({ name: 'Guardian', email: `g${Date.now()}@e.com`, phone: `+9194${String(Date.now()).slice(-8)}`, passwordHash: 'x', role: 'guardian' });
-    const guardian = await Guardian.create({ userId: guardianUser._id, tenantId: h.tenantA._id, name: 'Guardian', phone: guardianUser.phone, email: guardianUser.email, relation: 'father', isActive: true });
-    const guardianToken = await tokenFor(guardianUser, 'guardian', { guardianId: String(guardian._id) });
-    const leave = await LeaveApplication.create({ tenantId: h.tenantA._id, fromDate: '2026-12-05', toDate: '2026-12-06', reason: 'Private family reason', status: 'pending' });
+    const guardianUser = await User.create({
+      name: 'Guardian',
+      email: `g${Date.now()}@e.com`,
+      phone: `+9194${String(Date.now()).slice(-8)}`,
+      passwordHash: 'x',
+      role: 'guardian',
+    });
+    const guardian = await Guardian.create({
+      userId: guardianUser._id,
+      tenantId: h.tenantA._id,
+      name: 'Guardian',
+      phone: guardianUser.phone,
+      email: guardianUser.email,
+      relation: 'father',
+      isActive: true,
+    });
+    const guardianToken = await tokenFor(guardianUser, 'guardian', {
+      guardianId: String(guardian._id),
+    });
+    const leave = await LeaveApplication.create({
+      tenantId: h.tenantA._id,
+      fromDate: '2026-12-05',
+      toDate: '2026-12-06',
+      reason: 'Private family reason',
+      status: 'pending',
+    });
 
-    expect((await req('GET', `/api/v1/leaves/${leave._id}`, { token: guardianToken })).status).toBe(403);
-    await Tenant.findByIdAndUpdate(h.tenantA._id, { $set: { 'privacy.guardianLeaveSharing': 'dates_status' } });
+    expect((await req('GET', `/api/v1/leaves/${leave._id}`, { token: guardianToken })).status).toBe(
+      403,
+    );
+    await Tenant.findByIdAndUpdate(h.tenantA._id, {
+      $set: { 'privacy.guardianLeaveSharing': 'dates_status' },
+    });
     const datesOnly = await req('GET', `/api/v1/leaves/${leave._id}`, { token: guardianToken });
     expect(datesOnly.status).toBe(200);
     expect((datesOnly.json.data as Json).reason).toBeUndefined();
-    await Tenant.findByIdAndUpdate(h.tenantA._id, { $set: { 'privacy.guardianLeaveSharing': 'full' } });
-    expect((await req('GET', `/api/v1/leaves/${leave._id}`, { token: guardianToken })).status).toBe(200);
+    await Tenant.findByIdAndUpdate(h.tenantA._id, {
+      $set: { 'privacy.guardianLeaveSharing': 'full' },
+    });
+    expect((await req('GET', `/api/v1/leaves/${leave._id}`, { token: guardianToken })).status).toBe(
+      200,
+    );
     await Guardian.findByIdAndUpdate(guardian._id, { isActive: false });
-    expect((await req('GET', `/api/v1/leaves/${leave._id}`, { token: guardianToken })).status).toBe(403);
+    expect((await req('GET', `/api/v1/leaves/${leave._id}`, { token: guardianToken })).status).toBe(
+      403,
+    );
   });
 
   it('rejects non-http complaint photo URLs and lets a tenant reach the upload validation path', async () => {
@@ -199,7 +327,9 @@ describe('round one money truth', () => {
       updatedAt: new Date(),
     });
 
-    const summary = await req('GET', `/api/v1/payments/summary?month=${month}`, { token: h.adminToken });
+    const summary = await req('GET', `/api/v1/payments/summary?month=${month}`, {
+      token: h.adminToken,
+    });
     expect(summary.status).toBe(200);
     expect((summary.json.data as Json).expected).toBe(5600);
     expect((summary.json.data as Json).collected).toBe(1600);
@@ -252,7 +382,10 @@ describe('round one money truth', () => {
       body: { notes: 'Entered against the wrong receipt book' },
     });
     expect(voided.status).toBe(200);
-    const open = await Payment.findOne({ invoiceId: invoice._id, status: { $in: ['pending', 'pending_verification'] } }).lean();
+    const open = await Payment.findOne({
+      invoiceId: invoice._id,
+      status: { $in: ['pending', 'pending_verification'] },
+    }).lean();
     expect(open).toBeTruthy();
     expect(open?.amount).toBe(3000);
     const reloaded = await Invoice.findById(invoice._id).lean();
@@ -317,7 +450,11 @@ describe('round one money truth', () => {
 
     const mine = await req('GET', '/api/v1/invoices/my', { token: h.tenantAToken });
     expect(mine.status).toBe(200);
-    expect(((mine.json.data as Json[]) ?? []).some((row) => String(row._id ?? row.id) === String(invoice._id))).toBe(true);
+    expect(
+      ((mine.json.data as Json[]) ?? []).some(
+        (row) => String(row._id ?? row.id) === String(invoice._id),
+      ),
+    ).toBe(true);
 
     const detail = await req('GET', `/api/v1/invoices/${invoice._id}`, { token: h.tenantAToken });
     expect(detail.status).toBe(200);
@@ -347,7 +484,9 @@ describe('round one money truth', () => {
     expect((await Invoice.findById(invoice._id).lean())?.status).toBe('sent');
     const open = await Payment.findOne({ invoiceId: invoice._id, status: 'pending' }).lean();
     expect(open?.amount).toBe(8000);
-    expect((await req('GET', `/api/v1/invoices/${invoice._id}`, { token: h.tenantAToken })).status).toBe(200);
+    expect(
+      (await req('GET', `/api/v1/invoices/${invoice._id}`, { token: h.tenantAToken })).status,
+    ).toBe(200);
   });
 
   it('rejects mixed free-text bucketing by requiring typed line items at the schema boundary', async () => {
