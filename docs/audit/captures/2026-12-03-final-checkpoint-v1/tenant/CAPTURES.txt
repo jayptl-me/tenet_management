@@ -1,0 +1,23 @@
+capture_manifest_sha: d57dbce69a6476281a77dee4353c022cbc45f490
+captured_at: 2026-12-03T00:32:24.066Z
+capture_command: exact-sha admin+visitor+tenant+guardian certification batch
+screens: 8
+images: 16
+unclaimed_legacy_images_present_not_evidence: 0
+
+batch-tenant-phone-attendance-dark.png sha256:afaa5487c668351ecc274f7e51cf75db11d9fea4bb4fe65af3f0de03bef6f60c bytes:49026
+batch-tenant-phone-attendance-light.png sha256:6efbe6b131b8e9cf2cfc1776a2cfac0a85150b88f4a4d2ab12c9c9f8259934d1 bytes:50152
+batch-tenant-phone-complaints-dark.png sha256:93b2e72261d1d8b611a917288f216ba611f487eadb83a20383330d4a0e07d2b7 bytes:31915
+batch-tenant-phone-complaints-light.png sha256:b0484e9373308ebc48eeb601d42e9d8067bb9c03263093ae4bc74e872cc5532f bytes:33581
+batch-tenant-phone-home-dark.png sha256:cf948cce4bce2146b2134cdcb1e1d26d8f1674aa6a5718604d1dd2f83e5db8e6 bytes:63239
+batch-tenant-phone-home-light.png sha256:e5556893377a024af262cc5d35ecb58eb5dc74214dd398a1312f49eb3b5d4dd9 bytes:64696
+batch-tenant-phone-laundry-dark.png sha256:a0e980ce1fa089d912b5e0822b3d3783dc674c73c3f7747077545ac06511d686 bytes:58916
+batch-tenant-phone-laundry-light.png sha256:05c4755ce33a83a36922a797091bfb58248a143079e0cf395c1f098c26983216 bytes:60164
+batch-tenant-phone-notices-dark.png sha256:9f28b1387c2332eea5e6e5a8288d25fe1421265f26464e9013b848d7f3519745 bytes:55389
+batch-tenant-phone-notices-light.png sha256:f8069d2dd4b0e18810e734a662722053bf80a807ed30f0217b810776b571ce6a bytes:57173
+batch-tenant-phone-payments-dark.png sha256:d9da271ae6eeb561ade83896c8c902c2e2ca87486e8d613d41d28b73f3cdd337 bytes:65684
+batch-tenant-phone-payments-light.png sha256:158fc81615891cf0a91db437be105e0cdaa6ba2bc8fdc4321f13c2b998e6f643 bytes:67310
+batch-tenant-phone-profile-dark.png sha256:fa44fde2c841b401f1a0250f313eb1d9f6307a8a8af759b8c5c51378f15192bb bytes:53434
+batch-tenant-phone-profile-light.png sha256:da8bfaca1094fedf3da9411e2d29cc8a44854d6a1175405703ea205c33720865 bytes:54261
+batch-tenant-phone-room-dark.png sha256:39df0cd5038e62d6d06e58eb53652558289f8ca8cda2de949e01bd651c423f3f bytes:62257
+batch-tenant-phone-room-light.png sha256:2b031da04eefd10b4cab20853b5bf1931b44099fbbe0ff404b8843c134450acf bytes:63775
