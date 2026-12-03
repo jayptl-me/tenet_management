@@ -338,20 +338,21 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                               Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.warningSoft,
+                                  color: AppTheme.warningBannerColors(context).bg,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: const Row(
+                                child: Row(
                                   children: [
                                     Icon(Icons.info_outline,
-                                        size: 18, color: AppTheme.warning),
+                                        size: 18,
+                                        color: AppTheme.warningBannerColors(context).text),
                                     SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
                                         'Dues can be settled by the resident via UPI QR or at the PG reception.',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          color: AppTheme.warningText,
+                                          color: AppTheme.warningBannerColors(context).text,
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),
