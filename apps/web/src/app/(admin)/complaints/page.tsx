@@ -312,7 +312,7 @@ function ComplaintsContent() {
   const toDate = urlDates.toDate;
 
   const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(20);
+  const [perPage, setPerPage] = useState(25);
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [densityOpen, setDensityOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);

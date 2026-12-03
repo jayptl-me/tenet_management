@@ -391,21 +391,21 @@
   --bw-strong: 3px;
   --border-color: #ffffff;
 
-  --shadow-card: 4px 4px 0 0 #ffffff;
-  --shadow-card-hover: 2px 2px 0 0 #ffffff;
-  --shadow-button: 2px 2px 0 0 #ffffff;
+  --shadow-card: none;
+  --shadow-card-hover: none;
+  --shadow-button: none;
   --shadow-button-pressed: none;
-  --shadow-dropdown: 3px 3px 0 0 #ffffff;
-  --shadow-modal: 6px 6px 0 0 rgba(255, 255, 255, 0.5);
+  --shadow-dropdown: none;
+  --shadow-modal: none;
 
-  /* Shadows - Full scale (hard offset idiom, zero blur) */
-  --shadow-xs: 1px 1px 0 0 #ffffff;
-  --shadow-sm: 2px 2px 0 0 #ffffff;
-  --shadow-md: 3px 3px 0 0 #ffffff;
-  --shadow-lg: 5px 5px 0 0 #ffffff;
-  --shadow-xl: 6px 6px 0 0 #ffffff;
-  --shadow-2xl: 8px 8px 0 0 #ffffff;
-  --shadow-tooltip: 2px 2px 0 0 #ffffff;
+  /* Shadows - dark mode does not use the light hard-offset halo */
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --shadow-xl: none;
+  --shadow-2xl: none;
+  --shadow-tooltip: none;
 
   /* Borders - Aliases */
   --border-color-default: var(--border-color);
@@ -487,21 +487,21 @@
   --color-on-info: #ffffff;
 
   /* -- Tinted semantic chips (dark) -- */
-  --badge-success-bg: var(--color-success-200);
-  --badge-success-text: var(--color-success-900);
-  --badge-success-border: var(--color-success-800);
-  --badge-warning-bg: var(--color-warning-200);
-  --badge-warning-text: var(--color-warning-900);
-  --badge-warning-border: var(--color-warning-800);
-  --badge-danger-bg: var(--color-danger-200);
-  --badge-danger-text: var(--color-danger-900);
-  --badge-danger-border: var(--color-danger-800);
-  --badge-info-bg: var(--color-brand-200);
-  --badge-info-text: var(--color-brand-900);
-  --badge-info-border: var(--color-brand-800);
-  --badge-neutral-bg: var(--color-surface-200);
-  --badge-neutral-text: var(--color-surface-800);
-  --badge-neutral-border: var(--color-surface-300);
+  --badge-success-bg: #102f1c;
+  --badge-success-text: #bbf7d0;
+  --badge-success-border: #166534;
+  --badge-warning-bg: #3a2507;
+  --badge-warning-text: #fde68a;
+  --badge-warning-border: #92400e;
+  --badge-danger-bg: #3f1212;
+  --badge-danger-text: #fecaca;
+  --badge-danger-border: #991b1b;
+  --badge-info-bg: #172554;
+  --badge-info-text: #bfdbfe;
+  --badge-info-border: #1e40af;
+  --badge-neutral-bg: #292524;
+  --badge-neutral-text: #e7e5e4;
+  --badge-neutral-border: #57534e;
   --badge-dot: 6px;
   --color-page-bg: var(--color-surface-50);
   --color-card-bg: var(--color-surface-100);

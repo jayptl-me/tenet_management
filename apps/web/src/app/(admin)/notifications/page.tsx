@@ -119,7 +119,7 @@ function NotificationsContent() {
   // History state
   const [notifications, setNotifications] = useState<INotification[]>([]);
   const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(20);
+  const [perPage, setPerPage] = useState(25);
   const [total, setTotal] = useState(0);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState('');

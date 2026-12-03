@@ -592,7 +592,7 @@ export default function DashboardPage() {
     {
       label: 'Overdue bills',
       value: String(overdueBills),
-      hint: `of ${monthShort}`,
+      hint: overdueBills > 0 ? `of ${monthShort}` : undefined,
       tone: overdueBills > 0 ? 'danger' : 'success',
       onClick: openOverdueBills,
     },
@@ -670,7 +670,7 @@ export default function DashboardPage() {
         <Surface as="div" variant="card" padding="md" className="flex flex-col">
           <PanelHeader
             title="Residents over six months"
-            subtitle="the residents whose stay overlaps each month, against the beds in service"
+            subtitle="the residents whose stay overlaps each month; beds in service are read beside it"
             actionLabel="Open the residents"
             onAction={() => router.push('/tenants')}
           />
@@ -689,14 +689,10 @@ export default function DashboardPage() {
               <LineChart
                 data={occupancyHistory.map((point) => ({
                   occupied: point.occupied,
-                  total: point.total,
                 }))}
                 labels={occupancyHistory.map((point) => monthTick(point.month))}
                 height={200}
-                lines={[
-                  { key: 'occupied', color: chartTokens.brand, label: 'Residents' },
-                  { key: 'total', color: chartTokens.barSecondary, label: 'Beds' },
-                ]}
+                lines={[{ key: 'occupied', color: chartTokens.brand, label: 'Residents' }]}
                 showGrid
                 showLegend
               />

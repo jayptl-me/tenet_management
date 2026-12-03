@@ -185,7 +185,7 @@ function auditSummary(entry: AuditEntry): string {
       (field): field is string => typeof field === 'string',
     );
     return fields.length > 0
-      ? `Changed ${fields.map((field) => ROOM_FIELD_LABELS[field] ?? 'details').join(', ')}.`
+      ? `Changed ${fields.map((field) => ROOM_FIELD_LABELS[field] ?? field).join(', ')}.`
       : 'The record was written.';
   }
   return 'The record was written.';
