@@ -66,6 +66,11 @@ interface MenusListBody {
   meta?: { total: number; page: number; limit: number; totalPages: number };
 }
 
+interface AttendanceTodayBody {
+  success: boolean;
+  data: { date: string };
+}
+
 // Stable empty fallback: `?? []` would allocate a fresh array on every render
 // while the query is pending, breaking referential stability for useMemo deps.
 const EMPTY_MENUS: MenuDayRecord[] = [];
@@ -319,7 +324,13 @@ function MenusContent() {
   });
   const searchState = useUrlSearch('search');
 
-  const today = localTodayYmd();
+  const { data: officeTodayBody } = useApiBodyQuery<AttendanceTodayBody>(
+    ['attendance', 'today', 'house-date'],
+    'attendance/today',
+    { staleTime: 60_000 },
+  );
+  const officeToday = officeTodayBody?.data?.date ?? '';
+  const today = officeToday || localTodayYmd();
   const weekParam = weekState.value;
   const search = searchState.value.trim();
   const statusFilter = statusState.value;
@@ -344,6 +355,7 @@ function MenusContent() {
   } = useApiBodyQuery<MenusListBody>(
     ['menus', 'week', weekStart, weekEnd],
     `menus?fromDate=${weekStart}&toDate=${weekEnd}&sort=date&order=asc&limit=50`,
+    { enabled: officeToday !== '' },
   );
 
   /**

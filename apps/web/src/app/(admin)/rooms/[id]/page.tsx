@@ -450,26 +450,26 @@ export default function RoomDetailPage() {
       actions={
         room ? (
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!roomIsInService || freeBeds.length === 0}
-              title={
-                !roomIsInService
-                  ? 'The room is out of service, so no resident can be moved into it.'
-                  : freeBeds.length === 0
+            {roomIsInService && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={freeBeds.length === 0}
+                title={
+                  freeBeds.length === 0
                     ? 'Every bed of this room holds a resident.'
                     : 'Give a free bed of this room to a resident'
-              }
-              onClick={() => {
-                setAssignBed(freeBeds[0]?.bedId ?? null);
-                setAssignTenantId('');
-                setActionError('');
-              }}
-            >
-              <UserPlus className="h-4 w-4" />
-              Assign a resident
-            </Button>
+                }
+                onClick={() => {
+                  setAssignBed(freeBeds[0]?.bedId ?? null);
+                  setAssignTenantId('');
+                  setActionError('');
+                }}
+              >
+                <UserPlus className="h-4 w-4" />
+                Assign a resident
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={() => router.push(`/rooms/${id}/edit`)}>
               <Pencil className="h-4 w-4" />
               Edit
@@ -713,19 +713,24 @@ export default function RoomDetailPage() {
                           <p className="text-xs font-semibold text-(--color-text-secondary)">
                             No resident in this bed.
                           </p>
-                          <button
-                            type="button"
-                            disabled={!roomIsInService}
-                            onClick={() => {
-                              setAssignBed(isTarget ? null : bed.bedId);
-                              setAssignTenantId('');
-                              setActionError('');
-                            }}
-                            className="text-2xs inline-flex items-center gap-1 font-bold text-(--color-brand-600) underline-offset-2 hover:underline disabled:opacity-50"
-                          >
-                            <UserPlus className="h-3 w-3" />
-                            {isTarget ? 'Close the picker' : 'Give this bed to a resident'}
-                          </button>
+                          {roomIsInService ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAssignBed(isTarget ? null : bed.bedId);
+                                setAssignTenantId('');
+                                setActionError('');
+                              }}
+                              className="text-2xs inline-flex items-center gap-1 font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
+                            >
+                              <UserPlus className="h-3 w-3" />
+                              {isTarget ? 'Close the picker' : 'Give this bed to a resident'}
+                            </button>
+                          ) : (
+                            <p className="text-2xs font-semibold text-(--color-text-muted)">
+                              Assignment is unavailable while the room is out of service.
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
