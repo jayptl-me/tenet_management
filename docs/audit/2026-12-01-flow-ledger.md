@@ -2562,3 +2562,11 @@ Exact clean-clone grade at `d18442077b1db2131e17b16d6790126f78714c24` is GREEN w
 | public landing | marketing statistics | `99% Occupancy` and `4.8 Avg Rating` were hard-coded twice with no query behind either      | GREEN on lane | all four literals were removed without replacement; render test asserts neither value appears for an empty configuration             |
 
 This section is side-branch-only on `unit/no-invented-proof`, not merged and not yet audited.
+
+## 2026-12-03 never-built records — no implementation in this round
+
+| feature   | flow             | state | status | proof |
+| --------- | ---------------- | ----- | ------ | ----- |
+| guardian  | complaint view   | no guardian complaint view exists at any layer; nothing is broken because nothing was built | RECORDED | `apps/api/src/routes/complaints.ts` contains no guardian handling; the dead permission is `if (user.role === 'guardian') {` inside `canAccessInvoice` in `apps/api/src/routes/invoices.ts`, granting invoice access through a portal route that does not exist |
+| visitor   | visitor-facing journey | the visitor journey has no visitor surface yet | RECORDED | visitor management exists for staff/residents, but no visitor-owned surface exists; this needs its own card and plan |
+| admin     | data-model essays under tables | thirteen admin pages print long explanatory essays beneath their tables | RECORDED | deletion is scheduled as its own prose-removal unit and was not done in this round |
