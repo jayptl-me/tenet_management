@@ -2381,3 +2381,18 @@ Automated checks before commit: root typecheck exit 0; Flutter analyze exit 0; F
 | audit capture | fixture truth | old capture-database notifications kept pre-fix raw shapes | GREEN on lane | capture preparation rewrites visible notification text in place, leaves machine data untouched and removes no row; bad-count check 0 |
 
 Automated checks for this correction: API typecheck exit 0; API tests 31/31 files, 191/191 tests. Browser proof is pending the one-sha full batch. This section is lane-only, not yet audited.
+
+## 2026-12-03 final checkpoint v4 — landed, not yet audited
+
+| feature       | flow             | state                                                       | status        | proof                                                                                                                                                         |
+| ------------- | ---------------- | ----------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| all surfaces  | exact-sha batch  | one sha across admin and three portals                      | GREEN on lane | `docs/audit/captures/2026-12-03-final-checkpoint-v4`, 113 screens and 226 images at sha/source_sha `29c9ac82b51924e5fb25c97da76301e7f03cb054`                |
+| tenant portal | notifications    | resident copy uses human money, month and date shapes       | GREEN on lane | notifications read `Electricity bill for January 2027`, `₹400`, `₹8,400` and `02 Dec 2026`; no visible Portal spine walk text                                |
+| tenant portal | invoice list     | filter chips fit phone width                                | GREEN on lane | chips wrap in two rows and `Overdue`/`Cancelled` render complete at 390px                                                                                     |
+| tenant portal | leaves           | populated pending and rejected history                      | GREEN on lane | capture preparation seeds one pending `13 Dec 2026 - 15 Dec 2026` application and one rejected application with its office rejection reason                   |
+| tenant portal | settings         | certification capture starts from Soft Clay                 | GREEN on lane | capture preparation and browser context both reset the tenant theme to Soft Clay before capture                                                               |
+| tenant portal | settings         | theme choice is visible before tap                          | GREEN on lane | previews render each theme's surface, type, border, radius, shadow, accent, button shape and light/dark miniature                                             |
+| audit capture | phone proof      | portal stills clipped to the phone column                   | GREEN on lane | every tenant, guardian and visitor PNG validates at exactly 390px wide                                                                                        |
+| exact grade   | receipt          | fresh-clone checks                                          | GREEN on lane | `docs/audit/receipts/29c9ac82b51924e5fb25c97da76301e7f03cb054.md`: API 31/31 files and 192/192 tests, Flutter 78/78, all grade exits 0                         |
+
+Capture integrity: 0 missing pair halves, 0 byte-identical light/dark pairs, 0 unclaimed images and 0 byte-identical cross-image groups. The batch is landed, not yet audited.
