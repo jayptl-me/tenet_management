@@ -61,7 +61,6 @@ async function run(): Promise<void> {
         'Geyser',
       ],
       features: {
-        attendanceEnabled: true,
         laundryEnabled: true,
         messEnabled: true,
         messFeedbackEnabled: true,
