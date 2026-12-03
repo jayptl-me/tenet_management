@@ -22,6 +22,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { TableActions } from '@/components/ui/TableActions';
 import { clsx } from 'clsx';
+import { formatMonthLabel } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:

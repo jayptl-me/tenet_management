@@ -758,14 +758,14 @@ function InvoicesContent() {
       <PageBand
         metrics={[
           {
-            label: `Collected · ${summary?.month ?? 'This Month'}`,
+            label: `Collected · ${summary?.month ? invoiceMonthLabel(summary.month) : 'This Month'}`,
             value: fmtMoney(summary?.collected ?? 0),
             hint: summary ? delta(summary.collected, prevSummary?.collected).label : undefined,
             icon: summary ? deltaIcon(summary.collected, prevSummary?.collected) : undefined,
             tone: 'success',
           },
           {
-            label: `Expected · ${summary?.month ?? 'This Month'}`,
+            label: `Expected · ${summary?.month ? invoiceMonthLabel(summary.month) : 'This Month'}`,
             value: fmtMoney(summary?.expected ?? 0),
             hint: summary ? delta(summary.expected, prevSummary?.expected).label : undefined,
             icon: summary ? deltaIcon(summary.expected, prevSummary?.expected) : undefined,

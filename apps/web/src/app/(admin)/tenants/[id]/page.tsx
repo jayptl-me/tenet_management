@@ -48,6 +48,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
+import { formatMonthLabel } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -840,7 +841,7 @@ export default function TenantDetailPage() {
                       >
                         <span>
                           {invoice.invoiceNumber ?? invoice._id.slice(-6)}
-                          {invoice.month ? ` · ${invoice.month}` : ''}
+                          {invoice.month ? ` · ${formatMonthLabel(invoice.month)}` : ''}
                         </span>
                         <span className="tabular-nums">
                           {typeof invoice.remaining === 'number'
@@ -1206,7 +1207,9 @@ export default function TenantDetailPage() {
                           {inv.invoiceNumber ?? inv._id.slice(-6)}
                         </span>
                         {inv.month && (
-                          <span className="text-xs text-(--color-text-muted)">{inv.month}</span>
+                          <span className="text-xs text-(--color-text-muted)">
+                            {formatMonthLabel(inv.month)}
+                          </span>
                         )}
                       </span>
                       <div className="flex shrink-0 items-center gap-2.5">
@@ -1483,7 +1486,9 @@ export default function TenantDetailPage() {
                             <span className="font-mono text-xs font-bold text-(--color-brand-600) group-hover:underline">
                               {inv.invoiceNumber}
                             </span>
-                            <span className="text-xs text-(--color-text-muted)">{inv.month}</span>
+                            <span className="text-xs text-(--color-text-muted)">
+                              {formatMonthLabel(inv.month)}
+                            </span>
                           </div>
                           <div className="flex items-center gap-2.5">
                             <div className="text-right">
