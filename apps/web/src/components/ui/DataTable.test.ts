@@ -30,4 +30,24 @@ describe('DataTable failed-read suppression', () => {
     );
     expect(html).toContain('No data found');
   });
+
+  it('renders no empty-state answer or create action for a failed read', () => {
+    const props = {
+      columns,
+      data: [],
+      keyExtractor: (row: Row) => row.id,
+      readFailed: true,
+      onRetry: () => {},
+      emptyState: createElement(
+        'div',
+        null,
+        createElement('h2', null, 'No residents yet'),
+        createElement('button', null, 'Add Tenant'),
+      ),
+    };
+    const html = renderToStaticMarkup(createElement(DataTable<Row>, props));
+    expect(html).not.toContain('No residents yet');
+    expect(html).not.toContain('Add Tenant');
+    expect(html).toContain('Try again');
+  });
 });

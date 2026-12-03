@@ -2572,3 +2572,15 @@ This section is side-branch-only on `unit/no-invented-proof`, not merged and not
 | admin     | data-model essays under tables | thirteen admin pages print long explanatory essays beneath their tables | RECORDED | deletion is scheduled as its own prose-removal unit and was not done in this round |
 | public landing | resident-count proof | `500+ Happy Residents` remained as a hard-coded measurement after the first removal pass | GREEN on lane | the count and a generic invented-count pattern are now guarded by the render test; three meals and a staffed desk are promises, while a resident count is a measurement and none exists |
 | public landing | claims authorship | the count guard covered one exact shape but not the wider class of invented resident counts or occupancy percentages | GREEN on lane | public claims are classified into promises and measurements in docs/public-claims.md, and the render test now rejects resident-count and occupancy-percentage inventions by pattern |
+
+## 2026-12-03 failed-read truth unit — side branch only, not yet audited
+
+| feature      | flow             | state                                                                                     | status        | proof                                                                                                                              |
+| ------------ | ---------------- | ----------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| admin tables | failed list read | a rejected read could render the empty roster copy beside a live create action            | GREEN on lane | `DataTable` owns failed-read rendering, suppresses empty/create content and shows retry; red proof preceded the component fix       |
+| notices      | empty filter     | a zero-result filter answered as if no notice existed                                     | GREEN on lane | filter-empty copy now follows the tenants pattern and offers to clear filters                                                       |
+| rooms        | denied read      | denial visibility depended on the API's English sentence                                  | GREEN on lane | the denied state keys on machine code `FORBIDDEN`; existing denied-state unit tests pass                                             |
+| sidebar      | bottom scroll fade | the bottom fade could cover a whole navigation row and make it read disabled              | GREEN on lane | the fade is reduced to a short scroll hint while bottom clearance keeps rows scrollable clear of it                                  |
+
+This section is side-branch-only on `unit/failed-read-empty`, not merged and not yet audited.
+| sidebar      | bottom navigation boundary | reducing the fade alone left the row clipped by the scrollport boundary | GREEN on lane | navigation sections now open as a compact accordion, the overlay fade is removed rather than merely shortened, and a browser geometry test measures the last visible row opacity and bottom edge |
