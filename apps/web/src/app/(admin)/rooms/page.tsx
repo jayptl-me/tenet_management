@@ -860,7 +860,7 @@ function RoomsContent() {
           {
             label: 'Beds taken',
             value: stats ? `${stats.occupiedBeds} / ${stats.totalBeds}` : '-',
-            hint: stats ? 'of the beds in this set' : 'not reported',
+            hint: stats ? 'of the beds in service' : 'not reported',
             tone: 'default',
           },
           {
@@ -870,9 +870,9 @@ function RoomsContent() {
             tone: stats && stats.vacantBeds === 0 ? 'warning' : 'success',
           },
           {
-            label: 'Room rent /mo',
+            label: 'Bed-rent total /mo',
             value: stats ? fmtMoney(stats.potentialRent) : '-',
-            hint: stats ? 'one rent per room, not per bed' : 'not reported',
+            hint: stats ? 'standard bed rent × beds, in service' : 'not reported',
             tone: 'default',
           },
         ]}
@@ -1217,9 +1217,9 @@ function RoomsContent() {
           geyser, wifi, lift) is a floor record and lives on the room and floor pages.
         </p>
         <p>
-          <strong className="text-(--color-text-secondary)">Room rent /mo</strong> is the sum of the
-          monthly rent of the rooms in service, one rent per room and not per bed. What a resident
-          owes is raised from the rent on their own record.
+          <strong className="text-(--color-text-secondary)">Bed-rent total /mo</strong> is the
+          full-occupancy sum of each in-service room's standard bed rent multiplied by its beds.
+          What a resident owes is raised from the rent on their own record.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Has a free bed</strong> narrows the

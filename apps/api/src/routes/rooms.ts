@@ -355,8 +355,12 @@ router.get('/', authGuard, async (c) => {
           _id: null,
           totalRooms: { $sum: 1 },
           activeRooms: { $sum: { $cond: [{ $eq: ['$isActive', true] }, 1, 0] } },
-          totalBeds: { $sum: '$bedCount' },
-          occupiedBeds: { $sum: '$occupiedBeds' },
+          totalBeds: {
+            $sum: { $cond: [{ $eq: ['$isActive', true] }, '$bedCount', 0] },
+          },
+          occupiedBeds: {
+            $sum: { $cond: [{ $eq: ['$isActive', true] }, '$occupiedBeds', 0] },
+          },
           potentialRent: {
             $sum: {
               $cond: [
