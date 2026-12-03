@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useId, useMemo, useLayoutEffect, useRef } from 'react';
+import { useState, useId, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { chartTokens, chartTooltipClass } from '@/lib/chart-theme';
 import { clsx } from 'clsx';
 
@@ -28,6 +28,45 @@ export function niceCeiling(value: number): number {
     value < 100 && Number.isInteger(value) ? [1, 2, 3, 4, 5, 10] : [1, 1.25, 1.5, 2, 2.5, 4, 5, 10];
   const step = (steps.find((candidate) => scaled <= candidate) ?? 10) * magnitude;
   return step * 4;
+}
+
+/**
+ * The measured width a y-axis needs: its widest label plus the visual gap to
+ * the plot, never below the floor an empty axis still needs.
+ */
+export function axisGutter(
+  labels: readonly string[],
+  measure: (text: string) => number,
+  gap = 8,
+  min = 24,
+): number {
+  const widest = labels.reduce((m, l) => Math.max(m, measure(l)), 0);
+  return Math.max(min, Math.ceil(widest + gap));
+}
+
+function measureSvgAxisGutter(labels: readonly string[]): number {
+  const svgns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgns, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.position = 'absolute';
+  svg.style.visibility = 'hidden';
+  svg.style.pointerEvents = 'none';
+  svg.style.width = '0';
+  svg.style.height = '0';
+  const text = document.createElementNS(svgns, 'text');
+  text.setAttribute('font-family', 'var(--font-mono, monospace)');
+  text.setAttribute('font-size', '11');
+  text.setAttribute('font-weight', '500');
+  svg.appendChild(text);
+  document.body.appendChild(svg);
+  try {
+    return axisGutter(labels, (label) => {
+      text.textContent = label;
+      return text.getComputedTextLength();
+    });
+  } finally {
+    svg.remove();
+  }
 }
 
 export interface LineChartSeries {
@@ -68,7 +107,7 @@ export function LineChart({
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const baselineH = 26;
-  const padX = 48;
+  const rightPad = 12;
   const fillHeight = height === 'fill';
   const fixedHeight = typeof height === 'number' ? height : 220;
   const plotRef = useRef<HTMLDivElement | null>(null);
@@ -103,7 +142,7 @@ export function LineChart({
     80,
     (fillHeight ? plotSize.height : fixedHeight + baselineH) - baselineH,
   );
-  const innerW = Math.max(1, width - padX * 2);
+  const [leftPad, setLeftPad] = useState(24);
 
   const allValues = useMemo(
     () => data.flatMap((d) => lines.map((l) => d[l.key] ?? 0)),
@@ -128,6 +167,29 @@ export function LineChart({
   const formatVal = (v: number) =>
     isCurrency ? formatCurrencyLabel(v) : String(Math.round(v * 100) / 100);
 
+  const tickSignature = gridRows.map((row) => formatVal(row.value)).join('|');
+
+  useLayoutEffect(() => {
+    const next = measureSvgAxisGutter(tickSignature.split('|'));
+    setLeftPad((current) => (current === next ? current : next));
+  }, [tickSignature]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (typeof document.fonts?.ready?.then === 'function') {
+      document.fonts.ready.then(() => {
+        if (cancelled) return;
+        const next = measureSvgAxisGutter(tickSignature.split('|'));
+        setLeftPad((current) => (current === next ? current : next));
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [tickSignature]);
+
+  const innerW = Math.max(1, width - leftPad - rightPad);
+
   // Legend swatches
   const legend = showLegend && lines.length > 0 && (
     <div className="mt-3.5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
@@ -146,7 +208,7 @@ export function LineChart({
 
   // ── Measured Area/Line Mode ────────────────────────────
   const xForIndex = (index: number) =>
-    data.length <= 1 ? padX + innerW / 2 : padX + (index / (data.length - 1)) * innerW;
+    data.length <= 1 ? leftPad + innerW / 2 : leftPad + (index / (data.length - 1)) * innerW;
 
   const pointsFor = (key: string) =>
     data.map((d, i) => {
@@ -186,7 +248,7 @@ export function LineChart({
             viewBox={`0 0 ${width} ${chartAreaH + baselineH}`}
             width={width}
             height={chartAreaH + baselineH}
-            className="block overflow-visible"
+            className="block overflow-hidden"
             role="img"
           >
             <defs>
@@ -223,8 +285,8 @@ export function LineChart({
               gridRows.map((gr, i) => (
                 <line
                   key={i}
-                  x1={0}
-                  x2={width}
+                  x1={leftPad}
+                  x2={width - rightPad}
                   y1={gr.y}
                   y2={gr.y}
                   stroke={i === gridCount ? 'var(--chart-grid-strong)' : 'var(--chart-grid)'}
