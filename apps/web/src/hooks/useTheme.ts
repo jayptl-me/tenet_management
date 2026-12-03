@@ -118,8 +118,23 @@ export function useTheme() {
 
 const MONO_FONT_FAMILIES: readonly string[] = ['JetBrains Mono', 'Fira Code', 'IBM Plex Mono'];
 
+const FONT_FAMILY_VARIABLES: Readonly<Record<string, string>> = {
+  Syne: 'var(--font-syne)',
+  'DM Sans': 'var(--font-dm-sans)',
+  'JetBrains Mono': 'var(--font-jetbrains-mono)',
+  Poppins: 'var(--font-poppins)',
+  Inter: 'var(--font-inter)',
+  'Fira Code': 'var(--font-fira-code)',
+  'Plus Jakarta Sans': 'var(--font-plus-jakarta-sans)',
+  'IBM Plex Mono': 'var(--font-ibm-plex-mono)',
+};
+
 function getFontFallback(family: string): 'monospace' | 'sans-serif' {
   return MONO_FONT_FAMILIES.includes(family) ? 'monospace' : 'sans-serif';
+}
+
+function getFontFamilyValue(family: string): string {
+  return FONT_FAMILY_VARIABLES[family] ?? `'${family}'`;
 }
 
 export function applyThemeToDOM(settings: ThemeSettings) {
@@ -139,19 +154,19 @@ export function applyThemeToDOM(settings: ThemeSettings) {
   if (settings.fonts?.display) {
     root.style.setProperty(
       '--font-display',
-      `'${settings.fonts.display}', ${getFontFallback(settings.fonts.display)}`,
+      `${getFontFamilyValue(settings.fonts.display)}, ${getFontFallback(settings.fonts.display)}`,
     );
   }
   if (settings.fonts?.body) {
     root.style.setProperty(
       '--font-body',
-      `'${settings.fonts.body}', ${getFontFallback(settings.fonts.body)}`,
+      `${getFontFamilyValue(settings.fonts.body)}, ${getFontFallback(settings.fonts.body)}`,
     );
   }
   if (settings.fonts?.mono) {
     root.style.setProperty(
       '--font-mono',
-      `'${settings.fonts.mono}', ${getFontFallback(settings.fonts.mono)}`,
+      `${getFontFamilyValue(settings.fonts.mono)}, ${getFontFallback(settings.fonts.mono)}`,
     );
   }
 }
