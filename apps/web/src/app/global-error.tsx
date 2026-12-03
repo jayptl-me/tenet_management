@@ -1,0 +1,47 @@
+'use client';
+
+/* eslint-disable shadcn/no-inline-styles -- crash pages must not depend on the app stylesheet. */
+
+export default function GlobalError({ reset }: { error: Error; reset: () => void }) {
+  return (
+    <html lang="en">
+      <body
+        style={{
+          margin: 0,
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          background: '#18181b',
+          color: '#f4f4f5',
+          fontFamily:
+            'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        }}
+      >
+        <main style={{ maxWidth: '34rem', padding: '2rem', textAlign: 'center' }}>
+          <h1 style={{ margin: '0 0 0.75rem', fontSize: '1.5rem', lineHeight: 1.3 }}>
+            The office panel could not finish loading.
+          </h1>
+          <p style={{ margin: '0 0 1.5rem', color: '#d4d4d8', lineHeight: 1.6 }}>
+            Try again; if the screen still does not open, contact the office administrator.
+          </p>
+          <button
+            type="button"
+            onClick={reset}
+            style={{
+              border: '1px solid #f4f4f5',
+              borderRadius: '0.5rem',
+              background: '#f4f4f5',
+              color: '#18181b',
+              cursor: 'pointer',
+              font: 'inherit',
+              fontWeight: 700,
+              padding: '0.75rem 1rem',
+            }}
+          >
+            Try again
+          </button>
+        </main>
+      </body>
+    </html>
+  );
+}
