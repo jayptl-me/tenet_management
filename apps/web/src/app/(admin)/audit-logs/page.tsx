@@ -40,6 +40,11 @@ interface AuditLogsListBody {
 const DEFAULT_ACTIONS = [
   'create',
   'update',
+  'archive',
+  'withdraw',
+  'void',
+  'release',
+  'claim',
   'login',
   'logout',
   'payment_verify',
@@ -88,6 +93,11 @@ const ACTION_LABELS: Record<
 > = {
   create: { label: 'Created', variant: 'success' },
   update: { label: 'Updated', variant: 'info' },
+  archive: { label: 'Archived', variant: 'warning' },
+  withdraw: { label: 'Withdrawn', variant: 'warning' },
+  void: { label: 'Voided', variant: 'danger' },
+  release: { label: 'Released', variant: 'success' },
+  claim: { label: 'Claimed', variant: 'info' },
   login: { label: 'Login', variant: 'info' },
   logout: { label: 'Logout', variant: 'neutral' },
   payment_verify: { label: 'Payment Verified', variant: 'success' },
