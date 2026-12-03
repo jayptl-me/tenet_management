@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* Validates a screen sweep artifact batch and writes machine-readable findings. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { meanColourDistance } from './image-pair-guard.mjs';
 
 const root = process.argv[2];
 const receiptRoot = process.argv[3];
@@ -64,6 +65,16 @@ for (const surface of ['web', 'portal']) {
         file: light.file,
         issue: 'light and dark captures are byte-identical',
       });
+    else {
+      const distance = meanColourDistance(light.file, dark.file);
+      if (distance < 12)
+        findings.push({
+          severity: 'error',
+          surface,
+          file: light.file,
+          issue: `light/dark mean colour distance ${distance.toFixed(2)} below 12`,
+        });
+    }
   }
   for (const err of report.filter((x) => x.error))
     findings.push({ severity: 'error', surface, file: err.route ?? surface, issue: err.error });
@@ -83,5 +94,5 @@ for (const surface of ['web', 'portal']) {
     }
 }
 const summary = { expectedImages, actualImages, findings };
-writeFileSync(`${receiptRoot}/VALIDATION.json`, JSON.stringify(summary, null, 2));
+writeFileSync(`${receiptRoot}/VALIDATION.json`, `${JSON.stringify(summary, null, 2)}\n`);
 console.log(JSON.stringify({ expectedImages, actualImages, findings: findings.length }));
