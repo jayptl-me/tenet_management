@@ -36,6 +36,23 @@ const updateSlotSchema = z.strictObject({
   notes: z.string().max(300).optional(),
 });
 
+/**
+ * Cancellation uses the end of a laundry window: a resident may cancel during
+ * their own window, but not after it closes. Legacy malformed times fall back
+ * to the end of the slot date rather than becoming permanent refusals.
+ */
+function laundryCancelCutoff(slotDate: string, slotTime: string): Date | null {
+  const range = /^(\d{1,2}:\d{2}(?::\d{2})?)\s*-\s*(\d{1,2}:\d{2}(?::\d{2})?)$/.exec(slotTime);
+  if (range) {
+    const end = makeDateInTZ(slotDate, range[2]);
+    if (end) return end;
+  } else {
+    const single = makeDateInTZ(slotDate, slotTime);
+    if (single) return single;
+  }
+  return makeDateInTZ(slotDate, '23:59:59');
+}
+
 /** Map lean slot so FE list/detail can use tenant.user / tenant.room. */
 function mapLaundrySlot(doc: Record<string, unknown>) {
   const tenantRaw = doc.tenantId;
@@ -523,8 +540,8 @@ laundry.post('/:id/cancel', authGuard, adminOrTenant, async (c) => {
     }
   }
 
-  const slotMoment = makeDateInTZ(slot.slotDate, slot.slotTime);
-  if (!slotMoment || slotMoment.getTime() <= Date.now()) {
+  const slotMoment = laundryCancelCutoff(slot.slotDate, slot.slotTime);
+  if (slotMoment && slotMoment.getTime() <= Date.now()) {
     return c.json(
       {
         success: false,
