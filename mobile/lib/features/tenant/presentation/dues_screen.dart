@@ -226,7 +226,7 @@ class _TenantDuesScreenState extends ConsumerState<TenantDuesScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              month.isEmpty ? money : '$month · $money',
+              month.isEmpty ? money : '${formatMonthLabel(month)} · $money',
               style: TextStyle(
                 color: cs.onSurfaceVariant,
                 fontWeight: FontWeight.w600,

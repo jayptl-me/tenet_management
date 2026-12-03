@@ -266,7 +266,9 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
               Loading...
             </span>
           ) : (
-            <span className="flex-1 truncate">{value ? selectedLabel : placeholder}</span>
+            <span className="flex-1 truncate" title={value ? selectedLabel : placeholder}>
+              {value ? selectedLabel : placeholder}
+            </span>
           )}
           <div className="flex shrink-0 items-center gap-1">
             {clearable && value && !disabled && (

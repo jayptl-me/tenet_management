@@ -15,6 +15,7 @@ import { logger } from '../lib/logger.js';
 import { safeFilter } from '../lib/routeUtils.js';
 import { createNotification } from './notification.service.js';
 import { formatHumanDate, formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
+import { invoicePaymentType } from '../lib/money.js';
 import type { IInvoiceLineItemSubdoc } from '../models/invoice.js';
 
 // ── Cast helpers (Mongoose 9 strict types) ─────────────
@@ -238,7 +239,7 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
     tenantId: new mongoose.Types.ObjectId(tenantId),
     invoiceId: invoice._id,
     amount: invoice.totalAmount,
-    type: 'rent',
+    type: invoicePaymentType({ rentAmount, electricityAmount, otherCharges }),
     method: 'upi',
     status: 'pending',
     month,

@@ -142,8 +142,10 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final authUser = ref.watch(authProvider).user;
-    final guardianName = _wardData?['name']?.toString() ?? authUser?.name ?? 'Guardian';
-    final guardianEmail = _wardData?['email']?.toString() ?? authUser?.email ?? '';
+    final guardianName =
+        _wardData?['name']?.toString() ?? authUser?.name ?? 'Guardian';
+    final guardianEmail =
+        _wardData?['email']?.toString() ?? authUser?.email ?? '';
     final guardianPhone = _wardData?['phone']?.toString() ?? '';
     final relation = _wardData?['relation']?.toString() ?? '';
     final isEmergency = _wardData?['isEmergencyContact'] == true;
@@ -221,9 +223,11 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
                                     const SizedBox(height: 2),
                                     Text(
                                       guardianEmail,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 13,
-                                        color: AppTheme.muted,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
                                       ),
                                     ),
                                   ],
@@ -237,12 +241,14 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
                           _infoRow(
                             'Relationship',
                             relation.isNotEmpty
-                                ? relation[0].toUpperCase() + relation.substring(1)
+                                ? relation[0].toUpperCase() +
+                                    relation.substring(1)
                                 : 'Guardian',
                           ),
                           if (guardianPhone.isNotEmpty)
                             _infoRow('Phone', guardianPhone),
-                          _infoRow('Linked ward', '$tenantName (Room $roomNumber)'),
+                          _infoRow(
+                              'Linked ward', '$tenantName (Room $roomNumber)'),
                         ],
                       ),
                     ),
@@ -391,9 +397,9 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
-              color: AppTheme.muted,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w600,
             ),
           ),

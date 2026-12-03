@@ -334,16 +334,17 @@ class _ComplaintCard extends StatelessWidget {
     }
   }
 
-  Color _priorityColor(String prio) {
+  Color _priorityColor(BuildContext context, String prio) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     switch (prio.toLowerCase()) {
       case 'urgent':
-        return AppTheme.danger;
+        return dark ? AppTheme.dangerDark : AppTheme.danger;
       case 'high':
-        return AppTheme.warning;
+        return dark ? AppTheme.warningDark : const Color(0xFF92400E);
       case 'medium':
-        return const Color(0xFF2563EB);
+        return dark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8);
       default:
-        return AppTheme.muted;
+        return Theme.of(context).colorScheme.onSurfaceVariant;
     }
   }
 
@@ -351,7 +352,7 @@ class _ComplaintCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final catIcon = _iconForCategory(category);
-    final pColor = _priorityColor(priority);
+    final pColor = _priorityColor(context, priority);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),

@@ -621,7 +621,7 @@ invoices.get('/:id', authGuard, async (c) => {
         address: config.address,
         phone: config.phone,
         email: config.email,
-        gstNumber: config.gstNumber,
+        ...(user.role === 'admin' ? { gstNumber: config.gstNumber } : {}),
         upiId: config.upiId,
         upiPayeeName: config.upiPayeeName,
       }
