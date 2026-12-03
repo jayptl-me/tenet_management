@@ -338,7 +338,7 @@ function ComplaintForm() {
                   ) : (
                     <span
                       key={opt.value}
-                      className="font-display inline-flex items-center gap-1.5 rounded-[var(--radius-full)] border-[length:var(--bw-default)] border-(--border-color) px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-(--color-text-secondary)"
+                      className="font-display inline-flex items-center gap-1.5 rounded-full border-[length:var(--bw-default)] border-(--border-color) px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-(--color-text-secondary)"
                     >
                       <span
                         aria-hidden="true"
