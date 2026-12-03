@@ -28,7 +28,13 @@ import authRoutes from '../routes/auth.js';
 import dashboardRoutes from '../routes/dashboard.js';
 import { updateInvoicePaymentStatus } from '../services/payment-status.service.js';
 import { generateSingleInvoice } from '../services/invoice.service.js';
-import { isBusinessDatePastInTZ, monthKeysEndingInTZ, monthStringInTZ } from '../lib/dates.js';
+import {
+  dateStringInTZ,
+  isBusinessDatePastInTZ,
+  makeDateInTZ,
+  monthKeysEndingInTZ,
+  monthStringInTZ,
+} from '../lib/dates.js';
 
 type Json = Record<string, unknown>;
 const app = new Hono();
@@ -377,17 +383,28 @@ describe('round one money truth', () => {
       dueDate: new Date('2026-12-05T18:29:59.000Z'),
       paidAt: new Date(),
     });
+    await Payment.create({
+      tenantId: h.tenantA._id,
+      invoiceId: invoice._id,
+      amount: 3000,
+      type: 'rent',
+      method: 'upi',
+      status: 'overdue',
+      month,
+      dueDate: invoice.dueDate,
+    });
     const voided = await req('POST', `/api/v1/payments/${payment._id}/void`, {
       token: h.adminToken,
       body: { notes: 'Entered against the wrong receipt book' },
     });
     expect(voided.status).toBe(200);
-    const open = await Payment.findOne({
+    const openRows = await Payment.find({
       invoiceId: invoice._id,
-      status: { $in: ['pending', 'pending_verification'] },
+      status: { $in: ['pending', 'pending_verification', 'overdue'] },
     }).lean();
-    expect(open).toBeTruthy();
-    expect(open?.amount).toBe(3000);
+    expect(openRows).toHaveLength(1);
+    expect(openRows[0]?.status).toBe('overdue');
+    expect(openRows[0]?.amount).toBe(3000);
     const reloaded = await Invoice.findById(invoice._id).lean();
     expect(reloaded?.status).toBe('sent');
   });
@@ -440,6 +457,33 @@ describe('round one money truth', () => {
     const nextBusinessDay = new Date('2026-12-06T18:30:00.000Z');
     expect(isBusinessDatePastInTZ(due, sameBusinessDay)).toBe(false);
     expect(isBusinessDatePastInTZ(due, nextBusinessDay)).toBe(true);
+  });
+
+  it('ages an invoice one business day after its due date, not after 24 elapsed hours', async () => {
+    const h = await seedResidentHouse();
+    const todayKey = dateStringInTZ();
+    const todayUtc = new Date(`${todayKey}T00:00:00.000Z`);
+    todayUtc.setUTCDate(todayUtc.getUTCDate() - 1);
+    const yesterdayKey = todayUtc.toISOString().slice(0, 10);
+    const dueDate = makeDateInTZ(yesterdayKey, '23:59:59');
+    const month = monthStringInTZ(dueDate ?? new Date());
+    await Invoice.create({
+      invoiceNumber: `INV-${month.replace('-', '')}-905`,
+      tenantId: h.tenantA._id,
+      month,
+      lineItems: [{ description: 'Room Rent', amount: 8000, type: 'rent' }],
+      rentAmount: 8000,
+      totalAmount: 8000,
+      status: 'overdue',
+      dueDate,
+    });
+
+    const aging = await req('GET', '/api/v1/invoices/aging', { token: h.adminToken });
+    expect(aging.status).toBe(200);
+    const data = (aging.json.data as Json).buckets as Json;
+    expect((data.days1_30 as Json).count).toBe(1);
+    expect((data.days1_30 as Json).amount).toBe(8000);
+    expect((data.current as Json).count).toBe(0);
   });
 
   it('issues a generated invoice as sent and makes it visible in resident invoices and dues', async () => {

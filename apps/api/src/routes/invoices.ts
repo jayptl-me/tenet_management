@@ -32,6 +32,7 @@ import type { INotificationType } from '@pg/types';
 import { InvoicePdf } from '../templates/InvoicePdf.js';
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { getPgUpiConfig } from '../lib/upi.js';
+import { businessDateDiffInDays } from '../lib/dates.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -457,7 +458,7 @@ invoices.get('/aging', authGuard, adminOnly, async (c) => {
     days90Plus: { count: 0, amount: 0 },
   };
 
-  const nowMs = Date.now();
+  const now = new Date();
   for (const inv of outstanding) {
     const id = inv._id ? String(inv._id) : '';
     const balance = balances.get(id);
@@ -472,8 +473,8 @@ invoices.get('/aging', authGuard, adminOnly, async (c) => {
     if (balance <= 0.001) continue;
 
     const due = inv.dueDate ? new Date(inv.dueDate as string | Date) : null;
-    const dueMs = due && !Number.isNaN(due.getTime()) ? due.getTime() : null;
-    const daysPastDue = dueMs != null ? Math.floor((nowMs - dueMs) / (24 * 60 * 60 * 1000)) : 0;
+    const dueValid = due && !Number.isNaN(due.getTime()) ? due : null;
+    const daysPastDue = dueValid ? Math.max(0, businessDateDiffInDays(now, dueValid)) : 0;
 
     if (daysPastDue <= 0) {
       buckets.current.count += 1;

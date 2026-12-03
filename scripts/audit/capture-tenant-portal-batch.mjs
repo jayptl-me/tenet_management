@@ -32,24 +32,38 @@ function rowId(row) {
 
 async function detailRoutes() {
   const routes = [];
-  const invoices = await tenantApi('invoices/my').catch(() => []);
-  const invoiceRows = Array.isArray(invoices) ? invoices : [];
-  const invoice =
-    invoiceRows.find((row) => row.invoiceNumber === 'INV-202612-006') ??
-    invoiceRows.find((row) => row.month === '2026-12') ??
-    invoiceRows[0];
-  const invoiceId = rowId(invoice);
-  if (!invoiceId) throw new Error('tenant invoice detail capture has no populated invoice row');
-  routes.push(['invoice-detail', `/tenant/invoices/${invoiceId}`]);
+  const failures = [];
 
-  const complaints = await tenantApi('complaints/my').catch(() => []);
-  const complaintRows = Array.isArray(complaints) ? complaints : [];
-  const complaint = complaintRows[0];
-  const complaintId = rowId(complaint);
-  if (!complaintId)
-    throw new Error('tenant complaint detail capture has no populated complaint row');
-  routes.push(['complaint-detail', `/tenant/complaints/${complaintId}`]);
-  return routes;
+  try {
+    const invoices = await tenantApi('invoices/my').catch(() => []);
+    const invoiceRows = Array.isArray(invoices) ? invoices : [];
+    const invoice =
+      invoiceRows.find((row) => row.invoiceNumber === 'INV-202612-006') ??
+      invoiceRows.find((row) => row.month === '2026-12') ??
+      invoiceRows[0];
+    const invoiceId = rowId(invoice);
+    if (!invoiceId) throw new Error('no populated invoice row');
+    routes.push(['invoice-detail', `/tenant/invoices/${invoiceId}`]);
+  } catch (error) {
+    failures.push(
+      `invoice-detail-failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+
+  try {
+    const complaints = await tenantApi('complaints/my').catch(() => []);
+    const complaintRows = Array.isArray(complaints) ? complaints : [];
+    const complaint = complaintRows[0];
+    const complaintId = rowId(complaint);
+    if (!complaintId) throw new Error('no populated complaint row');
+    routes.push(['complaint-detail', `/tenant/complaints/${complaintId}`]);
+  } catch (error) {
+    failures.push(
+      `complaint-detail-failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+
+  return { routes, failures };
 }
 
 const staticRoutes = [
@@ -78,7 +92,10 @@ const browser = await chromium.launch({ headless: true });
 const result = portalResult();
 try {
   const state = await portalLoginState(browser);
-  const routes = [...staticRoutes, ...(await detailRoutes())];
+  const detail = await detailRoutes();
+  result.failed += detail.failures.length;
+  result.notes.push(...detail.failures);
+  const routes = [...staticRoutes, ...detail.routes];
   for (const [slug, path] of routes) {
     const captureName = `batch-tenant-${sizeTag}${slug}`;
     try {

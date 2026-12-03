@@ -129,6 +129,15 @@ export function monthKeysEndingInTZ(count: number, at: Date = new Date()): strin
  * True only after the due date's business calendar day has ended in PG timezone.
  * A due date of the 5th is current for the whole 5th and becomes overdue on the 6th.
  */
+/** Whole business-calendar days from `earlier` to `later` in PG timezone. */
+export function businessDateDiffInDays(later: Date, earlier: Date): number {
+  const laterKey = dateStringInTZ(later);
+  const earlierKey = dateStringInTZ(earlier);
+  const laterMs = Date.parse(`${laterKey}T00:00:00.000Z`);
+  const earlierMs = Date.parse(`${earlierKey}T00:00:00.000Z`);
+  return Math.round((laterMs - earlierMs) / (24 * 60 * 60 * 1000));
+}
+
 export function isBusinessDatePastInTZ(
   dueDate: Date | string | null | undefined,
   at: Date = new Date(),

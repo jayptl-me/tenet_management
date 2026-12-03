@@ -22,7 +22,7 @@ async function loadFlags(): Promise<Record<FeatureFlagKey, boolean>> {
   const features = (config as { features?: Record<string, boolean> } | null)?.features ?? {};
 
   const flags: Record<FeatureFlagKey, boolean> = {
-    attendanceEnabled: features.attendanceEnabled ?? false,
+    attendanceEnabled: features.attendanceEnabled ?? true,
     laundryEnabled: features.laundryEnabled ?? true,
     // Existing configs predate messEnabled: preserve their combined legacy behavior.
     messEnabled: features.messEnabled ?? features.messFeedbackEnabled ?? true,
