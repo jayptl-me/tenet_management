@@ -867,8 +867,8 @@ function ServicesContent() {
                           {cell.row?.openComplaintCount ? (
                             <span className="text-2xs mt-1 inline-flex items-center gap-1 font-bold text-(--color-danger-700)">
                               <TriangleAlert className="h-3 w-3" />
-                              {cell.row.openComplaintCount} open complaint
-                              {cell.row.openComplaintCount === 1 ? '' : 's'}
+                              {cell.row.openComplaintCount} complaint
+                              {cell.row.openComplaintCount === 1 ? '' : 's'} to work on
                             </span>
                           ) : null}
                         </span>

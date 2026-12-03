@@ -432,12 +432,15 @@ export default function ServiceDetailPage() {
                         : 'not reported'
                     }
                   />
-                  <DetailRow label="Open complaints" value={`${service.openComplaintCount ?? 0}`} />
+                  <DetailRow
+                    label="Complaints to work on"
+                    value={`${service.openComplaintCount ?? 0}`}
+                  />
                 </DetailList>
                 <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
                   A service belongs to a floor, so the residents it reaches are the residents of
-                  that floor. The complaint count is the office&apos;s own: the open complaints of
-                  the rooms of the floor in the categories mapped to this service.
+                  that floor. The complaint count is the office&apos;s own: the complaints still to
+                  work on in the rooms of the floor in the categories mapped to this service.
                 </p>
               </DetailCard>
 

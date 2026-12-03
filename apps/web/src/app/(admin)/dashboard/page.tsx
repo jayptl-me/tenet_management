@@ -466,7 +466,8 @@ export default function DashboardPage() {
    * count. The bill count covers the month the office names; the other three
    * are what the office holds right now.
    */
-  const workWaiting = pendingVerifications + overdueBills + openComplaints + newLeads;
+  const complaintsToWorkOn = openComplaints + inProgressComplaints;
+  const workWaiting = pendingVerifications + overdueBills + complaintsToWorkOn + newLeads;
 
   const answeredAt = dataUpdatedAt
     ? new Date(dataUpdatedAt).toLocaleTimeString('en-IN', {
@@ -553,7 +554,7 @@ export default function DashboardPage() {
 
   const openPaymentsToVerify = () => router.push('/payments?status=pending_verification');
   const openOverdueBills = () => router.push(`/invoices?status=overdue&month=${month}`);
-  const openOpenComplaints = () => router.push('/complaints?status=open');
+  const openComplaintsQueue = () => router.push('/complaints');
   const openNewLeads = () => router.push('/enquiries?status=new');
 
   const openAgingWindow = (tier: 'under24h' | 'between24And48h' | 'over48h') => {
@@ -596,11 +597,11 @@ export default function DashboardPage() {
       onClick: openOverdueBills,
     },
     {
-      label: 'Open complaints',
-      value: String(openComplaints),
-      hint: 'currently open',
-      tone: openComplaints > 0 ? 'danger' : 'success',
-      onClick: openOpenComplaints,
+      label: 'Complaints to work on',
+      value: String(complaintsToWorkOn),
+      hint: `${openComplaints} open · ${inProgressComplaints} in progress`,
+      tone: complaintsToWorkOn > 0 ? 'danger' : 'success',
+      onClick: openComplaintsQueue,
     },
     {
       label: 'New leads',
