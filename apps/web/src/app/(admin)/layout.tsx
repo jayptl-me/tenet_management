@@ -16,6 +16,7 @@ import { ContentFrame } from '@/components/ui/ContentFrame';
 import { useTheme } from '@/hooks/useTheme';
 import { motion } from 'motion/react';
 import { pageReveal } from '@/lib/animations';
+import { confirmAdminIdentity } from '@/lib/admin-auth';
 import { Search } from 'lucide-react';
 import type { IUser } from '@pg/types';
 
@@ -30,6 +31,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { theme, toggleMode } = useTheme();
 
   const [commandOpen, setCommandOpen] = useState(false);
+  const [identityConfirmed, setIdentityConfirmed] = useState(false);
   const authHydrated = !isHydrating;
 
   // Auth guard — admin web shell only (tenant/guardian/visitor live in Flutter)
@@ -45,46 +47,31 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       return;
     }
 
-    if (user && user.role !== 'admin') {
-      logout();
-      router.replace('/login');
-      return;
-    }
+    let active = true;
+    setIdentityConfirmed(false);
+    const storedUser = useAuthStore.getState().user;
 
-    if (!user) {
-      api
-        .get('auth/me')
-        .json<{ success: boolean; data: IUser }>()
-        .then((res) => {
-          if (res.data.role !== 'admin') {
-            logout();
-            router.replace('/login');
-            return;
-          }
-          login(res.data, accessToken, refreshToken ?? '');
-        })
-        .catch(async () => {
-          try {
-            if (!refreshToken) throw new Error('Missing refresh token');
-            const { accessToken: newAt, refreshToken: newRt } =
-              await refreshAuthTokens(refreshToken);
-            const meRes = await api.get('auth/me').json<{
-              success: boolean;
-              data: IUser;
-            }>();
-            if (meRes.data.role !== 'admin') {
-              logout();
-              router.replace('/login');
-              return;
-            }
-            login(meRes.data, newAt, newRt);
-          } catch {
-            logout();
-            router.replace('/login');
-          }
-        });
-    }
-  }, [accessToken, authHydrated, user, router, login, logout, refreshToken]);
+    confirmAdminIdentity({
+      storedUser,
+      accessToken,
+      refreshToken,
+      fetchMe: () =>
+        api
+          .get('auth/me')
+          .json<{ success: boolean; data: IUser }>()
+          .then((res) => res.data),
+      refreshTokens: refreshAuthTokens,
+      login,
+      logout,
+      goLogin: () => router.replace('/login'),
+    }).then((confirmed) => {
+      if (active && confirmed) setIdentityConfirmed(true);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [accessToken, authHydrated, router, login, logout, refreshToken]);
 
   // Global Cmd+K listener
   useEffect(() => {
@@ -113,7 +100,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     router.replace('/login');
   }, [logout, router]);
 
-  if (!authHydrated) {
+  if (!authHydrated || !identityConfirmed) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-(--color-page-bg) px-6">
         <div className="w-full max-w-sm rounded-2xl border border-(--border-color) bg-(--color-card-bg) p-6 text-center shadow-(--shadow-card)">
