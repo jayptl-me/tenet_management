@@ -2632,6 +2632,6 @@ Red-first proof: the new scheme test failed before the fix because `errorContain
 
 ## 2026-12-03 visible grade test command unit — lane only, not yet audited
 
-| feature | flow | state | status | proof |
-| --- | --- | --- | --- | --- |
+| feature       | flow             | state                                                                                                                                                                               | status        | proof                                                                                                                                                                                                                           |
+| ------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | grade tooling | API test receipt | the grade shell hid a dead environment-file source and dynamic `$@` command indirection inside the test gates, so the exact-sha receipt could not be inspected by the session guard | GREEN on lane | every grade command is static and fully visible; the receipt no longer depends on whether an untracked environment file exists, and the grade must still prove red-stop with `API_TEST:1` under a deliberately broken assertion |
