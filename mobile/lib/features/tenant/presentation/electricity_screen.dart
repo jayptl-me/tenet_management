@@ -328,10 +328,10 @@ class _TenantElectricityScreenState
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Row(
+                          Row(
                             children: [
                               Icon(Icons.info_outline,
-                                  size: 16, color: AppTheme.muted),
+                                  size: 16, color: AppTheme.mutedFor(context)),
                               SizedBox(width: 6),
                               Text(
                                 'Why this bill needs attention',
@@ -374,10 +374,11 @@ class _TenantElectricityScreenState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(
+                            Row(
                               children: [
                                 Icon(Icons.receipt_long_outlined,
-                                    size: 16, color: AppTheme.muted),
+                                    size: 16,
+                                    color: AppTheme.mutedFor(context)),
                                 SizedBox(width: 6),
                                 Text(
                                   'Bill proof',
@@ -490,7 +491,7 @@ class _TenantElectricityScreenState
         children: [
           Row(
             children: [
-              Icon(icon, size: 14, color: AppTheme.muted),
+              Icon(icon, size: 14, color: AppTheme.mutedFor(context)),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(

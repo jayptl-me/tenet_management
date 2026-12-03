@@ -49,12 +49,12 @@ class _TenantInvoiceDetailScreenState
           .invoiceDetail(widget.invoiceId);
       Map<String, dynamic>? elecReading;
       var elecError = false;
-      final month = data?['month']?.toString();
-      if (month != null && month.isNotEmpty) {
+      final rawMonth = data?['month']?.toString();
+      if (rawMonth != null && rawMonth.isNotEmpty) {
         try {
           final elecData = await ref
               .read(tenantRepositoryProvider)
-              .myElectricityReadings(month: month);
+              .myElectricityReadings(month: rawMonth);
           final readings = elecData?['readings'];
           if (readings is List &&
               readings.isNotEmpty &&
@@ -358,7 +358,7 @@ class _TenantInvoiceDetailScreenState
                       const Icon(Icons.bolt, color: Colors.amber, size: 20),
                       const SizedBox(width: 8),
                       Text(
-                        'Meter Readings (${_electricityReading!['month'] ?? ''})',
+                        'Meter Readings (${formatMonthLabel(_electricityReading!['month'])})',
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ],

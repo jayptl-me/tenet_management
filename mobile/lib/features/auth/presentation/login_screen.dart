@@ -90,11 +90,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             fontWeight: FontWeight.w800,
                           ),
                     ),
-                    const SizedBox(height: 8),
+                    SizedBox(height: 8),
                     Text(
                       'Enter your account email. If an account exists, we will send a reset link.',
                       style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                            color: AppTheme.muted,
+                            color: AppTheme.mutedFor(context),
                           ),
                     ),
                     const SizedBox(height: 16),
@@ -231,12 +231,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           fontWeight: FontWeight.w800,
                         ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Text(
                     'Tenant · Guardian · Visitor portals',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppTheme.muted,
+                          color: AppTheme.mutedFor(context),
                           fontWeight: FontWeight.w600,
                         ),
                   ),
@@ -343,21 +343,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    SizedBox(height: 8),
                     Text(
                       'Demo accounts are seeded via: bun run seed:sample',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppTheme.mutedSoft,
+                            color: AppTheme.mutedFor(context),
                           ),
                     ),
-                    const SizedBox(height: 16),
+                    SizedBox(height: 16),
                   ],
                   Text(
                     'Admins use the web admin panel. This app is for residents and guardians.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppTheme.mutedSoft,
+                          color: AppTheme.mutedFor(context),
                         ),
                   ),
                 ],

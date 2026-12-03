@@ -134,11 +134,11 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                   .titleLarge
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 6),
-            const Text(
+            SizedBox(height: 6),
+            Text(
               'Report it here if one of these stops working.',
               style: TextStyle(
-                color: AppTheme.muted,
+                color: AppTheme.mutedFor(context),
                 fontWeight: FontWeight.w600,
               ),
             ),

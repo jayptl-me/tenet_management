@@ -78,9 +78,9 @@ class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
               if (date != null) ...[
                 Text(
                   'Posted: $date',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppTheme.muted,
+                    color: AppTheme.mutedFor(context),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -174,10 +174,10 @@ class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
                                       isOlder
                                           ? 'Posted $posted · older notice'
                                           : 'Posted $posted',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
-                                        color: AppTheme.muted,
+                                        color: AppTheme.mutedFor(context),
                                       ),
                                     ),
                                   if (body.isNotEmpty)

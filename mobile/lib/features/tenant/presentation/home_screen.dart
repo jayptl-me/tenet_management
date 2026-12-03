@@ -566,12 +566,12 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                   ),
                 ),
                 if (checkedOut)
-                  const Text(
+                  Text(
                     'Stay closed',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.muted,
+                      color: AppTheme.mutedFor(context),
                     ),
                   ),
               ],
