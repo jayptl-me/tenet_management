@@ -2562,3 +2562,4 @@ Exact clean-clone grade at `d18442077b1db2131e17b16d6790126f78714c24` is GREEN w
 | laundry | cancel through API        | a past confirmed booking could be cancelled successfully and returned a misleading success  | GREEN on lane | API test `cancelling a past booking is refused with a reason` observed today's 200, then passed with 409 `SLOT_PAST` and human copy      |
 
 This section is side-branch-only on `unit/laundry-cancel-past`, not merged and not yet audited.
+| laundry      | cancellation time boundary | malformed slot dates and exact-now boundary behaviour needed to be explicit | GREEN on lane | an unparseable slot moment is refused as safely past; a slot whose moment is exactly now is also refused because cancellation at the start time is too late |
