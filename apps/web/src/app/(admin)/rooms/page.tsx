@@ -1154,9 +1154,7 @@ function RoomsContent() {
                 title="Only an office admin can open the bed map"
                 description="Sign in with an office account. A resident or guardian has no room-ledger work on this page."
               />
-            ) : errorMessage(queryError) ? (
-              <></>
-            ) : filtersActive || availabilityFilter ? (
+            ) : errorMessage(queryError) ? null : filtersActive || availabilityFilter ? (
               <EmptyState
                 icon={<DoorOpen className="h-10 w-10" />}
                 title="No room in this view"
