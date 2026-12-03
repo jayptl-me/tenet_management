@@ -901,6 +901,7 @@ function NewInvoiceForm() {
                   variant="primary"
                   className="w-full justify-center"
                   loading={isSubmitting}
+                  disabled={totalInvoiceAmount <= 0}
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   {blockedByDuplicate
