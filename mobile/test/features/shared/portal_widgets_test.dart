@@ -3,6 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tenet_pg_portal/features/shared/widgets/portal_widgets.dart';
 
 void main() {
+  test('formatTime renders server instants in IST rather than host-local time',
+      () {
+    expect(formatTime('2026-12-03T06:30:17.266Z'), '12:00 PM IST');
+  });
+
   testWidgets('SkeletonList fits within constrained height', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

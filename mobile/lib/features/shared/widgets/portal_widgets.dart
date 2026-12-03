@@ -636,8 +636,13 @@ String formatTime(dynamic value) {
       final dt = DateTime(now.year, now.month, now.day, h, m);
       return DateFormat('hh:mm a').format(dt);
     }
-    final d = value is DateTime ? value : DateTime.parse(str).toLocal();
-    return DateFormat('hh:mm a').format(d);
+    final d = value is DateTime ? value : DateTime.parse(str);
+    // Attendance and rent records are business instants in the PG's Indian
+    // operation timezone. IST has no daylight-saving shift, so formatting the
+    // UTC instant plus 5h30 keeps the portal truthful even when the browser or
+    // test host itself runs in UTC.
+    final pgTime = d.toUtc().add(const Duration(hours: 5, minutes: 30));
+    return '${DateFormat('hh:mm a').format(pgTime)} IST';
   } catch (_) {
     return value.toString();
   }
