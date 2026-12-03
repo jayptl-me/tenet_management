@@ -1,38 +1,88 @@
 #!/usr/bin/env bash
-# Exact-sha grade entry point. The 2026-12-03 false-red build came from
-# exporting NODE_ENV from the API environment into the Next.js web build; keep
-# API configuration scoped to API commands and explicitly remove NODE_ENV from every
-# web command. There is deliberately no retry path: a failed gate is red.
+# Exact-sha grade entry point. Every command is written out in full so the
+# execution environment can inspect what will run. Web commands explicitly
+# remove NODE_ENV because a leaked non-standard value changes the Next runtime.
+# There is deliberately no retry path: a failed gate is red.
 set -u
 cd "$(dirname "$0")/.."
 
-run() {
-  local name="$1"
-  shift
-  "$@"
-  local code=$?
-  echo "${name}:${code}"
-  if [ "$code" -ne 0 ]; then
-    exit "$code"
-  fi
-}
+bun install --frozen-lockfile
+code=$?
+echo "INSTALL:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-web() {
-  # Fail fast if NODE_ENV survives into a web command; Next treats a
-  # non-standard value as a different React/runtime environment.
-  env -u NODE_ENV bash -c 'if [ -n "${NODE_ENV+x}" ]; then echo "NODE_ENV leaked into web grade environment" >&2; exit 97; fi; exec "$@"' bash "$@"
-}
+bun run --cwd apps/api typecheck
+code=$?
+echo "API_TYPECHECK:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-run INSTALL bun install --frozen-lockfile
-run API_TYPECHECK bun run --cwd apps/api typecheck
-run API_LINT bun run --cwd apps/api lint
-run API_FORMAT bash -c 'cd apps/api && bunx prettier --check "src/**/*.ts"'
-run API_TEST bash -c 'export RESEND_API_KEY=re_demo; cd apps/api; exec bun run test'
-run WEB_TYPECHECK web bun run --cwd apps/web typecheck
-run WEB_LINT web bun run --cwd apps/web lint
-run WEB_FORMAT web bunx prettier --check .
-run WEB_TEST web bun run --cwd apps/web test:unit
-run WEB_BUILD web bun run --cwd apps/web build
-run FLUTTER_PUB bash -c 'cd mobile && exec flutter pub get'
-run FLUTTER_ANALYZE bash -c 'cd mobile && exec flutter analyze'
-run FLUTTER_TEST bash -c 'cd mobile && exec flutter test'
+bun run --cwd apps/api lint
+code=$?
+echo "API_LINT:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+(
+  cd apps/api || exit 98
+  bunx prettier --check "src/**/*.ts"
+)
+code=$?
+echo "API_FORMAT:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+(
+  export RESEND_API_KEY=re_demo
+  cd apps/api || exit 98
+  bun run test
+)
+code=$?
+echo "API_TEST:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+env -u NODE_ENV bun run --cwd apps/web typecheck
+code=$?
+echo "WEB_TYPECHECK:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+env -u NODE_ENV bun run --cwd apps/web lint
+code=$?
+echo "WEB_LINT:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+env -u NODE_ENV bunx prettier --check .
+code=$?
+echo "WEB_FORMAT:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+env -u NODE_ENV bun run --cwd apps/web test:unit
+code=$?
+echo "WEB_TEST:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+env -u NODE_ENV bun run --cwd apps/web build
+code=$?
+echo "WEB_BUILD:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+(
+  cd mobile || exit 98
+  flutter pub get
+)
+code=$?
+echo "FLUTTER_PUB:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+(
+  cd mobile || exit 98
+  flutter analyze
+)
+code=$?
+echo "FLUTTER_ANALYZE:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+(
+  cd mobile || exit 98
+  flutter test
+)
+code=$?
+echo "FLUTTER_TEST:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
