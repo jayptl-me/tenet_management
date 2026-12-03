@@ -1,9 +1,24 @@
 import { describe, expect, it } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
-import { getLinePath, LineChart, niceCeiling } from './LineChart';
+import { axisGutter, getLinePath, LineChart, niceCeiling } from './LineChart';
 
 describe('LineChart scale and geometry', () => {
+  it('sizes the axis gutter from the widest measured label plus its gap', () => {
+    const measure = (text: string) => text.length * 6.6;
+    const expected = 4 * 6.6 + 8;
+    expect(axisGutter(['0', '500', '1000'], measure)).toBeGreaterThanOrEqual(expected);
+    expect(axisGutter(['0', '500', '1000'], measure)).toBe(Math.ceil(expected));
+  });
+
+  it('widens the axis gutter when a wider money label appears', () => {
+    const measure = (text: string) => text.length * 6.6;
+    expect(axisGutter(['0'], measure)).toBeLessThan(axisGutter(['₹1,00,000'], measure));
+  });
+
+  it('keeps the axis gutter floor for an empty label set', () => {
+    expect(axisGutter([], () => 0)).toBe(24);
+  });
   it('uses readable zero-based axis tops instead of inflated raw maxima', () => {
     expect(niceCeiling(34)).toBe(40);
     expect(niceCeiling(6)).toBe(8);
