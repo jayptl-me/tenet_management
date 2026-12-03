@@ -302,7 +302,7 @@ export default function EditElectricityPage() {
                 >
                   <FormGrid>
                     <Input
-                      label="Month (YYYY-MM)"
+                      label="Billing month"
                       placeholder="2025-01"
                       error={err.month?.message}
                       {...register('month')}

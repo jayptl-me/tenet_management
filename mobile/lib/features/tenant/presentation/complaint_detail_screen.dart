@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
@@ -159,9 +158,8 @@ class _TenantComplaintDetailScreenState
                   ],
                 ),
                 const SizedBox(height: 12),
-                _kv(context, 'Category',
-                    (c['category']?.toString() ?? '--').replaceAll('_', ' ')),
-                _kv(context, 'Priority', c['priority']?.toString() ?? '--'),
+                _kv(context, 'Category', humanStatusLabel(c['category'])),
+                _kv(context, 'Priority', humanStatusLabel(c['priority'])),
                 if (roomNumber != null) _kv(context, 'Room', roomNumber),
                 _kv(context, 'Created', formatDate(c['createdAt'])),
                 if (c['updatedAt'] != null)
@@ -216,12 +214,15 @@ class _TenantComplaintDetailScreenState
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  const Icon(Icons.photo_outlined, color: AppTheme.muted),
+                  Icon(Icons.photo_outlined,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'No photos attached yet.',
-                      style: TextStyle(color: AppTheme.muted),
+                      style: TextStyle(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ),
                   if (c['status'] != 'resolved' && c['status'] != 'dismissed')

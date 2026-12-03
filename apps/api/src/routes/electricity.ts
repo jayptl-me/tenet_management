@@ -23,6 +23,7 @@ import { createNotification } from '../services/notification.service.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
+import { allocateExactShares } from '../lib/money.js';
 
 // ── Domain error helpers (real codes so FE errorParser can map them) ──
 function billLockedError(): AppError {
@@ -937,11 +938,11 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
 
       if (tenants.length === 0) continue;
 
-      const sharePerTenant =
-        Math.round((((entry.amount as number) ?? 0) / tenants.length) * 100) / 100;
+      const shares = allocateExactShares((entry.amount as number) ?? 0, tenants.length);
       const elecLabel = `Electricity Charges — ${month}`;
 
-      for (const tenant of tenants) {
+      for (const [tenantIndex, tenant] of tenants.entries()) {
+        const sharePerTenant = shares[tenantIndex] ?? 0;
         const tenantDoc = tenant as unknown as Record<string, unknown>;
         const tenantId = String(tenantDoc._id ?? '');
         try {

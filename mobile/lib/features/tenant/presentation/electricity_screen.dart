@@ -119,10 +119,10 @@ class _TenantElectricityScreenState
                           ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'What your room used and what you owe.',
                       style: TextStyle(
-                        color: AppTheme.muted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -230,13 +230,15 @@ class _TenantElectricityScreenState
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'YOUR SHARE',
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 0.8,
-                                  color: AppTheme.muted,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -347,9 +349,11 @@ class _TenantElectricityScreenState
                             const SizedBox(height: 6),
                             Text(
                               selectedReading['varianceReason'].toString(),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
-                                color: AppTheme.muted,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                                 height: 1.4,
                               ),
                             ),
@@ -448,9 +452,11 @@ class _TenantElectricityScreenState
                           ),
                           Text(
                             r['status']?.toString() ?? '',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
-                              color: AppTheme.muted,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -489,9 +495,9 @@ class _TenantElectricityScreenState
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppTheme.muted,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                   ),
                   overflow: TextOverflow.ellipsis,

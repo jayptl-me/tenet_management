@@ -263,17 +263,6 @@ notifRoutes.patch('/:id/read', async (c) => {
   });
 });
 
-// ── GET /api/v1/notifications/:id ────────────────────────
-// Admin can audit one retained notification by id, including an archived one.
-notifRoutes.get('/:id', adminOnly, async (c) => {
-  const user = c.get('user');
-  const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid notification ID');
-  const doc = await Notification.findById(id);
-  if (!doc) return notFound(c, 'Notification');
-  return c.json({ success: true, data: serializeNotification(doc, user.sub) });
-});
-
 // ── DELETE /api/v1/notifications/:id ─────────────────────
 // DELETE is the transport verb; the lifecycle is archive, never hard-delete.
 notifRoutes.delete('/:id', adminOnly, async (c) => {

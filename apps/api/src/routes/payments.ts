@@ -17,6 +17,7 @@ import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { logger } from '../lib/logger.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
+import { invoicePaymentType } from '../lib/money.js';
 import {
   updateInvoicePaymentStatus,
   findOpenInvoicePaymentRow,
@@ -986,7 +987,11 @@ payments.post(
         tenantId: tenant._id,
         invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
         amount: balance,
-        type: 'rent',
+        type: invoicePaymentType({
+          rentAmount: invoice.rentAmount as number | undefined,
+          electricityAmount: invoice.electricityAmount as number | undefined,
+          otherCharges: invoice.otherCharges as number | undefined,
+        }),
         method: 'upi',
         status: 'pending_verification',
         month: invoice.month,
@@ -1246,7 +1251,7 @@ payments.get('/:id/receipt', authGuard, async (c) => {
         address: config.address,
         phone: config.phone,
         email: config.email,
-        gstNumber: config.gstNumber,
+        ...(user.role === 'admin' ? { gstNumber: config.gstNumber } : {}),
         upiId: config.upiId,
         upiPayeeName: config.upiPayeeName,
       }

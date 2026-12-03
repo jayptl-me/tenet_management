@@ -230,7 +230,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                               ?.copyWith(
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 0.5,
-                                color: AppTheme.brandDark,
+                                color: colorScheme.primary,
                               ),
                         ),
                         const SizedBox(height: 4),

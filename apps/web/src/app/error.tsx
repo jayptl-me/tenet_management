@@ -37,6 +37,17 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
         >
           Try again
         </button>
+        <p style={{ margin: '0 0 0.25rem', fontSize: '0.875rem', opacity: 0.78 }}>
+          Nothing was lost.
+        </p>
+        <p style={{ margin: '1rem 0 0' }}>
+          <a
+            href="/login"
+            style={{ color: 'inherit', textDecoration: 'underline', textUnderlineOffset: '0.2em' }}
+          >
+            Back to sign in
+          </a>
+        </p>
       </section>
     </main>
   );
