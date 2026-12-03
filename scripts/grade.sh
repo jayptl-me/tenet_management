@@ -38,6 +38,11 @@ code=$?
 echo "API_TEST:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
+bun scripts/audit/check-font-licences.mjs
+code=$?
+echo "FONT_LICENCES:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
 env -u NODE_ENV bun run --cwd apps/web typecheck
 code=$?
 echo "WEB_TYPECHECK:${code}"

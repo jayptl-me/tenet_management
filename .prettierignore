@@ -1,1 +1,3 @@
 apps/web/next-env.d.ts
+# Licence text is legal material; a formatter must not reflow it.
+apps/web/public/fonts/**
