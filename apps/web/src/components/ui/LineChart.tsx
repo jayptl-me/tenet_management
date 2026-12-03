@@ -40,11 +40,9 @@ export interface LineChartProps {
   data: Array<Record<string, number>>;
   labels: string[];
   lines: LineChartSeries[];
-  height?: number;
+  height?: number | 'fill';
   showGrid?: boolean;
   isCurrency?: boolean;
-  /** When true, draws polyline series; when false, grouped bars (legacy dashboard style). */
-  mode?: 'line' | 'bar';
   /** Series legend under the plot (token-colored swatches). */
   showLegend?: boolean;
   /** Show subtle area gradient fill underneath curves */
@@ -63,26 +61,32 @@ export function LineChart({
   height = 220,
   showGrid = true,
   isCurrency = false,
-  mode = 'line',
   showLegend = true,
   showAreaFill = true,
 }: LineChartProps) {
   const uid = useId().replace(/:/g, '');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  const chartAreaH = height;
   const baselineH = 26;
-  const yLabelW = 58;
-  const padX = 14;
+  const padX = 48;
+  const fillHeight = height === 'fill';
+  const fixedHeight = typeof height === 'number' ? height : 220;
   const plotRef = useRef<HTMLDivElement | null>(null);
-  const [width, setWidth] = useState(600);
+  const [plotSize, setPlotSize] = useState({ width: 600, height: fixedHeight + baselineH });
 
   useLayoutEffect(() => {
     const element = plotRef.current;
     if (!element) return;
     const measure = () => {
-      const next = Math.round(element.getBoundingClientRect().width);
-      if (next > 0) setWidth((current) => (current === next ? current : next));
+      const rect = element.getBoundingClientRect();
+      const width = Math.round(rect.width);
+      const height = Math.round(rect.height);
+      if (width <= 0) return;
+      setPlotSize((current) => {
+        const nextHeight = fillHeight && height > 0 ? height : current.height;
+        if (current.width === width && current.height === nextHeight) return current;
+        return { width, height: nextHeight };
+      });
     };
     measure();
     if (typeof ResizeObserver === 'undefined') {
@@ -92,8 +96,13 @@ export function LineChart({
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [fillHeight]);
 
+  const width = plotSize.width;
+  const chartAreaH = Math.max(
+    80,
+    (fillHeight ? plotSize.height : fixedHeight + baselineH) - baselineH,
+  );
   const innerW = Math.max(1, width - padX * 2);
 
   const allValues = useMemo(
@@ -123,7 +132,7 @@ export function LineChart({
   const legend = showLegend && lines.length > 0 && (
     <div className="mt-3.5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
       {lines.map((line) => (
-        <div key={line.key} className="text-11 flex items-center gap-2 font-semibold">
+        <div key={line.key} className="text-12 flex items-center gap-2 font-semibold">
           <span
             className="h-2 w-2 shrink-0 rounded-full shadow-[var(--shadow-xs)]"
             style={{ backgroundColor: line.color || chartTokens.brand }}
@@ -134,130 +143,6 @@ export function LineChart({
       ))}
     </div>
   );
-
-  // ── Legacy Bar Mode Support ────────────────────────────
-  if (mode === 'bar') {
-    const bars = data.map((d) =>
-      lines.map((line) => {
-        const val = d[line.key] ?? 0;
-        const h = range > 0 ? ((val - minVal) / range) * chartAreaH : 0;
-        return {
-          key: line.key,
-          color: line.color,
-          height: Math.max(h, val > 0 ? 4 : 0),
-          value: val,
-        };
-      }),
-    );
-
-    return (
-      <div
-        className="w-full"
-        role="region"
-        aria-label={lines.map((l) => `${l.label} chart`).join(', ') || 'Bar chart'}
-      >
-        <div className="flex gap-0">
-          {showGrid && (
-            <div
-              className="relative flex-shrink-0 overflow-visible"
-              style={{ width: yLabelW, height: chartAreaH }}
-            >
-              {gridRows.map((gr, i) => (
-                <div
-                  key={i}
-                  className="absolute right-2 text-right"
-                  style={{ top: gr.y, transform: 'translateY(-50%)' }}
-                >
-                  <span className="text-10 font-mono font-medium whitespace-nowrap text-(--chart-axis) tabular-nums">
-                    {formatVal(gr.value)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-          <div className="relative flex-1" style={{ height: chartAreaH + baselineH }}>
-            <div
-              className="pointer-events-none absolute inset-x-0 top-0 rounded-[var(--radius-sm)] bg-(--chart-track) opacity-30"
-              style={{ height: chartAreaH }}
-              aria-hidden="true"
-            />
-            {showGrid &&
-              gridRows.map((gr, i) => (
-                <div
-                  key={i}
-                  className="pointer-events-none absolute right-0 left-0 border-t border-(--chart-grid)"
-                  style={{
-                    top: gr.y,
-                    opacity: i === gridCount ? 0.9 : 0.45,
-                    borderStyle: i === gridCount ? 'solid' : 'dashed',
-                    borderColor: i === gridCount ? 'var(--chart-grid-strong)' : 'var(--chart-grid)',
-                  }}
-                />
-              ))}
-            <div
-              className="relative flex items-end gap-1.5 sm:gap-2"
-              style={{ height: chartAreaH }}
-            >
-              {bars.map((barGroup, i) => (
-                <div
-                  key={i}
-                  className="relative flex-1 cursor-pointer"
-                  style={{ height: chartAreaH, minWidth: 24 }}
-                  onMouseEnter={() => setHoverIdx(i)}
-                  onMouseLeave={() => setHoverIdx(null)}
-                >
-                  <div className="absolute right-0 bottom-0 left-0 flex flex-row items-end justify-center gap-0.5 px-0.5">
-                    {barGroup.map((seg) => (
-                      <div
-                        key={seg.key}
-                        className="flex-1 rounded-t-[var(--chart-bar-radius)] transition-opacity duration-150"
-                        style={{
-                          height: `${seg.height}px`,
-                          backgroundColor: seg.color || chartTokens.bar,
-                          opacity: hoverIdx === null || hoverIdx === i ? 1 : 0.45,
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-            {/* Tooltip */}
-            {hoverIdx !== null && data[hoverIdx] && (
-              <div
-                className="pointer-events-none absolute top-2 z-20 transition-all duration-100"
-                style={{
-                  left: `${((hoverIdx + 0.5) / data.length) * 100}%`,
-                  transform: 'translateX(-50%)',
-                }}
-              >
-                <div className={clsx(chartTooltipClass, 'shadow-[var(--shadow-md)]')}>
-                  <p className="text-11 mb-1 border-b border-(--border-color)/50 pb-1 font-bold">
-                    {labels[hoverIdx]}
-                  </p>
-                  {lines.map((line) => (
-                    <p key={line.key} className="text-10 font-medium opacity-90">
-                      {line.label}: {formatVal(data[hoverIdx]![line.key] ?? 0)}
-                    </p>
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="mt-1 flex gap-1.5 sm:gap-2">
-              {labels.map((lab, i) => (
-                <div key={i} className="flex-1 text-center" style={{ minWidth: 24 }}>
-                  {i % labelInterval === 0 && (
-                    <span className="text-10 font-medium text-(--chart-axis)">{lab}</span>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-        {legend}
-      </div>
-    );
-  }
 
   // ── Measured Area/Line Mode ────────────────────────────
   const xForIndex = (index: number) =>
@@ -284,33 +169,17 @@ export function LineChart({
   const activeX = hoverIdx !== null ? xForIndex(hoverIdx) : null;
 
   return (
-    <div className="w-full" role="region" aria-label="Trend chart">
-      <div className="flex gap-0">
-        {/* Y-Axis Labels */}
-        {showGrid && (
-          <div
-            className="relative flex-shrink-0 overflow-visible"
-            style={{ width: yLabelW, height: chartAreaH }}
-          >
-            {gridRows.map((gr, i) => (
-              <div
-                key={i}
-                className="absolute right-2 text-right"
-                style={{ top: gr.y, transform: 'translateY(-50%)' }}
-              >
-                <span className="text-10 font-mono font-medium text-(--chart-axis) tabular-nums">
-                  {formatVal(gr.value)}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Chart Surface */}
+    <div
+      className={clsx('w-full', fillHeight && 'flex min-h-0 flex-1 flex-col')}
+      role="region"
+      aria-label="Trend chart"
+    >
+      <div className={clsx(fillHeight && 'flex min-h-0 flex-1 flex-col')}>
+        {/* Chart Surface: its left edge is the card's left edge; tick labels overlay inside it. */}
         <div
           ref={plotRef}
-          className="relative flex-1"
-          style={{ height: chartAreaH + baselineH }}
+          className={clsx('relative w-full', fillHeight && 'min-h-0 flex-1')}
+          style={fillHeight ? undefined : { height: chartAreaH + baselineH }}
           onMouseLeave={() => setHoverIdx(null)}
         >
           <svg
@@ -363,6 +232,22 @@ export function LineChart({
                   strokeOpacity={i === gridCount ? 0.9 : 0.45}
                   vectorEffect="non-scaling-stroke"
                 />
+              ))}
+
+            {/* Y-axis labels overlay the plot instead of pushing it right. */}
+            {showGrid &&
+              gridRows.map((gr, i) => (
+                <text
+                  key={`y-label-${i}`}
+                  x={6}
+                  y={Math.min(chartAreaH - 6, Math.max(7, gr.y))}
+                  fill="var(--chart-axis)"
+                  fontFamily="var(--font-mono, monospace)"
+                  fontSize={11}
+                  fontWeight={500}
+                >
+                  {formatVal(gr.value)}
+                </text>
               ))}
 
             {/* Area Fills */}
@@ -442,7 +327,7 @@ export function LineChart({
                     index === 0 ? 'start' : index === labels.length - 1 ? 'end' : 'middle'
                   }
                   fill={hoverIdx === index ? 'var(--color-text-primary)' : 'var(--chart-axis)'}
-                  fontSize={10}
+                  fontSize={11}
                   fontWeight={hoverIdx === index ? 700 : 500}
                 >
                   {label}

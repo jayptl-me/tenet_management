@@ -685,13 +685,13 @@ export default function DashboardPage() {
               }}
             />
           ) : (
-            <div className="flex flex-1 flex-col justify-between">
+            <div className="flex min-h-[280px] flex-1 flex-col">
               <LineChart
                 data={occupancyHistory.map((point) => ({
                   occupied: point.occupied,
                 }))}
                 labels={occupancyHistory.map((point) => monthTick(point.month))}
-                height={200}
+                height="fill"
                 lines={[{ key: 'occupied', color: chartTokens.brand, label: 'Residents' }]}
                 showGrid
                 showLegend
