@@ -47,7 +47,7 @@ String _statusMessage(int? status, String? backendMessage) {
     case 502:
     case 503:
     case 504:
-      return 'The server is temporarily unavailable. please try again shortly.';
+      return 'The server is temporarily unavailable. Please try again shortly.';
     default:
       return backendMessage ??
           'The request could not be completed. Please try again.';

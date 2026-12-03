@@ -137,7 +137,7 @@ export async function parseApiError(error: unknown): Promise<ParsedError> {
       };
 
       if (body?.error) {
-        const code = body.error.code ?? `HTTP_${status}`;
+        const code = body.error.code ?? (status === 403 ? 'FORBIDDEN' : `HTTP_${status}`);
         const backendMessage = body.error.message;
         // Use context-aware message: specific code translation → backend message → status default
         const message = backendMessageOrFallback(backendMessage, code, status);
