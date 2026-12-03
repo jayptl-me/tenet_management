@@ -1,0 +1,15 @@
+import { describe, expect, it } from 'bun:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import LandingPage from './page';
+
+describe('landing page proof', () => {
+  it('renders no testimonials section or invented people for an empty config', () => {
+    const html = renderToStaticMarkup(createElement(LandingPage));
+    expect(html).not.toContain('id="testimonials"');
+    expect(html).not.toContain('Rahul Sharma');
+    expect(html).not.toContain('Priya Mehta');
+    expect(html).not.toContain('99%');
+    expect(html).not.toContain('4.8');
+  });
+});
