@@ -211,7 +211,7 @@ async function seedInvoice(
     invoiceNumber: `INV-${month.replace('-', '')}-${String(next()).padStart(3, '0')}`,
     tenantId,
     month,
-    lineItems: [{ description: 'Room Rent', amount: total }],
+    lineItems: [{ description: 'Room Rent', amount: total, type: 'rent' }],
     rentAmount: total,
     electricityAmount: 0,
     otherCharges: 0,

@@ -3,6 +3,7 @@ import { Schema, model, type Document, type Model } from 'mongoose';
 export interface IInvoiceLineItemSubdoc {
   description: string;
   amount: number;
+  type: 'rent' | 'electricity' | 'other';
 }
 
 export interface IInvoiceDocument extends Document {
@@ -33,6 +34,11 @@ const lineItemSchema = new Schema<IInvoiceLineItemSubdoc>(
   {
     description: { type: String, required: [true, 'Line item description is required'] },
     amount: { type: Number, required: [true, 'Line item amount is required'], min: 0 },
+    type: {
+      type: String,
+      enum: ['rent', 'electricity', 'other'],
+      required: [true, 'Line item type is required'],
+    },
   },
   { _id: false },
 );

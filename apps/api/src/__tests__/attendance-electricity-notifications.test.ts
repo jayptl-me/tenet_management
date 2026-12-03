@@ -276,6 +276,8 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
   });
 
   it('Attendance flow: check-in, check-out, summary, and manual recording', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-03T04:30:00.000Z')); // 10:00 IST, inside the check-in window
     const { tenant, tenantToken, adminToken } = await seedTestTenant();
 
     // 1. Tenant Check-in (or check-out)
@@ -283,15 +285,14 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
       token: tenantToken,
       body: { tenantId: String(tenant._id), method: 'app' },
     });
-    // Check-in returns 201 on success (or 400 if outside check-in window in local TZ)
-    expect([200, 201, 400]).toContain(checkInRes.status);
+    expect(checkInRes.status).toBe(201);
 
     // 2. Tenant Check-out
     const checkOutRes = await req('POST', '/api/v1/attendance/check-out', {
       token: tenantToken,
       body: { tenantId: String(tenant._id) },
     });
-    expect([200, 400]).toContain(checkOutRes.status);
+    expect(checkOutRes.status).toBe(200);
 
     // 3. Admin queries today attendance board
     const todayRes = await req('GET', '/api/v1/attendance/today', {
@@ -314,6 +315,7 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
     });
     expect(manualRes.status).toBe(201);
     expect(manualRes.json.success).toBe(true);
+    vi.useRealTimers();
   });
 
   it('Electricity Billing flow: create bill with room entries, calculate share, and query list', async () => {

@@ -102,7 +102,7 @@ async function seedScenario() {
     invoiceNumber: `INV-202601-${String(n).padStart(3, '0')}`,
     tenantId: String(tenant._id),
     month: '2026-01',
-    lineItems: [{ description: 'Room Rent', amount: 12000 }],
+    lineItems: [{ description: 'Room Rent', amount: 12000, type: 'rent' }],
     rentAmount: 12000,
     electricityAmount: 0,
     otherCharges: 0,

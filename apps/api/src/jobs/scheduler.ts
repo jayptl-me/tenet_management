@@ -1,4 +1,5 @@
 import cron from 'node-cron';
+import { startOfTodayInTZ } from '../lib/dates.js';
 import { generateMonthlyInvoices, getCurrentMonth } from '../services/invoice.service.js';
 import { createNotification } from '../services/notification.service.js';
 import { Payment } from '../models/payment.js';
@@ -62,23 +63,27 @@ async function notifyOverdueInvoices(invoices: Array<Record<string, unknown>>): 
  */
 export async function runMonthlyOverdueSweep(month: string): Promise<void> {
   const now = new Date();
+  const overdueCutoff = startOfTodayInTZ(now);
 
   // The invoices the write below is about to move: captured before the write,
   // so the notification always names an invoice that really went overdue.
   const invoicesGoingOverdue = (await Invoice.find({
     status: 'sent',
-    dueDate: { $lt: now },
+    dueDate: { $lt: overdueCutoff },
     month,
   })
     .select('_id invoiceNumber month tenantId')
     .lean()) as unknown as Array<Record<string, unknown>>;
 
   await Payment.updateMany(
-    { status: 'pending', dueDate: { $lt: now }, month },
+    { status: 'pending', dueDate: { $lt: overdueCutoff }, month },
     { status: 'overdue' },
   );
 
-  await Invoice.updateMany({ status: 'sent', dueDate: { $lt: now }, month }, { status: 'overdue' });
+  await Invoice.updateMany(
+    { status: 'sent', dueDate: { $lt: overdueCutoff }, month },
+    { status: 'overdue' },
+  );
 
   await notifyOverdueInvoices(invoicesGoingOverdue);
 }
@@ -91,20 +96,24 @@ export async function runMonthlyOverdueSweep(month: string): Promise<void> {
  */
 export async function runDailyOverdueCheck(): Promise<void> {
   const now = new Date();
+  const overdueCutoff = startOfTodayInTZ(now);
 
   // The invoices the write below is about to move: captured before the write,
   // so the notification always names an invoice that really went overdue.
   const invoicesGoingOverdue = (await Invoice.find({
     status: 'sent',
-    dueDate: { $lt: now },
+    dueDate: { $lt: overdueCutoff },
   })
     .select('_id invoiceNumber month tenantId')
     .lean()) as unknown as Array<Record<string, unknown>>;
 
   const [paymentResult, invoiceResult] = await Promise.all([
-    Payment.updateMany({ status: 'pending', dueDate: { $lt: now } }, { status: 'overdue' }),
+    Payment.updateMany(
+      { status: 'pending', dueDate: { $lt: overdueCutoff } },
+      { status: 'overdue' },
+    ),
     // Never clobber partial: partially paid past-due stays partial for UI filters.
-    Invoice.updateMany({ status: 'sent', dueDate: { $lt: now } }, { status: 'overdue' }),
+    Invoice.updateMany({ status: 'sent', dueDate: { $lt: overdueCutoff } }, { status: 'overdue' }),
   ]);
 
   await notifyOverdueInvoices(invoicesGoingOverdue);

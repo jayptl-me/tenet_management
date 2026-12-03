@@ -14,7 +14,10 @@ import { Tenant } from '../models/tenant.js';
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { generateSingleInvoice } from '../services/invoice.service.js';
-import { updateInvoicePaymentStatus } from '../services/payment-status.service.js';
+import {
+  getInvoiceSettlement,
+  updateInvoicePaymentStatus,
+} from '../services/payment-status.service.js';
 import { createNotification } from '../services/notification.service.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { logger } from '../lib/logger.js';
@@ -1009,60 +1012,52 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
               (li) => !String(li.description).toLowerCase().startsWith('electricity'),
             );
             if (sharePerTenant > 0) {
-              items.push({ description: elecLabel, amount: sharePerTenant });
+              items.push({ description: elecLabel, amount: sharePerTenant, type: 'electricity' });
             }
             existing.lineItems = items;
             // pre-save recomputes totalAmount
             await existing.save();
 
-            // Re-sync open pending obligation to remaining balance
-            const paidAgg = await Payment.aggregate([
-              {
-                $match: {
-                  invoiceId: existing._id,
-                  status: 'paid',
-                },
-              },
-              { $group: { _id: null, total: { $sum: '$amount' } } },
-            ]);
-            const alreadyPaid = (paidAgg[0]?.total as number) ?? 0;
-            const residual = Math.max(0, existing.totalAmount - alreadyPaid);
-
-            const openPending = await Payment.findOne(
-              safeFilter({
-                invoiceId: existing._id,
-                status: { $in: ['pending', 'pending_verification'] },
-              }),
+            // Re-sync the open obligation from the canonical settlement. The
+            // helper matches legacy invoice keys as well as ObjectIds; a local
+            // aggregate would read those rows as zero and overwrite real paid money.
+            const settlement = await getInvoiceSettlement(
+              String(existing._id),
+              existing.totalAmount,
             );
-            if (openPending) {
-              openPending.amount = residual;
-              await openPending.save();
-            } else if (residual > 0.01) {
-              // Open residual pending for unpaid/partial, or when paid invoice total grew
-              // after electricity was added (status will flip to partial below).
-              type CreateFn = (doc: Record<string, unknown>) => Promise<unknown>;
-              const paymentCreate = Payment.create.bind(Payment) as unknown as CreateFn;
-              await paymentCreate({
-                tenantId: existing.tenantId,
-                invoiceId: existing._id,
-                amount: residual,
-                type: 'rent',
-                method: 'upi',
-                status: 'pending',
-                month,
-                dueDate: existing.dueDate ?? new Date(),
-              });
+            const residual = settlement.balance ?? existing.totalAmount;
+
+            if (residual > 0.01) {
+              const openPending = await Payment.findOne(
+                safeFilter({
+                  invoiceId: existing._id,
+                  status: { $in: ['pending', 'pending_verification'] },
+                }),
+              );
+              if (openPending) {
+                openPending.amount = residual;
+                openPending.month = existing.month;
+                openPending.dueDate = existing.dueDate ?? new Date();
+                await openPending.save();
+              } else {
+                // Open residual pending for unpaid/partial invoices, or when paid
+                // invoice total grew after electricity was added.
+                type CreateFn = (doc: Record<string, unknown>) => Promise<unknown>;
+                const paymentCreate = Payment.create.bind(Payment) as unknown as CreateFn;
+                await paymentCreate({
+                  tenantId: existing.tenantId,
+                  invoiceId: existing._id,
+                  amount: residual,
+                  type: 'rent',
+                  method: 'upi',
+                  status: 'pending',
+                  month,
+                  dueDate: existing.dueDate ?? new Date(),
+                });
+              }
             }
 
-            // Refresh invoice status from payments
-            if (alreadyPaid >= existing.totalAmount && existing.totalAmount > 0) {
-              existing.status = 'paid';
-            } else if (alreadyPaid > 0) {
-              existing.status = 'partial';
-            } else if (existing.status === 'paid' || existing.status === 'partial') {
-              existing.status = 'sent';
-            }
-            await existing.save();
+            await updateInvoicePaymentStatus(String(existing._id));
 
             updated++;
             distributed++;

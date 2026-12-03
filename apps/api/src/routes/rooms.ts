@@ -307,7 +307,7 @@ function wentOutOfService(before: unknown, after: unknown): boolean {
 const router = new Hono();
 
 // GET / — paginated list with filters
-router.get('/', authGuard, async (c) => {
+router.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
   const floorId = c.req.query('floorId');
   const sharingType = c.req.query('sharingType');
@@ -478,6 +478,31 @@ router.get('/:id', authGuard, async (c) => {
   const room = await Room.findById(id).populate('floor').lean();
   if (!room) return notFound(c, 'Room');
 
+  const authUser = c.get('user');
+  const isAdmin = authUser.role === 'admin';
+  let callerTenantId: string | null = null;
+  if (!isAdmin) {
+    if (authUser.role !== 'tenant') {
+      return c.json(
+        { success: false, error: { code: 'FORBIDDEN', message: 'Admin access required.' } },
+        403,
+      );
+    }
+    const callerTenant = await Tenant.findOne(safeFilter({ userId: authUser.sub }))
+      .select('_id roomId')
+      .lean();
+    if (!callerTenant || String(callerTenant.roomId) !== String(room._id)) {
+      return c.json(
+        {
+          success: false,
+          error: { code: 'FORBIDDEN', message: 'You can only view your own room.' },
+        },
+        403,
+      );
+    }
+    callerTenantId = String(callerTenant._id);
+  }
+
   // Look up tenant names for occupied beds
   if (room.beds && room.beds.length > 0) {
     const tenantIds = room.beds
@@ -518,12 +543,15 @@ router.get('/:id', authGuard, async (c) => {
       (room as unknown as Record<string, unknown>).beds = room.beds.map(
         (bed: { tenantId?: unknown; bedId: string; isOccupied: boolean }) => {
           const bedTenantId = bed.tenantId ? bed.tenantId.toString() : null;
-          return {
-            ...bed,
-            tenantName: bedTenantId ? (tenantNameMap.get(bedTenantId) ?? null) : null,
-            tenantMoveInDate: bedTenantId ? tenantDetailMap.get(bedTenantId)?.moveInDate : null,
-            tenantMonthlyRent: bedTenantId ? tenantDetailMap.get(bedTenantId)?.monthlyRent : null,
-          };
+          if (isAdmin) {
+            return {
+              ...bed,
+              tenantName: bedTenantId ? (tenantNameMap.get(bedTenantId) ?? null) : null,
+              tenantMoveInDate: bedTenantId ? tenantDetailMap.get(bedTenantId)?.moveInDate : null,
+              tenantMonthlyRent: bedTenantId ? tenantDetailMap.get(bedTenantId)?.monthlyRent : null,
+            };
+          }
+          return { ...bed };
         },
       );
     }

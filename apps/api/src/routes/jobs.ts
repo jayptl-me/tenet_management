@@ -1,3 +1,4 @@
+import { startOfTodayInTZ } from '../lib/dates.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import { env } from '../lib/env.js';
@@ -103,6 +104,7 @@ jobs.post('/generate-invoices', async (c) => {
 // POST /jobs/overdue-check
 jobs.post('/overdue-check', async (c) => {
   const now = new Date();
+  const overdueCutoff = startOfTodayInTZ(now);
   logger.info('Triggered job: overdue-check');
   try {
     // The invoices the write below is about to move: captured before the
@@ -110,15 +112,21 @@ jobs.post('/overdue-check', async (c) => {
     // overdue.
     const invoicesGoingOverdue = (await Invoice.find({
       status: 'sent',
-      dueDate: { $lt: now },
+      dueDate: { $lt: overdueCutoff },
     })
       .select('_id invoiceNumber month tenantId')
       .lean()) as unknown as Array<Record<string, unknown>>;
 
     const [paymentResult, invoiceResult] = await Promise.all([
-      Payment.updateMany({ status: 'pending', dueDate: { $lt: now } }, { status: 'overdue' }),
+      Payment.updateMany(
+        { status: 'pending', dueDate: { $lt: overdueCutoff } },
+        { status: 'overdue' },
+      ),
       // Preserve partial status for accounting integrity: only mark 'sent' invoices as overdue
-      Invoice.updateMany({ status: 'sent', dueDate: { $lt: now } }, { status: 'overdue' }),
+      Invoice.updateMany(
+        { status: 'sent', dueDate: { $lt: overdueCutoff } },
+        { status: 'overdue' },
+      ),
     ]);
 
     // The same bulk write the daily cron does, said out loud: every tenant
@@ -202,12 +210,13 @@ jobs.post('/send-reminders', async (c) => {
 
     // Perform the due date update
     const now = new Date();
+    const overdueCutoff = startOfTodayInTZ(now);
     // The invoices the write below is about to move: captured before the
     // write, so the notification always names an invoice that really went
     // overdue.
     const invoicesGoingOverdue = (await Invoice.find({
       status: 'sent',
-      dueDate: { $lt: now },
+      dueDate: { $lt: overdueCutoff },
       month,
     })
       .select('_id invoiceNumber month tenantId')
@@ -215,10 +224,13 @@ jobs.post('/send-reminders', async (c) => {
 
     const [paymentUpdate, invoiceUpdate] = await Promise.all([
       Payment.updateMany(
-        { status: 'pending', dueDate: { $lt: now }, month },
+        { status: 'pending', dueDate: { $lt: overdueCutoff }, month },
         { status: 'overdue' },
       ),
-      Invoice.updateMany({ status: 'sent', dueDate: { $lt: now }, month }, { status: 'overdue' }),
+      Invoice.updateMany(
+        { status: 'sent', dueDate: { $lt: overdueCutoff }, month },
+        { status: 'overdue' },
+      ),
     ]);
 
     // The reminder above is generic. The tenant whose invoice actually went
