@@ -378,7 +378,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
 
                           return ListCard(
                             title:
-                                '${formatDate(s['slotDate'])} · ${formatTime(s['slotTime'])}',
+                                '${formatDate(s['slotDate'])}\n${formatTime(s['slotTime'])}',
                             subtitle: [
                               if (s['items'] != null)
                                 '${s['items']} item${s['items'] == 1 ? '' : 's'}',
