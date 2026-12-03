@@ -720,6 +720,8 @@ function InvoicesContent() {
   ];
 
   const openInvoicesCount = agingBuckets.reduce((s, b) => s + b.count, 0);
+  const monthPending = summary?.pending ?? 0;
+  const olderOutstanding = Math.max(0, (aging?.totalOutstanding ?? 0) - monthPending);
 
   return (
     <div className="space-y-4">
@@ -770,17 +772,10 @@ function InvoicesContent() {
           {
             label: 'Outstanding · all months',
             value: agingLoading ? '—' : fmtMoney(aging?.totalOutstanding ?? 0),
-            hint: agingLoading ? undefined : `${openInvoicesCount} open invoice(s) · aging report`,
+            hint: agingLoading
+              ? undefined
+              : `${fmtMoney(monthPending)} this month · ${fmtMoney(olderOutstanding)} earlier · ${openInvoicesCount} open invoice(s)`,
             tone: 'warning',
-          },
-          {
-            label: `Pending · ${summary?.month ?? 'This Month'}`,
-            value: fmtMoney(summary?.pending ?? 0),
-            hint:
-              summary && summary.expected > 0
-                ? `${Math.max(0, Math.round((1 - summary.collected / summary.expected) * 100))}% uncollected`
-                : undefined,
-            tone: (summary?.pending ?? 0) > 0 ? 'danger' : 'success',
           },
         ]}
       >
