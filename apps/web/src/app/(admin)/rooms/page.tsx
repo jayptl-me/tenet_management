@@ -19,7 +19,7 @@ import {
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { ApiQueryError, errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
@@ -767,7 +767,7 @@ function RoomsContent() {
 
   const filtersActive = Boolean(search || floorFilter || sharingFilter || statusFilter);
   const roomListError = errorMessage(queryError);
-  const accessDenied = roomListError.toLowerCase().includes('admin access required');
+  const accessDenied = queryError instanceof ApiQueryError && queryError.code === 'FORBIDDEN';
   const deleteOccupied = deleteTarget
     ? bedsOf(deleteTarget).filter((bed) => bed.isOccupied).length
     : 0;
@@ -1141,6 +1141,8 @@ function RoomsContent() {
           data={visibleRooms}
           keyExtractor={(row: RoomRow) => row._id}
           isLoading={isLoading}
+          readFailed={Boolean(queryError)}
+          onRetry={queryError ? () => void refetchRooms() : undefined}
           onRowClick={(row) => router.push(`/rooms/${row._id}`)}
           pagination={{
             page,

@@ -2553,3 +2553,14 @@ Exact clean-clone grade at `d18442077b1db2131e17b16d6790126f78714c24` is GREEN w
 | visitor operations      | resident arrive/depart | tenant self-service stamping is absent                                    | OPEN          | queued as DQ-001 because making residents stamp gate events changes the operating model                                               |
 | typography              | numeric truth          | numbers are not consistently mono across both surfaces                    | OPEN          | queued as DQ-002 because the fix needs a shared numeric typography token                                                              |
 | dashboard chart         | axis labels            | placement is unresolved                                                   | OPEN          | queued as DQ-003 and parked for Jay as A-007; `LineChart.tsx` was not touched                                                         |
+
+## 2026-12-03 failed-read truth unit — side branch only, not yet audited
+
+| feature      | flow             | state                                                                                     | status        | proof                                                                                                                              |
+| ------------ | ---------------- | ----------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| admin tables | failed list read | a rejected read could render the empty roster copy beside a live create action            | GREEN on lane | `DataTable` owns failed-read rendering, suppresses empty/create content and shows retry; red proof preceded the component fix       |
+| notices      | empty filter     | a zero-result filter answered as if no notice existed                                     | GREEN on lane | filter-empty copy now follows the tenants pattern and offers to clear filters                                                       |
+| rooms        | denied read      | denial visibility depended on the API's English sentence                                  | GREEN on lane | the denied state keys on machine code `FORBIDDEN`; existing denied-state unit tests pass                                             |
+| sidebar      | bottom scroll fade | the bottom fade could cover a whole navigation row and make it read disabled              | GREEN on lane | the fade is reduced to a short scroll hint while bottom clearance keeps rows scrollable clear of it                                  |
+
+This section is side-branch-only on `unit/failed-read-empty`, not merged and not yet audited.
