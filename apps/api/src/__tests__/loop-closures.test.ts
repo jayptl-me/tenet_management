@@ -248,7 +248,7 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     expect(mine).toHaveLength(1);
     expect(mine[0]!.type).toBe('payment_verified');
     expect(mine[0]!.title).toBe('Payment verified');
-    expect(String(mine[0]!.body)).toContain('9000.00');
+    expect(String(mine[0]!.body)).toContain('₹9,000');
     expect(dataOf(mine[0]!).paymentId).toBe(paymentId);
     expect(dataOf(mine[0]!).invoiceId).toBe(invoiceId);
 
@@ -344,7 +344,7 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     expect(mine[0]!.type).toBe('payment_reminder');
     expect(mine[0]!.title).toBe('Invoice issued');
     expect(String(mine[0]!.body)).toContain(String(invoice.invoiceNumber));
-    expect(String(mine[0]!.body)).toContain('2026-04');
+    expect(String(mine[0]!.body)).toContain('April 2026');
     expect(dataOf(mine[0]!).invoiceId).toBe(String(invoice._id));
   });
 

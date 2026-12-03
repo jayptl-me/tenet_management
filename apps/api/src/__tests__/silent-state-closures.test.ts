@@ -382,7 +382,7 @@ describe('Silent state closures: the state changes that used to happen in silenc
     expect(mine[0]!.type).toBe('electricity_bill');
     expect(String(mine[0]!.body)).toContain('INV-202610');
     expect(String(mine[0]!.body)).toContain('do not owe');
-    expect(String(mine[0]!.body)).toContain('2026-10');
+    expect(String(mine[0]!.body)).toContain('October 2026');
   });
 
   it('a successful distribution writes the same bill id and share the bill detail prints', async () => {
@@ -458,7 +458,7 @@ describe('Silent state closures: the state changes that used to happen in silenc
     expect(mine).toHaveLength(1);
     expect(mine[0]!.type).toBe('payment_reminder');
     expect(String(mine[0]!.body)).toContain('INV-202001');
-    expect(String(mine[0]!.body)).toContain('2020-01');
+    expect(String(mine[0]!.body)).toContain('January 2020');
     expect(dataOf(mine[0]!).invoiceId).toBe(invoiceId);
 
     expect(await notificationsFor(adminId)).toHaveLength(0);

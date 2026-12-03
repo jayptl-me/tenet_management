@@ -7,6 +7,7 @@ import { adminOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
 import { LaundrySlot } from '../models/laundrySlot.js';
 import { requireFeature } from '../middleware/featureFlags.js';
+import { formatHumanDate } from '../lib/presentation.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType } from '@pg/types';
@@ -437,7 +438,7 @@ laundry.put('/:id', authGuard, adminOnly, zValidator('json', updateSlotSchema), 
   if (body.status === 'confirmed' && previousStatus !== 'confirmed') {
     await notifyTenantOfLaundrySlot(slot.tenantId, {
       title: 'Laundry slot confirmed',
-      body: `Your laundry slot on ${slot.slotDate} at ${slot.slotTime} is confirmed. Please bring your laundry at that time.`,
+      body: `Your laundry slot on ${formatHumanDate(slot.slotDate)} at ${slot.slotTime} is confirmed. Please bring your laundry at that time.`,
       type: 'service_update',
       data: { slotId: String(slot._id), status: 'confirmed' },
     });

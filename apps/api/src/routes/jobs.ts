@@ -8,6 +8,7 @@ import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
 import { WashingMachine } from '../models/washingMachine.js';
 import { logger } from '../lib/logger.js';
+import { formatHumanMonth } from '../lib/presentation.js';
 
 const jobs = new Hono();
 
@@ -63,7 +64,7 @@ async function notifyOverdueInvoices(invoices: Array<Record<string, unknown>>): 
         targetIds: [String(userId)],
         title: 'Invoice overdue',
         body:
-          `Your invoice ${invoiceNumber} for ${month} is now overdue. ` +
+          `Your invoice ${invoiceNumber} for ${formatHumanMonth(month)} is now overdue. ` +
           `Please settle the pending amount.`,
         type: 'payment_reminder',
         data: { invoiceId, invoiceNumber, month },
@@ -188,7 +189,7 @@ jobs.post('/send-reminders', async (c) => {
           targetType: 'individual',
           targetIds: [userId],
           title: 'Payment Reminder',
-          body: `You have pending or overdue dues for ${month}. Please settle your payment to avoid late penalties.`,
+          body: `You have pending or overdue dues for ${formatHumanMonth(month)}. Please settle your payment to avoid late penalties.`,
           type: 'payment_reminder',
           data: { month },
           sendPush: true,
