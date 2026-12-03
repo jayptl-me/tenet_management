@@ -22,7 +22,8 @@ class AuthRepository {
       parse: (d) => Map<String, dynamic>.from(d as Map),
     );
 
-    final user = AppUser.fromJson(Map<String, dynamic>.from(data['user'] as Map));
+    final user =
+        AppUser.fromJson(Map<String, dynamic>.from(data['user'] as Map));
     final tokens = AuthTokens(
       accessToken: data['accessToken'] as String? ?? '',
       refreshToken: data['refreshToken'] as String? ?? '',
@@ -116,11 +117,13 @@ class AuthRepository {
   }
 
   /// Request a password-reset email. Always succeeds for security (no enumeration).
-  Future<void> forgotPassword({required String email}) async {
-    await _api.postJson(
+  Future<String> forgotPassword({required String email}) async {
+    return _api.postJson(
       'auth/forgot-password',
       body: {'email': email.trim().toLowerCase()},
-      parse: (_) => null,
+      parse: (data) =>
+          (data as Map<String, dynamic>)['message'] as String? ??
+          'If an account exists with this email, a password reset link has been sent.',
     );
   }
 }

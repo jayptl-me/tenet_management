@@ -75,6 +75,7 @@ class _TenantComplaintDetailScreenState
       final url = await repository.uploadComplaintPhoto(
         filename: picked.name,
         bytes: bytes,
+        contentType: picked.mimeType,
       );
       await repository.appendComplaintPhotos(widget.complaintId, [url]);
       if (!mounted) return;

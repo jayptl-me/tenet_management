@@ -255,9 +255,7 @@ function NewPaymentForm() {
   );
   const invoices = useMemo(
     () =>
-      (payableInvoices ?? []).filter((inv) =>
-        ['draft', 'sent', 'partial', 'overdue'].includes(inv.status),
-      ),
+      (payableInvoices ?? []).filter((inv) => ['sent', 'partial', 'overdue'].includes(inv.status)),
     [payableInvoices],
   );
 
@@ -900,7 +898,7 @@ function NewPaymentForm() {
                       {remainingAfter === 0
                         ? 'this amount would settle the invoice'
                         : `${fmtMoney(remainingAfter)} would still be due`}
-                      . The office decides the invoice status when the payment is saved.
+                      . The server updates the invoice status when the payment is saved.
                     </>
                   )}
                 </p>

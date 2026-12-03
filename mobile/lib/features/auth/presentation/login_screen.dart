@@ -162,14 +162,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   localError = null;
                                 });
                                 try {
-                                  await ref
+                                  final message = await ref
                                       .read(authRepositoryProvider)
                                       .forgotPassword(email: emailCtrl.text);
                                   if (!ctx.mounted) return;
                                   setSheetState(() {
                                     sending = false;
-                                    successMessage =
-                                        'If an account exists with this email, a password reset link has been sent.';
+                                    successMessage = message;
                                   });
                                 } on ApiException catch (e) {
                                   setSheetState(() {
@@ -267,7 +266,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       prefixIcon: Icon(Icons.email_outlined),
                     ),
                     validator: (v) {
-                      if (v == null || v.trim().isEmpty) return 'Email required';
+                      if (v == null || v.trim().isEmpty) {
+                        return 'Email required';
+                      }
                       if (!v.contains('@')) return 'Enter a valid email';
                       return null;
                     },
@@ -322,8 +323,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             onPressed: _submitting
                                 ? null
                                 : () => _fillDemo(
-                                    'rahul@example.com',
-                                  ),
+                                      'rahul@example.com',
+                                    ),
                             icon: const Icon(Icons.person_outline, size: 16),
                             label: const Text('Demo tenant'),
                           ),
@@ -334,8 +335,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             onPressed: _submitting
                                 ? null
                                 : () => _fillDemo(
-                                    'rajesh.sharma@example.com',
-                                  ),
+                                      'rajesh.sharma@example.com',
+                                    ),
                             icon: const Icon(Icons.family_restroom, size: 16),
                             label: const Text('Demo guardian'),
                           ),

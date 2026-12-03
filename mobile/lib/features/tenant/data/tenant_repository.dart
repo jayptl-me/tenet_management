@@ -8,6 +8,16 @@ final tenantRepositoryProvider = Provider<TenantRepository>(
   (ref) => TenantRepository(ref.watch(apiClientProvider)),
 );
 
+String? _imageContentTypeForFilename(String filename) {
+  final ext = filename.split('.').last.toLowerCase();
+  return switch (ext) {
+    'jpg' || 'jpeg' => 'image/jpeg',
+    'png' => 'image/png',
+    'webp' => 'image/webp',
+    _ => null,
+  };
+}
+
 class TenantRepository {
   TenantRepository(this._api);
   final ApiClient _api;
@@ -70,12 +80,16 @@ class TenantRepository {
   Future<String> uploadComplaintPhoto({
     required String filename,
     required List<int> bytes,
+    String? contentType,
   }) async {
+    final type =
+        contentType ?? _imageContentTypeForFilename(filename) ?? 'image/jpeg';
     final data = await _api.postMultipartBytes(
       'complaints/upload-photo',
       fieldName: 'file',
       filename: filename,
       bytes: bytes,
+      contentType: type,
     );
     if (data is Map && data['url'] != null) return data['url'].toString();
     throw StateError('The server did not return the stored photo URL.');

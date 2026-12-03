@@ -15,6 +15,7 @@ import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { generateSingleInvoice } from '../services/invoice.service.js';
 import {
+  findOpenInvoicePaymentRow,
   getInvoiceSettlement,
   updateInvoicePaymentStatus,
 } from '../services/payment-status.service.js';
@@ -1008,9 +1009,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
             // Update electricity on existing invoice (amounts are source of truth)
             existing.electricityAmount = sharePerTenant;
             existing.electricityBillId = id as unknown as typeof existing.electricityBillId;
-            const items = (existing.lineItems ?? []).filter(
-              (li) => !String(li.description).toLowerCase().startsWith('electricity'),
-            );
+            const items = (existing.lineItems ?? []).filter((li) => li.type !== 'electricity');
             if (sharePerTenant > 0) {
               items.push({ description: elecLabel, amount: sharePerTenant, type: 'electricity' });
             }
@@ -1028,12 +1027,10 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
             const residual = settlement.balance ?? existing.totalAmount;
 
             if (residual > 0.01) {
-              const openPending = await Payment.findOne(
-                safeFilter({
-                  invoiceId: existing._id,
-                  status: { $in: ['pending', 'pending_verification'] },
-                }),
-              );
+              const openPendingRow = await findOpenInvoicePaymentRow(String(existing._id));
+              const openPending = openPendingRow?._id
+                ? await Payment.findById(String(openPendingRow._id))
+                : null;
               if (openPending) {
                 openPending.amount = residual;
                 openPending.month = existing.month;

@@ -17,6 +17,7 @@ import { ElectricityBill } from '../models/electricityBill.js';
 import { AppConfig } from '../models/appConfig.js';
 import { generateSingleInvoice, generateMonthlyInvoices } from '../services/invoice.service.js';
 import {
+  findOpenInvoicePaymentRow,
   getInvoiceBalance,
   getInvoiceBalances,
   getInvoiceSettlement,
@@ -903,10 +904,8 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
   if (body.status === 'sent' && currentStatus === 'draft') {
     // Releasing a draft is an office transition, not a money consequence. The
     // issued invoice and its full open obligation become visible together.
-    const openRow = await Payment.findOne(
-      safeFilter({ invoiceId: invoice._id, status: { $in: ['pending', 'pending_verification'] } }),
-    );
-    if (!openRow && invoice.totalAmount > 0) {
+    const openRowRef = await findOpenInvoicePaymentRow(String(invoice._id));
+    if (!openRowRef && invoice.totalAmount > 0) {
       await paymentCreate({
         tenantId: invoice.tenantId,
         invoiceId: invoice._id as mongoose.Types.ObjectId,
