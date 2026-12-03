@@ -215,10 +215,19 @@ class ApiClient {
   }) async {
     try {
       final formData = FormData();
+      DioMediaType? mediaType;
+      if (contentType != null && contentType.contains('/')) {
+        final parts = contentType.split('/');
+        mediaType = DioMediaType(parts.first, parts.last);
+      }
       formData.files.add(
         MapEntry(
           fieldName,
-          MultipartFile.fromBytes(bytes, filename: filename),
+          MultipartFile.fromBytes(
+            bytes,
+            filename: filename,
+            contentType: mediaType,
+          ),
         ),
       );
       final res = await _dio.post(_normalizePath(path), data: formData);

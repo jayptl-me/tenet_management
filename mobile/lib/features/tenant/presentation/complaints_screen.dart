@@ -529,6 +529,7 @@ class _RaiseComplaintBottomSheetState
       final url = await ref.read(tenantRepositoryProvider).uploadComplaintPhoto(
             filename: picked.name,
             bytes: bytes,
+            contentType: picked.mimeType,
           );
       if (!mounted) return;
       setState(() {
