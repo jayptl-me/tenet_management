@@ -320,7 +320,7 @@ class _TenantInvoiceDetailScreenState
                   final m = item is Map ? Map<String, dynamic>.from(item) : {};
                   return ListTile(
                     dense: true,
-                    title: Text(m['description']?.toString() ?? '--'),
+                    title: Text(humanizeMonthText(m['description'])),
                     trailing: Text(formatMoney(m['amount'] as num?),
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                   );
