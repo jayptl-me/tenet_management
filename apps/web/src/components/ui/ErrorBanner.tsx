@@ -5,6 +5,7 @@ import { clsx } from 'clsx';
 import { motion } from 'motion/react';
 import { fadeInUp } from '@/lib/animations';
 import type { ReactNode } from 'react';
+import { Button } from './Button';
 
 type ErrorBannerVariant = 'error' | 'warning' | 'info';
 
@@ -25,6 +26,8 @@ export interface ErrorBannerProps {
   variant?: ErrorBannerVariant;
   animate?: boolean;
   className?: string;
+  onRetry?: () => void;
+  retryLabel?: string;
 }
 
 export function ErrorBanner({
@@ -32,6 +35,8 @@ export function ErrorBanner({
   variant = 'error',
   animate = true,
   className,
+  onRetry,
+  retryLabel = 'Try again',
 }: ErrorBannerProps) {
   if (!message) return null;
 
@@ -44,7 +49,12 @@ export function ErrorBanner({
       )}
     >
       <span className="flex-shrink-0">{iconMap[variant]}</span>
-      <p>{message}</p>
+      <p className="min-w-0 flex-1">{message}</p>
+      {onRetry && (
+        <Button variant="outline" size="xs" onClick={onRetry} animate={false}>
+          {retryLabel}
+        </Button>
+      )}
     </div>
   );
 

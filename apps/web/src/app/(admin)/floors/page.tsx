@@ -170,6 +170,7 @@ function FloorsContent() {
     data: floors = EMPTY_FLOORS,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchFloors,
   } = useApiQuery<FloorOverviewRow[]>(FLOORS_KEY, 'floors/overview');
   const queryErrorMessage = errorMessage(queryError);
 
@@ -398,7 +399,10 @@ function FloorsContent() {
         }
       />
 
-      <ErrorBanner message={queryErrorMessage || error} />
+      <ErrorBanner
+        message={queryErrorMessage || error}
+        onRetry={queryErrorMessage ? () => void refetchFloors() : undefined}
+      />
 
       {deleteResult && (
         <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3 text-xs font-semibold text-(--color-warning-800)">

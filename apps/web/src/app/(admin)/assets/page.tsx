@@ -202,6 +202,7 @@ function AssetsContent() {
     data: listBody,
     isPending: listPending,
     error: listError,
+    refetch: refetchAssets,
   } = useApiBodyQuery<AssetsListBody>(
     [...ASSETS_LIST_KEY, page, perPage, statusFilter, categoryFilter, search],
     `assets?${listParams.toString()}`,
@@ -216,14 +217,16 @@ function AssetsContent() {
    * takes a filter and neither is paginated, so the two numbers are the
    * register's, not the page's.
    */
-  const { data: lowStockRows, error: lowStockError } = useApiQuery<AssetRow[]>(
-    LOW_STOCK_KEY,
-    'assets/low-stock',
-  );
-  const { data: serviceDueRows, error: serviceDueError } = useApiQuery<AssetRow[]>(
-    SERVICE_DUE_KEY,
-    'assets/service-due',
-  );
+  const {
+    data: lowStockRows,
+    error: lowStockError,
+    refetch: refetchLowStock,
+  } = useApiQuery<AssetRow[]>(LOW_STOCK_KEY, 'assets/low-stock');
+  const {
+    data: serviceDueRows,
+    error: serviceDueError,
+    refetch: refetchServiceDue,
+  } = useApiQuery<AssetRow[]>(SERVICE_DUE_KEY, 'assets/service-due');
 
   /**
    * The counts behind the status tabs.
@@ -672,7 +675,18 @@ function AssetsContent() {
         }
       />
 
-      <ErrorBanner message={fetchErrorMessage || error} />
+      <ErrorBanner
+        message={fetchErrorMessage || error}
+        onRetry={
+          listError
+            ? () => void refetchAssets()
+            : lowStockError
+              ? () => void refetchLowStock()
+              : serviceDueError
+                ? () => void refetchServiceDue()
+                : undefined
+        }
+      />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">

@@ -783,7 +783,10 @@ function ComplaintsContent() {
         }
       />
 
-      <ErrorBanner message={fetchErrorMessage || statsErrorMessage || error} />
+      <ErrorBanner
+        message={fetchErrorMessage || statsErrorMessage || error}
+        onRetry={fetchErrorMessage ? () => void activeQuery.refetch() : undefined}
+      />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">

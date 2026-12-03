@@ -354,6 +354,7 @@ function VisitorsContent() {
     data,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchVisitors,
   } = useApiBodyQuery<VisitorsListBody>(
     [...VISITORS_KEY, page, perPage, statusFilter, search, tenantFilter],
     `visitors?${listParams.toString()}`,
@@ -802,7 +803,10 @@ function VisitorsContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(queryError) || error} />
+      <ErrorBanner
+        message={errorMessage(queryError) || error}
+        onRetry={queryError ? () => void refetchVisitors() : undefined}
+      />
       {!queryError && countErrorMessage ? <ErrorBanner message={countErrorMessage} /> : null}
 
       {writeResult && (

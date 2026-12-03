@@ -320,6 +320,7 @@ function TenantsContent() {
     data: listBody,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchTenants,
   } = useApiBodyQuery<TenantsListBody>(
     [...TENANTS_LIST_KEY, page, perPage, search, statusFilter, floorFilter],
     `tenants?${listParams.toString()}`,
@@ -716,7 +717,10 @@ function TenantsContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(queryError) || error} />
+      <ErrorBanner
+        message={errorMessage(queryError) || error}
+        onRetry={queryError ? () => void refetchTenants() : undefined}
+      />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">

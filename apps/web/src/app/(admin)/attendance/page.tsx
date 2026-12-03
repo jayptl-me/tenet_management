@@ -421,6 +421,7 @@ function AttendanceContent() {
     data: listBody,
     isPending: listLoading,
     error: listError,
+    refetch: refetchAttendance,
   } = useApiBodyQuery<AttendanceListBody>(
     [
       ...ATTENDANCE_LIST_KEY,
@@ -1022,7 +1023,10 @@ function AttendanceContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(listError) || error} />
+      <ErrorBanner
+        message={errorMessage(listError) || error}
+        onRetry={listError ? () => void refetchAttendance() : undefined}
+      />
       {!listError && countErrorMessage ? <ErrorBanner message={countErrorMessage} /> : null}
       {boardErrorMessage ? <ErrorBanner message={boardErrorMessage} /> : null}
 
