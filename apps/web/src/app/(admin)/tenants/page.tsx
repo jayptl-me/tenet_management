@@ -661,6 +661,7 @@ function TenantsContent() {
           </div>
         );
       },
+      className: 'hidden xl:table-cell',
     },
     {
       header: 'Owes now',
