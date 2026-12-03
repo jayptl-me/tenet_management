@@ -569,7 +569,12 @@ if (tenants.length >= 3 && admin) {
     )
       inserted.visitors += 1;
 
-    const visitor = await db.collection('visitors').findOne({ visitorName, tenantId: tenant._id });
+    const visitor = await db
+      .collection('visitors')
+      .findOne(
+        { visitorName, tenantId: tenant._id, archivedAt: null, isArchived: { $ne: true } },
+        { sort: { createdAt: -1 } },
+      );
     if (visitor?.approvedBy) {
       const approvalExists = await db.collection('auditlogs').findOne({
         action: 'visitor_approve',
@@ -821,9 +826,65 @@ if (tenants.length >= 3 && admin) {
       createdAt: passRegistration,
       updatedAt: now,
     };
-    if (canonical)
+    let passId = canonical?._id;
+    if (canonical) {
       await db.collection('visitors').updateOne({ _id: canonical._id }, { $set: passData });
-    else await db.collection('visitors').insertOne(passData);
+    } else {
+      passId = (await db.collection('visitors').insertOne(passData)).insertedId;
+    }
+
+    const writePassAudit = async (action, details, timestamp) => {
+      const filter = {
+        action,
+        resource: 'visitor',
+        resourceId: String(passId),
+      };
+      if (details?.transition) filter['details.transition'] = details.transition;
+      const row = {
+        userId: admin._id,
+        action,
+        resource: 'visitor',
+        resourceId: String(passId),
+        details,
+        timestamp,
+        createdAt: timestamp,
+      };
+      const existingAudit = await db.collection('auditlogs').findOne(filter);
+      if (existingAudit)
+        await db.collection('auditlogs').updateOne({ _id: existingAudit._id }, { $set: row });
+      else await db.collection('auditlogs').insertOne(row);
+    };
+    await writePassAudit(
+      'create',
+      { visitorName, visitorPhone, purpose, tenantId: String(tenant._id) },
+      passRegistration,
+    );
+    await writePassAudit(
+      'visitor_approve',
+      { previousStatus: 'cancelled', status: 'expected' },
+      new Date(passRegistration.getTime() + 5 * 60000),
+    );
+    if (checkIn) {
+      await writePassAudit(
+        'update',
+        { transition: 'arrive', previousStatus: 'expected', status: 'arrived' },
+        checkIn,
+      );
+    }
+    if (checkOut) {
+      await writePassAudit(
+        'update',
+        { transition: 'depart', previousStatus: 'arrived', status: 'departed' },
+        checkOut,
+      );
+    }
+    if (status === 'cancelled') {
+      await writePassAudit(
+        'update',
+        { transition: 'cancel', previousStatus: 'expected', status: 'cancelled' },
+        new Date(passRegistration.getTime() + 10 * 60000),
+      );
+    }
   }
 
   inserted.attendance = 0;
