@@ -9,7 +9,7 @@ const bannedWrites = [
   'deleteMany(',
   '.remove(',
 ];
-const sourceRoots = ['src/routes', 'src/models'];
+const sourceRoots = ['src/routes', 'src/models', 'src/scripts', 'src/lib'];
 
 function scanText(file: string, text: string): string[] {
   const offenders: string[] = [];
@@ -41,7 +41,7 @@ describe('hard-delete guard', () => {
     ]);
   });
 
-  it('routes and models contain no hard-delete writes', () => {
+  it('routes, models, scripts and lib contain no hard-delete writes', () => {
     const offenders = sourceRoots.flatMap((root) =>
       tsFiles(root).flatMap((file) => scanText(file, readFileSync(file, 'utf8'))),
     );

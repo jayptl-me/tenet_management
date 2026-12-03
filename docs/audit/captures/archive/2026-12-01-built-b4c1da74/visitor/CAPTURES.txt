@@ -1,0 +1,12 @@
+capture_manifest_sha: b4c1da7455e9302240e79ec69fd0d5f2e85df0e0
+captured_at: 2026-12-02T17:16:00Z
+capture_command: focused certification batch (admin visitors, visitor desk, tenant portal, guardian portal)
+
+batch-visitor-check-out-detail-dark.png sha256:adc3e5b12ba915cae07b0c0f898c105af30a6903906d7f85df850c23b3a13b3e bytes:182448
+batch-visitor-check-out-detail-light.png sha256:66d7f041e402657bab9a5c807f3d8d1608b56a8ae57cff09211cdf8602eae74a bytes:168370
+batch-visitor-desk-check-out-dark.png sha256:ebb5d2db380b06fca31d2edcbedb9a83c767416941e3e0d6cbea969c77c641f7 bytes:108688
+batch-visitor-desk-check-out-light.png sha256:12c56b14440f7fbbf82dd8c812d23cff1c9ee28556bc8a322d8a9d4b5a858b77 bytes:99938
+batch-visitor-desk-on-site-dark.png sha256:3db80ecabcbb697fb9e15db8f3bb2504c3e45d500f0259a15d51cebaeaea2be5 bytes:106408
+batch-visitor-desk-on-site-light.png sha256:0f26b720173441ef7bff1253728c93a70050fb1512d0de8b5c0dc877457ba2db bytes:97629
+batch-visitor-desk-queue-dark.png sha256:c5c76b2cf424a9085f77082cd863b2932988fad6555d32114b8208ac3f896f88 bytes:143711
+batch-visitor-desk-queue-light.png sha256:ce7f94ff91c946e46169a8dcf6468275403a7dfe46f2bb44387fbe4e4ef4787c bytes:134866

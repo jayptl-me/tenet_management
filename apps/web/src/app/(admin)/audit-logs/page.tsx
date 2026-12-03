@@ -88,7 +88,6 @@ const ACTION_LABELS: Record<
 > = {
   create: { label: 'Created', variant: 'success' },
   update: { label: 'Updated', variant: 'info' },
-  delete: { label: 'Deleted', variant: 'danger' },
   login: { label: 'Login', variant: 'info' },
   logout: { label: 'Logout', variant: 'neutral' },
   payment_verify: { label: 'Payment Verified', variant: 'success' },
