@@ -588,10 +588,9 @@ export function Sidebar() {
         </div>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-12"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-4"
           style={{
-            background:
-              'linear-gradient(to top, var(--color-surface-100) 0%, color-mix(in srgb, var(--color-surface-100) 72%, transparent) 58%, transparent 100%)',
+            background: 'linear-gradient(to top, var(--color-surface-100) 0%, transparent 100%)',
           }}
         />
       </div>
