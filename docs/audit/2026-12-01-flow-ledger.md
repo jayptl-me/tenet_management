@@ -2427,3 +2427,12 @@ Automated checks before commit: root typecheck exit 0; lint exit 0; Flutter anal
 | invoices   | money strip               | all-months outstanding and this-month pending repeated the same number as though they were two debts | GREEN on lane | the strip keeps one outstanding figure and splits it in the hint as this month plus earlier months, instead of rendering the overlapping pending figure again                                                                                                                                                                                                                                                                                             |
 
 Automated checks before commit: root typecheck exit 0; lint exit 0; API tests 32/32 files and 206/206 tests; web unit tests 31/31 across 6 files. Exact-sha proof at `41366f3880d187bc46258091d0be1a06bd741d15`: clean-clone grade `GRADE_DONE=0`; capture batch `docs/audit/captures/2026-12-03-round1-final-v3` covers 113 screens/226 images with zero missing pairs, zero identical pairs, zero unclaimed images and zero duplicate cross-image groups. Dashboard chart measurement at 1440px: 11px computed axis type/14px rendered label box, title-left x 1078.33 equals plot-left x 1078.33, and the legend-to-footer gap is 16px. This section is lane-only, not yet audited.
+
+## 2026-12-03 deletion-rule unit — lane only, not yet audited
+
+| feature | flow | state | status | proof |
+| --- | --- | --- | --- | --- |
+| governance | money and history deletion | money records could still be wiped by fixture code and the UI called archive writes deletes | GREEN on lane | product law records Jay's void/reverse rule; routes and models have a scanner test with a negative control; the unreachable room delete hook is removed; dashboard telemetry archives its own prior fixture invoices/payments instead of deleting them; archive/withdraw copy matches the server lifecycle |
+| audit evidence | superseded capture batches | 29 obsolete capture batches occupied the live evidence root | GREEN on lane | every non-live capture batch is moved under `docs/audit/captures/archive/` with `ARCHIVE-MANIFEST.txt` naming batch, file count, byte size and build sha; the live `2026-12-03-round1-final-v3` batch is untouched |
+
+Automated checks before commit: focused hard-delete guard 2/2; API typecheck exit 0; web typecheck exit 0. Full exact grade and browser proof are pending the post-commit clean clone. This section is lane-only, not yet audited.

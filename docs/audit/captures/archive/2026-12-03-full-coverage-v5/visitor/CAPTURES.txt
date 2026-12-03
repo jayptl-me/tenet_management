@@ -1,0 +1,13 @@
+capture_manifest_sha: c0a1879e6da3651930ae6b8ee8dfcf2e6090587d
+captured_at: 2026-12-02T22:10:15.361Z
+capture_command: exact-sha admin+visitor+tenant+guardian certification batch
+screens: 3
+images: 6
+unclaimed_legacy_images_present_not_evidence: 0
+
+batch-visitor-portal-phone-home-dark.png sha256:1fe211d9782e32c72596562ab92bd6bde9142d52096435db3db8cd7d16779e75 bytes:30994
+batch-visitor-portal-phone-home-light.png sha256:9b17a4e3eaa4ca4f452e3be7df203abf274c33be6f698fdfbca6f3f6414960ab bytes:31522
+batch-visitor-portal-phone-register-dark.png sha256:e9568f209e3fbc0652f924ae4ad29f324268b65879adb53074ba246fe7a5e0ed bytes:24940
+batch-visitor-portal-phone-register-light.png sha256:f1d453d6708e4d254b88a25fdf36f0487d1c8e027243ce5b42795c86890ac2aa bytes:25318
+batch-visitor-portal-phone-status-dark.png sha256:c141bf01d82c225ea2011329e9160b0615dfdd4f762ce6c8f8d0088da9fb5e91 bytes:19478
+batch-visitor-portal-phone-status-light.png sha256:28af9f840d22d977bd82ce6ab4f7574ce6689eddc81d476f6f0c0c7cabe7c23d bytes:19882

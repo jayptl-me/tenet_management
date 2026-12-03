@@ -127,8 +127,8 @@ function auditSummary(entry: AuditEntry): string {
     const status = typeof details.status === 'string' ? details.status : 'operational';
     return `The row was created for ${serviceType} in state ${status}.`;
   }
-  if (entry.action === 'delete') {
-    return `The row of ${serviceType} was removed. The floor loses the service until the seed creates it again, and the residents were not told.`;
+  if (entry.action === 'archive') {
+    return `The row of ${serviceType} was archived. The record and its audit line stay readable, and the floor loses the service until the office provisions it again.`;
   }
   const previous = typeof details.previousStatus === 'string' ? details.previousStatus : null;
   const status = typeof details.status === 'string' ? details.status : null;
@@ -309,11 +309,11 @@ export default function ServiceDetailPage() {
   }, [queryClient, id]);
 
   /**
-   * Remove the row of this service.
+   * Archive the row of this service.
    *
-   * The office deletes the row and writes a delete entry in the audit log. It
-   * is a hard delete: the floor loses the service until the seed creates it
-   * again, and the residents of the floor are not told.
+   * The office archives the row and writes an archive entry in the audit log.
+   * The record and its audit line stay readable; the floor loses the service
+   * until the office provisions it again, and the residents are not told.
    */
   const handleRemove = async () => {
     if (!service) return;
@@ -373,7 +373,7 @@ export default function ServiceDetailPage() {
             </Button>
             <Button variant="outline" size="sm" onClick={() => setRemoveOpen(true)}>
               <Trash2 className="h-4 w-4" />
-              Remove the row
+              Archive the row
             </Button>
           </div>
         ) : undefined
@@ -589,7 +589,7 @@ export default function ServiceDetailPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge
                         variant={
-                          entry.action === 'delete'
+                          entry.action === 'archive'
                             ? 'danger'
                             : entry.action === 'create'
                               ? 'success'
@@ -633,9 +633,9 @@ export default function ServiceDetailPage() {
 
       <ConfirmModal
         open={removeOpen}
-        title="Remove this service row"
-        message={`The office deletes the row of ${serviceLabel} on ${floorLabelText} and writes a delete entry in the audit log. The floor loses the service until the seed creates it again, and the residents of the floor are not told.`}
-        confirmLabel="Remove the row"
+        title="Archive this service row"
+        message={`The office archives the row of ${serviceLabel} on ${floorLabelText} and writes an archive entry in the audit log. The row and its audit line stay readable, and the floor loses the service until the office provisions it again, and the residents of the floor are not told.`}
+        confirmLabel="Archive the row"
         loading={removing}
         onConfirm={() => void handleRemove()}
         onCancel={() => setRemoveOpen(false)}

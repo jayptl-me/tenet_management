@@ -266,3 +266,12 @@ measured; `complaints/page.tsx:286-288` reads dates only);
 `apps/web/src/app/(admin)/dashboard/page.tsx:788,812`; `apps/api/src/routes/enquiries.ts:68-80`;
 `apps/api/src/models/visitor.ts:56`; `mobile/lib/features/shared/widgets/portal_widgets.dart:32-33,144-175`;
 `apps/web/src/components/ui/ResponsiveContainer.tsx`, `KpiHeader.tsx`, `StatusTabs.tsx`, `FilterChips.tsx` (2 users each).
+
+## 2026-12-03: Money records are voided or reversed, never deleted
+
+Jay ruled: **"Never delete money records - void and reverse them."**
+
+- Money records (payments, invoices, electricity, any amount) are never hard-deleted; they are voided or reversed, with an audit line naming who and why.
+- People, attendance and leave records are closed or archived, never removed.
+- Screenshots, fixtures and generated artifacts are moved to an archive, never deleted.
+- Any delete control the rule forbids is removed and replaced by void/archive, with a test that fails if a hard-delete path is reintroduced.

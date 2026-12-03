@@ -26,6 +26,9 @@ export interface IInvoiceDocument extends Document {
   status: 'draft' | 'sent' | 'paid' | 'partial' | 'overdue' | 'cancelled';
   cancelledBy?: Schema.Types.ObjectId | null;
   cancelledAt?: Date | null;
+  archivedAt?: Date | null;
+  archiveReason?: string;
+  captureSeed?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -120,6 +123,9 @@ const invoiceSchema = new Schema<IInvoiceDocument>(
       type: Date,
       default: null,
     },
+    archivedAt: { type: Date, default: null },
+    archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
+    captureSeed: { type: Boolean, default: false },
   },
   {
     timestamps: true,

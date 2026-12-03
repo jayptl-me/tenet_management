@@ -581,7 +581,7 @@ function LeavesContent() {
     try {
       await api.delete(`leaves/${deleteTarget._id}`).json();
       setWriteResult(
-        'The office removed the leave record and wrote a delete entry in the audit log. The resident was not told: cancelling the request instead tells them.',
+        'The office withdrew or cancelled the leave record and wrote that entry in the audit log. The record and its audit line stay readable.',
       );
       setDeleteTarget(null);
       refresh();
@@ -1094,9 +1094,9 @@ function LeavesContent() {
 
       <ConfirmModal
         open={!!deleteTarget}
-        title="Delete this leave record"
-        message="The office removes the record and writes a delete entry in the audit log. The resident is not told: cancelling the request instead pushes a notification that says the leave was cancelled by the PG office."
-        confirmLabel="Delete the record"
+        title="Withdraw this leave record"
+        message="The office withdraws or cancels the record and writes that entry in the audit log. The record and its audit line stay readable. The resident is not told: cancelling the request instead pushes a notification that says the leave was cancelled by the PG office."
+        confirmLabel="Withdraw the record"
         loading={deleting}
         onConfirm={() => void handleDelete()}
         onCancel={() => setDeleteTarget(null)}
