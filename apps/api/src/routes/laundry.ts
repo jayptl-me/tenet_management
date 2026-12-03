@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
-import { adminOnly } from '../middleware/roles.js';
+import { adminOnly, adminOrTenant } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
 import { LaundrySlot } from '../models/laundrySlot.js';
 import { requireFeature } from '../middleware/featureFlags.js';
@@ -127,7 +127,7 @@ async function notifyTenantOfLaundrySlot(
 }
 
 // ── GET /laundry-slots ──────────────────────────────────
-laundry.get('/', authGuard, async (c) => {
+laundry.get('/', authGuard, adminOrTenant, async (c) => {
   const user = c.get('user');
 
   // Tenants see only their own slots (same shape + meta contract as admin)
@@ -232,7 +232,9 @@ laundry.get('/', authGuard, async (c) => {
 });
 
 // ── GET /laundry-slots/:id ──────────────────────────────
-laundry.get('/:id', authGuard, async (c) => {
+laundry.get('/:id', authGuard, adminOrTenant, async (c) => {
+  const user = c.get('user');
+
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid slot ID');
 
@@ -249,7 +251,6 @@ laundry.get('/:id', authGuard, async (c) => {
     .lean();
   if (!slot) return notFound(c, 'Laundry slot');
 
-  const user = c.get('user');
   if (user.role === 'tenant') {
     const { Tenant } = await import('../models/tenant.js');
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub })).lean();
@@ -257,8 +258,6 @@ laundry.get('/:id', authGuard, async (c) => {
     if (!tenant || String((tenant as { _id?: unknown })._id) !== String(slotTenantId)) {
       return notFound(c, 'Laundry slot');
     }
-  } else if (user.role !== 'admin') {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
   }
 
   return c.json({
@@ -268,7 +267,7 @@ laundry.get('/:id', authGuard, async (c) => {
 });
 
 // ── POST /laundry-slots ─────────────────────────────────
-laundry.post('/', authGuard, zValidator('json', createSlotSchema), async (c) => {
+laundry.post('/', authGuard, adminOrTenant, zValidator('json', createSlotSchema), async (c) => {
   const body = c.req.valid('json');
   const user = c.get('user');
 
@@ -475,11 +474,11 @@ laundry.put('/:id', authGuard, adminOnly, zValidator('json', updateSlotSchema), 
 });
 
 // ── POST /laundry-slots/:id/cancel ──────────────────────────
-laundry.post('/:id/cancel', authGuard, async (c) => {
+laundry.post('/:id/cancel', authGuard, adminOrTenant, async (c) => {
+  const authUser = c.get('user');
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid slot ID');
 
-  const authUser = c.get('user');
   const slot = await LaundrySlot.findById(id);
   if (!slot) return notFound(c, 'Laundry slot');
 
@@ -521,14 +520,6 @@ laundry.post('/:id/cancel', authGuard, async (c) => {
         403,
       );
     }
-  } else if (authUser.role !== 'admin') {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'FORBIDDEN', message: 'Not allowed to cancel laundry slots.' },
-      },
-      403,
-    );
   }
 
   slot.status = 'cancelled';

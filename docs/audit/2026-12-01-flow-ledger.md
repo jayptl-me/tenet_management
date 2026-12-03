@@ -2553,3 +2553,12 @@ Exact clean-clone grade at `d18442077b1db2131e17b16d6790126f78714c24` is GREEN w
 | visitor operations      | resident arrive/depart | tenant self-service stamping is absent                                    | OPEN          | queued as DQ-001 because making residents stamp gate events changes the operating model                                               |
 | typography              | numeric truth          | numbers are not consistently mono across both surfaces                    | OPEN          | queued as DQ-002 because the fix needs a shared numeric typography token                                                              |
 | dashboard chart         | axis labels            | placement is unresolved                                                   | OPEN          | queued as DQ-003 and parked for Jay as A-007; `LineChart.tsx` was not touched                                                         |
+
+## 2026-12-03 privacy projection unit — side branch only, not yet audited
+
+| feature     | flow                    | state                                                                                     | status        | proof                                                                                                                                                  |
+| ----------- | ----------------------- | ----------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| electricity | shared bill detail      | a resident or guardian inside one room row received every other room row in the same bill | GREEN on lane | the object-level bill projection emits only caller-entitled room rows; the red neighbour proof and exhaustive role-route matrix are in the same branch |
+| laundry     | slot list/create/detail | guardian and unknown roles fell through to administrator visibility or resident booking   | GREEN on lane | laundry routes use the existing admin-or-tenant role allow-list before validation or lookup; the role-route matrix scans responses recursively         |
+
+This section is side-branch-only on `unit/privacy-projection`, not merged and not yet audited.
