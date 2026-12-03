@@ -25,6 +25,50 @@ function captureMonthString(date = new Date()) {
   return captureDateString(date).slice(0, 7);
 }
 
+const copyMonths = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+const copyShortMonths = copyMonths.map((month) => month.slice(0, 3));
+function copyMoney(value) {
+  const amount = Number(String(value).replace(/,/g, ''));
+  if (!Number.isFinite(amount)) return '₹--';
+  const rounded = Math.round(amount * 100) / 100;
+  const hasPaise = Math.abs(rounded % 1) > 0.001;
+  return `₹${rounded.toLocaleString('en-IN', {
+    minimumFractionDigits: hasPaise ? 2 : 0,
+    maximumFractionDigits: hasPaise ? 2 : 0,
+  })}`;
+}
+function normalizeResidentCopyText(value) {
+  let text = String(value ?? '');
+  text = text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_match, year, month, day) => {
+    return `${day} ${copyShortMonths[Number(month) - 1] ?? month} ${year}`;
+  });
+  text = text.replace(/\b(\d{4})-(\d{2})\b/g, (_match, year, month) => {
+    return `${copyMonths[Number(month) - 1] ?? month} ${year}`;
+  });
+  text = text.replace(/\bINR\s*([0-9][0-9,]*(?:\.\d+)?)/g, (_match, amount) => copyMoney(amount));
+  text = text.replace(/₹\s*([0-9][0-9,]*(?:\.\d+)?)/g, (_match, amount) => copyMoney(amount));
+  text = text.replace(/\bRs\.?\s*([0-9][0-9,]*(?:\.\d+)?)/g, (_match, amount) => copyMoney(amount));
+  text = text.replace(
+    /\b(payment to )([0-9][0-9,]*(?:\.\d+)?)\b/gi,
+    (_match, prefix, amount) => `${prefix}${copyMoney(amount)}`,
+  );
+  text = text.replace(/Electricity Bill\s*--\s*/g, 'Electricity bill for ');
+  return text;
+}
+
 const archiveReason = 'Proof fixture kept out of capture data';
 
 function hasFixtureText(value) {
@@ -145,6 +189,23 @@ for (const collection of [
   'notifications',
 ])
   archived[collection] = await archiveMatches(db, collection);
+
+// Notifications already in the capture house were written before the copy
+// formatters landed. Rewrite their visible text in place; machine values in
+// notification.data stay untouched and no row is removed.
+let normalizedNotifications = 0;
+const visibleNotifications = await db
+  .collection('notifications')
+  .find({ isArchived: { $ne: true }, archivedAt: null })
+  .toArray();
+for (const row of visibleNotifications) {
+  const title = normalizeResidentCopyText(row.title);
+  const body = normalizeResidentCopyText(row.body);
+  if (title !== row.title || body !== row.body) {
+    await db.collection('notifications').updateOne({ _id: row._id }, { $set: { title, body } });
+    normalizedNotifications += 1;
+  }
+}
 
 // Proof walks wrote edge notes into genuine seed residents. Sanitise those notes
 // and restore the resident rather than archiving the house's demo tenant.
@@ -1167,7 +1228,7 @@ if (tenants.length >= 3 && admin) {
     const rejectedTo = new Date(Date.now() - 19 * 86400000).toISOString().slice(0, 10);
     await ensure(
       'leaveapplications',
-      { tenantId: captureTenant._id, fromDate: pendingFrom, reason: "Cousin's wedding in Indore" },
+      { tenantId: captureTenant._id, reason: "Cousin's wedding in Indore" },
       {
         tenantId: captureTenant._id,
         fromDate: pendingFrom,
@@ -1184,7 +1245,7 @@ if (tenants.length >= 3 && admin) {
     );
     await ensure(
       'leaveapplications',
-      { tenantId: captureTenant._id, fromDate: rejectedFrom, reason: 'Weekend trip with friends' },
+      { tenantId: captureTenant._id, reason: 'Weekend trip with friends' },
       {
         tenantId: captureTenant._id,
         fromDate: rejectedFrom,
@@ -1570,6 +1631,7 @@ console.log(
     {
       archived,
       inserted,
+      normalizedNotifications,
       fixtureUsers: fixtureUserIds.length,
       fixtureTenants: fixtureTenantIds.length,
     },
