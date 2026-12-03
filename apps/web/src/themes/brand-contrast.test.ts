@@ -23,7 +23,6 @@ function token(block: string, name: string): string | null {
   return match?.[1] ?? null;
 }
 
-
 function tokenValue(block: string, name: string): string | null {
   const direct = new RegExp(`${name}:\\s*([^;]+);`).exec(block)?.[1]?.trim();
   if (!direct) return null;
@@ -74,7 +73,9 @@ describe('semantic theme token contrast', () => {
         if (!brand || !page) continue;
         const ratio = contrastRatio(brand, page);
         if (ratio < 4.5) {
-          failures.push(`${file} ${block.selector.trim()}: ${brand} on ${page} = ${ratio.toFixed(2)}`);
+          failures.push(
+            `${file} ${block.selector.trim()}: ${brand} on ${page} = ${ratio.toFixed(2)}`,
+          );
         }
       }
     }
@@ -90,11 +91,12 @@ describe('semantic theme token contrast', () => {
         if (!axis || !card) continue;
         const ratio = contrastRatio(axis, card);
         if (ratio < 4.5) {
-          failures.push(`${file} ${block.selector.trim()}: ${axis} on ${card} = ${ratio.toFixed(2)}`);
+          failures.push(
+            `${file} ${block.selector.trim()}: ${axis} on ${card} = ${ratio.toFixed(2)}`,
+          );
         }
       }
     }
     expect(failures).toEqual([]);
   });
 });
-
