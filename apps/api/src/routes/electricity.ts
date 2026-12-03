@@ -24,6 +24,10 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
 import { allocateExactShares } from '../lib/money.js';
+import {
+  projectElectricityBillForCaller,
+  projectElectricityBillsForCaller,
+} from '../lib/electricity-privacy.js';
 
 // ── Domain error helpers (real codes so FE errorParser can map them) ──
 function billLockedError(): AppError {
@@ -337,7 +341,7 @@ electricity.get('/', authGuard, adminOnly, async (c) => {
 
   return c.json({
     success: true,
-    data,
+    data: await projectElectricityBillsForCaller(c.get('user'), data as unknown[]),
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
 });
@@ -414,7 +418,9 @@ electricity.get('/my', authGuard, async (c) => {
 
   const readings = [];
   for (const bill of bills) {
-    const entry = bill.roomEntries.find((e) => String(e.roomId) === roomId);
+    const projected = await projectElectricityBillForCaller(authUser, bill);
+    const projectedEntries = (projected?.roomEntries as typeof bill.roomEntries | undefined) ?? [];
+    const entry = projectedEntries.find((e) => String(e.roomId) === roomId);
     if (entry) {
       const [year, monthNum] = String(bill.month).split('-').map(Number);
       const lastDayOfMonth = new Date(year!, monthNum!, 0).getDate();
@@ -562,45 +568,17 @@ electricity.get('/:id', authGuard, async (c) => {
   if (!billRaw) return notFound(c, 'Electricity bill');
 
   const authUser = c.get('user');
+  const projectedBill = await projectElectricityBillForCaller(authUser, billRaw);
+  if (!projectedBill) {
+    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+  }
   if (authUser.role !== 'admin') {
-    let ownRoomId = '';
-    if (authUser.role === 'tenant') {
-      const selfTenant = await Tenant.findOne(
-        safeFilter({ userId: authUser.sub, isActive: true }),
-      ).lean();
-      ownRoomId = String((selfTenant as unknown as Record<string, unknown> | null)?.roomId ?? '');
-    } else if (authUser.role === 'guardian') {
-      const { Guardian } = await import('../models/guardian.js');
-      const ward = await Guardian.findOne(
-        safeFilter({ userId: authUser.sub, isActive: true }),
-      ).lean();
-      const wardTenantId = (ward as unknown as Record<string, unknown> | null)?.tenantId;
-      if (wardTenantId) {
-        const wardTenant = await Tenant.findById(wardTenantId).lean();
-        ownRoomId = String((wardTenant as unknown as Record<string, unknown> | null)?.roomId ?? '');
-      }
-    }
-    const bill = billRaw as unknown as {
-      roomEntries?: Array<{ roomId?: { _id?: unknown } | unknown }>;
-    };
-    const coversRoom = (bill.roomEntries ?? []).some((e) => {
-      const r = e.roomId as { _id?: unknown } | undefined;
-      const entryRoomId =
-        r && typeof r === 'object' && '_id' in r ? String(r._id) : String(r ?? '');
-      return ownRoomId !== '' && entryRoomId === ownRoomId;
-    });
-    if (!coversRoom) {
-      return c.json(
-        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
-        403,
-      );
-    }
-    return c.json({ success: true, data: billRaw });
+    return c.json({ success: true, data: projectedBill });
   }
 
   // Admin view: attach linkedInvoices for this bill's rooms and month
   let linkedInvoices: Array<Record<string, unknown>> = [];
-  const bill = billRaw as Record<string, unknown>;
+  const bill = projectedBill;
   const roomEntries = (bill.roomEntries as Array<Record<string, unknown>>) ?? [];
   const roomIds = roomEntries
     .map((e) => {
@@ -710,7 +688,10 @@ electricity.post('/', authGuard, adminOnly, zValidator('json', createBillSchema)
         populate: { path: 'floorId', select: 'label floorNumber' },
       })
       .lean();
-    return c.json({ success: true, data: populated }, 201);
+    return c.json(
+      { success: true, data: await projectElectricityBillForCaller(c.get('user'), populated) },
+      201,
+    );
   } catch (err: unknown) {
     const code = (err as { code?: number }).code;
     if (code === 11000) {
@@ -804,7 +785,10 @@ electricity.put('/:id', authGuard, adminOnly, zValidator('json', updateBillSchem
     })
     .lean();
 
-  return c.json({ success: true, data: populated });
+  return c.json({
+    success: true,
+    data: await projectElectricityBillForCaller(c.get('user'), populated),
+  });
 });
 
 // ── POST /electricity/:id/finalize ──────────────────────
@@ -863,7 +847,10 @@ electricity.post('/:id/finalize', authGuard, adminOnly, async (c) => {
 
   logger.info({ billId: id }, 'Electricity bill finalized');
 
-  return c.json({ success: true, data: billRaw });
+  return c.json({
+    success: true,
+    data: await projectElectricityBillForCaller(c.get('user'), billRaw),
+  });
 });
 
 // ── POST /electricity/:id/distribute ────────────────────
@@ -1446,7 +1433,7 @@ electricity.post(
     return c.json({
       success: true,
       data: {
-        bill,
+        bill: await projectElectricityBillForCaller(user, bill),
         reversedInvoices,
         message:
           bill.status === 'voided'

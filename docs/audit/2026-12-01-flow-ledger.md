@@ -2595,3 +2595,12 @@ This section is side-branch-only on `unit/failed-read-empty`, not merged and not
 
 This section is side-branch-only on `unit/laundry-cancel-past`, not merged and not yet audited.
 | laundry      | cancellation time boundary | malformed slot dates and exact-now boundary behaviour needed to be explicit | GREEN on lane | an unparseable slot moment is refused as safely past; a slot whose moment is exactly now is also refused because cancellation at the start time is too late |
+
+## 2026-12-03 privacy projection unit — side branch only, not yet audited
+
+| feature     | flow                    | state                                                                                     | status        | proof                                                                                                                                                  |
+| ----------- | ----------------------- | ----------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| electricity | shared bill detail      | a resident or guardian inside one room row received every other room row in the same bill | GREEN on lane | the object-level bill projection emits only caller-entitled room rows; the red neighbour proof and exhaustive role-route matrix are in the same branch |
+| laundry     | slot list/create/detail | guardian and unknown roles fell through to administrator visibility or resident booking   | GREEN on lane | laundry routes use the existing admin-or-tenant role allow-list before validation or lookup; the role-route matrix scans responses recursively         |
+
+This section is side-branch-only on `unit/privacy-projection`, not merged and not yet audited.
