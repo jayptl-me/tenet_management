@@ -58,13 +58,20 @@ function normalizeResidentCopyText(value) {
   text = text.replace(/\b(\d{4})-(\d{2})\b/g, (_match, year, month) => {
     return `${copyMonths[Number(month) - 1] ?? month} ${year}`;
   });
-  text = text.replace(/\bINR\s*([0-9][0-9,]*(?:\.\d+)?)/g, (_match, amount) => copyMoney(amount));
-  text = text.replace(/₹\s*([0-9][0-9,]*(?:\.\d+)?)/g, (_match, amount) => copyMoney(amount));
-  text = text.replace(/\bRs\.?\s*([0-9][0-9,]*(?:\.\d+)?)/g, (_match, amount) => copyMoney(amount));
+  text = text.replace(/\bINR\s*([0-9]+(?:,[0-9]{3})*(?:\.\d+)?)/g, (_match, amount) =>
+    copyMoney(amount),
+  );
+  text = text.replace(/₹\s*([0-9]+(?:,[0-9]{3})*(?:\.\d+)?)/g, (_match, amount) =>
+    copyMoney(amount),
+  );
+  text = text.replace(/\bRs\.?\s*([0-9]+(?:,[0-9]{3})*(?:\.\d+)?)/g, (_match, amount) =>
+    copyMoney(amount),
+  );
   text = text.replace(
-    /\b(payment to )([0-9][0-9,]*(?:\.\d+)?)\b/gi,
+    /\b(payment to )([0-9]+(?:,[0-9]{3})*(?:\.\d+)?)\b/gi,
     (_match, prefix, amount) => `${prefix}${copyMoney(amount)}`,
   );
+  text = text.replace(/(₹[0-9]+(?:,[0-9]{3})*(?:\.\d+)?)\s+previously/g, '$1, previously');
   text = text.replace(/Electricity Bill\s*--\s*/g, 'Electricity bill for ');
   return text;
 }
