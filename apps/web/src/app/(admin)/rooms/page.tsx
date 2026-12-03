@@ -1115,7 +1115,15 @@ function RoomsContent() {
         </div>
       )}
 
-      {viewMode === 'map' ? (
+      {accessDenied ? (
+        <div className="py-14">
+          <EmptyState
+            icon={<DoorOpen className="h-10 w-10" />}
+            title="Only an office admin can open the bed map"
+            description="Sign in with an office account. A resident or guardian has no room-ledger work on this page."
+          />
+        </div>
+      ) : viewMode === 'map' ? (
         <>
           {total > visibleRooms.length && (
             <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-secondary)">
@@ -1148,13 +1156,7 @@ function RoomsContent() {
             // The empty state answers the question the operator asked. An empty
             // filter is not the same as an empty building; a server failure is
             // not an empty building either.
-            accessDenied ? (
-              <EmptyState
-                icon={<DoorOpen className="h-10 w-10" />}
-                title="Only an office admin can open the bed map"
-                description="Sign in with an office account. A resident or guardian has no room-ledger work on this page."
-              />
-            ) : errorMessage(queryError) ? null : filtersActive || availabilityFilter ? (
+            errorMessage(queryError) ? null : filtersActive || availabilityFilter ? (
               <EmptyState
                 icon={<DoorOpen className="h-10 w-10" />}
                 title="No room in this view"

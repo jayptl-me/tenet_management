@@ -500,87 +500,100 @@ export function Sidebar() {
         </div>
       )}
 
-      {/* Nav sections */}
-      <div className="flex-1 space-y-3 overflow-y-auto px-2 py-2">
-        {/* Pinned section */}
-        {!collapsed && pinnedItems.length > 0 && !searchQuery.trim() && (
-          <div>
-            <div className="flex items-center justify-between px-2 py-1">
-              <span className="text-11 font-semibold tracking-widest text-(--color-text-muted) uppercase">
-                Pinned
-              </span>
-              <span className="text-10 font-medium text-(--color-text-muted)">
-                {pinnedItems.length}/{MAX_PINNED}
-              </span>
+      {/* Nav sections. The scrollport gets bottom clearance and a fade so a row
+          is never sliced silently where the pinned footer begins. */}
+      <div className="relative min-h-0 flex-1">
+        <div className="h-full space-y-3 overflow-y-auto px-2 pt-2 pb-24">
+          {/* Pinned section */}
+          {!collapsed && pinnedItems.length > 0 && !searchQuery.trim() && (
+            <div>
+              <div className="flex items-center justify-between px-2 py-1">
+                <span className="text-11 font-semibold tracking-widest text-(--color-text-muted) uppercase">
+                  Pinned
+                </span>
+                <span className="text-10 font-medium text-(--color-text-muted)">
+                  {pinnedItems.length}/{MAX_PINNED}
+                </span>
+              </div>
+              <div className="mt-1 space-y-0.5">
+                {pinnedItems.map((item) => renderNavItem(item, true))}
+              </div>
             </div>
-            <div className="mt-1 space-y-0.5">
-              {pinnedItems.map((item) => renderNavItem(item, true))}
+          )}
+
+          {collapsed && pinnedItems.length > 0 && !searchQuery.trim() && (
+            <div className="space-y-0.5">
+              {pinnedItems.map((item) => renderNavItem(item, false))}
             </div>
-          </div>
-        )}
+          )}
 
-        {collapsed && pinnedItems.length > 0 && !searchQuery.trim() && (
-          <div className="space-y-0.5">{pinnedItems.map((item) => renderNavItem(item, false))}</div>
-        )}
+          {filteredSections.map((section) => {
+            const isExpanded = expandedSections.has(section.id) || searchQuery.trim() !== '';
 
-        {filteredSections.map((section) => {
-          const isExpanded = expandedSections.has(section.id) || searchQuery.trim() !== '';
-
-          return (
-            <div key={section.id}>
-              {/* Section header — hidden when collapsed or searching */}
-              {!collapsed && !searchQuery.trim() && (
-                <button
-                  onClick={() => toggleSection(section.id)}
-                  className={clsx(
-                    'text-11 flex w-full items-center justify-between px-2 py-1 font-semibold tracking-widest text-(--color-text-muted) uppercase transition-colors duration-[var(--transition-duration)] hover:text-(--color-text-secondary)',
-                  )}
-                >
-                  <span>{section.label}</span>
-                  <ChevronDown
+            return (
+              <div key={section.id}>
+                {/* Section header — hidden when collapsed or searching */}
+                {!collapsed && !searchQuery.trim() && (
+                  <button
+                    onClick={() => toggleSection(section.id)}
                     className={clsx(
-                      'h-3 w-3 transition-transform duration-[var(--transition-duration)]',
-                      isExpanded && 'rotate-180',
+                      'text-11 flex w-full items-center justify-between px-2 py-1 font-semibold tracking-widest text-(--color-text-muted) uppercase transition-colors duration-[var(--transition-duration)] hover:text-(--color-text-secondary)',
                     )}
-                  />
-                </button>
-              )}
+                  >
+                    <span>{section.label}</span>
+                    <ChevronDown
+                      className={clsx(
+                        'h-3 w-3 transition-transform duration-[var(--transition-duration)]',
+                        isExpanded && 'rotate-180',
+                      )}
+                    />
+                  </button>
+                )}
 
-              {/* Section items */}
-              {!collapsed && (
-                <AnimatePresence initial={false}>
-                  {isExpanded && (
-                    <motion.div
-                      initial="hidden"
-                      animate="visible"
-                      exit="hidden"
-                      variants={collapse}
-                      className="mt-1 space-y-0.5"
-                    >
-                      {section.items.map((item) => renderNavItem(item, true))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              )}
+                {/* Section items */}
+                {!collapsed && (
+                  <AnimatePresence initial={false}>
+                    {isExpanded && (
+                      <motion.div
+                        initial="hidden"
+                        animate="visible"
+                        exit="hidden"
+                        variants={collapse}
+                        className="mt-1 space-y-0.5"
+                      >
+                        {section.items.map((item) => renderNavItem(item, true))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                )}
 
-              {/* Collapsed: show items directly without sections */}
-              {collapsed && (
-                <div className="space-y-0.5">
-                  {section.items.map((item) => renderNavItem(item, false))}
-                </div>
-              )}
+                {/* Collapsed: show items directly without sections */}
+                {collapsed && (
+                  <div className="space-y-0.5">
+                    {section.items.map((item) => renderNavItem(item, false))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {/* No results */}
+          {searchQuery.trim() && filteredSections.length === 0 && (
+            <div className="px-3 py-6 text-center">
+              <p className="text-13 font-medium text-(--color-text-muted)">
+                No pages matching &ldquo;{searchQuery}&rdquo;
+              </p>
             </div>
-          );
-        })}
-
-        {/* No results */}
-        {searchQuery.trim() && filteredSections.length === 0 && (
-          <div className="px-3 py-6 text-center">
-            <p className="text-13 font-medium text-(--color-text-muted)">
-              No pages matching &ldquo;{searchQuery}&rdquo;
-            </p>
-          </div>
-        )}
+          )}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-12"
+          style={{
+            background:
+              'linear-gradient(to top, var(--color-surface-100) 0%, color-mix(in srgb, var(--color-surface-100) 72%, transparent) 58%, transparent 100%)',
+          }}
+        />
       </div>
 
       {/* Footer */}

@@ -11,4 +11,9 @@ describe('rooms denied state copy', () => {
   it('hides the explanatory footnote while the room ledger itself is denied', () => {
     expect(source).toContain('{!accessDenied && (');
   });
+
+  it('does not draw the room table frame behind a denial', () => {
+    expect(source).toContain('{accessDenied ? (');
+    expect(source).toContain(') : viewMode ===');
+  });
 });
