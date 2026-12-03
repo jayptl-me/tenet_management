@@ -203,7 +203,7 @@ export default function EditInvoicePage() {
   const tenant = invoiceData?.tenantId;
   const descriptionParts: string[] = [];
   if (invoiceData?.invoiceNumber) descriptionParts.push(`#${invoiceData.invoiceNumber}`);
-  if (invoiceData?.month) descriptionParts.push(invoiceData.month);
+  if (invoiceData?.month) descriptionParts.push(formatMonthLabel(invoiceData.month));
 
   return (
     <FormPage
