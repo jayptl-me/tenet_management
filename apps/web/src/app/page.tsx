@@ -1,3 +1,4 @@
+// Public-copy rules: docs/public-claims.md
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
