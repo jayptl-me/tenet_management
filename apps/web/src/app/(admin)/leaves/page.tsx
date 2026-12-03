@@ -1018,9 +1018,7 @@ function LeavesContent() {
             },
           }}
           emptyState={
-            queryError ? (
-              <></>
-            ) : filtersActive ? (
+            queryError ? null : filtersActive ? (
               <EmptyState
                 icon={<CalendarClock className="h-10 w-10" />}
                 title="No leave matches these filters"

@@ -1402,9 +1402,7 @@ function AttendanceContent() {
           },
         }}
         emptyState={
-          listError ? (
-            <></>
-          ) : filtersActive ? (
+          listError ? null : filtersActive ? (
             <EmptyState
               icon={<ClipboardCheck className="h-10 w-10" />}
               title="No record in this view"
