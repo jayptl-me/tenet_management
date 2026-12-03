@@ -230,9 +230,7 @@ function NewInvoiceForm() {
     );
   }
 
-  const isElecAdded = lineItems.some((item) =>
-    item.description.toLowerCase().includes('electricity'),
-  );
+  const isElecAdded = lineItems.some((item) => item.type === 'electricity');
 
   const addElectricityItem = () => {
     if (!elecShare) return;

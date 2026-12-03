@@ -958,9 +958,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
             // only when residual can be expressed as a new pending row on open statuses.
             const alreadyHasElec =
               ((existing.electricityAmount as number) ?? 0) > 0 ||
-              (existing.lineItems ?? []).some((li) =>
-                String(li.description).toLowerCase().startsWith('electricity'),
-              );
+              (existing.lineItems ?? []).some((li) => li.type === 'electricity');
 
             const invoiceNumber = String(existing.invoiceNumber ?? '');
 
@@ -1377,9 +1375,7 @@ electricity.post(
       for (const invoice of invoices) {
         const tenant = await Tenant.findById(invoice.tenantId).select('userId').lean();
         invoice.electricityAmount = 0;
-        invoice.lineItems = (invoice.lineItems ?? []).filter(
-          (item) => !String(item.description).toLowerCase().startsWith('electricity'),
-        );
+        invoice.lineItems = (invoice.lineItems ?? []).filter((item) => item.type !== 'electricity');
         await invoice.save();
 
         const openPayments = await Payment.find(
