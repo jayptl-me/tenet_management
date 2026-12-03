@@ -34,6 +34,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { clsx } from 'clsx';
+import { formatMonthLabel } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -544,7 +545,7 @@ export default function ElectricityBillDetailPage() {
 
   return (
     <FormPage
-      title={bill ? `Electricity ${bill.month}` : 'Electricity Bill'}
+      title={bill ? `Electricity ${formatMonthLabel(bill.month)}` : 'Electricity Bill'}
       description="The month bill, the readings it was computed from and the share every resident carries"
       backHref="/electricity"
       isLoading={isLoading}
@@ -622,7 +623,7 @@ export default function ElectricityBillDetailPage() {
               <>
                 <DetailCard title="The bill" icon={<Info />}>
                   <DetailList>
-                    <DetailRow label="Month" value={bill.month} />
+                    <DetailRow label="Month" value={formatMonthLabel(bill.month)} />
                     <DetailRow
                       label="State"
                       value={
@@ -886,7 +887,7 @@ export default function ElectricityBillDetailPage() {
                     ) : (
                       <Image
                         src={bill.billImageUrl}
-                        alt={`Electricity bill for ${bill.month}`}
+                        alt={`Electricity bill for ${formatMonthLabel(bill.month)}`}
                         width={640}
                         height={480}
                         unoptimized
