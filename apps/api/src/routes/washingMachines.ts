@@ -215,6 +215,25 @@ washingMachines.get('/:id', authGuard, async (c) => {
     .lean();
   if (!machine) return notFound(c, 'Washing machine');
 
+  const user = c.get('user');
+  if (user.role === 'tenant') {
+    const tenantFloorId = await resolveTenantFloorId(user.sub);
+    if (!tenantFloorId || tenantFloorId !== String(machine.floorId)) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'You can only view washing machines on your own floor.',
+          },
+        },
+        403,
+      );
+    }
+  } else if (user.role !== 'admin') {
+    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+  }
+
   return c.json({ success: true, data: mapMachine(machine as unknown as Record<string, unknown>) });
 });
 

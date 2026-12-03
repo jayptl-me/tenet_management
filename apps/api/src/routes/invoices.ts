@@ -37,9 +37,11 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 
 // ── Cast helpers ────────────────────────────────────────
 type FindOneFn = (filter: Record<string, unknown>) => Promise<unknown>;
+type CreateFn = (doc: Record<string, unknown>) => Promise<unknown>;
 type CountFn = (filter: Record<string, unknown>) => Promise<number>;
 const invoiceCountDocs = Invoice.countDocuments.bind(Invoice) as unknown as CountFn;
 const tenantFindOne = Tenant.findOne.bind(Tenant) as unknown as FindOneFn;
+const paymentCreate = Payment.create.bind(Payment) as unknown as CreateFn;
 
 const invoices = new Hono();
 
@@ -180,6 +182,7 @@ const generateSingleSchema = z.strictObject({
       z.strictObject({
         description: z.string().min(1, 'Description is required'),
         amount: z.number().min(0, 'Amount cannot be negative'),
+        type: z.enum(['rent', 'electricity', 'other']),
       }),
     )
     .optional(),
@@ -682,6 +685,7 @@ const updateInvoiceSchema = z.strictObject({
       z.strictObject({
         description: z.string().min(1),
         amount: z.number().min(0),
+        type: z.enum(['rent', 'electricity', 'other']),
       }),
     )
     .optional(),
@@ -807,14 +811,20 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
       body.electricityAmount !== undefined ||
       body.otherCharges !== undefined)
   ) {
-    const items: Array<{ description: string; amount: number }> = [
-      { description: 'Monthly Rent', amount: invoice.rentAmount },
-    ];
+    const items: Array<{
+      description: string;
+      amount: number;
+      type: 'rent' | 'electricity' | 'other';
+    }> = [{ description: 'Monthly Rent', amount: invoice.rentAmount, type: 'rent' }];
     if (invoice.electricityAmount > 0) {
-      items.push({ description: 'Electricity', amount: invoice.electricityAmount });
+      items.push({
+        description: 'Electricity',
+        amount: invoice.electricityAmount,
+        type: 'electricity',
+      });
     }
     if (invoice.otherCharges > 0) {
-      items.push({ description: 'Other Charges', amount: invoice.otherCharges });
+      items.push({ description: 'Other Charges', amount: invoice.otherCharges, type: 'other' });
     }
     invoice.lineItems = items;
   }
@@ -890,7 +900,34 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
   // decisions it does not own are the office's: an invoice that is not
   // issued yet ('draft') and one the office voids ('cancelled').
   let officeStatus: 'draft' | 'cancelled' | undefined;
-  if (body.status === 'cancelled') {
+  if (body.status === 'sent' && currentStatus === 'draft') {
+    // Releasing a draft is an office transition, not a money consequence. The
+    // issued invoice and its full open obligation become visible together.
+    const openRow = await Payment.findOne(
+      safeFilter({ invoiceId: invoice._id, status: { $in: ['pending', 'pending_verification'] } }),
+    );
+    if (!openRow && invoice.totalAmount > 0) {
+      await paymentCreate({
+        tenantId: invoice.tenantId,
+        invoiceId: invoice._id as mongoose.Types.ObjectId,
+        amount: invoice.totalAmount,
+        type: 'rent',
+        method: 'upi',
+        status: 'pending',
+        month: invoice.month,
+        dueDate: invoice.dueDate ?? new Date(),
+      });
+    }
+    await Invoice.findByIdAndUpdate(id, { status: 'sent' });
+    await notifyTenantOfInvoice(invoice.tenantId, {
+      title: 'Invoice issued',
+      body:
+        `Your invoice ${String(invoice.invoiceNumber ?? '')} for ${formatHumanMonth(invoice.month)} ` +
+        `of ${formatMoneyINR(invoice.totalAmount)} is ready.`,
+      type: 'payment_reminder',
+      data: { invoiceId: id, invoiceNumber: String(invoice.invoiceNumber ?? '') },
+    });
+  } else if (body.status === 'cancelled') {
     officeStatus = 'cancelled';
   } else if (body.status === 'draft') {
     const settlement = await getInvoiceSettlement(id, invoice.totalAmount);

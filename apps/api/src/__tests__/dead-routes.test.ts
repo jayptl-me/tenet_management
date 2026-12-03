@@ -114,7 +114,7 @@ async function seedInvoice(): Promise<string> {
     invoiceNumber: `INV-202601-${String(n).padStart(3, '0')}`,
     tenantId: String(tenant._id),
     month: '2026-01',
-    lineItems: [{ description: 'Room Rent', amount: TOTAL }],
+    lineItems: [{ description: 'Room Rent', amount: TOTAL, type: 'rent' }],
     rentAmount: TOTAL,
     electricityAmount: 0,
     otherCharges: 0,

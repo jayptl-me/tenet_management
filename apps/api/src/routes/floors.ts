@@ -92,7 +92,7 @@ const createFloorSchema = z.strictObject({
 const updateFloorSchema = createFloorSchema.partial();
 
 // ── GET /floors ─────────────────────────────────────────
-floors.get('/', authGuard, async (c) => {
+floors.get('/', authGuard, adminOnly, async (c) => {
   const data = await Floor.find({ archivedAt: null }).sort({ floorNumber: 1 }).lean();
   return c.json({ success: true, data });
 });
@@ -101,7 +101,7 @@ floors.get('/', authGuard, async (c) => {
 // Registered before /:id. Server-side aggregation replaces the client's
 // rooms?limit=500 + services?limit=100 double fetch (both truncate on
 // larger datasets and force the UI to recompute bed math).
-floors.get('/overview', authGuard, async (c) => {
+floors.get('/overview', authGuard, adminOnly, async (c) => {
   const [allFloors, allRooms, serviceRows] = await Promise.all([
     Floor.find({ archivedAt: null }).sort({ floorNumber: 1 }).lean(),
     Room.find().select('floorId roomNumber sharingType monthlyRent isActive beds').lean(),
@@ -191,7 +191,7 @@ floors.get('/overview', authGuard, async (c) => {
 });
 
 // ── GET /floors/:id ─────────────────────────────────────
-floors.get('/:id', authGuard, async (c) => {
+floors.get('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid floor ID');
 
@@ -204,7 +204,7 @@ floors.get('/:id', authGuard, async (c) => {
 // ── GET /floors/:id/rooms — rooms + server-side occupancy aggregates ──
 // Single source of truth for floor stats so the UI never truncates room
 // lists at a client-side fetch limit (beds, occupancy, potential rent exact).
-floors.get('/:id/rooms', authGuard, async (c) => {
+floors.get('/:id/rooms', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid floor ID');
 

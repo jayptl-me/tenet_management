@@ -1368,9 +1368,13 @@ if (billedRooms.length > 0) {
         const rentAmount = Number(tenant.monthlyRent ?? 0);
         const otherCharges = otherItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
         const lineItems = [
-          { description: `Room Rent - ${currentMonth}`, amount: rentAmount },
-          ...otherItems,
-          { description: `Electricity Charges - ${currentMonth}`, amount: share },
+          { description: `Room Rent - ${currentMonth}`, type: 'rent', amount: rentAmount },
+          ...otherItems.map((item) => ({ ...item, type: item.type ?? 'other' })),
+          {
+            description: `Electricity Charges - ${currentMonth}`,
+            type: 'electricity',
+            amount: share,
+          },
         ];
         const totalAmount = Math.round((rentAmount + otherCharges + share) * 100) / 100;
         const status = existingInvoice?.status === 'paid' ? 'partial' : 'sent';

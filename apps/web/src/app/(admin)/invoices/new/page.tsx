@@ -37,6 +37,7 @@ interface LineItemInput {
   id: string;
   description: string;
   amount: number;
+  type: 'rent' | 'electricity' | 'other';
 }
 
 interface PopulatedTenantDetail {
@@ -216,6 +217,7 @@ function NewInvoiceForm() {
           id: 'item-rent-initial',
           description: `Room Rent (${month})`,
           amount: tenantDetail.monthlyRent,
+          type: 'rent',
         },
       ]);
     }
@@ -244,6 +246,7 @@ function NewInvoiceForm() {
         id: `item-elec-${Date.now()}`,
         description: `Electricity Charges (${month})`,
         amount: elecShare.tenantShare,
+        type: 'electricity',
       },
     ]);
     toast.info(`Added electricity share of ₹${elecShare.tenantShare.toLocaleString('en-IN')}`);
@@ -269,6 +272,7 @@ function NewInvoiceForm() {
         id: `item-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         description: desc,
         amount,
+        type: 'other',
       },
     ]);
   };
@@ -326,6 +330,7 @@ function NewInvoiceForm() {
         lineItems: lineItems.map((item) => ({
           description: item.description.trim(),
           amount: Number(item.amount) || 0,
+          type: item.type,
         })),
       };
 
@@ -664,6 +669,20 @@ function NewInvoiceForm() {
                         />
                       </div>
                       <div className="flex items-center gap-2">
+                        <select
+                          aria-label={`Item ${idx + 1} type`}
+                          value={item.type}
+                          onChange={(e) =>
+                            updateLineItem(item.id, {
+                              type: e.target.value as LineItemInput['type'],
+                            })
+                          }
+                          className="w-28 rounded-(--radius-md) border border-(--border-color) bg-(--color-surface) px-2 py-1.5 text-xs font-medium text-(--color-text-primary) focus:border-(--color-brand-500) focus:outline-none"
+                        >
+                          <option value="rent">Rent</option>
+                          <option value="electricity">Electricity</option>
+                          <option value="other">Other</option>
+                        </select>
                         <div className="relative w-36">
                           <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-bold text-(--color-text-muted)">
                             ₹

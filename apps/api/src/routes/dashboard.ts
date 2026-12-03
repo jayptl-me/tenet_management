@@ -10,7 +10,8 @@ import { Enquiry } from '../models/enquiry.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
 import { getBadgeCounts } from '../lib/broadcast-badges.js';
-import { monthStringInTZ, dateStringInTZ, PG_TIMEZONE } from '../lib/dates.js';
+import { monthStringInTZ, dateStringInTZ, monthKeysEndingInTZ, PG_TIMEZONE } from '../lib/dates.js';
+import { getMonthInvoiceMoney } from '../services/monthly-invoice-money.service.js';
 
 const dashboard = new Hono();
 
@@ -59,12 +60,7 @@ dashboard.get('/badges', authGuard, adminOnly, async (c) => {
 
 // ── GET /dashboard/occupancy-history ──────────────────────
 dashboard.get('/occupancy-history', authGuard, adminOnly, async (c) => {
-  const now = new Date();
-  const last6Months: string[] = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    last6Months.push(monthStringInTZ(d));
-  }
+  const last6Months = monthKeysEndingInTZ(6);
 
   const allRooms = (await Room.find({ isActive: true }).lean()) as Array<{
     beds?: Array<{ isOccupied: boolean }>;
@@ -172,8 +168,6 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
   });
 
   const [
-    paymentAgg,
-    invoiceAgg,
     complaintsByStatus,
     servicesByStatus,
     pendingEnquiries,
@@ -183,14 +177,6 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     recentEnquiries,
     pendingVerifications,
   ] = await Promise.all([
-    Payment.aggregate([
-      { $match: { status: 'paid', month: currentMonth } },
-      { $group: { _id: null, total: { $sum: '$amount' } } },
-    ]),
-    Invoice.aggregate([
-      { $match: { month: currentMonth, status: { $in: BILLABLE_INVOICE_STATUSES } } },
-      { $group: { _id: null, total: { $sum: '$totalAmount' } } },
-    ]),
     Complaint.aggregate([
       { $match: { archivedAt: null } },
       { $group: { _id: '$status', count: { $sum: 1 } } },
@@ -405,44 +391,15 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     amenityHealth[type].total += entry.count;
   }
 
-  const revenueCollected = (paymentAgg as Array<{ _id: null; total: number }>)[0]?.total ?? 0;
-  const revenueExpected = (invoiceAgg as Array<{ _id: null; total: number }>)[0]?.total ?? 0;
+  const currentMonthMoney = await getMonthInvoiceMoney(currentMonth);
+  const revenueCollected = currentMonthMoney.collected;
+  const revenueExpected = currentMonthMoney.expected;
   const vacancyRate = totalBeds > 0 ? ((totalBeds - occupiedBeds) / totalBeds) * 100 : 0;
 
-  // Revenue history: last 6 months
-  const last6Months: string[] = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    last6Months.push(monthStringInTZ(d));
-  }
-
-  const [revenueHistoryCollected, revenueHistoryExpected] = await Promise.all([
-    Payment.aggregate([
-      { $match: { status: 'paid', month: { $in: last6Months } } },
-      { $group: { _id: '$month', total: { $sum: '$amount' } } },
-      { $sort: { _id: 1 } },
-    ]),
-    Invoice.aggregate([
-      {
-        $match: { month: { $in: last6Months }, status: { $in: BILLABLE_INVOICE_STATUSES } },
-      },
-      { $group: { _id: '$month', total: { $sum: '$totalAmount' } } },
-      { $sort: { _id: 1 } },
-    ]),
-  ]);
-
-  const collectedMap = Object.fromEntries(
-    (revenueHistoryCollected as Array<{ _id: string; total: number }>).map((r) => [r._id, r.total]),
-  );
-  const expectedMap = Object.fromEntries(
-    (revenueHistoryExpected as Array<{ _id: string; total: number }>).map((r) => [r._id, r.total]),
-  );
-
-  const revenueHistory = last6Months.map((m) => ({
-    month: m,
-    collected: collectedMap[m] ?? 0,
-    expected: expectedMap[m] ?? 0,
-  }));
+  // Revenue history uses the same month-money definition as the cards:
+  // invoice demand and settled collection, never raw payment-row guesses.
+  const last6Months = monthKeysEndingInTZ(6);
+  const revenueHistory = await Promise.all(last6Months.map((month) => getMonthInvoiceMoney(month)));
 
   // Meal feedback trend: last 14 days
   const last14Days: string[] = [];

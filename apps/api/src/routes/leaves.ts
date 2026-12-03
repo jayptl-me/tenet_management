@@ -13,6 +13,7 @@ import { requireFeature } from '../middleware/featureFlags.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanDate } from '../lib/presentation.js';
+import { todayInTZ } from '../lib/dates.js';
 
 /** Inclusive YYYY-MM-DD range as calendar strings (no timezone shift). */
 function eachDateInclusive(fromDate: string, toDate: string): string[] {
@@ -449,6 +450,35 @@ leaves.get('/my', authGuard, tenantOnly, async (c) => {
   });
 });
 
+function tenantIsMinorForLeavePrivacy(tenant: Record<string, unknown>): boolean {
+  const profile = tenant.verificationProfile as { dob?: Date | string } | undefined;
+  if (!profile?.dob) return false;
+  const dob = new Date(profile.dob);
+  if (Number.isNaN(dob.getTime())) return false;
+  const [year, month, day] = todayInTZ().split('-').map(Number);
+  let age = (year ?? 0) - dob.getUTCFullYear();
+  const monthDelta = (month ?? 1) - (dob.getUTCMonth() + 1);
+  if (monthDelta < 0 || (monthDelta === 0 && (day ?? 1) < dob.getUTCDate())) age -= 1;
+  return age < 18;
+}
+
+function guardianLeaveSharingLevel(
+  tenant: Record<string, unknown>,
+): 'hidden' | 'dates_status' | 'full' {
+  if (tenantIsMinorForLeavePrivacy(tenant)) return 'full';
+  return (
+    ((tenant.privacy as { guardianLeaveSharing?: string } | undefined)?.guardianLeaveSharing as
+      'hidden' | 'dates_status' | 'full' | undefined) ?? 'hidden'
+  );
+}
+
+function forbiddenLeaveAccess(message = 'You cannot view this leave application.') {
+  return {
+    success: false,
+    error: { code: 'FORBIDDEN', message },
+  };
+}
+
 // ── GET /leaves/:id — single leave application ──────────
 leaves.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
@@ -477,20 +507,27 @@ leaves.get('/:id', authGuard, async (c) => {
   } else if (authUser.role === 'guardian') {
     const leaveTenantId = (leave.tenantId as { _id?: unknown })?._id ?? leave.tenantId;
     const guardian = await Guardian.findOne(
-      safeFilter({ userId: authUser.sub, tenantId: leaveTenantId }),
+      safeFilter({ userId: authUser.sub, tenantId: leaveTenantId, isActive: true }),
     ).lean();
     if (!guardian) {
+      return c.json(forbiddenLeaveAccess("You can only view your ward's leave applications."), 403);
+    }
+    const tenant = await Tenant.findById(leaveTenantId)
+      .select('verificationProfile privacy')
+      .lean();
+    if (!tenant) return notFound(c, 'Tenant');
+    const sharingLevel = guardianLeaveSharingLevel(tenant as unknown as Record<string, unknown>);
+    if (sharingLevel === 'hidden') {
       return c.json(
-        {
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: "You can only view your ward's leave applications.",
-          },
-        },
+        forbiddenLeaveAccess('The resident has chosen not to share leave details.'),
         403,
       );
     }
+    const mapped = mapLeave(leave as unknown as Record<string, unknown>);
+    if (sharingLevel === 'dates_status') {
+      delete (mapped as Record<string, unknown>).reason;
+    }
+    return c.json({ success: true, data: mapped });
   }
 
   return c.json({ success: true, data: mapLeave(leave as unknown as Record<string, unknown>) });

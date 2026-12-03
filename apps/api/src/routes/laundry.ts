@@ -249,6 +249,18 @@ laundry.get('/:id', authGuard, async (c) => {
     .lean();
   if (!slot) return notFound(c, 'Laundry slot');
 
+  const user = c.get('user');
+  if (user.role === 'tenant') {
+    const { Tenant } = await import('../models/tenant.js');
+    const tenant = await Tenant.findOne(safeFilter({ userId: user.sub })).lean();
+    const slotTenantId = (slot.tenantId as { _id?: unknown })?._id ?? slot.tenantId;
+    if (!tenant || String((tenant as { _id?: unknown })._id) !== String(slotTenantId)) {
+      return notFound(c, 'Laundry slot');
+    }
+  } else if (user.role !== 'admin') {
+    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+  }
+
   return c.json({
     success: true,
     data: mapLaundrySlot(slot as unknown as Record<string, unknown>),
