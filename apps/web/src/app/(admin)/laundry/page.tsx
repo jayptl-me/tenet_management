@@ -225,6 +225,7 @@ function LaundryContent() {
     data: slotsBody,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchLaundry,
   } = useApiBodyQuery<LaundryListBody>(
     [...LAUNDRY_LIST_KEY, page, perPage, statusFilter, dayFilter, tenantFilter],
     `laundry-slots?${listParams.toString()}`,
@@ -639,7 +640,10 @@ function LaundryContent() {
         }
       />
 
-      <ErrorBanner message={listErrorMessage || error} />
+      <ErrorBanner
+        message={listErrorMessage || error}
+        onRetry={listErrorMessage ? () => void refetchLaundry() : undefined}
+      />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) px-4 py-3 text-xs font-semibold text-(--color-brand-900)">

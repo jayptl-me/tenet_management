@@ -128,6 +128,11 @@ export function DataTable<T>({
 
   const clearSelection = () => onSelectionChange?.(new Set<string>());
 
+  // A null empty state means the caller has already explained the failure
+  // above the list. Drawing a framed header and an empty 200px body underneath
+  // would present a failed read as an empty ledger.
+  if (!isLoading && data.length === 0 && emptyState === null) return null;
+
   const tableContent = (
     <>
       {/* Toolbar / search */}

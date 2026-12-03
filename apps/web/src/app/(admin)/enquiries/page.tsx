@@ -165,6 +165,7 @@ function EnquiriesContent() {
     data: listBody,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchEnquiries,
   } = useApiBodyQuery<EnquiriesListBody>(
     [...ENQUIRIES_KEY, 'list', page, perPage, statusFilter, sourceFilter, search, fromDate, toDate],
     `enquiries?${params.toString()}`,
@@ -357,7 +358,10 @@ function EnquiriesContent() {
         </div>
       )}
 
-      <ErrorBanner message={fetchErrorMessage || error} />
+      <ErrorBanner
+        message={fetchErrorMessage || error}
+        onRetry={fetchErrorMessage ? () => void refetchEnquiries() : undefined}
+      />
       {!fetchErrorMessage && statsErrorMessage ? <ErrorBanner message={statsErrorMessage} /> : null}
 
       {/* ── Filter Bar ────────────────────────────────────────── */}

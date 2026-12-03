@@ -268,6 +268,7 @@ function MealsContent() {
     data: listBody,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchMeals,
   } = useApiBodyQuery<MealsListBody>(
     [...MEALS_LIST_PREFIX, page, perPage, filters],
     `meals/feedback?${listParams.toString()}`,
@@ -749,6 +750,7 @@ function MealsContent() {
 
       <ErrorBanner
         message={errorMessage(queryError) || summaryErrorMessage || countErrorMessage || error}
+        onRetry={queryError ? () => void refetchMeals() : undefined}
       />
 
       {writeResult && (

@@ -15,7 +15,6 @@ import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
-import { ErrorState } from '@/components/ui/ErrorState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { PageBand } from '@/components/ui/PageBand';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -633,7 +632,10 @@ function ElectricityContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(queryError) || error} />
+      <ErrorBanner
+        message={errorMessage(queryError) || error}
+        onRetry={queryError ? () => void refetchElectricityBills() : undefined}
+      />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
@@ -709,13 +711,7 @@ function ElectricityContent() {
         </div>
       </PageBand>
 
-      {queryError ? (
-        <ErrorState
-          title="Electricity bills could not be loaded"
-          description={errorMessage(queryError)}
-          onRetry={() => void refetchElectricityBills()}
-        />
-      ) : (
+      {queryError ? null : (
         <DataTable
           columns={columns}
           data={bills}

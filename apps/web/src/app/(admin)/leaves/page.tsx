@@ -463,6 +463,7 @@ function LeavesContent() {
     data: listBody,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchLeaves,
   } = useApiBodyQuery<LeavesListBody>(
     [
       ...LEAVES_KEY,
@@ -498,6 +499,7 @@ function LeavesContent() {
     data: pendingBody,
     isPending: isPendingLoading,
     error: pendingError,
+    refetch: refetchPendingLeaves,
   } = useApiBodyQuery<LeavesListBody>(
     [...LEAVES_KEY, 'pending-set', search, tenantFilter, fromDate, toDate],
     `leaves?${pendingParams.toString()}`,
@@ -854,7 +856,16 @@ function LeavesContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(queryError) || errorMessage(pendingError) || error} />
+      <ErrorBanner
+        message={errorMessage(queryError) || errorMessage(pendingError) || error}
+        onRetry={
+          queryError
+            ? () => void refetchLeaves()
+            : pendingError
+              ? () => void refetchPendingLeaves()
+              : undefined
+        }
+      />
       {!queryError && !pendingError && countErrorMessage ? (
         <ErrorBanner message={countErrorMessage} />
       ) : null}

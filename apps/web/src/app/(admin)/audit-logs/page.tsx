@@ -240,6 +240,7 @@ function AuditLogsContent() {
     data: logsBody,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchAuditLogs,
   } = useApiBodyQuery<AuditLogsListBody>(
     [
       ...AUDIT_LOGS_LIST_KEY,
@@ -431,7 +432,10 @@ function AuditLogsContent() {
         }
       />
 
-      <ErrorBanner message={fetchErrorMessage || error} />
+      <ErrorBanner
+        message={fetchErrorMessage || error}
+        onRetry={fetchErrorMessage ? () => void refetchAuditLogs() : undefined}
+      />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <Input

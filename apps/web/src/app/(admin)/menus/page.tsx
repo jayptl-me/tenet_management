@@ -352,6 +352,7 @@ function MenusContent() {
     data: weekBody,
     isPending: isLoading,
     error: weekError,
+    refetch: refetchWeekMenus,
   } = useApiBodyQuery<MenusListBody>(
     ['menus', 'week', weekStart, weekEnd],
     `menus?fromDate=${weekStart}&toDate=${weekEnd}&sort=date&order=asc&limit=50`,
@@ -369,6 +370,7 @@ function MenusContent() {
     data: searchBody,
     isPending: isSearchLoading,
     error: searchError,
+    refetch: refetchMenuSearch,
   } = useApiBodyQuery<MenusListBody>(
     ['menus', 'search', search],
     `menus?search=${encodeURIComponent(search)}&sort=date&order=desc&limit=50`,
@@ -536,7 +538,16 @@ function MenusContent() {
         }
       />
 
-      <ErrorBanner message={weekErrorMessage || searchErrorMessage} />
+      <ErrorBanner
+        message={weekErrorMessage || searchErrorMessage}
+        onRetry={
+          weekError
+            ? () => void refetchWeekMenus()
+            : searchError
+              ? () => void refetchMenuSearch()
+              : undefined
+        }
+      />
 
       <PageBand
         metrics={[

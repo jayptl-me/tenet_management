@@ -283,6 +283,7 @@ function WashingMachinesContent() {
     data: listBody,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchMachines,
   } = useApiBodyQuery<MachinesListBody>(
     [...WASHING_MACHINES_KEY, statusFilter, floorFilter],
     `washing-machines?${listParams.toString()}`,
@@ -608,7 +609,10 @@ function WashingMachinesContent() {
         }
       />
 
-      <ErrorBanner message={listErrorMessage || countErrorMessage || error} />
+      <ErrorBanner
+        message={listErrorMessage || countErrorMessage || error}
+        onRetry={listErrorMessage ? () => void refetchMachines() : undefined}
+      />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">

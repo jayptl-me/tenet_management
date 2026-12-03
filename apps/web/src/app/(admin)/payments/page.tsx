@@ -33,7 +33,6 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TableActions } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
-import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
@@ -738,7 +737,10 @@ function PaymentsContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(queryError) || error} />
+      <ErrorBanner
+        message={errorMessage(queryError) || error}
+        onRetry={queryError ? () => void refetchPayments() : undefined}
+      />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
@@ -871,13 +873,7 @@ function PaymentsContent() {
         </div>
       </PageBand>
 
-      {queryError ? (
-        <ErrorState
-          title="Payments could not be loaded"
-          description={errorMessage(queryError)}
-          onRetry={() => void refetchPayments()}
-        />
-      ) : (
+      {queryError ? null : (
         <DataTable
           columns={columns}
           data={payments}

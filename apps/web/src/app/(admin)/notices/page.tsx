@@ -60,6 +60,7 @@ export default function NoticesPage() {
     data,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchNotices,
   } = useApiBodyQuery<NoticesListBody>(
     [...NOTICES_KEY, page, perPage, search, targetFilter],
     `notices?${params.toString()}`,
@@ -189,7 +190,10 @@ export default function NoticesPage() {
           </div>
         }
       />
-      <ErrorBanner message={listErrorMessage || error} />
+      <ErrorBanner
+        message={listErrorMessage || error}
+        onRetry={listErrorMessage ? () => void refetchNotices() : undefined}
+      />
       <div className="flex flex-col gap-3 sm:flex-row">
         <Input
           placeholder="Search by title..."

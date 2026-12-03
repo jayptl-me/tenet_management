@@ -358,6 +358,7 @@ function RoomsContent() {
     data: listBody,
     isPending: isLoading,
     error: queryError,
+    refetch: refetchRooms,
   } = useApiBodyQuery<RoomsListBody>(
     [
       ...ROOMS_LIST_PREFIX,
@@ -765,7 +766,8 @@ function RoomsContent() {
   ];
 
   const filtersActive = Boolean(search || floorFilter || sharingFilter || statusFilter);
-  const accessDenied = errorMessage(queryError).toLowerCase().includes('admin access required');
+  const roomListError = errorMessage(queryError);
+  const accessDenied = roomListError.toLowerCase().includes('admin access required');
   const deleteOccupied = deleteTarget
     ? bedsOf(deleteTarget).filter((bed) => bed.isOccupied).length
     : 0;
@@ -830,10 +832,11 @@ function RoomsContent() {
         }
       />
 
-      <ErrorBanner message={errorMessage(queryError) || error} />
-      {!errorMessage(queryError) && countErrorMessage ? (
-        <ErrorBanner message={countErrorMessage} />
-      ) : null}
+      <ErrorBanner
+        message={(accessDenied ? '' : roomListError) || error}
+        onRetry={roomListError && !accessDenied ? () => void refetchRooms() : undefined}
+      />
+      {!roomListError && countErrorMessage ? <ErrorBanner message={countErrorMessage} /> : null}
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
@@ -1209,35 +1212,37 @@ function RoomsContent() {
 
       {/* What the columns and the numbers mean. A bed map is read fast, and a
           number nobody can place is a number nobody trusts. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
-        <p>
-          <Info className="mr-1 inline h-3 w-3" />
-          Every number in the band is the office&apos;s count over the whole filtered set, not over
-          the page on screen. The filters that carry the set live in the address bar, so this view
-          is a link.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Beds</strong> is the shape of the room:
-          one chip per bed, a filled chip for a bed with a resident and a dashed chip for a free
-          one. The room record holds the beds, and the office rebuilds them from the resident
-          records when they drift.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">In-room services</strong> is the health
-          of this room&apos;s own amenities. The health of the services the floor carries (water,
-          geyser, wifi, lift) is a floor record and lives on the room and floor pages.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Bed-rent total /mo</strong> is the
-          full-occupancy sum of each in-service room's standard bed rent multiplied by its beds.
-          What a resident owes is raised from the rent on their own record.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Has a free bed</strong> narrows the
-          rooms on this page only: the office cannot filter on a free bed, so the numbers in the
-          band stay over the whole set.
-        </p>
-      </div>
+      {!accessDenied && (
+        <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
+          <p>
+            <Info className="mr-1 inline h-3 w-3" />
+            Every number in the band is the office&apos;s count over the whole filtered set, not
+            over the page on screen. The filters that carry the set live in the address bar, so this
+            view is a link.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Beds</strong> is the shape of the
+            room: one chip per bed, a filled chip for a bed with a resident and a dashed chip for a
+            free one. The room record holds the beds, and the office rebuilds them from the resident
+            records when they drift.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">In-room services</strong> is the
+            health of this room&apos;s own amenities. The health of the services the floor carries
+            (water, geyser, wifi, lift) is a floor record and lives on the room and floor pages.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Bed-rent total /mo</strong> is the
+            full-occupancy sum of each in-service room's standard bed rent multiplied by its beds.
+            What a resident owes is raised from the rent on their own record.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Has a free bed</strong> narrows the
+            rooms on this page only: the office cannot filter on a free bed, so the numbers in the
+            band stay over the whole set.
+          </p>
+        </div>
+      )}
 
       <ConfirmModal
         open={!!deleteTarget}

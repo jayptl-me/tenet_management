@@ -264,6 +264,7 @@ function ServicesContent() {
     data: floorRows = EMPTY_FLOORS,
     isPending: floorsPending,
     error: floorsError,
+    refetch: refetchFloors,
   } = useApiQuery<FloorOverview[]>(FLOORS_OVERVIEW_KEY, 'floors/overview');
   const floorsErrorMessage = errorMessage(floorsError);
 
@@ -281,6 +282,7 @@ function ServicesContent() {
     data: serviceSet,
     isPending: setPending,
     error: servicesError,
+    refetch: refetchServices,
   } = useQuery<ServiceSet, ApiQueryError>({
     queryKey: [...SERVICE_SET_KEY, floorFilter],
     queryFn: () => fetchServiceSet(floorFilter),
@@ -597,7 +599,16 @@ function ServicesContent() {
         }
       />
 
-      <ErrorBanner message={floorsErrorMessage || servicesErrorMessage || error} />
+      <ErrorBanner
+        message={floorsErrorMessage || servicesErrorMessage || error}
+        onRetry={
+          floorsError
+            ? () => void refetchFloors()
+            : servicesError
+              ? () => void refetchServices()
+              : undefined
+        }
+      />
 
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) px-4 py-3 text-xs font-semibold text-(--color-brand-900)">
