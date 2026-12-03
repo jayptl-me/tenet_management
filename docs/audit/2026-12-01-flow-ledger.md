@@ -2585,3 +2585,13 @@ This section is side-branch-only on `unit/no-invented-proof`, not merged and not
 This section is side-branch-only on `unit/failed-read-empty`, not merged and not yet audited.
 | sidebar      | bottom navigation boundary | reducing the fade alone left the row clipped by the scrollport boundary | GREEN on lane | navigation sections now open as a compact accordion, the overlay fade is removed rather than merely shortened, and a browser geometry test measures the last visible row opacity and bottom edge |
 | theme tokens | contrast and semantic state colour | amber links, chart axes, portal containers, danger and warning panels, and form boundaries failed contrast or mode isolation | GREEN on lane | theme tokens now carry the correction rather than page call sites, every preset is guarded by computed-ratio tests, and the portal scheme owns container, danger, warning and form-boundary contrast |
+
+## 2026-12-03 laundry cancel truth unit — side branch only, not yet audited
+
+| feature | flow                  | state                                                                                       | status        | proof                                                                                                                                 |
+| ------- | --------------------- | ------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| laundry | cancel from resident portal | the next slot carried no cancel action while a past confirmed row could show one            | GREEN on lane | widget test `the next-slot card can cancel itself` was red before the change and is green after; past rows require a future slot moment |
+| laundry | cancel through API        | a past confirmed booking could be cancelled successfully and returned a misleading success  | GREEN on lane | API test `cancelling a past booking is refused with a reason` observed today's 200, then passed with 409 `SLOT_PAST` and human copy      |
+
+This section is side-branch-only on `unit/laundry-cancel-past`, not merged and not yet audited.
+| laundry      | cancellation time boundary | malformed slot dates and exact-now boundary behaviour needed to be explicit | GREEN on lane | an unparseable slot moment is refused as safely past; a slot whose moment is exactly now is also refused because cancellation at the start time is too late |
