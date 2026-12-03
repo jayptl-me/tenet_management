@@ -19,6 +19,7 @@ import {
   FileSearch,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { humanizeMonthText } from '@/lib/format';
 import { archiveReasonQuery } from '@/lib/archive';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -311,7 +312,9 @@ export default function NotificationDetailPage() {
                           {value}
                         </a>
                       ) : (
-                        <span className="font-mono text-xs break-all">{String(value)}</span>
+                        <span className="font-mono text-xs break-all">
+                          {humanizeMonthText(value)}
+                        </span>
                       )
                     }
                   />

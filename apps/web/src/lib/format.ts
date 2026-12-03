@@ -7,3 +7,20 @@ export function formatMonthLabel(month: unknown): string {
     timeZone: 'UTC',
   });
 }
+
+export function humanizeMonthText(value: unknown): string {
+  if (value == null) return '-';
+  return String(value).replace(/\b(20\d{2}-\d{2})\b/g, (month) => formatMonthLabel(month));
+}
+
+export function formatDateLabel(value: unknown): string {
+  if (typeof value !== 'string' || value.length < 8) return value ? String(value) : '-';
+  const date = new Date(value.length === 10 ? `${value}T00:00:00Z` : value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}

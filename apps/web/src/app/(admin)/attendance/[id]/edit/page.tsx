@@ -9,6 +9,7 @@ import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { Clock, ExternalLink, Hash, Info, TriangleAlert, UserRound } from 'lucide-react';
 import { api } from '@/lib/api';
+import { formatDateLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -275,7 +276,7 @@ export default function EditAttendancePage() {
                         label={STATUS_LABELS[attendanceData.status] ?? attendanceData.status}
                       />
                       <span className="text-xs text-(--color-text-muted)">
-                        {String(attendanceData.date).slice(0, 10)} · in{' '}
+                        {formatDateLabel(String(attendanceData.date).slice(0, 10))} · in{' '}
                         {formatClock(attendanceData.checkInTime ?? attendanceData.checkIn)} · out{' '}
                         {formatClock(attendanceData.checkOutTime ?? attendanceData.checkOut)}
                       </span>
@@ -326,7 +327,7 @@ export default function EditAttendancePage() {
               {clash !== null && (
                 <p className="mt-2 flex items-start gap-1.5 text-xs font-semibold text-(--color-danger-700)">
                   <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  The resident already has a record on {clash.date} (
+                  The resident already has a record on {formatDateLabel(clash.date)} (
                   {STATUS_LABELS[clash.status] ?? clash.status}).{' '}
                   <Link
                     href={`/attendance/${clash._id}`}

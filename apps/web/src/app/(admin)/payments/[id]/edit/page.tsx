@@ -9,6 +9,7 @@ import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { AlertTriangle, User, Home, Hash, Receipt, Lock, History } from 'lucide-react';
 import { api } from '@/lib/api';
+import { formatMonthLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -166,7 +167,8 @@ export default function EditPaymentPage() {
   const invoiceHref = typeof invoice === 'string' ? invoice : (invoice?._id ?? '');
   const invoiceLabel =
     typeof invoice === 'object'
-      ? (invoice?.invoiceNumber ?? 'Linked invoice') + (invoice?.month ? ` · ${invoice.month}` : '')
+      ? (invoice?.invoiceNumber ?? 'Linked invoice') +
+        (invoice?.month ? ` · ${formatMonthLabel(invoice.month)}` : '')
       : 'Linked invoice';
 
   // The money of the invoice this payment settles, from the office. The rail

@@ -25,6 +25,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { tenantLabel } from '@/lib/resource-select-presets';
+import { formatMonthLabel } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -123,7 +124,7 @@ function WardMoney({ dues, loading }: { dues: WardDues | null; loading: boolean 
   const open = dues.unpaidInvoices ?? [];
   const unknownBalance = open.some((invoice) => invoice.remaining == null);
   const oldest = oldestOpenCycle(open);
-  const cycleLabel = oldest ? ` · oldest ${oldest}` : '';
+  const cycleLabel = oldest ? ` · oldest ${formatMonthLabel(oldest)}` : '';
   const openLabel = `${open.length} open invoice${open.length === 1 ? '' : 's'}${cycleLabel}`;
 
   if (dues.totalDue > 0) {

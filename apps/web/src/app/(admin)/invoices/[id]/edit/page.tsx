@@ -20,6 +20,7 @@ import {
   Bell,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { formatMonthLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -386,7 +387,7 @@ export default function EditInvoicePage() {
                     <div className="flex items-center justify-between">
                       <span className="font-medium text-(--color-text-muted)">Month</span>
                       <span className="font-semibold text-(--color-text-primary)">
-                        {invoiceData.month}
+                        {formatMonthLabel(invoiceData.month)}
                       </span>
                     </div>
                     {typeof invoiceData.paidAmount === 'number' ? (
