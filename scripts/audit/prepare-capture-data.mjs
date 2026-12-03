@@ -1090,6 +1090,7 @@ if (billedRooms.length > 0) {
         const existingItems = existingInvoice?.lineItems ?? [];
         const otherItems = existingItems.filter((item) => {
           const text = String(item.description ?? '').toLowerCase();
+          if (text === 'other charges' || text === 'other charge') return false;
           return !text.includes('electricity') && !text.includes('rent');
         });
         const rentAmount = Number(tenant.monthlyRent ?? 0);
