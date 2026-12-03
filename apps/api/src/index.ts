@@ -113,8 +113,6 @@ api.route('/washing-machines', washingMachineRoutes);
 api.route('/audit-logs', auditRoutes);
 
 app.onError(globalErrorHandler);
-app.route('/', api);
-
 api.all('*', (c) =>
   c.json(
     {
@@ -127,6 +125,7 @@ api.all('*', (c) =>
     404,
   ),
 );
+app.route('/', api);
 
 // ── Server Start ────────────────────────────────────────
 const server = Bun.serve({
