@@ -1,0 +1,6 @@
+sha: 031386348164a3186b50c2336c65176db1370ce5
+source_sha: 031386348164a3186b50c2336c65176db1370ce5
+built_at: 2026-12-03T10:56:21.732Z
+surface: resident-guardian-visitor-portal
+portal_command: exact 031386348164a3186b50c2336c65176db1370ce5 clean clone, flutter build web --release --base-href /, python http.server on port 8081
+screens: portal-guardian-guardian,portal-guardian-guardian-attendance,portal-guardian-guardian-leaves,portal-guardian-guardian-notices,portal-guardian-guardian-profile,portal-public-login,portal-public-root,portal-tenant-tenant,portal-tenant-tenant-attendance,portal-tenant-tenant-complaints,portal-tenant-tenant-complaints-6b10743d070838d64ccab00f,portal-tenant-tenant-dues,portal-tenant-tenant-electricity,portal-tenant-tenant-invoices,portal-tenant-tenant-invoices-6b0eef436451557b52b3e369,portal-tenant-tenant-laundry,portal-tenant-tenant-leaves,portal-tenant-tenant-meals,portal-tenant-tenant-more,portal-tenant-tenant-notices,portal-tenant-tenant-notifications,portal-tenant-tenant-payments,portal-tenant-tenant-profile,portal-tenant-tenant-room,portal-tenant-tenant-services,portal-tenant-tenant-settings,portal-tenant-tenant-visitors,portal-tenant-tenant-washing-machines,portal-visitor-visitor,portal-visitor-visitor-register,portal-visitor-visitor-status
