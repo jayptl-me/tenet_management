@@ -765,6 +765,7 @@ function RoomsContent() {
   ];
 
   const filtersActive = Boolean(search || floorFilter || sharingFilter || statusFilter);
+  const accessDenied = errorMessage(queryError).toLowerCase().includes('admin access required');
   const deleteOccupied = deleteTarget
     ? bedsOf(deleteTarget).filter((bed) => bed.isOccupied).length
     : 0;
@@ -775,55 +776,57 @@ function RoomsContent() {
         title="Rooms"
         description="The bed map of the building: which beds are free, who is in them, and what each room depends on"
         action={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setReconcileResult(null);
-                setReconcileApplied(false);
-                void runReconcile(false);
-              }}
-              disabled={reconciling}
-              title="Report the drift between the beds and the residents, without writing anything"
-            >
-              <Wrench className="h-4 w-4" />
-              Check the bed map
-            </Button>
-            <div className="flex overflow-hidden rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color)">
-              <button
-                type="button"
-                onClick={() => viewState.setValue('table')}
-                className={`font-display px-3 py-1.5 text-xs font-semibold transition-colors duration-(--transition-duration) ${
-                  viewMode === 'table'
-                    ? 'bg-(--color-text-primary) text-(--color-card-bg)'
-                    : 'bg-(--color-field-bg) text-(--color-text-secondary) hover:bg-(--color-surface-100)'
-                }`}
-                aria-label="Table view"
-                aria-pressed={viewMode === 'table'}
+          accessDenied ? null : (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setReconcileResult(null);
+                  setReconcileApplied(false);
+                  void runReconcile(false);
+                }}
+                disabled={reconciling}
+                title="Report the drift between the beds and the residents, without writing anything"
               >
-                <LayoutList className="mr-1 inline h-3.5 w-3.5" />
-                Rooms
-              </button>
-              <button
-                type="button"
-                onClick={() => viewState.setValue('map')}
-                className={`font-display px-3 py-1.5 text-xs font-semibold transition-colors duration-(--transition-duration) ${
-                  viewMode === 'map'
-                    ? 'bg-(--color-text-primary) text-(--color-card-bg)'
-                    : 'bg-(--color-field-bg) text-(--color-text-secondary) hover:bg-(--color-surface-100)'
-                }`}
-                aria-label="Bed map view"
-                aria-pressed={viewMode === 'map'}
-              >
-                <LayoutGrid className="mr-1 inline h-3.5 w-3.5" />
-                Bed map
-              </button>
+                <Wrench className="h-4 w-4" />
+                Check the bed map
+              </Button>
+              <div className="flex overflow-hidden rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color)">
+                <button
+                  type="button"
+                  onClick={() => viewState.setValue('table')}
+                  className={`font-display px-3 py-1.5 text-xs font-semibold transition-colors duration-(--transition-duration) ${
+                    viewMode === 'table'
+                      ? 'bg-(--color-text-primary) text-(--color-card-bg)'
+                      : 'bg-(--color-field-bg) text-(--color-text-secondary) hover:bg-(--color-surface-100)'
+                  }`}
+                  aria-label="Table view"
+                  aria-pressed={viewMode === 'table'}
+                >
+                  <LayoutList className="mr-1 inline h-3.5 w-3.5" />
+                  Rooms
+                </button>
+                <button
+                  type="button"
+                  onClick={() => viewState.setValue('map')}
+                  className={`font-display px-3 py-1.5 text-xs font-semibold transition-colors duration-(--transition-duration) ${
+                    viewMode === 'map'
+                      ? 'bg-(--color-text-primary) text-(--color-card-bg)'
+                      : 'bg-(--color-field-bg) text-(--color-text-secondary) hover:bg-(--color-surface-100)'
+                  }`}
+                  aria-label="Bed map view"
+                  aria-pressed={viewMode === 'map'}
+                >
+                  <LayoutGrid className="mr-1 inline h-3.5 w-3.5" />
+                  Bed map
+                </button>
+              </div>
+              <Button onClick={() => router.push('/rooms/new')}>
+                <Plus className="h-4 w-4" />
+                Add Room
+              </Button>
             </div>
-            <Button onClick={() => router.push('/rooms/new')}>
-              <Plus className="h-4 w-4" />
-              Add Room
-            </Button>
-          </div>
+          )
         }
       />
 
@@ -849,118 +852,120 @@ function RoomsContent() {
       {/* The compact band: the numbers, the status tabs and the filters in one
           surface, so the first data row is reachable without scrolling past
           half a screen of chrome. Every number names the scope it covers. */}
-      <PageBand
-        metrics={[
-          {
-            label: 'Rooms in view',
-            value: String(total),
-            hint: 'the office reports these for the filters',
-            tone: 'brand',
-          },
-          {
-            label: 'Beds taken',
-            value: stats ? `${stats.occupiedBeds} / ${stats.totalBeds}` : '-',
-            hint: stats ? 'of the beds in service' : 'not reported',
-            tone: 'default',
-          },
-          {
-            label: 'Free beds',
-            value: stats ? String(stats.vacantBeds) : '-',
-            hint: stats ? 'a bed with no resident' : 'not reported',
-            tone: stats && stats.vacantBeds === 0 ? 'warning' : 'success',
-          },
-          {
-            label: 'Bed-rent total /mo',
-            value: stats ? fmtMoney(stats.potentialRent) : '-',
-            hint: stats ? 'standard bed rent × beds, in service' : 'not reported',
-            tone: 'default',
-          },
-        ]}
-      >
-        {/* Status tab strip. The counts are the rows the tab would show. */}
-        <StatusTabs
-          tabs={STATUS_TABS.map((tab) => ({
-            key: tab.key,
-            label: tab.label,
-            count: counts[tab.key] ?? null,
-            tone: tab.key === 'true' ? 'success' : tab.key === 'false' ? 'default' : 'brand',
-          }))}
-          active={statusFilter}
-          onChange={(key) => {
-            statusState.setValue(key);
-            setPage(1);
-          }}
-        />
+      {!accessDenied && (
+        <PageBand
+          metrics={[
+            {
+              label: 'Rooms in view',
+              value: String(total),
+              hint: 'the office reports these for the filters',
+              tone: 'brand',
+            },
+            {
+              label: 'Beds taken',
+              value: stats ? `${stats.occupiedBeds} / ${stats.totalBeds}` : '-',
+              hint: stats ? 'of the beds in service' : 'not reported',
+              tone: 'default',
+            },
+            {
+              label: 'Free beds',
+              value: stats ? String(stats.vacantBeds) : '-',
+              hint: stats ? 'a bed with no resident' : 'not reported',
+              tone: stats && stats.vacantBeds === 0 ? 'warning' : 'success',
+            },
+            {
+              label: 'Bed-rent total /mo',
+              value: stats ? fmtMoney(stats.potentialRent) : '-',
+              hint: stats ? 'standard bed rent × beds, in service' : 'not reported',
+              tone: 'default',
+            },
+          ]}
+        >
+          {/* Status tab strip. The counts are the rows the tab would show. */}
+          <StatusTabs
+            tabs={STATUS_TABS.map((tab) => ({
+              key: tab.key,
+              label: tab.label,
+              count: counts[tab.key] ?? null,
+              tone: tab.key === 'true' ? 'success' : tab.key === 'false' ? 'default' : 'brand',
+            }))}
+            active={statusFilter}
+            onChange={(key) => {
+              statusState.setValue(key);
+              setPage(1);
+            }}
+          />
 
-        <div className="flex flex-wrap items-center gap-3 pt-2">
-          <div className="max-w-sm sm:w-72">
-            <Input
-              placeholder="Search by room number..."
-              aria-label="Search by room number"
-              value={searchState.text}
-              onChange={(e) => {
-                searchState.onChange(e.target.value);
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="max-w-sm sm:w-72">
+              <Input
+                placeholder="Search by room number..."
+                aria-label="Search by room number"
+                value={searchState.text}
+                onChange={(e) => {
+                  searchState.onChange(e.target.value);
+                  setPage(1);
+                }}
+                leftIcon={<Search className="h-4 w-4" />}
+              />
+            </div>
+            <ResourceSelect
+              endpoint="floors"
+              value={floorFilter}
+              onChange={(val) => {
+                floorState.setValue(val);
                 setPage(1);
               }}
-              leftIcon={<Search className="h-4 w-4" />}
+              placeholder="All Floors"
+              valueKey="_id"
+              labelKey={floorLabel}
+              dataPath="data"
+              className="w-52"
             />
+            <Select
+              aria-label="Filter by sharing type"
+              size="compact"
+              options={[
+                { value: '', label: 'All sharing types' },
+                { value: '2', label: '2 Sharing' },
+                { value: '3', label: '3 Sharing' },
+                { value: '4', label: '4 Sharing' },
+              ]}
+              value={sharingFilter}
+              onChange={(e) => {
+                sharingState.setValue(e.target.value);
+                setPage(1);
+              }}
+              className="w-48"
+            />
+            <Select
+              aria-label="Filter by free beds"
+              size="compact"
+              options={[
+                { value: '', label: 'Any bed state' },
+                { value: 'vacant', label: 'Has a free bed' },
+                { value: 'full', label: 'Full' },
+              ]}
+              value={availabilityFilter}
+              onChange={(e) => {
+                availabilityState.setValue(e.target.value);
+                setPage(1);
+              }}
+              className="w-44"
+            />
+            <Button
+              variant="outline"
+              onClick={() => void handleExportCsv()}
+              disabled={exporting || rooms.length === 0}
+              loading={exporting}
+            >
+              <Download className="h-4 w-4" />
+              Export CSV
+            </Button>
+            <FilterChips chips={chips} onClearAll={clearAllFilters} />
           </div>
-          <ResourceSelect
-            endpoint="floors"
-            value={floorFilter}
-            onChange={(val) => {
-              floorState.setValue(val);
-              setPage(1);
-            }}
-            placeholder="All Floors"
-            valueKey="_id"
-            labelKey={floorLabel}
-            dataPath="data"
-            className="w-52"
-          />
-          <Select
-            aria-label="Filter by sharing type"
-            size="compact"
-            options={[
-              { value: '', label: 'All sharing types' },
-              { value: '2', label: '2 Sharing' },
-              { value: '3', label: '3 Sharing' },
-              { value: '4', label: '4 Sharing' },
-            ]}
-            value={sharingFilter}
-            onChange={(e) => {
-              sharingState.setValue(e.target.value);
-              setPage(1);
-            }}
-            className="w-48"
-          />
-          <Select
-            aria-label="Filter by free beds"
-            size="compact"
-            options={[
-              { value: '', label: 'Any bed state' },
-              { value: 'vacant', label: 'Has a free bed' },
-              { value: 'full', label: 'Full' },
-            ]}
-            value={availabilityFilter}
-            onChange={(e) => {
-              availabilityState.setValue(e.target.value);
-              setPage(1);
-            }}
-            className="w-44"
-          />
-          <Button
-            variant="outline"
-            onClick={() => void handleExportCsv()}
-            disabled={exporting || rooms.length === 0}
-            loading={exporting}
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
-          <FilterChips chips={chips} onClearAll={clearAllFilters} />
-        </div>
-      </PageBand>
+        </PageBand>
+      )}
 
       {reconcileResult && (
         <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) p-4">
@@ -1140,7 +1145,13 @@ function RoomsContent() {
             // The empty state answers the question the operator asked. An empty
             // filter is not the same as an empty building; a server failure is
             // not an empty building either.
-            errorMessage(queryError) ? (
+            accessDenied ? (
+              <EmptyState
+                icon={<DoorOpen className="h-10 w-10" />}
+                title="Only an office admin can open the bed map"
+                description="Sign in with an office account. A resident or guardian has no room-ledger work on this page."
+              />
+            ) : errorMessage(queryError) ? (
               <></>
             ) : filtersActive || availabilityFilter ? (
               <EmptyState
