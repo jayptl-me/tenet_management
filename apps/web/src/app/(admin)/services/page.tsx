@@ -965,9 +965,7 @@ function ServicesContent() {
       )}
 
       {/* What the tiles and the numbers mean. */}
-      <PageNotes
-        summary="A service belongs to a floor, not to a room: one tile is one service type on one floor."
-      >
+      <PageNotes summary="A service belongs to a floor, not to a room: one tile is one service type on one floor.">
         <p>
           The residents it reaches are the residents of that floor. The floor, the service and the
           state live in the address bar, so this view is a link.

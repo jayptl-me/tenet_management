@@ -757,9 +757,7 @@ function MenusContent() {
 
       {/* What the numbers and the states mean. A number nobody can place is a
           number nobody trusts. */}
-      <PageNotes
-        summary="The residents are not told when a menu changes: the portal shows today&apos;s menu when a resident opens the app."
-      >
+      <PageNotes summary="The residents are not told when a menu changes: the portal shows today&apos;s menu when a resident opens the app.">
         <p>
           Every number in the band counts the days the grid shows. The days in view, the days to
           plan, the slots to fill and the dishes on the board all describe the same days, so the

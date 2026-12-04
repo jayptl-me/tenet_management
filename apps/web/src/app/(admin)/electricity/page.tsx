@@ -794,9 +794,7 @@ function ElectricityContent() {
 
       {/* What the columns mean. A ledger is read fast, and a number nobody can
           place is a number nobody trusts. */}
-      <PageNotes
-        summary="The office refuses to edit a bill after it is finalized, and hard deletion is disabled: corrections stay on the audit trail."
-      >
+      <PageNotes summary="The office refuses to edit a bill after it is finalized, and hard deletion is disabled: corrections stay on the audit trail.">
         <p>
           <strong className="text-(--color-text-secondary)">Bill total</strong> is the utility
           invoice. <strong className="text-(--color-text-secondary)">Readings at the tariff</strong>{' '}

@@ -681,9 +681,7 @@ function GuardiansContent() {
 
       {/* What the columns mean. A roster is read fast, and a number nobody can place
           is a number nobody trusts. */}
-      <PageNotes
-        summary="The search matches the guardian name only, not the phone, the email or the resident."
-      >
+      <PageNotes summary="The search matches the guardian name only, not the phone, the email or the resident.">
         <p>
           The filters live in the address bar, so this view is a link. &quot;Guardians in view&quot;
           is the count the office reports for the whole filtered set; the three numbers beside it

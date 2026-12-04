@@ -925,9 +925,7 @@ function AssetsContent() {
 
       {/* What the columns and the numbers mean. The register is read fast, and
           a number nobody can place is a number nobody trusts. */}
-      <PageNotes
-        summary="Every number in the band covers the whole filtered set, not only the page on screen."
-      >
+      <PageNotes summary="Every number in the band covers the whole filtered set, not only the page on screen.">
         <p>{'The filters and view live in the address bar, so this view is a link.'}</p>
         <p>
           <strong className="text-(--color-text-secondary)">Below threshold</strong>
