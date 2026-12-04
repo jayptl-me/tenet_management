@@ -4,7 +4,7 @@ import { forwardRef } from 'react';
 import { clsx } from 'clsx';
 import { Loader2 } from 'lucide-react';
 import { motion, type HTMLMotionProps } from 'motion/react';
-import { transitionTween } from '@/lib/animations';
+import { transitions } from '@/lib/motion-timing';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -154,9 +154,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={isDisabled}
         whileTap={isDisabled ? undefined : { scale: 0.98 }}
-        transition={transitionTween}
+        transition={transitions.press}
         className={clsx(
-          'inline-flex items-center justify-center font-medium tracking-tight transition-colors duration-[var(--transition-duration)] ease-[var(--transition-easing)]',
+          'inline-flex items-center justify-center font-medium tracking-tight transition-[color,background-color,border-color,box-shadow,opacity] duration-(--duration-hover) ease-(--ease-out-soft)',
           'focus-visible:outline-none',
           'disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]',
           variantStyles[variant],
