@@ -15,6 +15,7 @@ import { api } from '@/lib/api';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
+import { CheckboxBox } from '@/components/ui/Checkbox';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
 
@@ -211,11 +212,10 @@ export function DocumentUpload({
           )}
 
           <label className="text-11 flex cursor-pointer items-start gap-2 pt-0.5 text-(--color-text-secondary)">
-            <input
-              type="checkbox"
+            <CheckboxBox
+              className="mt-0.5"
               checked={consentGiven}
               onChange={(e) => setConsentGiven(e.target.checked)}
-              className="mt-0.5 rounded border-(--border-color) text-(--color-brand-600) focus:ring-(--color-brand-500)"
             />
             <span>
               Resident provided statutory consent under Aadhaar Act & DPDP Act 2023 for police
