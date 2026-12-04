@@ -139,12 +139,10 @@ export function TimeField({
   const [prevValue, setPrevValue] = useState(value);
   // The last value this field sent out. A half-cleared field stores `''` while the other segment
   // still shows digits, so adopting that echo back would wipe what the operator kept.
-  const emitted = useRef<string | null>(null);
+  const [emitted, setEmitted] = useState<string | null>(null);
   if (prevValue !== value) {
     setPrevValue(value);
-    const echoed = emitted.current;
-    emitted.current = null;
-    if (echoed !== value) {
+    if (emitted !== value) {
       const next = splitTime(value);
       setDraft({ hour: next.hour, minute: next.minute });
     }
@@ -153,7 +151,7 @@ export function TimeField({
   const emit = (nextDraft: TimeParts) => {
     const next = joinTime(nextDraft);
     if (next !== value) {
-      emitted.current = next;
+      setEmitted(next);
       onChange(next);
     }
   };
