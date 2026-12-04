@@ -12,7 +12,7 @@ import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
 import { floorLabel, roomLabel, tenantLabel } from '@/lib/resource-select-presets';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 
 interface NoticeDetail {
   _id: string;
