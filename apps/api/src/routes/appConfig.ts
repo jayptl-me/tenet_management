@@ -145,7 +145,7 @@ const appConfigUpdateSchema = z.object({
     .optional(),
   theme: z
     .object({
-      preset: z.enum(['brutalist', 'neumorphic', 'soft-ui', 'saas', 'custom']).optional(),
+      preset: z.enum(['clay', 'brutalist', 'neumorphic', 'soft-ui', 'saas', 'custom']).optional(),
       mode: z.enum(['light', 'dark']).optional(),
       brandColor: z
         .string()
