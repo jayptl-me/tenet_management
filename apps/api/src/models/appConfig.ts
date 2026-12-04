@@ -340,8 +340,8 @@ const appConfigSchema = new Schema<IAppConfigDocument>(
       type: {
         preset: {
           type: String,
-          enum: ['brutalist', 'neumorphic', 'soft-ui', 'saas', 'custom'],
-          default: 'brutalist',
+          enum: ['clay', 'brutalist', 'neumorphic', 'soft-ui', 'saas', 'custom'],
+          default: 'clay',
         },
         mode: { type: String, enum: ['light', 'dark'], default: 'light' },
         brandColor: { type: String },
@@ -352,7 +352,7 @@ const appConfigSchema = new Schema<IAppConfigDocument>(
           mono: { type: String },
         },
       },
-      default: { preset: 'brutalist', mode: 'light' },
+      default: { preset: 'clay', mode: 'light' },
     },
   },
   {

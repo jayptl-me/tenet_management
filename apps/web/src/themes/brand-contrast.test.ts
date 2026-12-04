@@ -62,10 +62,12 @@ function themeModeBlocks(file: string): Array<{ mode: 'light' | 'dark'; body: st
 describe('brand button contrast', () => {
   test('every theme states one on-brand ink and keeps it legible on the primary fill and hover fill', () => {
     const failures: string[] = [];
+    let rows = 0;
     for (const file of readdirSync(__dirname).filter((name) => name.endsWith('.css'))) {
       const blocks = themeModeBlocks(file);
       expect(blocks).toHaveLength(2);
       for (const block of blocks) {
+        rows += 1;
         const ink = tokenValue(block.body, '--color-on-brand');
         const brand = tokenValue(block.body, '--color-brand-500');
         const hover = tokenValue(block.body, '--color-brand-hover');
@@ -86,6 +88,7 @@ describe('brand button contrast', () => {
         }
       }
     }
+    expect(rows).toBe(12);
     expect(failures).toEqual([]);
   });
 
@@ -134,7 +137,35 @@ describe('semantic theme token contrast', () => {
         }
       }
     }
-    expect(rows).toBe(10);
+    expect(rows).toBe(12);
+    expect(failures).toEqual([]);
+  });
+
+  test('muted text reads on page and card backgrounds in every theme mode', () => {
+    const failures: string[] = [];
+    let rows = 0;
+    for (const file of readdirSync(__dirname).filter((name) => name.endsWith('.css'))) {
+      for (const block of themeModeBlocks(file)) {
+        rows += 1;
+        const muted = tokenValue(block.body, '--color-text-muted');
+        const page = tokenValue(block.body, '--color-page-bg');
+        const card = tokenValue(block.body, '--color-card-bg');
+        if (!muted || !page || !card) {
+          failures.push(`${file} ${block.mode}: missing muted/page/card triple`);
+          continue;
+        }
+        for (const [label, background] of [
+          ['page', page],
+          ['card', card],
+        ] as const) {
+          const ratio = contrastRatio(muted, background);
+          if (ratio < 4.5) {
+            failures.push(`${file} ${block.mode} ${label}: ${muted} on ${background} = ${ratio.toFixed(2)}`);
+          }
+        }
+      }
+    }
+    expect(rows).toBe(12);
     expect(failures).toEqual([]);
   });
 

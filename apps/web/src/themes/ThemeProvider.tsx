@@ -6,7 +6,7 @@ import { removeCustomStylesFromDOM, applyColorScaleToDOM } from '@/lib/colorScal
 import type { ThemeSettings } from '@pg/types';
 
 const DEFAULT_THEME: ThemeSettings = {
-  preset: 'saas',
+  preset: 'clay',
   mode: 'light',
 };
 

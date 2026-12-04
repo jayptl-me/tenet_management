@@ -16,7 +16,7 @@ export interface AmenityDefinition {
   applicableComplaintCategories?: string[]; // maps to Complaint.category
 }
 
-export type ThemePreset = 'brutalist' | 'neumorphic' | 'soft-ui' | 'saas' | 'custom';
+export type ThemePreset = 'clay' | 'brutalist' | 'neumorphic' | 'soft-ui' | 'saas' | 'custom';
 
 export type ThemeMode = 'light' | 'dark';
 

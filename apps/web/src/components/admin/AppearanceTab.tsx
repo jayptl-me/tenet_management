@@ -13,6 +13,11 @@ import type { ThemeSettings } from '@pg/types';
 
 const themePresets: { value: ThemeSettings['preset']; label: string; description: string }[] = [
   {
+    value: 'clay',
+    label: 'Soft Clay',
+    description: 'Warm clay surfaces, terracotta accent, soft shadows',
+  },
+  {
     value: 'brutalist',
     label: 'Brutalist',
     description: 'Bold borders, hard shadows, chunky typography',
@@ -40,6 +45,11 @@ const PRESET_SWATCHES: Record<
   ThemeSettings['preset'],
   { dots: [string, string, string]; sampleShadow: string; sampleRadius: string }
 > = {
+  clay: {
+    dots: ['#b4553a', '#f3ede6', '#2b2521'],
+    sampleShadow: '0 8px 22px rgba(78,52,39,0.09)',
+    sampleRadius: '14px',
+  },
   brutalist: {
     dots: ['#f59e0b', '#fafaf9', '#1c1917'],
     sampleShadow: '2px 2px 0 #000',

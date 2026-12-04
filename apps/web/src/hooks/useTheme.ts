@@ -6,7 +6,7 @@ import { applyColorScaleToDOM, removeCustomStylesFromDOM } from '@/lib/colorScal
 import type { ThemeSettings, ThemePreset, ThemeMode } from '@pg/types';
 
 const DEFAULT_THEME: ThemeSettings = {
-  preset: 'saas',
+  preset: 'clay',
   mode: 'light',
 };
 
@@ -33,7 +33,7 @@ function storeTheme(theme: ThemeSettings) {
 
 function readThemeFromDOM(): ThemeSettings {
   const root = document.documentElement;
-  const preset = (root.getAttribute('data-theme') as ThemePreset) ?? 'saas';
+  const preset = (root.getAttribute('data-theme') as ThemePreset) ?? 'clay';
   const mode = (root.getAttribute('data-mode') as ThemeMode) ?? 'light';
   return { preset, mode };
 }
@@ -78,7 +78,7 @@ export function useTheme() {
   const toggleMode = useCallback(() => {
     const root = document.documentElement;
     const currentMode = (root.getAttribute('data-mode') as ThemeMode) ?? 'light';
-    const currentPreset = (root.getAttribute('data-theme') as ThemePreset) ?? 'saas';
+    const currentPreset = (root.getAttribute('data-theme') as ThemePreset) ?? 'clay';
     // Preserve any stored brandColor and fonts from localStorage
     const stored = loadStoredTheme();
     const updated: ThemeSettings = {
