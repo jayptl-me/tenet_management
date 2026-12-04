@@ -52,6 +52,26 @@ function reducedMotionNeutralises(css: string): boolean {
   );
 }
 
+/**
+ * The ordering rule, in one place, so the negative control can run the very
+ * same check against a broken copy instead of a hand-written imitation of it.
+ */
+function ladderOrderHolds(css: string) {
+  const press = ms(css, 'duration-press') as number;
+  const hover = ms(css, 'duration-hover') as number;
+  const surface = ms(css, 'duration-surface') as number;
+  const exit = ms(css, 'duration-exit') as number;
+  const large = ms(css, 'duration-large') as number;
+  if ([press, hover, surface, exit, large].includes(null as unknown as number)) return false;
+  return (
+    press < hover && // a press is the cheapest thing we do
+    hover <= surface &&
+    surface < large && // a panel arriving is the most expensive
+    exit < surface && // leaving is always quicker than arriving
+    large <= 300 // nothing a person does often may run past 300ms
+  );
+}
+
 describe('the interaction ladder', () => {
   test('every step a control may use exists', () => {
     for (const token of ['press', 'hover', 'surface', 'exit', 'large']) {
@@ -60,20 +80,9 @@ describe('the interaction ladder', () => {
   });
 
   test('the ordering says what the motion is for', () => {
-    const press = ms(CSS, 'duration-press') as number;
-    const hover = ms(CSS, 'duration-hover') as number;
-    const surface = ms(CSS, 'duration-surface') as number;
-    const exit = ms(CSS, 'duration-exit') as number;
-    const large = ms(CSS, 'duration-large') as number;
-
-    // a press is the cheapest thing we do; a panel arriving is the most expensive
-    expect(press).toBeLessThan(hover);
-    expect(hover).toBeLessThanOrEqual(surface);
-    expect(surface).toBeLessThan(large);
-    // leaving is always quicker than arriving, or the second click feels heavy
-    expect(exit).toBeLessThan(surface);
-    // and nothing a person does often may run past 300ms (Emil Kowalski's ceiling)
-    expect(large).toBeLessThanOrEqual(300);
+    // a press is the cheapest thing we do; a panel arriving is the most expensive,
+    // leaving is always quicker than arriving, and nothing frequent passes 300ms
+    expect(ladderOrderHolds(CSS)).toBe(true);
   });
 
   test('there is a decelerate for arrivals and an accelerate for exits', () => {
@@ -142,7 +151,8 @@ describe('the guard can fail (negative control)', () => {
   test('an exit slower than the surface it closes is rejected', () => {
     const exit = ms(fasterExitThanEnter, 'duration-exit') as number;
     const surface = ms(fasterExitThanEnter, 'duration-surface') as number;
-    expect(exit).toBeLessThan(surface).toBe(false);
+    // the ordering check from the first block would throw on this pair
+    expect(exit).not.toBeLessThan(surface);
   });
 
   test('a wobbling overshoot is rejected', () => {
