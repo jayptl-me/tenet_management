@@ -214,9 +214,7 @@ export function HeatmapCalendar({
             initial={{ opacity: prefersReducedMotion ? 1 : 0 }}
             animate={{ opacity: 1 }}
             exit={
-              prefersReducedMotion
-                ? { opacity: 1 }
-                : { opacity: 0, transition: transitions.leave }
+              prefersReducedMotion ? { opacity: 1 } : { opacity: 0, transition: transitions.leave }
             }
             transition={transitions.fade}
             className={clsx(
