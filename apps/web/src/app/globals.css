@@ -758,28 +758,6 @@
   }
 }
 
-@keyframes motion-rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes motion-rise-out {
-  from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(6px) scale(0.99);
-  }
-}
-
 /* A popover, menu, dropdown or combobox panel hanging from its trigger. Radix
    publishes the anchor edge, so the panel grows out of the button rather than
    out of its own centre - the detail that separates custom from stock. */
@@ -806,15 +784,6 @@
 }
 .motion-picker[data-state='closed'] {
   animation: motion-picker-out var(--duration-exit) var(--ease-in-soft);
-}
-
-/* A dialog, sheet or drawer arriving in the middle of the screen. Jay's own
-   settle: one small overshoot (~5%), never a wobble or a boing. */
-.motion-rise[data-state='open'] {
-  animation: motion-rise-in var(--duration-large) var(--ease-overshoot);
-}
-.motion-rise[data-state='closed'] {
-  animation: motion-rise-out var(--duration-exit) var(--ease-in-soft);
 }
 
 /* ── M-4 · Toasts: sonner's box, our card, our motion ──────────────────────
