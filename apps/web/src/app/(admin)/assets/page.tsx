@@ -9,7 +9,6 @@ import {
   Boxes,
   CalendarClock,
   Download,
-  Info,
   Plus,
   Search,
   TriangleAlert,
@@ -29,6 +28,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TableActions } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { PageBand } from '@/components/ui/PageBand';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -925,13 +925,10 @@ function AssetsContent() {
 
       {/* What the columns and the numbers mean. The register is read fast, and
           a number nobody can place is a number nobody trusts. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
-        <p>
-          <Info className="mr-1 inline h-3 w-3" />
-          {
-            'Every number in the band covers the whole filtered set, not only the page on screen. The filters and view live in the address bar, so this view is a link.'
-          }
-        </p>
+      <PageNotes
+        summary="Every number in the band covers the whole filtered set, not only the page on screen."
+      >
+        <p>{'The filters and view live in the address bar, so this view is a link.'}</p>
         <p>
           <strong className="text-(--color-text-secondary)">Below threshold</strong>
           {
@@ -962,7 +959,7 @@ function AssetsContent() {
             'Placement is read from each row. Every asset links to the room and floor it lives in from its own page.'
           }
         </p>
-      </div>
+      </PageNotes>
 
       <ConfirmModal
         open={!!deleteTarget}
