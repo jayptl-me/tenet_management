@@ -30,6 +30,7 @@ import {
 import { motion } from 'motion/react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { normalizeInPhone } from '@/lib/phone';
 import { fadeInUp, staggerContainer, fadeScaleIn } from '@/lib/animations';
 import type { IAppConfigPublic } from '@pg/types';
@@ -817,25 +818,18 @@ export default function LandingPage() {
                     type="email"
                     placeholder="john@example.com"
                   />
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="preferredSharing"
-                      className="text-13 font-semibold text-(--color-text-primary)"
-                    >
-                      Preferred sharing
-                    </label>
-                    <select
-                      id="preferredSharing"
-                      name="preferredSharing"
-                      defaultValue="2"
-                      className="w-full rounded-lg border border-(--border-color) bg-(--color-surface-50) px-3.5 py-2 text-sm font-medium text-(--color-text-primary) focus:border-(--color-brand-500) focus:ring-2 focus:ring-(--color-brand-400) focus:outline-none"
-                    >
-                      <option value="2">2 Sharing</option>
-                      <option value="3">3 Sharing</option>
-                      <option value="4">4 Sharing</option>
-                      <option value="single">Single</option>
-                    </select>
-                  </div>
+                  <Select
+                    id="preferredSharing"
+                    name="preferredSharing"
+                    label="Preferred sharing"
+                    defaultValue="2"
+                    options={[
+                      { value: '2', label: '2 Sharing' },
+                      { value: '3', label: '3 Sharing' },
+                      { value: '4', label: '4 Sharing' },
+                      { value: 'single', label: 'Single' },
+                    ]}
+                  />
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="message"
