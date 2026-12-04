@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'motion.dart';
+
 enum PortalThemeId {
   softClay,
   calmTeal,
@@ -114,6 +116,19 @@ const _specs = [
 
 class AppTheme {
   AppTheme._();
+
+  /// Every platform moves between screens the same way: the fade and small
+  /// rise from `motion.dart`, not Material's per-platform defaults. One
+  /// builder, so a resident on Android and a resident on iOS see one app.
+  static const pageTransitionsTheme = PageTransitionsTheme(builders: {
+    TargetPlatform.android: MotionPageTransitionsBuilder(),
+    TargetPlatform.iOS: MotionPageTransitionsBuilder(),
+    TargetPlatform.fuchsia: MotionPageTransitionsBuilder(),
+    TargetPlatform.linux: MotionPageTransitionsBuilder(),
+    TargetPlatform.macOS: MotionPageTransitionsBuilder(),
+    TargetPlatform.windows: MotionPageTransitionsBuilder(),
+  });
+
   static Color mutedFor(BuildContext context) =>
       Theme.of(context).colorScheme.onSurfaceVariant;
 
@@ -262,6 +277,7 @@ class AppTheme {
         labelSmall: _font(false, textStyle: x.labelSmall, color: t.muted));
     return base.copyWith(
         textTheme: tt(base.textTheme),
+        pageTransitionsTheme: AppTheme.pageTransitionsTheme,
         appBarTheme: AppBarTheme(
             centerTitle: false,
             elevation: 0,
