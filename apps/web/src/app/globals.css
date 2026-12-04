@@ -834,6 +834,53 @@
   animation: motion-fade-in var(--duration-exit) var(--ease-in-soft) reverse both;
 }
 
+/* ── M-4 · Toasts: sonner's box, our card, our motion ──────────────────────
+   Sonner owns the outer <li>, where a toast sits in the stack, and when the
+   node leaves the DOM. We own the card and how it arrives and leaves. Two
+   rules it sets are load-bearing and are respected here rather than replaced:
+   the stacking offset travels in `--y`, so every transform below reads
+   `var(--y)` first (drop it and every toast lands on one point); and the node
+   is unmounted 200ms after it is marked removed, so the exit below runs on the
+   ladder's exit rung, well inside that window, and is never clipped. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: var(--y) translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: var(--y) translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: var(--y) translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: var(--y) translateY(6px) scale(0.985);
+  }
+}
+
+/* Fill is `backwards` on entry so sonner keeps its own stack transition once
+   ours has played; `forwards` on exit so the last frame holds until unmount.
+   Sonner moves `--y` to its "gone" position the moment a toast is marked
+   removed, so the exit holds the resting offset: reading the gone value would
+   make the card jump before it fades. */
+.pg-toast {
+  width: 100%;
+}
+.pg-toast[data-mounted='true'] {
+  animation: toast-in var(--duration-large) var(--ease-overshoot) backwards;
+}
+.pg-toast[data-removed='true'] {
+  --y: translateY(0);
+  animation: toast-out var(--duration-exit) var(--ease-in-soft) forwards;
+}
+/* ── end M-4 · Toasts ──────────────────────────────────────────────────── */
+
 /* The press that answers: 3% in and back, on its own class so a base
    transition cannot silently override it. */
 .control-press {
@@ -859,6 +906,13 @@
 @media (prefers-reduced-motion: reduce) {
   .control-press:active:not(:disabled):not([data-disabled]) {
     transform: none;
+  }
+  /* A toast under reduced motion is a still frame: it appears where it
+     belongs and it is gone. No travel, no fade, no stacking slide. */
+  .pg-toast[data-mounted='true'],
+  .pg-toast[data-removed='true'] {
+    animation: none;
+    transition: none;
   }
 }
 
