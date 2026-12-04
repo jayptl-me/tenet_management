@@ -60,6 +60,10 @@ void main() {
     expect(find.text('Leave cancelled'), findsOneWidget);
 
     await tester.pump(Toast.visibleFor);
+    // Leaving is the exit step. The controller reports the animation finished
+    // only on the frame past that step's last instant, so pump the step, then
+    // the frame that ends it: the card is dropped from the overlay there.
+    await tester.pump(Motion.exit);
     await tester.pump(Motion.exit);
     await tester.pump();
     expect(find.text('Leave cancelled'), findsNothing);
@@ -113,6 +117,9 @@ void main() {
 
     await tester.tap(find.text('Leave cancelled'));
     await tester.pump();
+    // The tap starts the same exit step as above: one pump for the leave to
+    // begin, then the step and the frame past its last instant that ends it.
+    await tester.pump(Motion.exit);
     await tester.pump(Motion.exit);
     await tester.pump();
     expect(find.text('Leave cancelled'), findsNothing);
