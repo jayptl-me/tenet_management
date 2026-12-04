@@ -14,6 +14,11 @@
  * would beat the inline style and silently replace the JS animation. Where no
  * CSS-animated caller exists, the class goes.
  *
+ * `.motion-rise` followed the same way. It was the toast's entrance, and the
+ * toast unit (`b17ea8a7`) replaced that with its own `.pg-toast` card driven by
+ * the `toast-in` / `toast-out` keyframes on the same ladder tokens, so the
+ * class lost its only caller and went with the keyframes it used.
+ *
  * The check and the negative control run the same function, so the control
  * proves the scanner rather than a copy of its rules.
  */
@@ -70,9 +75,9 @@ describe('the stylesheet ships only gestures the app performs', () => {
   });
 
   it('the classes that do work are still declared', () => {
-    // Deleting the two dead ones must not take a performed class with it.
+    // Deleting a dead one must not take a performed class with it.
     const names = declaredClasses(css).map((entry) => entry.name);
-    for (const performed of ['motion-pop', 'motion-picker', 'motion-rise', 'control-press']) {
+    for (const performed of ['motion-pop', 'motion-picker', 'control-press']) {
       expect(names).toContain(performed);
     }
   });
