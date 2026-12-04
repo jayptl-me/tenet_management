@@ -12,7 +12,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { surfaceNestedClass } from '@/lib/field-styles';
