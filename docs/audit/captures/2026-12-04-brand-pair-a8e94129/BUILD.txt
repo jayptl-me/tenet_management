@@ -1,0 +1,19 @@
+Capture batch: 2026-12-04 brand pair evidence
+
+Source/build SHA: a8e941294052ed739e7bbde054be2d0039cbb53d
+Command that produced it: git rev-parse HEAD in /home/ubuntu/repos/tenet-laundry-authority
+Remote branch check before capture: a8e941294052ed739e7bbde054be2d0039cbb53d refs/heads/unit/landed-defect-fixes (git ls-remote origin refs/heads/unit/landed-defect-fixes)
+
+Runtime: Next.js development server from the same working tree, started with `bunx next dev --webpack --port 3030`. Webpack was used because the checkout's node_modules are symlinked outside the Turbopack filesystem root and Turbopack refused `next/package.json`; this is an environment transport detail, not a source change.
+API: existing local seeded API at http://localhost:8000/api/v1. No product file in apps/api/src differs in this unit.
+Theme mapping: `clay` in these filenames is the existing `neumorphic` preset, the clay/soft-tactile admin theme; `saas` is the SaaS preset. The app-config response was capture-scoped to force the named preset and mode; no server configuration was written.
+
+Files, each measured 1440x1000 by `identify`:
+- admin-payments-record-saas-light.png
+- admin-payments-record-saas-dark.png
+- admin-payments-record-clay-light.png
+- admin-payments-record-clay-dark.png
+- admin-tenant-recent-payments-saas-light.png
+- admin-tenant-recent-payments-saas-dark.png
+- admin-tenant-recent-payments-clay-light.png
+- admin-tenant-recent-payments-clay-dark.png
