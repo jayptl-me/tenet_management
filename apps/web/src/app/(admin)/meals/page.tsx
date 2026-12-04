@@ -34,7 +34,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { StarRating } from '@/components/ui/StarRating';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:

@@ -15,6 +15,7 @@ import {
   joinTime,
   nextSegmentText,
   normalizeTime,
+  settleValue,
   shiftTime,
   splitTime,
   type TimeParts,
@@ -138,11 +139,14 @@ export function TimeField({
   // replaces the draft; a keystroke the parent has not received yet does not.
   const [prevValue, setPrevValue] = useState(value);
   // The last value this field sent out. A half-cleared field stores `''` while the other segment
-  // still shows digits, so adopting that echo back would wipe what the operator kept.
+  // still shows digits, so adopting that echo back would wipe what the operator kept. The echo is
+  // good for that one round trip only; `settleValue` spends it as soon as the parent's answer arrives.
   const [emitted, setEmitted] = useState<string | null>(null);
   if (prevValue !== value) {
     setPrevValue(value);
-    if (emitted !== value) {
+    const settled = settleValue(value, emitted);
+    setEmitted(settled.echo);
+    if (!settled.keepDraft) {
       const next = splitTime(value);
       setDraft({ hour: next.hour, minute: next.minute });
     }
