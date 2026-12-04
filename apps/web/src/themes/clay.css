@@ -1,0 +1,629 @@
+/* ═════════════════════════════════════════════════════════
+   SOFT CLAY THEME (Light & Dark)
+   Design ref: docs/DESIGN.md Soft Clay + tenant portal app_theme.dart
+   Philosophy: Calm, confident, polished. Speed & clarity
+              without decoration. Every element earns its place.
+   ═════════════════════════════════════════════════════════ */
+
+/* ── Soft Clay Light ─────────────────────────────────────────── */
+[data-theme='clay']:not([data-mode='dark']) {
+  /* Brand — Soft Clay terracotta */
+  --color-brand-50: #fbf1ec;
+  --color-brand-100: #f6e0d7;
+  --color-brand-200: #edc3b4;
+  --color-brand-300: #e4a38e;
+  --color-brand-400: #d97f62;
+  --color-brand-500: #b4553a;
+  --color-brand-600: #99422f;
+  --color-brand-hover: #9f4631;
+  --color-brand-700: #7d3526;
+  --color-brand-800: #62281d;
+  --color-brand-900: #4a1e16;
+  --color-brand-950: #32140e;
+
+  /* Semantic — Full scales */
+  --color-success-50: #ecfdf5;
+  --color-success-100: #dcfce7;
+  --color-success-200: #bbf7d0;
+  --color-success-300: #6ee7b7;
+  --color-success-400: #4ade80;
+  --color-success-500: #10b981;
+  --color-success-600: #059669;
+  --color-success-700: #047857;
+  --color-success-800: #065f46;
+  --color-success-900: #064e3b;
+  --color-warning-50: #fffbeb;
+  --color-warning-100: #fef3c7;
+  --color-warning-200: #fde68a;
+  --color-warning-300: #fcd34d;
+  --color-warning-400: #fbbf24;
+  --color-warning-500: #f59e0b;
+  --color-warning-600: #d97706;
+  --color-warning-700: #b45309;
+  --color-warning-800: #92400e;
+  --color-warning-900: #78350f;
+
+  /* Info — Blue */
+  --color-info-50: #eff6ff;
+  --color-info-100: #dbeafe;
+  --color-info-200: #bfdbfe;
+  --color-info-300: #93c5fd;
+  --color-info-400: #60a5fa;
+  --color-info-500: #3b82f6;
+  --color-info-600: #2563eb;
+  --color-info-700: #1d4ed8;
+  --color-info-800: #1e40af;
+  --color-info-900: #1e3a8a;
+
+  /* Accent — Same terracotta family; one accent only */
+  --color-accent-50: #fbf1ec;
+  --color-accent-100: #f6e0d7;
+  --color-accent-200: #edc3b4;
+  --color-accent-300: #e4a38e;
+  --color-accent-400: #d97f62;
+  --color-accent-500: #b4553a;
+  --color-accent-600: #99422f;
+  --color-accent-700: #7d3526;
+  --color-accent-800: #62281d;
+  --color-accent-900: #4a1e16;
+
+  /* Neutral — Warm clay neutrals */
+  --color-neutral-50: #f3ede6;
+  --color-neutral-100: #eadfd5;
+  --color-neutral-200: #e7ddd3;
+  --color-neutral-300: #d8cabe;
+  --color-neutral-400: #c5b4a6;
+  --color-neutral-500: #6b6259;
+  --color-neutral-600: #5b534d;
+  --color-neutral-700: #49413b;
+  --color-neutral-800: #3d3530;
+  --color-neutral-900: #2b2521;
+
+  --color-danger-50: #fef2f2;
+  --color-danger-100: #fee2e2;
+  --color-danger-200: #fecaca;
+  --color-danger-300: #fca5a5;
+  --color-danger-400: #f87171;
+  --color-danger-500: #ef4444;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #b91c1c;
+  --color-danger-800: #991b1b;
+  --color-danger-900: #7f1d1d;
+
+  /* Surface — Warm clay neutrals from the design contract */
+  --color-surface-50: #f3ede6;
+  --color-surface-100: #eadfd5;
+  --color-surface-200: #e7ddd3;
+  --color-surface-300: #d8cabe;
+  --color-surface-400: #c5b4a6;
+  --color-surface-500: #6b6259;
+  --color-surface-600: #5b534d;
+  --color-surface-700: #49413b;
+  --color-surface-800: #3d3530;
+  --color-surface-900: #2b2521;
+  --color-surface-950: #221d19;
+
+  /* Borders — Crisp but not harsh */
+  --bw-default: 1px;
+  --bw-strong: 1.5px;
+  --border-color: #e7ddd3;
+
+  /* ── Refined Radii (Soft Clay scale) ────────────────── */
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-2xl: 26px;
+  --radius-full: 9999px;
+
+  /* ── Refined Shadows (soft clay depth) ──── */
+  --shadow-xs: 0 1px 2px rgba(78, 52, 39, 0.06);
+  --shadow-sm: 0 2px 6px rgba(78, 52, 39, 0.08);
+  --shadow-md: 0 6px 16px rgba(78, 52, 39, 0.1);
+  --shadow-lg: 0 12px 28px rgba(78, 52, 39, 0.12);
+  --shadow-xl: 0 18px 44px rgba(78, 52, 39, 0.14);
+  --shadow-2xl: 0 24px 64px rgba(78, 52, 39, 0.16);
+
+  --shadow-card:
+    0 8px 22px rgba(78, 52, 39, 0.09), 0 2px 6px rgba(78, 52, 39, 0.05);
+  --shadow-card-hover:
+    0 12px 30px rgba(78, 52, 39, 0.12), 0 3px 8px rgba(78, 52, 39, 0.06);
+  --shadow-button: 0 2px 5px rgba(78, 52, 39, 0.12);
+  --shadow-button-pressed: inset 0 2px 4px rgba(78, 52, 39, 0.16);
+  --shadow-dropdown: var(--shadow-lg);
+  --shadow-modal: var(--shadow-2xl);
+  --shadow-tooltip: 0 4px 12px rgba(78, 52, 39, 0.14), 0 1px 4px rgba(78, 52, 39, 0.08);
+
+  /* ── Typography Scale ───────────────── */
+  --font-display: var(--font-inter), 'SF Pro Display', system-ui, -apple-system, sans-serif;
+  --font-body: var(--font-inter), 'SF Pro Text', system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), var(--font-fira-code), 'SF Mono', monospace;
+
+  /* Font sizes — aliased to the canonical scale, never declared here, so a
+     second scale cannot creep back in. The values are unchanged. */
+  --text-xs: var(--text-12); /* 12px */
+  --text-sm: var(--text-13); /* 13px — slightly larger for readability */
+  --text-base: var(--text-15); /* 15px */
+  --text-lg: 1.0625rem; /* 17px */
+  --text-xl: 1.25rem; /* 20px */
+  --text-2xl: 1.5rem; /* 24px */
+  --text-3xl: 1.875rem; /* 30px */
+  --text-4xl: 2.25rem; /* 36px */
+
+  /* Letter spacing */
+  --tracking-tight: -0.02em;
+  --tracking-normal: 0em;
+  --tracking-wide: 0.02em;
+  --tracking-wider: 0.05em;
+  --tracking-widest: 0.1em;
+
+  /* Transition — polished micro-interactions */
+  --transition-duration: 150ms;
+  --transition-duration-slow: 250ms;
+  --transition-easing: cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-easing-out: cubic-bezier(0, 0, 0.2, 1);
+  --transition-easing-in: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Layout */
+  --sidebar-width: 260px;
+  --sidebar-collapsed-width: 64px;
+  --header-height: 56px;
+
+  /* ── Behaviors — Subtle, never distracting ────────────── */
+  --hover-lift: translateY(-1px);
+  --active-press-scale: 0.98;
+  --active-press-x: 0px;
+  --active-press-y: 1px;
+
+  /* ── Glass Morphism Tokens ────────────────────────────── */
+  --glass-bg: rgba(255, 251, 246, 0.76);
+  --glass-bg-strong: rgba(255, 251, 246, 0.9);
+  --glass-blur: blur(16px);
+  --glass-blur-strong: blur(24px);
+  --glass-border: rgba(0, 0, 0, 0.06);
+
+  /* ── Tooltip Tokens ───────────────────────────────────── */
+  --tooltip-bg: var(--color-surface-900);
+  --tooltip-text: var(--color-surface-50);
+  --tooltip-radius: var(--radius-md);
+  --tooltip-padding: 6px 10px;
+
+  /* ── Cross-cutting tokens ─────────────────────────────── */
+  --color-text-primary: var(--color-surface-900);
+  /* Secondary ≈ 5.5:1 on card; muted ≈ 4.6:1 (AA body) — not surface-400 */
+  --color-text-secondary: var(--color-surface-600);
+  --color-text-muted: var(--color-surface-500);
+  --color-text-inverted: var(--color-surface-50);
+
+  /* ── Solid fills (text-bearing surfaces — guaranteed AA ink) ── */
+  --color-brand-solid: #99422f;
+  --color-brand-solid-hover: #7d3526;
+  --color-on-brand-solid: #ffffff;
+  --color-danger-solid: #dc2626;
+  --color-danger-solid-hover: #b91c1c;
+  --color-on-danger-solid: #ffffff;
+  --color-success-solid: #047857;
+  --color-success-solid-hover: #065f46;
+  --color-on-success-solid: #ffffff;
+  --color-warning-solid: #b45309;
+  --color-warning-solid-hover: #92400e;
+  --color-on-warning-solid: #ffffff;
+  --color-info-solid: #2563eb;
+  --color-info-solid-hover: #1d4ed8;
+  --color-on-info-solid: #ffffff;
+
+  /* ── Vivid on-fill ink (charts & icons on the 500 fills) ── */
+  --color-on-brand: #ffffff;
+  --color-on-danger: #18181b;
+  --color-on-success: #18181b;
+  --color-on-warning: #18181b;
+  --color-on-info: #18181b;
+
+  /* ── Tinted semantic chips (badges, banners, status pills) ── */
+  --badge-success-bg: var(--color-success-100);
+  --badge-success-text: var(--color-success-800);
+  --badge-success-border: var(--color-success-200);
+  --badge-warning-bg: var(--color-warning-100);
+  --badge-warning-text: var(--color-warning-800);
+  --badge-warning-border: var(--color-warning-200);
+  --badge-danger-bg: var(--color-danger-100);
+  --badge-danger-text: var(--color-danger-800);
+  --badge-danger-border: var(--color-danger-200);
+  --badge-info-bg: var(--color-brand-100);
+  --badge-info-text: var(--color-brand-800);
+  --badge-info-border: var(--color-brand-200);
+  --badge-neutral-bg: var(--color-surface-100);
+  --badge-neutral-text: var(--color-text-secondary);
+  --badge-neutral-border: var(--color-surface-200);
+  --badge-dot: 6px; /* accent dot diameter */
+
+  /* Semantic surfaces for forms / cards / fields */
+  --color-page-bg: var(--color-surface-50);
+  --color-card-bg: #fffbf6;
+  --color-surface: var(--color-card-bg);
+  --color-surface-sunken: var(--color-field-bg);
+  --color-elevated: #fffbf6;
+  --color-field-bg: var(--color-surface-50);
+  --color-field-bg-hover: var(--color-surface-100);
+  --color-field-border: var(--border-color);
+  --color-field-border-hover: var(--color-surface-300);
+
+  --border-color-default: var(--border-color);
+  --border-color-strong: var(--color-surface-300);
+  --border-color-focus: var(--color-brand-500);
+  --border-color-error: var(--color-danger-500);
+  --border-color-success: var(--color-success-500);
+  --border-color-hover: var(--color-brand-300);
+
+  --shimmer-base: var(--color-surface-200);
+  --shimmer-shine: var(--color-surface-100);
+
+  --focus-ring-color: var(--color-brand-500);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-offset-bg: var(--color-page-bg);
+
+  --disabled-opacity: 0.5;
+  --disabled-bg: var(--color-surface-200);
+
+  /* ── Chart / data-viz tokens (theme-reactive) ─────────── */
+  --chart-grid: var(--color-surface-200);
+  --chart-grid-strong: var(--color-surface-300);
+  --chart-axis: var(--color-surface-600);
+  --chart-label: var(--color-surface-600);
+  --chart-bar: var(--color-brand-500);
+  --chart-bar-secondary: var(--color-surface-300);
+  --chart-bar-radius: 4px;
+  --chart-track: var(--color-surface-100);
+  --chart-on-fill: var(--color-text-inverted);
+  --chart-tooltip-bg: var(--tooltip-bg);
+  --chart-tooltip-text: var(--tooltip-text);
+  --chart-tooltip-shadow: var(--shadow-tooltip);
+  /* Heatmap empty → full (solid mixes; no washed transparent overlays) */
+  --chart-heatmap-0: var(--color-surface-100);
+  --chart-heatmap-1: color-mix(in srgb, var(--color-brand-500) 22%, var(--color-surface-100));
+  --chart-heatmap-2: color-mix(in srgb, var(--color-brand-500) 42%, var(--color-surface-100));
+  --chart-heatmap-3: color-mix(in srgb, var(--color-brand-500) 68%, var(--color-surface-100));
+  --chart-heatmap-4: var(--color-brand-500);
+  --chart-heatmap-danger-1: color-mix(
+    in srgb,
+    var(--color-danger-500) 22%,
+    var(--color-surface-100)
+  );
+  --chart-heatmap-danger-2: color-mix(
+    in srgb,
+    var(--color-danger-500) 42%,
+    var(--color-surface-100)
+  );
+  --chart-heatmap-danger-3: color-mix(
+    in srgb,
+    var(--color-danger-500) 68%,
+    var(--color-surface-100)
+  );
+  --chart-heatmap-danger-4: var(--color-danger-500);
+  --chart-heatmap-success-1: color-mix(
+    in srgb,
+    var(--color-success-500) 22%,
+    var(--color-surface-100)
+  );
+  --chart-heatmap-success-2: color-mix(
+    in srgb,
+    var(--color-success-500) 42%,
+    var(--color-surface-100)
+  );
+  --chart-heatmap-success-3: color-mix(
+    in srgb,
+    var(--color-success-500) 68%,
+    var(--color-surface-100)
+  );
+  --chart-heatmap-success-4: var(--color-success-500);
+  --chart-cell-border: var(--border-color);
+  --chart-cell-radius: 3px;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+}
+
+/* ── Soft Clay Dark ───────── */
+[data-theme='clay'][data-mode='dark'] {
+  /* Surface — Warm dark clay */
+  --color-surface-50: #221d19;
+  --color-surface-100: #2c2621;
+  --color-surface-200: #3a332c;
+  --color-surface-300: #4c4239;
+  --color-surface-400: #6e6156;
+  --color-surface-500: #b3a79c;
+  --color-surface-600: #c8beb4;
+  --color-surface-700: #d8d0c7;
+  --color-surface-800: #e5ded6;
+  --color-surface-900: #f1e9e1;
+  --color-surface-950: #faf5ef;
+
+  /* Brand — Soft Clay terracotta (dark-adapted) */
+  --color-brand-50: #32140e;
+  --color-brand-100: #4a1e16;
+  --color-brand-200: #62281d;
+  --color-brand-300: #7d3526;
+  --color-brand-400: #99422f;
+  --color-brand-500: #d97757;
+  --color-brand-600: #e49a80;
+  --color-brand-hover: #c96747;
+  --color-brand-700: #edc3b4;
+  --color-brand-800: #f6e0d7;
+  --color-brand-900: #fbf1ec;
+  --color-brand-950: #fff8f2;
+
+  /* Semantic — Dark-adjusted scales */
+  --color-success-50: #022c22;
+  --color-success-100: #022c22;
+  --color-success-200: #03582f;
+  --color-success-300: #059669;
+  --color-success-400: #10b981;
+  --color-success-500: #10b981;
+  --color-success-600: #34d399;
+  --color-success-700: #6ee7b7;
+  --color-success-800: #a7f3d0;
+  --color-success-900: #d1fae5;
+  --color-warning-50: #451a03;
+  --color-warning-100: #451a03;
+  --color-warning-200: #78350f;
+  --color-warning-300: #d97706;
+  --color-warning-400: #f59e0b;
+  --color-warning-500: #f59e0b;
+  --color-warning-600: #fbbf24;
+  --color-warning-700: #fcd34d;
+  --color-warning-800: #fde68a;
+  --color-warning-900: #fef3c7;
+
+  /* Info — Blue (inverted) */
+  --color-info-50: #172554;
+  --color-info-100: #172554;
+  --color-info-200: #1e3a8a;
+  --color-info-300: #1d4ed8;
+  --color-info-400: #3b82f6;
+  --color-info-500: #3b82f6;
+  --color-info-600: #60a5fa;
+  --color-info-700: #93c5fd;
+  --color-info-800: #bfdbfe;
+  --color-info-900: #dbeafe;
+
+  /* Accent — Same terracotta family (dark-adapted) */
+  --color-accent-50: #32140e;
+  --color-accent-100: #4a1e16;
+  --color-accent-200: #62281d;
+  --color-accent-300: #7d3526;
+  --color-accent-400: #99422f;
+  --color-accent-500: #d97757;
+  --color-accent-600: #e49a80;
+  --color-accent-700: #edc3b4;
+  --color-accent-800: #f6e0d7;
+  --color-accent-900: #fbf1ec;
+
+  /* Neutral — Warm clay neutrals */
+  --color-neutral-50: #221d19;
+  --color-neutral-100: #2c2621;
+  --color-neutral-200: #3a332c;
+  --color-neutral-300: #4c4239;
+  --color-neutral-400: #6e6156;
+  --color-neutral-500: #b3a79c;
+  --color-neutral-600: #c8beb4;
+  --color-neutral-700: #d8d0c7;
+  --color-neutral-800: #e5ded6;
+  --color-neutral-900: #f1e9e1;
+
+  --color-danger-50: #450a0a;
+  --color-danger-100: #450a0a;
+  --color-danger-200: #7f1d1d;
+  --color-danger-300: #dc2626;
+  --color-danger-400: #ef4444;
+  --color-danger-500: #ef4444;
+  --color-danger-600: #f87171;
+  --color-danger-700: #fca5a5;
+  --color-danger-800: #fecaca;
+  --color-danger-900: #fee2e2;
+
+  /* Border — Subtle, not invisible */
+  --bw-default: 1px;
+  --bw-strong: 1.5px;
+  --border-color: #3a332c;
+
+  /* Radii */
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-2xl: 26px;
+  --radius-full: 9999px;
+
+  /* Shadows — Deeper, atmospheric */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.6);
+  --shadow-2xl: 0 24px 64px rgba(0, 0, 0, 0.7);
+
+  --shadow-card:
+    0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px -2px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-card-hover:
+    0 6px 20px -4px rgba(0, 0, 0, 0.5), 0 2px 6px -1px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --shadow-button: var(--shadow-xs);
+  --shadow-button-pressed: 0 0 0 1px rgba(217, 119, 87, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-dropdown: var(--shadow-lg);
+  --shadow-modal: var(--shadow-2xl);
+  --shadow-tooltip: 0 4px 16px rgba(0, 0, 0, 0.5);
+
+  /* Transition — polished micro-interactions */
+  --transition-duration: 150ms;
+  --transition-duration-slow: 250ms;
+  --transition-easing: cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-easing-out: cubic-bezier(0, 0, 0.2, 1);
+  --transition-easing-in: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Layout */
+  --sidebar-width: 260px;
+  --sidebar-collapsed-width: 64px;
+  --header-height: 56px;
+
+  /* Behaviors — Subtle, never distracting */
+  --hover-lift: translateY(-1px);
+  --active-press-scale: 0.98;
+  --active-press-x: 0px;
+  --active-press-y: 1px;
+
+  /* Glass — dark mode glass */
+  --glass-bg: rgba(44, 38, 33, 0.76);
+  --glass-bg-strong: rgba(44, 38, 33, 0.9);
+  --glass-blur: blur(16px);
+  --glass-blur-strong: blur(24px);
+  --glass-border: rgba(255, 255, 255, 0.06);
+
+  /* Tooltip */
+  --tooltip-bg: var(--color-surface-800);
+  --tooltip-text: var(--color-surface-50);
+  --tooltip-radius: var(--radius-md);
+  --tooltip-padding: 6px 10px;
+
+  /* Cross-cutting dark — inverted surface scale: higher step = lighter */
+  --color-text-primary: var(--color-surface-900);
+  --color-text-secondary: var(--color-surface-600);
+  --color-text-muted: #b3a79c;
+  --color-text-inverted: var(--color-surface-950);
+
+  /* ── Solid fills (text-bearing surfaces — guaranteed AA ink) ── */
+  --color-brand-solid: #d97757;
+  --color-brand-solid-hover: #c96747;
+  --color-on-brand-solid: #1a1512;
+  --color-danger-solid: #dc2626;
+  --color-danger-solid-hover: #7f1d1d;
+  --color-on-danger-solid: #ffffff;
+  --color-success-solid: #03582f;
+  --color-success-solid-hover: #022c22;
+  --color-on-success-solid: #ffffff;
+  --color-warning-solid: #78350f;
+  --color-warning-solid-hover: #451a03;
+  --color-on-warning-solid: #ffffff;
+  --color-info-solid: #1d4ed8;
+  --color-info-solid-hover: #1e3a8a;
+  --color-on-info-solid: #ffffff;
+
+  /* ── Vivid on-fill ink (charts & icons on the 500 fills) ── */
+  --color-on-brand: #1a1512;
+  --color-on-danger: #18181b;
+  --color-on-success: #18181b;
+  --color-on-warning: #18181b;
+  --color-on-info: #18181b;
+
+  /* ── Tinted semantic chips (dark): light text on dark-tinted bg ── */
+  --badge-success-bg: var(--color-success-200);
+  --badge-success-text: var(--color-success-900);
+  --badge-success-border: var(--color-success-800);
+  --badge-warning-bg: var(--color-warning-200);
+  --badge-warning-text: var(--color-warning-900);
+  --badge-warning-border: var(--color-warning-800);
+  --badge-danger-bg: var(--color-danger-200);
+  --badge-danger-text: var(--color-danger-900);
+  --badge-danger-border: var(--color-danger-800);
+  --badge-info-bg: var(--color-brand-200);
+  --badge-info-text: var(--color-brand-900);
+  --badge-info-border: var(--color-brand-800);
+  --badge-neutral-bg: var(--color-surface-200);
+  --badge-neutral-text: var(--color-surface-800);
+  --badge-neutral-border: var(--color-surface-300);
+  --badge-dot: 6px;
+
+  /* Semantic surfaces — nested fields sit slightly above page bg */
+  --color-page-bg: var(--color-surface-50);
+  --color-card-bg: var(--color-surface-100);
+  --color-surface: var(--color-card-bg);
+  --color-surface-sunken: var(--color-field-bg);
+  --color-elevated: var(--color-surface-100);
+  --color-field-bg: #0c0c0e;
+  --color-field-bg-hover: var(--color-surface-200);
+  --color-field-border: var(--border-color);
+  --color-field-border-hover: var(--color-surface-300);
+
+  --border-color-default: var(--border-color);
+  --border-color-strong: rgba(255, 255, 255, 0.14);
+  --border-color-focus: var(--color-brand-500);
+  --border-color-error: var(--color-danger-500);
+  --border-color-success: var(--color-success-500);
+  --border-color-hover: var(--color-brand-400);
+
+  --shimmer-base: var(--color-surface-300);
+  --shimmer-shine: var(--color-surface-200);
+
+  --focus-ring-color: var(--color-brand-500);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-offset-bg: var(--color-page-bg);
+
+  --disabled-opacity: 0.4;
+  --disabled-bg: var(--color-surface-300);
+
+  /* Chart / data-viz — dark */
+  --chart-grid: var(--color-surface-200);
+  --chart-grid-strong: var(--color-surface-300);
+  --chart-axis: var(--color-surface-600);
+  --chart-label: var(--color-surface-600);
+  --chart-bar: var(--color-brand-500);
+  --chart-bar-secondary: var(--color-surface-300);
+  --chart-bar-radius: 4px;
+  --chart-track: var(--color-surface-200);
+  /* White/near-white ink on filled bars for contrast in dark mode */
+  --chart-on-fill: #fafafa;
+  --chart-tooltip-bg: var(--color-surface-200);
+  --chart-tooltip-text: var(--color-surface-900);
+  --chart-tooltip-shadow: var(--shadow-tooltip);
+  --chart-heatmap-0: var(--color-surface-200);
+  --chart-heatmap-1: color-mix(in srgb, var(--color-brand-500) 28%, var(--color-surface-100));
+  --chart-heatmap-2: color-mix(in srgb, var(--color-brand-500) 48%, var(--color-surface-100));
+  --chart-heatmap-3: color-mix(in srgb, var(--color-brand-500) 72%, var(--color-surface-100));
+  --chart-heatmap-4: var(--color-brand-500);
+  --chart-heatmap-danger-1: color-mix(
+    in srgb,
+    var(--color-danger-500) 28%,
+    var(--color-surface-100)
+  );
+  --chart-heatmap-danger-2: color-mix(
+    in srgb,
+    var(--color-danger-500) 48%,
+    var(--color-surface-100)
+  );
+  --chart-heatmap-danger-3: color-mix(
+    in srgb,
+    var(--color-danger-500) 72%,
+    var(--color-surface-100)
+  );
+  --chart-heatmap-danger-4: var(--color-danger-500);
+  --chart-heatmap-success-1: color-mix(
+    in srgb,
+    var(--color-success-500) 28%,
+    var(--color-surface-100)
+  );
+  --chart-heatmap-success-2: color-mix(
+    in srgb,
+    var(--color-success-500) 48%,
+    var(--color-surface-100)
+  );
+  --chart-heatmap-success-3: color-mix(
+    in srgb,
+    var(--color-success-500) 72%,
+    var(--color-surface-100)
+  );
+  --chart-heatmap-success-4: var(--color-success-500);
+  --chart-cell-border: rgba(255, 255, 255, 0.06);
+  --chart-cell-radius: 3px;
+}

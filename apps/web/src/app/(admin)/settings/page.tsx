@@ -369,7 +369,7 @@ function mapToForm(config: Partial<IAppConfig>): ConfigFormData {
       maxAccuracyMeters: config.attendanceGeofence?.maxAccuracyMeters ?? 100,
     },
     features: { ...defaultFeatureFlags, ...config.features },
-    theme: config.theme ?? { preset: 'saas', mode: 'light' },
+    theme: config.theme ?? { preset: 'clay', mode: 'light' },
     amenityDefinitions: config.amenityDefinitions ?? [],
   };
 }
@@ -1301,7 +1301,7 @@ export default function SettingsPage() {
 
         {activeTab === 'appearance' && (
           <AppearanceTab
-            theme={config.theme ?? { preset: 'saas', mode: 'light' }}
+            theme={config.theme ?? { preset: 'clay', mode: 'light' }}
             onChange={(theme) => update({ theme })}
           />
         )}

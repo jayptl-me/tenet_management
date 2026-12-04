@@ -134,7 +134,7 @@ export default function RootLayout({
     <html
       lang="en"
       className={`h-full antialiased ${fontVariables}`}
-      data-theme="saas"
+      data-theme="clay"
       data-mode="light"
       suppressHydrationWarning
     >
