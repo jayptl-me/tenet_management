@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   Bell,
   MessageSquare,
@@ -18,6 +19,7 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { useSidebarBadges } from '@/hooks/useSidebarBadges';
 import { notificationTargetHref } from '@/lib/notificationLinks';
+import { bellRing } from '@/lib/animations';
 import type { INotification } from '@pg/types';
 
 export function NotificationBell() {
@@ -26,9 +28,11 @@ export function NotificationBell() {
   const unreadCount = liveBadges.unreadNotifications;
   const [notifications, setNotifications] = useState<INotification[]>([]);
   const [isOpen, setIsOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const prefersReducedMotion = useReducedMotion();
 
   const fetchNotifications = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -48,7 +52,7 @@ export function NotificationBell() {
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
+        setIsClosing(true);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -56,9 +60,14 @@ export function NotificationBell() {
   }, []);
 
   const handleToggle = () => {
-    const opening = !isOpen;
-    setIsOpen(opening);
-    if (opening) {
+    if (isOpen && !isClosing) {
+      setIsClosing(true);
+      return;
+    }
+    const reopening = isOpen && isClosing;
+    setIsClosing(false);
+    if (!reopening) {
+      setIsOpen(true);
       fetchNotifications();
     }
   };
@@ -92,7 +101,14 @@ export function NotificationBell() {
         className="relative rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-card-bg) p-2 transition-all duration-[var(--transition-duration)] ease-[var(--transition-easing)] hover:bg-(--color-field-bg) active:scale-[var(--active-press-scale)]"
         aria-label="Notifications"
       >
-        <Bell className="h-5 w-5 text-(--color-surface-700)" />
+        <motion.span
+          className="inline-flex"
+          variants={bellRing}
+          initial="rest"
+          animate={prefersReducedMotion ? 'rest' : isOpen ? 'ring' : 'rest'}
+        >
+          <Bell className="h-5 w-5 text-(--color-surface-700)" />
+        </motion.span>
         {unreadCount > 0 && (
           <span className="text-10 absolute -top-2 -right-2 flex h-5 min-w-5 items-center justify-center rounded-[var(--radius-full)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-danger-500) px-1 font-mono font-bold text-(--color-on-danger)">
             {unreadCount > 99 ? '99+' : unreadCount}
@@ -101,7 +117,17 @@ export function NotificationBell() {
       </button>
 
       {isOpen && (
-        <div className="absolute top-full right-0 z-50 mt-2 w-80 rounded-[var(--radius-xl)] border-[length:var(--bw-strong)] border-(--border-color) bg-(--color-card-bg) shadow-[var(--shadow-dropdown)]">
+        <div
+          data-state={isClosing ? 'closed' : 'open'}
+          onAnimationEnd={(event) => {
+            if (isClosing && event.target === event.currentTarget) {
+              setIsOpen(false);
+              setIsClosing(false);
+            }
+          }}
+          style={{ transformOrigin: 'top right' }}
+          className="motion-pop absolute top-full right-0 z-50 mt-2 w-80 rounded-[var(--radius-xl)] border-[length:var(--bw-strong)] border-(--border-color) bg-(--color-card-bg) shadow-[var(--shadow-dropdown)]"
+        >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-(--border-color) p-3">
             <h3 className="font-display text-sm font-bold text-(--color-text-primary)">
@@ -109,7 +135,7 @@ export function NotificationBell() {
             </h3>
             <Link
               href="/notifications?tab=history"
-              onClick={() => setIsOpen(false)}
+              onClick={() => setIsClosing(true)}
               className="text-xs font-semibold text-(--color-brand-600) transition-colors duration-[var(--transition-duration)] hover:underline"
             >
               History
@@ -135,7 +161,7 @@ export function NotificationBell() {
                     key={notif.id}
                     type="button"
                     onClick={() => {
-                      setIsOpen(false);
+                      setIsClosing(true);
                       router.push(notificationTargetHref(notif) ?? `/notifications/${notif.id}`);
                     }}
                     className={`flex w-full items-start gap-3 border-b border-(--border-color) p-3 text-left transition-colors duration-[var(--transition-duration)] hover:bg-(--color-field-bg) ${
@@ -192,7 +218,7 @@ export function NotificationBell() {
           <div className="border-t border-(--border-color) p-2">
             <Link
               href="/notifications"
-              onClick={() => setIsOpen(false)}
+              onClick={() => setIsClosing(true)}
               className="block rounded-md px-3 py-2 text-center text-xs font-semibold text-(--color-brand-600) transition-colors duration-[var(--transition-duration)] hover:bg-(--color-brand-50)"
             >
               Compose & Manage Broadcasts

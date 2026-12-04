@@ -101,6 +101,7 @@ export function FloorServiceGrid({
   const [loading, setLoading] = useState(() => !!floorId);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const [prevFloorId, setPrevFloorId] = useState(floorId);
 
   // Fetch amenity definitions once (for label/icon resolution)
@@ -227,9 +228,14 @@ export function FloorServiceGrid({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                setExpanded(!expanded);
+                if (expanded && !isClosing) {
+                  setIsClosing(true);
+                } else {
+                  setIsClosing(false);
+                  setExpanded(true);
+                }
               }}
-              className="text-10 inline-flex items-center gap-0.5 font-semibold text-(--color-text-muted) transition-colors duration-[var(--transition-duration)] hover:text-(--color-text-secondary)"
+              className="text-10 control-press inline-flex items-center gap-0.5 font-semibold text-(--color-text-muted) hover:text-(--color-text-secondary)"
             >
               +{perFloorServices.length - visibleCount} more <ChevronDown className="h-3 w-3" />
             </button>
@@ -238,7 +244,16 @@ export function FloorServiceGrid({
 
         {/* Expanded details */}
         {expanded && (
-          <div className="mt-2 space-y-1 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-field-bg) p-2">
+          <div
+            data-state={isClosing ? 'closed' : 'open'}
+            onAnimationEnd={(event) => {
+              if (isClosing && event.target === event.currentTarget) {
+                setExpanded(false);
+                setIsClosing(false);
+              }
+            }}
+            className="motion-pop mt-2 space-y-1 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-field-bg) p-2"
+          >
             {perFloorServices.map((svc) => {
               const cfg = STATUS_CONFIG[svc.status] ?? STATUS_CONFIG.operational;
               const Icon = getIcon(svc.serviceType);
