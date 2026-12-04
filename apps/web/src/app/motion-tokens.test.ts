@@ -149,10 +149,8 @@ describe('the guard can fail (negative control)', () => {
   );
 
   test('an exit slower than the surface it closes is rejected', () => {
-    const exit = ms(fasterExitThanEnter, 'duration-exit') as number;
-    const surface = ms(fasterExitThanEnter, 'duration-surface') as number;
-    // the ordering check from the first block would throw on this pair
-    expect(exit).not.toBeLessThan(surface);
+    // the same ordering check, on a copy whose exit is slower than its surface
+    expect(ladderOrderHolds(fasterExitThanEnter)).toBe(false);
   });
 
   test('a wobbling overshoot is rejected', () => {
