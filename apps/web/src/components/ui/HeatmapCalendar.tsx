@@ -1,8 +1,10 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { clsx } from 'clsx';
 import { chartTooltipClass, heatmapLevel, heatmapRamp, type HeatmapScale } from '@/lib/chart-theme';
+import { transitions } from '@/lib/motion-timing';
 
 export interface HeatmapCalendarProps {
   data: Record<string, number>;
@@ -40,6 +42,7 @@ export function HeatmapCalendar({
     x: number;
     y: number;
   } | null>(null);
+  const prefersReducedMotion = useReducedMotion();
 
   const colors = useMemo(() => heatmapRamp(colorScale, customColors), [colorScale, customColors]);
 
@@ -205,25 +208,35 @@ export function HeatmapCalendar({
       </div>
 
       {/* ── Floating Tooltip ─────────────────────────────── */}
-      {activeTooltip && (
-        <div
-          className={clsx(
-            chartTooltipClass,
-            'text-11 pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-full rounded-[var(--radius-md)] px-2.5 py-1.5 shadow-[var(--shadow-md)]',
-          )}
-          style={{
-            left: activeTooltip.x,
-            top: activeTooltip.y - 8,
-          }}
-          role="tooltip"
-        >
-          <p className="font-bold text-(--color-text-primary)">{activeTooltip.formattedDate}</p>
-          <p className="text-(--color-text-secondary)">
-            <span className="font-semibold text-(--color-danger-600)">{activeTooltip.count}</span>{' '}
-            {activeTooltip.count === 1 ? 'incident filed' : 'incidents filed'}
-          </p>
-        </div>
-      )}
+      <AnimatePresence>
+        {activeTooltip && (
+          <motion.div
+            initial={{ opacity: prefersReducedMotion ? 1 : 0 }}
+            animate={{ opacity: 1 }}
+            exit={
+              prefersReducedMotion
+                ? { opacity: 1 }
+                : { opacity: 0, transition: transitions.leave }
+            }
+            transition={transitions.fade}
+            className={clsx(
+              chartTooltipClass,
+              'text-11 pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-full rounded-[var(--radius-md)] px-2.5 py-1.5 shadow-[var(--shadow-md)]',
+            )}
+            style={{
+              left: activeTooltip.x,
+              top: activeTooltip.y - 8,
+            }}
+            role="tooltip"
+          >
+            <p className="font-bold text-(--color-text-primary)">{activeTooltip.formattedDate}</p>
+            <p className="text-(--color-text-secondary)">
+              <span className="font-semibold text-(--color-danger-600)">{activeTooltip.count}</span>{' '}
+              {activeTooltip.count === 1 ? 'incident filed' : 'incidents filed'}
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ── Bottom Legend ────────────────────────────────── */}
       <div className="text-11 flex items-center justify-between pt-1 text-(--color-text-muted)">
