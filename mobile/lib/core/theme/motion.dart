@@ -23,22 +23,24 @@ class Motion {
 
   /// The ladder with every step running. Prefer [Motion.of] at a call site.
   static const ladder = MotionDurations(
-      press: press,
-      hover: hover,
-      exit: exit,
-      surface: surface,
-      large: large,
-      page: page);
+    press: press,
+    hover: hover,
+    exit: exit,
+    surface: surface,
+    large: large,
+    page: page,
+  );
 
   /// The same ladder with every step at zero: the still frame a phone that
   /// asked for reduced motion should get, instead of one it has to watch.
   static const still = MotionDurations(
-      press: Duration.zero,
-      hover: Duration.zero,
-      exit: Duration.zero,
-      surface: Duration.zero,
-      large: Duration.zero,
-      page: Duration.zero);
+    press: Duration.zero,
+    hover: Duration.zero,
+    exit: Duration.zero,
+    surface: Duration.zero,
+    large: Duration.zero,
+    page: Duration.zero,
+  );
 
   /// True when the platform asks the app to drop motion: Android's "remove
   /// animations", iOS's Reduce Motion, or a test's `disableAnimations`.
