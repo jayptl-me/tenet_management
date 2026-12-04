@@ -9,6 +9,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'ward_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class GuardianNoticesScreen extends ConsumerStatefulWidget {
   const GuardianNoticesScreen({super.key});
@@ -101,8 +102,10 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
             onPressed: () {
               Clipboard.setData(ClipboardData(text: '$title\n\n$body'));
               Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Notice copied to clipboard')),
+              Toast.show(
+                context,
+                'Notice copied to clipboard',
+                type: ToastType.success,
               );
             },
           ),

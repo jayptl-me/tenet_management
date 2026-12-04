@@ -8,6 +8,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'ward_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class GuardianProfileScreen extends ConsumerStatefulWidget {
   const GuardianProfileScreen({super.key});
@@ -90,12 +91,10 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
       _confirmPassword.clear();
       await ref.read(authProvider.notifier).logout();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Password changed. Please sign in again with your new password.',
-          ),
-        ),
+      Toast.show(
+        context,
+        'Password changed. Please sign in again with your new password.',
+        type: ToastType.success,
       );
       context.go('/login');
     } on ApiException catch (e) {
