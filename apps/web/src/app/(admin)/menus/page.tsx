@@ -9,7 +9,6 @@ import {
   ClipboardList,
   Cookie,
   Download,
-  Info,
   Moon,
   Plus,
   Search,
@@ -28,6 +27,7 @@ import { FilterChips } from '@/components/ui/FilterChips';
 import { Input } from '@/components/ui/Input';
 import { PageBand } from '@/components/ui/PageBand';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 
@@ -757,9 +757,8 @@ function MenusContent() {
 
       {/* What the numbers and the states mean. A number nobody can place is a
           number nobody trusts. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
+      <PageNotes summary="The residents are not told when a menu changes: the portal shows today's menu when a resident opens the app.">
         <p>
-          <Info className="mr-1 inline h-3 w-3" />
           Every number in the band counts the days the grid shows. The days in view, the days to
           plan, the slots to fill and the dishes on the board all describe the same days, so the
           band and the grid never disagree.
@@ -776,18 +775,14 @@ function MenusContent() {
           <strong className="text-(--color-text-secondary)">Not planned</strong> means the office
           holds no menu for that date.
         </p>
-        <p>
-          The residents are not told when a menu changes. The portal shows today's menu when a
-          resident opens the app, so a menu reaches them on their next load, and a day with no menu
-          shows them nothing.
-        </p>
+        <p>A menu reaches them on their next load, and a day with no menu shows them nothing.</p>
         <p>
           <TriangleAlert className="mr-1 inline h-3 w-3" />
           The search runs across every menu the office holds, so a dish served in another week is
           found there. The days and the status filter live in the address bar, so this view is a
           link.
         </p>
-      </div>
+      </PageNotes>
     </div>
   );
 }

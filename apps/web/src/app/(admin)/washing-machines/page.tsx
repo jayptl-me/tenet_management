@@ -8,7 +8,6 @@ import {
   Archive,
   Building2,
   Download,
-  Info,
   Pencil,
   Plus,
   RotateCcw,
@@ -31,6 +30,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { PageBand } from '@/components/ui/PageBand';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
@@ -876,9 +876,8 @@ function WashingMachinesContent() {
 
       {/* What the states and the numbers mean. A state the office cannot read
           is a state the office cannot act on. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
+      <PageNotes summary="Only a tenant may claim a machine, so the office never writes the state running.">
         <p>
-          <Info className="mr-1 inline h-3 w-3" />
           The board is the building, floor by floor. The filters live in the address bar, so this
           view is a link: the floor and the state can be shared, cited and reviewed.
         </p>
@@ -890,11 +889,9 @@ function WashingMachinesContent() {
           .
         </p>
         <p>
-          <strong className="text-(--color-text-secondary)">Who acts here.</strong> A resident
-          claims a machine: only a tenant may claim one, so the office never writes the state
-          running. The office releases a claim, reports a machine down and brings it back. Nobody is
-          messaged by any of those writes: the residents read the machine list themselves, right
-          before they claim.
+          <strong className="text-(--color-text-secondary)">Who acts here.</strong> The office
+          releases a claim, reports a machine down and brings it back. Nobody is messaged by any of
+          those writes: the residents read the machine list themselves, right before they claim.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">The counts.</strong> Every count in the
@@ -907,7 +904,7 @@ function WashingMachinesContent() {
           timers of the machines in the board. It is the only number here the client adds up, and it
           covers the machines on the board, not the whole building.
         </p>
-      </div>
+      </PageNotes>
 
       <ConfirmModal
         open={pending !== null}

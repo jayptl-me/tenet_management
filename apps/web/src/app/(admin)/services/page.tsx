@@ -13,7 +13,6 @@ import {
   Download,
   Droplets,
   Fan,
-  Info,
   MoonStar,
   Plus,
   Refrigerator,
@@ -41,6 +40,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { PageBand } from '@/components/ui/PageBand';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { Select } from '@/components/ui/Select';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -965,12 +965,10 @@ function ServicesContent() {
       )}
 
       {/* What the tiles and the numbers mean. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
+      <PageNotes summary="A service belongs to a floor, not to a room: one tile is one service type on one floor.">
         <p>
-          <Info className="mr-1 inline h-3 w-3" />A service belongs to a floor, not to a room: one
-          tile is one service type on one floor, and the residents it reaches are the residents of
-          that floor. The floor, the service and the state live in the address bar, so this view is
-          a link.
+          The residents it reaches are the residents of that floor. The floor, the service and the
+          state live in the address bar, so this view is a link.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">The band</strong> is the standing
@@ -992,7 +990,7 @@ function ServicesContent() {
             : ''}
           .
         </p>
-      </div>
+      </PageNotes>
     </div>
   );
 }

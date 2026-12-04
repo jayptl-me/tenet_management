@@ -10,6 +10,7 @@
  */
 
 import type { Variants, Transition } from 'motion/react';
+import { transitions } from './motion-timing';
 
 // ── Transition Presets ────────────────────────────────
 
@@ -170,28 +171,28 @@ export const modalOverlay: Variants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: { duration: 0.2 },
+    transition: transitions.fade,
   },
   exit: {
     opacity: 0,
-    transition: { duration: 0.15 },
+    transition: transitions.leave,
   },
 };
 
 /** Modal content panel */
 export const modalContent: Variants = {
-  hidden: { opacity: 0, scale: 0.96, y: 16 },
+  hidden: { opacity: 0, scale: 0.96, y: 8 },
   visible: {
     opacity: 1,
     scale: 1,
     y: 0,
-    transition: transitionSpringGentle,
+    transition: transitions.arriveLarge,
   },
   exit: {
     opacity: 0,
     scale: 0.97,
-    y: 8,
-    transition: { type: 'tween', duration: 0.15 },
+    y: 4,
+    transition: transitions.leave,
   },
 };
 
