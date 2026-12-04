@@ -120,8 +120,7 @@ function motionIsOurs(css: string): boolean {
     return false;
   }
 
-  const removed =
-    /\.pg-toast\[data-removed='true'\]\s*\{([^}]*)\}/.exec(block)?.[1] ?? '';
+  const removed = /\.pg-toast\[data-removed='true'\]\s*\{([^}]*)\}/.exec(block)?.[1] ?? '';
   if (!/animation:\s*toast-out var\(--duration-exit\) var\(--ease-in-soft\)/.test(removed)) {
     return false;
   }
