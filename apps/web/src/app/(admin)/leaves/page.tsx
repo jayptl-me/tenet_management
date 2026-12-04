@@ -1077,7 +1077,7 @@ function LeavesContent() {
 
       {/* What the numbers and the columns mean. A day count nobody can place is
           a number nobody trusts. */}
-      <PageNotes summary="The rent is never part of a leave: the monthly bill is raised from the resident&apos;s own record, so a leave is not a deduction.">
+      <PageNotes summary="The rent is never part of a leave: the monthly bill is raised from the resident's own record, so a leave is not a deduction.">
         <p>
           The filters live in the address bar, so this view is a link:{' '}
           <span className="font-mono">/leaves?status=pending</span> is the queue the office works
