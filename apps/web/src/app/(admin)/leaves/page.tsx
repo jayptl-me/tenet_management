@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Ban, CalendarClock, Check, Download, Info, Plus, Search, X } from 'lucide-react';
+import { Ban, CalendarClock, Check, Download, Plus, Search, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
@@ -20,6 +20,7 @@ import { FilterChips } from '@/components/ui/FilterChips';
 import { Input } from '@/components/ui/Input';
 import { PageBand } from '@/components/ui/PageBand';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
@@ -1076,9 +1077,10 @@ function LeavesContent() {
 
       {/* What the numbers and the columns mean. A day count nobody can place is
           a number nobody trusts. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
+      <PageNotes
+        summary="The rent is never part of a leave: the monthly bill is raised from the resident&apos;s own record, so a leave is not a deduction."
+      >
         <p>
-          <Info className="mr-1 inline h-3 w-3" />
           The filters live in the address bar, so this view is a link:{' '}
           <span className="font-mono">/leaves?status=pending</span> is the queue the office works
           from.
@@ -1096,10 +1098,9 @@ function LeavesContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Window</strong> narrows the requests to
-          the ones that overlap the days you pick. The rent is never part of this: the monthly bill
-          is raised from the resident&apos;s own record, so a leave is not a deduction.
+          the ones that overlap the days you pick.
         </p>
-      </div>
+      </PageNotes>
 
       <ConfirmModal
         open={!!deleteTarget}
