@@ -207,7 +207,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) =>
           aria-label={rest['aria-label'] || (!label ? placeholder || 'Select option' : undefined)}
           className={clsx(
             size === 'compact' ? fieldControlCompact : fieldControlBase,
-            'flex cursor-pointer items-center justify-between gap-2 text-left',
+            'group control-press flex cursor-pointer items-center justify-between gap-2 text-left',
             error ? fieldControlBorderError : fieldControlBorderOk,
             'data-[placeholder]:text-(--color-text-muted)',
             className,
@@ -227,7 +227,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) =>
             </span>
           </span>
           <RadixSelect.Icon className="shrink-0 text-(--color-text-muted)">
-            <ChevronDown className="h-4 w-4" />
+            <ChevronDown className="h-4 w-4 transition-transform duration-(--duration-surface) ease-(--ease-out-soft) group-data-[state=open]:rotate-180" />
           </RadixSelect.Icon>
         </RadixSelect.Trigger>
 
@@ -236,7 +236,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) =>
             position="popper"
             sideOffset={4}
             className={clsx(
-              'z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden',
+              'motion-pop z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden',
               'rounded-[var(--radius-md)] border border-(--border-color)',
               'bg-(--color-card-bg) shadow-[var(--shadow-lg)]',
             )}

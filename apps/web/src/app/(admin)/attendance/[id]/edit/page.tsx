@@ -7,14 +7,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
-import { Clock, ExternalLink, Hash, Info, TriangleAlert, UserRound } from 'lucide-react';
+import { ExternalLink, Hash, Info, TriangleAlert, UserRound } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatDateLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { TimePicker } from '@/components/ui/TimePicker';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { FormPage } from '@/components/ui/FormPage';
@@ -348,19 +348,19 @@ export default function EditAttendancePage() {
 
             <FormSection title="Timing" description="Check-in/out times and duration" divided>
               <FormGrid>
-                <Input
+                <TimePicker
                   label="Check-in time"
-                  type="time"
                   error={err.checkInTime?.message}
-                  leftIcon={<Clock className="h-4 w-4" />}
-                  {...register('checkInTime')}
+                  name="checkInTime"
+                  value={checkIn ?? ''}
+                  onChange={(value) => setValue('checkInTime', value, { shouldValidate: true })}
                 />
-                <Input
+                <TimePicker
                   label="Check-out time"
-                  type="time"
                   error={err.checkOutTime?.message}
-                  leftIcon={<Clock className="h-4 w-4" />}
-                  {...register('checkOutTime')}
+                  name="checkOutTime"
+                  value={checkOut ?? ''}
+                  onChange={(value) => setValue('checkOutTime', value, { shouldValidate: true })}
                 />
               </FormGrid>
 
