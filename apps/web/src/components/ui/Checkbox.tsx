@@ -47,6 +47,14 @@ export const CheckboxBox = forwardRef<HTMLInputElement, CheckboxBoxProps>(
       if (inputRef.current) inputRef.current.indeterminate = indeterminate;
     }, [indeterminate]);
 
+    // The box is "drawn on" (brand fill) whenever it is half-selected or checked.
+    // `indeterminate` is known at render; a controlled `checked` is too, and an
+    // uncontrolled one is caught by `peer-checked` below. One fill is chosen here,
+    // never appended as a second `bg-*` that would tie with the empty-fill utility
+    // and lose on source order - that tie is why the half-selected header kept the
+    // pale field colour on 06d3d1e5.
+    const drawnOn = indeterminate || props.checked === true;
+
     return (
       <span className={clsx('relative inline-grid h-4 w-4 shrink-0 place-items-center', className)}>
         <input ref={setRefs} type="checkbox" className="peer sr-only" {...props} />
@@ -54,13 +62,14 @@ export const CheckboxBox = forwardRef<HTMLInputElement, CheckboxBoxProps>(
           aria-hidden="true"
           className={clsx(
             'control-press absolute inset-0 rounded-[var(--radius-xs)] border',
-            'border-(--color-field-border) bg-(--color-field-bg)',
+            drawnOn
+              ? 'border-(--color-brand-600) bg-(--color-brand-500)'
+              : 'border-(--color-field-border) bg-(--color-field-bg)',
             'transition-colors duration-[var(--duration-hover)] ease-[var(--ease-out-soft)]',
             'hover:border-(--color-brand-500)',
             'peer-checked:border-(--color-brand-600) peer-checked:bg-(--color-brand-500)',
             'peer-focus-visible:ring-2 peer-focus-visible:ring-(--focus-ring-color) peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-(--focus-ring-offset-bg)',
             'peer-disabled:cursor-not-allowed peer-disabled:opacity-[var(--disabled-opacity)]',
-            indeterminate && 'border-(--color-brand-600) bg-(--color-brand-500)',
           )}
         />
         {/* One mark at a time. Half-selected is drawn, never inferred from

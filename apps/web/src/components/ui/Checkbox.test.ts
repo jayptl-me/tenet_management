@@ -32,6 +32,15 @@ function render(props: Record<string, unknown> = {}): string {
   );
 }
 
+// The visible box is the span carrying `control-press`; read its exact class
+// tokens so a fill utility is matched whole (`bg-(--color-brand-500)`) and not
+// confused with a variant (`peer-checked:bg-(--color-brand-500)`).
+function drawnBoxTokens(html: string): string[] {
+  const match = html.match(/<span\b[^>]*class="([^"]*\bcontrol-press\b[^"]*)"/);
+  if (!match) throw new Error('drawn checkbox box not found in markup');
+  return match[1].split(/\s+/).filter(Boolean);
+}
+
 const SOURCE = readFileSync(join(__dirname, 'Checkbox.tsx'), 'utf8');
 
 describe('the checkbox is drawn in our own hand', () => {
@@ -61,6 +70,18 @@ describe('the checkbox is drawn in our own hand', () => {
     const html = render({ indeterminate: true, checked: true });
     expect(html).toContain('data-mark="dash"');
     expect(html).not.toContain('data-mark="check"');
+  });
+
+  // Why this guard exists (measured on 06d3d1e5, 5 Dec): the half-selected
+  // header kept the pale field background because the `indeterminate` class was
+  // appended as a second `bg-(--color-brand-500)` that tied on specificity with
+  // the base `bg-(--color-field-bg)` and lost on source order. The dash then sat
+  // at 1.16:1 (light) and 1.08:1 (dark) - effectively invisible. The box must
+  // choose ONE fill by state, never carry two competing `bg-*` utilities.
+  it('paints the half-selected box in the brand fill, never the empty field fill', () => {
+    const tokens = drawnBoxTokens(render({ indeterminate: true }));
+    expect(tokens).toContain('bg-(--color-brand-500)');
+    expect(tokens).not.toContain('bg-(--color-field-bg)');
   });
 
   it('sets the DOM property, because `indeterminate` is not an attribute', () => {
