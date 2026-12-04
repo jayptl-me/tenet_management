@@ -1216,9 +1216,7 @@ function RoomsContent() {
       {/* What the columns and the numbers mean. A bed map is read fast, and a
           number nobody can place is a number nobody trusts. */}
       {!accessDenied && (
-        <PageNotes
-          summary="What a resident owes is raised from the rent on their own record, never from the band total."
-        >
+        <PageNotes summary="What a resident owes is raised from the rent on their own record, never from the band total.">
           <p>
             Every number in the band is the office&apos;s count over the whole filtered set, not
             over the page on screen. The filters that carry the set live in the address bar, so this
