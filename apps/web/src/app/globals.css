@@ -734,6 +734,30 @@
   }
 }
 
+/* The time / date-time picker panel: the large-surface rung. 240ms in, 120ms
+   out, a 4px rise, the same two curves as everything else - no new number. */
+@keyframes motion-picker-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes motion-picker-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(2px) scale(0.99);
+  }
+}
+
 @keyframes motion-rise-in {
   from {
     opacity: 0;
@@ -779,6 +803,18 @@
 }
 .motion-pop[data-state='closed'] {
   animation: motion-pop-out var(--duration-exit) var(--ease-in-soft);
+}
+
+/* A picker panel is the large surface: it drives the calendar and the time row
+   together, so it gets the 240ms rung. Origin comes from Radix's real anchor. */
+.motion-picker {
+  transform-origin: var(--radix-popover-content-transform-origin, top center);
+}
+.motion-picker[data-state='open'] {
+  animation: motion-picker-in var(--duration-large) var(--ease-out-soft);
+}
+.motion-picker[data-state='closed'] {
+  animation: motion-picker-out var(--duration-exit) var(--ease-in-soft);
 }
 
 /* A dialog, sheet or drawer arriving in the middle of the screen. Jay's own
