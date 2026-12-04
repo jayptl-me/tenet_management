@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   FileUp,
   FileText,
@@ -12,7 +12,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { surfaceNestedClass } from '@/lib/field-styles';
@@ -61,6 +61,9 @@ export function DocumentUpload({
   const [isViewing, setIsViewing] = useState(false);
   const [error, setError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // The masked-ID field is the only free-text control in this card, so it needs
+  // an id the label can point at: a label above an input labels nothing.
+  const maskedIdFieldId = useId();
 
   const activeDocType = isPhoto ? 'photo' : selectedIdType;
 
@@ -169,22 +172,25 @@ export function DocumentUpload({
         <div className="mb-3 space-y-2.5">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-(--color-text-secondary)">
-                Document Type
-              </label>
+              {/* Select draws its own label, so the words the screen shows are
+                  the words a screen reader announces (WCAG 2.5.3). */}
               <Select
+                label="Document Type"
                 size="compact"
-                aria-label="ID type"
                 value={selectedIdType}
                 options={ID_OPTIONS}
                 onValueChange={(next) => setSelectedIdType(next as GovIdType)}
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-(--color-text-secondary)">
+              <label
+                htmlFor={maskedIdFieldId}
+                className="mb-1 block text-xs font-medium text-(--color-text-secondary)"
+              >
                 Masked ID Number
               </label>
               <input
+                id={maskedIdFieldId}
                 type="text"
                 value={maskedId}
                 onChange={(e) => setMaskedId(e.target.value)}
