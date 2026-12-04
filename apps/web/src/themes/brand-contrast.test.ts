@@ -41,25 +41,25 @@ function themeBlocks(file: string): Array<{ file: string; selector: string; body
   }));
 }
 
-describe('brand button contrast', () => {
-  function themeModeBlocks(file: string): Array<{ mode: 'light' | 'dark'; body: string }> {
-    const css = readFileSync(join(__dirname, file), 'utf8');
-    const rows: Array<{ mode: 'light' | 'dark'; body: string }> = [];
-    const seen = new Set<number>();
-    for (const match of css.matchAll(/\[data-theme='([^']+)'\]/g)) {
-      const open = css.indexOf('{', match.index);
-      if (open < 0 || seen.has(open)) continue;
-      seen.add(open);
-      const selector = css.slice(match.index, open);
-      const close = css.indexOf('\n}', open);
-      rows.push({
-        mode: selector.includes(':not([data-mode') ? 'light' : 'dark',
-        body: css.slice(open + 1, close),
-      });
-    }
-    return rows;
+function themeModeBlocks(file: string): Array<{ mode: 'light' | 'dark'; body: string }> {
+  const css = readFileSync(join(__dirname, file), 'utf8');
+  const rows: Array<{ mode: 'light' | 'dark'; body: string }> = [];
+  const seen = new Set<number>();
+  for (const match of css.matchAll(/\[data-theme='([^']+)'\]/g)) {
+    const open = css.indexOf('{', match.index);
+    if (open < 0 || seen.has(open)) continue;
+    seen.add(open);
+    const selector = css.slice(match.index, open);
+    const close = css.indexOf('\n}', open);
+    rows.push({
+      mode: selector.includes(':not([data-mode') ? 'light' : 'dark',
+      body: css.slice(open + 1, close),
+    });
   }
+  return rows;
+}
 
+describe('brand button contrast', () => {
   test('every theme states one on-brand ink and keeps it legible on the primary fill and hover fill', () => {
     const failures: string[] = [];
     for (const file of readdirSync(__dirname).filter((name) => name.endsWith('.css'))) {
@@ -95,6 +95,20 @@ describe('brand button contrast', () => {
     }
   });
 
+  test('fill rungs are never used as text utilities in the web source', () => {
+    const sourceRoot = join(__dirname, '..');
+    const files = readdirSync(sourceRoot, { recursive: true })
+      .map(String)
+      .filter((name) => name.endsWith('.tsx'));
+    expect(files.length).toBeGreaterThan(100);
+    const offenders: string[] = [];
+    for (const name of files) {
+      const text = readFileSync(join(sourceRoot, name), 'utf8');
+      if (/text-\(--color-brand-[45]00\)/.test(text)) offenders.push(name);
+    }
+    expect(offenders).toEqual([]);
+  });
+
   test('dynamic custom brand ink chooses the readable side', () => {
     expect(accessibleBrandInk('hsl(38, 92%, 48%)')).toBe('#000000');
     expect(accessibleBrandInk('hsl(239, 84%, 48%)')).toBe('#ffffff');
@@ -104,19 +118,23 @@ describe('brand button contrast', () => {
 describe('semantic theme token contrast', () => {
   test('brand-600 reads as text on its own page background in every theme mode', () => {
     const failures: string[] = [];
+    let rows = 0;
     for (const file of readdirSync(__dirname).filter((name) => name.endsWith('.css'))) {
-      for (const block of themeBlocks(file)) {
+      for (const block of themeModeBlocks(file)) {
+        rows += 1;
         const brand = tokenValue(block.body, '--color-brand-600');
         const page = tokenValue(block.body, '--color-page-bg');
-        if (!brand || !page) continue;
+        if (!brand || !page) {
+          failures.push(`${file} ${block.mode}: missing brand-600/page-bg pair`);
+          continue;
+        }
         const ratio = contrastRatio(brand, page);
         if (ratio < 4.5) {
-          failures.push(
-            `${file} ${block.selector.trim()}: ${brand} on ${page} = ${ratio.toFixed(2)}`,
-          );
+          failures.push(`${file} ${block.mode}: ${brand} on ${page} = ${ratio.toFixed(2)}`);
         }
       }
     }
+    expect(rows).toBe(10);
     expect(failures).toEqual([]);
   });
 

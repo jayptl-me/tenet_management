@@ -68,14 +68,14 @@ export function NotificationBell() {
   const typeIcons: Record<string, React.ReactNode> = {
     payment_reminder: <Bell className="h-4 w-4 text-(--color-warning-500)" />,
     payment_verified: <Bell className="h-4 w-4 text-(--color-success-500)" />,
-    complaint_update: <MessageSquare className="h-4 w-4 text-(--color-brand-500)" />,
-    announcement: <Megaphone className="h-4 w-4 text-(--color-brand-500)" />,
+    complaint_update: <MessageSquare className="h-4 w-4 text-(--color-brand-600)" />,
+    announcement: <Megaphone className="h-4 w-4 text-(--color-brand-600)" />,
     service_update: <Wrench className="h-4 w-4 text-(--color-warning-500)" />,
     electricity_bill: <Zap className="h-4 w-4 text-(--color-danger-500)" />,
     welcome: <User className="h-4 w-4 text-(--color-success-500)" />,
     emergency: <AlertTriangle className="h-4 w-4 text-(--color-danger-500)" />,
-    meal_feedback: <Utensils className="h-4 w-4 text-(--color-brand-500)" />,
-    kyc_uploaded: <FileCheck className="h-4 w-4 text-(--color-brand-500)" />,
+    meal_feedback: <Utensils className="h-4 w-4 text-(--color-brand-600)" />,
+    kyc_uploaded: <FileCheck className="h-4 w-4 text-(--color-brand-600)" />,
   };
 
   const typeColors: Record<string, string> = {

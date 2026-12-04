@@ -29,7 +29,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
             className={clsx(
               'mt-0.5 h-4 w-4 shrink-0 rounded border',
               'border-(--color-field-border) bg-(--color-field-bg)',
-              'text-(--color-brand-500)',
+              'text-(--color-brand-600)',
               'focus:ring-2 focus:ring-(--focus-ring-color) focus:ring-offset-0',
               'disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]',
               'accent-(--color-brand-500)',

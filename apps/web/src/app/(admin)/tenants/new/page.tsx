@@ -347,7 +347,7 @@ function TenantForm() {
                     temporary password and every message the office sends use
                     this number, so a resident without one cannot be reached. */}
                 <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-secondary)">
-                  <Info className="mt-0.5 h-3 w-3 shrink-0 text-(--color-brand-500)" />
+                  <Info className="mt-0.5 h-3 w-3 shrink-0 text-(--color-brand-600)" />
                   {phoneWatch
                     ? `The resident is reached on ${phoneWatch}. The office refuses an email or a phone another account already uses, and it sends no message: the office hands over the temporary password by hand.`
                     : 'A mobile number is required: the portal login, the temporary password and every message the office sends use this number. A resident the office cannot reach is a resident it cannot settle in.'}
