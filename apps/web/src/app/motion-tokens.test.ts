@@ -144,8 +144,9 @@ describe('the guard can fail (negative control)', () => {
   // The subtle one: the per-component block stays, only the global neutraliser
   // is gone. A guard that reads the first `@media` in the file passes this
   // copy; a guard that reads the right block rejects it.
-  const onlyTheClassBlockKept = CSS.replace(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/g, (block) =>
-    /animation-duration/.test(block) ? '' : block,
+  const onlyTheClassBlockKept = CSS.replace(
+    /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/g,
+    (block) => (/animation-duration/.test(block) ? '' : block),
   );
 
   test('an exit slower than the surface it closes is rejected', () => {
