@@ -68,6 +68,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
   clearable = false,
 }: SearchableSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const [search, setSearch] = useState('');
   const [options, setOptions] = useState<SearchableOption[]>([]);
   const [isLoading, setIsLoading] = useState(() => !staticOptions && !!endpoint);
@@ -208,17 +209,38 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
+        setIsClosing(true);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  /**
+   * `motion-pop` only animates an element that carries `data-state`, and this
+   * panel is a plain conditional div, not a Radix part, so nothing published
+   * that attribute for it. The closing flag keeps the panel mounted for the
+   * length of the exit animation (`--duration-exit`, in-soft) and unmounts it
+   * when that animation ends, so open and close both read as the same ladder
+   * every other dropdown in the product uses.
+   */
+  const handleToggle = useCallback(() => {
+    if (disabled) return;
+    if (isOpen && !isClosing) {
+      setIsClosing(true);
+      return;
+    }
+    setIsClosing(false);
+    if (!isOpen) {
+      setIsOpen(true);
+      setTimeout(() => inputRef.current?.focus(), 50);
+    }
+  }, [disabled, isOpen, isClosing]);
+
   const handleSelect = useCallback(
     (val: string) => {
       onChange(val);
-      setIsOpen(false);
+      setIsClosing(true);
       setSearch('');
     },
     [onChange],
@@ -245,10 +267,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
           type="button"
           id={selectId}
           disabled={disabled}
-          onClick={() => {
-            if (!disabled) setIsOpen(!isOpen);
-            if (!isOpen) setTimeout(() => inputRef.current?.focus(), 50);
-          }}
+          onClick={handleToggle}
           className={clsx(
             fieldControlBase,
             'flex items-center gap-2 text-left',
@@ -256,7 +275,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
             error ? fieldControlBorderError : fieldControlBorderOk,
           )}
           aria-haspopup="listbox"
-          aria-expanded={isOpen}
+          aria-expanded={isOpen && !isClosing}
           aria-labelledby={label ? `${selectId}-label` : undefined}
           aria-describedby={error ? `${selectId}-error` : undefined}
         >
@@ -285,13 +304,24 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
                 <X className="h-3.5 w-3.5" />
               </span>
             )}
-            <ChevronDown className={clsx('h-4 w-4 transition-transform', isOpen && 'rotate-180')} />
+            <ChevronDown
+              className={clsx('h-4 w-4 transition-transform', isOpen && !isClosing && 'rotate-180')}
+            />
           </div>
         </button>
 
         {/* Dropdown */}
         {isOpen && (
-          <div className="motion-pop absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) shadow-[var(--shadow-dropdown)]">
+          <div
+            data-state={isClosing ? 'closed' : 'open'}
+            onAnimationEnd={(event) => {
+              if (isClosing && event.target === event.currentTarget) {
+                setIsOpen(false);
+                setIsClosing(false);
+              }
+            }}
+            className="motion-pop absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) shadow-[var(--shadow-dropdown)]"
+          >
             {/* Search */}
             <div className="relative border-b border-(--border-color)">
               <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-(--color-text-muted)" />
