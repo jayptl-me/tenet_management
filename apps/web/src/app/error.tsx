@@ -2,6 +2,8 @@
 
 /* eslint-disable shadcn/no-inline-styles -- crash pages must not depend on the app stylesheet. */
 
+import { BuildingCat } from '@/components/ui/BuildingCat';
+
 export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
   return (
     <main
@@ -15,6 +17,7 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
       }}
     >
       <section style={{ maxWidth: '34rem', textAlign: 'center' }}>
+        <BuildingCat size={132} />
         <h1 style={{ margin: '0 0 0.75rem', fontSize: '1.5rem', lineHeight: 1.3 }}>
           This page could not finish loading.
         </h1>

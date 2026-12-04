@@ -3,7 +3,7 @@
 import { useMemo, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Plus, Users, Download, Search, Info } from 'lucide-react';
+import { Plus, Users, Download, Search } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
@@ -17,6 +17,7 @@ import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TableActions } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { PageBand } from '@/components/ui/PageBand';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -908,11 +909,9 @@ function TenantsContent() {
 
       {/* What the columns mean. A roster is read fast, and a number nobody can
           place is a number nobody trusts. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
-        <p>
-          <Info className="mr-1 inline h-3 w-3" />
-          The search matches the resident name only, not the room, the phone or the email.
-        </p>
+      <PageNotes
+        summary="The search matches the resident name only, not the room, the phone or the email."
+      >
         <p>
           <strong className="text-(--color-text-secondary)">Identity (KYC)</strong> is read from the
           document record the office holds. {kycWaitingCount} resident(s) on this page have their
@@ -935,7 +934,7 @@ function TenantsContent() {
           amounts the office holds for the resident. The deposit is what the office recorded as
           taken, not a payment, and the rent is what the next invoice is raised from.
         </p>
-      </div>
+      </PageNotes>
 
       <ConfirmModal
         open={!!deleteTarget}
