@@ -972,7 +972,7 @@ function MealsContent() {
 
       {/* What the columns, the filters and the numbers mean. A rating is read
           fast, and a number nobody can place is a number nobody trusts. */}
-      <PageNotes summary="The record carries no stamp for the moment it was answered, so &quot;how long has this waited&quot; is not a number this page can show.">
+      <PageNotes summary='The record carries no stamp for the moment it was answered, so "how long has this waited" is not a number this page can show.'>
         <p>
           Every rating in the band is the office&apos;s own average for that meal service of the day
           in view, with the number of residents who rated it. The day in view is the day filter, or

@@ -617,8 +617,8 @@ function FloorsContent() {
           says who lives above it.
         </p>
         <p>
-          <DoorOpen className="mr-1 inline h-3 w-3" />The office refuses the delete otherwise and
-          says how many are in the way.
+          <DoorOpen className="mr-1 inline h-3 w-3" />
+          The office refuses the delete otherwise and says how many are in the way.
         </p>
       </PageNotes>
 
