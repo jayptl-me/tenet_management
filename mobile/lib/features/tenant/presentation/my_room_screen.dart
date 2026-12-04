@@ -118,7 +118,9 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
         initialCategory: category ?? 'other',
       ),
     ).then((submitted) {
-      if (!mounted) return;
+      // Both have to be checked: the sheet resolves after an await, and the
+      // context this widget was built with can outlive it.
+      if (!mounted || !context.mounted) return;
       if (submitted != true) return;
       Toast.show(context, 'Issue reported successfully.',
           type: ToastType.success);
