@@ -202,9 +202,11 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
           moment != null &&
           moment.isAfter(now);
     }).toList()
-      ..sort((a, b) => '${a['slotDate']} ${a['slotTime']}'.compareTo(
-            '${b['slotDate']} ${b['slotTime']}',
-          ));
+      ..sort(
+        (a, b) => '${a['slotDate']} ${a['slotTime']}'.compareTo(
+          '${b['slotDate']} ${b['slotTime']}',
+        ),
+      );
     final nextSlot = activeSlots.isEmpty ? null : activeSlots.first;
     final nextSlotId = nextSlot == null
         ? ''
@@ -281,10 +283,13 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                                               width: 16,
                                               height: 16,
                                               child: CircularProgressIndicator(
-                                                  strokeWidth: 2),
+                                                strokeWidth: 2,
+                                              ),
                                             )
-                                          : const Icon(Icons.close,
-                                              color: AppTheme.danger),
+                                          : const Icon(
+                                              Icons.close,
+                                              color: AppTheme.danger,
+                                            ),
                                     ),
                                   ],
                                 ),
@@ -305,9 +310,10 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const Text('Book a slot',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.w800)),
+                              const Text(
+                                'Book a slot',
+                                style: TextStyle(fontWeight: FontWeight.w800),
+                              ),
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: Text(formatDate(_date)),
@@ -316,8 +322,9 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                                   final picked = await showDatePicker(
                                     context: context,
                                     firstDate: DateTime.now(),
-                                    lastDate: DateTime.now()
-                                        .add(const Duration(days: 30)),
+                                    lastDate: DateTime.now().add(
+                                      const Duration(days: 30),
+                                    ),
                                     initialDate: _date,
                                   );
                                   if (picked != null) {
@@ -343,17 +350,22 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                                       children: [
                                         IconButton(
                                           icon: const Icon(
-                                              Icons.remove_circle_outline),
+                                            Icons.remove_circle_outline,
+                                          ),
                                           onPressed: _items > 1
                                               ? () => setState(() => _items--)
                                               : null,
                                         ),
-                                        Text('$_items',
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.bold)),
+                                        Text(
+                                          '$_items',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
                                         IconButton(
                                           icon: const Icon(
-                                              Icons.add_circle_outline),
+                                            Icons.add_circle_outline,
+                                          ),
                                           onPressed: _items < 30
                                               ? () => setState(() => _items++)
                                               : null,
@@ -377,7 +389,8 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                               FilledButton(
                                 onPressed: _booking ? null : _book,
                                 child: Text(
-                                    _booking ? 'Booking...' : 'Book laundry'),
+                                  _booking ? 'Booking...' : 'Book laundry',
+                                ),
                               ),
                             ],
                           ),
@@ -444,10 +457,13 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                                             width: 16,
                                             height: 16,
                                             child: CircularProgressIndicator(
-                                                strokeWidth: 2),
+                                              strokeWidth: 2,
+                                            ),
                                           )
-                                        : const Icon(Icons.close,
-                                            color: AppTheme.danger),
+                                        : const Icon(
+                                            Icons.close,
+                                            color: AppTheme.danger,
+                                          ),
                                   ),
                                 ],
                               ],
@@ -545,8 +561,9 @@ class _TimePickerSheetState extends State<_TimePickerSheet> {
           children: [
             Text(
               'Laundry time',
-              style: theme.textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w800),
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 4),
             Text(
@@ -602,8 +619,7 @@ class _TimePickerSheetState extends State<_TimePickerSheet> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton(
-                    onPressed: () =>
-                        Navigator.of(context).pop(_selected),
+                    onPressed: () => Navigator.of(context).pop(_selected),
                     child: const Text('Confirm'),
                   ),
                 ),

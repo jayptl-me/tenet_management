@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
-import { modalContent } from '@/lib/animations';
+import { modalContent, modalOverlay } from '@/lib/animations';
 import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 // ── Types ──────────────────────────────────────────────
@@ -56,10 +56,10 @@ export function Modal({
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
+            variants={modalOverlay}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
             className="absolute inset-0 bg-black/40 backdrop-blur-sm"
             onClick={loading ? undefined : onClose}
           />

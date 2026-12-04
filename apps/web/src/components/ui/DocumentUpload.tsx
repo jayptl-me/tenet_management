@@ -14,6 +14,7 @@ import {
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
 
@@ -171,17 +172,13 @@ export function DocumentUpload({
               <label className="mb-1 block text-xs font-medium text-(--color-text-secondary)">
                 Document Type
               </label>
-              <select
+              <Select
+                size="compact"
+                aria-label="ID type"
                 value={selectedIdType}
-                onChange={(e) => setSelectedIdType(e.target.value as GovIdType)}
-                className="w-full rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-field-bg) px-2.5 py-1.5 text-xs font-medium text-(--color-text-primary) focus:border-(--color-brand-500) focus:outline-none"
-              >
-                {ID_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                options={ID_OPTIONS}
+                onValueChange={(next) => setSelectedIdType(next as GovIdType)}
+              />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-(--color-text-secondary)">
