@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   FileUp,
   FileText,
@@ -61,6 +61,9 @@ export function DocumentUpload({
   const [isViewing, setIsViewing] = useState(false);
   const [error, setError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // The masked-ID field is the only free-text control in this card, so it needs
+  // an id the label can point at: a label above an input labels nothing.
+  const maskedIdFieldId = useId();
 
   const activeDocType = isPhoto ? 'photo' : selectedIdType;
 
@@ -180,10 +183,14 @@ export function DocumentUpload({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-(--color-text-secondary)">
+              <label
+                htmlFor={maskedIdFieldId}
+                className="mb-1 block text-xs font-medium text-(--color-text-secondary)"
+              >
                 Masked ID Number
               </label>
               <input
+                id={maskedIdFieldId}
                 type="text"
                 value={maskedId}
                 onChange={(e) => setMaskedId(e.target.value)}
