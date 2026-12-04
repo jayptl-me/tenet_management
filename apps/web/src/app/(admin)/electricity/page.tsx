@@ -4,7 +4,7 @@ import { useMemo, useState, Suspense } from 'react';
 import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Download, Info, Plus, Zap } from 'lucide-react';
+import { Download, Plus, Zap } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryData, queryJson } from '@/lib/query';
@@ -18,6 +18,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { PageBand } from '@/components/ui/PageBand';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { TableActions } from '@/components/ui/TableActions';
@@ -793,9 +794,8 @@ function ElectricityContent() {
 
       {/* What the columns mean. A ledger is read fast, and a number nobody can
           place is a number nobody trusts. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
+      <PageNotes summary="The office refuses to edit a bill after it is finalized, and hard deletion is disabled: corrections stay on the audit trail.">
         <p>
-          <Info className="mr-1 inline h-3 w-3" />
           <strong className="text-(--color-text-secondary)">Bill total</strong> is the utility
           invoice. <strong className="text-(--color-text-secondary)">Readings at the tariff</strong>{' '}
           is the sum of what the meters read at the rate the office entered. Both are the office's
@@ -811,10 +811,9 @@ function ElectricityContent() {
         <p>
           <strong className="text-(--color-text-secondary)">State</strong> is where the bill stands:
           the readings can still be edited, the readings are locked, or the shares are on the
-          resident invoices. The office refuses to edit a bill after it is finalized, and hard
-          deletion is disabled: corrections stay on the audit trail.
+          resident invoices.
         </p>
-      </div>
+      </PageNotes>
     </div>
   );
 }
