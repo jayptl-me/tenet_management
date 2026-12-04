@@ -5,11 +5,12 @@ import { useMemo } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
-import { Clock, Shirt, UserRound, Hash, Info, TriangleAlert } from 'lucide-react';
+import { Shirt, UserRound, Hash, Info, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { TimePicker } from '@/components/ui/TimePicker';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { CrudFormPage } from '@/components/ui/CrudFormPage';
@@ -97,6 +98,7 @@ export default function EditLaundrySlotPage() {
     resolver: zodResolver(schema),
   });
   const watchedSlotDate = useWatch({ control: form.control, name: 'slotDate' }) ?? '';
+  const watchedSlotTime = useWatch({ control: form.control, name: 'slotTime' }) ?? '';
   const { errors } = form.formState;
   const err = errors as Record<string, { message?: string }>;
 
@@ -200,12 +202,12 @@ export default function EditLaundrySlotPage() {
             value={watchedSlotDate}
             onChange={(value) => form.setValue('slotDate', value, { shouldValidate: true })}
           />
-          <Input
+          <TimePicker
             label="Slot time"
-            type="time"
             error={err.slotTime?.message}
-            leftIcon={<Clock className="h-4 w-4" />}
-            {...form.register('slotTime')}
+            name="slotTime"
+            value={watchedSlotTime}
+            onChange={(value) => form.setValue('slotTime', value, { shouldValidate: true })}
           />
           <Input
             label="Item count"

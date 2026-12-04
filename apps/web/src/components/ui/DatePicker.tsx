@@ -12,6 +12,7 @@ import {
 import { clsx } from 'clsx';
 import * as Popover from '@radix-ui/react-popover';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { CalendarMonth } from '@/components/ui/CalendarMonth';
 import {
   fieldControlBase,
   fieldControlBorderError,
@@ -54,21 +55,6 @@ export interface DatePickerProps extends Omit<
 
 // ── Constants & Helpers ────────────────────────────────
 
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
 const MONTH_SHORT = [
   'Jan',
   'Feb',
@@ -83,8 +69,6 @@ const MONTH_SHORT = [
   'Nov',
   'Dec',
 ];
-
-const DAY_NAMES = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 function padZero(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
@@ -215,12 +199,6 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       [isControlled, onChange],
     );
 
-    const handleSelectDay = (day: number) => {
-      const formatted = `${viewYear}-${padZero(viewMonth + 1)}-${padZero(day)}`;
-      emitChange(formatted);
-      setOpen(false);
-    };
-
     const handleSelectMonth = (monthIdx: number) => {
       const formatted = `${viewYear}-${padZero(monthIdx + 1)}`;
       emitChange(formatted);
@@ -258,8 +236,6 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       }
     };
 
-    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-    const firstDayOfWeek = new Date(viewYear, viewMonth, 1).getDay();
     const today = getTodayString('date');
     const thisMonth = getTodayString('month');
 
@@ -345,106 +321,64 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
             <Popover.Content
               align="start"
               sideOffset={4}
-              className="z-50 w-72 rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) p-3 shadow-[var(--shadow-dropdown)] outline-none"
+              className="motion-pop z-50 w-72 rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) p-3 shadow-[var(--shadow-dropdown)] outline-none"
             >
-              {/* Header */}
-              <div className="mb-3 flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  className="rounded-[var(--radius-md)] p-1.5 text-(--color-text-secondary) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
-                  aria-label="Previous"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
+              {/* Header. The day view draws its own inside `CalendarMonth`, so this one must not
+                  repeat it: two titles and two pairs of arrows is what the extraction left behind. */}
+              {type === 'month' && (
+                <div className="mb-3 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={handlePrev}
+                    className="rounded-[var(--radius-md)] p-1.5 text-(--color-text-secondary) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
+                    aria-label="Previous"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
 
-                <div className="text-sm font-bold text-(--color-text-primary)">
-                  {type === 'month' ? viewYear : `${MONTH_NAMES[viewMonth]} ${viewYear}`}
+                  <div className="text-sm font-bold text-(--color-text-primary)">{viewYear}</div>
+
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    className="rounded-[var(--radius-md)] p-1.5 text-(--color-text-secondary) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
+                    aria-label="Next"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className="rounded-[var(--radius-md)] p-1.5 text-(--color-text-secondary) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
-                  aria-label="Next"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
+              )}
 
               {/* Day Grid View */}
               {type === 'date' && (
-                <div>
-                  <div className="mb-1 grid grid-cols-7 gap-1 text-center text-xs font-semibold text-(--color-text-muted)">
-                    {DAY_NAMES.map((d) => (
-                      <div key={d} className="flex h-7 items-center justify-center">
-                        {d}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-7 gap-1">
-                    {Array.from({ length: firstDayOfWeek }).map((_, i) => (
-                      <div key={`empty-${i}`} className="h-8" />
-                    ))}
-
-                    {Array.from({ length: daysInMonth }).map((_, i) => {
-                      const day = i + 1;
-                      const dateStr = `${viewYear}-${padZero(viewMonth + 1)}-${padZero(day)}`;
-                      const isSelected = current === dateStr;
-                      const isToday = today === dateStr;
-                      const isPastMin = minStr && dateStr < minStr;
-                      const isFutureMax = maxStr && dateStr > maxStr;
-                      const isDayDisabled = isPastMin || isFutureMax;
-
-                      return (
-                        <button
-                          key={day}
-                          type="button"
-                          disabled={Boolean(isDayDisabled)}
-                          onClick={() => handleSelectDay(day)}
-                          className={clsx(
-                            'h-8 w-full rounded-[var(--radius-md)] text-xs font-medium transition-colors',
-                            isSelected
-                              ? 'bg-(--color-brand-solid) font-bold text-(--color-on-brand-solid) shadow-[var(--shadow-xs)]'
-                              : isToday
-                                ? 'border border-(--color-brand-500) font-bold text-(--color-brand-600) hover:bg-(--color-field-bg)'
-                                : 'text-(--color-text-primary) hover:bg-(--color-field-bg)',
-                            isDayDisabled && 'pointer-events-none opacity-30',
-                          )}
-                        >
-                          {day}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Shortcuts */}
-                  <div className="mt-3 flex items-center justify-between border-t border-(--border-color) pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        emitChange(today);
-                        setOpen(false);
-                      }}
-                      className="text-xs font-semibold text-(--color-brand-600) hover:underline"
-                    >
-                      Today
-                    </button>
-                    {current && (
-                      <button
-                        type="button"
-                        onClick={() => {
+                <CalendarMonth
+                  viewYear={viewYear}
+                  viewMonth={viewMonth}
+                  onViewChange={(year, month) => {
+                    setViewYear(year);
+                    setViewMonth(month);
+                  }}
+                  selected={current}
+                  onSelect={(day) => {
+                    emitChange(day);
+                    setOpen(false);
+                  }}
+                  onToday={() => {
+                    emitChange(today);
+                    setOpen(false);
+                  }}
+                  onClear={
+                    current
+                      ? () => {
                           emitChange('');
                           setOpen(false);
-                        }}
-                        className="text-xs font-medium text-(--color-text-muted) hover:text-(--color-text-primary)"
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                </div>
+                        }
+                      : undefined
+                  }
+                  today={today}
+                  min={minStr}
+                  max={maxStr}
+                />
               )}
 
               {/* Month Grid View */}

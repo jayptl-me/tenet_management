@@ -9,7 +9,6 @@ import {
   Utensils,
   Download,
   Search,
-  Info,
   MessageSquare,
   Check,
   TriangleAlert,
@@ -28,6 +27,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TableActions } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { PageBand, type PageBandMetric } from '@/components/ui/PageBand';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -972,9 +972,8 @@ function MealsContent() {
 
       {/* What the columns, the filters and the numbers mean. A rating is read
           fast, and a number nobody can place is a number nobody trusts. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
+      <PageNotes summary='The record carries no stamp for the moment it was answered, so "how long has this waited" is not a number this page can show.'>
         <p>
-          <Info className="mr-1 inline h-3 w-3" />
           Every rating in the band is the office&apos;s own average for that meal service of the day
           in view, with the number of residents who rated it. The day in view is the day filter, or
           the most recent day the office reports when the operator has not picked one. The office
@@ -997,11 +996,9 @@ function MealsContent() {
         </p>
         <p>
           <TriangleAlert className="mr-1 inline h-3 w-3" />
-          The record carries the day of the meal and the day it was first written. It carries no
-          stamp for the moment it was answered, so &quot;how long has this waited&quot; is not a
-          number this page can show.
+          The record carries the day of the meal and the day it was first written.
         </p>
-      </div>
+      </PageNotes>
 
       <ConfirmModal
         open={!!deleteTarget}

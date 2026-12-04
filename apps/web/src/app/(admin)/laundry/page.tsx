@@ -18,6 +18,7 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { TableActions } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { PageBand } from '@/components/ui/PageBand';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -900,13 +901,12 @@ function LaundryContent() {
       />
 
       {/* The one write whose consequence is not obvious. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
+      <PageNotes summary="Confirm is the one write that reaches the resident.">
         <p>
-          <strong className="text-(--color-text-secondary)">Confirm</strong> is the one write that
-          reaches the resident: confirmation sends the date and time of the slot. Completing a slot
-          and cancelling it reach nobody.
+          Confirmation sends the date and time of the slot. Completing a slot and cancelling it
+          reach nobody.
         </p>
-      </div>
+      </PageNotes>
 
       <ConfirmModal
         open={!!deleteTarget}

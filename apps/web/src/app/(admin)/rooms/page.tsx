@@ -13,7 +13,6 @@ import {
   Wrench,
   X,
   Search,
-  Info,
   TriangleAlert,
 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -32,6 +31,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TableActions } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { PageBand } from '@/components/ui/PageBand';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -1216,9 +1216,8 @@ function RoomsContent() {
       {/* What the columns and the numbers mean. A bed map is read fast, and a
           number nobody can place is a number nobody trusts. */}
       {!accessDenied && (
-        <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
+        <PageNotes summary="What a resident owes is raised from the rent on their own record, never from the band total.">
           <p>
-            <Info className="mr-1 inline h-3 w-3" />
             Every number in the band is the office&apos;s count over the whole filtered set, not
             over the page on screen. The filters that carry the set live in the address bar, so this
             view is a link.
@@ -1237,14 +1236,13 @@ function RoomsContent() {
           <p>
             <strong className="text-(--color-text-secondary)">Bed-rent total /mo</strong> is the
             full-occupancy sum of each in-service room's standard bed rent multiplied by its beds.
-            What a resident owes is raised from the rent on their own record.
           </p>
           <p>
             <strong className="text-(--color-text-secondary)">Has a free bed</strong> narrows the
             rooms on this page only: the office cannot filter on a free bed, so the numbers in the
             band stay over the whole set.
           </p>
-        </div>
+        </PageNotes>
       )}
 
       <ConfirmModal

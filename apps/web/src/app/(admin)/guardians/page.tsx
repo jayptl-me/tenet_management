@@ -4,7 +4,7 @@ import { useMemo, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Plus, ShieldCheck, Search, Info, UserRound } from 'lucide-react';
+import { Plus, ShieldCheck, Search, UserRound } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
@@ -20,6 +20,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TableActions } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { PageBand } from '@/components/ui/PageBand';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -680,16 +681,11 @@ function GuardiansContent() {
 
       {/* What the columns mean. A roster is read fast, and a number nobody can place
           is a number nobody trusts. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
+      <PageNotes summary="The search matches the guardian name only, not the phone, the email or the resident.">
         <p>
-          <Info className="mr-1 inline h-3 w-3" />
           The filters live in the address bar, so this view is a link. &quot;Guardians in view&quot;
           is the count the office reports for the whole filtered set; the three numbers beside it
           cover the page in view.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">The search</strong> matches the guardian
-          name only, not the phone, the email or the resident.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">What the ward owes</strong> is the
@@ -707,7 +703,7 @@ function GuardiansContent() {
           narrows the page in view only: the office cannot filter the guardians by their active
           flag, so the numbers in the band stay over the set it reports.
         </p>
-      </div>
+      </PageNotes>
 
       <ConfirmModal
         open={!!deleteTarget}

@@ -8,7 +8,6 @@ import {
   CalendarDays,
   ClipboardCheck,
   Download,
-  Info,
   ListChecks,
   Plus,
   TriangleAlert,
@@ -22,6 +21,7 @@ import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { PageBand } from '@/components/ui/PageBand';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Button } from '@/components/ui/Button';
@@ -1490,9 +1490,8 @@ function AttendanceContent() {
       />
 
       {/* What the columns and the numbers mean. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
+      <PageNotes summary="Mark the day never overwrites a record: a resident marked in the meantime is reported as refused.">
         <p>
-          <Info className="mr-1 inline h-3 w-3" />
           The day in view and every filter live in the address bar, so the roster of a day is a link
           that can be shared, cited and reviewed. The table shows the records in view; the board
           above shows the day.
@@ -1507,8 +1506,7 @@ function AttendanceContent() {
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">Mark the day</strong> writes one record
-          per resident one at a time. It never overwrites a record: a resident marked in the
-          meantime is reported as refused.
+          per resident one at a time.
         </p>
         <p>
           <strong className="text-(--color-text-secondary)">
@@ -1517,7 +1515,7 @@ function AttendanceContent() {
           A manual mark writes an audit entry and nothing else. The resident sees the row in their
           history the next time they open the app.
         </p>
-      </div>
+      </PageNotes>
 
       <ConfirmModal
         open={bulkOpen}
