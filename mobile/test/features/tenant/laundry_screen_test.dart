@@ -260,4 +260,43 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('one booked slot does not render the no-slots empty state',
+      (tester) async {
+    final repo = MockTenantRepository();
+    final now = DateTime(2026, 12, 10, 9);
+    when(() => repo.laundrySlots()).thenAnswer((_) async => [
+          {
+            '_id': 'only-slot',
+            'slotDate': '2026-12-11',
+            'slotTime': '08:00-10:00',
+            'cancelCutoff':
+                DateTime(2026, 12, 11, 10).toUtc().toIso8601String(),
+            'status': 'booked',
+          },
+        ]);
+
+    await pumpLaundryScreen(tester, repo, now: () => now);
+
+    expect(find.text('Your next laundry slot'), findsOneWidget);
+    expect(find.text('No laundry slots'), findsNothing);
+    expect(
+      find.textContaining('No slot is booked yet'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('zero slots still renders the no-slots empty state',
+      (tester) async {
+    final repo = MockTenantRepository();
+    when(() => repo.laundrySlots()).thenAnswer((_) async => []);
+
+    await pumpLaundryScreen(tester, repo);
+
+    expect(find.text('No laundry slots'), findsOneWidget);
+    expect(
+      find.textContaining('No slot is booked yet'),
+      findsOneWidget,
+    );
+  });
 }

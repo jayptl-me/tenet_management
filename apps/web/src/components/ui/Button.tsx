@@ -28,7 +28,7 @@ const focusRing =
 const variantStyles: Record<ButtonVariant, string> = {
   primary: [
     'bg-(--color-brand-500) text-(--color-on-brand)',
-    'border border-(--color-brand-600)',
+    'border border-(--color-brand-600) hover:bg-(--color-brand-hover)',
     'shadow-[var(--shadow-button)]',
     'hover:shadow-[var(--shadow-md)]',
     'active:bg-(--color-brand-500) active:scale-[0.98]',

@@ -42,19 +42,57 @@ function themeBlocks(file: string): Array<{ file: string; selector: string; body
 }
 
 describe('brand button contrast', () => {
-  test('every static theme keeps on-brand ink at WCAG AA on the primary fill', () => {
-    const rows: string[] = [];
+  function themeModeBlocks(file: string): Array<{ mode: 'light' | 'dark'; body: string }> {
+    const css = readFileSync(join(__dirname, file), 'utf8');
+    const rows: Array<{ mode: 'light' | 'dark'; body: string }> = [];
+    const seen = new Set<number>();
+    for (const match of css.matchAll(/\[data-theme='([^']+)'\]/g)) {
+      const open = css.indexOf('{', match.index);
+      if (open < 0 || seen.has(open)) continue;
+      seen.add(open);
+      const selector = css.slice(match.index, open);
+      const close = css.indexOf('\n}', open);
+      rows.push({
+        mode: selector.includes(':not([data-mode') ? 'light' : 'dark',
+        body: css.slice(open + 1, close),
+      });
+    }
+    return rows;
+  }
+
+  test('every theme states one on-brand ink and keeps it legible on the primary fill and hover fill', () => {
+    const failures: string[] = [];
     for (const file of readdirSync(__dirname).filter((name) => name.endsWith('.css'))) {
-      const css = readFileSync(join(__dirname, file), 'utf8');
-      for (const match of css.matchAll(/[^{}]+\{([^{}]+)\}/g)) {
-        const brand = token(match[1], '--color-brand-500');
-        const ink = token(match[1], '--color-on-brand');
-        if (!brand || !ink) continue;
-        const ratio = contrastRatio(brand, ink);
-        if (ratio < 4.5) rows.push(`${file}: ${brand} on ${ink} = ${ratio.toFixed(2)}`);
+      const blocks = themeModeBlocks(file);
+      expect(blocks).toHaveLength(2);
+      for (const block of blocks) {
+        const ink = tokenValue(block.body, '--color-on-brand');
+        const brand = tokenValue(block.body, '--color-brand-500');
+        const hover = tokenValue(block.body, '--color-brand-hover');
+        if (!ink || !brand || !hover) {
+          failures.push(`${file} ${block.mode}: incomplete on-brand/brand-500/brand-hover triple`);
+          continue;
+        }
+        for (const [label, fill] of [
+          ['primary', brand],
+          ['hover', hover],
+        ] as const) {
+          const ratio = contrastRatio(fill, ink);
+          if (ratio < 4.5) {
+            failures.push(
+              `${file} ${block.mode} ${label}: ${ink} on ${fill} = ${ratio.toFixed(2)}`,
+            );
+          }
+        }
       }
     }
-    expect(rows).toEqual([]);
+    expect(failures).toEqual([]);
+  });
+
+  test('saas primary action uses white ink on its saturated indigo fill', () => {
+    for (const block of themeModeBlocks('saas.css')) {
+      expect(tokenValue(block.body, '--color-on-brand')).toBe('#ffffff');
+    }
   });
 
   test('dynamic custom brand ink chooses the readable side', () => {
