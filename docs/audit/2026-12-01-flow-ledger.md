@@ -2714,3 +2714,5 @@ Focused proof before the exact-sha grade: the new text source guard first failed
 | admin shell | contrast guards | adding a sixth theme would have left the guard silently measuring ten rows | GREEN on lane | the primary and text-rung guards assert 12 rows; the muted-text guard measures page and card backgrounds in 12 rows and the stale `#8A7F76` control goes red at 3.36/3.79 |
 
 Real-clay visual evidence for the section above is in `docs/audit/captures/2026-12-04-real-clay-4fc373b4/`: Payments “Record Payment” and tenant “Recent payments” in real clay light and dark, each 1440x1000. The earlier files named `clay` under `docs/audit/captures/2026-12-04-brand-pair-a8e94129/` remain in place but are neumorphic evidence, not real clay.
+
+Exact-sha recapture correction for the same section: after Prettier formatting changed only source layout in `clay.css` and its guard, the same four surfaces were recaptured at `9702e33b4cbedc986469694fc7a49bcd9a0f8d3f` in `docs/audit/captures/2026-12-04-real-clay-9702e33b/`. The `4fc373b4` batch remains in place as earlier real-clay evidence; the `a8e94129` files named `clay` remain neumorphic evidence, not real clay.
