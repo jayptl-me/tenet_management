@@ -125,3 +125,19 @@ export function digitsOf(text: string): string {
 export function currentTimeHHmm(now: Date = new Date()): string {
   return `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
 }
+
+/**
+ * What the field does when the parent hands it a new `value`.
+ *
+ * `echo` is the value this field last sent out. A field the operator half-cleared stores `''` while
+ * one segment still shows digits, so that echo coming back must not overwrite the draft. The draft is
+ * only kept for the one round trip the echo describes; the echo is spent as soon as it is read, so a
+ * later value that happens to equal it is still adopted.
+ */
+export function settleValue(
+  value: string,
+  echo: string | null,
+): { keepDraft: boolean; echo: string | null } {
+  // The echo is spent here, win or lose: it describes exactly one trip out and back.
+  return { keepDraft: echo !== null && echo === value, echo: null };
+}

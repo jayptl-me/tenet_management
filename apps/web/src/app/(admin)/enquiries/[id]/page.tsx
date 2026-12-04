@@ -30,7 +30,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 
 const enquiryUpdateSchema = z.object({
   status: z.enum(['new', 'contacted', 'converted', 'lost']),
