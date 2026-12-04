@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { TimePicker } from '@/components/ui/TimePicker';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { Textarea } from '@/components/ui/Textarea';
 import { CrudFormPage } from '@/components/ui/CrudFormPage';
@@ -68,6 +69,7 @@ export default function NewLaundrySlotPage() {
     resolver: zodResolver(schema),
   });
   const watchedSlotDate = useWatch({ control: form.control, name: 'slotDate' }) ?? '';
+  const watchedSlotTime = useWatch({ control: form.control, name: 'slotTime' }) ?? '';
   const { errors } = form.formState;
 
   return (
@@ -164,12 +166,13 @@ export default function NewLaundrySlotPage() {
             value={watchedSlotDate}
             onChange={(value) => form.setValue('slotDate', value, { shouldValidate: true })}
           />
-          <Input
+          <TimePicker
             label="Slot time"
-            type="time"
             error={errors.slotTime?.message}
             helperText="The office refuses a time that already carries five bookings that are not cancelled."
-            {...form.register('slotTime')}
+            name="slotTime"
+            value={watchedSlotTime}
+            onChange={(value) => form.setValue('slotTime', value, { shouldValidate: true })}
           />
         </FormGrid>
       </FormSection>

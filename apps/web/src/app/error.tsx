@@ -2,6 +2,11 @@
 
 /* eslint-disable shadcn/no-inline-styles -- crash pages must not depend on the app stylesheet. */
 
+// Relative on purpose: a crash page must render when the app's module graph is broken, so it may
+// not reach through the `@/` alias. BuildingCat is the one drawing that must survive a crash, and
+// it imports nothing at all, which is what makes this import safe.
+import { BuildingCat } from '../components/ui/BuildingCat';
+
 export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
   return (
     <main
@@ -15,6 +20,7 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
       }}
     >
       <section style={{ maxWidth: '34rem', textAlign: 'center' }}>
+        <BuildingCat size={132} />
         <h1 style={{ margin: '0 0 0.75rem', fontSize: '1.5rem', lineHeight: 1.3 }}>
           This page could not finish loading.
         </h1>

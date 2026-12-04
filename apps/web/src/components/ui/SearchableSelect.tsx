@@ -291,7 +291,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
 
         {/* Dropdown */}
         {isOpen && (
-          <div className="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) shadow-[var(--shadow-dropdown)]">
+          <div className="motion-pop absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) shadow-[var(--shadow-dropdown)]">
             {/* Search */}
             <div className="relative border-b border-(--border-color)">
               <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-(--color-text-muted)" />
