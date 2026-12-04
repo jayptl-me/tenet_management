@@ -8,7 +8,7 @@ import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../l
 import { LaundrySlot } from '../models/laundrySlot.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { formatHumanDate } from '../lib/presentation.js';
-import { makeDateInTZ } from '../lib/dates.js';
+import { makeDateInTZ, todayInTZ } from '../lib/dates.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType } from '@pg/types';
@@ -319,7 +319,10 @@ laundry.post('/', authGuard, adminOrTenant, zValidator('json', createSlotSchema)
     body.tenantId = String((tenant as unknown as Record<string, unknown>)._id);
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  if (!validCalendarDate(body.slotDate)) {
+    return badRequest(c, 'Laundry slot date must be a real calendar date', 'INVALID_SLOT_DATE');
+  }
+  const today = todayInTZ();
   if (body.slotDate < today) {
     return badRequest(c, 'Cannot book laundry slots for past dates', 'INVALID_SLOT_DATE');
   }
@@ -428,7 +431,10 @@ laundry.put('/:id', authGuard, adminOnly, zValidator('json', updateSlotSchema), 
 
   // Past-date guard mirrors create: rescheduling into the past is rejected.
   const nextDate = body.slotDate ?? slot.slotDate;
-  const today = new Date().toISOString().slice(0, 10);
+  if (!validCalendarDate(nextDate)) {
+    return badRequest(c, 'Laundry slot date must be a real calendar date', 'INVALID_SLOT_DATE');
+  }
+  const today = todayInTZ();
   if (nextDate < today) {
     return badRequest(c, 'Cannot move a laundry slot to a past date', 'INVALID_SLOT_DATE');
   }
