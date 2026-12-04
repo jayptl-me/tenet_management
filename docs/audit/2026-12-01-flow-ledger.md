@@ -2716,3 +2716,12 @@ Focused proof before the exact-sha grade: the new text source guard first failed
 Real-clay visual evidence for the section above is in `docs/audit/captures/2026-12-04-real-clay-4fc373b4/`: Payments “Record Payment” and tenant “Recent payments” in real clay light and dark, each 1440x1000. The earlier files named `clay` under `docs/audit/captures/2026-12-04-brand-pair-a8e94129/` remain in place but are neumorphic evidence, not real clay.
 
 Exact-sha recapture correction for the same section: after Prettier formatting changed only source layout in `clay.css` and its guard, the same four surfaces were recaptured at `9702e33b4cbedc986469694fc7a49bcd9a0f8d3f` in `docs/audit/captures/2026-12-04-real-clay-9702e33b/`. The `4fc373b4` batch remains in place as earlier real-clay evidence; the `a8e94129` files named `clay` remain neumorphic evidence, not real clay.
+
+## 2026-12-04 laundry IST write-date guard — lane only, not yet audited
+
+| feature | flow | state | status | proof |
+| ------- | ---- | ----- | ------ | ----- |
+| laundry | resident create slot | at 02:00 IST the server used UTC "today", so a slot date already past in Patna could still be created | GREEN on lane | red first: expected 400, received 201; after routing create through `todayInTZ`, focused write-date tests pass |
+| laundry | admin reschedule slot | the same UTC past-date guard allowed rescheduling into an IST-past date | GREEN on lane | red first: expected 400, received 200; after routing update through `todayInTZ`, focused write-date tests pass |
+| laundry | create or reschedule slot | impossible calendar dates such as `2026-02-31` could be accepted when not already past | GREEN on lane | red first: create expected 400, received 201; update expected 400, received 200; after `validCalendarDate` both are refused |
+| laundry | date rollover probe | UTC and IST disagree around midnight, showing why UTC cannot decide the resident-facing date | GREEN on lane | `dates-rollover.test.ts` proves 23:59:59 IST and the next instant are two PG dates while remaining one UTC date |
