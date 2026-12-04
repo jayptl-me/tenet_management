@@ -41,8 +41,12 @@ function read(page: string): string {
 }
 
 function summaryOf(source: string): string {
-  const match = /<PageNotes\s+summary="([^"]*)"/.exec(source);
-  return match?.[1] ?? '';
+  // Either quote style. Prettier switches to single quotes as soon as the sentence itself contains
+  // a double quote (meals reads `so "how long has this waited" is not a number`), so a guard that
+  // reads only `summary="` reports a page with no summary at all and fails on correctly formatted
+  // code. Both spellings mean the same attribute.
+  const match = /<PageNotes\s+summary=(?:"([^"]*)"|'([^']*)')/.exec(source);
+  return match?.[1] ?? match?.[2] ?? '';
 }
 
 function foldOf(source: string): string {
