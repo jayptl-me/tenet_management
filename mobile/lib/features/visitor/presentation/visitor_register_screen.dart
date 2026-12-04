@@ -7,6 +7,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'visitor_home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class VisitorRegisterScreen extends ConsumerStatefulWidget {
   const VisitorRegisterScreen({super.key});
@@ -67,9 +68,7 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
           );
       final id = created['_id']?.toString();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Visitor registered')),
-      );
+      Toast.show(context, 'Visitor registered', type: ToastType.success);
       if (id != null) {
         context.go('/visitor/status?id=$id');
       } else {
