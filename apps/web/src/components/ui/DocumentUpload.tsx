@@ -169,12 +169,11 @@ export function DocumentUpload({
         <div className="mb-3 space-y-2.5">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-(--color-text-secondary)">
-                Document Type
-              </label>
+              {/* Select draws its own label, so the words the screen shows are
+                  the words a screen reader announces (WCAG 2.5.3). */}
               <Select
+                label="Document Type"
                 size="compact"
-                aria-label="ID type"
                 value={selectedIdType}
                 options={ID_OPTIONS}
                 onValueChange={(next) => setSelectedIdType(next as GovIdType)}
