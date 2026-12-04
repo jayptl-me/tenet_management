@@ -31,7 +31,9 @@ export function BuildingCat({ size = 160 }: { size?: number }) {
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
   };
-  const body = { fill: 'var(--color-card-bg, #fffbf6)', ...stroke };
+  // stroke first, then the fill: `stroke` carries `fill: 'none'`, so spreading it last would leave
+  // the body transparent - which is what typecheck caught as TS2783.
+  const body = { ...stroke, fill: 'var(--color-card-bg, #fffbf6)' };
 
   return (
     <svg
