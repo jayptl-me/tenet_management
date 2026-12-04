@@ -7,7 +7,9 @@
  * silently swallows an out-of-range digit instead of clamping or clearing.
  */
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { clearSegment, typeSegment } from './TimeField';
+import { settleValue } from '../../lib/time-field';
 
 const EMPTY = { hour: '', minute: '' };
 
@@ -79,5 +81,36 @@ describe('clearing and junk', () => {
     const before = { hour: '09', minute: '30' };
     expect(typeSegment(before, 'hour', 'x').draft).toEqual(before);
     expect(typeSegment(before, 'minute', ':').draft).toEqual(before);
+  });
+});
+
+describe('a value the parent hands back', () => {
+  it('refills the segments when the same time returns after the field was cleared', () => {
+    // What the form does today: it clears the field, then puts the saved time back.
+    let echo: string | null = '09:30'; // the operator typed 09:30 and the field sent it out
+
+    const echoed = settleValue('09:30', echo);
+    expect(echoed.keepDraft).toBe(true); // the digits just typed stay on screen
+    echo = echoed.echo;
+
+    const cleared = settleValue('', echo);
+    expect(cleared.keepDraft).toBe(false);
+    echo = cleared.echo;
+
+    const restored = settleValue('09:30', echo);
+    expect(restored.keepDraft).toBe(false); // the same time coming back must refill
+  });
+
+  it('keeps the digits a half-cleared field still shows', () => {
+    // The operator emptied the hour: the field stores '' while the minute still reads 30.
+    expect(settleValue('', '').keepDraft).toBe(true);
+  });
+
+  it('is the path the component itself takes', () => {
+    // A helper nobody calls proves nothing: pin the component to it so a rewrite that goes back to
+    // comparing the echo inline fails here instead of shipping the empty-segments bug again.
+    const source = readFileSync(new URL('./TimeField.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('settleValue(value, emitted)');
+    expect(source).not.toContain('emitted !== value');
   });
 });

@@ -38,7 +38,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import type { IEnquiryStats } from '@pg/types';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 
 interface EnquiryRow {
   _id: string;

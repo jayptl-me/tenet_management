@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { Wallet, Smartphone, Landmark, CircleDollarSign } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { Modal } from '@/components/ui/Modal';
