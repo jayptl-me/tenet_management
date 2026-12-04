@@ -25,6 +25,7 @@ import { formatMonthLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { Input } from '@/components/ui/Input';
+import { DateTimePicker } from '@/components/ui/DateTimePicker';
 import { Textarea } from '@/components/ui/Textarea';
 import { Button } from '@/components/ui/Button';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
@@ -231,6 +232,7 @@ function NewPaymentForm() {
   const invoiceId = useWatch({ control, name: 'invoiceId' });
   const amount = useWatch({ control, name: 'amount' });
   const method = useWatch({ control, name: 'method' });
+  const paidAt = useWatch({ control, name: 'paidAt' }) ?? '';
 
   // The amount field, kept as an object so the operator's own onChange can be
   // tracked next to the form's.
@@ -737,11 +739,12 @@ function NewPaymentForm() {
                   )}
                 </div>
 
-                <Input
+                <DateTimePicker
                   label="Payment Date & Time"
-                  type="datetime-local"
                   error={err.paidAt?.message}
-                  {...register('paidAt')}
+                  name="paidAt"
+                  value={paidAt}
+                  onChange={(value) => setValue('paidAt', value, { shouldValidate: true })}
                 />
               </FormGrid>
 
