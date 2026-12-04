@@ -909,9 +909,7 @@ function TenantsContent() {
 
       {/* What the columns mean. A roster is read fast, and a number nobody can
           place is a number nobody trusts. */}
-      <PageNotes
-        summary="The search matches the resident name only, not the room, the phone or the email."
-      >
+      <PageNotes summary="The search matches the resident name only, not the room, the phone or the email.">
         <p>
           <strong className="text-(--color-text-secondary)">Identity (KYC)</strong> is read from the
           document record the office holds. {kycWaitingCount} resident(s) on this page have their

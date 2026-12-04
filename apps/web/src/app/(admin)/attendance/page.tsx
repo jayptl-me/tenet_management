@@ -1490,9 +1490,7 @@ function AttendanceContent() {
       />
 
       {/* What the columns and the numbers mean. */}
-      <PageNotes
-        summary="Mark the day never overwrites a record: a resident marked in the meantime is reported as refused."
-      >
+      <PageNotes summary="Mark the day never overwrites a record: a resident marked in the meantime is reported as refused.">
         <p>
           The day in view and every filter live in the address bar, so the roster of a day is a link
           that can be shared, cited and reviewed. The table shows the records in view; the board

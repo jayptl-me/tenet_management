@@ -876,9 +876,7 @@ function WashingMachinesContent() {
 
       {/* What the states and the numbers mean. A state the office cannot read
           is a state the office cannot act on. */}
-      <PageNotes
-        summary="Only a tenant may claim a machine, so the office never writes the state running."
-      >
+      <PageNotes summary="Only a tenant may claim a machine, so the office never writes the state running.">
         <p>
           The board is the building, floor by floor. The filters live in the address bar, so this
           view is a link: the floor and the state can be shared, cited and reviewed.
