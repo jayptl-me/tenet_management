@@ -780,15 +780,6 @@
   }
 }
 
-@keyframes motion-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 /* A popover, menu, dropdown or combobox panel hanging from its trigger. Radix
    publishes the anchor edge, so the panel grows out of the button rather than
    out of its own centre - the detail that separates custom from stock. */
@@ -824,14 +815,6 @@
 }
 .motion-rise[data-state='closed'] {
   animation: motion-rise-out var(--duration-exit) var(--ease-in-soft);
-}
-
-/* A backdrop fades only: a scaled full-screen scrim shows as a moving vignette. */
-.motion-fade[data-state='open'] {
-  animation: motion-fade-in var(--duration-hover) var(--ease-out-soft);
-}
-.motion-fade[data-state='closed'] {
-  animation: motion-fade-in var(--duration-exit) var(--ease-in-soft) reverse both;
 }
 
 /* ── M-4 · Toasts: sonner's box, our card, our motion ──────────────────────
@@ -893,14 +876,6 @@
 }
 .control-press:active:not(:disabled):not([data-disabled]) {
   transform: scale(0.97);
-}
-
-/* A row or card that lifts by one pixel on hover, never a jump. */
-.control-lift {
-  transition:
-    transform var(--duration-hover) var(--ease-out-soft),
-    background-color var(--duration-hover) var(--ease-out-soft),
-    border-color var(--duration-hover) var(--ease-out-soft);
 }
 
 @media (prefers-reduced-motion: reduce) {
