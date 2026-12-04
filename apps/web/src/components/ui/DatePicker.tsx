@@ -345,7 +345,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
             <Popover.Content
               align="start"
               sideOffset={4}
-              className="z-50 w-72 rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) p-3 shadow-[var(--shadow-dropdown)] outline-none"
+              className="motion-pop z-50 w-72 rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) p-3 shadow-[var(--shadow-dropdown)] outline-none"
             >
               {/* Header */}
               <div className="mb-3 flex items-center justify-between">
@@ -404,7 +404,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
                           disabled={Boolean(isDayDisabled)}
                           onClick={() => handleSelectDay(day)}
                           className={clsx(
-                            'h-8 w-full rounded-[var(--radius-md)] text-xs font-medium transition-colors',
+                            'control-press h-8 w-full rounded-[var(--radius-md)] text-xs font-medium transition-colors',
                             isSelected
                               ? 'bg-(--color-brand-solid) font-bold text-(--color-on-brand-solid) shadow-[var(--shadow-xs)]'
                               : isToday
