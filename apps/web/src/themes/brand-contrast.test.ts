@@ -160,7 +160,9 @@ describe('semantic theme token contrast', () => {
         ] as const) {
           const ratio = contrastRatio(muted, background);
           if (ratio < 4.5) {
-            failures.push(`${file} ${block.mode} ${label}: ${muted} on ${background} = ${ratio.toFixed(2)}`);
+            failures.push(
+              `${file} ${block.mode} ${label}: ${muted} on ${background} = ${ratio.toFixed(2)}`,
+            );
           }
         }
       }
