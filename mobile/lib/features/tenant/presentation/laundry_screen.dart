@@ -8,6 +8,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantLaundryScreen extends ConsumerStatefulWidget {
   const TenantLaundryScreen({super.key, this.now});
@@ -129,9 +130,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
       _notesController.clear();
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Laundry slot booked')),
-        );
+        Toast.show(context, 'Laundry slot booked', type: ToastType.success);
       }
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -172,21 +171,15 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
       await ref.read(tenantRepositoryProvider).cancelLaundrySlot(slotId);
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Laundry slot cancelled')),
-        );
+        Toast.show(context, 'Laundry slot cancelled', type: ToastType.success);
       }
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        Toast.show(context, e.message, type: ToastType.error);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(userErrorMessage(e))),
-        );
+        Toast.show(context, userErrorMessage(e), type: ToastType.error);
       }
     } finally {
       if (mounted) setState(() => _cancellingId = null);

@@ -7,6 +7,7 @@ import '../../../core/network/api_exception.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantAttendanceScreen extends ConsumerStatefulWidget {
   const TenantAttendanceScreen({super.key});
@@ -135,10 +136,10 @@ class _TenantAttendanceScreenState
     final id = await ref.read(authProvider.notifier).ensureTenantId();
     if (id == null || id.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Tenant profile not linked. Contact admin.'),
-          ),
+        Toast.show(
+          context,
+          'Tenant profile not linked. Contact admin.',
+          type: ToastType.error,
         );
       }
       return null;
@@ -265,24 +266,18 @@ class _TenantAttendanceScreenState
           .read(tenantRepositoryProvider)
           .checkIn(tenantId, location: location);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Checked in successfully')),
-      );
+      Toast.show(context, 'Checked in successfully', type: ToastType.success);
       _load();
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.isFeatureDisabled) {
         setState(() => _featureDisabled = true);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        Toast.show(context, e.message, type: ToastType.error);
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userErrorMessage(e))),
-      );
+      Toast.show(context, userErrorMessage(e), type: ToastType.error);
     } finally {
       if (mounted) setState(() => _actionLoading = false);
     }
@@ -298,24 +293,18 @@ class _TenantAttendanceScreenState
           .read(tenantRepositoryProvider)
           .checkOut(tenantId, location: location);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Checked out successfully')),
-      );
+      Toast.show(context, 'Checked out successfully', type: ToastType.success);
       _load();
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.isFeatureDisabled) {
         setState(() => _featureDisabled = true);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        Toast.show(context, e.message, type: ToastType.error);
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userErrorMessage(e))),
-      );
+      Toast.show(context, userErrorMessage(e), type: ToastType.error);
     } finally {
       if (mounted) setState(() => _actionLoading = false);
     }
