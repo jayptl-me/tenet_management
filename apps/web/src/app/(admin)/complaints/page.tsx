@@ -244,7 +244,7 @@ function KanbanCard({
       }`}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="font-display line-clamp-2 text-xs font-bold text-(--color-text-primary) group-hover:text-(--color-brand-500)">
+        <p className="font-display line-clamp-2 text-xs font-bold text-(--color-text-primary) group-hover:text-(--color-brand-600)">
           {complaint.title}
         </p>
         <StatusBadge

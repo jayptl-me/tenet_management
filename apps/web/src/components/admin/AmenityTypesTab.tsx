@@ -366,7 +366,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                   type="checkbox"
                   checked={formData.showAsStatusLabel}
                   onChange={(e) => updateField('showAsStatusLabel', e.target.checked)}
-                  className="h-4 w-4 rounded border-[length:var(--bw-default)] border-(--border-color) text-(--color-brand-500) focus:ring-(--color-brand-500)"
+                  className="h-4 w-4 rounded border-[length:var(--bw-default)] border-(--border-color) text-(--color-brand-600) focus:ring-(--color-brand-500)"
                 />
                 <div>
                   <span className="block text-sm font-semibold text-(--color-text-primary)">
@@ -384,7 +384,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                   type="checkbox"
                   checked={formData.isPerFloor}
                   onChange={(e) => updateField('isPerFloor', e.target.checked)}
-                  className="h-4 w-4 rounded border-[length:var(--bw-default)] border-(--border-color) text-(--color-brand-500) focus:ring-(--color-brand-500)"
+                  className="h-4 w-4 rounded border-[length:var(--bw-default)] border-(--border-color) text-(--color-brand-600) focus:ring-(--color-brand-500)"
                 />
                 <div>
                   <span className="block text-sm font-semibold text-(--color-text-primary)">

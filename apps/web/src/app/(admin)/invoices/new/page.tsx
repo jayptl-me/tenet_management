@@ -763,7 +763,7 @@ function NewInvoiceForm() {
             {/* Resident Snapshot */}
             <div className={clsx(surfaceCardClass, 'p-5')}>
               <div className="flex items-center gap-2 pb-3">
-                <Building2 className="h-4 w-4 text-(--color-brand-500)" />
+                <Building2 className="h-4 w-4 text-(--color-brand-600)" />
                 <h4 className="font-display text-sm font-bold text-(--color-text-primary)">
                   Resident Profile
                 </h4>
@@ -819,7 +819,7 @@ function NewInvoiceForm() {
             {/* Live Invoice Breakdown */}
             <div className={clsx(surfaceCardClass, 'p-5')}>
               <div className="flex items-center gap-2 pb-3">
-                <Banknote className="h-4 w-4 text-(--color-brand-500)" />
+                <Banknote className="h-4 w-4 text-(--color-brand-600)" />
                 <h4 className="font-display text-sm font-bold text-(--color-text-primary)">
                   Invoice Summary
                 </h4>

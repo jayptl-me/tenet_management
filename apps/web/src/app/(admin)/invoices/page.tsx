@@ -992,7 +992,7 @@ function InvoicesContent() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
-                <TrendingUp className="mr-1.5 inline h-4 w-4 text-(--color-brand-500)" />
+                <TrendingUp className="mr-1.5 inline h-4 w-4 text-(--color-brand-600)" />
                 Collection trend
               </h3>
               <p className="mt-0.5 text-xs text-(--color-text-muted)">
@@ -1077,7 +1077,7 @@ function InvoicesContent() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between text-xs font-semibold text-(--color-text-primary)">
                     <span className="flex items-center gap-1.5">
-                      <Users className="h-4 w-4 text-(--color-brand-500)" />
+                      <Users className="h-4 w-4 text-(--color-brand-600)" />
                       Pre-flight Analysis for {bulkMonth}
                     </span>
                     <span className="font-mono text-(--color-brand-600)">

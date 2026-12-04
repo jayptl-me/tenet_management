@@ -253,20 +253,20 @@ export default function EditInvoicePage() {
                   </h3>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="flex min-h-10 items-center gap-2">
-                      <User className="h-4 w-4 shrink-0 text-(--color-brand-500)" />
+                      <User className="h-4 w-4 shrink-0 text-(--color-brand-600)" />
                       <span className="text-sm font-semibold text-(--color-text-primary)">
                         {tenantDisplayName(tenant)}
                       </span>
                     </div>
                     <div className="flex min-h-10 items-center gap-2">
-                      <Home className="h-4 w-4 shrink-0 text-(--color-brand-500)" />
+                      <Home className="h-4 w-4 shrink-0 text-(--color-brand-600)" />
                       <span className="text-sm font-semibold text-(--color-text-primary)">
                         Room {tenantRoomNumber(tenant)}
                       </span>
                     </div>
                     {tenant.bedId && (
                       <div className="flex min-h-10 items-center gap-2">
-                        <Hash className="h-4 w-4 shrink-0 text-(--color-brand-500)" />
+                        <Hash className="h-4 w-4 shrink-0 text-(--color-brand-600)" />
                         <span className="text-sm font-semibold text-(--color-text-primary)">
                           Bed {tenant.bedId}
                         </span>
@@ -275,7 +275,7 @@ export default function EditInvoicePage() {
                     {tenant.roomId?.floorId != null &&
                       typeof tenant.roomId.floorId === 'object' && (
                         <div className="flex min-h-10 items-center gap-2">
-                          <Building className="h-4 w-4 shrink-0 text-(--color-brand-500)" />
+                          <Building className="h-4 w-4 shrink-0 text-(--color-brand-600)" />
                           <span className="text-sm font-semibold text-(--color-text-primary)">
                             {tenant.roomId.floorId.label ??
                               (tenant.roomId.floorId.floorNumber != null

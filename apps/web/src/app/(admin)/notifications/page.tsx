@@ -609,7 +609,7 @@ function NotificationsContent() {
                   type="checkbox"
                   checked={form.sendPush}
                   onChange={(e) => setForm({ ...form, sendPush: e.target.checked })}
-                  className="h-5 w-5 rounded border-[length:var(--bw-default)] border-(--border-color) text-(--color-brand-500) focus:ring-(--color-brand-300)"
+                  className="h-5 w-5 rounded border-[length:var(--bw-default)] border-(--border-color) text-(--color-brand-600) focus:ring-(--color-brand-300)"
                 />
                 <span className="text-sm text-(--color-text-primary)">
                   Send push notification via ntfy.sh
