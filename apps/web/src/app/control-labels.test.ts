@@ -268,9 +268,7 @@ describe('a control announces the name the screen shows', () => {
       "  placeholder={selectedIdType === 'aadhaar' ? 'XXXX-XXXX-1234' : 'Masked ID #'}",
       '/>',
     ].join('\n');
-    expect(unnamedInputsIn(bareInput, 'bare.tsx').map((hit) => hit.why)).toEqual([
-      'unnamed-input',
-    ]);
+    expect(unnamedInputsIn(bareInput, 'bare.tsx').map((hit) => hit.why)).toEqual(['unnamed-input']);
 
     // The fix: the label points at the input by id.
     const namedByFor = [
