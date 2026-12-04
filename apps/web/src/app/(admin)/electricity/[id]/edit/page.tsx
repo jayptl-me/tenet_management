@@ -507,7 +507,7 @@ export default function EditElectricityPage() {
           <div className="space-y-4 xl:col-span-1">
             <div className={clsx(surfaceNestedClass, 'p-4')}>
               <div className="flex items-center gap-2">
-                <Scale className="h-4 w-4 text-(--color-brand-500)" />
+                <Scale className="h-4 w-4 text-(--color-brand-600)" />
                 <h3 className="font-display text-sm font-bold text-(--color-text-primary)">
                   Do the numbers add up
                 </h3>
@@ -561,7 +561,7 @@ export default function EditElectricityPage() {
 
             <div className={clsx(surfaceNestedClass, 'p-4')}>
               <div className="flex items-center gap-2">
-                <Bell className="h-4 w-4 text-(--color-brand-500)" />
+                <Bell className="h-4 w-4 text-(--color-brand-600)" />
                 <h3 className="font-display text-sm font-bold text-(--color-text-primary)">
                   What this save does
                 </h3>

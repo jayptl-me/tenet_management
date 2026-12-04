@@ -452,7 +452,7 @@ export default function LandingPage() {
       {/* ── Amenities ─────────────────────────────── */}
       <Section id="amenities" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
         <motion.div variants={fadeInUp} className="mb-12 text-center">
-          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
             Amenities
           </p>
           <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Everything included</h2>
@@ -484,7 +484,7 @@ export default function LandingPage() {
       >
         <div className="mx-auto max-w-6xl px-4">
           <motion.div variants={fadeInUp} className="mb-12 text-center">
-            <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+            <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
               Pricing
             </p>
             <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
@@ -575,7 +575,7 @@ export default function LandingPage() {
       {/* ── Gallery ──────────────────────────────── */}
       <Section id="gallery" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
         <motion.div variants={fadeInUp} className="mb-12 text-center">
-          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
             Gallery
           </p>
           <h2 className="text-3xl font-bold tracking-tight md:text-4xl">See it for yourself</h2>
@@ -647,7 +647,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4">
           <div className="grid grid-cols-1 items-center gap-12 md:grid-cols-2">
             <motion.div variants={fadeInUp}>
-              <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+              <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
                 About Us
               </p>
               <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Why {pgName}?</h2>
@@ -663,11 +663,11 @@ export default function LandingPage() {
               </p>
               <div className="text-13 mt-6 flex items-center gap-6 font-semibold text-(--color-text-muted)">
                 <span className="flex items-center gap-1.5">
-                  <MapPin className="h-4 w-4 text-(--color-brand-500)" />
+                  <MapPin className="h-4 w-4 text-(--color-brand-600)" />
                   Prime Location
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Phone className="h-4 w-4 text-(--color-brand-500)" />
+                  <Phone className="h-4 w-4 text-(--color-brand-600)" />
                   24×7 Support
                 </span>
               </div>
@@ -699,7 +699,7 @@ export default function LandingPage() {
       {hasTestimonials && (
         <Section id="testimonials" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
           <motion.div variants={fadeInUp} className="mb-12 text-center">
-            <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+            <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
               Testimonials
             </p>
             <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Loved by residents</h2>
@@ -746,7 +746,7 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 gap-12 md:grid-cols-2">
             <motion.div variants={fadeInUp} className="space-y-6">
               <div>
-                <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+                <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
                   Contact
                 </p>
                 <h2 className="text-3xl font-bold tracking-tight">Get in touch</h2>
@@ -766,7 +766,7 @@ export default function LandingPage() {
                   />
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center p-8 text-center">
-                    <MapPin className="mb-2 h-8 w-8 text-(--color-brand-500)" />
+                    <MapPin className="mb-2 h-8 w-8 text-(--color-brand-600)" />
                     <span className="text-13 font-semibold text-(--color-text-primary)">
                       {address.line1}
                     </span>
@@ -779,11 +779,11 @@ export default function LandingPage() {
 
               <div className="text-13 flex flex-col gap-2 font-medium text-(--color-text-secondary)">
                 <span className="flex items-center gap-2">
-                  <Phone className="h-4 w-4 text-(--color-brand-500)" />
+                  <Phone className="h-4 w-4 text-(--color-brand-600)" />
                   {phone}
                 </span>
                 <span className="flex items-center gap-2">
-                  <Mail className="h-4 w-4 text-(--color-brand-500)" />
+                  <Mail className="h-4 w-4 text-(--color-brand-600)" />
                   {email}
                 </span>
               </div>

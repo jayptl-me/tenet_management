@@ -542,7 +542,7 @@ export default function NewElectricityPage() {
         <div className="space-y-4 xl:col-span-1">
           <div className={clsx(surfaceNestedClass, 'p-4')}>
             <div className="flex items-center gap-2">
-              <Scale className="h-4 w-4 text-(--color-brand-500)" />
+              <Scale className="h-4 w-4 text-(--color-brand-600)" />
               <h3 className="font-display text-sm font-bold text-(--color-text-primary)">
                 Do the numbers add up
               </h3>
@@ -597,7 +597,7 @@ export default function NewElectricityPage() {
           {/* What the office is about to do, said before it happens. */}
           <div className={clsx(surfaceNestedClass, 'p-4')}>
             <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-(--color-brand-500)" />
+              <Users className="h-4 w-4 text-(--color-brand-600)" />
               <h3 className="font-display text-sm font-bold text-(--color-text-primary)">
                 Who pays what
               </h3>
@@ -649,7 +649,7 @@ export default function NewElectricityPage() {
 
           <div className={clsx(surfaceNestedClass, 'p-4')}>
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-(--color-brand-500)" />
+              <CheckCircle2 className="h-4 w-4 text-(--color-brand-600)" />
               <h3 className="font-display text-sm font-bold text-(--color-text-primary)">
                 What happens next
               </h3>

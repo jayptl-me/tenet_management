@@ -417,7 +417,7 @@ function MenuEditForm() {
               {itemCounts.breakfast} breakfast dishes
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-(--border-color) bg-(--color-field-bg) px-3 py-1.5 font-semibold text-(--color-text-secondary)">
-              <Sunset className="h-3.5 w-3.5 text-(--color-brand-500)" />
+              <Sunset className="h-3.5 w-3.5 text-(--color-brand-600)" />
               {itemCounts.lunch} lunch dishes
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-(--border-color) bg-(--color-field-bg) px-3 py-1.5 font-semibold text-(--color-text-secondary)">
