@@ -105,4 +105,40 @@ void main() {
       ),
     );
   });
+
+  test('ApiClient hides feature-disabled server wording from residents',
+      () async {
+    when(() => mockStorage.readAccessToken()).thenAnswer((_) async => 'token');
+
+    final client = ApiClient(storage: mockStorage);
+    final dioAdapter = DioAdapter(dio: client.dio);
+    dioAdapter.onGet(
+      '/meals',
+      (server) => server.reply(403, {
+        'success': false,
+        'error': {
+          'code': 'FEATURE_DISABLED',
+          'message': 'Feature "messEnabled" is disabled in app configuration.',
+        },
+      }),
+    );
+
+    await expectLater(
+      client.getJson<String>('/meals', parse: (data) => data as String),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.code, 'code', 'FEATURE_DISABLED')
+            .having(
+              (error) => error.message,
+              'message',
+              'You do not have permission to perform this action.',
+            )
+            .having(
+              (error) => error.message.contains('messEnabled'),
+              'contains server wording',
+              false,
+            ),
+      ),
+    );
+  });
 }

@@ -15,6 +15,7 @@
   --color-brand-400: #2dd4bf;
   --color-brand-500: #14b8a6;
   --color-brand-600: #0f766e;
+  --color-brand-hover: #2dd4bf;
   --color-brand-700: #115e59;
   --color-brand-800: #115e59;
   --color-brand-900: #134e4a;
@@ -329,6 +330,7 @@
   --color-brand-400: #0d9488;
   --color-brand-500: #14b8a6;
   --color-brand-600: #2dd4bf;
+  --color-brand-hover: #2dd4bf;
   --color-brand-700: #5eead4;
   --color-brand-800: #99f6e4;
   --color-brand-900: #ccfbf1;

@@ -13,8 +13,9 @@
   --color-brand-200: #c7d2fe;
   --color-brand-300: #a5b4fc;
   --color-brand-400: #818cf8;
-  --color-brand-500: #6366f1;
+  --color-brand-500: #5452ea;
   --color-brand-600: #4f46e5;
+  --color-brand-hover: #4f46e5;
   --color-brand-700: #4338ca;
   --color-brand-800: #3730a3;
   --color-brand-900: #312e81;
@@ -215,7 +216,7 @@
   --color-on-info-solid: #ffffff;
 
   /* ── Vivid on-fill ink (charts & icons on the 500 fills) ── */
-  --color-on-brand: #000000;
+  --color-on-brand: #ffffff;
   --color-on-danger: #18181b;
   --color-on-success: #18181b;
   --color-on-warning: #18181b;
@@ -355,8 +356,9 @@
   --color-brand-200: #3730a3;
   --color-brand-300: #4338ca;
   --color-brand-400: #4f46e5;
-  --color-brand-500: #6366f1;
+  --color-brand-500: #5452ea;
   --color-brand-600: #818cf8;
+  --color-brand-hover: #4f46e5;
   --color-brand-700: #a5b4fc;
   --color-brand-800: #c7d2fe;
   --color-brand-900: #e0e7ff;
@@ -520,7 +522,7 @@
   --color-on-info-solid: #ffffff;
 
   /* ── Vivid on-fill ink (charts & icons on the 500 fills) ── */
-  --color-on-brand: #000000;
+  --color-on-brand: #ffffff;
   --color-on-danger: #18181b;
   --color-on-success: #18181b;
   --color-on-warning: #18181b;

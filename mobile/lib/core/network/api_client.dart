@@ -8,18 +8,17 @@ import 'api_exception.dart';
 
 typedef TokenRefresher = Future<String?> Function();
 
-bool _looksTechnical(String message) {
-  return RegExp(
-    r'(mongoose|mongodb|objectid|cast to|validation failed|econn|enotfound|socketexception|typeerror|referenceerror|stack trace|null check operator|bad state)',
-    caseSensitive: false,
-  ).hasMatch(message);
-}
+const _residentSafeErrorCodes = {
+  'INVALID_INPUT',
+  'SLOT_DATE_UNREADABLE',
+  'VALIDATION_ERROR',
+};
 
-String? _safeBackendMessage(Object? value) {
+String? _safeBackendMessage(Object? value, Object? code) {
+  final errorCode = code?.toString() ?? '';
+  if (!_residentSafeErrorCodes.contains(errorCode)) return null;
   final message = value?.toString().trim() ?? '';
-  if (message.isEmpty || message.length > 180 || _looksTechnical(message)) {
-    return null;
-  }
+  if (message.isEmpty || message.length > 180) return null;
   return message;
 }
 
@@ -272,7 +271,7 @@ class ApiClient {
           return ApiException(
             message: _statusMessage(
               e.response?.statusCode,
-              _safeBackendMessage(err['message']),
+              _safeBackendMessage(err['message'], err['code']),
             ),
             code: err['code']?.toString(),
             statusCode: e.response?.statusCode,
@@ -309,7 +308,7 @@ class ApiClient {
       return ApiException(
         message: _statusMessage(
           e.response?.statusCode,
-          _safeBackendMessage(err['message']),
+          _safeBackendMessage(err['message'], err['code']),
         ),
         code: err['code']?.toString(),
         statusCode: e.response?.statusCode,

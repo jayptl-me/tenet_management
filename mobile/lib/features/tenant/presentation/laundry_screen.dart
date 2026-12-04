@@ -379,7 +379,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      if (historySlots.isEmpty && _error == null)
+                      if (_slots.isEmpty && _error == null)
                         EmptyState(
                           message: 'No laundry slots',
                           hint: 'No slot is booked yet. Use the booking form '
