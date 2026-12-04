@@ -32,7 +32,7 @@ const DECLARED = /^\.((?:motion|control)[a-z-]*)/gm;
 function declaredClasses(css: string): Array<{ name: string; line: number }> {
   const found: Array<{ name: string; line: number }> = [];
   for (const match of css.matchAll(DECLARED)) {
-    const line = css.slice(0, match.index).split('\n').length;
+    const line = css.slice(0, match.index ?? 0).split('\n').length;
     if (!found.some((entry) => entry.name === match[1])) found.push({ name: match[1], line });
   }
   return found;
@@ -81,7 +81,7 @@ describe('the stylesheet ships only gestures the app performs', () => {
     // The shape that shipped until F7 was fixed: a documented class, no caller.
     const withDeadClass = [
       '.motion-pop {',
-      "  transform-origin: top center;",
+      '  transform-origin: top center;',
       '}',
       '.motion-fade[data-state="open"] {',
       '  animation: motion-fade-in 120ms ease-out;',
