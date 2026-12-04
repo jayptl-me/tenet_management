@@ -9,7 +9,9 @@ import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
 
 class TenantLaundryScreen extends ConsumerStatefulWidget {
-  const TenantLaundryScreen({super.key});
+  const TenantLaundryScreen({super.key, this.now});
+
+  final DateTime Function()? now;
 
   @override
   ConsumerState<TenantLaundryScreen> createState() =>
@@ -173,22 +175,19 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    DateTime? slotMoment(Map<String, dynamic> slot) {
-      final date = DateTime.tryParse(slot['slotDate']?.toString() ?? '');
-      if (date == null) return null;
-      final timeParts = (slot['slotTime']?.toString() ?? '00:00').split(':');
-      final hour = int.tryParse(timeParts.first) ?? 0;
-      final minute = timeParts.length > 1 ? int.tryParse(timeParts[1]) ?? 0 : 0;
-      return DateTime(date.year, date.month, date.day, hour, minute);
+    DateTime? cancelCutoff(Map<String, dynamic> slot) {
+      final raw = slot['cancelCutoff']?.toString();
+      if (raw == null || raw.isEmpty) return null;
+      return DateTime.tryParse(raw);
     }
 
-    final now = DateTime.now();
+    final now = widget.now?.call() ?? DateTime.now();
     final activeSlots = _slots.where((slot) {
       final status = slot['status']?.toString();
-      final moment = slotMoment(slot);
+      final moment = cancelCutoff(slot);
       return (status == 'booked' || status == 'confirmed') &&
           moment != null &&
-          !moment.isBefore(now);
+          moment.isAfter(now);
     }).toList()
       ..sort((a, b) => '${a['slotDate']} ${a['slotTime']}'.compareTo(
             '${b['slotDate']} ${b['slotTime']}',
@@ -391,7 +390,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                       else
                         ...historySlots.map((s) {
                           final status = s['status']?.toString() ?? '--';
-                          final moment = slotMoment(s);
+                          final moment = cancelCutoff(s);
                           final canCancel =
                               (status == 'booked' || status == 'confirmed') &&
                                   moment != null &&
@@ -399,16 +398,29 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                           final slotId =
                               s['_id']?.toString() ?? s['id']?.toString() ?? '';
                           final isCancelling = _cancellingId == slotId;
+                          final cancellableStatus =
+                              status == 'booked' || status == 'confirmed';
+                          final cancellationNote = !cancellableStatus ||
+                                  canCancel
+                              ? null
+                              : moment == null
+                                  ? "Cancellation isn't available for this booking — ask the office."
+                                  : 'This booking window has closed.';
+                          final details = [
+                            if (s['items'] != null)
+                              '${s['items']} item${s['items'] == 1 ? '' : 's'}',
+                            if ((s['notes']?.toString() ?? '').isNotEmpty)
+                              s['notes'].toString(),
+                          ].join(' · ');
+                          final subtitle = [
+                            if (details.isNotEmpty) details,
+                            if (cancellationNote != null) cancellationNote,
+                          ].join('\n');
 
                           return ListCard(
                             title:
                                 '${formatDate(s['slotDate'])}\n${formatTime(s['slotTime'])}',
-                            subtitle: [
-                              if (s['items'] != null)
-                                '${s['items']} item${s['items'] == 1 ? '' : 's'}',
-                              if ((s['notes']?.toString() ?? '').isNotEmpty)
-                                s['notes'].toString(),
-                            ].join(' · '),
+                            subtitle: subtitle.isEmpty ? null : subtitle,
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [

@@ -36,12 +36,27 @@ const updateSlotSchema = z.strictObject({
   notes: z.string().max(300).optional(),
 });
 
+function validCalendarDate(dateStr: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  );
+}
+
 /**
  * Cancellation uses the end of a laundry window: a resident may cancel during
  * their own window, but not after it closes. Legacy malformed times fall back
- * to the end of the slot date rather than becoming permanent refusals.
+ * to the end of the slot date rather than becoming permanent refusals. A date
+ * that cannot be read returns null; callers must treat that as unknown, never
+ * as permission.
  */
 function laundryCancelCutoff(slotDate: string, slotTime: string): Date | null {
+  if (!validCalendarDate(slotDate)) return null;
   const range = /^(\d{1,2}:\d{2}(?::\d{2})?)\s*-\s*(\d{1,2}:\d{2}(?::\d{2})?)$/.exec(slotTime);
   if (range) {
     const endTime = range[2];
@@ -67,8 +82,14 @@ function mapLaundrySlot(doc: Record<string, unknown>) {
     roomRaw && typeof roomRaw === 'object' ? (roomRaw as Record<string, unknown>) : undefined;
   const roomFloor = room?.floor as Record<string, unknown> | undefined;
 
+  const cancelCutoff =
+    typeof doc.slotDate === 'string' && typeof doc.slotTime === 'string'
+      ? laundryCancelCutoff(doc.slotDate, doc.slotTime)
+      : null;
+
   return {
     ...doc,
+    cancelCutoff: cancelCutoff?.toISOString() ?? null,
     // Keep populated tenantId for edit forms; also expose flat tenant for list/detail
     tenant: tenant
       ? {
@@ -542,7 +563,20 @@ laundry.post('/:id/cancel', authGuard, adminOrTenant, async (c) => {
   }
 
   const slotMoment = laundryCancelCutoff(slot.slotDate, slot.slotTime);
-  if (slotMoment && slotMoment.getTime() <= Date.now()) {
+  if (!slotMoment) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'SLOT_DATE_UNREADABLE',
+          message:
+            "this slot's date cannot be read, so it cannot be cancelled here - ask the office.",
+        },
+      },
+      409,
+    );
+  }
+  if (slotMoment.getTime() <= Date.now()) {
     return c.json(
       {
         success: false,

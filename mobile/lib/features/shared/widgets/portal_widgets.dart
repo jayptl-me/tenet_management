@@ -671,14 +671,26 @@ String formatTime(dynamic value) {
   try {
     final str = value.toString().trim();
     if (str.isEmpty || str == '--') return '—';
-    final hhmm = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(str);
-    if (!str.contains('T') && hhmm != null) {
+    String? clockText(String input) {
+      final hhmm = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(input);
+      if (hhmm == null) return null;
       final h = int.parse(hhmm.group(1)!);
       final m = int.parse(hhmm.group(2)!);
       final now = DateTime.now();
       final dt = DateTime(now.year, now.month, now.day, h, m);
       return DateFormat('hh:mm\u00A0a').format(dt);
     }
+
+    final range = RegExp(
+      r'^(\d{1,2}:\d{2}(?::\d{2})?)\s*-\s*(\d{1,2}:\d{2}(?::\d{2})?)$',
+    ).firstMatch(str);
+    if (!str.contains('T') && range != null) {
+      final start = clockText(range.group(1)!);
+      final end = clockText(range.group(2)!);
+      if (start != null && end != null) return '$start – $end';
+    }
+    final clock = clockText(str);
+    if (!str.contains('T') && clock != null) return clock;
     final d = value is DateTime ? value : DateTime.parse(str);
     // Attendance and rent records are business instants in the PG's Indian
     // operation timezone. IST has no daylight-saving shift, so formatting the

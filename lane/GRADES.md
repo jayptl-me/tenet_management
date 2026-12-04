@@ -2,4 +2,6 @@
 
 - `unit/theme-token-coverage`: landing grade `3891b42d63e1f541b45283ea1e3469641060091f` (`git ls-remote origin refs/heads/unit/theme-token-coverage` before the documentation-only receipt commit). `dfba50430d1787dac783ba1b6c4a1737d834cb26` (`git rev-parse 3891b42d63e1f541b45283ea1e3469641060091f~2`) was a pre-check only and is not the counted landing grade. Final receipt: `docs/audit/receipts/3891b42d63e1f541b45283ea1e3469641060091f.md`.
 
-- `unit/audit-copy-guards`: landing grade `840671cf5a1f6ccc2f91eb2e407317a5bbaeec5e` (`git ls-remote origin refs/heads/unit/audit-copy-guards` before the documentation-only receipt commit). Final receipt: `docs/audit/receipts/840671cf5a1f6ccc2f91eb2e407317a5bbaeec5e.md`.
+- `unit/laundry-cancel-authority`: landing grade `1e661fd19177b6cfca8348b2c1dced765b1c1fd0` (`git ls-remote origin refs/heads/unit/laundry-cancel-authority` before the documentation-only receipt commit). `31a1e2a31833fdfca7d26ac5c46776eabf2e1853` was a pre-amendment pre-check only and is not the counted landing grade. Final receipt: `docs/audit/receipts/1e661fd19177b6cfca8348b2c1dced765b1c1fd0.md`.
+
+- `unit/audit-copy-guards`: pre-merge grade `840671cf5a1f6ccc2f91eb2e407317a5bbaeec5e`; superseded as landing evidence because the branch must be merged with the laundry tip and re-graded at the merged sha. Pre-merge receipt: `docs/audit/receipts/840671cf5a1f6ccc2f91eb2e407317a5bbaeec5e.md`.

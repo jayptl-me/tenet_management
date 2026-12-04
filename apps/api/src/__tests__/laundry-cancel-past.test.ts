@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 import { User } from '../models/user.js';
 import { Floor } from '../models/floor.js';
@@ -72,6 +72,14 @@ async function cancelSlot(slotId: unknown, token: string) {
   return { res, body };
 }
 
+function mockNow(iso: string) {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse(iso));
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('laundry cancel time guard', () => {
   it('cancels a future slot in the seed range format', async () => {
     const { slot, token } = await createCancelFixture(dateDaysFromNow(2), '08:00-10:00');
@@ -101,6 +109,63 @@ describe('laundry cancel time guard', () => {
     expect(res.status).toBe(409);
     expect(body.error?.code).toBe('SLOT_PAST');
     expect(body.error?.message).toContain('already passed');
+  });
+
+  it('refuses cancellation when the slot date cannot be read', async () => {
+    const { slot, token } = await createCancelFixture(dateDaysFromNow(2), '08:00-10:00');
+    await LaundrySlot.collection.updateOne(
+      { _id: slot._id },
+      { $set: { slotDate: 'not-a-readable-date' } },
+    );
+
+    const { res, body } = await cancelSlot(slot._id, token);
+
+    expect(res.status).toBe(409);
+    expect(body.error?.code).toBe('SLOT_DATE_UNREADABLE');
+    expect(body.error?.message).toBe(
+      "this slot's date cannot be read, so it cannot be cancelled here - ask the office.",
+    );
+    expect((await LaundrySlot.findById(slot._id).lean())?.status).toBe('confirmed');
+  });
+
+  it('allows an unparseable legacy time before the end-of-day fallback', async () => {
+    mockNow('2026-12-10T06:30:00.000Z'); // 12:00 in PG time
+    const { slot, token } = await createCancelFixture('2026-12-10', 'when the machine is free');
+
+    const { res, body } = await cancelSlot(slot._id, token);
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+  });
+
+  it('refuses an unparseable legacy time at the end-of-day fallback', async () => {
+    mockNow('2026-12-10T18:29:59.000Z'); // 23:59:59 in PG time
+    const { slot, token } = await createCancelFixture('2026-12-10', 'when the machine is free');
+
+    const { res, body } = await cancelSlot(slot._id, token);
+
+    expect(res.status).toBe(409);
+    expect(body.error?.code).toBe('SLOT_PAST');
+  });
+
+  it('allows cancellation inside a same-day range before the window end', async () => {
+    mockNow('2026-12-10T03:30:00.000Z'); // 09:00 in PG time
+    const { slot, token } = await createCancelFixture('2026-12-10', '08:00-10:00');
+
+    const { res, body } = await cancelSlot(slot._id, token);
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+  });
+
+  it('refuses cancellation after a same-day range window end', async () => {
+    mockNow('2026-12-10T04:31:00.000Z'); // 10:01 in PG time
+    const { slot, token } = await createCancelFixture('2026-12-10', '08:00-10:00');
+
+    const { res, body } = await cancelSlot(slot._id, token);
+
+    expect(res.status).toBe(409);
+    expect(body.error?.code).toBe('SLOT_PAST');
   });
 
   it('does not permanently refuse an unparseable legacy time', async () => {
