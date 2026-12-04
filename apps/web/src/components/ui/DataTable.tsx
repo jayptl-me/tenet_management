@@ -7,6 +7,7 @@ import { staggerContainer } from '@/lib/animations';
 import { Input } from './Input';
 import { Button } from './Button';
 import { Select } from './Select';
+import { CheckboxBox } from './Checkbox';
 import { ShimmerBlock } from '@/components/ui/Skeleton';
 
 // ── Types ──────────────────────────────────────────────
@@ -247,16 +248,14 @@ export function DataTable<T>({
             <tr className="bg-(--color-field-bg)">
               {selectable && (
                 <th className="w-10 border-b border-b-(--border-color) px-4 py-3">
-                  <input
-                    type="checkbox"
-                    checked={allPageSelected}
-                    ref={(el) => {
-                      if (el) el.indeterminate = somePageSelected;
-                    }}
-                    onChange={togglePage}
-                    className="h-4 w-4 cursor-pointer accent-(--color-brand-500)"
-                    aria-label="Select all rows on this page"
-                  />
+                  <label className="inline-flex cursor-pointer">
+                    <CheckboxBox
+                      checked={allPageSelected}
+                      indeterminate={somePageSelected}
+                      onChange={togglePage}
+                      aria-label="Select all rows on this page"
+                    />
+                  </label>
                 </th>
               )}
               {columns.map((col, i) => (
@@ -315,13 +314,13 @@ export function DataTable<T>({
                   >
                     {selectable && (
                       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleRow(rowKey)}
-                          className="h-4 w-4 cursor-pointer accent-(--color-brand-500)"
-                          aria-label={`Select row ${rowKey}`}
-                        />
+                        <label className="inline-flex cursor-pointer">
+                          <CheckboxBox
+                            checked={isSelected}
+                            onChange={() => toggleRow(rowKey)}
+                            aria-label={`Select row ${rowKey}`}
+                          />
+                        </label>
                       </td>
                     )}
                     {columns.map((col, colIdx) => (

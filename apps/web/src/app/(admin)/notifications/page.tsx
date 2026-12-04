@@ -26,6 +26,7 @@ import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { CheckboxBox } from '@/components/ui/Checkbox';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { Select } from '@/components/ui/Select';
@@ -605,11 +606,9 @@ function NotificationsContent() {
             {/* Send Push Toggle */}
             <div className="flex items-center gap-3">
               <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
+                <CheckboxBox
                   checked={form.sendPush}
                   onChange={(e) => setForm({ ...form, sendPush: e.target.checked })}
-                  className="h-5 w-5 rounded border-[length:var(--bw-default)] border-(--border-color) text-(--color-brand-600) focus:ring-(--color-brand-300)"
                 />
                 <span className="text-sm text-(--color-text-primary)">
                   Send push notification via ntfy.sh
