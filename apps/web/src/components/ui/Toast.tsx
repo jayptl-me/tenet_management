@@ -1,41 +1,25 @@
 'use client';
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
-import { createPortal } from 'react-dom';
-import { CheckCircle, XCircle, AlertTriangle, Info, X } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { AlertTriangle, CheckCircle, Info, X, XCircle } from 'lucide-react';
+import { Toaster as SonnerToaster, toast as sonner } from 'sonner';
+
+/**
+ * The toast, ours.
+ *
+ * This is the only module in the app allowed to import `sonner`
+ * (`app/toast-is-ours.test.ts` fails if a second one appears). Every call site
+ * imports `toast` from here and nothing else changes: same names, same copy.
+ *
+ * Sonner keeps the jobs it is genuinely good at - queueing, stacking offsets,
+ * swipe, the pause while the tab is hidden, and the moment a toast leaves the
+ * DOM - and we keep the card and the motion. `toast.custom` renders our own
+ * element inside sonner's `<li>`, and `unstyled` turns its visual layer off;
+ * its movement rules all sit inside `:where()`, so the classes in
+ * `app/globals.css` under "M-4 · Toasts" replace them without `!important`.
+ */
 
 type ToastType = 'success' | 'error' | 'warning' | 'info';
-
-interface Toast {
-  id: string;
-  type: ToastType;
-  message: string;
-  duration?: number;
-}
-
-interface ToastContextValue {
-  toasts: Toast[];
-  addToast: (type: ToastType, message: string, duration?: number) => void;
-  removeToast: (id: string) => void;
-}
-
-const ToastContext = createContext<ToastContextValue>({
-  toasts: [],
-  addToast: () => {},
-  removeToast: () => {},
-});
-
-export function useToast() {
-  return useContext(ToastContext);
-}
 
 const ICONS: Record<ToastType, ReactNode> = {
   success: <CheckCircle className="h-5 w-5" />,
@@ -65,104 +49,65 @@ const BG_COLORS: Record<ToastType, string> = {
   info: 'bg-(--color-brand-50)',
 };
 
-// Portals only exist in the browser: useSyncExternalStore flips to true
-// after hydration, while the office snapshot keeps the initial render free
-// of createPortal (which would not survive the office/client markup match).
-const emptySubscribe = () => () => {};
-const browserSnapshot = () => true;
-const serverSnapshot = () => false;
-
-export function ToastProvider({ children }: { children: ReactNode }) {
-  const mounted = useSyncExternalStore(emptySubscribe, browserSnapshot, serverSnapshot);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-
-  const removeToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
-  const addToast = useCallback(
-    (type: ToastType, message: string, duration = 5000) => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [...prev, { id, type, message, duration }]);
-      if (duration > 0) {
-        setTimeout(() => removeToast(id), duration);
-      }
-    },
-    [removeToast],
-  );
-
+function ToastCard({
+  type,
+  message,
+  onDismiss,
+}: {
+  type: ToastType;
+  message: string;
+  onDismiss: () => void;
+}) {
   return (
-    <ToastContext.Provider value={{ toasts, addToast, removeToast }}>
-      {children}
-      {mounted &&
-        createPortal(
-          <div
-            className="pointer-events-none fixed right-4 bottom-4 z-[100] flex flex-col-reverse gap-2"
-            aria-live="polite"
-            aria-label="Notifications"
-          >
-            {toasts.map((toast) => (
-              <div
-                key={toast.id}
-                className={`motion-rise pointer-events-auto flex max-w-105 items-start gap-3 rounded-[var(--radius-lg)] border-[length:var(--bw-default)] p-4 shadow-[var(--shadow-dropdown)] transition-colors duration-(--duration-hover) ease-(--ease-out-soft) ${BG_COLORS[toast.type]} ${BORDER_COLORS[toast.type]}`}
-                role="alert"
-              >
-                <span className={`flex-shrink-0 ${TEXT_COLORS[toast.type]}`}>
-                  {ICONS[toast.type]}
-                </span>
-                <p
-                  className={`font-body flex-1 text-sm leading-snug font-semibold ${TEXT_COLORS[toast.type]}`}
-                >
-                  {toast.message}
-                </p>
-                <button
-                  onClick={() => removeToast(toast.id)}
-                  className={`flex-shrink-0 rounded-[var(--radius-md)] p-0.5 transition-opacity duration-[var(--transition-duration)] hover:opacity-70 ${TEXT_COLORS[toast.type]}`}
-                  aria-label="Dismiss notification"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-          </div>,
-          document.body,
-        )}
-    </ToastContext.Provider>
+    <div
+      className={`flex w-full items-start gap-3 rounded-[var(--radius-lg)] border-[length:var(--bw-default)] p-4 shadow-[var(--shadow-dropdown)] ${BG_COLORS[type]} ${BORDER_COLORS[type]}`}
+    >
+      <span className={`flex-shrink-0 ${TEXT_COLORS[type]}`}>{ICONS[type]}</span>
+      <p className={`font-body flex-1 text-sm leading-snug font-semibold ${TEXT_COLORS[type]}`}>
+        {message}
+      </p>
+      <button
+        type="button"
+        onClick={onDismiss}
+        className={`flex-shrink-0 rounded-[var(--radius-md)] p-0.5 transition-opacity duration-[var(--duration-hover)] hover:opacity-70 ${TEXT_COLORS[type]}`}
+        aria-label="Dismiss notification"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </div>
   );
 }
 
-export function toastSuccess(message: string) {
-  const event = new CustomEvent('pg-toast', {
-    detail: { type: 'success' as ToastType, message },
-  });
-  window.dispatchEvent(event);
-}
-
-export function toastError(message: string) {
-  const event = new CustomEvent('pg-toast', {
-    detail: { type: 'error' as ToastType, message },
-  });
-  window.dispatchEvent(event);
+function show(type: ToastType, message: string) {
+  return sonner.custom((id) => (
+    <ToastCard type={type} message={message} onDismiss={() => sonner.dismiss(id)} />
+  ));
 }
 
 /**
- * Global toast listener hook — instantiate once in app root.
- * Enables imperative toast calls from anywhere (e.g. in ky interceptors).
+ * The same surface the app already calls: `toast.success('...')`,
+ * `toast.error('...')`, `toast.info('...')`. Only the import path changed.
  */
-export function useGlobalToastListener() {
-  const { addToast } = useToast();
+export const toast = {
+  success: (message: string) => show('success', message),
+  error: (message: string) => show('error', message),
+  warning: (message: string) => show('warning', message),
+  info: (message: string) => show('info', message),
+};
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { type: ToastType; message: string };
-      if (detail?.type && detail?.message) {
-        addToast(detail.type, detail.message);
-      }
-    };
-
-    window.addEventListener('pg-toast', handler);
-    return () => window.removeEventListener('pg-toast', handler);
-  }, [addToast]);
+/**
+ * Mounted once in `AppProviders`. Sonner still owns where a toast sits and how
+ * it stacks; `classNames.toast` is how our card's box (and its motion, keyed on
+ * `data-mounted` / `data-removed`) reaches sonner's `<li>`.
+ */
+export function ToastToaster() {
+  return (
+    <SonnerToaster
+      position="bottom-right"
+      gap={8}
+      offset={16}
+      duration={5000}
+      toastOptions={{ unstyled: true, classNames: { toast: 'pg-toast' } }}
+    />
+  );
 }

@@ -72,6 +72,23 @@ function ladderOrderHolds(css: string) {
   );
 }
 
+/**
+ * The seconds copy against the stylesheet, in one place, so the negative control
+ * runs this very check instead of a hand-written imitation of it.
+ *
+ * `durations` is what `motion/react` components pass as a duration; the
+ * stylesheet is what CSS-animated components read. The old version of this test
+ * divided `LADDER_MS` from the same file, so no edit anywhere could turn it red.
+ * This compares the two files instead, which is the pair that can actually
+ * drift.
+ */
+function secondsCopyMatches(css: string): boolean {
+  return (Object.entries(durations) as Array<[string, number]>).every(([step, seconds]) => {
+    const inStylesheet = ms(css, `duration-${step}`);
+    return inStylesheet !== null && Math.abs(inStylesheet / 1000 - seconds) < 1e-9;
+  });
+}
+
 describe('the interaction ladder', () => {
   test('every step a control may use exists', () => {
     for (const token of ['press', 'hover', 'surface', 'exit', 'large']) {
@@ -114,10 +131,8 @@ describe('one ladder, two copies', () => {
     }
   });
 
-  test('the seconds copy is the milliseconds copy', () => {
-    for (const step of Object.keys(LADDER_MS) as Array<keyof typeof LADDER_MS>) {
-      expect(durations[step]).toBeCloseTo(LADDER_MS[step] / 1000, 6);
-    }
+  test('the seconds copy the components read is the stylesheet, divided by 1000', () => {
+    expect(secondsCopyMatches(CSS)).toBe(true);
   });
 
   test('both copies write the same three curves', () => {
@@ -126,10 +141,12 @@ describe('one ladder, two copies', () => {
     expect(CSS).toContain(`cubic-bezier(${easings.overshoot.join(', ')})`);
   });
 
-  test('a copy that drifts from the stylesheet is rejected (negative control)', () => {
+  test('a seconds copy that drifts from the stylesheet is rejected (negative control)', () => {
+    // The exit is the step the shortest-lived edit changes, so drift it.
     const drifted = CSS.replace('--duration-exit: 120ms', '--duration-exit: 400ms');
     expect(drifted).not.toBe(CSS);
-    expect(ms(drifted, 'duration-exit')).not.toBe(LADDER_MS.exit);
+    // The real check, run on the drifted sheet: it has to notice.
+    expect(secondsCopyMatches(drifted)).toBe(false);
   });
 });
 

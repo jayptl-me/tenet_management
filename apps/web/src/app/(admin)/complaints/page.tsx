@@ -52,7 +52,7 @@ import {
 } from '@dnd-kit/core';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { QuickResolveModal, type QuickResolveTarget } from '@/components/admin/QuickResolveModal';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 
 // ── Types ──────────────────────────────────────────────
 
