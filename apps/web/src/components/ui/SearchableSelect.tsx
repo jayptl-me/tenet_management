@@ -381,6 +381,9 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
           className={clsx(
             fieldControlBase,
             'flex items-center gap-2 text-left',
+            // Room for the clear button, which is a sibling drawn over this field's right edge;
+            // without the padding a long label would run underneath it.
+            clearable && value && !disabled && 'pr-12',
             !value && 'text-(--color-text-muted)',
             error ? fieldControlBorderError : fieldControlBorderOk,
           )}
@@ -400,25 +403,30 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
             </span>
           )}
           <div className="flex shrink-0 items-center gap-1">
-            {clearable && value && !disabled && (
-              <span
-                role="button"
-                tabIndex={0}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleClear();
-                }}
-                className="rounded p-0.5 transition-colors hover:bg-(--color-surface-200)"
-                aria-label="Clear selection"
-              >
-                <X className="h-3.5 w-3.5" />
-              </span>
-            )}
             <ChevronDown
-              className={clsx('h-4 w-4 transition-transform', isOpen && !isClosing && 'rotate-180')}
+              className={clsx(
+                'h-4 w-4 transition-transform duration-(--duration-hover) ease-(--ease-out-soft)',
+                isOpen && !isClosing && 'rotate-180',
+              )}
             />
           </div>
         </button>
+
+        {/* The clear control is a sibling of the trigger, never a child of it. A `role="button"`
+            span inside a `<button>` is nested interactive content: Space never reached it, and
+            assistive technology saw one control where there are two. As a real button it takes
+            Space and Enter alike, and its press cannot bubble into the trigger's open handler
+            because it is not inside it. */}
+        {clearable && value && !disabled && (
+          <button
+            type="button"
+            onClick={handleClear}
+            className="absolute top-1/2 right-8 -translate-y-1/2 rounded p-0.5 text-(--color-text-muted) transition-[background-color,color] duration-(--duration-hover) ease-(--ease-out-soft) hover:bg-(--color-surface-200) hover:text-(--color-text-primary)"
+            aria-label="Clear selection"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
 
         {/* Dropdown */}
         {isOpen && (
@@ -478,7 +486,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
                     aria-selected={opt.value === value}
                     onClick={() => handleSelect(opt.value)}
                     className={clsx(
-                      'flex w-full flex-col gap-0.5 px-3 py-2.5 text-left text-sm transition-colors',
+                      'flex w-full flex-col gap-0.5 px-3 py-2.5 text-left text-sm transition-colors duration-(--duration-hover) ease-(--ease-out-soft)',
                       opt.value === value
                         ? 'bg-(--color-brand-50) text-(--color-brand-700)'
                         : 'text-(--color-text-primary) hover:bg-(--color-field-bg)',

@@ -14,10 +14,17 @@
 import { afterAll, describe, expect, it, mock } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import * as realDatePicker from './DatePicker';
 
 const received: Array<Record<string, unknown>> = [];
 
+// `mock.module` is process-wide and lasts until `mock.restore()`, so a factory that returns
+// only `DatePicker` starves every later test file in the same run: `date-picker.test.ts`
+// imports `calendarView` from this module and died with "Export named 'calendarView' not
+// found" depending on file order. Stub the one export this test needs and pass the rest
+// through untouched.
 mock.module('./DatePicker', () => ({
+  ...realDatePicker,
   DatePicker: (props: Record<string, unknown>) => {
     received.push(props);
     return createElement('span', { 'data-stub': 'date-picker' });
