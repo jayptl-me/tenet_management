@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "oxlint src/",
     "typecheck": "tsc --noEmit",
-    "test:unit": "bun test src/",
+    "test:unit": "bun test src/ && TZ=America/New_York bun test src/components/ui/date-picker.test.ts",
     "test:e2e": "playwright test",
     "clean": "rm -rf .next out"
   },
