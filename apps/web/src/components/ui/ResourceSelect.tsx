@@ -21,8 +21,6 @@ interface ResourceSelectProps<T extends Record<string, unknown> = Record<string,
   /** Data path in the response (e.g., 'data' for { success, data }) */
   dataPath?: string;
   disabled?: boolean;
-  name?: string;
-  id?: string;
 }
 
 /**
