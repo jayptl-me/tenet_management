@@ -7,7 +7,6 @@ import { api, refreshAuthTokens } from '@/lib/api';
 import { Sidebar } from '@/components/admin/Sidebar';
 import { NotificationBell } from '@/components/admin/NotificationBell';
 import { DarkModeToggle } from '@/components/admin/DarkModeToggle';
-import { EmergencyAlertButton } from '@/components/admin/EmergencyAlertButton';
 import { Breadcrumbs } from '@/components/admin/Breadcrumbs';
 import { CommandPalette } from '@/components/admin/CommandPalette';
 import { QuickCreate } from '@/components/admin/QuickCreate';
@@ -153,7 +152,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               </kbd>
             </button>
 
-            <EmergencyAlertButton />
             <DarkModeToggle />
             <NotificationBell />
           </div>
