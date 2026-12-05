@@ -271,7 +271,7 @@ export function TimeField({
           autoComplete="off"
           maxLength={2}
           value={draft.hour}
-          placeholder="--"
+          placeholder="09"
           disabled={disabled}
           aria-label={`${ariaLabel ?? label ?? 'Time'}, hours`}
           aria-invalid={error ? true : undefined}
@@ -293,7 +293,7 @@ export function TimeField({
           autoComplete="off"
           maxLength={2}
           value={draft.minute}
-          placeholder="--"
+          placeholder="00"
           disabled={disabled}
           aria-label={`${ariaLabel ?? label ?? 'Time'}, minutes`}
           aria-invalid={error ? true : undefined}
