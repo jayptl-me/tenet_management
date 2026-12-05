@@ -95,6 +95,32 @@ describe('the common-times popover stays inside its field', () => {
   });
 });
 
+describe('the first chip names the time it writes', () => {
+  /* Two time fields on one form (check-in and check-out) each opened a row whose first chip said
+     "Now", so a person could not tell which field the click would fill; and the date-time picker's
+     footer already owns the word, where it sets the date too. */
+  it('labels the live chip with the clock, not with the word Now', () => {
+    expect(SOURCE).toContain('const now = currentTimeHHmm();');
+    expect(SOURCE).toContain('{ label: now, time: now }');
+    expect(SOURCE).not.toContain("label: 'Now'");
+  });
+
+  it('goes red on the duplicate label (negative control)', () => {
+    const old = SOURCE.replace(
+      'const now = currentTimeHHmm();',
+      "const now = currentTimeHHmm();\n  const dup = [{ label: 'Now', time: now }];",
+    );
+    expect(old).not.toBe(SOURCE);
+    expect(old).toContain("label: 'Now'");
+  });
+
+  it('reads the clock when the row is built, not at module load', () => {
+    // A module-level constant would freeze at build time and the chip would offer yesterday's time.
+    const header = SOURCE.slice(0, SOURCE.indexOf('export function TimeChips'));
+    expect(header).not.toMatch(/^const NOW_TIME/m);
+  });
+});
+
 describe('the chips animate on the shared ladder, not on every property', () => {
   it('names the properties it changes', () => {
     const transition = chipTransition(SOURCE);
