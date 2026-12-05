@@ -459,11 +459,7 @@ function NewPaymentForm() {
             }
           >
             {/* Section 1: Tenant & Financial Summary */}
-            <FormSection
-              title="Tenant & Obligation"
-              icon={<UserRound />}
-              description="Select the resident and the payable invoice being settled"
-            >
+            <FormSection title="Tenant & Obligation" icon={<UserRound />}>
               <Controller
                 name="tenantId"
                 control={control}
@@ -684,12 +680,7 @@ function NewPaymentForm() {
             </FormSection>
 
             {/* Section 2: Settlement Details */}
-            <FormSection
-              title="Settlement Details"
-              icon={<Banknote />}
-              description="Specify the collected amount and payment method"
-              divided
-            >
+            <FormSection title="Settlement Details" icon={<Banknote />} divided>
               <FormGrid>
                 <div>
                   <Input
@@ -818,13 +809,23 @@ function NewPaymentForm() {
         </div>
 
         {/* Live Reconciliation Rail */}
+        {/* The rail is a card only when there is something to reconcile. An empty preview card with a
+            title and a placeholder sentence was one of the three things the picture review of this
+            screen asked to go (2026-12-05): before an invoice is chosen the rail is a one-line hint,
+            not a box that has to be read to learn it is empty. */}
         <div className="space-y-4 xl:col-span-1">
-          <div className={clsx(surfaceCardClass, 'sticky top-6 p-5')}>
-            <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
-              Reconciliation Preview
-            </h3>
+          {!selectedInvoice && (
+            <p className="text-xs leading-relaxed font-medium text-(--color-text-muted) xl:sticky xl:top-6">
+              The settlement preview appears once a resident and their unpaid invoice are chosen.
+            </p>
+          )}
 
-            {selectedInvoice ? (
+          {selectedInvoice && (
+            <div className={clsx(surfaceCardClass, 'sticky top-6 p-5')}>
+              <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
+                Reconciliation Preview
+              </h3>
+
               <div className="mt-4 space-y-3.5">
                 <div
                   className={clsx(
@@ -907,12 +908,8 @@ function NewPaymentForm() {
                   )}
                 </p>
               </div>
-            ) : (
-              <p className="mt-3 text-xs leading-relaxed font-medium text-(--color-text-muted)">
-                Select a resident and payable invoice to view live settlement impact.
-              </p>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     </FormPage>
