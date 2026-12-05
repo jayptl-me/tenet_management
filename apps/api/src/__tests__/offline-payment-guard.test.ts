@@ -76,7 +76,7 @@ describe('classifyOverpay', () => {
     ).toEqual({ kind: 'genuine-overpay' });
   });
 
-  it('treats a status that moved between the two reads as a conflict', () => {
+  it('treats a move into paid between the two reads as a conflict', () => {
     expect(
       classifyOverpay({
         balance: 5000,
@@ -84,7 +84,48 @@ describe('classifyOverpay', () => {
         invoiceStatus: 'sent',
         reread: STABLE(0, 'paid'),
       }),
-    ).toEqual({ kind: 'conflict', reason: 'status-moved' });
+    ).toEqual({ kind: 'conflict', reason: 'status-moved-paid' });
+  });
+
+  it('does not call a move to overdue a collection', () => {
+    // The scheduler moving sent -> overdue is not money. Before this split the
+    // office was told "someone already collected part of this", a cause it can
+    // disprove by looking at the invoice.
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 0,
+        invoiceStatus: 'sent',
+        reread: STABLE(0, 'overdue'),
+      }),
+    ).toEqual({ kind: 'genuine-overpay' });
+  });
+
+  it('answers a cancel that landed mid-request with the not-payable refusal', () => {
+    // Nothing was collected, so the conflict sentence would be a lie; the
+    // invoice simply cannot take a payment any more.
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 0,
+        invoiceStatus: 'sent',
+        reread: STABLE(0, 'cancelled'),
+      }),
+    ).toEqual({ kind: 'no-longer-payable', status: 'cancelled' });
+  });
+
+  it('still flags paid rows when the status moved to partial', () => {
+    // A winner's data can arrive as status "partial" while the first read said
+    // "sent": the move is payable, so it proves nothing by itself, but the paid
+    // rows on the first read do.
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 4000,
+        invoiceStatus: 'sent',
+        reread: STABLE(4000, 'partial'),
+      }),
+    ).toEqual({ kind: 'conflict', reason: 'status-lag' });
   });
 
   it('treats paid rows on a row that still claims none as a lagging re-sync', () => {

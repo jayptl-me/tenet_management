@@ -14,6 +14,9 @@
 /** Half a paisa. Every money value the office reports is rounded to 2 decimals. */
 const PAISE = 0.001;
 
+/** Statuses an invoice can still be collected against. */
+const PAYABLE_STATUSES = new Set(['draft', 'sent', 'partial', 'overdue']);
+
 /** Statuses whose name claims no money has been collected ("draft"/"sent"/...). */
 const UNSETTLED_STATUSES = new Set(['draft', 'sent', 'overdue']);
 
@@ -25,8 +28,9 @@ export function isOverpay(amount: number, balance: number): boolean {
 export type OverpayOutcome =
   | {
       kind: 'conflict';
-      reason: 'settled' | 'client-view' | 'ledger-moved' | 'status-moved' | 'status-lag';
+      reason: 'settled' | 'client-view' | 'ledger-moved' | 'status-moved-paid' | 'status-lag';
     }
+  | { kind: 'no-longer-payable'; status: string }
   | { kind: 'genuine-overpay' };
 
 export interface OverpayInput {
@@ -74,11 +78,19 @@ export function classifyOverpay(input: OverpayInput): OverpayOutcome {
     return { kind: 'conflict', reason: 'ledger-moved' };
   }
 
-  // The invoice status moved between the two reads. Any move is treated as a
-  // collection here; the branch that splits payment moves from non-payment
-  // moves is `classifyOverpay`'s caller (see the route).
+  // The invoice status moved between the two reads. Only a move that means
+  // money landed ("paid") may answer with the collection sentence: sent ->
+  // overdue and sent -> cancelled are not collections, and calling them "a
+  // payment recorded" would invent a cause the office can check and disprove.
+  // A cancelled (or otherwise uncollectible) invoice gets the refusal the
+  // status guard gives a request that arrives a moment later.
   if (reread.status !== invoiceStatus) {
-    return { kind: 'conflict', reason: 'status-moved' };
+    if (reread.status === 'paid') return { kind: 'conflict', reason: 'status-moved-paid' };
+    if (!PAYABLE_STATUSES.has(reread.status)) {
+      return { kind: 'no-longer-payable', status: reread.status };
+    }
+    // Any other move is between payable statuses: not a collection, so the
+    // amount is still the thing to answer.
   }
 
   // Paid money against a row that still claims none is the lagging re-sync the
