@@ -420,7 +420,11 @@ auth.put('/password', authGuard, zValidator('json', changePasswordSchema), async
   const authUser = c.get('user');
   const { currentPassword, newPassword } = c.req.valid('json');
 
-  const user = await User.findById(authUser.sub);
+  // passwordHash is `select: false` on the model; without the explicit select,
+  // comparePassword is handed undefined and bcryptjs throws a 500 before this
+  // route can answer the 400 below. Login avoids it only because findByEmail
+  // selects the hash itself.
+  const user = await User.findById(authUser.sub).select('+passwordHash');
   if (!user) {
     return c.json(
       {
