@@ -59,32 +59,34 @@ Flutter: 117 tests; All tests passed! (`+116` is the final zero-based test count
 ```
 
 Primary-button pair table measured from the CSS:
-| theme | mode | on-brand | brand-500 | fill ratio | hover fill | hover ratio |
-|---|---|---|---:|---:|---:|---:|
-| brutalist | light | #000000 | #f59e0b | 9.78:1 | #fbbf24 | 12.58:1 |
-| brutalist | dark | #000000 | #f59e0b | 9.78:1 | #fbbf24 | 12.58:1 |
-| custom | light | #000000 | #14b8a6 | 8.44:1 | #2dd4bf | 11.28:1 |
-| custom | dark | #000000 | #14b8a6 | 8.44:1 | #2dd4bf | 11.28:1 |
-| neumorphic | light | #000000 | #5c6bff | 5.00:1 | #9ba2ff | 9.01:1 |
-| neumorphic | dark | #1e1f28 | #7c8aff | 5.41:1 | #9ba2ff | 7.03:1 |
-| saas | light | #ffffff | #5452ea | 5.57:1 | #4f46e5 | 6.29:1 |
-| saas | dark | #ffffff | #5452ea | 5.57:1 | #4f46e5 | 6.29:1 |
-| soft-ui | light | #000000 | #06b6d4 | 8.65:1 | #67e8f9 | 14.49:1 |
-| soft-ui | dark | #000000 | #22d3ee | 11.62:1 | #67e8f9 | 14.49:1 |
+
+| theme      | mode  | on-brand | brand-500 | fill ratio | hover fill | hover ratio |
+| ---------- | ----- | -------- | --------: | ---------: | ---------: | ----------: |
+| brutalist  | light | #000000  |   #f59e0b |     9.78:1 |    #fbbf24 |     12.58:1 |
+| brutalist  | dark  | #000000  |   #f59e0b |     9.78:1 |    #fbbf24 |     12.58:1 |
+| custom     | light | #000000  |   #14b8a6 |     8.44:1 |    #2dd4bf |     11.28:1 |
+| custom     | dark  | #000000  |   #14b8a6 |     8.44:1 |    #2dd4bf |     11.28:1 |
+| neumorphic | light | #000000  |   #5c6bff |     5.00:1 |    #9ba2ff |      9.01:1 |
+| neumorphic | dark  | #1e1f28  |   #7c8aff |     5.41:1 |    #9ba2ff |      7.03:1 |
+| saas       | light | #ffffff  |   #5452ea |     5.57:1 |    #4f46e5 |      6.29:1 |
+| saas       | dark  | #ffffff  |   #5452ea |     5.57:1 |    #4f46e5 |      6.29:1 |
+| soft-ui    | light | #000000  |   #06b6d4 |     8.65:1 |    #67e8f9 |     14.49:1 |
+| soft-ui    | dark  | #000000  |   #22d3ee |    11.62:1 |    #67e8f9 |     14.49:1 |
 
 Brand text-rung table measured from the CSS:
-| theme | mode | brand-600 text | page background | text ratio |
-|---|---|---:|---:|---:|
-| brutalist | light | #b45309 | #fafaf9 | 4.81:1 |
-| brutalist | dark | #fbbf24 | #0c0a09 | 11.83:1 |
-| custom | light | #0f766e | #fafafa | 5.24:1 |
-| custom | dark | #2dd4bf | #09090b | 10.69:1 |
-| neumorphic | light | #4956cc | #edf0f2 | 5.26:1 |
-| neumorphic | dark | #9ba2ff | #0f1018 | 8.13:1 |
-| saas | light | #4f46e5 | #f8f8fa | 5.93:1 |
-| saas | dark | #818cf8 | #09090b | 6.67:1 |
-| soft-ui | light | #0e7490 | #f8fafc | 5.12:1 |
-| soft-ui | dark | #67e8f9 | #020617 | 13.92:1 |
+
+| theme      | mode  | brand-600 text | page background | text ratio |
+| ---------- | ----- | -------------: | --------------: | ---------: |
+| brutalist  | light |        #b45309 |         #fafaf9 |     4.81:1 |
+| brutalist  | dark  |        #fbbf24 |         #0c0a09 |    11.83:1 |
+| custom     | light |        #0f766e |         #fafafa |     5.24:1 |
+| custom     | dark  |        #2dd4bf |         #09090b |    10.69:1 |
+| neumorphic | light |        #4956cc |         #edf0f2 |     5.26:1 |
+| neumorphic | dark  |        #9ba2ff |         #0f1018 |     8.13:1 |
+| saas       | light |        #4f46e5 |         #f8f8fa |     5.93:1 |
+| saas       | dark  |        #818cf8 |         #09090b |     6.67:1 |
+| soft-ui    | light |        #0e7490 |         #f8fafc |     5.12:1 |
+| soft-ui    | dark  |        #67e8f9 |         #020617 |    13.92:1 |
 
 Guard and negative-control exit lines:
 
