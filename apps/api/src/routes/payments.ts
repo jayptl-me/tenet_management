@@ -260,7 +260,7 @@ function paymentBalanceConflict(
 
 // ── Schemas ─────────────────────────────────────────────
 
-const offlinePaymentSchema = z.strictObject({
+export const offlinePaymentSchema = z.strictObject({
   tenantId: z.string().min(1, 'Tenant ID is required'),
   invoiceId: z.string().min(1, 'Invoice ID is required'),
   amount: z
@@ -277,8 +277,9 @@ const offlinePaymentSchema = z.strictObject({
   notes: z.string().max(500).optional(),
   /**
    * The balance the operator was SHOWN when they typed the amount, as the
-   * office last reported it. Optional, and absent behaves exactly as this
-   * route always did.
+   * office last reported it. Optional. Omitting it does NOT restore the old
+   * answer: the settled, already-paid and lagging-status 409s apply to every
+   * client; this field only adds the stale-shown-balance 409.
    *
    * It exists to tell two situations apart that the server cannot separate on
    * its own numbers: an operator who saw ₹9,000 due and typed ₹6,000 while a
@@ -652,9 +653,8 @@ payments.post(
         getInvoiceSettlement(body.invoiceId, invoiceTotal),
         invoiceFindOne(safeFilter({ _id: new mongoose.Types.ObjectId(body.invoiceId) })),
       ]);
-      const freshStatus = String(
-        (freshInvoiceRaw as Record<string, unknown> | null)?.status ?? invoiceStatus,
-      );
+      const freshInvoice = freshInvoiceRaw as Record<string, unknown> | null;
+      const freshStatus = freshInvoice ? String(freshInvoice.status ?? '') : null;
       const outcome = classifyOverpay({
         balance,
         paidAmount: settlement.paidAmount,
@@ -664,6 +664,11 @@ payments.post(
       });
       if (outcome.kind === 'conflict') {
         return paymentBalanceConflict(c, { ...traceBase, reason: outcome.reason });
+      }
+      if (outcome.kind === 'not-found') {
+        // The invoice was deleted between the two reads: a request arriving a
+        // moment later would simply find nothing left to collect against.
+        return notFound(c, 'Invoice');
       }
       if (outcome.kind === 'no-longer-payable') {
         // The invoice was cancelled (or otherwise stopped being collectible)
@@ -677,11 +682,34 @@ payments.post(
       }
 
       // A genuine overpay against a partly-due invoice with a STABLE ledger:
-      // the office asked for more than this invoice owes. Keep the 400.
-      return badRequest(
-        c,
-        `Amount exceeds remaining balance of ${formatMoneyINR(balance)}`,
-        'AMOUNT_EXCEEDS_BALANCE',
+      // the office asked for more than this invoice owes. Answer 400 with a
+      // code of its own, because `badRequest` throws a ValidationError that
+      // discards the code and the web client then replaces the amount sentence
+      // with its generic "Please check the highlighted fields..." copy
+      // (apps/web/src/lib/errorParser.ts:76,101). Same body shape as
+      // paymentBalanceConflict: this returns straight from the route, so it
+      // logs for itself.
+      const requestId = (c as Context).get('requestId') as string | undefined;
+      logger.warn(
+        {
+          requestId,
+          invoiceId: body.invoiceId,
+          amount: body.amount,
+          balance,
+          paidAmount: settlement.paidAmount,
+        },
+        'Offline collection refused: amount exceeds the remaining balance',
+      );
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'AMOUNT_EXCEEDS_BALANCE',
+            message: `Amount exceeds remaining balance of ${formatMoneyINR(balance)}`,
+            ...(requestId ? { requestId } : {}),
+          },
+        },
+        400,
       );
     }
 
