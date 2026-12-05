@@ -92,17 +92,6 @@ async function tokenFor(
   });
 }
 
-/**
- * A due date that is still ahead in PG business days. A literal date here is a
- * clock bomb: on its own calendar day the fixture quietly starts reading as past
- * due, and the next full-suite run fails with no code change (5 Dec 2026,
- * round one money truth). Derive it from the clock so it can never age.
- */
-function upcomingDueDate(daysAhead = 3): Date {
-  const target = new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000);
-  return makeDateInTZ(dateStringInTZ(target), '23:59:59') ?? target;
-}
-
 async function seedResidentHouse() {
   await AppConfig.findOneAndUpdate(
     {},
