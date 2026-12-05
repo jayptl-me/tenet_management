@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import * as Popover from '@radix-ui/react-popover';
 import { Clock } from 'lucide-react';
@@ -96,10 +96,29 @@ export function TimePicker({
   'aria-label': ariaLabel,
 }: TimePickerProps) {
   const [open, setOpen] = useState(false);
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const [fieldWidth, setFieldWidth] = useState<number | null>(null);
+
+  /* The chip row is a surface of this field, not a floating card: it opens under the field, at the
+     field's own width, with both edges lined up. Measured on 2026-12-05, the panel was ~360 px
+     against a 410 px field and its right edge was pinned to the clock button, so it read as a
+     detached box sitting on the helper text. Measuring on open (and on resize while open) keeps it
+     honest without a second layout language for the same control. */
+  useLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const width = fieldRef.current?.getBoundingClientRect().width;
+      if (width) setFieldWidth(Math.round(width));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [open]);
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <TimeField
+        containerRef={fieldRef}
         value={value}
         onChange={onChange}
         label={label}
@@ -129,16 +148,15 @@ export function TimePicker({
       />
 
       <Popover.Portal>
-        {/* The trigger is the clock button at the field's right edge, so the row is aligned to that
-            right edge: the popover grows leftwards and can never run off the window. Anchored to the
-            button's left edge it opened to the right, Radix shifted it back to fit, and it landed
-            flush against the window with the last chip clipped and the helper text covered.
-            `collisionPadding` keeps that margin if a shift is ever needed anyway, and the max width
-            makes the chips wrap inside a narrow panel instead of pushing the popover wider. */}
+        {/* Anchored to the field, not to the clock button: `align="start"` lines the panel's left
+            edge up with the field's left edge, and `fieldWidth` makes it the same width, so the chip
+            row reads as the field's own surface. The max width still wins on a narrow window, where
+            the five chips wrap inside the panel instead of pushing it past the viewport. */}
         <Popover.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={10}
+          style={fieldWidth ? { width: `${fieldWidth}px` } : undefined}
           className="motion-picker z-50 max-w-[min(20rem,calc(100vw-1.25rem))] rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-card-bg) p-2 shadow-(--shadow-dropdown) outline-none"
         >
           <TimeChips

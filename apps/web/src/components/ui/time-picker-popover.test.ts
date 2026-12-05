@@ -1,17 +1,20 @@
 /**
  * The common-times popover must stay inside the field it belongs to.
  *
- * It hangs off the clock button, which sits at the field's *right* edge. Anchored to that button's
- * left edge the panel opened to the right, ran past the window, and Radix shifted it back to fit -
- * so it landed flush against the window edge, covered the helper text and left the last chip
- * clipped. Both themes showed it at 1440 wide, and in a narrow panel the five chips pushed the
- * panel wider still.
+ * It hangs off the clock button, which sits at the field's *right* edge, so anchoring to that
+ * button put the panel's right edge on the field's right edge and made it narrower than the field:
+ * measured 2026-12-05 at 1440 wide, the chips strip was ~360 px against a 410 px field and read as
+ * a detached card sitting on the helper text below. Anchoring the button's left edge was worse -
+ * the panel opened to the right, ran past the window, and Radix shifted it back flush against the
+ * window with the last chip clipped.
+ *
+ * The panel is now measured against the field: same left edge, same width, capped by the viewport.
  *
  * This repo has no DOM environment (`bun test`, no happy-dom or jsdom), so the panel's geometry
- * cannot be measured here. What is pinned instead is the three things that decide it: which edge
- * the panel aligns to, the margin a collision keeps, and the width it may not exceed. Each check
- * is a predicate over the source with a negative control beside it, because a guard that cannot
- * fail is not a guard.
+ * cannot be measured here. What is pinned instead is the four things that decide it: which edge
+ * the panel aligns to, whether its width comes from the field, the margin a collision keeps, and
+ * the width it may not exceed. Each check is a predicate over the source with a negative control
+ * beside it, because a guard that cannot fail is not a guard.
  */
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -42,8 +45,14 @@ function chipTransition(source: string): string | null {
 }
 
 describe('the common-times popover stays inside its field', () => {
-  it("aligns to the trigger's right edge, so it grows leftwards", () => {
-    expect(alignment(SOURCE)).toBe('end');
+  it("aligns to the field's left edge, so the panel sits under the field", () => {
+    expect(alignment(SOURCE)).toBe('start');
+  });
+
+  it('takes its width from the field it belongs to', () => {
+    expect(SOURCE).toContain('containerRef={fieldRef}');
+    expect(SOURCE).toContain("width: `${fieldWidth}px`");
+    expect(SOURCE).toContain('fieldRef.current?.getBoundingClientRect().width');
   });
 
   it('keeps a real margin if it ever has to shift', () => {
@@ -55,10 +64,22 @@ describe('the common-times popover stays inside its field', () => {
     expect(hasMaxWidth(SOURCE)).toBe(true);
   });
 
-  it('goes red on the old left-edge anchor (negative control)', () => {
-    const old = SOURCE.replace('align="end"', 'align="start"');
+  it('goes red on the old right-edge anchor (negative control)', () => {
+    // The prop, not the sentence in the comment above it that also names the edge.
+    const old = SOURCE.replace(/(<Popover\.Content\s*\n\s*)align="start"/, '$1align="end"');
     expect(old).not.toBe(SOURCE);
-    expect(alignment(old)).toBe('start');
+    expect(alignment(old)).toBe('end');
+  });
+
+  it('goes red when the width stops being measured (negative control)', () => {
+    // The shape that shipped: a fixed max width and no measurement, so the panel was narrower
+    // than the field it belonged to and its right edge hung on the clock button.
+    const unmeasured = SOURCE.replace(/style=\{fieldWidth[^}]*\}\s*/, '').replace(
+      /getBoundingClientRect\(\)\.width/,
+      '0',
+    );
+    expect(unmeasured).not.toBe(SOURCE);
+    expect(unmeasured).not.toContain('getBoundingClientRect().width');
   });
 
   it('goes red on a zero margin (negative control)', () => {
