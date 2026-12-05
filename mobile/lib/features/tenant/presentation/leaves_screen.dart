@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantLeavesScreen extends ConsumerStatefulWidget {
   const TenantLeavesScreen({super.key});
@@ -78,14 +79,14 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
           await ref.read(tenantRepositoryProvider).updateMyPrivacy(value);
       if (!mounted) return;
       setState(() => _privacy = saved);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Guardian leave privacy updated')),
+      Toast.show(
+        context,
+        'Guardian leave privacy updated',
+        type: ToastType.success,
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userErrorMessage(e))),
-      );
+      Toast.show(context, userErrorMessage(e), type: ToastType.error);
     } finally {
       if (mounted) setState(() => _privacySaving = false);
     }
@@ -126,9 +127,7 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
     try {
       await ref.read(tenantRepositoryProvider).cancelLeave(leaveId);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Leave cancelled')),
-      );
+      Toast.show(context, 'Leave cancelled', type: ToastType.success);
       await _load();
     } catch (e) {
       if (!mounted) return;

@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'visitor_home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class VisitorStatusScreen extends ConsumerStatefulWidget {
   const VisitorStatusScreen({super.key, this.visitorId});
@@ -95,16 +96,14 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
       }
       await _load(id);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              action == 'arrive'
-                  ? 'Visitor marked as arrived'
-                  : action == 'depart'
-                      ? 'Visitor marked as departed'
-                      : 'Visitor pass cancelled',
-            ),
-          ),
+        Toast.show(
+          context,
+          action == 'arrive'
+              ? 'Visitor marked as arrived'
+              : action == 'depart'
+                  ? 'Visitor marked as departed'
+                  : 'Visitor pass cancelled',
+          type: ToastType.success,
         );
       }
     } catch (e) {
@@ -260,11 +259,10 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                               final text =
                                   'TENET VISITOR PASS\nPass Code: #$passCode\nVisitor: $name\nPhone: ${_visitor?['visitorPhone'] ?? _visitor?['phone'] ?? '--'}\nPurpose: ${_visitor?['purpose'] ?? 'Visit'}\nHost: ${hostName ?? 'Tenant'}${hostRoom != null ? ' (Room $hostRoom)' : ''}\nStatus: ${status.toUpperCase()}';
                               Clipboard.setData(ClipboardData(text: text));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content:
-                                      Text('Visitor pass copied to clipboard'),
-                                ),
+                              Toast.show(
+                                context,
+                                'Visitor pass copied to clipboard',
+                                type: ToastType.success,
                               );
                             },
                           ),

@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantMealsScreen extends ConsumerStatefulWidget {
   const TenantMealsScreen({super.key, this.initialDayOffset});
@@ -166,9 +167,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
             categories: _selectedCategories.toList(),
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Feedback submitted')),
-      );
+      Toast.show(context, 'Feedback submitted', type: ToastType.success);
       _comment.clear();
       _loadFeedbackHistory();
     } on ApiException catch (e) {
