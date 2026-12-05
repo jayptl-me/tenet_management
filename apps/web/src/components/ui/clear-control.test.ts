@@ -107,3 +107,37 @@ describe('a stubbed module keeps the exports it does not replace', () => {
     expect(bare).toMatch(/mock\.module\(\s*'\.\/DatePicker'/);
   });
 });
+
+/**
+ * Finding 10 was "bare `transition-*` falls back to Tailwind's 150 ms". It named three lines in
+ * `SearchableSelect` and one in `TimePicker`; the calendar's own arrows and month cells had the
+ * same defect and were not named, so the sweep would have stopped short of the control a person
+ * hovers most. Every transition utility in the three pickers now states a ladder duration; this
+ * pins that, because "all of them, I checked" is not something a later change can be held to.
+ *
+ * Same-line only: a `clsx` list split across lines would trip this even when the token is on the
+ * next line, which is a deliberate trade for a guard that reads like the thing it protects.
+ */
+describe('every hover in the three pickers runs on the motion ladder', () => {
+  it.each(pickers)('%s names a duration beside every transition utility', (name) => {
+    const lines = withoutComments(source(name)).split('\n');
+    const bare = lines
+      .map((line, index) => ({ line, index: index + 1 }))
+      .filter(({ line }) => /transition-(all|colors|transform|opacity|\[)/.test(line))
+      .filter(({ line }) => !/duration-\(--|duration-\[var/.test(line))
+      .map(({ index }) => `${name}.tsx:${index}`);
+    expect(bare).toEqual([]);
+  });
+
+  it('goes red on a bare transition (negative control)', () => {
+    const broken = withoutComments(source('DatePicker')).replace(
+      'transition-colors duration-(--duration-hover)',
+      'transition-colors',
+    );
+    const hits = broken
+      .split('\n')
+      .filter((line) => /transition-(all|colors|transform|opacity|\[)/.test(line))
+      .filter((line) => !/duration-\(--|duration-\[var/.test(line));
+    expect(hits.length).toBeGreaterThan(0);
+  });
+});
