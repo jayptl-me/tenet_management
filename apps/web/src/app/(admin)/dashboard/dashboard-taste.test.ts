@@ -1,0 +1,146 @@
+/**
+ * The Dashboard's taste fixes, pinned so they cannot quietly come back.
+ *
+ * Jay's direction pass (2026-12-05) named four things on this screen, verbatim in substance:
+ *   1. the resident history was a line through two points and read as noise — a bar a month now,
+ *      or the number with a sparkline below three months;
+ *   2. a chart title is one line, and the description lives behind the title's question mark;
+ *   3. a zero keeps its number and only changes its ink to the muted token;
+ *   4. the "Every link opens the list it names…" caption is gone.
+ *
+ * This repo has no DOM environment, so the page is read as source, the way the emergency-entry and
+ * clear-control guards read theirs. Every check carries a negative control that re-adds the thing
+ * and fails: a guard that cannot fail is not a guard.
+ */
+import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const PAGE = readFileSync(join(__dirname, 'page.tsx'), 'utf8');
+
+/** The file with comments removed, so a comment that quotes the defect is not the defect. */
+function withoutComments(text: string): string {
+  return text
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/[^\n]*/g, '');
+}
+
+/** True while the dropped caption is still a constant or still on screen. */
+function rendersActNowCaption(source: string): boolean {
+  return /ACT_NOW_NOTE|Every link opens the list it names/.test(withoutComments(source));
+}
+
+/** One panel, from its title to the surface's close. */
+function panelBody(source: string, title: string): string {
+  const clean = withoutComments(source);
+  const start = clean.indexOf(title);
+  if (start < 0) return '';
+  const end = clean.indexOf('</Surface>', start);
+  return end < 0 ? '' : clean.slice(start, end);
+}
+
+/** The header of one panel, from its title to the JSX tag's close. */
+function panelHeader(source: string, title: string): string {
+  const clean = withoutComments(source);
+  const start = clean.indexOf(title);
+  if (start < 0) return '';
+  const end = clean.indexOf('/>', start);
+  return end < 0 ? '' : clean.slice(start, end);
+}
+
+/** True when a header shows its title alone and holds the description behind a hint. */
+function oneLineTitleWithHint(header: string): boolean {
+  return /\bhint=/.test(header) && !/\bsubtitle=/.test(header);
+}
+
+/** True when the panel's history is drawn as month bars, not as a line. */
+function drawsMonthBars(panel: string): boolean {
+  return /<MonthBarChart/.test(panel) && !/<LineChart/.test(panel);
+}
+
+/** True when a zero count is inked with the muted token instead of body ink. */
+function zerosUseMutedInk(source: string): boolean {
+  const clean = withoutComments(source);
+  return (
+    /countInk\(row\.count\)/.test(clean) &&
+    /count === 0 \? 'text-\(--color-text-muted\)'/.test(clean)
+  );
+}
+
+describe('the caption Jay asked to drop is gone', () => {
+  it('is neither a constant nor rendered on the page', () => {
+    expect(rendersActNowCaption(PAGE)).toBe(false);
+  });
+
+  it('goes red when the caption comes back (negative control)', () => {
+    const back = `${PAGE}\nconst ACT_NOW_NOTE = 'Every link opens the list it names, already filtered.';`;
+    expect(back).not.toBe(PAGE);
+    expect(rendersActNowCaption(back)).toBe(true);
+  });
+});
+
+describe('each history chart is a title on one line with its description in a tooltip', () => {
+  it('holds the resident description behind the title hint', () => {
+    const header = panelHeader(PAGE, 'Residents over six months');
+    expect(header).not.toBe('');
+    expect(oneLineTitleWithHint(header)).toBe(true);
+  });
+
+  it('holds the money description behind the title hint', () => {
+    const header = panelHeader(PAGE, 'Money of ${monthName}');
+    expect(header).not.toBe('');
+    expect(oneLineTitleWithHint(header)).toBe(true);
+  });
+
+  it('goes red when a description is put back under the title (negative control)', () => {
+    const header = panelHeader(PAGE, 'Residents over six months').replace('hint=', 'subtitle=');
+    expect(header).not.toBe(panelHeader(PAGE, 'Residents over six months'));
+    expect(oneLineTitleWithHint(header)).toBe(false);
+  });
+
+  it('keeps the panel title itself from wrapping', () => {
+    expect(withoutComments(PAGE)).toMatch(/<h3[^>]*\btruncate\b[^>]*>/);
+  });
+
+  it('goes red if the title is allowed to wrap again (negative control)', () => {
+    // Strip `truncate` out of the title element only, whatever order Prettier put the classes in.
+    const wrap = withoutComments(PAGE).replace(/<h3([^>]*)\btruncate\b([^>]*)>/, '<h3$1$2>');
+    expect(wrap).not.toBe(withoutComments(PAGE));
+    expect(wrap).not.toMatch(/<h3[^>]*\btruncate\b[^>]*>/);
+  });
+});
+
+describe('the two histories are bars a month', () => {
+  it('draws residents as month bars', () => {
+    expect(drawsMonthBars(panelBody(PAGE, 'Residents over six months'))).toBe(true);
+  });
+
+  it('draws money as month bars', () => {
+    expect(drawsMonthBars(panelBody(PAGE, 'Money of ${monthName}'))).toBe(true);
+  });
+
+  it('goes red when a history goes back to a line (negative control)', () => {
+    const panel = panelBody(PAGE, 'Residents over six months').replace(
+      '<MonthBarChart',
+      '<LineChart',
+    );
+    expect(panel).not.toBe(panelBody(PAGE, 'Residents over six months'));
+    expect(drawsMonthBars(panel)).toBe(false);
+  });
+});
+
+describe('a zero count keeps its number in the muted ink', () => {
+  it('prints a zero bill count in the neutral token', () => {
+    expect(zerosUseMutedInk(PAGE)).toBe(true);
+  });
+
+  it('goes red when a zero is printed in body ink (negative control)', () => {
+    const bodyInk = PAGE.replace(
+      "count === 0 ? 'text-(--color-text-muted)'",
+      "count === 0 ? 'text-(--color-text-primary)'",
+    );
+    expect(bodyInk).not.toBe(PAGE);
+    expect(zerosUseMutedInk(bodyInk)).toBe(false);
+  });
+});
