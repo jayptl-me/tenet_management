@@ -5,11 +5,14 @@
  * functions, so they can be proved here. Each case is a complaint the native control earns (Adam
  * Silver, 2022): it auto-advances and then refuses to go back, it cannot take a paste, and it
  * silently swallows an out-of-range digit instead of clamping or clearing.
+ *
+ * The field must never *write* a time the typist did not type. An out-of-range segment is refused
+ * outright: `27` in the hour slot is not quietly recorded as `23`.
  */
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { clearSegment, typeSegment } from './TimeField';
-import { settleValue } from '../../lib/time-field';
+import { joinTime, settleValue } from '../../lib/time-field';
 
 const EMPTY = { hour: '', minute: '' };
 
@@ -32,8 +35,24 @@ describe('typing in the hour segment', () => {
     expect(result.focus).toBe('minute');
   });
 
-  it('clamps an hour that cannot exist', () => {
-    expect(typeSegment(EMPTY, 'hour', '25').draft).toEqual({ hour: '23', minute: '' });
+  it('refuses an hour that cannot exist instead of writing a different one', () => {
+    // `27` is not an hour. The field must not turn it into `23` and hand that to the form as a
+    // real check-in time; the keystroke is refused and the draft stays exactly as it was.
+    const before = { hour: '2', minute: '' };
+    const attempted = typeSegment(before, 'hour', '27');
+    expect(attempted.draft).toEqual(before);
+    expect(attempted.focus).toBe(null);
+    expect(joinTime(attempted.draft)).toBe(''); // and nothing is committed
+
+    const whole = typeSegment(EMPTY, 'hour', '25');
+    expect(whole.draft).toEqual(EMPTY);
+    expect(joinTime(whole.draft)).toBe('');
+  });
+
+  it('still accepts every legal hour exactly as typed', () => {
+    expect(typeSegment(EMPTY, 'hour', '00').draft).toEqual({ hour: '00', minute: '' });
+    expect(typeSegment(EMPTY, 'hour', '09').draft).toEqual({ hour: '09', minute: '' });
+    expect(typeSegment(EMPTY, 'hour', '23').draft).toEqual({ hour: '23', minute: '' });
   });
 });
 
@@ -51,10 +70,31 @@ describe('typing in the minute segment', () => {
     });
   });
 
-  it('clamps a minute above 59 instead of refusing the keystroke', () => {
-    const result = typeSegment({ hour: '09', minute: '' }, 'minute', '99');
-    expect(result.draft).toEqual({ hour: '09', minute: '59' });
-    expect(result.focus).toBe(null);
+  it('refuses a minute above 59 instead of writing `59`', () => {
+    // `99` is not a minute. It must not become `59`, which is a real time the typist never meant.
+    const before = { hour: '09', minute: '' };
+    const attempted = typeSegment(before, 'minute', '99');
+    expect(attempted.draft).toEqual(before);
+    expect(attempted.focus).toBe(null);
+    expect(joinTime(attempted.draft)).toBe('');
+  });
+
+  it('leaves the time already on screen alone when the new minute is refused', () => {
+    const settled = { hour: '09', minute: '30' };
+    const attempted = typeSegment(settled, 'minute', '99');
+    expect(attempted.draft).toEqual(settled);
+    expect(joinTime(attempted.draft)).toBe('09:30');
+  });
+
+  it('still accepts every legal minute exactly as typed', () => {
+    expect(typeSegment({ hour: '09', minute: '' }, 'minute', '00').draft).toEqual({
+      hour: '09',
+      minute: '00',
+    });
+    expect(typeSegment({ hour: '09', minute: '' }, 'minute', '59').draft).toEqual({
+      hour: '09',
+      minute: '59',
+    });
   });
 });
 
