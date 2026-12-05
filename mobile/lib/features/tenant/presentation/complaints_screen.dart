@@ -88,6 +88,7 @@ class _TenantComplaintsScreenState
   void _openRaiseComplaintSheet({String? initialCategory}) {
     showModalBottomSheet<bool>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _RaiseComplaintBottomSheet(
