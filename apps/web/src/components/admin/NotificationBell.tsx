@@ -19,6 +19,7 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { useSidebarBadges } from '@/hooks/useSidebarBadges';
 import { notificationTargetHref } from '@/lib/notificationLinks';
+import { EmergencyAlertDialog } from './EmergencyAlertDialog';
 import { bellRing } from '@/lib/animations';
 import type { INotification } from '@pg/types';
 
@@ -30,6 +31,9 @@ export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  /* The emergency broadcast lives here, not in the page header: it is a message the office sends out,
+     and the bell is the one place for those. */
+  const [emergencyOpen, setEmergencyOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const prefersReducedMotion = useReducedMotion();
@@ -223,9 +227,23 @@ export function NotificationBell() {
             >
               Compose & Manage Broadcasts
             </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false);
+                setIsClosing(false);
+                setEmergencyOpen(true);
+              }}
+              className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold text-(--color-danger-600) transition-colors duration-(--duration-hover) ease-(--ease-out-soft) hover:bg-(--color-danger-50)"
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Send an emergency alert
+            </button>
           </div>
         </div>
       )}
+
+      <EmergencyAlertDialog open={emergencyOpen} onOpenChange={setEmergencyOpen} />
     </div>
   );
 }
