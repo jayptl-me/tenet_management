@@ -74,6 +74,44 @@ function padZero(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
 }
 
+export interface CalendarView {
+  year: number;
+  /** 0-based, like `Date.getMonth()`. */
+  month: number;
+  day: number;
+}
+
+/**
+ * The value's own digits as a calendar date. Never `new Date('2026-03-01')`,
+ * which parses as UTC midnight and then reads `getMonth()` in local time: west
+ * of UTC that lands on February, so the calendar opened a month early with
+ * nothing selected.
+ */
+export function calendarView(value: string): CalendarView | null {
+  const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(value.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = match[3] ? Number(match[3]) : 1;
+  if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+  return { year, month, day };
+}
+
+/**
+ * The month the calendar opens on: the value's own month, or today's when the
+ * field is empty or holds something unreadable. `now` is a parameter so a test
+ * can pin the clock.
+ */
+export function pickerView(value: string, now: Date = new Date()): CalendarView {
+  return (
+    calendarView(value) ?? {
+      year: now.getFullYear(),
+      month: now.getMonth(),
+      day: now.getDate(),
+    }
+  );
+}
+
 function getTodayString(type: 'date' | 'month'): string {
   const d = new Date();
   const y = d.getFullYear();
@@ -161,13 +199,13 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
 
     const current = isControlled ? String(valueProp ?? '') : uncontrolled;
 
-    // View state for popover calendar (year, month)
-    const initialDate = current
-      ? new Date(current.length === 7 ? `${current}-01` : current)
-      : new Date();
-    const validInitial = isNaN(initialDate.getTime()) ? new Date() : initialDate;
-    const [viewYear, setViewYear] = useState<number>(validInitial.getFullYear());
-    const [viewMonth, setViewMonth] = useState<number>(validInitial.getMonth());
+    // View state for popover calendar (year, month). Read from the value's own
+    // digits: `new Date('2026-03-01')` is UTC midnight and its local
+    // `.getMonth()` opened February west of UTC. `pickerView` is that one reader;
+    // an empty or unreadable value opens on today.
+    const initialView = pickerView(current);
+    const [viewYear, setViewYear] = useState<number>(initialView.year);
+    const [viewMonth, setViewMonth] = useState<number>(initialView.month);
     const [prevCurrent, setPrevCurrent] = useState(current);
     const [prevOpen, setPrevOpen] = useState(open);
 
@@ -177,10 +215,10 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       setPrevCurrent(current);
       setPrevOpen(open);
       if (!open && current) {
-        const d = new Date(current.length === 7 ? `${current}-01` : current);
-        if (!isNaN(d.getTime())) {
-          setViewYear(d.getFullYear());
-          setViewMonth(d.getMonth());
+        const view = calendarView(current);
+        if (view) {
+          setViewYear(view.year);
+          setViewMonth(view.month);
         }
       }
     }
