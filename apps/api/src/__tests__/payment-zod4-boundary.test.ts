@@ -174,6 +174,37 @@ describe('Payment boundary validation survives zod 4', () => {
     expect(fields(res.json)).toHaveProperty('amount');
   });
 
+  it('REFUSES a sub-paise amount that would leave the ledger and the reservation disagreeing', async () => {
+    // `balance + 0.0005` used to pass the pre-check and the reservation while
+    // the ledger stored the raw value, driving the reservation field below the
+    // ledger - the drift `reconcileInvoicePayments` reports. Money is rupees
+    // and paise, so the third decimal is refused at the edge.
+    const s = await seedScenario();
+    const res = await req(
+      'POST',
+      '/api/v1/payments/offline',
+      s.token,
+      offlineBody(s.tenantId, s.invoiceId, 5000.005),
+    );
+    expect(res.status).toBe(400);
+    expect(fields(res.json)).toHaveProperty('amount');
+    expect(String(fields(res.json).amount)).toContain('two decimal');
+  });
+
+  it('accepts an amount that uses both paise digits', async () => {
+    // The negative control for the constraint above: it must refuse a third
+    // decimal, not every decimal. A real two-paise amount still records.
+    const s = await seedScenario();
+    const res = await req(
+      'POST',
+      '/api/v1/payments/offline',
+      s.token,
+      offlineBody(s.tenantId, s.invoiceId, 4999.99),
+    );
+    expect(res.status).toBe(201);
+    expect(res.json.success).toBe(true);
+  });
+
   it('REFUSES a non-ISO paidAt, keeping the field message', async () => {
     const s = await seedScenario();
     const body = { ...offlineBody(s.tenantId, s.invoiceId, 5000), paidAt: 'not-a-date' };
