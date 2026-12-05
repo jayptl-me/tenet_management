@@ -21,6 +21,7 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { comboboxKeyAction } from './SearchableSelect';
 
 const COMPONENT = readFileSync(join(__dirname, 'SearchableSelect.tsx'), 'utf8');
 const CSS = readFileSync(join(__dirname, '../../app/globals.css'), 'utf8');
@@ -51,11 +52,103 @@ describe('the searchable dropdown opens and closes on the shared ladder', () => 
   it('every close goes through the closing flag, so none of them is instant', () => {
     // exactly one hard close: the animation-end handler that unmounts the panel
     expect(COMPONENT.match(/setIsOpen\(false\)/g)?.length ?? 0).toBe(1);
-    // and all three user-driven closes (outside click, toggle, choose) set the flag
-    expect(COMPONENT.match(/setIsClosing\(true\)/g)?.length ?? 0).toBe(3);
+    // and all four user-driven closes (outside click, toggle, choose, Escape) set the flag
+    expect(COMPONENT.match(/setIsClosing\(true\)/g)?.length ?? 0).toBe(4);
   });
 
   it('unmounts on its own animation, not on a child animation', () => {
     expect(COMPONENT).toContain('event.target === event.currentTarget');
+  });
+});
+
+/**
+ * The second half of the fix: a keyboard user could open the panel and then had
+ * no way to move through or choose an option. `comboboxKeyAction` is the whole
+ * model as a pure function - one key plus the active index in, one action out -
+ * so it is tested directly; the component's wiring to it is pinned by reading
+ * its source, with a negative control for every part, because a model nothing
+ * calls is not a fix.
+ */
+describe('the combobox keyboard model', () => {
+  it('closes on Escape', () => {
+    expect(comboboxKeyAction('Escape', -1, 4)).toEqual({ type: 'close' });
+    expect(comboboxKeyAction('Escape', 2, 4)).toEqual({ type: 'close' });
+  });
+
+  it('moves the active option down, starting at the first', () => {
+    expect(comboboxKeyAction('ArrowDown', -1, 4)).toEqual({ type: 'move', index: 0 });
+    expect(comboboxKeyAction('ArrowDown', 0, 4)).toEqual({ type: 'move', index: 1 });
+  });
+
+  it('stops at the end instead of wrapping off the list', () => {
+    expect(comboboxKeyAction('ArrowDown', 3, 4)).toEqual({ type: 'move', index: 3 });
+  });
+
+  it('moves the active option up, landing on the last from nothing', () => {
+    expect(comboboxKeyAction('ArrowUp', -1, 4)).toEqual({ type: 'move', index: 3 });
+    expect(comboboxKeyAction('ArrowUp', 2, 4)).toEqual({ type: 'move', index: 1 });
+    expect(comboboxKeyAction('ArrowUp', 0, 4)).toEqual({ type: 'move', index: 0 });
+  });
+
+  it('selects the highlighted option on Enter, and nothing without one', () => {
+    expect(comboboxKeyAction('Enter', 2, 4)).toEqual({ type: 'select', index: 2 });
+    expect(comboboxKeyAction('Enter', -1, 4)).toEqual({ type: 'none' });
+  });
+
+  it('jumps to either end on Home and End', () => {
+    expect(comboboxKeyAction('Home', 2, 4)).toEqual({ type: 'move', index: 0 });
+    expect(comboboxKeyAction('End', 1, 4)).toEqual({ type: 'move', index: 3 });
+  });
+
+  it('still closes an empty list and ignores the arrows there', () => {
+    expect(comboboxKeyAction('Escape', -1, 0)).toEqual({ type: 'close' });
+    expect(comboboxKeyAction('ArrowDown', -1, 0)).toEqual({ type: 'none' });
+    expect(comboboxKeyAction('Enter', -1, 0)).toEqual({ type: 'none' });
+  });
+
+  it('leaves ordinary typing to the search box', () => {
+    expect(comboboxKeyAction('a', 0, 4)).toEqual({ type: 'none' });
+  });
+});
+
+/** The checks, as patterns, so one table proves every part is wired. */
+const KEYBOARD = {
+  bound: /onKeyDown=\{handleKeyDown\}/,
+  model: /comboboxKeyAction\(event\.key, activeIndex, filtered\.length\)/,
+  escapeCloses: /action\.type === 'close'[\s\S]{0,160}?closePanel\(\)/,
+  escapeRefocuses: /action\.type === 'close'[\s\S]{0,220}?triggerRef\.current\?\.focus\(\)/,
+  enterSelects: /filtered\[action\.index\][\s\S]{0,60}?handleSelect\(/,
+  activeDescendant: /aria-activedescendant=\{/,
+  comboboxRole: /role="combobox"/,
+  listboxControl: /aria-controls=\{listboxId\}/,
+  listboxId: /id=\{listboxId\}/,
+  optionIds: /id=\{optionId\(index\)\}/,
+} as const;
+
+/** Which parts of the model the component fails to use; empty means all wired. */
+function missingWiring(source: string): string[] {
+  return Object.entries(KEYBOARD)
+    .filter(([, pattern]) => !pattern.test(source))
+    .map(([name]) => name);
+}
+
+describe('the keyboard model is wired to the control', () => {
+  it('binds every part of it', () => {
+    expect(missingWiring(COMPONENT)).toEqual([]);
+  });
+
+  it('goes red when the handler is unbound (negative control)', () => {
+    const unbound = COMPONENT.replace('onKeyDown={handleKeyDown}', '');
+    expect(unbound).not.toBe(COMPONENT);
+    expect(missingWiring(unbound)).toEqual(['bound']);
+  });
+
+  it('goes red when Escape stops closing (negative control)', () => {
+    const noClose = COMPONENT.replace(
+      'closePanel();\n        triggerRef.current?.focus();',
+      'return;',
+    );
+    expect(noClose).not.toBe(COMPONENT);
+    expect(missingWiring(noClose)).toEqual(['escapeCloses', 'escapeRefocuses']);
   });
 });
