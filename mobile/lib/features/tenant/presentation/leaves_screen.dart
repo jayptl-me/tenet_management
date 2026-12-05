@@ -146,6 +146,7 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
     }
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (ctx) => _LeaveCreateSheet(
         tenantId: tenantId,
