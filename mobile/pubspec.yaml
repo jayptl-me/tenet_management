@@ -11,15 +11,16 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   flutter_riverpod: ^2.6.1
-  go_router: ^17.4.0
+  go_router: ^18.1.5
   dio: ^5.8.0+1
+  material_ui: ^1.12.0
   flutter_secure_storage: ^11.0.0
   shared_preferences: ^2.5.3
   intl: ^0.20.2
   equatable: ^2.0.7
-  # google_fonts 9: *TextTheme helpers return the material_ui fork's TextTheme
-  # (foreign to flutter/material ThemeData), so the app builds its SDK TextTheme
-  # manually from per-style GoogleFonts.inter(textStyle:) tear-offs (app_theme);
+  # google_fonts 9: the *TextTheme helpers return a whole TextTheme at once, but
+  # the app sets its own weight, colour and tracking per slot, so app_theme
+  # rebuilds it by hand from per-style GoogleFonts.inter(textStyle:) tear-offs;
   # TextStyle itself is shared, so the tear-offs assign cleanly.
   google_fonts: ^9.0.0
   url_launcher: ^6.3.2
