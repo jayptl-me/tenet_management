@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { CheckboxBox } from '@/components/ui/Checkbox';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import type { AmenityDefinition, AmenityCategory } from '@pg/types';
 
@@ -362,11 +363,9 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {/* Show as status label */}
               <label className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) px-4 py-3 transition-colors hover:border-(--color-brand-500)">
-                <input
-                  type="checkbox"
+                <CheckboxBox
                   checked={formData.showAsStatusLabel}
                   onChange={(e) => updateField('showAsStatusLabel', e.target.checked)}
-                  className="h-4 w-4 rounded border-[length:var(--bw-default)] border-(--border-color) text-(--color-brand-600) focus:ring-(--color-brand-500)"
                 />
                 <div>
                   <span className="block text-sm font-semibold text-(--color-text-primary)">
@@ -380,11 +379,9 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
 
               {/* Is per floor */}
               <label className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) px-4 py-3 transition-colors hover:border-(--color-brand-500)">
-                <input
-                  type="checkbox"
+                <CheckboxBox
                   checked={formData.isPerFloor}
                   onChange={(e) => updateField('isPerFloor', e.target.checked)}
-                  className="h-4 w-4 rounded border-[length:var(--bw-default)] border-(--border-color) text-(--color-brand-600) focus:ring-(--color-brand-500)"
                 />
                 <div>
                   <span className="block text-sm font-semibold text-(--color-text-primary)">

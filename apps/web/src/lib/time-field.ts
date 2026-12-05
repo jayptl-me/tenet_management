@@ -86,12 +86,21 @@ export function normalizeTime(raw: string): string {
 }
 
 /**
- * What a segment becomes after a keystroke.
+ * What a segment becomes after a keystroke, or `null` when the keystroke cannot be part of a real
+ * time.
  *
  * Kept as one function with a `segment` argument rather than two copies, because the two segments
  * differ in exactly one number (their ceiling) and two copies drift.
+ *
+ * `null` is a refusal, never an empty value: `27` in the hour slot is not an hour, and the field
+ * must not rewrite it to `23`. Clamping would hand the form a timestamp the typist did not type,
+ * which is how a mistyped check-in is recorded on the wrong hour (control audit, row 2).
  */
-export function nextSegmentText(segment: 'hour' | 'minute', raw: string, hour12: boolean): string {
+export function nextSegmentText(
+  segment: 'hour' | 'minute',
+  raw: string,
+  hour12: boolean,
+): string | null {
   const digits = raw.replace(/\D/g, '').slice(0, 2);
   if (digits === '') return '';
   const ceiling = segment === 'hour' ? (hour12 ? 12 : 23) : 59;
@@ -103,9 +112,14 @@ export function nextSegmentText(segment: 'hour' | 'minute', raw: string, hour12:
     // cannot start a two-digit value is the whole value already, so it is padded and finished:
     // `9` in a 24-hour hour segment means `09`, not `90`.
     const canTakeAnother = segment === 'hour' ? (hour12 ? value === 1 : value <= 2) : value <= 5;
-    return canTakeAnother ? digits : pad2(Math.max(value, floor));
+    if (canTakeAnother) return digits;
+    // Below the segment's floor (only possible on a 12-hour clock) is not a value either; padding
+    // it up would be the same guess in a different place, so it is refused like the rest.
+    if (value < floor) return null;
+    return pad2(value);
   }
-  return pad2(Math.min(Math.max(value, floor), ceiling));
+  if (value < floor || value > ceiling) return null;
+  return digits;
 }
 
 /** Add minutes to a stored value, wrapping at midnight. Used by the arrow keys. */

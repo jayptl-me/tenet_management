@@ -51,3 +51,52 @@ describe('DataTable failed-read suppression', () => {
     expect(html).toContain('Try again');
   });
 });
+
+/**
+ * The select-all header is the one place a checkbox has three states, and the
+ * half-selected lease has to survive the swap from the native input to our own
+ * box: `indeterminate` is a DOM property, so it is drawn from the prop here
+ * instead of handed to the browser's accent colour.
+ */
+describe('DataTable selection uses the shared checkbox', () => {
+  const rows: Row[] = [
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+  ];
+
+  function renderSelection(selected: string[]): { header: string; body: string } {
+    const html = renderToStaticMarkup(
+      createElement(DataTable<Row>, {
+        columns,
+        data: rows,
+        keyExtractor: (row: Row) => row.id,
+        selectable: true,
+        selectedKeys: new Set(selected),
+        onSelectionChange: () => {},
+      }),
+    );
+    const split = html.indexOf('</thead>');
+    return { header: html.slice(0, split), body: html.slice(split) };
+  }
+
+  it('draws our box for both the header and every row', () => {
+    const { header, body } = renderSelection([]);
+    expect(header).toContain('control-press');
+    expect(header).toContain('peer sr-only');
+    expect(body.match(/peer sr-only/g)?.length ?? 0).toBe(rows.length);
+    // the native accent repeat is gone
+    expect(header).not.toContain('accent-(--color-brand-500)');
+  });
+
+  it('shows a dash when only some rows on the page are chosen', () => {
+    const { header } = renderSelection(['a']);
+    expect(header).toContain('data-mark="dash"');
+    expect(header).not.toContain('data-mark="check"');
+  });
+
+  it('shows a tick and no dash when the whole page is chosen', () => {
+    const { header } = renderSelection(['a', 'b']);
+    expect(header).toContain('data-mark="check"');
+    expect(header).not.toContain('data-mark="dash"');
+  });
+});
