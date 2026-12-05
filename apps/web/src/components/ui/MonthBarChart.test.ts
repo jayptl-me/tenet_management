@@ -141,6 +141,24 @@ describe('below three months the panel is a number with a sparkline', () => {
   it('goes red if the bar shape is forced back on two points (negative control)', () => {
     expect(TWO_MONTHS).not.toContain('data-chart-shape="bars"');
   });
+
+  it('draws the line in the series\u2019 own token, never a hardcoded brand', () => {
+    // The contract on `MonthBarSeries.color` says a design token; Sparkline
+    // keeps its trend tinting only for the brand colour, so any other series
+    // token has to be handed through or it is silently repainted brand.
+    const dues = render({
+      data: [{ collected: 12000 }, { collected: 40000 }],
+      labels: ['Nov', 'Dec'],
+      series: [{ key: 'collected', color: 'var(--color-danger-500)', label: 'Dues' }],
+      isCurrency: true,
+    });
+    expect(dues).toContain('var(--color-danger-500)');
+    expect(dues).not.toContain('var(--color-brand-500)');
+  });
+
+  it('still passes the brand token through for the default series', () => {
+    expect(TWO_MONTHS).toContain('var(--color-brand-500)');
+  });
 });
 
 describe('a history with nothing in it says so instead of drawing an axis of zeros', () => {

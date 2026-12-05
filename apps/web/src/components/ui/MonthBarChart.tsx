@@ -121,11 +121,14 @@ export function MonthBarChart({
           </span>
           <span className="text-11 font-semibold text-(--color-text-muted)">{latestLabel}</span>
         </div>
+        {/* The series' own token, not a hardcoded brand: Sparkline keeps its
+            trend tinting only for the brand colour and draws any other token
+            literally, so a dues or danger series reads in its own ink. */}
         <Sparkline
           data={values}
           width="100%"
           height={44}
-          color="var(--color-brand-500)"
+          color={primary?.color ?? 'var(--color-brand-500)'}
           className="w-full"
         />
         <p className="text-2xs font-medium text-(--color-text-muted)">
@@ -141,7 +144,12 @@ export function MonthBarChart({
   const ticks = [0, 1, 2, 3, 4].map((step) => (step / 4) * max);
 
   return (
-    <div data-chart-shape="bars" role="group" aria-label="Month bar chart" className="w-full">
+    <div
+      data-chart-shape="bars"
+      role="group"
+      aria-label="Month bar chart"
+      className="w-full pt-2"
+    >
       <div className="relative" style={{ height }}>
         {/* The zero-based axis: four rows and their ₹/count labels. */}
         {ticks.map((tick) => (
