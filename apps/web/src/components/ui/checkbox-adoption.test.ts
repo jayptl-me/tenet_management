@@ -7,8 +7,8 @@
  * Aadhaar consent box. Six copies is how a control drifts into four shapes.
  *
  * This guard keeps the roster honest in two directions:
- *   1. every listed site renders `CheckboxBox` and no longer writes its own
- *      `<input type="checkbox">`;
+ *   1. every listed site renders `CheckboxBox` (or, since the amenity toggles became switches,
+ *      the shared `Switch`) and no longer writes its own `<input type="checkbox">`;
  *   2. a repo-wide sweep allows the raw input in exactly two places - the
  *      checkbox itself, and `Switch`, whose knob needs the same peer wiring - so
  *      a seventh copy cannot appear without this file changing.
@@ -27,9 +27,15 @@ const SRC = join(__dirname, '../..');
 const SITES = [
   'components/ui/DataTable.tsx',
   'app/(admin)/notifications/page.tsx',
-  'components/admin/AmenityTypesTab.tsx',
   'components/ui/DocumentUpload.tsx',
 ] as const;
+
+/**
+ * The amenity toggles became switches on 5 Dec 2026 (Jay's review, "turn the two boolean cards
+ * into two switches"), so this file now owes the shared `Switch` instead of the shared checkbox.
+ * It stays on the roster, one list over, so the second direction of the guard still covers it.
+ */
+const SWITCH_SITES = ['components/admin/AmenityTypesTab.tsx'] as const;
 
 /** Files allowed to contain `<input type="checkbox">`: the component itself, and the switch. */
 const OWNERS = ['components/ui/Checkbox.tsx', 'components/ui/Switch.tsx'] as const;
@@ -37,6 +43,8 @@ const OWNERS = ['components/ui/Checkbox.tsx', 'components/ui/Switch.tsx'] as con
 const RAW_INPUT = /<input\b[\s\S]{0,300}?type="checkbox"/;
 /** Either the sibling import (`./Checkbox`) or the alias one. */
 const CHECKBOX_IMPORT = /from '(\.\/|@\/components\/ui\/)Checkbox'/;
+/** The switch, by the same two import shapes. */
+const SWITCH_IMPORT = /from '(\.\/|@\/components\/ui\/)Switch'/;
 
 function source(relative: string): string {
   return readFileSync(join(SRC, relative), 'utf8');
@@ -59,6 +67,15 @@ describe('every checkbox in the product is the shared one', () => {
       const text = source(site);
       expect(CHECKBOX_IMPORT.test(text)).toBe(true);
       expect(text).toContain('<CheckboxBox');
+      expect(RAW_INPUT.test(text)).toBe(false);
+    });
+  }
+
+  for (const site of SWITCH_SITES) {
+    it(`${site} renders the shared Switch instead of a native input`, () => {
+      const text = source(site);
+      expect(SWITCH_IMPORT.test(text)).toBe(true);
+      expect(text).toContain('<Switch');
       expect(RAW_INPUT.test(text)).toBe(false);
     });
   }
