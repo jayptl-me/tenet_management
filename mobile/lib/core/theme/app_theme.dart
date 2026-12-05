@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'motion.dart';
@@ -325,6 +325,15 @@ class AppTheme {
           fontWeight: FontWeight.w800,
           color: t.text,
         ),
+      ),
+      // material_ui 1.12.0 (30 Nov 2026) moved the dialog/sheet barrier from
+      // Colors.black54 to ColorScheme.scrim at 32% (lighter). Pinned to keep
+      // today's dimming; the lighter scrim is its own look pick later.
+      dialogTheme: const DialogThemeData(
+        barrierColor: Colors.black54,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        modalBarrierColor: Colors.black54,
       ),
       cardTheme: CardThemeData(
         color: t.card,
