@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/motion.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantLaundryScreen extends ConsumerStatefulWidget {
   const TenantLaundryScreen({super.key, this.now});
@@ -53,6 +55,25 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOut,
     );
+  }
+
+  /// Opens our own time sheet. It only returns a time when the resident
+  /// presses Confirm, so dismissing it leaves the booking exactly as it was.
+  Future<void> _pickTime() async {
+    final motion = Motion.of(context);
+    final picked = await showModalBottomSheet<TimeOfDay>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      sheetAnimationStyle: AnimationStyle(
+        duration: motion.large,
+        curve: MotionCurves.overshoot,
+        reverseDuration: motion.exit,
+        reverseCurve: MotionCurves.inSoft,
+      ),
+      builder: (_) => _TimePickerSheet(initial: _time),
+    );
+    if (picked != null && mounted) setState(() => _time = picked);
   }
 
   Future<void> _load() async {
@@ -109,9 +130,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
       _notesController.clear();
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Laundry slot booked')),
-        );
+        Toast.show(context, 'Laundry slot booked', type: ToastType.success);
       }
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -152,21 +171,15 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
       await ref.read(tenantRepositoryProvider).cancelLaundrySlot(slotId);
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Laundry slot cancelled')),
-        );
+        Toast.show(context, 'Laundry slot cancelled', type: ToastType.success);
       }
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        Toast.show(context, e.message, type: ToastType.error);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(userErrorMessage(e))),
-        );
+        Toast.show(context, userErrorMessage(e), type: ToastType.error);
       }
     } finally {
       if (mounted) setState(() => _cancellingId = null);
@@ -189,9 +202,11 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
           moment != null &&
           moment.isAfter(now);
     }).toList()
-      ..sort((a, b) => '${a['slotDate']} ${a['slotTime']}'.compareTo(
-            '${b['slotDate']} ${b['slotTime']}',
-          ));
+      ..sort(
+        (a, b) => '${a['slotDate']} ${a['slotTime']}'.compareTo(
+          '${b['slotDate']} ${b['slotTime']}',
+        ),
+      );
     final nextSlot = activeSlots.isEmpty ? null : activeSlots.first;
     final nextSlotId = nextSlot == null
         ? ''
@@ -268,10 +283,13 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                                               width: 16,
                                               height: 16,
                                               child: CircularProgressIndicator(
-                                                  strokeWidth: 2),
+                                                strokeWidth: 2,
+                                              ),
                                             )
-                                          : const Icon(Icons.close,
-                                              color: AppTheme.danger),
+                                          : const Icon(
+                                              Icons.close,
+                                              color: AppTheme.danger,
+                                            ),
                                     ),
                                   ],
                                 ),
@@ -292,9 +310,10 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const Text('Book a slot',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.w800)),
+                              const Text(
+                                'Book a slot',
+                                style: TextStyle(fontWeight: FontWeight.w800),
+                              ),
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: Text(formatDate(_date)),
@@ -303,8 +322,9 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                                   final picked = await showDatePicker(
                                     context: context,
                                     firstDate: DateTime.now(),
-                                    lastDate: DateTime.now()
-                                        .add(const Duration(days: 30)),
+                                    lastDate: DateTime.now().add(
+                                      const Duration(days: 30),
+                                    ),
                                     initialDate: _date,
                                   );
                                   if (picked != null) {
@@ -316,15 +336,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                                 contentPadding: EdgeInsets.zero,
                                 title: Text(_time.format(context)),
                                 trailing: const Icon(Icons.schedule),
-                                onTap: () async {
-                                  final picked = await showTimePicker(
-                                    context: context,
-                                    initialTime: _time,
-                                  );
-                                  if (picked != null) {
-                                    setState(() => _time = picked);
-                                  }
-                                },
+                                onTap: _pickTime,
                               ),
                               Padding(
                                 padding:
@@ -338,17 +350,22 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                                       children: [
                                         IconButton(
                                           icon: const Icon(
-                                              Icons.remove_circle_outline),
+                                            Icons.remove_circle_outline,
+                                          ),
                                           onPressed: _items > 1
                                               ? () => setState(() => _items--)
                                               : null,
                                         ),
-                                        Text('$_items',
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.bold)),
+                                        Text(
+                                          '$_items',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
                                         IconButton(
                                           icon: const Icon(
-                                              Icons.add_circle_outline),
+                                            Icons.add_circle_outline,
+                                          ),
                                           onPressed: _items < 30
                                               ? () => setState(() => _items++)
                                               : null,
@@ -372,7 +389,8 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                               FilledButton(
                                 onPressed: _booking ? null : _book,
                                 child: Text(
-                                    _booking ? 'Booking...' : 'Book laundry'),
+                                  _booking ? 'Booking...' : 'Book laundry',
+                                ),
                               ),
                             ],
                           ),
@@ -439,10 +457,13 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                                             width: 16,
                                             height: 16,
                                             child: CircularProgressIndicator(
-                                                strokeWidth: 2),
+                                              strokeWidth: 2,
+                                            ),
                                           )
-                                        : const Icon(Icons.close,
-                                            color: AppTheme.danger),
+                                        : const Icon(
+                                            Icons.close,
+                                            color: AppTheme.danger,
+                                          ),
                                   ),
                                 ],
                               ],
@@ -451,6 +472,161 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                         }),
                     ],
                   ),
+      ),
+    );
+  }
+}
+
+/// The time sheet the resident actually sees: two of our own wheels, in the
+/// theme's own colours, with the chosen time read back as a sentence above
+/// them. It returns a [TimeOfDay] only when Confirm is pressed, so a scroll
+/// that is dismissed never becomes a booked time.
+class _TimePickerSheet extends StatefulWidget {
+  const _TimePickerSheet({required this.initial});
+
+  final TimeOfDay initial;
+
+  @override
+  State<_TimePickerSheet> createState() => _TimePickerSheetState();
+}
+
+class _TimePickerSheetState extends State<_TimePickerSheet> {
+  static const _rowHeight = 44.0;
+  static const _wheelHeight = _rowHeight * 4;
+
+  late final FixedExtentScrollController _hourController =
+      FixedExtentScrollController(initialItem: widget.initial.hour);
+  late final FixedExtentScrollController _minuteController =
+      FixedExtentScrollController(initialItem: widget.initial.minute);
+
+  @override
+  void dispose() {
+    _hourController.dispose();
+    _minuteController.dispose();
+    super.dispose();
+  }
+
+  TimeOfDay get _selected => TimeOfDay(
+        hour: _hourController.selectedItem,
+        minute: _minuteController.selectedItem,
+      );
+
+  Widget _wheel({
+    required String semanticsLabel,
+    required FixedExtentScrollController controller,
+    required int count,
+    required String Function(int value) label,
+  }) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: semanticsLabel,
+      child: SizedBox(
+        width: 96,
+        height: _wheelHeight,
+        child: ListWheelScrollView.useDelegate(
+          controller: controller,
+          itemExtent: _rowHeight,
+          physics: const FixedExtentScrollPhysics(),
+          onSelectedItemChanged: (_) => setState(() {}),
+          childDelegate: ListWheelChildBuilderDelegate(
+            childCount: count,
+            builder: (context, index) => Center(
+              child: Text(
+                label(index),
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Laundry time',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Scroll to the hour and minute, then confirm.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _selected.format(context),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: tokens.accent,
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _wheel(
+                  semanticsLabel: 'Hour',
+                  controller: _hourController,
+                  count: 24,
+                  label: (value) => value.toString().padLeft(2, '0'),
+                ),
+                Text(
+                  ':',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                _wheel(
+                  semanticsLabel: 'Minute',
+                  controller: _minuteController,
+                  count: 60,
+                  label: (value) => value.toString().padLeft(2, '0'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(context).pop(_selected),
+                    child: const Text('Confirm'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

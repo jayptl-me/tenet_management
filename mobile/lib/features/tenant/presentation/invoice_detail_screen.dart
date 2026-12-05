@@ -10,6 +10,7 @@ import '../../../core/network/open_bytes_web.dart'
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantInvoiceDetailScreen extends ConsumerStatefulWidget {
   const TenantInvoiceDetailScreen({super.key, required this.invoiceId});
@@ -98,19 +99,11 @@ class _TenantInvoiceDetailScreenState
       } else {
         final path = await openOrSaveBytes(bytes: bytes, fileName: fileName);
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('PDF saved: $path')),
-        );
+        Toast.show(context, 'PDF saved: $path', type: ToastType.success);
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            userErrorMessage(e),
-          ),
-        ),
-      );
+      Toast.show(context, userErrorMessage(e), type: ToastType.error);
     } finally {
       if (mounted) setState(() => _pdfLoading = false);
     }

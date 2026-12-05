@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/payment_receipt.dart';
 import '../../../core/network/open_bytes.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/payment_receipt_card.dart';
 import '../../shared/widgets/portal_widgets.dart';
@@ -381,9 +382,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     if (!ok) {
       await Clipboard.setData(ClipboardData(text: link));
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open UPI app. Link copied.')),
-      );
+      Toast.show(context, 'Could not open UPI app. Link copied.');
     }
   }
 
@@ -392,9 +391,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     if (upi == null || upi.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: upi));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('UPI ID copied: $upi')),
-    );
+    Toast.show(context, 'UPI ID copied: $upi', type: ToastType.success);
   }
 
   @override
@@ -788,8 +785,10 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                                 await Clipboard.setData(
                                     ClipboardData(text: utr));
                                 if (!ctx.mounted) return;
-                                ScaffoldMessenger.of(ctx).showSnackBar(
-                                  SnackBar(content: Text('UTR copied: $utr')),
+                                Toast.show(
+                                  ctx,
+                                  'UTR copied: $utr',
+                                  type: ToastType.success,
                                 );
                               },
                             ),
@@ -861,13 +860,11 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
 
     if (!mounted) return;
     if (receiptError != null || raw == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            receiptError ??
-                'The receipt could not be loaded. Try again in a moment.',
-          ),
-        ),
+      Toast.show(
+        context,
+        receiptError ??
+            'The receipt could not be loaded. Try again in a moment.',
+        type: ToastType.error,
       );
       return;
     }

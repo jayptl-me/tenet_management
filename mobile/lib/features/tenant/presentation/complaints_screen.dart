@@ -8,6 +8,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantComplaintsScreen extends ConsumerStatefulWidget {
   const TenantComplaintsScreen(
@@ -94,15 +95,11 @@ class _TenantComplaintsScreenState
         initialCategory: initialCategory,
       ),
     ).then((submitted) {
-      if (submitted == true && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Complaint submitted successfully.'),
-            backgroundColor: AppTheme.brand,
-          ),
-        );
-        _load();
-      }
+      if (!mounted) return;
+      if (submitted != true) return;
+      Toast.show(context, 'Complaint submitted successfully.',
+          type: ToastType.success);
+      _load();
     });
   }
 

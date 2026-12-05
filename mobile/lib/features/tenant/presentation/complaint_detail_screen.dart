@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantComplaintDetailScreen extends ConsumerStatefulWidget {
   const TenantComplaintDetailScreen({super.key, required this.complaintId});
@@ -56,9 +57,7 @@ class _TenantComplaintDetailScreenState
 
   Future<void> _showAddPhotoDialog(int currentCount) async {
     if (currentCount >= 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Maximum 5 photos already attached.')),
-      );
+      Toast.show(context, 'Maximum 5 photos already attached.');
       return;
     }
 
@@ -78,15 +77,15 @@ class _TenantComplaintDetailScreenState
       );
       await repository.appendComplaintPhotos(widget.complaintId, [url]);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Photo attached successfully')),
+      Toast.show(
+        context,
+        'Photo attached successfully',
+        type: ToastType.success,
       );
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userErrorMessage(e))),
-      );
+      Toast.show(context, userErrorMessage(e), type: ToastType.error);
     }
   }
 
