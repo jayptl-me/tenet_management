@@ -32,7 +32,7 @@ import { humanizeMonthText, formatMonthLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
