@@ -27,9 +27,7 @@ const SOURCE = readFileSync(join(__dirname, 'TimePicker.tsx'), 'utf8');
 
 /** Source with block and line comments removed, so a note cannot satisfy a check. */
 function withoutComments(text: string): string {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+  return text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
 }
 
 const CODE = withoutComments(SOURCE);
@@ -162,10 +160,7 @@ describe('the first chip names the time it writes', () => {
   });
 
   it('goes red on the duplicate label (negative control)', () => {
-    const old = SOURCE.replace(
-      '{ label: now, time: now },',
-      "{ label: 'Now', time: now },",
-    );
+    const old = SOURCE.replace('{ label: now, time: now },', "{ label: 'Now', time: now },");
     expect(old).not.toBe(SOURCE);
     expect(readsClockForFirstChip(old)).toBe(false);
   });
