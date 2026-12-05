@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import { classifyOverpay, isOverpay } from '../lib/offline-payment-guard.js';
+
+/**
+ * Every branch of the overpay decision, tested directly.
+ *
+ * The end-to-end suite reaches the settled, status-lag and genuine-overpay
+ * branches, but not the two that need the invoice to change between the
+ * request's first read and the re-read it makes after refusing the amount.
+ * Those are exactly the branches a regression would silently lose.
+ */
+
+const STABLE = (paidAmount: number, status: string) => ({ paidAmount, status });
+
+describe('isOverpay', () => {
+  it('refuses an amount a fraction of a paisa above the balance', () => {
+    // The tolerance is half a paisa, so a third decimal of float noise is not
+    // an overpay while a real extra paisa is.
+    expect(isOverpay(5000.001, 5000)).toBe(false);
+    expect(isOverpay(5000.005, 5000)).toBe(true);
+  });
+
+  it('accepts an amount that fits, including both paise digits', () => {
+    expect(isOverpay(4999.99, 5000)).toBe(false);
+    expect(isOverpay(5000, 5000)).toBe(false);
+  });
+});
+
+describe('classifyOverpay', () => {
+  it('treats a settled ledger as a conflict whatever else moved', () => {
+    expect(
+      classifyOverpay({
+        balance: 0,
+        paidAmount: 9000,
+        invoiceStatus: 'sent',
+        reread: STABLE(9000, 'sent'),
+      }),
+    ).toEqual({ kind: 'conflict', reason: 'settled' });
+  });
+
+  it('treats an amount typed against an older displayed balance as a stale view', () => {
+    // The shape no movement guard can see: the winner collected and its status
+    // re-sync landed, so both reads agree. The client is the only witness.
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 4000,
+        invoiceStatus: 'partial',
+        expectedBalance: 9000,
+        reread: STABLE(4000, 'partial'),
+      }),
+    ).toEqual({ kind: 'conflict', reason: 'client-view' });
+  });
+
+  it('treats a ledger that grew between the two reads as a conflict', () => {
+    // ONLY the ledger moved: status unchanged, no displayed balance to compare.
+    // Deleting the ledger guard makes this case answer "genuine overpay".
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 4000,
+        invoiceStatus: 'partial',
+        reread: STABLE(6000, 'partial'),
+      }),
+    ).toEqual({ kind: 'conflict', reason: 'ledger-moved' });
+  });
+
+  it('ignores ledger movement smaller than a paisa', () => {
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 4000,
+        invoiceStatus: 'partial',
+        reread: STABLE(4000.001, 'partial'),
+      }),
+    ).toEqual({ kind: 'genuine-overpay' });
+  });
+
+  it('treats a status that moved between the two reads as a conflict', () => {
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 0,
+        invoiceStatus: 'sent',
+        reread: STABLE(0, 'paid'),
+      }),
+    ).toEqual({ kind: 'conflict', reason: 'status-moved' });
+  });
+
+  it('treats paid rows on a row that still claims none as a lagging re-sync', () => {
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 4000,
+        invoiceStatus: 'sent',
+        reread: STABLE(4000, 'sent'),
+      }),
+    ).toEqual({ kind: 'conflict', reason: 'status-lag' });
+  });
+
+  it('keeps the genuine overpay when the invoice is fully re-synced and the client agrees', () => {
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 4000,
+        invoiceStatus: 'partial',
+        expectedBalance: 5000,
+        reread: STABLE(4000, 'partial'),
+      }),
+    ).toEqual({ kind: 'genuine-overpay' });
+  });
+
+  it('keeps the genuine overpay when the client sends no expected balance', () => {
+    // Backwards compatibility: absent behaves exactly as the route did before
+    // the field existed, even on the ledger shape a completed re-sync leaves.
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 4000,
+        invoiceStatus: 'partial',
+        reread: STABLE(4000, 'partial'),
+      }),
+    ).toEqual({ kind: 'genuine-overpay' });
+  });
+
+  it('does not call a displayed balance stale when it is within half a paisa', () => {
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 0,
+        invoiceStatus: 'sent',
+        expectedBalance: 5000.001,
+        reread: STABLE(0, 'sent'),
+      }),
+    ).toEqual({ kind: 'genuine-overpay' });
+  });
+
+  it('treats a displayed balance above the office one as stale even a paisa above', () => {
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 0,
+        invoiceStatus: 'sent',
+        expectedBalance: 5000.01,
+        reread: STABLE(0, 'sent'),
+      }),
+    ).toEqual({ kind: 'conflict', reason: 'client-view' });
+  });
+});

@@ -774,10 +774,13 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     expect(paidRows).toHaveLength(1);
   });
 
-  it('two simultaneous partial collections over one invoice settle as a win and a reload', async () => {
-    // A real interleaving: 4000 and 6000 against a fresh 9000 invoice. However
-    // the two land, one collection records and the other is refused with the
-    // reload answer — never the blaming 400.
+  it('two simultaneous partial collections settle as a win and a reload, decided by the reservation', async () => {
+    // This is the reservation guard's test: both requests read the invoice
+    // before either writes, so the atomic balance reservation is what makes
+    // exactly one of them land. The mid-request movement guard cannot fire
+    // here, and its own test is the unit case in
+    // `offline-payment-guard.test.ts` ("a ledger that grew between the two
+    // reads").
     const { adminToken } = await seedAdmin();
     const { tenantId } = await seedResident('cash-partial-race');
     const invoiceId = await seedInvoice(tenantId, '2026-12', 9000);
@@ -788,18 +791,19 @@ describe('Loop closures: every state change a human waits on notifies them', () 
       req('POST', '/api/v1/payments/offline', adminToken, { ...base, amount: 6000 }),
     ]);
     expect([first.status, second.status].sort()).toEqual([201, 409]);
-    for (const [amount, res] of [
-      [4000, first],
-      [6000, second],
-    ] as const) {
+    for (const res of [first, second]) {
       if (res.status === 409) {
         expect((res.json.error as Record<string, unknown>).code).toBe('PAYMENT_BALANCE_CONFLICT');
-        expect(amount).toBeGreaterThan(0);
+      } else {
+        expect(res.status).toBe(201);
       }
     }
 
-    const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
+    const paidRows = (await Payment.find({ invoiceId, status: 'paid' }).lean()) as unknown as AnyDoc[];
     expect(paidRows).toHaveLength(1);
+    // Exactly one collection was recorded, and it is one of the two amounts
+    // that were sent - never a number the server invented.
+    expect([4000, 6000]).toContain(paidRows[0].amount);
   });
 
   it('a cancelled invoice is still refused as not payable, never swallowed as a conflict', async () => {

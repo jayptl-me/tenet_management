@@ -18,6 +18,7 @@ import { logger } from '../lib/logger.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
 import { invoicePaymentType } from '../lib/money.js';
+import { classifyOverpay, isOverpay } from '../lib/offline-payment-guard.js';
 import {
   updateInvoicePaymentStatus,
   findOpenInvoicePaymentRow,
@@ -635,41 +636,18 @@ payments.post(
       );
     }
 
-    if (body.amount > balance + 0.001) {
+    if (isOverpay(body.amount, balance)) {
       const traceBase = {
         invoiceId: body.invoiceId,
         amount: body.amount,
         balance,
         paidAmount: settlement.paidAmount,
       };
-      // A settled ledger: no balance left, but the row is still readable as
-      // payable. Either a concurrent collection won, or the invoice status
-      // re-sync lagged. Both mean "reload", not "your amount is invalid".
-      if (balance <= 0.001 && settlement.paidAmount > 0) {
-        return paymentBalanceConflict(c, { ...traceBase, reason: 'settled' });
-      }
-
-      // A PARTIAL winner leaves a balance this request still exceeds. Re-read
-      // both once: if the ledger grew or the invoice status moved since this
-      // request read them above, another collection landed while it was in
-      // flight, so the office should reload rather than re-type an amount.
-      // A status that still claims no money moved ("draft"/"sent"/"overdue")
-      // while the ledger holds paid rows is the same signal from a lagging
-      // re-sync — the shape the reconciliation sweep tolerates at
-      // payments.ts:746-755 — so it answers the same way.
-      //
-      // A re-sync that has ALREADY landed leaves none of those marks: the
-      // invoice reads "partial" and the ledger and status are stable between
-      // the two reads, which is exactly what a settled collection leaves
-      // behind. The one number that still differs is the balance the operator
-      // was looking at, so the client reports it: a displayed balance above
-      // the office's means the amount was typed against a stale number.
-      const staleClientView =
-        body.expectedBalance != null && body.expectedBalance > balance + 0.001;
-      if (staleClientView) {
-        return paymentBalanceConflict(c, { ...traceBase, reason: 'client-view' });
-      }
-
+      // Re-read both numbers once, because the answer depends on whether
+      // another collection landed while this request was open. The re-read runs
+      // for every overpay refusal, the settled one included, so that the whole
+      // decision lives in one unit-tested function instead of in a call order;
+      // refusals are rare and both reads are indexed.
       const [freshSettlement, freshInvoiceRaw] = await Promise.all([
         getInvoiceSettlement(body.invoiceId, invoiceTotal),
         invoiceFindOne(safeFilter({ _id: new mongoose.Types.ObjectId(body.invoiceId) })),
@@ -677,13 +655,15 @@ payments.post(
       const freshStatus = String(
         (freshInvoiceRaw as Record<string, unknown> | null)?.status ?? invoiceStatus,
       );
-      const ledgerMoved = freshSettlement.paidAmount > settlement.paidAmount + 0.001;
-      const statusMoved = freshStatus !== invoiceStatus;
-      const staleStatusWithPayments =
-        settlement.paidAmount > 0 &&
-        (invoiceStatus === 'draft' || invoiceStatus === 'sent' || invoiceStatus === 'overdue');
-      if (ledgerMoved || statusMoved || staleStatusWithPayments) {
-        return paymentBalanceConflict(c, { ...traceBase, reason: 'stale-view' });
+      const outcome = classifyOverpay({
+        balance,
+        paidAmount: settlement.paidAmount,
+        invoiceStatus,
+        expectedBalance: body.expectedBalance,
+        reread: { paidAmount: freshSettlement.paidAmount, status: freshStatus },
+      });
+      if (outcome.kind === 'conflict') {
+        return paymentBalanceConflict(c, { ...traceBase, reason: outcome.reason });
       }
 
       // A genuine overpay against a partly-due invoice with a STABLE ledger:
