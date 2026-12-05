@@ -87,7 +87,10 @@ export function ContentFrame({
     <NestedFrameContext.Provider value={true}>
       <div
         className={clsx(
-          'mx-auto w-full px-6 pb-24',
+          // `pt-6` is the room under the sticky top bar. The picture review of the Notices list
+          // (2026-12-05) measured the page title sitting flush against that bar's border, and every
+          // admin page begins with its title, so the 24px belongs here once rather than in nine pages.
+          'mx-auto w-full px-6 pt-6 pb-24',
           fullWidth ? 'max-w-none' : BAND_MAX_WIDTH_CLASS,
           className,
         )}
