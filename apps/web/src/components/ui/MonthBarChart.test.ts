@@ -63,8 +63,17 @@ describe('the month history picks its shape from the months it has', () => {
     expect(monthChartShape(1)).toBe('sparkline');
   });
 
+  it('says the figure out loud when no month has a value', () => {
+    expect(monthChartShape(6, false)).toBe('flat');
+    expect(monthChartShape(6, true)).toBe('bars');
+  });
+
   it('goes red if two months are made into a chart (negative control)', () => {
     expect(monthChartShape(2)).not.toBe('bars');
+  });
+
+  it('goes red if six zero months are made into bars (negative control)', () => {
+    expect(monthChartShape(6, false)).not.toBe('bars');
   });
 });
 
@@ -131,6 +140,28 @@ describe('below three months the panel is a number with a sparkline', () => {
 
   it('goes red if the bar shape is forced back on two points (negative control)', () => {
     expect(TWO_MONTHS).not.toContain('data-chart-shape="bars"');
+  });
+});
+
+describe('a history with nothing in it says so instead of drawing an axis of zeros', () => {
+  const ALL_ZERO = render({
+    data: [{ collected: 0 }, { collected: 0 }, { collected: 0 }],
+    labels: ['Oct', 'Nov', 'Dec'],
+    isCurrency: true,
+  });
+
+  it('is the flat shape: the muted figure and one sentence, no bars and no gridline', () => {
+    expect(ALL_ZERO).toContain('data-chart-shape="flat"');
+    expect(ALL_ZERO).not.toContain('data-month-bar="true"');
+    expect(ALL_ZERO).not.toContain('bg-(--chart-grid)');
+    expect(ALL_ZERO).toContain('Nothing was recorded in the 3 months shown.');
+    expect(ALL_ZERO).toContain(ZERO_INK);
+  });
+
+  it('goes red if a zero history is drawn as bars again (negative control)', () => {
+    // The money panel of 2026-12-05: six zero months under ₹1 and ₹0 gridlines.
+    expect(ALL_ZERO).not.toContain('data-chart-shape="bars"');
+    expect(SIX_MONTHS).toContain('data-chart-shape="bars"');
   });
 });
 

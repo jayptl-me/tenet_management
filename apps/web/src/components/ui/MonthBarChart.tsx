@@ -28,10 +28,17 @@ export interface MonthBarChartProps {
   isCurrency?: boolean;
 }
 
-export type MonthChartShape = 'bars' | 'sparkline';
+export type MonthChartShape = 'bars' | 'sparkline' | 'flat';
 
-export function monthChartShape(months: number): MonthChartShape {
-  return months >= 3 ? 'bars' : 'sparkline';
+/**
+ * Three months or more get bars. Below three the number keeps a sparkline behind it. A history with
+ * no value at all in any month is `flat`: a bar chart of zeros needs an axis made of zeros, and a
+ * fabricated axis is worse than saying the figure out loud (the 2026-12-05 money panel drew ₹1 and
+ * ₹0 gridlines over six empty bars).
+ */
+export function monthChartShape(months: number, hasValue = true): MonthChartShape {
+  if (months < 3) return 'sparkline';
+  return hasValue ? 'bars' : 'flat';
 }
 
 /**
@@ -58,6 +65,10 @@ export function formatMonthValue(value: number, isCurrency: boolean): string {
  * row beneath so every month keeps its number. In our own code with the design
  * tokens; the structure follows Plausible (one graph, the figures beneath) and
  * Sentry (the number is never far from its shape), the look is ours.
+ *
+ * Three shapes, chosen from the months and the values: `bars`, `sparkline` for
+ * fewer than three months, and `flat` when nothing at all was recorded, which
+ * says the figure out loud instead of inventing an axis to draw zeros on.
  */
 export function MonthBarChart({
   data,
@@ -70,8 +81,27 @@ export function MonthBarChart({
 
   if (data.length === 0) return null;
 
-  if (monthChartShape(data.length) === 'sparkline') {
-    const primary = series[0];
+  const hasValue = data.some((row) => series.some((s) => (row[s.key] ?? 0) > 0));
+  const shape = monthChartShape(data.length, hasValue);
+  const primary = series[0];
+
+  if (shape === 'flat') {
+    return (
+      <div data-chart-shape="flat" className="flex min-h-[200px] flex-col justify-center gap-2">
+        <span
+          data-zero="true"
+          className={clsx('font-display text-3xl font-bold tracking-tight tabular-nums', ZERO_INK)}
+        >
+          {formatMonthValue(0, isCurrency)}
+        </span>
+        <p className="text-2xs max-w-[36ch] leading-relaxed font-medium text-(--color-text-muted)">
+          Nothing was recorded in the {data.length} months shown.
+        </p>
+      </div>
+    );
+  }
+
+  if (shape === 'sparkline') {
     const values = primary ? data.map((row) => row[primary.key] ?? 0) : [];
     const latest = values[values.length - 1] ?? 0;
     const latestLabel = labels[labels.length - 1] ?? '';
