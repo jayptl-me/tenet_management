@@ -201,7 +201,9 @@ describe('an empty time field shows the mask', () => {
       if (value === undefined) {
         problems.push('the segment input does not take its value from the draft');
       } else if (/\|\||\?\?/.test(value)) {
-        problems.push(`the segment value carries a fallback (${value.trim()}), which can show a dash`);
+        problems.push(
+          `the segment value carries a fallback (${value.trim()}), which can show a dash`,
+        );
       }
     }
     return problems;

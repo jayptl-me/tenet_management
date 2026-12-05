@@ -30,10 +30,7 @@ export function TimeChips({ value, onPick }: TimeChipsProps) {
      moment, and nothing on the chip said which it was. The date-time picker's own footer button
      is the one place "Now" belongs, because there it sets the date as well. */
   const now = currentTimeHHmm();
-  const chips = [
-    { label: now, time: now },
-    ...QUICK_TIMES.map((time) => ({ label: time, time })),
-  ];
+  const chips = [{ label: now, time: now }, ...QUICK_TIMES.map((time) => ({ label: time, time }))];
 
   return (
     <div className="flex flex-wrap gap-1.5">

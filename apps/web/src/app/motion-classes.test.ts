@@ -52,9 +52,7 @@ function declaredClasses(css: string): Array<{ name: string; line: number }> {
  * scanner cannot see is not a rule, so the scanner does not read prose.
  */
 function withoutComments(text: string): string {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+  return text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
 }
 
 /**
@@ -153,8 +151,6 @@ describe('the stylesheet ships only gestures the app performs', () => {
       '  }',
       '}',
     ].join('\n');
-    expect(unusedClasses(indented, new Map())).toEqual([
-      'motion-dead-gesture (globals.css:2)',
-    ]);
+    expect(unusedClasses(indented, new Map())).toEqual(['motion-dead-gesture (globals.css:2)']);
   });
 });
