@@ -21,7 +21,7 @@ import { Tenant } from '../models/tenant.js';
 import { Invoice } from '../models/invoice.js';
 import { signAccessToken } from '../lib/jwt.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
-import paymentRoutes from '../routes/payments.js';
+import paymentRoutes, { offlinePaymentSchema } from '../routes/payments.js';
 
 type Json = Record<string, unknown>;
 type AnyDoc = Record<string, unknown>;
@@ -255,7 +255,7 @@ describe('Payment boundary validation survives zod 4', () => {
     expect(fields(res.json)).toHaveProperty('status');
   });
 
-  it('NEGATIVE CONTROL: a loose copy accepts what the strict boundary refuses', () => {
+  it('NEGATIVE CONTROL: production strict schema refuses the extra key, a loose copy accepts it', () => {
     // Mirrors offlinePaymentSchema's fields without the strict wrapper.
     const loose = z.object({
       tenantId: z.string().min(1),
@@ -267,18 +267,9 @@ describe('Payment boundary validation survives zod 4', () => {
     const withExtra = offlineBody('tenant-1', 'invoice-1', 5000);
     (withExtra as Json).amountTamperedBy = 'client';
     expect(loose.safeParse(withExtra).success).toBe(true);
-    // The production schema must refuse the same payload. If this line fails,
-    // the strict guard was removed and the refusal cases above are not real.
-    expect(
-      z
-        .strictObject({
-          tenantId: z.string().min(1),
-          invoiceId: z.string().min(1),
-          amount: z.number().min(0.01),
-          method: z.enum(['cash', 'bank_transfer', 'other', 'upi']),
-          paidAt: z.string().datetime('Must be ISO 8601 date string'),
-        })
-        .safeParse(withExtra).success,
-    ).toBe(false);
+    // The schema production actually mounts must refuse the same payload. If
+    // `strictObject` is swapped for `object`, this line fails and the refusal
+    // case above is no longer real.
+    expect(offlinePaymentSchema.safeParse(withExtra).success).toBe(false);
   });
 });

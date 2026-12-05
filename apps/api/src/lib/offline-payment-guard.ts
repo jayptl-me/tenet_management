@@ -11,7 +11,7 @@
  * Pure: no clock, no database, no logger.
  */
 
-/** Half a paisa. Every money value the office reports is rounded to 2 decimals. */
+/** A tenth of a paisa of float tolerance, inert at 2 dp. Every money value the office reports is rounded to 2 decimals. */
 const PAISE = 0.001;
 
 /** Statuses an invoice can still be collected against. */
@@ -31,6 +31,7 @@ export type OverpayOutcome =
       reason: 'settled' | 'client-view' | 'ledger-moved' | 'status-moved-paid' | 'status-lag';
     }
   | { kind: 'no-longer-payable'; status: string }
+  | { kind: 'not-found' }
   | { kind: 'genuine-overpay' };
 
 export interface OverpayInput {
@@ -42,11 +43,16 @@ export interface OverpayInput {
   invoiceStatus: string;
   /**
    * The balance the operator was shown, when the client reports it. Absent
-   * behaves exactly as this route did before the field existed.
+   * does not restore the old answer: the settled, already-paid and
+   * lagging-status 409s apply to every client. This field only adds the
+   * stale-shown-balance 409.
    */
   expectedBalance?: number;
-  /** The same two numbers, read again while the request was in flight. */
-  reread: { paidAmount: number; status: string };
+  /**
+   * The same two numbers, read again while the request was in flight. A null
+   * status means the invoice no longer exists at that read.
+   */
+  reread: { paidAmount: number; status: string | null };
 }
 
 /**
@@ -60,6 +66,11 @@ export interface OverpayInput {
  */
 export function classifyOverpay(input: OverpayInput): OverpayOutcome {
   const { balance, paidAmount, invoiceStatus, expectedBalance, reread } = input;
+
+  // The invoice was deleted between the two reads. A request arriving a moment
+  // later would find nothing to collect against (404), so this is not a
+  // wrong-amount complaint either.
+  if (reread.status == null) return { kind: 'not-found' };
 
   // Nothing left to collect: no amount is valid, and "reload" is the true
   // instruction whatever else moved.
@@ -94,7 +105,12 @@ export function classifyOverpay(input: OverpayInput): OverpayOutcome {
   }
 
   // Paid money against a row that still claims none is the lagging re-sync the
-  // reconciliation sweep tolerates: reload, do not blame the amount.
+  // reconciliation sweep tolerates: reload, do not blame the amount. The
+  // reload IS actionable even on a stable ledger: the invoice re-read reports
+  // total-minus-collected, so the operator sees the remainder a colleague left
+  // and can collect that. Preferring a genuine-overpay here would tell the
+  // office its amount is malformed while someone else's money is on the
+  // invoice - the bug this unit exists to fix.
   if (paidAmount > 0 && UNSETTLED_STATUSES.has(invoiceStatus)) {
     return { kind: 'conflict', reason: 'status-lag' };
   }

@@ -236,7 +236,9 @@ export function RecordPaymentModal({
     } catch (err) {
       const parsed = await parseApiError(err);
       if (parsed.code === 'PAYMENT_BALANCE_CONFLICT') {
-        idempotencyKey.current = null;
+        // The idempotency key is NOT released here: no write happened on a
+        // 409, so the key was never consumed and reusing it is safe (the
+        // full-page form only nulls it after success).
         // Another collection landed: the balance this form opened with is
         // stale, so the sheet re-reads the money BEFORE it shows the answer -
         // otherwise the operator retries the identical amount into the

@@ -106,7 +106,7 @@ describe('a conflict re-reads the money before the operator retries', () => {
     expect(MODAL_BRANCH.match(/parsed\.message/g) ?? []).toHaveLength(1);
   });
 
-  it('does the same on the full-page form, and refreshes the payments summary', () => {
+  it('refreshes the same cache key families on the full-page form', () => {
     const pageSource = readFileSync(
       join(__dirname, '../../app/(admin)/payments/new/page.tsx'),
       'utf8',

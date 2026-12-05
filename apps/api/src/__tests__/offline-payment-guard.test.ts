@@ -27,6 +27,19 @@ describe('isOverpay', () => {
 });
 
 describe('classifyOverpay', () => {
+  it('treats a null re-read (invoice deleted mid-request) as not found, not an overpay', () => {
+    // The invoice was deleted between the two reads. A request arriving a
+    // moment later would get 404; it must not be told its amount is wrong.
+    expect(
+      classifyOverpay({
+        balance: 5000,
+        paidAmount: 0,
+        invoiceStatus: 'sent',
+        reread: { paidAmount: 0, status: null },
+      }),
+    ).toEqual({ kind: 'not-found' });
+  });
+
   it('treats a settled ledger as a conflict whatever else moved', () => {
     expect(
       classifyOverpay({
@@ -152,8 +165,9 @@ describe('classifyOverpay', () => {
   });
 
   it('keeps the genuine overpay when the client sends no expected balance', () => {
-    // Backwards compatibility: absent behaves exactly as the route did before
-    // the field existed, even on the ledger shape a completed re-sync leaves.
+    // Absent does not restore the old answer in general (the settled,
+    // already-paid and lagging-status branches answer 409 for every client);
+    // on this stable, re-synced partial ledger it is still a genuine overpay.
     expect(
       classifyOverpay({
         balance: 5000,
