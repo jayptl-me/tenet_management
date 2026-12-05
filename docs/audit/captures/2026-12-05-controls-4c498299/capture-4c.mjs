@@ -78,7 +78,9 @@ async function openFirstEdit(page, listUrl) {
 async function openVisitorEdit(page, labelText) {
   await goto(page, '/visitors');
   if (labelText) {
-    const named = page.locator('a[href^="/visitors/"]:visible', { hasText: new RegExp(labelText, 'i') });
+    const named = page.locator('a[href^="/visitors/"]:visible', {
+      hasText: new RegExp(labelText, 'i'),
+    });
     if (await named.count()) {
       await named.first().click();
       await page.waitForURL(/\/visitors\/[a-f0-9]{24}$/, { timeout: 30000 });
@@ -245,7 +247,10 @@ const SCREENS = [
     name: 'toast-success',
     run: async (page) => {
       const url = await noticeCopy(page);
-      await page.locator('li.pg-toast', { hasText: 'Notice copied to clipboard' }).first().waitFor({ timeout: 10000 });
+      await page
+        .locator('li.pg-toast', { hasText: 'Notice copied to clipboard' })
+        .first()
+        .waitFor({ timeout: 10000 });
       return url;
     },
     shotDelay: 300,
@@ -254,7 +259,10 @@ const SCREENS = [
     name: 'toast-error',
     run: async (page) => {
       const url = await tenantOversizeUpload(page);
-      await page.locator('li.pg-toast', { hasText: 'File too large' }).first().waitFor({ timeout: 15000 });
+      await page
+        .locator('li.pg-toast', { hasText: 'File too large' })
+        .first()
+        .waitFor({ timeout: 15000 });
       return url;
     },
     shotDelay: 300,
@@ -264,11 +272,16 @@ const SCREENS = [
     run: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const url = await noticeCopy(page);
-      await page.locator('li.pg-toast', { hasText: 'Notice copied to clipboard' }).first().waitFor({ timeout: 10000 });
+      await page
+        .locator('li.pg-toast', { hasText: 'Notice copied to clipboard' })
+        .first()
+        .waitFor({ timeout: 10000 });
       return url;
     },
     shotDelay: 80,
-    after: async (page) => { await page.emulateMedia({ reducedMotion: 'no-preference' }); },
+    after: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    },
   },
   {
     name: 'toast-reduced-motion-cleared',
@@ -281,13 +294,18 @@ const SCREENS = [
       return url;
     },
     shotDelay: 150,
-    after: async (page) => { await page.emulateMedia({ reducedMotion: 'no-preference' }); },
+    after: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    },
   },
   {
     name: 'select-open',
     run: async (page) => {
       await goto(page, '/tenants/new');
-      const trigger = page.locator('button[role="combobox"]:visible').filter({ hasText: 'Select relation' }).first();
+      const trigger = page
+        .locator('button[role="combobox"]:visible')
+        .filter({ hasText: 'Select relation' })
+        .first();
       await trigger.waitFor({ timeout: 30000 });
       await trigger.click();
       await page.waitForSelector('[role="listbox"]', { timeout: 15000 });
@@ -299,7 +317,10 @@ const SCREENS = [
     name: 'select-picked',
     run: async (page) => {
       await goto(page, '/tenants/new');
-      const trigger = page.locator('button[role="combobox"]:visible').filter({ hasText: 'Select relation' }).first();
+      const trigger = page
+        .locator('button[role="combobox"]:visible')
+        .filter({ hasText: 'Select relation' })
+        .first();
       await trigger.waitFor({ timeout: 30000 });
       await trigger.click();
       const option = page.locator('[role="option"]').filter({ hasText: 'Friend' });
@@ -354,7 +375,10 @@ const SCREENS = [
   },
 ];
 
-const wanted = (process.env.SCREENS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const wanted = (process.env.SCREENS ?? '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 const list = wanted.length ? SCREENS.filter((s) => wanted.includes(s.name)) : SCREENS;
 
 /* ── browser ───────────────────────────────────────────────────────────── */
@@ -409,11 +433,14 @@ async function shoot(page, mode, name, url, shotDelay) {
     dataTheme: document.documentElement.getAttribute('data-theme'),
     bodyBg: getComputedStyle(document.body).backgroundColor,
   }));
-  if (seen.dataMode !== mode) throw new Error(`dataMode was "${seen.dataMode}" but the frame is ${mode}`);
+  if (seen.dataMode !== mode)
+    throw new Error(`dataMode was "${seen.dataMode}" but the frame is ${mode}`);
   await page.screenshot({ path: file, caret: 'hide', animations: 'disabled' });
   const after = await page.evaluate(() => document.documentElement.getAttribute('data-mode'));
   if (after !== mode) {
-    try { unlinkSync(file); } catch {}
+    try {
+      unlinkSync(file);
+    } catch {}
     throw new Error(`dataMode changed to "${after}" during the shot`);
   }
   const rec = {
@@ -473,9 +500,14 @@ for (const mode of MODES) {
       console.log(`PROBLEM ${screen.name} ${mode}: ${String(err).slice(0, 400)}`);
       try {
         mkdirSync(`${OUT}/_debug`, { recursive: true });
-        await page.screenshot({ path: `${OUT}/_debug/failed-${screen.name}-${mode}.png`, caret: 'hide' });
+        await page.screenshot({
+          path: `${OUT}/_debug/failed-${screen.name}-${mode}.png`,
+          caret: 'hide',
+        });
       } catch {}
-      try { if (screen.after) await screen.after(page); } catch {}
+      try {
+        if (screen.after) await screen.after(page);
+      } catch {}
     }
   }
   await ctx.close();
@@ -490,10 +522,9 @@ try {
   prior = JSON.parse(readFileSync(`${OUT}/results.json`, 'utf8'));
 } catch {}
 const ran = new Set(list.map((s) => s.name));
-const mergedFrames = [
-  ...(prior.frames ?? []).filter((f) => !ran.has(f.surface)),
-  ...frames,
-].sort((a, b) => a.surface.localeCompare(b.surface) || a.mode.localeCompare(b.mode));
+const mergedFrames = [...(prior.frames ?? []).filter((f) => !ran.has(f.surface)), ...frames].sort(
+  (a, b) => a.surface.localeCompare(b.surface) || a.mode.localeCompare(b.mode),
+);
 const mergedProblems = [
   ...(prior.problems ?? []).filter((p) => p.surface && !ran.has(p.surface)),
   ...problems,
