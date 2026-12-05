@@ -24,6 +24,7 @@ import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { useQueryClient } from '@tanstack/react-query';
 import { Input } from '@/components/ui/Input';
+import { DateTimePicker } from '@/components/ui/DateTimePicker';
 import { FormPage } from '@/components/ui/FormPage';
 import { FormCard } from '@/components/ui/FormCard';
 import { FormActions } from '@/components/ui/FormActions';
@@ -343,11 +344,12 @@ export default function EditVisitorPage() {
           divided
         >
           <FormGrid>
-            <Input
+            <DateTimePicker
               label="Expected arrival"
-              type="datetime-local"
               error={err.expectedArrival?.message}
-              {...register('expectedArrival')}
+              name="expectedArrival"
+              value={arrivalWatch ?? ''}
+              onChange={(value) => setValue('expectedArrival', value, { shouldValidate: true })}
             />
             <div className="space-y-1.5">
               <p className="text-sm font-medium text-(--color-text-primary)">Arrival summary</p>

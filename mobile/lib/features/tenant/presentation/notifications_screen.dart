@@ -9,6 +9,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantNotificationsScreen extends ConsumerStatefulWidget {
   const TenantNotificationsScreen({super.key});
@@ -83,8 +84,10 @@ class _TenantNotificationsScreenState
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Unable to mark notification read');
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Unable to mark notification read')),
+        Toast.show(
+          context,
+          'Unable to mark notification read',
+          type: ToastType.error,
         );
       }
     }
@@ -98,14 +101,17 @@ class _TenantNotificationsScreenState
         _notifications =
             _notifications.map((n) => {...n, 'isRead': true}).toList();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('All notifications marked as read')),
+      Toast.show(
+        context,
+        'All notifications marked as read',
+        type: ToastType.success,
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Unable to mark all notifications read')),
+        Toast.show(
+          context,
+          'Unable to mark all notifications read',
+          type: ToastType.error,
         );
       }
     }
@@ -160,9 +166,10 @@ class _TenantNotificationsScreenState
             TextButton.icon(
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: '$title\n\n$body'));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('Notification copied to clipboard')),
+                Toast.show(
+                  context,
+                  'Notification copied to clipboard',
+                  type: ToastType.success,
                 );
               },
               icon: const Icon(Icons.copy, size: 16),

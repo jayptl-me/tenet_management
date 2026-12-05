@@ -734,10 +734,12 @@
   }
 }
 
-@keyframes motion-rise-in {
+/* The time / date-time picker panel: the large-surface rung. 240ms in, 120ms
+   out, a 4px rise, the same two curves as everything else - no new number. */
+@keyframes motion-picker-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.985);
+    transform: translateY(4px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -745,23 +747,14 @@
   }
 }
 
-@keyframes motion-rise-out {
+@keyframes motion-picker-out {
   from {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
   to {
     opacity: 0;
-    transform: translateY(6px) scale(0.99);
-  }
-}
-
-@keyframes motion-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
+    transform: translateY(2px) scale(0.99);
   }
 }
 
@@ -781,22 +774,64 @@
   animation: motion-pop-out var(--duration-exit) var(--ease-in-soft);
 }
 
-/* A dialog, sheet or drawer arriving in the middle of the screen. Jay's own
-   settle: one small overshoot (~5%), never a wobble or a boing. */
-.motion-rise[data-state='open'] {
-  animation: motion-rise-in var(--duration-large) var(--ease-overshoot);
+/* A picker panel is the large surface: it drives the calendar and the time row
+   together, so it gets the 240ms rung. Origin comes from Radix's real anchor. */
+.motion-picker {
+  transform-origin: var(--radix-popover-content-transform-origin, top center);
 }
-.motion-rise[data-state='closed'] {
-  animation: motion-rise-out var(--duration-exit) var(--ease-in-soft);
+.motion-picker[data-state='open'] {
+  animation: motion-picker-in var(--duration-large) var(--ease-out-soft);
+}
+.motion-picker[data-state='closed'] {
+  animation: motion-picker-out var(--duration-exit) var(--ease-in-soft);
 }
 
-/* A backdrop fades only: a scaled full-screen scrim shows as a moving vignette. */
-.motion-fade[data-state='open'] {
-  animation: motion-fade-in var(--duration-hover) var(--ease-out-soft);
+/* ── M-4 · Toasts: sonner's box, our card, our motion ──────────────────────
+   Sonner owns the outer <li>, where a toast sits in the stack, and when the
+   node leaves the DOM. We own the card and how it arrives and leaves. Two
+   rules it sets are load-bearing and are respected here rather than replaced:
+   the stacking offset travels in `--y`, so every transform below reads
+   `var(--y)` first (drop it and every toast lands on one point); and the node
+   is unmounted 200ms after it is marked removed, so the exit below runs on the
+   ladder's exit rung, well inside that window, and is never clipped. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: var(--y) translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: var(--y) translateY(0) scale(1);
+  }
 }
-.motion-fade[data-state='closed'] {
-  animation: motion-fade-in var(--duration-exit) var(--ease-in-soft) reverse both;
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: var(--y) translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: var(--y) translateY(6px) scale(0.985);
+  }
 }
+
+/* Fill is `backwards` on entry so sonner keeps its own stack transition once
+   ours has played; `forwards` on exit so the last frame holds until unmount.
+   Sonner moves `--y` to its "gone" position the moment a toast is marked
+   removed, so the exit holds the resting offset: reading the gone value would
+   make the card jump before it fades. */
+.pg-toast {
+  width: 100%;
+}
+.pg-toast[data-mounted='true'] {
+  animation: toast-in var(--duration-large) var(--ease-overshoot) backwards;
+}
+.pg-toast[data-removed='true'] {
+  --y: translateY(0);
+  animation: toast-out var(--duration-exit) var(--ease-in-soft) forwards;
+}
+/* ── end M-4 · Toasts ──────────────────────────────────────────────────── */
 
 /* The press that answers: 3% in and back, on its own class so a base
    transition cannot silently override it. */
@@ -812,17 +847,16 @@
   transform: scale(0.97);
 }
 
-/* A row or card that lifts by one pixel on hover, never a jump. */
-.control-lift {
-  transition:
-    transform var(--duration-hover) var(--ease-out-soft),
-    background-color var(--duration-hover) var(--ease-out-soft),
-    border-color var(--duration-hover) var(--ease-out-soft);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .control-press:active:not(:disabled):not([data-disabled]) {
     transform: none;
+  }
+  /* A toast under reduced motion is a still frame: it appears where it
+     belongs and it is gone. No travel, no fade, no stacking slide. */
+  .pg-toast[data-mounted='true'],
+  .pg-toast[data-removed='true'] {
+    animation: none;
+    transition: none;
   }
 }
 

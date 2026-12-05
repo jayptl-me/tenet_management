@@ -31,7 +31,7 @@ import { useAuthStore } from '@/store/auth';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { parseApiError } from '@/lib/errorParser';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';

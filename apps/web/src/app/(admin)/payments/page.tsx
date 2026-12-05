@@ -24,7 +24,7 @@ import {
   useUrlStateWriter,
   readUrlDateRange,
 } from '@/hooks/useUrlState';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';

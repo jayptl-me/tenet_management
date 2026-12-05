@@ -2,12 +2,13 @@
 
 import { useRef, useState } from 'react';
 import { Wallet, Smartphone, Landmark, CircleDollarSign } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { DateTimePicker } from '@/components/ui/DateTimePicker';
 import { Textarea } from '@/components/ui/Textarea';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import type { PaymentReceiptSource } from '@/components/admin/ReceiptDocument';
@@ -369,11 +370,11 @@ export function RecordPaymentModal({
           >
             Payment Date & Time
           </label>
-          <Input
+          <DateTimePicker
             id="modal-payment-date"
-            type="datetime-local"
+            aria-label="Payment Date & Time"
             value={paidAt}
-            onChange={(e) => setPaidAt(e.target.value)}
+            onChange={setPaidAt}
             required
           />
         </div>

@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../data/tenant_repository.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantWashingMachinesScreen extends ConsumerStatefulWidget {
   const TenantWashingMachinesScreen({super.key});
@@ -150,9 +151,7 @@ class _TenantWashingMachinesScreenState
       await ref.read(tenantRepositoryProvider).claimWashingMachine(machineId);
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Machine claimed')),
-        );
+        Toast.show(context, 'Machine claimed', type: ToastType.success);
       }
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -174,9 +173,7 @@ class _TenantWashingMachinesScreenState
       await ref.read(tenantRepositoryProvider).releaseWashingMachine(machineId);
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Machine released')),
-        );
+        Toast.show(context, 'Machine released', type: ToastType.success);
       }
     } on ApiException catch (e) {
       if (!mounted) return;
