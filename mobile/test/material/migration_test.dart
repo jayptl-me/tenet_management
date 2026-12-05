@@ -14,10 +14,11 @@ import 'package:tenet_pg_portal/core/theme/app_theme.dart';
 /// guard keeps the old import from creeping back in.
 ///
 /// It also holds the one look risk the swap carried. material_ui 1.12.0 moved
-/// the dialog and sheet barrier from `Colors.black54` to the lighter
-/// `ColorScheme.scrim` at 32%. The theme pins `Colors.black54` and no call
-/// site passes its own barrier colour, so every dialog and sheet keeps today's
-/// dimming. The two widget tests prove the pin really reaches the barrier.
+/// the dialog, sheet and drawer barrier from `Colors.black54` to the lighter
+/// `ColorScheme.scrim` at 32%. The theme pins `Colors.black54` on all three and
+/// no call site passes its own barrier colour, so every dialog, sheet and
+/// drawer keeps today's dimming. The three widget tests prove the pins really
+/// reach the painted barrier.
 void main() {
   test('no file under lib imports the deprecated package:flutter/material.dart',
       () {
@@ -40,7 +41,7 @@ void main() {
     );
   });
 
-  test('every theme pins the dialog and sheet barrier colour', () {
+  test('every theme pins the dialog, sheet and drawer barrier colour', () {
     for (final id in PortalThemeId.values) {
       for (final brightness in Brightness.values) {
         final theme = AppTheme.forMode(id, brightness);
@@ -49,6 +50,8 @@ void main() {
             reason: 'dialog barrier $where');
         expect(theme.bottomSheetTheme.modalBarrierColor, expectedBarrier,
             reason: 'sheet barrier $where');
+        expect(theme.drawerTheme.scrimColor, expectedBarrier,
+            reason: 'drawer scrim $where');
       }
     }
   });
@@ -112,6 +115,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(_barrierColour(tester), expectedBarrier);
   });
+
+  testWidgets('a drawer resolves the pinned scrim colour', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: Scaffold(
+        drawer: const Drawer(child: Text('drawer')),
+        body: const SizedBox.expand(),
+      ),
+    ));
+    tester.state<ScaffoldState>(find.byType(Scaffold)).openDrawer();
+    await tester.pumpAndSettle();
+    expect(find.text('drawer'), findsOneWidget);
+    expect(_drawerScrimColour(tester), expectedBarrier);
+  });
 }
 
 /// Today's dimming, before material_ui 1.12.0 lightened it to a 32% scrim.
@@ -157,6 +174,23 @@ Color? _barrierColour(WidgetTester tester) {
     find.byType(AnimatedModalBarrier),
   );
   return barriers.last.color.value;
+}
+
+/// The drawer scrim is a [ColoredBox] painted at the drawer controller's
+/// animation value; fully open it carries the theme's scrim colour unscaled.
+/// Dialogs and sheets paint an [AnimatedModalBarrier] instead, so this only
+/// matches the drawer's translucent scrim.
+Color? _drawerScrimColour(WidgetTester tester) {
+  final scrims = tester
+      .widgetList<ColoredBox>(find.byWidgetPredicate(
+        (widget) =>
+            widget is ColoredBox &&
+            widget.color.a > 0 &&
+            widget.color.a < 1,
+      ))
+      .map((box) => box.color)
+      .toList();
+  return scrims.isEmpty ? null : scrims.first;
 }
 
 /// Every Dart file under [root], keyed by path, so the guard reads the tree
