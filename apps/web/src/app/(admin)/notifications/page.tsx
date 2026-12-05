@@ -717,7 +717,11 @@ function NotificationsContent() {
                 <EmptyState
                   icon={<Bell className="h-12 w-12" />}
                   title="No notifications sent yet"
-                  description="Compose a notification to get started"
+                  description="A broadcast reaches every resident's phone at once. Compose one and it appears here with its read count."
+                  action={{
+                    label: 'Compose a notification',
+                    onClick: () => setActiveTab('compose'),
+                  }}
                 />
               )
             }
