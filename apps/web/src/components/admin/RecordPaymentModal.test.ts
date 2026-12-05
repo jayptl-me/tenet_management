@@ -45,3 +45,57 @@ describe('the payment date field is labelled by something real', () => {
     expect(PICKER).not.toContain('htmlFor');
   });
 });
+
+/**
+ * A refusal says "Reload it before recording another collection", so the sheet
+ * has to make that true: the 409 branch must invalidate the money queries and
+ * re-read the invoice balance before it shows the message.
+ *
+ * This is a source-level guard only. `RecordPaymentModal` is a client component
+ * whose conflict path needs a mounted form, a mocked API and a query client;
+ * this suite has no DOM harness for that (the same limitation audit #8 records
+ * for the date label). The guard proves the calls are present in the conflict
+ * branch; it cannot prove they run, so the branch is separately read by hand.
+ */
+function moneyRefreshInConflictBranch(source: string, endMarkers: string[]): string {
+  const start = source.indexOf("parsed.code === 'PAYMENT_BALANCE_CONFLICT'");
+  expect(start).toBeGreaterThan(-1);
+  let end = source.length;
+  for (const marker of endMarkers) {
+    const at = source.indexOf(marker, start);
+    if (at !== -1 && at < end) end = at;
+  }
+  return source.slice(start, end);
+}
+
+describe('a conflict re-reads the money before the operator retries', () => {
+  const MODAL_BRANCH = moneyRefreshInConflictBranch(SOURCE, ['setError(parsed.message)']);
+
+  it('invalidates the invoice and dues queries in the modal conflict branch', () => {
+    expect(MODAL_BRANCH).toContain('invalidateQueries');
+    expect(MODAL_BRANCH).toContain('INVOICES_PREFIX');
+    expect(MODAL_BRANCH).toContain('TENANT_DUES_KEY');
+  });
+
+  it('re-reads the invoice balance and refills the amount from it', () => {
+    expect(MODAL_BRANCH).toMatch(/\.get\(\s*`invoices\/\$\{target\.invoiceId\}`\s*\)/);
+    expect(MODAL_BRANCH).toContain('setConflictBalance(freshBalance)');
+    expect(MODAL_BRANCH).toContain('setAmountInput(');
+  });
+
+  it('closes the sheet when the invoice turns out to be settled', () => {
+    expect(MODAL_BRANCH).toContain('freshBalance <= 0.001');
+    expect(MODAL_BRANCH).toContain('onClose()');
+  });
+
+  it('does the same on the full-page form', () => {
+    const pageSource = readFileSync(
+      join(__dirname, '../../app/(admin)/payments/new/page.tsx'),
+      'utf8',
+    );
+    const branch = moneyRefreshInConflictBranch(pageSource, ['setSubmitError(parsed.message)']);
+    expect(branch).toContain('INVOICE_MONEY_KEY(data.invoiceId)');
+    expect(branch).toContain('INVOICES_PREFIX');
+    expect(branch).toContain('TENANT_DUES_KEY(data.tenantId)');
+  });
+});

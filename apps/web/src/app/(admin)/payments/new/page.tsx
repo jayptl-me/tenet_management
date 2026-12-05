@@ -423,7 +423,18 @@ function NewPaymentForm() {
       idempotencyKey.current = null;
       router.push(createdId ? `/payments/${createdId}` : '/payments');
     } catch (err) {
-      setSubmitError((await parseApiError(err)).message);
+      const parsed = await parseApiError(err);
+      if (parsed.code === 'PAYMENT_BALANCE_CONFLICT') {
+        // Another collection landed while this form was open. The rail and the
+        // resident's dues must show the office's numbers before the operator
+        // retries; the pre-write re-read above then uses them.
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: INVOICE_MONEY_KEY(data.invoiceId) }),
+          queryClient.invalidateQueries({ queryKey: INVOICES_PREFIX }),
+          queryClient.invalidateQueries({ queryKey: TENANT_DUES_KEY(data.tenantId) }),
+        ]);
+      }
+      setSubmitError(parsed.message);
     } finally {
       submitInFlight.current = false;
       setSubmitLocked(false);

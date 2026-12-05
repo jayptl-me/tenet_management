@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Wallet, Smartphone, Landmark, CircleDollarSign } from 'lucide-react';
 import { toast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
@@ -48,6 +49,14 @@ const METHODS = [
   { value: 'bank_transfer', label: 'Bank Transfer', icon: Landmark },
   { value: 'other', label: 'Other', icon: CircleDollarSign },
 ] as const;
+
+/**
+ * The cache keys the money surfaces use. They mirror the pages that own them
+ * (`app/(admin)/invoices/[id]` and `app/(admin)/payments/new`) so a refusal
+ * here re-reads the same entries that page renders; no new data layer.
+ */
+const INVOICES_PREFIX = ['invoices'] as const;
+const TENANT_DUES_KEY = (tenantId: string) => ['tenants', tenantId, 'dues'] as const;
 
 function fmtMoney(n: number | null | undefined): string {
   if (n == null) return '₹0';
@@ -110,12 +119,21 @@ export function RecordPaymentModal({
 
   // The balance the office reported for this invoice. `null` means the office
   // did not send one, so the client never derives it.
-  const balance = typeof target?.balance === 'number' ? target.balance : null;
+  const reportedBalance = typeof target?.balance === 'number' ? target.balance : null;
+  // A refusal because the invoice already has money against it means the
+  // balance this form opened with is stale. After the re-read below this holds
+  // the office's fresh number, and `undefined` means no conflict has happened
+  // yet (so `reportedBalance` stands). `null` means the re-read could not get
+  // one: the client then blocks nothing, exactly as for an unreported balance.
+  const [conflictBalance, setConflictBalance] = useState<number | null | undefined>(undefined);
+  const balance = conflictBalance !== undefined ? conflictBalance : reportedBalance;
+  const queryClient = useQueryClient();
 
   // Reset the form when a new invoice is targeted (render-time adjustment
   // instead of an effect).
   if (prevTarget !== target) {
     setPrevTarget(target);
+    setConflictBalance(undefined);
     if (target) {
       setAmountInput(amountInputValue(initialAmount(target)));
       setMethod('cash');
@@ -214,7 +232,38 @@ export function RecordPaymentModal({
       }
       onClose();
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      const parsed = await parseApiError(err);
+      if (parsed.code === 'PAYMENT_BALANCE_CONFLICT') {
+        // Another collection landed: the balance this form opened with is
+        // stale, so "Reload it before recording another collection" must be
+        // true. Re-read the money before surfacing the message, or the
+        // operator retries the identical amount into the identical 409 with a
+        // resident standing at the desk.
+        idempotencyKey.current = null;
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: INVOICES_PREFIX }),
+          queryClient.invalidateQueries({ queryKey: TENANT_DUES_KEY(target.tenantId) }),
+        ]);
+        try {
+          const fresh = await api
+            .get(`invoices/${target.invoiceId}`)
+            .json<{ success: boolean; data?: { balance?: number; status?: string } }>();
+          const freshBalance = typeof fresh.data?.balance === 'number' ? fresh.data.balance : null;
+          if (freshBalance != null && freshBalance <= 0.001) {
+            // Nothing left to collect: the sheet has no job. Close it so the
+            // page behind shows the settled invoice instead of an unusable
+            // form, and name the reason.
+            onClose();
+            toast.error(parsed.message);
+            return;
+          }
+          setConflictBalance(freshBalance);
+          setAmountInput(freshBalance != null ? amountInputValue(freshBalance) : '');
+        } catch {
+          // The re-read failed; the message still tells the operator to reload.
+        }
+      }
+      setError(parsed.message);
     } finally {
       inFlight.current = false;
       setSubmitLocked(false);
