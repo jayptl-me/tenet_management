@@ -152,7 +152,9 @@ export function DateTimePicker({
     <div className={clsx('flex flex-col gap-1.5', className)}>
       {label && (
         <div className="flex items-center justify-between gap-2">
-          <label htmlFor={inputId} className={fieldLabelClass}>
+          {/* The label names the control a person can reach: the trigger. Pointed at the hidden
+              input it labelled nothing (the same defect `DocumentUpload` documents). */}
+          <label htmlFor={`${inputId}-trigger`} className={fieldLabelClass}>
             {label}
             {required ? <span className="ml-0.5 text-(--color-danger-600)">*</span> : null}
           </label>
@@ -160,7 +162,10 @@ export function DateTimePicker({
         </div>
       )}
 
-      {/* Hidden native input for RHF register/reset, the same seam DatePicker keeps. */}
+      {/* The form value lives on this hidden input, so `name` reaches a native form and a
+          FormData read. This control is controlled-only and its `onChange` takes a string, so a
+          react-hook-form caller drives it with `value` + `setValue` (see payments/new), not with
+          `register()`: register's event-shaped onChange never reaches this node. */}
       <input
         id={inputId}
         name={name}
