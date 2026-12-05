@@ -355,7 +355,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
                     <button
                       type="button"
                       onClick={handlePrev}
-                      className="rounded-[var(--radius-md)] p-1.5 text-(--color-text-secondary) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
+                      className="rounded-[var(--radius-md)] p-1.5 text-(--color-text-secondary) transition-colors duration-(--duration-hover) ease-(--ease-out-soft) hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
                       aria-label="Previous"
                     >
                       <ChevronLeft className="h-4 w-4" />
@@ -366,7 +366,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
                     <button
                       type="button"
                       onClick={handleNext}
-                      className="rounded-[var(--radius-md)] p-1.5 text-(--color-text-secondary) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
+                      className="rounded-[var(--radius-md)] p-1.5 text-(--color-text-secondary) transition-colors duration-(--duration-hover) ease-(--ease-out-soft) hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
                       aria-label="Next"
                     >
                       <ChevronRight className="h-4 w-4" />
@@ -425,7 +425,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
                             disabled={Boolean(isMonthDisabled)}
                             onClick={() => handleSelectMonth(idx)}
                             className={clsx(
-                              'h-9 rounded-[var(--radius-md)] text-xs font-medium transition-colors',
+                              'h-9 rounded-[var(--radius-md)] text-xs font-medium transition-colors duration-(--duration-hover) ease-(--ease-out-soft)',
                               isSelected
                                 ? 'bg-(--color-brand-solid) font-bold text-(--color-on-brand-solid) shadow-[var(--shadow-xs)]'
                                 : isThisMonth
