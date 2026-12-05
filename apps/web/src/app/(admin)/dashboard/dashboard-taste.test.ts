@@ -144,3 +144,35 @@ describe('a zero count keeps its number in the muted ink', () => {
     expect(zerosUseMutedInk(bodyInk)).toBe(false);
   });
 });
+
+// ── The screen has to paint at all ──────────────────────────────────────
+//
+// Found on 5 Dec 2026 while trying to photograph this page: every admin route showed the error
+// panel, because the public app-config query answers with a placeholder that has no `features` and
+// the emergency dialog read `appConfig.features.emergencyAlertsEnabled` on the first render. The
+// dashboard is behind that shell, so a read without optional chaining is a dashboard that never
+// paints. Pinned here because this is the screen whose proof it blocked.
+
+/** Reads of the public config's `features` that assume the placeholder has one. */
+function unguardedFeatureReads(source: string): string[] {
+  return withoutComments(source).match(/\bappConfig\?\.features\./g) ?? [];
+}
+
+function shellSource(relative: string): string {
+  return readFileSync(join(__dirname, '..', '..', '..', relative), 'utf8');
+}
+
+const SHELL_DIALOG = 'components/admin/EmergencyAlertDialog.tsx';
+
+describe('the shell never throws before the public config arrives', () => {
+  it('reads features through optional chaining, so the placeholder cannot throw', () => {
+    expect(unguardedFeatureReads(shellSource(SHELL_DIALOG))).toEqual([]);
+    expect(shellSource(SHELL_DIALOG)).toMatch(/\bappConfig\?\.features\?\./);
+  });
+
+  it('goes red when a read assumes the placeholder has features (negative control)', () => {
+    const crashing = `${shellSource(SHELL_DIALOG).replace('appConfig?.features?.', 'appConfig?.features.')}`;
+    expect(crashing).not.toBe(shellSource(SHELL_DIALOG));
+    expect(unguardedFeatureReads(crashing).length).toBe(1);
+  });
+});
