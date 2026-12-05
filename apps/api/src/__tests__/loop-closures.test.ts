@@ -799,7 +799,10 @@ describe('Loop closures: every state change a human waits on notifies them', () 
       }
     }
 
-    const paidRows = (await Payment.find({ invoiceId, status: 'paid' }).lean()) as unknown as AnyDoc[];
+    const paidRows = (await Payment.find({
+      invoiceId,
+      status: 'paid',
+    }).lean()) as unknown as AnyDoc[];
     expect(paidRows).toHaveLength(1);
     // Exactly one collection was recorded, and it is one of the two amounts
     // that were sent - never a number the server invented.
