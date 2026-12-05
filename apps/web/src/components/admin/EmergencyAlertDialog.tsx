@@ -9,27 +9,42 @@ import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
-export function EmergencyAlertButton() {
+/**
+ * The emergency broadcast, as a dialog somebody else opens.
+ *
+ * It used to draw its own trigger: a filled red "Emergency" pill pinned in the admin top bar, so the
+ * loudest control in the product sat in the header of every page including the laundry rota. The
+ * picture review (2026-12-05) asked for it out of every page header and into the bell, which is where
+ * a broadcast already belongs - one place for everything the office sends out. The dialog keeps its
+ * own form, its own guard and its own copy; only the trigger moved, so this takes `open` and
+ * `onOpenChange` from `NotificationBell`.
+ */
+export function EmergencyAlertDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const { data: appConfig } = useAppConfigPublic();
-  const enabled = appConfig?.features?.emergencyAlertsEnabled !== false;
-  const [isOpen, setIsOpen] = useState(false);
+  const enabled = appConfig?.features.emergencyAlertsEnabled !== false;
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
-  const panelRef = useModalFocusTrap<HTMLDivElement>(isOpen);
+  const panelRef = useModalFocusTrap<HTMLDivElement>(open);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !sending) {
-        setIsOpen(false);
+        onOpenChange(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, sending]);
+  }, [open, onOpenChange, sending]);
 
   const handleSend = async () => {
     if (!title.trim() || !body.trim()) return;
@@ -54,7 +69,7 @@ export function EmergencyAlertButton() {
         .json();
       setSent(true);
       setTimeout(() => {
-        setIsOpen(false);
+        onOpenChange(false);
         setSent(false);
         setTitle('');
         setBody('');
@@ -70,17 +85,7 @@ export function EmergencyAlertButton() {
 
   return (
     <>
-      <button
-        onClick={() => setIsOpen(true)}
-        className="font-display inline-flex items-center gap-1.5 rounded-[var(--radius-md)] border-[length:var(--bw-strong)] border-(--border-color) bg-(--color-danger-500) px-3 py-1.5 text-xs font-bold text-(--color-on-danger) transition-all duration-[var(--transition-duration)] ease-[var(--transition-easing)] hover:bg-(--color-danger-600) active:scale-[var(--active-press-scale)]"
-        title="Send Emergency Alert"
-        aria-label="Send Emergency Alert"
-      >
-        <AlertTriangle className="h-4 w-4" />
-        <span className="hidden sm:inline">Emergency</span>
-      </button>
-
-      {isOpen && (
+      {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
           <div
             ref={panelRef}
@@ -108,7 +113,7 @@ export function EmergencyAlertButton() {
                 </div>
               </div>
               <button
-                onClick={() => setIsOpen(false)}
+                onClick={() => onOpenChange(false)}
                 className="rounded-md p-1 text-(--color-surface-400) transition-colors hover:text-(--color-surface-600)"
                 disabled={sending}
                 aria-label="Close"
@@ -154,7 +159,7 @@ export function EmergencyAlertButton() {
 
             {!sent && (
               <div className="mt-6 flex items-center justify-end gap-3">
-                <Button variant="ghost" onClick={() => setIsOpen(false)} disabled={sending}>
+                <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={sending}>
                   Cancel
                 </Button>
                 <Button
