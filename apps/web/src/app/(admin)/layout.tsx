@@ -126,8 +126,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <Sidebar />
 
       <main className="flex min-w-0 flex-1 flex-col">
-        {/* ── Top Bar (Glass morphism) ────────────── */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-b-(--border-color) bg-(--glass-bg) px-6 py-3 backdrop-blur-(--glass-blur)">
+        {/* ── Top Bar ────────────────────────────────
+            Opaque, not glass. Measured on the tenant KYC screen (2026-12-05): with `--glass-bg` at
+            0.72 the deposit and unpaid figures scrolled visibly through the bar, so the first two
+            numbers on the page were unreadable while the page moved. A bar that sits over the content
+            it is framing has to be a surface, not a window. */}
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-b-(--border-color) bg-(--color-card-bg) px-6 py-3">
           <div className="flex items-center gap-3">
             {/* Mobile spacer for hamburger */}
             <div className="w-8 md:hidden" />
