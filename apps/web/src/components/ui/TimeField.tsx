@@ -8,6 +8,7 @@ import {
   type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 import { clsx } from 'clsx';
 import {
@@ -103,6 +104,8 @@ export interface TimeFieldProps {
   max?: string;
   className?: string;
   ariaLabel?: string;
+  /** The root element, so a popover hung off this field can measure it instead of guessing. */
+  containerRef?: Ref<HTMLDivElement>;
   /** Rendered inside the control after the segments. `TimePicker` puts its clock button here. */
   trailing?: ReactNode;
 }
@@ -134,6 +137,7 @@ export function TimeField({
   min,
   max,
   trailing,
+  containerRef,
 }: TimeFieldProps) {
   const autoId = useId();
   const fieldId = id ?? (label ? label.toLowerCase().replace(/\s+/g, '-') : `time-field-${autoId}`);
@@ -240,7 +244,7 @@ export function TimeField({
     'w-6 rounded-[var(--radius-sm)] bg-transparent py-0.5 text-center text-sm font-medium tabular-nums outline-none';
 
   return (
-    <div className={clsx('flex flex-col gap-1.5', className)}>
+    <div ref={containerRef} data-time-field="" className={clsx('flex flex-col gap-1.5', className)}>
       {label && (
         <div className="flex items-center justify-between gap-2">
           <label htmlFor={`${fieldId}-hour`} className={fieldLabelClass}>
@@ -271,7 +275,7 @@ export function TimeField({
           autoComplete="off"
           maxLength={2}
           value={draft.hour}
-          placeholder="--"
+          placeholder="09"
           disabled={disabled}
           aria-label={`${ariaLabel ?? label ?? 'Time'}, hours`}
           aria-invalid={error ? true : undefined}
@@ -293,7 +297,7 @@ export function TimeField({
           autoComplete="off"
           maxLength={2}
           value={draft.minute}
-          placeholder="--"
+          placeholder="00"
           disabled={disabled}
           aria-label={`${ariaLabel ?? label ?? 'Time'}, minutes`}
           aria-invalid={error ? true : undefined}
