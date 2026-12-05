@@ -2,8 +2,7 @@ apps/web/next-env.d.ts
 # Licence text is legal material; a formatter must not reflow it.
 apps/web/public/fonts/**
 
-# Scan material, not product code: audit reports and capture scratch. Both are written by
-# agents, both are excluded from the shipped tree, and neither should be able to redden the
-# format gate. (2026-12-05: docs/audit did exactly that to dffcc25d.)
-docs/audit/**
+# Capture scratch only. `**/.capture-*/` matches no tracked file, so it can never hide a real
+# format failure. Audit records under docs/audit are tracked and stay formatted: the 2026-12-05
+# exclusion of docs/audit turned this gate off for three already-unformatted records and is gone.
 **/.capture-*/
