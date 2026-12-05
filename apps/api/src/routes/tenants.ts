@@ -28,6 +28,7 @@ import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Enquiry } from '../models/enquiry.js';
 import { AuditLog } from '../models/auditLog.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
+import { logger } from '../lib/logger.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import {
@@ -158,7 +159,11 @@ const createTenantSchema = z.strictObject({
   monthlyRent: z.number().min(1000).max(50000),
   depositPaid: z.number().min(0).optional(),
   emergencyContact: emergencyContactSchema.optional(),
-  aadhaarUrl: z.string().url().optional(),
+  // No `aadhaarUrl` here on purpose. A tenant created with an arbitrary external
+  // "Aadhaar" URL had no storage review and no consent record, and
+  // `GET /:id/documents/:docType` then served that raw URL. Identity documents
+  // enter through POST /:id/documents (admin) or /me/documents (resident), which
+  // require a stored consent record and upload to the private bucket.
   photoUrl: z.string().url().optional(),
   enquiryId: z.string().optional(),
   verificationProfile: verificationProfileSchema.optional(),
@@ -279,7 +284,6 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
             depositPaid: body.depositPaid ?? 0,
             emergencyContact: body.emergencyContact,
             documents: {
-              aadhaarUrl: body.aadhaarUrl,
               photoUrl: body.photoUrl,
             },
             verificationProfile: body.verificationProfile
@@ -1009,10 +1013,14 @@ const IDENTITY_CONSENT_VERSION = 'identity-verification-v1';
 
 /**
  * A resident's identity-verification consent is a stored record, not a request
- * flag: it exists on the tenant with the server's own timestamp. Records written
- * before the version field existed still name the same consent text, so the
- * timestamp is the test (as it is for the attendance-location consent); the
- * version is written from now on and is what a later text change keys off.
+ * flag: it exists on the tenant with the server's own timestamp.
+ *
+ * Known limit, recorded rather than hidden: before this unit, the only write of
+ * `consentGiven`/`consentTimestamp` was the client body flag, so every tenant who
+ * ever uploaded with the box ticked already satisfies this test. For those
+ * residents the gate changes nothing until a consent version is required. That is
+ * a policy call put to the owner (A-026) - this comment does not claim the old
+ * stamps named a consent text, because they never named one.
  */
 function hasStoredIdentityConsent(tenant: ITenantDocument): boolean {
   const docs = tenant.documents;
@@ -1020,11 +1028,14 @@ function hasStoredIdentityConsent(tenant: ITenantDocument): boolean {
 }
 
 /**
- * Record the resident's identity-verification consent once: the first timestamp
- * and the version of the text agreed to are kept, so a later call can never
- * re-collect consent or silently upgrade it to a new text.
+ * Record the resident's identity-verification consent once: the first timestamp,
+ * the version of the text agreed to, and who recorded it are kept, so a later call
+ * can never re-collect consent or silently upgrade it to a new text.
  */
-function recordIdentityConsent(tenant: ITenantDocument): {
+function recordIdentityConsent(
+  tenant: ITenantDocument,
+  recorded: { recordedBy: string; recordedVia: 'resident' | 'office' },
+): {
   consentTimestamp: Date;
   consentVersion: string;
 } {
@@ -1037,6 +1048,10 @@ function recordIdentityConsent(tenant: ITenantDocument): {
   docs.consentGiven = true;
   docs.consentTimestamp = consentTimestamp;
   docs.consentVersion = consentVersion;
+  // The artefact that says "the office attested on the resident's behalf" has to
+  // name who did it, or it is a timestamp with no evidence behind it.
+  docs.consentRecordedBy = docs.consentRecordedBy ?? recorded.recordedBy;
+  docs.consentRecordedVia = docs.consentRecordedVia ?? recorded.recordedVia;
   return { consentTimestamp, consentVersion };
 }
 
@@ -1245,7 +1260,10 @@ router.post('/me/documents/consent', authGuard, async (c) => {
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
   if (!tenant) return notFound(c, 'Tenant profile');
 
-  const recorded = recordIdentityConsent(tenant);
+  const recorded = recordIdentityConsent(tenant, {
+    recordedBy: String(user.sub),
+    recordedVia: 'resident',
+  });
   await tenant.save();
 
   try {
@@ -1257,8 +1275,13 @@ router.post('/me/documents/consent', authGuard, async (c) => {
       resourceId: String(tenant._id),
       details: { version: recorded.consentVersion },
     });
-  } catch {
-    // Non-fatal
+  } catch (err) {
+    // The consent record is saved; the audit trail for it is not allowed to fail
+    // silently, because it is the evidence that the consent happened.
+    logger.warn(
+      { err, tenantId: String(tenant._id) },
+      'identity consent recorded but its audit entry failed',
+    );
   }
 
   return c.json({
@@ -1281,7 +1304,10 @@ router.post('/:id/documents/consent', authGuard, adminOnly, async (c) => {
   const tenant = await Tenant.findById(id);
   if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
 
-  const recorded = recordIdentityConsent(tenant);
+  const recorded = recordIdentityConsent(tenant, {
+    recordedBy: (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system',
+    recordedVia: 'office',
+  });
   await tenant.save();
 
   try {
@@ -1291,10 +1317,14 @@ router.post('/:id/documents/consent', authGuard, adminOnly, async (c) => {
       action: 'update',
       resource: 'tenant_identity_consent',
       resourceId: String(tenant._id),
-      details: { version: recorded.consentVersion },
+      details: { version: recorded.consentVersion, via: 'office' },
     });
-  } catch {
-    // Non-fatal
+  } catch (err) {
+    // Never swallow the audit of an office attesting consent on a resident's behalf.
+    logger.warn(
+      { err, tenantId: String(tenant._id) },
+      'office-recorded identity consent saved but its audit entry failed',
+    );
   }
 
   return c.json({
