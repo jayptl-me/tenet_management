@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/Input';
 import { DateTimePicker } from '@/components/ui/DateTimePicker';
 import { Textarea } from '@/components/ui/Textarea';
 import { surfaceNestedClass } from '@/lib/field-styles';
+import { amountInputValue, decideConflictAmount } from '@/lib/conflict-amount';
 import type { PaymentReceiptSource } from '@/components/admin/ReceiptDocument';
 import { clsx } from 'clsx';
 
@@ -56,15 +57,12 @@ const METHODS = [
  * here re-reads the same entries that page renders; no new data layer.
  */
 const INVOICES_PREFIX = ['invoices'] as const;
+const PAYMENTS_SUMMARY_PREFIX = ['payments', 'summary'] as const;
 const TENANT_DUES_KEY = (tenantId: string) => ['tenants', tenantId, 'dues'] as const;
 
 function fmtMoney(n: number | null | undefined): string {
   if (n == null) return '₹0';
   return `₹${n.toLocaleString('en-IN')}`;
-}
-
-function amountInputValue(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.?0+$/, '');
 }
 
 function decimalInputValue(raw: string): string {
@@ -238,34 +236,58 @@ export function RecordPaymentModal({
     } catch (err) {
       const parsed = await parseApiError(err);
       if (parsed.code === 'PAYMENT_BALANCE_CONFLICT') {
-        // Another collection landed: the balance this form opened with is
-        // stale, so "Reload it before recording another collection" must be
-        // true. Re-read the money before surfacing the message, or the
-        // operator retries the identical amount into the identical 409 with a
-        // resident standing at the desk.
         idempotencyKey.current = null;
+        // Another collection landed: the balance this form opened with is
+        // stale, so the sheet re-reads the money BEFORE it shows the answer -
+        // otherwise the operator retries the identical amount into the
+        // identical refusal with a resident standing at the desk. Because the
+        // reload has already happened by the time the message is written, no
+        // message below asks the operator to reload.
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: INVOICES_PREFIX }),
+          queryClient.invalidateQueries({ queryKey: PAYMENTS_SUMMARY_PREFIX }),
           queryClient.invalidateQueries({ queryKey: TENANT_DUES_KEY(target.tenantId) }),
         ]);
+        let freshBalance: number | null = null;
         try {
           const fresh = await api
             .get(`invoices/${target.invoiceId}`)
             .json<{ success: boolean; data?: { balance?: number; status?: string } }>();
-          const freshBalance = typeof fresh.data?.balance === 'number' ? fresh.data.balance : null;
-          if (freshBalance != null && freshBalance <= 0.001) {
-            // Nothing left to collect: the sheet has no job. Close it so the
-            // page behind shows the settled invoice instead of an unusable
-            // form, and name the reason.
-            onClose();
-            toast.error(parsed.message);
-            return;
-          }
-          setConflictBalance(freshBalance);
-          setAmountInput(freshBalance != null ? amountInputValue(freshBalance) : '');
+          freshBalance = typeof fresh.data?.balance === 'number' ? fresh.data.balance : null;
         } catch {
-          // The re-read failed; the message still tells the operator to reload.
+          // The re-read failed, so what is on screen was NOT refreshed: the
+          // office's own reload instruction still stands.
         }
+        const outcome = decideConflictAmount(collected, freshBalance);
+        if (outcome.kind === 'settled') {
+          // Nothing left to collect: the sheet has no job. Close it so the page
+          // behind shows the settled invoice instead of an unusable form.
+          onClose();
+          toast.error(
+            'The office now reports nothing due on this invoice, so there is nothing left to collect.',
+          );
+          return;
+        }
+        if (outcome.kind === 'unknown') {
+          setError(parsed.message);
+          return;
+        }
+        setConflictBalance(freshBalance);
+        if (outcome.kind === 'reduce') {
+          // The typed amount no longer fits. Say that it was reduced: a money
+          // form must never quietly submit a different number.
+          setAmountInput(outcome.amount);
+          setError(
+            `Another collection was recorded while this form was open. The office now reports ${fmtMoney(freshBalance)} still due, so the amount was reduced to that.`,
+          );
+          return;
+        }
+        // The typed amount still fits the office's balance: it stays exactly
+        // as the operator entered it.
+        setError(
+          `Another collection was recorded while this form was open. The office now reports ${fmtMoney(freshBalance)} still due; the ${fmtMoney(collected)} entered still fits.`,
+        );
+        return;
       }
       setError(parsed.message);
     } finally {
