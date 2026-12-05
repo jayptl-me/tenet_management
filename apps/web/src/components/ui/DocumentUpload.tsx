@@ -41,6 +41,16 @@ const ACCEPTED_TYPES = 'image/jpeg,image/png,image/webp,application/pdf';
 const MAX_SIZE_MB = 5;
 const MAX_SIZE_BYTES = MAX_SIZE_MB * 1024 * 1024;
 
+/**
+ * The statutory consent gate for an Aadhaar/OVD upload: nothing is sent until
+ * the officer ticks the box. A profile photo carries no such requirement, so it
+ * is never blocked. One named predicate, so the button's disabled state and the
+ * upload guard cannot drift apart.
+ */
+export function uploadBlocked(isPhoto: boolean, consentGiven: boolean): boolean {
+  return !isPhoto && !consentGiven;
+}
+
 export function DocumentUpload({
   tenantId,
   docType: initialDocType,
@@ -57,7 +67,7 @@ export function DocumentUpload({
 
   const [selectedIdType, setSelectedIdType] = useState<GovIdType>(initialSelectedType);
   const [maskedId, setMaskedId] = useState(initialMaskedId || '');
-  const [consentGiven, setConsentGiven] = useState(true);
+  const [consentGiven, setConsentGiven] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isViewing, setIsViewing] = useState(false);
   const [error, setError] = useState('');
@@ -65,6 +75,9 @@ export function DocumentUpload({
   // The masked-ID field is the only free-text control in this card, so it needs
   // an id the label can point at: a label above an input labels nothing.
   const maskedIdFieldId = useId();
+  // The consent sentence is what a screen reader reads with the disabled Upload
+  // button: a disabled control gives no reason of its own.
+  const consentTextId = useId();
 
   const activeDocType = isPhoto ? 'photo' : selectedIdType;
 
@@ -81,7 +94,7 @@ export function DocumentUpload({
       return;
     }
 
-    if (!isPhoto && !consentGiven) {
+    if (uploadBlocked(isPhoto, consentGiven)) {
       setError('Statutory resident consent is required for Indian compliance');
       toast.error('Please confirm resident consent');
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -98,7 +111,7 @@ export function DocumentUpload({
         formData.append('idNumberMasked', maskedId.trim());
       }
       if (!isPhoto) {
-        formData.append('consentGiven', 'true');
+        formData.append('consentGiven', consentGiven ? 'true' : 'false');
       }
 
       const res = await api.post(`tenants/${tenantId}/documents`, { body: formData }).json<{
@@ -223,7 +236,7 @@ export function DocumentUpload({
               checked={consentGiven}
               onChange={(e) => setConsentGiven(e.target.checked)}
             />
-            <span>
+            <span id={consentTextId}>
               Resident provided statutory consent under Aadhaar Act & DPDP Act 2023 for police
               verification records.
             </span>
@@ -271,6 +284,8 @@ export function DocumentUpload({
         variant="outline"
         size="sm"
         loading={isUploading}
+        disabled={uploadBlocked(isPhoto, consentGiven)}
+        aria-describedby={uploadBlocked(isPhoto, consentGiven) ? consentTextId : undefined}
         onClick={() => fileInputRef.current?.click()}
         className="w-full justify-center"
       >
