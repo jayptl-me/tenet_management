@@ -131,7 +131,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) =>
   const current = isControlled ? String(valueProp ?? '') : uncontrolled;
   // Radix Select permits an empty root value; only empty item values use the sentinel.
   const EMPTY = '__empty__';
-  const radixValue = current;
+  // A `''` option is a real choice with its own label (e.g. the "Select relation" row), so it has
+  // to open Radix's item as selected instead of leaving the root empty and the trigger placeholdered.
+  const hasEmptyOption = options.some((opt) => opt.value === '');
+  const radixValue = current === '' && hasEmptyOption ? EMPTY : current;
 
   const emitNativeChange = useCallback(
     (rawNext: string) => {
