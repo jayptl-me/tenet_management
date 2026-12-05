@@ -35,6 +35,13 @@ test('controlled Select commits the chosen meal type into the real form payload'
     },
     { key: AUTH_STORAGE_KEY, value: JSON.stringify(adminSession) },
   );
+  await page.route('**/auth/me', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: adminSession.state.user }),
+    });
+  });
   await page.route('**/auth/refresh', async (route) => {
     await route.fulfill({
       status: 200,
