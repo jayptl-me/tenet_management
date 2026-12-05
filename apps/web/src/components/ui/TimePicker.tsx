@@ -39,7 +39,9 @@ export function TimeChips({ value, onPick }: TimeChipsProps) {
             onClick={() => onPick(chip.time)}
             aria-pressed={active}
             className={clsx(
-              'rounded-full border px-2.5 py-1 text-xs font-bold transition-all',
+              // The hover runs at the ladder's hover step and names the properties it changes: a bare
+              // `transition-all` animated every inherited property on every chip at Tailwind's 150 ms.
+              'rounded-full border px-2.5 py-1 text-xs font-bold transition-[border-color,background-color,color,box-shadow] duration-(--duration-hover) ease-(--ease-out-soft)',
               active
                 ? 'border-(--color-brand-600) bg-(--color-brand-50) text-(--color-brand-900) shadow-(--shadow-sm)'
                 : 'border-(--border-color) bg-(--color-card-bg) text-(--color-text-secondary) hover:border-(--color-brand-300)',
@@ -127,10 +129,17 @@ export function TimePicker({
       />
 
       <Popover.Portal>
+        {/* The trigger is the clock button at the field's right edge, so the row is aligned to that
+            right edge: the popover grows leftwards and can never run off the window. Anchored to the
+            button's left edge it opened to the right, Radix shifted it back to fit, and it landed
+            flush against the window with the last chip clipped and the helper text covered.
+            `collisionPadding` keeps that margin if a shift is ever needed anyway, and the max width
+            makes the chips wrap inside a narrow panel instead of pushing the popover wider. */}
         <Popover.Content
-          align="start"
+          align="end"
           sideOffset={4}
-          className="motion-picker z-50 rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-card-bg) p-2 shadow-(--shadow-dropdown) outline-none"
+          collisionPadding={10}
+          className="motion-picker z-50 max-w-[min(20rem,calc(100vw-1.25rem))] rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-card-bg) p-2 shadow-(--shadow-dropdown) outline-none"
         >
           <TimeChips
             value={value}
