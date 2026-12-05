@@ -365,7 +365,7 @@ export function RecordPaymentModal({
         {/* Payment date */}
         <div>
           <label
-            htmlFor="modal-payment-date"
+            htmlFor="modal-payment-date-trigger"
             className="mb-1 block text-xs font-semibold text-(--color-text-secondary)"
           >
             Payment Date & Time
