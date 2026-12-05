@@ -677,8 +677,8 @@ export default function DashboardPage() {
 
         <Surface as="div" variant="card" padding="md" className="flex flex-col">
           <PanelHeader
-            title="Residents over six months"
-            hint="the residents whose stay overlaps each month; beds in service are read beside it"
+            title="Residents by month"
+            hint="the residents whose stay overlaps each month over the last six months; the beds in service are read beside it"
             actionLabel="Open the residents"
             onAction={() => router.push('/tenants')}
           />

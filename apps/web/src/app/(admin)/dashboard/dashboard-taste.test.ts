@@ -82,7 +82,7 @@ describe('the caption Jay asked to drop is gone', () => {
 
 describe('each history chart is a title on one line with its description in a tooltip', () => {
   it('holds the resident description behind the title hint', () => {
-    const header = panelHeader(PAGE, 'Residents over six months');
+    const header = panelHeader(PAGE, 'Residents by month');
     expect(header).not.toBe('');
     expect(oneLineTitleWithHint(header)).toBe(true);
   });
@@ -94,13 +94,25 @@ describe('each history chart is a title on one line with its description in a to
   });
 
   it('goes red when a description is put back under the title (negative control)', () => {
-    const header = panelHeader(PAGE, 'Residents over six months').replace('hint=', 'subtitle=');
-    expect(header).not.toBe(panelHeader(PAGE, 'Residents over six months'));
+    const header = panelHeader(PAGE, 'Residents by month').replace('hint=', 'subtitle=');
+    expect(header).not.toBe(panelHeader(PAGE, 'Residents by month'));
     expect(oneLineTitleWithHint(header)).toBe(false);
   });
 
   it('keeps the panel title itself from wrapping', () => {
     expect(withoutComments(PAGE)).toMatch(/<h3[^>]*\btruncate\b[^>]*>/);
+  });
+
+  it('keeps the resident title short enough to read whole', () => {
+    // The first capture showed "Residents over six…": the old title was cut by its own actions.
+    expect(withoutComments(PAGE)).toContain('title="Residents by month"');
+    expect(withoutComments(PAGE)).not.toContain('Residents over six months');
+  });
+
+  it('goes red if the long title comes back (negative control)', () => {
+    const long = PAGE.replace('Residents by month', 'Residents over six months');
+    expect(long).not.toBe(PAGE);
+    expect(withoutComments(long)).toContain('Residents over six months');
   });
 
   it('goes red if the title is allowed to wrap again (negative control)', () => {
@@ -113,7 +125,7 @@ describe('each history chart is a title on one line with its description in a to
 
 describe('the two histories are bars a month', () => {
   it('draws residents as month bars', () => {
-    expect(drawsMonthBars(panelBody(PAGE, 'Residents over six months'))).toBe(true);
+    expect(drawsMonthBars(panelBody(PAGE, 'Residents by month'))).toBe(true);
   });
 
   it('draws money as month bars', () => {
@@ -121,11 +133,8 @@ describe('the two histories are bars a month', () => {
   });
 
   it('goes red when a history goes back to a line (negative control)', () => {
-    const panel = panelBody(PAGE, 'Residents over six months').replace(
-      '<MonthBarChart',
-      '<LineChart',
-    );
-    expect(panel).not.toBe(panelBody(PAGE, 'Residents over six months'));
+    const panel = panelBody(PAGE, 'Residents by month').replace('<MonthBarChart', '<LineChart');
+    expect(panel).not.toBe(panelBody(PAGE, 'Residents by month'));
     expect(drawsMonthBars(panel)).toBe(false);
   });
 });
