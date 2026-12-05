@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -192,6 +192,32 @@ async function releaseInvoiceBalance(invoiceId: string, amount: number): Promise
   await invoiceUpdateOne(safeFilter({ _id: new mongoose.Types.ObjectId(invoiceId) }), {
     $inc: { outstandingBalance: roundMoney(amount) },
   });
+}
+
+/**
+ * The one answer when a concurrent collection already settled the invoice.
+ *
+ * Both racers must tell the office the same thing: another payment landed,
+ * refresh the balance and try again. A validation error here would say the
+ * request was malformed instead of "someone else got there first". Which
+ * guard the losing request reaches (the invoice still says payable, or it
+ * already says paid) depends only on how the two requests interleave, so
+ * every one of them answers with this same conflict.
+ */
+function paymentBalanceConflict(
+  c: Context,
+  message = 'Another payment was recorded against this invoice at the same time. Refresh the balance and try again.',
+) {
+  return c.json(
+    {
+      success: false,
+      error: {
+        code: 'PAYMENT_BALANCE_CONFLICT',
+        message,
+      },
+    },
+    409,
+  );
 }
 
 // ── Schemas ─────────────────────────────────────────────
@@ -507,6 +533,17 @@ payments.post(
     // draft included: admin may collect cash before formal send
     const payableStatuses = new Set(['draft', 'sent', 'partial', 'overdue']);
     if (!payableStatuses.has(invoiceStatus)) {
+      // A paid invoice is what the winning request of a race leaves behind:
+      // it read the invoice as payable, then a concurrent collection settled
+      // it before this request's own read. That is the same conflict the
+      // balance and reservation guards below report, not a malformed request,
+      // so the office gets "refresh" and not "cannot record payment".
+      if (invoiceStatus === 'paid') {
+        return paymentBalanceConflict(
+          c,
+          'This invoice is already fully paid. Refresh the invoice before recording another collection.',
+        );
+      }
       return badRequest(
         c,
         `Cannot record offline payment on invoice with status "${invoiceStatus}"`,
@@ -533,6 +570,15 @@ payments.post(
     }
 
     if (body.amount > balance + 0.001) {
+      // With no balance left the invoice is already settled. That is the same
+      // conflict the reservation below reports, reached because this request
+      // read the invoice while it was still payable and the concurrent
+      // collection committed before the balance was computed. It is not a
+      // malformed amount. A genuine overpay (some balance still due, but less
+      // than the amount asked for) stays a validation error.
+      if (balance <= 0.001 && settlement.paidAmount > 0) {
+        return paymentBalanceConflict(c);
+      }
       return badRequest(
         c,
         `Amount exceeds remaining balance of ${formatMoneyINR(balance)}`,
@@ -582,17 +628,7 @@ payments.post(
 
     const reserved = await reserveInvoiceBalance(body.invoiceId, body.amount, balance);
     if (!reserved) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            code: 'PAYMENT_BALANCE_CONFLICT',
-            message:
-              'Another payment was recorded against this invoice at the same time. Refresh the balance and try again.',
-          },
-        },
-        409,
-      );
+      return paymentBalanceConflict(c);
     }
 
     try {
