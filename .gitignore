@@ -49,3 +49,6 @@ test-results/
 
 # Credentials live in the vault, never in the repo
 docs/CREDENTIALS.md
+
+# agent lane claim files are per-worktree scratch, never part of a commit
+.lane-claim
