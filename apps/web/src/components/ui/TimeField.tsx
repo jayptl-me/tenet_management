@@ -244,11 +244,7 @@ export function TimeField({
     'w-6 rounded-[var(--radius-sm)] bg-transparent py-0.5 text-center text-sm font-medium tabular-nums outline-none';
 
   return (
-    <div
-      ref={containerRef}
-      data-time-field=""
-      className={clsx('flex flex-col gap-1.5', className)}
-    >
+    <div ref={containerRef} data-time-field="" className={clsx('flex flex-col gap-1.5', className)}>
       {label && (
         <div className="flex items-center justify-between gap-2">
           <label htmlFor={`${fieldId}-hour`} className={fieldLabelClass}>
