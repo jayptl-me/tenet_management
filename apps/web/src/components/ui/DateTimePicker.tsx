@@ -5,7 +5,7 @@ import { clsx } from 'clsx';
 import * as Popover from '@radix-ui/react-popover';
 import { Calendar as CalendarIcon, X } from 'lucide-react';
 import { formatDateLabel } from '@/lib/format';
-import { currentTimeHHmm } from '@/lib/time-field';
+import { clampTime, currentTimeHHmm } from '@/lib/time-field';
 import { CalendarMonth } from './CalendarMonth';
 import { TimeField } from './TimeField';
 import { TimeChips } from './TimePicker';
@@ -130,7 +130,10 @@ export function DateTimePicker({
    */
   const commit = () => {
     if (draftDay !== '' && draftTime !== '') {
-      const next = `${draftDay}T${draftTime}`;
+      // `min`/`max` bound the day, so the day is what is held inside them. The grid already
+      // disables days outside the bounds; this catches a value that arrived already out of range.
+      const day = clampTime(draftDay, min, max);
+      const next = `${day}T${draftTime}`;
       if (next !== value) onChange(next);
     }
     setOpen(false);
@@ -168,14 +171,7 @@ export function DateTimePicker({
           FormData read. This control is controlled-only and its `onChange` takes a string, so a
           react-hook-form caller drives it with `value` + `setValue` (see payments/new), not with
           `register()`: register's event-shaped onChange never reaches this node. */}
-      <input
-        id={inputId}
-        name={name}
-        type="hidden"
-        value={value}
-        disabled={disabled}
-        required={required}
-      />
+      <input id={inputId} name={name} type="hidden" value={value} disabled={disabled} />
 
       <div className="relative">
         <Popover.Root open={open} onOpenChange={handleOpenChange}>
@@ -194,6 +190,7 @@ export function DateTimePicker({
               )}
               aria-label={ariaLabel || label || defaultPlaceholder}
               aria-invalid={error ? true : undefined}
+              aria-required={required || undefined}
               aria-expanded={open}
               aria-describedby={describedBy}
             >

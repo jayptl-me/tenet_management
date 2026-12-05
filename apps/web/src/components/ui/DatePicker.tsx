@@ -304,7 +304,6 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
           type="hidden"
           value={current}
           disabled={disabled}
-          required={required}
           {...rest}
         />
 
@@ -325,6 +324,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
                 )}
                 aria-label={ariaLabel || label || defaultPlaceholder}
                 aria-invalid={error ? true : undefined}
+                aria-required={required || undefined}
                 aria-describedby={
                   error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined
                 }

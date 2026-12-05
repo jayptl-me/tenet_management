@@ -48,6 +48,22 @@ export function joinTime(parts: TimeParts): string {
 }
 
 /**
+ * Hold a committed value inside its bounds.
+ *
+ * Both forms this module and the date-time picker store compare correctly as strings: `"HH:mm"` by
+ * the minute, and `"YYYY-MM-DDTHH:mm"` by the day first. An empty value is nothing to clamp - a
+ * field being cleared must stay cleared. Clamping (rather than refusing) is what the field already
+ * did when it was left, so every other commit path - a chip, a paste, the date-time picker's Done
+ * - now agrees with the blur instead of skipping the bound entirely.
+ */
+export function clampTime(value: string, min?: string, max?: string): string {
+  if (value === '') return value;
+  if (min && value < min) return min;
+  if (max && value > max) return max;
+  return value;
+}
+
+/**
  * Take whatever a person typed or pasted and return `"HH:mm"`, or `''` when it is not a time yet.
  *
  * `''` is the answer for a half-typed value on purpose: a field that guesses is worse than a field
