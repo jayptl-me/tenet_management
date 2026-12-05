@@ -47,19 +47,19 @@ describe('the payment date field is labelled by something real', () => {
 });
 
 /**
- * A refusal says "Reload it before recording another collection", so the sheet
- * has to make that true: the 409 branch must invalidate the money queries and
- * re-read the invoice balance before it shows the message.
+ * A refusal says the invoice already carries money, so the sheet has to make
+ * the reload true and then stop asking for it: the conflict branch must
+ * invalidate the money queries, re-read the balance, and change the typed
+ * amount only when it no longer fits.
  *
- * This is a source-level guard only. `RecordPaymentModal` is a client component
- * whose conflict path needs a mounted form, a mocked API and a query client;
- * this suite has no DOM harness for that (the same limitation audit #8 records
- * for the date label). The guard proves the calls are present in the conflict
- * branch; it cannot prove they run, so the branch is separately read by hand.
+ * Source-level guard only (the same limitation audit #8 records for the date
+ * label): the branch needs a mounted form, a mocked API and a query client.
+ * What it can prove is that the calls and the guard are present; the amount
+ * rule itself is unit-tested for real in `lib/conflict-amount.test.ts`.
  */
-function moneyRefreshInConflictBranch(source: string, endMarkers: string[]): string {
-  const start = source.indexOf("parsed.code === 'PAYMENT_BALANCE_CONFLICT'");
-  expect(start).toBeGreaterThan(-1);
+function sliceBetween(source: string, startMarker: string, endMarkers: string[]): string {
+  const start = source.indexOf(startMarker);
+  if (start === -1) return '';
   let end = source.length;
   for (const marker of endMarkers) {
     const at = source.indexOf(marker, start);
@@ -68,34 +68,51 @@ function moneyRefreshInConflictBranch(source: string, endMarkers: string[]): str
   return source.slice(start, end);
 }
 
-describe('a conflict re-reads the money before the operator retries', () => {
-  const MODAL_BRANCH = moneyRefreshInConflictBranch(SOURCE, ['setError(parsed.message)']);
+const CONFLICT_BRANCH = "parsed.code === 'PAYMENT_BALANCE_CONFLICT'";
 
-  it('invalidates the invoice and dues queries in the modal conflict branch', () => {
+describe('a conflict re-reads the money before the operator retries', () => {
+  const MODAL_BRANCH = sliceBetween(SOURCE, CONFLICT_BRANCH, ['\n    } finally {']);
+
+  it('finds the conflict branch in the modal', () => {
+    expect(MODAL_BRANCH).not.toBe('');
+  });
+
+  it('invalidates the invoice, payments summary and dues queries in the modal conflict branch', () => {
     expect(MODAL_BRANCH).toContain('invalidateQueries');
     expect(MODAL_BRANCH).toContain('INVOICES_PREFIX');
+    expect(MODAL_BRANCH).toContain('PAYMENTS_SUMMARY_PREFIX');
     expect(MODAL_BRANCH).toContain('TENANT_DUES_KEY');
   });
 
-  it('re-reads the invoice balance and refills the amount from it', () => {
+  it('re-reads the invoice balance before deciding what the amount becomes', () => {
     expect(MODAL_BRANCH).toMatch(/\.get\(\s*`invoices\/\$\{target\.invoiceId\}`\s*\)/);
+    expect(MODAL_BRANCH).toContain('decideConflictAmount(collected, freshBalance)');
     expect(MODAL_BRANCH).toContain('setConflictBalance(freshBalance)');
-    expect(MODAL_BRANCH).toContain('setAmountInput(');
   });
 
   it('closes the sheet when the invoice turns out to be settled', () => {
-    expect(MODAL_BRANCH).toContain('freshBalance <= 0.001');
+    expect(MODAL_BRANCH).toContain("outcome.kind === 'settled'");
     expect(MODAL_BRANCH).toContain('onClose()');
+    expect(MODAL_BRANCH).toContain('nothing left to collect');
   });
 
-  it('does the same on the full-page form', () => {
+  it('does not ask for the reload it has just performed', () => {
+    // The office's own "reload it" sentence survives in exactly one place: the
+    // branch where the re-read FAILED, because there the numbers were not
+    // refreshed and the instruction is still true.
+    expect(MODAL_BRANCH.match(/parsed\.message/g) ?? []).toHaveLength(1);
+  });
+
+  it('does the same on the full-page form, and refreshes the payments summary', () => {
     const pageSource = readFileSync(
       join(__dirname, '../../app/(admin)/payments/new/page.tsx'),
       'utf8',
     );
-    const branch = moneyRefreshInConflictBranch(pageSource, ['setSubmitError(parsed.message)']);
+    const branch = sliceBetween(pageSource, CONFLICT_BRANCH, ['setSubmitError(parsed.message)']);
+    expect(branch).not.toBe('');
     expect(branch).toContain('INVOICE_MONEY_KEY(data.invoiceId)');
     expect(branch).toContain('INVOICES_PREFIX');
+    expect(branch).toContain('PAYMENTS_PREFIX');
     expect(branch).toContain('TENANT_DUES_KEY(data.tenantId)');
   });
 });
