@@ -78,7 +78,7 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: bun run test
+      - run: bun --filter '@pg/api' test
         env:
           MONGODB_URI: mongodb://localhost:27017/pg_test
           JWT_ACCESS_SECRET: test-access-secret-minimum-32-chars
@@ -89,6 +89,20 @@ jobs:
           RESEND_API_KEY: re_test
           ADMIN_EMAIL: admin@test.com
           ADMIN_PASSWORD: Test1234!
+
+  test-web:
+    # The landing gate runs the root `bun run test`, which now runs this job's suite too. Before
+    # 5 Dec 2026 neither the gate nor CI ran the admin app's own tests, so a branch could be red in
+    # the suite that guards its controls and still look green.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun --filter '@pg/web' test:unit
 
   build-web:
     runs-on: ubuntu-latest
