@@ -665,6 +665,16 @@ payments.post(
       if (outcome.kind === 'conflict') {
         return paymentBalanceConflict(c, { ...traceBase, reason: outcome.reason });
       }
+      if (outcome.kind === 'no-longer-payable') {
+        // The invoice was cancelled (or otherwise stopped being collectible)
+        // while the request was open. The same refusal a request arriving one
+        // moment later gets: no claim that money was collected.
+        return badRequest(
+          c,
+          `Cannot record offline payment on invoice with status "${outcome.status}"`,
+          'INVOICE_NOT_PAYABLE',
+        );
+      }
 
       // A genuine overpay against a partly-due invoice with a STABLE ledger:
       // the office asked for more than this invoice owes. Keep the 400.
