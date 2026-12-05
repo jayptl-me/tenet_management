@@ -148,7 +148,7 @@ export default function EditLaundrySlotPage() {
               taste 4/4: "replace the three paragraphs with one line", "move Resident, Room, Phone
               into a 3-column strip"). The long explanation is gone: the refusals it described are
               already printed by the fields that can raise them. */}
-          <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-[var(--radius-md)] bg-(--border-color) sm:grid-cols-3">
+          <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-(--radius-md) bg-(--border-color) sm:grid-cols-3">
             {[
               { label: 'Resident', value: tenant?.user?.name ?? 'Unknown resident' },
               {
