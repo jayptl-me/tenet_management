@@ -27,7 +27,7 @@ export function EmergencyAlertDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { data: appConfig } = useAppConfigPublic();
-  const enabled = appConfig?.features.emergencyAlertsEnabled !== false;
+  const enabled = appConfig?.features?.emergencyAlertsEnabled !== false;
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
