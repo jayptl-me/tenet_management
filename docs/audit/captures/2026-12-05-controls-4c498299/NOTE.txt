@@ -1,0 +1,57 @@
+Batch cert-4c498299 - light/dark control-surface captures for 4c498299.
+
+WHAT THESE ARE
+18 screens, each captured in light and dark from one browser session on one seed:
+attendance-edit, attendance-new, attendance-new-open, datepicker-calendar, datepicker-month-changed, laundry-edit, laundry-new, payments-new, record-payment-modal, searchable-select-filtered, select-open, select-picked, toast-error, toast-reduced-motion-cleared, toast-reduced-motion-shown, toast-success, visitors-edit, visitors-edit-open.
+Every image in this folder is one half of a pair - there is no single-mode shot here, which is why
+there is no extras folder beside it. Every pair is proved real by check-pairs.py (PAIRS.txt): each
+differs by sha256, by pixels (>=20% of pixels change, mean gap ~204 levels), the dark frame is >=40
+luma levels darker, and its recorded data-mode is dark both before and after the shutter.
+
+HOW THE THEME WAS SET (one run, one session)
+The app's /app-config response is intercepted in flight and only theme.mode is rewritten for the frame
+being taken. Preset, brandColor and fonts stay exactly as the server sent them, so light and dark
+differ by theme alone. Before and after every shutter the script reads data-mode off <html>; a frame
+whose reading does not match the requested mode is refused rather than written.
+
+WHAT IS ACTUALLY ON SCREEN IN THE INTERACTION FRAMES
+- attendance-new / attendance-new-open: /attendance/new, empty form; then the same form with the
+  first combobox popup open.
+- select-open / select-picked: /tenants/new Relation select, open with its options listed, then the
+  trigger after an option was picked.
+- datepicker-calendar / datepicker-month-changed: /leaves/new date picker open on the current month,
+  then after Next month.
+- payments-new, record-payment-modal: /payments/new empty, and /payments with the Record payment
+  dialog open.
+- searchable-select-filtered: /payments/new tenant picker open with "a" typed into its search box and
+  the list filtered to 6 matching tenants.
+- laundry-new, laundry-edit, visitors-edit, visitors-edit-open, attendance-edit: plain forms;
+  attendance-edit uses ?date=2026-12-04 because the list defaults to today and this seed's records
+  are dated 2026-12-04.
+- toast-success: Notices -> row View -> Copy Text, success toast "Notice copied to clipboard"
+  (sonner, bottom-right, li.pg-toast).
+- toast-error: Tenants -> Neha Gupta -> avatar upload of a 6MB buffer, error toast
+  "File too large - must be under 5MB".
+- toast-reduced-motion-shown / -cleared: the same success toast with prefers-reduced-motion: reduce
+  emulated and then cleared. The accepted 0432 batch shot reduced motion dark-only; this batch has
+  both modes for it.
+
+WHY THE TOASTS NEEDED A CLIPBOARD GRANT
+copyToClipboard() is navigator.clipboard.writeText(). Under a headless default context that promise
+rejects, the success toast never fires, and the first run lost both toast frames to a 30s timeout.
+The capture context now grants clipboard-read/clipboard-write, the toast fires, and the clipboard
+really holds the notice text (read back in a probe).
+
+NOTHING WAS FAKED
+No DOM text was invented, no node removed, no CSS injected, no stub page was photographed. The only
+rewrite is theme.mode in the /app-config JSON response.
+
+WHAT RAN WHERE
+Everything ran on mini-arm. The Mac exported the commit with git archive and copied files back; it
+built nothing, served nothing and drove no browser. The Mac's repo was read-only: no commit, no
+checkout, no stash, no working-tree change.
+
+SHARED STACK LEFT AS FOUND
+mongod rs0 on 127.0.0.1:27020 (dbpath ~/work/a6ef/.capture-mongo/data, untouched), the API on :8002
+(the older tree, still running), and the web server on :3001 started from this batch's tree. Ports
+8000, 37017 and 27018 were never bound or touched.
