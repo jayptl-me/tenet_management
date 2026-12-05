@@ -429,12 +429,16 @@ function NewPaymentForm() {
     } catch (err) {
       const parsed = await parseApiError(err);
       if (parsed.code === 'PAYMENT_BALANCE_CONFLICT') {
-        // Another collection landed while this form was open. The rail and the
-        // resident's dues must show the office's numbers before the operator
-        // retries; the pre-write re-read above then uses them.
+        // Another collection landed while this form was open. The rail, the
+        // payments summary and the resident's dues must show the office's
+        // numbers before the operator retries; the pre-write re-read above then
+        // uses them. (`['payments']` covers the summary key `['payments',
+        // 'summary']`, the same family the invoice page invalidates after a
+        // mutation.)
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: INVOICE_MONEY_KEY(data.invoiceId) }),
           queryClient.invalidateQueries({ queryKey: INVOICES_PREFIX }),
+          queryClient.invalidateQueries({ queryKey: PAYMENTS_PREFIX }),
           queryClient.invalidateQueries({ queryKey: TENANT_DUES_KEY(data.tenantId) }),
         ]);
       }
