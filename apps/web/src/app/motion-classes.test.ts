@@ -31,8 +31,8 @@ const CSS_PATH = join(__dirname, 'globals.css');
 const SOURCE_FILE = /\.(ts|tsx)$/;
 const TEST_FILE = /\.test\.tsx?$/;
 
-/** A class rule that starts a line: `.motion-pop {`, `.control-press:active {`. */
-const DECLARED = /^\.((?:motion|control)[a-z-]*)/gm;
+/** A class rule that starts a line, indented or not: `.motion-pop {`, `  .control-press:active {`. */
+const DECLARED = /^[ \t]*\.((?:motion|control)[a-z-]*)/gm;
 
 function declaredClasses(css: string): Array<{ name: string; line: number }> {
   const found: Array<{ name: string; line: number }> = [];
@@ -43,11 +43,31 @@ function declaredClasses(css: string): Array<{ name: string; line: number }> {
   return found;
 }
 
-/** Classes declared in the stylesheet that no source file mentions. */
+/**
+ * Source text with its comments removed.
+ *
+ * Self-review finding 6: a whole-file text search cannot tell a `className` from a comment, so
+ * `SearchableSelect.tsx`'s note about `.motion-pop` kept the class "performed" after every real
+ * call site was deleted - exactly the dead-CSS defect this guard exists to catch. A rule the
+ * scanner cannot see is not a rule, so the scanner does not read prose.
+ */
+function withoutComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+}
+
+/**
+ * Is this class token really in the file? Exact token, not a prefix:
+ * `motion-pop-out` must not count as `motion-pop` (finding 17).
+ */
+function mentions(text: string, name: string): boolean {
+  return new RegExp(`(?<![a-z-])${name}(?![a-z-])`).test(text);
+}
+
+/** Classes declared in the stylesheet that no source file mentions outside a comment. */
 function unusedClasses(css: string, sources: Iterable<[string, string]>): string[] {
-  const texts = [...sources].map(([file, text]) => ({ file, text }));
+  const texts = [...sources].map(([file, text]) => ({ file, text: withoutComments(text) }));
   return declaredClasses(css)
-    .filter((entry) => !texts.some(({ text }) => new RegExp(`\\b${entry.name}\\b`).test(text)))
+    .filter((entry) => !texts.some(({ text }) => mentions(text, entry.name)))
     .map((entry) => `${entry.name} (globals.css:${entry.line})`);
 }
 
@@ -97,5 +117,40 @@ describe('the stylesheet ships only gestures the app performs', () => {
     expect(unusedClasses(withDeadClass, performed)).toEqual(['motion-fade (globals.css:4)']);
     // The class that is performed is not reported.
     expect(unusedClasses(withDeadClass, performed)).not.toContain('motion-pop (globals.css:1)');
+  });
+
+  it('does not take a comment for a call site (negative control)', () => {
+    // Finding 6, the F7 shape returning through prose: the only mention of the
+    // class is a note saying the class is no longer used.
+    const withDeadClass = ['.motion-fade {', '  opacity: 0;', '}'].join('\n');
+    const commented = new Map([
+      [
+        'components/ui/SearchableSelect.tsx',
+        '// .motion-fade used to animate this panel; the popover owns it now\nconst a = 1;',
+      ],
+    ]);
+    expect(unusedClasses(withDeadClass, commented)).toEqual(['motion-fade (globals.css:1)']);
+    // …and a real call site in the same file is still seen.
+    const used = new Map([['components/ui/SearchableSelect.tsx', 'className="motion-fade"']]);
+    expect(unusedClasses(withDeadClass, used)).toEqual([]);
+  });
+
+  it('does not count a longer class name as the short one (negative control)', () => {
+    // Finding 17: `motion-pop-out` is a different class from `motion-pop`.
+    const css = ['.motion-pop {', '  color: red;', '}'].join('\n');
+    const longer = new Map([['apps/web/src/app/globals.css.ts', 'const c = "motion-pop-out";']]);
+    expect(unusedClasses(css, longer)).toEqual(['motion-pop (globals.css:1)']);
+  });
+
+  it('sees a class declared inside an indented block (negative control)', () => {
+    // Finding 7: a dead class added inside a media query was invisible to a column-0 anchor.
+    const indented = [
+      '@media (prefers-reduced-motion: no-preference) {',
+      '  .motion-dead-gesture {',
+      '    animation: none;',
+      '  }',
+      '}',
+    ].join('\n');
+    expect(unusedClasses(indented, new Map())).toEqual(['motion-dead-gesture (globals.css:2)']);
   });
 });
