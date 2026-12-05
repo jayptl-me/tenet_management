@@ -16,10 +16,7 @@ import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const LAYOUT = readFileSync(
-  join(__dirname, '..', '..', 'app', '(admin)', 'layout.tsx'),
-  'utf8',
-);
+const LAYOUT = readFileSync(join(__dirname, '..', '..', 'app', '(admin)', 'layout.tsx'), 'utf8');
 const BELL = readFileSync(join(__dirname, 'NotificationBell.tsx'), 'utf8');
 /** Empty when the dialog does not exist, so the red-before run fails on an assertion, not a crash. */
 const DIALOG = (() => {
@@ -32,7 +29,9 @@ const DIALOG = (() => {
 
 /** True when the admin header still renders an emergency trigger. */
 function headerHasEmergencyTrigger(source: string): boolean {
-  return /<EmergencyAlert(Button|Dialog)/.test(source) || /EmergencyAlert(Button|Dialog)/.test(source);
+  return (
+    /<EmergencyAlert(Button|Dialog)/.test(source) || /EmergencyAlert(Button|Dialog)/.test(source)
+  );
 }
 
 /** True when the bell carries the emergency entry as one of its own menu rows. */

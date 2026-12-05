@@ -900,7 +900,12 @@ export default function TenantDetailPage() {
                   KYC Verified
                 </span>
               ) : canVerifyKyc ? (
-                <Button size="sm" variant="primary" onClick={handleVerifyKyc} loading={verifyingKyc}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={handleVerifyKyc}
+                  loading={verifyingKyc}
+                >
                   Verify KYC
                 </Button>
               ) : null
@@ -911,13 +916,13 @@ export default function TenantDetailPage() {
                 <DocumentStatus label="Identity document" present={hasIdDocument} />
                 <DocumentStatus label="Photo" present={hasPhoto} />
                 <span className="text-xs font-medium text-(--color-text-secondary)">
-                  An upload from the office replaces the file and keeps the verdict; a resident&apos;s
-                  own upload sets it back to unverified.
+                  An upload from the office replaces the file and keeps the verdict; a
+                  resident&apos;s own upload sets it back to unverified.
                 </span>
                 <InfoHint label="How verification works">
                   Verification happens once, from this page, and the resident is notified when it is
-                  stamped. It needs both documents: the government identity document and the
-                  profile photo. Nothing else on this page changes because of it.
+                  stamped. It needs both documents: the government identity document and the profile
+                  photo. Nothing else on this page changes because of it.
                 </InfoHint>
               </div>
             )}

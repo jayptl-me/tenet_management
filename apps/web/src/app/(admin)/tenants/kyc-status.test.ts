@@ -102,7 +102,10 @@ describe('the admin top bar is opaque', () => {
     expect(headerClasses(glass)).toContain('--glass-bg');
     expect(
       headerClasses(
-        glass.replace('bg-(--glass-bg) px-6 py-3', 'bg-(--glass-bg) px-6 py-3 backdrop-blur-(--glass-blur)'),
+        glass.replace(
+          'bg-(--glass-bg) px-6 py-3',
+          'bg-(--glass-bg) px-6 py-3 backdrop-blur-(--glass-blur)',
+        ),
       ),
     ).toContain('backdrop-blur');
   });
