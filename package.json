@@ -7,7 +7,7 @@
     "build": "bun --filter '*' build",
     "lint": "oxlint",
     "typecheck": "bun --filter '*' typecheck",
-    "test": "bun --filter '@pg/api' test",
+    "test": "bun run test:unit",
     "test:unit": "bun --filter '@pg/api' test && bun --filter '@pg/web' test:unit",
     "test:e2e": "bun --filter '@pg/web' test:e2e",
     "clean": "bun --filter '*' clean",
