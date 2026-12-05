@@ -171,11 +171,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      # Pinned to a stable release, never "latest". The version has to satisfy
-      # the constraints in mobile/pubspec.lock (flutter >= 3.44.0).
+      # Pinned to a stable release, never "latest", and kept on the same version
+      # the build boxes run (3.50.1). It also satisfies the constraints in
+      # mobile/pubspec.lock (flutter >= 3.47.0 for material_ui).
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.47.9
+          flutter-version: 3.50.1
           channel: stable
           cache: true
       - name: Show the pinned Flutter SDK
