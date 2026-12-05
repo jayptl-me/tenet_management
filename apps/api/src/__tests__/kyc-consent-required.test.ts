@@ -186,11 +186,13 @@ describe('Identity-verification consent gate (server-side)', () => {
     expect((tenant?.documents?.consentTimestamp as Date).toISOString()).toBe(fixed.toISOString());
   });
 
-  it('accepts a consent record written before the version field existed', async () => {
+  it('still accepts a pre-version consent sheet written by the old body flag (policy pending)', async () => {
     const h = await seedTenant();
     // The old upload path stamped consentGiven and a timestamp, and no version.
-    // The consent text has not changed, so that record still counts; demanding a
-    // version would make every existing tenant re-consent for nothing.
+    // Those stamps were the client boolean this unit removed - they never named a
+    // consent text. Accepting them is the current behaviour, and whether they
+    // should keep counting is the owner's ruling (ASK A-026). This test pins the
+    // behaviour so a change to it is deliberate either way.
     await Tenant.findByIdAndUpdate(h.tenantId, {
       $set: {
         'documents.consentGiven': true,
@@ -241,5 +243,90 @@ describe('Identity-verification consent gate (server-side)', () => {
     // A profile photo is not an identity document, so it is not gated here.
     expect(res.status).toBe(200);
     expect(res.json.success).toBe(true);
+  });
+
+  it('gates a missing docType, which defaults to aadhaar', async () => {
+    const h = await seedTenant();
+    const form = new FormData();
+    form.append('file', new File([new Uint8Array([1, 2, 3])], 'doc.jpg', { type: 'image/jpeg' }));
+    const res = await app.request(`/api/v1/tenants/${h.tenantId}/documents`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${h.adminToken}` },
+      body: form,
+    });
+    // Omitting the type must not be a way around the gate.
+    expect(res.status).toBe(409);
+    expect(errorOf((await res.json()) as Json).code).toBe('IDENTITY_CONSENT_REQUIRED');
+  });
+
+  it('gates every identity document type, not just aadhaar', async () => {
+    const h = await seedTenant();
+    for (const docType of ['passport', 'voter_id', 'driving_license']) {
+      const res = await uploadDocument(h.adminToken, `/api/v1/tenants/${h.tenantId}/documents`, {
+        docType,
+      });
+      expect(res.status).toBe(409);
+      expect(errorOf(res.json).code).toBe('IDENTITY_CONSENT_REQUIRED');
+    }
+  });
+
+  it('does not let a resident record consent through the office route', async () => {
+    const h = await seedTenant();
+    const res = await app.request(`/api/v1/tenants/${h.tenantId}/documents/consent`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${h.tenantToken}` },
+    });
+    // Negative control: losing `adminOnly` here would let a resident write any
+    // tenant's consent record.
+    expect(res.status).toBe(403);
+    const tenant = await Tenant.findById(h.tenantId);
+    expect(tenant?.documents?.consentGiven ?? false).toBe(false);
+  });
+
+  it('names who recorded the consent and how', async () => {
+    const h = await seedTenant();
+    await recordConsentAsAdmin(h.adminToken, h.tenantId);
+    const officeRecord = await Tenant.findById(h.tenantId);
+    expect(officeRecord?.documents?.consentRecordedVia).toBe('office');
+    expect(typeof officeRecord?.documents?.consentRecordedBy).toBe('string');
+
+    const h2 = await seedTenant();
+    const resident = await app.request('/api/v1/tenants/me/documents/consent', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${h2.tenantToken}` },
+    });
+    expect(resident.status).toBe(200);
+    const residentRecord = await Tenant.findById(h2.tenantId);
+    expect(residentRecord?.documents?.consentRecordedVia).toBe('resident');
+    expect(typeof residentRecord?.documents?.consentRecordedBy).toBe('string');
+  });
+
+  it('refuses a tenant created with a raw identity-document URL', async () => {
+    const h = await seedTenant();
+    const res = await app.request('/api/v1/tenants', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${h.adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: 'New Resident',
+        email: `new${Date.now()}@example.com`,
+        phone: `+9194${String(Date.now()).slice(-8)}`,
+        roomId: String(new mongoose.Types.ObjectId()),
+        bedId: 'A',
+        moveInDate: new Date('2026-07-01').toISOString(),
+        monthlyRent: 9000,
+        // Creation used to write this straight into documents with no consent
+        // record, no upload review and no audit. The schema no longer has it.
+        aadhaarUrl: 'https://example.com/not-reviewed.jpg',
+      }),
+    });
+    // Negative control: with the field back in the schema the request passes
+    // validation, reaches the handler and fails later with ROOM_NOT_FOUND, whose
+    // body says nothing about aadhaarUrl. So it is the message that bites, not
+    // the bare status.
+    expect([400, 422]).toContain(res.status);
+    expect(JSON.stringify(await res.json())).toContain('aadhaarUrl');
   });
 });
