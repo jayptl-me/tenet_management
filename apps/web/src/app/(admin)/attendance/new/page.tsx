@@ -316,9 +316,8 @@ function AttendanceForm() {
                 </div>
               )}
               <p className="mt-2 text-xs text-(--color-text-muted)">
-                A leave day is normally written by the approval of the leave: the office marks every
-                day of the range as on leave unless the resident was on site that day. A leave you
-                write by hand should name the leave in the notes.
+                Approving a leave writes its days itself, so a leave marked here should name the
+                leave in the notes.
               </p>
             </FormSection>
 
