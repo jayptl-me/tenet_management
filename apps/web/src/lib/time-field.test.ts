@@ -68,21 +68,25 @@ describe('normalizeTime takes what a person types or pastes', () => {
   });
 });
 
-describe('the segment machine clamps to a real value', () => {
+describe('the segment machine never invents a value', () => {
   it('pads a digit that cannot start a two-digit hour and finishes the segment', () => {
     expect(nextSegmentText('hour', '9', false)).toBe('09');
     expect(nextSegmentText('hour', '2', false)).toBe('2');
   });
 
-  it('treats a second digit as the whole segment and clamps it', () => {
+  it('returns a two-digit hour in range unchanged and refuses one above the ceiling', () => {
     expect(nextSegmentText('hour', '23', false)).toBe('23');
-    expect(nextSegmentText('hour', '93', false)).toBe('23');
+    expect(nextSegmentText('hour', '00', false)).toBe('00');
+    // Not `23`: an out-of-range hour is refused, never clamped to a different real time.
+    expect(nextSegmentText('hour', '93', false)).toBe(null);
+    expect(nextSegmentText('hour', '24', false)).toBe(null);
   });
 
-  it('keeps a minute that can still take a digit and pads one that cannot', () => {
+  it('keeps a minute that can still take a digit, and refuses one above 59', () => {
     expect(nextSegmentText('minute', '5', false)).toBe('5');
     expect(nextSegmentText('minute', '7', false)).toBe('07');
-    expect(nextSegmentText('minute', '99', false)).toBe('59');
+    expect(nextSegmentText('minute', '59', false)).toBe('59');
+    expect(nextSegmentText('minute', '99', false)).toBe(null);
   });
 
   it('ignores text with no digit in it', () => {
