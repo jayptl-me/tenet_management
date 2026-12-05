@@ -657,7 +657,7 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     expect(paidRows).toHaveLength(1);
   });
 
-  it('a genuine overpay against a partly due invoice is still a validation error', async () => {
+  it('a genuine overpay against a partly due invoice answers 400 with the amount sentence', async () => {
     // Negative control for the stale-view guard: the invoice is genuinely
     // partly paid (status "partial", the state a successful re-sync leaves),
     // the ledger is stable, and the form showed the operator exactly the
@@ -679,14 +679,13 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     });
     expect(res.status).toBe(400);
     const error = res.json.error as Record<string, unknown>;
-    // NOTE: this asserts an API-only string. `badRequest` throws
-    // ValidationError, which serialises as VALIDATION_ERROR and drops the code
-    // argument (lib/routeUtils.ts:74); the web client then replaces the amount
-    // sentence with its generic "Please check the highlighted fields..." copy
-    // (apps/web/src/lib/errorParser.ts:76,101). The assertion is about what the
-    // API contract says, not what the office finally reads.
-    expect(error.code).toBe('VALIDATION_ERROR');
-    expect(JSON.stringify(res.json)).toContain('Amount exceeds remaining balance');
+    // The code is the point: errorParser keeps an unknown code's backend
+    // message when it is safe (apps/web/src/lib/errorParser.ts:96-101), so the
+    // operator reads the amount sentence instead of "Please check the
+    // highlighted fields...". Reverting this branch to `badRequest` would make
+    // it VALIDATION_ERROR and the assertion below would fail.
+    expect(error.code).toBe('AMOUNT_EXCEEDS_BALANCE');
+    expect(String(error.message)).toContain('Amount exceeds remaining balance of');
   });
 
   it('a collection that meets a PARTIAL winner is told to reload, not that the amount is invalid', async () => {
@@ -749,12 +748,14 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     expect(paidRows).toHaveLength(1);
   });
 
-  it('a client that sends no expected balance keeps the legacy amount answer', async () => {
-    // Backwards compatibility, pinned: the same re-synced partial ledger as
-    // the test above, but a client that does not say what it displayed. The
-    // server cannot tell that from a genuine overpay, so it keeps the 400 it
-    // always gave. Both admin forms send the field (RecordPaymentModal.tsx and
-    // payments/new/page.tsx), so this shape is a third-party or stale client.
+  it('a client that sends no expected balance keeps the amount answer on a stable partial ledger', async () => {
+    // The same re-synced partial ledger as the test above, but a client that
+    // does not say what it displayed. The field is absent, yet the code and
+    // sentence are the same: what a client omits only loses the extra
+    // stale-shown-balance 409, never the settled, already-paid or
+    // lagging-status 409s. Both admin forms send the field
+    // (RecordPaymentModal.tsx and payments/new/page.tsx), so this shape is a
+    // third-party or stale client.
     const { adminToken } = await seedAdmin();
     const { tenantId } = await seedResident('cash-partial-no-field');
     const invoiceId = await seedInvoice(tenantId, '2026-12', 9000, 'partial');
@@ -768,6 +769,8 @@ describe('Loop closures: every state change a human waits on notifies them', () 
       paidAt: '2026-12-02T10:00:00.000Z',
     });
     expect(res.status).toBe(400);
+    const error = res.json.error as Record<string, unknown>;
+    expect(error.code).toBe('AMOUNT_EXCEEDS_BALANCE');
     expect(JSON.stringify(res.json)).toContain('Amount exceeds remaining balance');
 
     const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
