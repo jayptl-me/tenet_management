@@ -139,8 +139,8 @@ export function DateTimePicker({
     setOpen(false);
   };
 
-  const clearValue = (event: MouseEvent) => {
-    event.stopPropagation();
+  const clearValue = (event?: MouseEvent) => {
+    event?.stopPropagation();
     onChange('');
   };
 
@@ -175,101 +175,106 @@ export function DateTimePicker({
         required={required}
       />
 
-      <Popover.Root open={open} onOpenChange={handleOpenChange}>
-        <Popover.Trigger asChild>
-          <button
-            type="button"
-            id={`${inputId}-trigger`}
-            disabled={disabled}
-            className={clsx(
-              fieldControlBase,
-              'flex items-center justify-between gap-2 text-left',
-              !displayValue && 'text-(--color-text-muted)',
-              error ? fieldControlBorderError : fieldControlBorderOk,
-            )}
-            aria-label={ariaLabel || label || defaultPlaceholder}
-            aria-invalid={error ? true : undefined}
-            aria-expanded={open}
-            aria-describedby={describedBy}
-          >
-            <span className="flex items-center gap-2 truncate">
-              <CalendarIcon className="h-4 w-4 shrink-0 text-(--color-text-muted)" />
-              <span className="truncate">{displayValue || placeholder || defaultPlaceholder}</span>
-            </span>
-
-            {clearable && value !== '' && !disabled && (
-              <span
-                role="button"
-                tabIndex={0}
-                onClick={clearValue}
-                onKeyDown={(event) =>
-                  event.key === 'Enter' && clearValue(event as unknown as MouseEvent)
-                }
-                className="shrink-0 rounded p-0.5 text-(--color-text-muted) transition-colors hover:bg-(--color-surface-200) hover:text-(--color-text-primary)"
-                aria-label="Clear date and time"
-              >
-                <X className="h-3.5 w-3.5" />
+      <div className="relative">
+        <Popover.Root open={open} onOpenChange={handleOpenChange}>
+          <Popover.Trigger asChild>
+            <button
+              type="button"
+              id={`${inputId}-trigger`}
+              disabled={disabled}
+              className={clsx(
+                fieldControlBase,
+                'flex items-center justify-between gap-2 text-left',
+                // Room for the clear button, drawn as a sibling over this field's right edge.
+                clearable && value !== '' && !disabled && 'pr-9',
+                !displayValue && 'text-(--color-text-muted)',
+                error ? fieldControlBorderError : fieldControlBorderOk,
+              )}
+              aria-label={ariaLabel || label || defaultPlaceholder}
+              aria-invalid={error ? true : undefined}
+              aria-expanded={open}
+              aria-describedby={describedBy}
+            >
+              <span className="flex items-center gap-2 truncate">
+                <CalendarIcon className="h-4 w-4 shrink-0 text-(--color-text-muted)" />
+                <span className="truncate">
+                  {displayValue || placeholder || defaultPlaceholder}
+                </span>
               </span>
-            )}
-          </button>
-        </Popover.Trigger>
+            </button>
+          </Popover.Trigger>
 
-        <Popover.Portal>
-          <Popover.Content
-            align="start"
-            sideOffset={4}
-            className="motion-picker z-50 w-72 rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) p-3 shadow-[var(--shadow-dropdown)] outline-none"
-          >
-            <CalendarMonth
-              viewYear={viewYear}
-              viewMonth={viewMonth}
-              onViewChange={(year, month) => {
-                setViewYear(year);
-                setViewMonth(month);
-              }}
-              selected={draftDay}
-              onSelect={setDraftDay}
-              onToday={() => setDraftDay(today)}
-              today={today}
-              min={min}
-              max={max}
-            />
-
-            <div className="mt-3 border-t border-(--border-color) pt-3">
-              <TimeField
-                label="Time"
-                ariaLabel={label ? `${label} time` : 'Time'}
-                value={draftTime}
-                onChange={setDraftTime}
-                disabled={disabled}
+          <Popover.Portal>
+            <Popover.Content
+              align="start"
+              sideOffset={4}
+              className="motion-picker z-50 w-72 rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) p-3 shadow-[var(--shadow-dropdown)] outline-none"
+            >
+              <CalendarMonth
+                viewYear={viewYear}
+                viewMonth={viewMonth}
+                onViewChange={(year, month) => {
+                  setViewYear(year);
+                  setViewMonth(month);
+                }}
+                selected={draftDay}
+                onSelect={setDraftDay}
+                onToday={() => setDraftDay(today)}
+                today={today}
+                min={min}
+                max={max}
               />
 
-              {/* The same common-times row the time-only field carries, so the two panels teach
-                  one habit: a chip is one click, and a day pick never closes the panel. */}
-              <div className="mt-2">
-                <TimeChips value={draftTime} onPick={setDraftTime} />
-              </div>
-            </div>
+              <div className="mt-3 border-t border-(--border-color) pt-3">
+                <TimeField
+                  label="Time"
+                  ariaLabel={label ? `${label} time` : 'Time'}
+                  value={draftTime}
+                  onChange={setDraftTime}
+                  disabled={disabled}
+                />
 
-            <div className="mt-3 flex items-center justify-between border-t border-(--border-color) pt-2">
-              <button
-                type="button"
-                onClick={chooseNow}
-                className="text-xs font-semibold text-(--color-brand-600) hover:underline"
-              >
-                Now
-              </button>
-              <button
-                type="button"
-                onClick={commit}
-                className="text-xs font-semibold text-(--color-brand-600) hover:underline"
-              >
-                Done
-              </button>
-            </div>
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
+                {/* The same common-times row the time-only field carries, so the two panels teach
+                  one habit: a chip is one click, and a day pick never closes the panel. */}
+                <div className="mt-2">
+                  <TimeChips value={draftTime} onPick={setDraftTime} />
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between border-t border-(--border-color) pt-2">
+                <button
+                  type="button"
+                  onClick={chooseNow}
+                  className="text-xs font-semibold text-(--color-brand-600) hover:underline"
+                >
+                  Now
+                </button>
+                <button
+                  type="button"
+                  onClick={commit}
+                  className="text-xs font-semibold text-(--color-brand-600) hover:underline"
+                >
+                  Done
+                </button>
+              </div>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+
+        {/* The clear control is a sibling of the trigger, never a child of it: nested interactive
+          content inside a `<button>` is reachable by Enter only and reads as part of the field to
+          assistive technology. A real button takes Space and Enter alike. */}
+        {clearable && value !== '' && !disabled && (
+          <button
+            type="button"
+            onClick={() => clearValue()}
+            className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-(--color-text-muted) transition-[background-color,color] duration-(--duration-hover) ease-(--ease-out-soft) hover:bg-(--color-surface-200) hover:text-(--color-text-primary)"
+            aria-label="Clear date and time"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
 
       {error && (
         <p id={`${inputId}-error`} className={fieldErrorClass} role="alert">
