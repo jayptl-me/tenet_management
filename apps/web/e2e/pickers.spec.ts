@@ -178,19 +178,18 @@ test('Escape closes the date picker and hands focus back to its trigger', async 
 });
 
 /**
- * Known gap at `4c498299`: the searchable panel carries `motion-pop` on a plain `<div>` with no
- * `data-state`, so `.motion-pop[data-state='open']` never matches and the panel opens and closes
- * without motion (audit finding 7). The fix landed on `ec82fd26`, which this branch predates; the
- * file belongs to the combobox-keyboard unit, so this spec records the gap instead of editing it.
+ * This panel used to be the gap: `motion-pop` sat on a plain `<div>` with no `data-state`, so
+ * `.motion-pop[data-state='open']` never matched and the panel opened and closed without motion
+ * (audit finding 7). The fix is in this same batch — `SearchableSelect.tsx` now carries
+ * `data-state={isClosing ? 'closed' : 'open'}` on that div — so the test asserts the motion for
+ * real instead of expecting the defect. The old `test.fail()` marker is gone with it: a marker
+ * that expects a failure would have turned this very gate red the moment the fix arrived.
  *
- * `test.fail()` keeps the gate honest in both directions: while the defect is present the
- * expected failure is green, and the moment `data-state` is added this test passes "unexpectedly",
- * which turns the suite red until someone unmarks it. Delete the `test.fail()` line with the fix.
+ * It asserts the exact rule name, not just "something animates", because an entrance animation
+ * that is not the one `globals.css` defines for `.motion-pop[data-state='open']` is a different
+ * defect wearing a passing test.
  */
-test('the searchable dropdown panel runs its open animation (known gap at 4c498299)', async ({
-  page,
-}) => {
-  test.fail();
+test('the searchable dropdown panel runs its open animation', async ({ page }) => {
   await openAdminApp(page, '/meals/new');
 
   await page.getByRole('button', { name: /^Resident$/i }).click();
@@ -199,5 +198,7 @@ test('the searchable dropdown panel runs its open animation (known gap at 4c4982
   console.log('searchable panel motion:', JSON.stringify(await motionOf(panel)));
 
   const motion = await motionOf(panel);
+  expect(motion.dataState).toBe('open');
   expect(motion.animationName).not.toBe('none');
+  expect(motion.animationName).toBe('motion-pop-in');
 });
