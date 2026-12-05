@@ -20,10 +20,7 @@
 const PAISE = 0.001;
 
 export type ConflictAmountOutcome =
-  | { kind: 'settled' }
-  | { kind: 'unknown' }
-  | { kind: 'keep' }
-  | { kind: 'reduce'; amount: string };
+  { kind: 'settled' } | { kind: 'unknown' } | { kind: 'keep' } | { kind: 'reduce'; amount: string };
 
 /**
  * The amount as an input field should hold it: whole rupees with no decimals,

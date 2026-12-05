@@ -70,8 +70,11 @@ function sliceBetween(source: string, startMarker: string, endMarkers: string[])
 
 const CONFLICT_BRANCH = "parsed.code === 'PAYMENT_BALANCE_CONFLICT'";
 
+/** The modal's conflict branch: from the code check to its own closing brace. */
+const CONFLICT_BRANCH_END = '\n      }\n      setError(parsed.message);';
+
 describe('a conflict re-reads the money before the operator retries', () => {
-  const MODAL_BRANCH = sliceBetween(SOURCE, CONFLICT_BRANCH, ['\n    } finally {']);
+  const MODAL_BRANCH = sliceBetween(SOURCE, CONFLICT_BRANCH, [CONFLICT_BRANCH_END]);
 
   it('finds the conflict branch in the modal', () => {
     expect(MODAL_BRANCH).not.toBe('');
