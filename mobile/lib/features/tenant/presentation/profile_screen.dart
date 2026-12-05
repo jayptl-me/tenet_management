@@ -13,6 +13,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 enum _DocSource { gallery, camera, pdfFile }
 
@@ -117,9 +118,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         _profile = updated ?? _profile;
         _savingPhone = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Mobile number updated')),
-      );
+      Toast.show(context, 'Mobile number updated', type: ToastType.success);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -150,22 +149,13 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       );
       if (!mounted) return;
       setState(() => _profile = updated ?? _profile);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Emergency contact updated')),
-      );
+      Toast.show(context, 'Emergency contact updated', type: ToastType.success);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red),
-      );
+      Toast.show(context, e.message, type: ToastType.error);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(userErrorMessage(e)),
-          backgroundColor: Colors.red,
-        ),
-      );
+      Toast.show(context, userErrorMessage(e), type: ToastType.error);
     }
   }
 
@@ -393,12 +383,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
 
   void _showSnack(String message, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Colors.red : null,
-      ),
-    );
+    Toast.show(context, message,
+        type: isError ? ToastType.error : ToastType.success);
   }
 
   Future<void> _uploadDocument(String docType) async {
@@ -521,12 +507,10 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       // Server revokes all sessions after password change.
       await ref.read(authProvider.notifier).logout();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Password changed. Please sign in again with your new password.',
-          ),
-        ),
+      Toast.show(
+        context,
+        'Password changed. Please sign in again with your new password.',
+        type: ToastType.success,
       );
       context.go('/login');
     } on ApiException catch (e) {

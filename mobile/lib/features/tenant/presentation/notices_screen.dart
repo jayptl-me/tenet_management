@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantNoticesScreen extends ConsumerStatefulWidget {
   const TenantNoticesScreen({super.key});
@@ -100,8 +101,10 @@ class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
             onPressed: () {
               Clipboard.setData(ClipboardData(text: '$title\n\n$body'));
               Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Notice copied to clipboard')),
+              Toast.show(
+                context,
+                'Notice copied to clipboard',
+                type: ToastType.success,
               );
             },
           ),

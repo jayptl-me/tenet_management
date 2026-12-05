@@ -7,6 +7,7 @@ import '../../shared/widgets/bed_line_illustration.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
+import '../../../core/widgets/toast.dart';
 
 class TenantMyRoomScreen extends ConsumerStatefulWidget {
   const TenantMyRoomScreen({super.key});
@@ -108,7 +109,6 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
 
   void _openReportIssueModal(BuildContext context, {String? category}) {
     final roomId = _room?['_id']?.toString() ?? _room?['id']?.toString();
-    final messenger = ScaffoldMessenger.of(context);
     showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -118,14 +118,12 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
         initialCategory: category ?? 'other',
       ),
     ).then((submitted) {
-      if (submitted == true && mounted) {
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Issue reported successfully.'),
-            backgroundColor: AppTheme.brand,
-          ),
-        );
-      }
+      // Both have to be checked: the sheet resolves after an await, and the
+      // context this widget was built with can outlive it.
+      if (!mounted || !context.mounted) return;
+      if (submitted != true) return;
+      Toast.show(context, 'Issue reported successfully.',
+          type: ToastType.success);
     });
   }
 
