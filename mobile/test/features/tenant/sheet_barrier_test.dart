@@ -1,4 +1,8 @@
-import 'package:flutter/material.dart';
+// The app moved to the Flutter team's material_ui package in the migration
+// (mobile/lib/app.dart); importing the deprecated SDK entry point here would be
+// the one file holding it alive, which is exactly what
+// mobile/test/material/migration_test.dart fails on.
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
