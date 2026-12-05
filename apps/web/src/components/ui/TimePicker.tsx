@@ -104,18 +104,29 @@ export function TimePicker({
 }: TimePickerProps) {
   const [open, setOpen] = useState(false);
   const fieldRef = useRef<HTMLDivElement>(null);
-  const [fieldWidth, setFieldWidth] = useState<number | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [geometry, setGeometry] = useState<{ width: number; offset: number } | null>(null);
 
   /* The chip row is a surface of this field, not a floating card: it opens under the field, at the
      field's own width, with both edges lined up. Measured on 2026-12-05, the panel was ~360 px
      against a 410 px field and its right edge was pinned to the clock button, so it read as a
-     detached box sitting on the helper text. Measuring on open (and on resize while open) keeps it
-     honest without a second layout language for the same control. */
+     detached box sitting on the helper text.
+
+     Radix positions a popover against its *trigger*, and this trigger is the clock button in the
+     field's trailing slot - so `align="start"` would line the panel up with the button's left edge,
+     a button's width in from the field's right edge, and `alignOffset` is what brings it back to
+     the field's left edge. Both numbers are measured on open (and on resize while open); a guess
+     would be wrong on the first screen with a wider or narrower field. */
   useLayoutEffect(() => {
     if (!open) return;
     const measure = () => {
-      const width = fieldRef.current?.getBoundingClientRect().width;
-      if (width) setFieldWidth(Math.round(width));
+      const field = fieldRef.current?.getBoundingClientRect();
+      const trigger = triggerRef.current?.getBoundingClientRect();
+      if (!field?.width) return;
+      setGeometry({
+        width: Math.round(field.width),
+        offset: trigger ? Math.round(field.left - trigger.left) : 0,
+      });
     };
     measure();
     window.addEventListener('resize', measure);
@@ -143,6 +154,7 @@ export function TimePicker({
         trailing={
           <Popover.Trigger asChild>
             <button
+              ref={triggerRef}
               type="button"
               disabled={disabled}
               aria-label="Common times"
@@ -161,9 +173,10 @@ export function TimePicker({
             the five chips wrap inside the panel instead of pushing it past the viewport. */}
         <Popover.Content
           align="start"
+          alignOffset={geometry?.offset ?? 0}
           sideOffset={4}
           collisionPadding={10}
-          style={fieldWidth ? { width: `${fieldWidth}px` } : undefined}
+          style={geometry ? { width: `${geometry.width}px` } : undefined}
           className="motion-picker z-50 max-w-[min(20rem,calc(100vw-1.25rem))] rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-card-bg) p-2 shadow-(--shadow-dropdown) outline-none"
         >
           <TimeChips

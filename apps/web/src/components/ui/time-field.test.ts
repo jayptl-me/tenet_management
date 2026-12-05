@@ -135,10 +135,15 @@ describe('a value the parent hands back', () => {
 
     const cleared = settleValue('', echo);
     expect(cleared.keepDraft).toBe(false);
+    expect(cleared.echo).toBeNull(); // the echo describes one trip out and back, then it is spent
     echo = cleared.echo;
 
+    // With the echo spent, the same time coming back must refill - and that is the state the
+    // component is really in here, so the assertion is about the behaviour rather than about a
+    // null that happened to make it true.
+    expect(echo).toBeNull();
     const restored = settleValue('09:30', echo);
-    expect(restored.keepDraft).toBe(false); // the same time coming back must refill
+    expect(restored.keepDraft).toBe(false);
   });
 
   it('keeps the digits a half-cleared field still shows', () => {
@@ -152,6 +157,12 @@ describe('a value the parent hands back', () => {
     const source = readFileSync(new URL('./TimeField.tsx', import.meta.url), 'utf8');
     expect(source).toContain('settleValue(value, emitted)');
     expect(source).not.toContain('emitted !== value');
+    // Finding 19: pinning the call is not enough - a rewrite may keep the call and throw the
+    // answer away (`settleValue(value, emitted); setDraft(...)`), which ships the same bug.
+    expect(source).toContain('if (!settled.keepDraft)');
+    expect(/if \(!settled\.keepDraft\) \{\s*const next = splitTime\(value\);/.test(source)).toBe(
+      true,
+    );
   });
 });
 
@@ -165,19 +176,32 @@ describe('a value the parent hands back', () => {
  * caret will replace.
  */
 describe('an empty time field shows the mask', () => {
-  const MASK = /placeholder="(\d\d)"/;
-
-  function placeholders(source: string): string[] {
-    return [...source.matchAll(/placeholder="([^"]*)"/g)].map((match) => match[1]);
+  /**
+   * The two segment inputs, found the way the browser finds them: by `maxLength={2}`.
+   *
+   * Findings 9 and 20 of the 2026-12-05 self-review: counting every `placeholder=` in the file tied
+   * the guard to the file's total attribute count, and pinning the placeholder alone left
+   * `value={draft.hour || '--'}` green - which re-ships the dash pair under a mask. So each input's
+   * tag is read whole, and the mask only counts when the value has no fallback beside it.
+   */
+  function segmentInputs(source: string): string[] {
+    return [...source.matchAll(/<input\b[^>]*maxLength=\{2\}[^>]*>/g)].map((match) => match[0]);
   }
 
   function maskProblems(source: string): string[] {
-    const found = placeholders(source);
+    const inputs = segmentInputs(source);
     const problems: string[] = [];
-    if (found.length !== 2) problems.push(`expected two segment placeholders, found ${found.length}`);
-    for (const value of found) {
-      if (!MASK.test(`placeholder="${value}"`)) {
-        problems.push(`"${value}" is not a two-digit mask`);
+    if (inputs.length !== 2) problems.push(`expected two segment inputs, found ${inputs.length}`);
+    for (const tag of inputs) {
+      const placeholder = /placeholder="([^"]*)"/.exec(tag)?.[1];
+      if (placeholder === undefined || !/^\d\d$/.test(placeholder)) {
+        problems.push(`"${placeholder ?? 'none'}" is not a two-digit mask`);
+      }
+      const value = /\bvalue=\{([^}]*)\}/.exec(tag)?.[1];
+      if (value === undefined) {
+        problems.push('the segment input does not take its value from the draft');
+      } else if (/\|\||\?\?/.test(value)) {
+        problems.push(`the segment value carries a fallback (${value.trim()}), which can show a dash`);
       }
     }
     return problems;
@@ -189,11 +213,21 @@ describe('an empty time field shows the mask', () => {
   });
 
   it('catches the dash pair that shipped (negative control)', () => {
-    const shipped = '<input placeholder="--" /><input placeholder="--" />';
+    const shipped =
+      '<input maxLength={2} value={draft.hour} placeholder="--" />' +
+      '<input maxLength={2} value={draft.minute} placeholder="--" />';
     const problems = maskProblems(shipped);
     expect(problems.join(' | ')).toContain('"--" is not a two-digit mask');
-    expect(maskProblems('<input placeholder="09" />').join(' | ')).toContain(
-      'expected two segment placeholders, found 1',
+    expect(maskProblems('<input maxLength={2} placeholder="09" />').join(' | ')).toContain(
+      'expected two segment inputs, found 1',
     );
+  });
+
+  it('catches a mask hidden behind a fallback value (negative control)', () => {
+    // The shape finding 9 named: the placeholder is right, the value puts the dashes back.
+    const fallback =
+      '<input maxLength={2} value={draft.hour || \'--\'} placeholder="09" />' +
+      '<input maxLength={2} value={draft.minute} placeholder="00" />';
+    expect(maskProblems(fallback).join(' | ')).toContain('carries a fallback');
   });
 });
