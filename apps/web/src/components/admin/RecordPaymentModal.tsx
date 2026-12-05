@@ -200,6 +200,10 @@ export function RecordPaymentModal({
             method,
             paidAt: paidAtIso,
             notes: notes.trim() || undefined,
+            // The balance this sheet is showing. If a colleague's collection
+            // lands while it is open, the office compares this to its own
+            // number and answers "reload" instead of blaming the amount.
+            expectedBalance: balance ?? undefined,
           },
           headers: { 'Idempotency-Key': idempotencyKey.current },
         })

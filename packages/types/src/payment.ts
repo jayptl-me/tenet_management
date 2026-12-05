@@ -37,6 +37,15 @@ export interface IOfflinePaymentCreate {
   paidAt: string;
   notes?: string;
   /**
+   * The balance the operator was shown when they typed the amount. Optional:
+   * a client that does not send it gets exactly the answer this route always
+   * gave. When the office's balance is lower than this, the collection is told
+   * to reload (409 PAYMENT_BALANCE_CONFLICT) instead of being blamed for the
+   * amount; when it is absent or agrees, an amount above the balance is a
+   * genuine overpay (400).
+   */
+  expectedBalance?: number;
+  /**
    * Optional idempotency key. The server also accepts it as the
    * `Idempotency-Key` header; with the same key twice, the second call returns
    * the payment that already exists instead of recording the cash again.

@@ -275,6 +275,23 @@ const offlinePaymentSchema = z.strictObject({
   paidAt: z.string().datetime('Must be ISO 8601 date string'),
   notes: z.string().max(500).optional(),
   /**
+   * The balance the operator was SHOWN when they typed the amount, as the
+   * office last reported it. Optional, and absent behaves exactly as this
+   * route always did.
+   *
+   * It exists to tell two situations apart that the server cannot separate on
+   * its own numbers: an operator who saw ₹9,000 due and typed ₹6,000 while a
+   * colleague's ₹4,000 landed (a stale view - reload), and an operator who saw
+   * ₹5,000 due and still typed ₹6,000 (a genuine overpay - the amount is
+   * wrong). Both leave a stable ledger, a `partial` invoice and the same
+   * ₹5,000 balance at the office; only what the client displayed differs.
+   */
+  expectedBalance: z
+    .number()
+    .min(0, 'Expected balance cannot be negative')
+    .multipleOf(0.01, 'Expected balance can have at most two decimal places')
+    .optional(),
+  /**
    * Optional client-supplied key that makes the write idempotent. The
    * `Idempotency-Key` header wins; this field is the fallback for a client
    * that cannot set a header. Without one, the write behaves exactly as it
@@ -640,6 +657,19 @@ payments.post(
       // while the ledger holds paid rows is the same signal from a lagging
       // re-sync — the shape the reconciliation sweep tolerates at
       // payments.ts:746-755 — so it answers the same way.
+      //
+      // A re-sync that has ALREADY landed leaves none of those marks: the
+      // invoice reads "partial" and the ledger and status are stable between
+      // the two reads, which is exactly what a settled collection leaves
+      // behind. The one number that still differs is the balance the operator
+      // was looking at, so the client reports it: a displayed balance above
+      // the office's means the amount was typed against a stale number.
+      const staleClientView =
+        body.expectedBalance != null && body.expectedBalance > balance + 0.001;
+      if (staleClientView) {
+        return paymentBalanceConflict(c, { ...traceBase, reason: 'client-view' });
+      }
+
       const [freshSettlement, freshInvoiceRaw] = await Promise.all([
         getInvoiceSettlement(body.invoiceId, invoiceTotal),
         invoiceFindOne(safeFilter({ _id: new mongoose.Types.ObjectId(body.invoiceId) })),
