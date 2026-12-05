@@ -154,3 +154,46 @@ describe('a value the parent hands back', () => {
     expect(source).not.toContain('emitted !== value');
   });
 });
+
+/**
+ * An empty time reads as a shape, not as debris.
+ *
+ * The two segments used to show `--` and `--`, so a blank field looked like a
+ * row of punctuation: on the payments form the eye read it as a broken value
+ * rather than as "no time yet". A hint of the mask (`09` and `00`) says the
+ * field takes a time and that it is currently empty, in the same two digits the
+ * caret will replace.
+ */
+describe('an empty time field shows the mask', () => {
+  const MASK = /placeholder="(\d\d)"/;
+
+  function placeholders(source: string): string[] {
+    return [...source.matchAll(/placeholder="([^"]*)"/g)].map((match) => match[1]);
+  }
+
+  function maskProblems(source: string): string[] {
+    const found = placeholders(source);
+    const problems: string[] = [];
+    if (found.length !== 2) problems.push(`expected two segment placeholders, found ${found.length}`);
+    for (const value of found) {
+      if (!MASK.test(`placeholder="${value}"`)) {
+        problems.push(`"${value}" is not a two-digit mask`);
+      }
+    }
+    return problems;
+  }
+
+  it('shows digits in both segments, never a dash pair', () => {
+    const source = readFileSync(new URL('./TimeField.tsx', import.meta.url), 'utf8');
+    expect(maskProblems(source)).toEqual([]);
+  });
+
+  it('catches the dash pair that shipped (negative control)', () => {
+    const shipped = '<input placeholder="--" /><input placeholder="--" />';
+    const problems = maskProblems(shipped);
+    expect(problems.join(' | ')).toContain('"--" is not a two-digit mask');
+    expect(maskProblems('<input placeholder="09" />').join(' | ')).toContain(
+      'expected two segment placeholders, found 1',
+    );
+  });
+});
