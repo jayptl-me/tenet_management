@@ -63,6 +63,13 @@ export function typeSegment(
   const digits = digitsOf(raw);
   if (digits === '') return { draft, focus: null };
   const text = nextSegmentText(segment, digits, hour12);
+  if (text === null) {
+    // The keystroke cannot be part of a real time, so it is refused: the draft stays exactly as
+    // it was and nothing is committed. A fresh object is returned on purpose - a controlled input
+    // that is handed the same state does not re-render, and the rejected digits the browser put in
+    // the box would stay on screen. This way the box is redrawn from the draft.
+    return { draft: { ...draft }, focus: null };
+  }
   return {
     draft: withSegment(draft, segment, text),
     // Two digits is a finished segment: the caret belongs in the other one.
