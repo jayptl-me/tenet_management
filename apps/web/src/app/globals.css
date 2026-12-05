@@ -760,14 +760,24 @@
   }
 }
 
+/* Same rule as the dropdown's exit above: a picker panel is opaque and often
+   sits over a form, so it collapses from its bottom edge instead of fading its
+   whole surface over the text behind it. Rung unchanged: 120ms, in-soft. */
 @keyframes motion-picker-out {
   from {
     opacity: 1;
     transform: translateY(0) scale(1);
+    clip-path: inset(0 0 0 0);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(1px) scale(0.995);
+    clip-path: inset(0 0 62% 0);
   }
   to {
     opacity: 0;
     transform: translateY(2px) scale(0.99);
+    clip-path: inset(0 0 100% 0);
   }
 }
 
