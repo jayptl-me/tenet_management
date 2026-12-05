@@ -254,9 +254,9 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
   const selectedOption = options.find((opt) => opt.value === value);
   const selectedLabel = selectedOption?.label ?? '';
 
-  const selectId = label
-    ? `searchable-${label.toLowerCase().replace(/\s+/g, '-')}`
-    : `searchable-${autoId}`;
+  // A readable prefix plus `useId`: two same-labelled selects on one page must not share the ids
+  // the panel's ARIA points at.
+  const selectId = `searchable-${label ? `${label.toLowerCase().replace(/\s+/g, '-')}-` : ''}${autoId}`;
   const listboxId = `${selectId}-listbox`;
   const optionId = (index: number) => `${listboxId}-option-${index}`;
 
