@@ -596,6 +596,81 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     expect(invoice.outstandingBalance).toBe(0);
   });
 
+  it('a collection that finds the invoice already settled is told to refresh, not that the amount is invalid', async () => {
+    // The state the losing racer observes: it read the invoice while it was
+    // still payable, but the winning collection committed before it computed
+    // the balance. The row still says "sent"; the ledger is fully settled.
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-settled');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000);
+    await seedPayment(tenantId, invoiceId, 9000, '2026-12', 'paid');
+
+    const res = await req('POST', '/api/v1/payments/offline', adminToken, {
+      tenantId,
+      invoiceId,
+      amount: 9000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+    });
+    // Same sentence as the reservation conflict: another payment landed,
+    // refresh the balance. A 400 would tell the office its input was wrong.
+    expect(res.status).toBe(409);
+    const error = res.json.error as Record<string, unknown>;
+    expect(error.code).toBe('PAYMENT_BALANCE_CONFLICT');
+
+    const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
+    expect(paidRows).toHaveLength(1);
+  });
+
+  it('a collection that meets an invoice already marked paid is told to refresh, not refused as invalid', async () => {
+    // The other way the loser can be met: the winning collection's status
+    // update landed before this request read the invoice, so the row already
+    // says "paid". Same race, so the same answer.
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-paid-status');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000, 'paid');
+    await seedPayment(tenantId, invoiceId, 9000, '2026-12', 'paid');
+
+    const res = await req('POST', '/api/v1/payments/offline', adminToken, {
+      tenantId,
+      invoiceId,
+      amount: 9000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+    });
+    expect(res.status).toBe(409);
+    const error = res.json.error as Record<string, unknown>;
+    expect(error.code).toBe('PAYMENT_BALANCE_CONFLICT');
+
+    const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
+    expect(paidRows).toHaveLength(1);
+  });
+
+  it('a genuine overpay against a partly due invoice is still a validation error', async () => {
+    // Negative control for the settled-invoice guard: some balance is still
+    // due, so this is the office asking for more than the invoice owes, not a
+    // concurrent collection. It must keep the 400 and its amount message.
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-overpay');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000);
+    await seedPayment(tenantId, invoiceId, 4000, '2026-12', 'paid');
+
+    const res = await req('POST', '/api/v1/payments/offline', adminToken, {
+      tenantId,
+      invoiceId,
+      amount: 9000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+    });
+    expect(res.status).toBe(400);
+    const error = res.json.error as Record<string, unknown>;
+    // `badRequest` throws ValidationError, which serialises as VALIDATION_ERROR
+    // (the code argument is ignored, lib/routeUtils.ts:74). The point of this
+    // control is the 400 and the amount message, not a code the route never sends.
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(JSON.stringify(res.json)).toContain('Amount exceeds remaining balance');
+  });
+
   it('reconciliation reports invoice drift without repairing it', async () => {
     const { adminToken } = await seedAdmin();
     const { tenantId } = await seedResident('reconcile');
