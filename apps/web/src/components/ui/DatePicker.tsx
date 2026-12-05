@@ -174,7 +174,9 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
     ref,
   ) => {
     const autoId = useId();
-    const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-') ?? autoId;
+    // The slug keeps the id readable; `useId` keeps it unique. Two fields labelled "Date" on one
+    // page used to share an id, so the second label drove the first field.
+    const inputId = id ?? `${label ? label.toLowerCase().replace(/\s+/g, '-') : 'date'}-${autoId}`;
     const minStr = min !== undefined && min !== null ? String(min) : undefined;
     const maxStr = max !== undefined && max !== null ? String(max) : undefined;
     const nativeRef = useRef<HTMLInputElement>(null);
@@ -284,7 +286,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       <div className={clsx('flex flex-col gap-1.5', className)}>
         {label && (
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor={inputId} className={fieldLabelClass}>
+            <label htmlFor={`${inputId}-trigger`} className={fieldLabelClass}>
               {label}
               {required ? <span className="ml-0.5 text-(--color-danger-600)">*</span> : null}
             </label>

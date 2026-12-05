@@ -140,7 +140,9 @@ export function TimeField({
   containerRef,
 }: TimeFieldProps) {
   const autoId = useId();
-  const fieldId = id ?? (label ? label.toLowerCase().replace(/\s+/g, '-') : `time-field-${autoId}`);
+  // Unique per instance (`useId`), readable per field (the label slug).
+  const fieldId =
+    id ?? `${label ? label.toLowerCase().replace(/\s+/g, '-') : 'time-field'}-${autoId}`;
   const hourRef = useRef<HTMLInputElement>(null);
   const minuteRef = useRef<HTMLInputElement>(null);
 

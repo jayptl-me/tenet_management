@@ -99,7 +99,9 @@ export function DateTimePicker({
   'aria-label': ariaLabel,
 }: DateTimePickerProps) {
   const autoId = useId();
-  const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-') ?? autoId;
+  // Unique per instance (`useId`), readable per field (the label slug).
+  const inputId =
+    id ?? `${label ? label.toLowerCase().replace(/\s+/g, '-') : 'date-time'}-${autoId}`;
   const seeded = splitDateTime(value);
   const anchor = seeded.day === '' ? todayString() : seeded.day;
 

@@ -75,7 +75,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) =>
     ...rest
   } = props;
   const autoId = useId();
-  const selectId = id ?? label?.toLowerCase().replace(/\s+/g, '-') ?? autoId;
+  // `useId` makes the id unique per instance; the label only makes it readable. Sharing one
+  // label between two selects on a page used to give them the same id, so the second label
+  // drove the first control.
+  const selectId = id ?? `${label ? label.toLowerCase().replace(/\s+/g, '-') : 'select'}-${autoId}`;
   const nativeRef = useRef<HTMLSelectElement>(null);
   useImperativeHandle(ref, () => nativeRef.current as HTMLSelectElement);
 
