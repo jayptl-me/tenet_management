@@ -179,7 +179,6 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) =>
         name={name}
         defaultValue={defaultValue}
         disabled={disabled}
-        required={required}
         onChange={(e) => {
           if (!isControlled) setUncontrolled(e.target.value);
           onChange?.(e);
@@ -207,6 +206,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) =>
         <RadixSelect.Trigger
           id={selectId}
           aria-invalid={error ? true : undefined}
+          aria-required={required || undefined}
           aria-labelledby={
             label ? `${selectId}-label` : (rest['aria-labelledby'] as string | undefined)
           }
