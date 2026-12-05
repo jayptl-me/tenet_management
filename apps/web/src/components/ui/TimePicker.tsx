@@ -9,7 +9,8 @@ import { TimeField } from './TimeField';
 
 /**
  * The four times the office actually books. A shift handover, midday, the evening round and the
- * night round. `Now` leads the row and is read when the popover opens, never at module load.
+ * night round. The live clock reads first in the row, labelled with the time it writes, and it is
+ * read when the popover opens - never at module load.
  */
 const QUICK_TIMES = ['09:00', '12:00', '18:00', '22:00'];
 
@@ -23,8 +24,14 @@ interface TimeChipsProps {
  * practical reason this is a chip row and not a column list.
  */
 export function TimeChips({ value, onPick }: TimeChipsProps) {
+  /* The first chip is the current time, and it is labelled with the time it will write.
+     It used to say "Now", which made two chips with the same word on any form holding two time
+     fields (check-in and check-out on /attendance/new): picking the wrong one wrote the wrong
+     moment, and nothing on the chip said which it was. The date-time picker's own footer button
+     is the one place "Now" belongs, because there it sets the date as well. */
+  const now = currentTimeHHmm();
   const chips = [
-    { label: 'Now', time: currentTimeHHmm() },
+    { label: now, time: now },
     ...QUICK_TIMES.map((time) => ({ label: time, time })),
   ];
 
