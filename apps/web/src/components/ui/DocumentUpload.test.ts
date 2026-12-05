@@ -65,9 +65,12 @@ describe('Aadhaar/OVD consent gate', () => {
     expect(uploadBlocked(true, false)).toBe(false);
   });
 
-  it('sends the consent it actually holds, not a constant', () => {
+  it('records consent on the server instead of sending a flag with the upload', () => {
     const source = readFileSync(new URL('./DocumentUpload.tsx', import.meta.url), 'utf8');
-    expect(source).toContain("formData.append('consentGiven', consentGiven ? 'true' : 'false')");
+    // The record is the resident's stored consent; a body flag could only
+    // suggest a trust the client does not have.
+    expect(source).not.toContain("formData.append('consentGiven'");
+    expect(source).toContain('/documents/consent');
     expect(source).toContain('disabled={uploadBlocked(isPhoto, consentGiven)}');
   });
 });
