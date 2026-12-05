@@ -660,8 +660,10 @@ describe('Loop closures: every state change a human waits on notifies them', () 
   it('a genuine overpay against a partly due invoice is still a validation error', async () => {
     // Negative control for the stale-view guard: the invoice is genuinely
     // partly paid (status "partial", the state a successful re-sync leaves),
-    // the ledger is stable, and the office asks for more than is still owed.
-    // That is a bad amount, so it must keep the 400 and its amount message.
+    // the ledger is stable, and the form showed the operator exactly the
+    // ₹5,000 that is still due — so ₹9,000 is a bad amount, not a stale view.
+    // This is the shape that keeps the 400 and its amount message; the same
+    // ledger with an older displayed balance is the 409 test below.
     const { adminToken } = await seedAdmin();
     const { tenantId } = await seedResident('cash-overpay');
     const invoiceId = await seedInvoice(tenantId, '2026-12', 9000, 'partial');
@@ -673,6 +675,7 @@ describe('Loop closures: every state change a human waits on notifies them', () 
       amount: 9000,
       method: 'cash',
       paidAt: '2026-12-02T10:00:00.000Z',
+      expectedBalance: 5000,
     });
     expect(res.status).toBe(400);
     const error = res.json.error as Record<string, unknown>;
@@ -710,6 +713,62 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     expect(error.message).toBe(
       'This invoice already has a payment recorded against it. Reload it before recording another collection.',
     );
+
+    const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
+    expect(paidRows).toHaveLength(1);
+  });
+
+  it('a loser whose winner already re-synced is told to reload when the form showed an older balance', async () => {
+    // The case that had no signal of its own: the winner's collection and its
+    // status re-sync both landed before this request read the invoice, so the
+    // ledger and the status are STABLE between the two reads and every
+    // movement guard is silent. The operator's form, though, still showed the
+    // old ₹9,000 and they typed ₹6,000 — the field carries that number, and a
+    // displayed balance above the office's is proof of a stale view.
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-partial-resynced');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000, 'partial');
+    await seedPayment(tenantId, invoiceId, 4000, '2026-12', 'paid');
+
+    const res = await req('POST', '/api/v1/payments/offline', adminToken, {
+      tenantId,
+      invoiceId,
+      amount: 6000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+      expectedBalance: 9000,
+    });
+    expect(res.status).toBe(409);
+    const error = res.json.error as Record<string, unknown>;
+    expect(error.code).toBe('PAYMENT_BALANCE_CONFLICT');
+    expect(error.message).toBe(
+      'This invoice already has a payment recorded against it. Reload it before recording another collection.',
+    );
+
+    const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
+    expect(paidRows).toHaveLength(1);
+  });
+
+  it('a client that sends no expected balance keeps the legacy amount answer', async () => {
+    // Backwards compatibility, pinned: the same re-synced partial ledger as
+    // the test above, but a client that does not say what it displayed. The
+    // server cannot tell that from a genuine overpay, so it keeps the 400 it
+    // always gave. Both admin forms send the field (RecordPaymentModal.tsx and
+    // payments/new/page.tsx), so this shape is a third-party or stale client.
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-partial-no-field');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000, 'partial');
+    await seedPayment(tenantId, invoiceId, 4000, '2026-12', 'paid');
+
+    const res = await req('POST', '/api/v1/payments/offline', adminToken, {
+      tenantId,
+      invoiceId,
+      amount: 6000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+    });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.json)).toContain('Amount exceeds remaining balance');
 
     const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
     expect(paidRows).toHaveLength(1);

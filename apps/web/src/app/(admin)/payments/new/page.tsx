@@ -405,6 +405,10 @@ function NewPaymentForm() {
             method: data.method,
             paidAt: toIsoFromLocal(data.paidAt),
             notes: data.notes || undefined,
+            // The balance this form is showing. A stale number is how the
+            // office tells a promise made against an old balance from a
+            // genuinely wrong amount.
+            expectedBalance: balance ?? undefined,
           },
           headers: { 'Idempotency-Key': idempotencyKey.current },
         })
