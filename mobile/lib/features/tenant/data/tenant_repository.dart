@@ -18,6 +18,38 @@ String? _imageContentTypeForFilename(String filename) {
   };
 }
 
+/// The server's identity-verification notice and this resident's consent state.
+///
+/// The text and version come from the server so the resident reads exactly the
+/// words the record will name. [needsConsent] is true when nothing is stored, or
+/// when the stored stamp names an older notice (the resident then consents again).
+class IdentityConsentState {
+  const IdentityConsentState({
+    required this.version,
+    required this.text,
+    required this.needsConsent,
+    this.consentTimestamp,
+  });
+
+  final String version;
+  final String text;
+  final bool needsConsent;
+  final DateTime? consentTimestamp;
+
+  factory IdentityConsentState.fromJson(Object? raw) {
+    final map = raw is Map ? raw : const {};
+    final notice = map['notice'] is Map ? map['notice'] as Map : const {};
+    final timestamp = map['consentTimestamp']?.toString();
+    return IdentityConsentState(
+      version: notice['version']?.toString() ?? '',
+      text: notice['text']?.toString() ?? '',
+      needsConsent: map['needsConsent'] != false,
+      consentTimestamp:
+          timestamp == null ? null : DateTime.tryParse(timestamp),
+    );
+  }
+}
+
 class TenantRepository {
   TenantRepository(this._api);
   final ApiClient _api;
@@ -336,20 +368,37 @@ class TenantRepository {
     return guardianLeaveSharing;
   }
 
+  /// The identity-verification notice and this resident's consent state.
+  /// `GET tenants/me/documents/consent`.
+  Future<IdentityConsentState> identityConsentState() async {
+    final data = await _api.getJson('tenants/me/documents/consent', parse: (d) => d);
+    return IdentityConsentState.fromJson(data);
+  }
+
+  /// Consent again under the current notice. `POST tenants/me/documents/consent`.
+  /// The server stamps its own timestamp and version; the app never supplies them.
+  Future<IdentityConsentState> recordIdentityConsent() async {
+    final data = await _api.postJson(
+      'tenants/me/documents/consent',
+      parse: (d) => d,
+    );
+    return IdentityConsentState.fromJson(data);
+  }
+
   /// Tenant self-service KYC upload (`POST tenants/me/documents`).
   /// [docType] is "aadhaar", "passport", "voter_id", "driving_license", or "photo".
+  ///
+  /// There is no `consentGiven` flag here on purpose: the server reads the stored
+  /// consent record, which [recordIdentityConsent] writes. A body boolean never
+  /// counted and the server ignores one.
   Future<String?> uploadKycDocument(
     String filePath,
     String docType, {
     String? idNumberMasked,
-    bool? consentGiven,
   }) async {
     final fields = <String, String>{'docType': docType};
     if (idNumberMasked != null && idNumberMasked.trim().isNotEmpty) {
       fields['idNumberMasked'] = idNumberMasked.trim();
-    }
-    if (consentGiven != null) {
-      fields['consentGiven'] = consentGiven.toString();
     }
     final data = await _api.postMultipart(
       'tenants/me/documents',

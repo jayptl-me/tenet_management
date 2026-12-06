@@ -119,6 +119,8 @@ interface TenantRecord {
     idUrl?: string;
     aadhaarUrl?: string;
     photoUrl?: string;
+    photoAvailable?: boolean;
+    photoReuploadRequired?: boolean;
     isVerified?: boolean;
   };
   emergencyContact?: Record<string, string>;
@@ -750,6 +752,8 @@ export default function EditTenantPage() {
                 tenantId={id}
                 docType="photo"
                 currentUrl={tenantData.documents?.photoUrl}
+                photoAvailable={tenantData.documents?.photoAvailable}
+                photoReuploadRequired={tenantData.documents?.photoReuploadRequired}
                 isVerified={Boolean(tenantData.documents?.isVerified)}
                 onUploaded={() =>
                   queryClient.invalidateQueries({ queryKey: ['tenants', 'detail', id] })
