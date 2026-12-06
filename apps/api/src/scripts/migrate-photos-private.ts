@@ -29,6 +29,7 @@ import { connectDatabase, disconnectDatabase } from '../lib/db.js';
 import { env } from '../lib/env.js';
 import { logger } from '../lib/logger.js';
 import { Tenant } from '../models/tenant.js';
+import { publicIdFromUrl } from '../lib/tenant-documents.js';
 
 cloudinary.config({
   cloud_name: env.CLOUDINARY_CLOUD_NAME,
@@ -48,24 +49,6 @@ interface Outcome {
   tenantId: string;
   result: 'moved' | 'skipped-private' | 'skipped-no-url' | 'failed';
   detail?: string;
-}
-
-/** A public id from a Cloudinary delivery URL, or null if it is not one. */
-function publicIdFromUrl(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-    if (!parsed.hostname.endsWith('cloudinary.com')) return null;
-    const marker = '/upload/';
-    const at = parsed.pathname.indexOf(marker);
-    if (at === -1) return null;
-    const path = decodeURIComponent(parsed.pathname.slice(at + marker.length));
-    // Strip an optional transformation/version segment like `v1712345678/`.
-    const parts = path.split('/').filter((p) => p && !/^v\d+$/.test(p));
-    const withoutExt = parts.join('/').replace(/\.[a-z0-9]+$/i, '');
-    return withoutExt || null;
-  } catch {
-    return null;
-  }
 }
 
 async function migrateOne(photo: MigratablePhoto, apply: boolean): Promise<Outcome> {

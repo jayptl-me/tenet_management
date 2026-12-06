@@ -65,13 +65,27 @@ describe('Aadhaar/OVD consent gate', () => {
     expect(uploadBlocked(true, false)).toBe(false);
   });
 
+  it('never stamps consent against a notice the person did not see', () => {
+    // The box has to wait for the server's own words. Ticking against a local
+    // fallback sentence would record a version whose text nobody read.
+    expect(uploadBlocked(false, true, 'loading')).toBe(true);
+    expect(uploadBlocked(false, true, 'failed')).toBe(true);
+    expect(uploadBlocked(false, true, 'ready')).toBe(false);
+
+    const html = renderUpload('aadhaar');
+    expect(html).toContain('Loading the resident consent notice');
+    expect(html).not.toContain('Aadhaar Act &amp; DPDP Act 2023');
+    // A disabled box cannot be ticked, so no record can be made while loading.
+    expect(consentCheckbox(html)).toMatch(DISABLED_ATTR);
+  });
+
   it('records consent on the server instead of sending a flag with the upload', () => {
     const source = readFileSync(new URL('./DocumentUpload.tsx', import.meta.url), 'utf8');
     // The record is the resident's stored consent; a body flag could only
     // suggest a trust the client does not have.
     expect(source).not.toContain("formData.append('consentGiven'");
     expect(source).toContain('/documents/consent');
-    expect(source).toContain('disabled={uploadBlocked(isPhoto, consentGiven)}');
+    expect(source).toContain('disabled={uploadBlocked(isPhoto, consentGiven, noticeState)}');
   });
 
   it('asks the server for the current notice and this resident state', () => {
