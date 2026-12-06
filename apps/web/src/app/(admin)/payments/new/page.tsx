@@ -25,6 +25,7 @@ import { formatMonthLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { Input } from '@/components/ui/Input';
+import { DateTimePicker } from '@/components/ui/DateTimePicker';
 import { Textarea } from '@/components/ui/Textarea';
 import { Button } from '@/components/ui/Button';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
@@ -231,6 +232,7 @@ function NewPaymentForm() {
   const invoiceId = useWatch({ control, name: 'invoiceId' });
   const amount = useWatch({ control, name: 'amount' });
   const method = useWatch({ control, name: 'method' });
+  const paidAt = useWatch({ control, name: 'paidAt' }) ?? '';
 
   // The amount field, kept as an object so the operator's own onChange can be
   // tracked next to the form's.
@@ -403,6 +405,10 @@ function NewPaymentForm() {
             method: data.method,
             paidAt: toIsoFromLocal(data.paidAt),
             notes: data.notes || undefined,
+            // The balance this form is showing. A stale number is how the
+            // office tells a promise made against an old balance from a
+            // genuinely wrong amount.
+            expectedBalance: balance ?? undefined,
           },
           headers: { 'Idempotency-Key': idempotencyKey.current },
         })
@@ -421,7 +427,22 @@ function NewPaymentForm() {
       idempotencyKey.current = null;
       router.push(createdId ? `/payments/${createdId}` : '/payments');
     } catch (err) {
-      setSubmitError((await parseApiError(err)).message);
+      const parsed = await parseApiError(err);
+      if (parsed.code === 'PAYMENT_BALANCE_CONFLICT') {
+        // Another collection landed while this form was open. The rail, the
+        // payments summary and the resident's dues must show the office's
+        // numbers before the operator retries; the pre-write re-read above then
+        // uses them. (`['payments']` covers the summary key `['payments',
+        // 'summary']`, the same family the invoice page invalidates after a
+        // mutation.)
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: INVOICE_MONEY_KEY(data.invoiceId) }),
+          queryClient.invalidateQueries({ queryKey: INVOICES_PREFIX }),
+          queryClient.invalidateQueries({ queryKey: PAYMENTS_PREFIX }),
+          queryClient.invalidateQueries({ queryKey: TENANT_DUES_KEY(data.tenantId) }),
+        ]);
+      }
+      setSubmitError(parsed.message);
     } finally {
       submitInFlight.current = false;
       setSubmitLocked(false);
@@ -457,11 +478,7 @@ function NewPaymentForm() {
             }
           >
             {/* Section 1: Tenant & Financial Summary */}
-            <FormSection
-              title="Tenant & Obligation"
-              icon={<UserRound />}
-              description="Select the resident and the payable invoice being settled"
-            >
+            <FormSection title="Tenant & Obligation" icon={<UserRound />}>
               <Controller
                 name="tenantId"
                 control={control}
@@ -682,12 +699,7 @@ function NewPaymentForm() {
             </FormSection>
 
             {/* Section 2: Settlement Details */}
-            <FormSection
-              title="Settlement Details"
-              icon={<Banknote />}
-              description="Specify the collected amount and payment method"
-              divided
-            >
+            <FormSection title="Settlement Details" icon={<Banknote />} divided>
               <FormGrid>
                 <div>
                   <Input
@@ -737,11 +749,12 @@ function NewPaymentForm() {
                   )}
                 </div>
 
-                <Input
+                <DateTimePicker
                   label="Payment Date & Time"
-                  type="datetime-local"
                   error={err.paidAt?.message}
-                  {...register('paidAt')}
+                  name="paidAt"
+                  value={paidAt}
+                  onChange={(value) => setValue('paidAt', value, { shouldValidate: true })}
                 />
               </FormGrid>
 
@@ -815,13 +828,23 @@ function NewPaymentForm() {
         </div>
 
         {/* Live Reconciliation Rail */}
+        {/* The rail is a card only when there is something to reconcile. An empty preview card with a
+            title and a placeholder sentence was one of the three things the picture review of this
+            screen asked to go (2026-12-05): before an invoice is chosen the rail is a one-line hint,
+            not a box that has to be read to learn it is empty. */}
         <div className="space-y-4 xl:col-span-1">
-          <div className={clsx(surfaceCardClass, 'sticky top-6 p-5')}>
-            <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
-              Reconciliation Preview
-            </h3>
+          {!selectedInvoice && (
+            <p className="text-xs leading-relaxed font-medium text-(--color-text-muted) xl:sticky xl:top-6">
+              The settlement preview appears once a resident and their unpaid invoice are chosen.
+            </p>
+          )}
 
-            {selectedInvoice ? (
+          {selectedInvoice && (
+            <div className={clsx(surfaceCardClass, 'sticky top-6 p-5')}>
+              <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
+                Reconciliation Preview
+              </h3>
+
               <div className="mt-4 space-y-3.5">
                 <div
                   className={clsx(
@@ -904,12 +927,8 @@ function NewPaymentForm() {
                   )}
                 </p>
               </div>
-            ) : (
-              <p className="mt-3 text-xs leading-relaxed font-medium text-(--color-text-muted)">
-                Select a resident and payable invoice to view live settlement impact.
-              </p>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     </FormPage>

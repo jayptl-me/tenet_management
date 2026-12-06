@@ -26,6 +26,7 @@ import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { CheckboxBox } from '@/components/ui/Checkbox';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { Select } from '@/components/ui/Select';
@@ -36,7 +37,7 @@ import { TableActions } from '@/components/ui/TableActions';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
 import {
   floorLabel,
@@ -605,11 +606,9 @@ function NotificationsContent() {
             {/* Send Push Toggle */}
             <div className="flex items-center gap-3">
               <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
+                <CheckboxBox
                   checked={form.sendPush}
                   onChange={(e) => setForm({ ...form, sendPush: e.target.checked })}
-                  className="h-5 w-5 rounded border-[length:var(--bw-default)] border-(--border-color) text-(--color-brand-600) focus:ring-(--color-brand-300)"
                 />
                 <span className="text-sm text-(--color-text-primary)">
                   Send push notification via ntfy.sh
@@ -718,7 +717,11 @@ function NotificationsContent() {
                 <EmptyState
                   icon={<Bell className="h-12 w-12" />}
                   title="No notifications sent yet"
-                  description="Compose a notification to get started"
+                  description="A broadcast reaches every resident's phone at once. Compose one and it appears here with its read count."
+                  action={{
+                    label: 'Compose a notification',
+                    onClick: () => setActiveTab('compose'),
+                  }}
                 />
               )
             }

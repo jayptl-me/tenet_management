@@ -66,6 +66,19 @@ async function req(method: string, path: string, opts: { token?: string; body?: 
   return { status: res.status, json: (await res.json()) as Json };
 }
 
+/**
+ * A due date that is not past due now and will not become past due mid-run.
+ * A literal date here is a clock bomb: on its own calendar day the fixture
+ * silently starts reading as overdue, so a test that expects `sent` fails on
+ * the wall clock alone with no code change (round1-security-money :411,
+ * 5 Dec 2026). Derive it from the clock instead, a few days out so a suite
+ * that crosses midnight in PG time still reads the same business day.
+ */
+function dueDateAhead(daysAhead = 3): Date {
+  const target = new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000);
+  return makeDateInTZ(dateStringInTZ(target), '23:59:59') ?? target;
+}
+
 async function tokenFor(
   user: { _id: unknown; email?: string },
   role: string,
@@ -318,7 +331,7 @@ describe('round one money truth', () => {
       otherCharges: 100,
       totalAmount: 5600,
       status: 'sent',
-      dueDate: new Date('2026-12-05T18:29:59.000Z'),
+      dueDate: dueDateAhead(),
     });
     const legacyInvoiceKey = String(invoice._id);
     await Payment.collection.insertOne({
@@ -329,7 +342,7 @@ describe('round one money truth', () => {
       method: 'cash',
       status: 'paid',
       month,
-      dueDate: new Date('2026-12-05T18:29:59.000Z'),
+      dueDate: dueDateAhead(),
       paidAt: new Date(),
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -372,7 +385,7 @@ describe('round one money truth', () => {
       otherCharges: 0,
       totalAmount: 3000,
       status: 'paid',
-      dueDate: new Date('2026-12-05T18:29:59.000Z'),
+      dueDate: dueDateAhead(),
     });
     const payment = await Payment.create({
       tenantId: h.tenantA._id,
@@ -382,7 +395,7 @@ describe('round one money truth', () => {
       method: 'cash',
       status: 'paid',
       month,
-      dueDate: new Date('2026-12-05T18:29:59.000Z'),
+      dueDate: dueDateAhead(),
       paidAt: new Date(),
     });
     await Payment.create({
@@ -422,7 +435,7 @@ describe('round one money truth', () => {
       rentAmount: 8000,
       totalAmount: 8000,
       status: 'draft',
-      dueDate: new Date('2026-12-05T18:29:59.000Z'),
+      dueDate: dueDateAhead(),
     });
     await Payment.create({
       tenantId: h.tenantA._id,
@@ -553,7 +566,7 @@ describe('round one money truth', () => {
       rentAmount: 8000,
       totalAmount: 8000,
       status: 'draft',
-      dueDate: new Date('2026-12-05T18:29:59.000Z'),
+      dueDate: dueDateAhead(),
     });
     const released = await req('PUT', `/api/v1/invoices/${invoice._id}`, {
       token: h.adminToken,

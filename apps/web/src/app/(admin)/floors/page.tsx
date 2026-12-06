@@ -8,7 +8,6 @@ import {
   ArrowUpDown,
   Building2,
   DoorOpen,
-  Info,
   LayoutGrid,
   List,
   Plus,
@@ -32,12 +31,13 @@ import { Input } from '@/components/ui/Input';
 import { OccupancyBar } from '@/components/ui/BedMiniGrid';
 import { PageBand } from '@/components/ui/PageBand';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageNotes } from '@/components/ui/PageNotes';
 import { Select } from '@/components/ui/Select';
 import { ShimmerBlock } from '@/components/ui/Skeleton';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { TableActions } from '@/components/ui/TableActions';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -595,9 +595,8 @@ function FloorsContent() {
 
       {/* What the numbers mean. A floor is read fast, and a number nobody can
           place is a number nobody trusts. */}
-      <div className="text-2xs space-y-1 font-medium text-(--color-text-muted)">
+      <PageNotes summary="A floor is deleted only when it is empty of active rooms and of washing machines; the office refuses otherwise and says how many are in the way.">
         <p>
-          <Info className="mr-1 inline h-3 w-3" />
           Every number in the band is the office&apos;s own count over the whole set of floors it
           reports, not over the rows on screen. The office does not filter floors, so the search and
           the health filter narrow this screen and leave those numbers over the whole building.
@@ -618,11 +617,10 @@ function FloorsContent() {
           says who lives above it.
         </p>
         <p>
-          <DoorOpen className="mr-1 inline h-3 w-3" />A floor is deleted only when it is empty of
-          active rooms and of washing machines. The office refuses the delete otherwise and says how
-          many are in the way.
+          <DoorOpen className="mr-1 inline h-3 w-3" />
+          The office refuses the delete otherwise and says how many are in the way.
         </p>
-      </div>
+      </PageNotes>
 
       <ConfirmModal
         open={!!deleteTarget}

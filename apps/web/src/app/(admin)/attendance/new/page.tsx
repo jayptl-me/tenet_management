@@ -6,13 +6,13 @@ import Link from 'next/link';
 import { useForm, Controller, useWatch } from 'react-hook-form';
 import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
-import { CalendarDays, Clock, Info, TriangleAlert, UserRound } from 'lucide-react';
+import { CalendarDays, Info, TriangleAlert, UserRound } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { tenantLabel } from '@/lib/resource-select-presets';
-import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { TimePicker } from '@/components/ui/TimePicker';
 import { Select } from '@/components/ui/Select';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { Textarea } from '@/components/ui/Textarea';
@@ -295,19 +295,19 @@ function AttendanceForm() {
                   error={errors.status?.message}
                   {...register('status')}
                 />
-                <Input
+                <TimePicker
                   label="Check-in Time"
-                  type="time"
                   error={errors.checkIn?.message}
-                  leftIcon={<Clock className="h-4 w-4" />}
-                  {...register('checkIn')}
+                  name="checkIn"
+                  value={checkIn ?? ''}
+                  onChange={(value) => setValue('checkIn', value, { shouldValidate: true })}
                 />
-                <Input
+                <TimePicker
                   label="Check-out Time"
-                  type="time"
                   error={errors.checkOut?.message}
-                  leftIcon={<Clock className="h-4 w-4" />}
-                  {...register('checkOut')}
+                  name="checkOut"
+                  value={checkOut ?? ''}
+                  onChange={(value) => setValue('checkOut', value, { shouldValidate: true })}
                 />
               </FormGrid>
               {duration !== '' && (
@@ -316,9 +316,8 @@ function AttendanceForm() {
                 </div>
               )}
               <p className="mt-2 text-xs text-(--color-text-muted)">
-                A leave day is normally written by the approval of the leave: the office marks every
-                day of the range as on leave unless the resident was on site that day. A leave you
-                write by hand should name the leave in the notes.
+                Approving a leave writes its days itself, so a leave marked here should name the
+                leave in the notes.
               </p>
             </FormSection>
 

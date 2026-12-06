@@ -28,7 +28,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { QuickResolveModal } from '@/components/admin/QuickResolveModal';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 
 const complaintUpdateSchema = z.object({
   status: z.enum(['open', 'in_progress', 'resolved', 'dismissed']),
