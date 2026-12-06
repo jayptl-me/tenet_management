@@ -20,6 +20,7 @@ import {
   formatMonthValue,
   monthChartShape,
   monthValueInk,
+  tickRowOffset,
 } from './MonthBarChart';
 
 const SERIES = [{ key: 'collected', color: 'var(--color-brand-500)', label: 'Collected' }];
@@ -102,6 +103,38 @@ describe('six months render one bar a month', () => {
     const loud = SIX_MONTHS.replace('bg-(--chart-track)', 'bg-(--color-brand-500)');
     expect(loud).not.toBe(SIX_MONTHS);
     expect(loud).toContain('bg-(--color-brand-500)');
+  });
+
+  it('centres every tick row on the value it names', () => {
+    // A row is anchored by its bottom edge and centres its line and label inside itself, so
+    // without a half-row drop all five rows sat 7.5px above their value: the 100% line outside
+    // the plot and the tallest bar short of it. The rendered style is the only place this repo
+    // can see it (no DOM, no pixels), so every row's own style is read back.
+    const rows = SIX_MONTHS.match(/style="bottom:[^"]*"/g) ?? [];
+    expect(rows.length).toBe(5);
+    for (const row of rows) expect(row).toContain('translateY(50%)');
+  });
+
+  it('puts the tallest month on the line at the top of the axis', () => {
+    // The other half of Jay's bug: the 100% gridline was drawn 7.5px above the plot, so a month
+    // at the axis maximum stopped short of the line that names it. Bar height and tick position
+    // are two separate style strings, so the only proof the markup allows is that both say 100%.
+    const fullBars = SIX_MONTHS.match(/<span[^>]*style="height:100%;[^"]*"/g) ?? [];
+    expect(fullBars.length).toBe(1);
+    expect(SIX_MONTHS).toContain('style="bottom:100%;transform:translateY(50%)"');
+  });
+
+  it('anchors each row at its tick and drops it by its own half', () => {
+    expect(tickRowOffset(0, 12)).toEqual({ bottom: '0%', transform: 'translateY(50%)' });
+    expect(tickRowOffset(9, 12)).toEqual({ bottom: '75%', transform: 'translateY(50%)' });
+    expect(tickRowOffset(12, 12)).toEqual({ bottom: '100%', transform: 'translateY(50%)' });
+  });
+
+  it('goes red if the drop is a fixed pixel offset (negative control)', () => {
+    // A pixel offset would re-break on any other label size; the shift has to be a fraction
+    // of the row's own height, which is why it is written as a percentage.
+    expect(tickRowOffset(6, 12).transform).not.toContain('px');
+    expect(tickRowOffset(6, 12).transform).toBe('translateY(50%)');
   });
 });
 
