@@ -111,6 +111,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
     final roomId = _room?['_id']?.toString() ?? _room?['id']?.toString();
     showModalBottomSheet<bool>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _RaiseComplaintModalWrapper(

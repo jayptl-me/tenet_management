@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { clsx } from 'clsx';
 import {
+  clampTime,
   digitsOf,
   joinTime,
   nextSegmentText,
@@ -140,7 +141,9 @@ export function TimeField({
   containerRef,
 }: TimeFieldProps) {
   const autoId = useId();
-  const fieldId = id ?? (label ? label.toLowerCase().replace(/\s+/g, '-') : `time-field-${autoId}`);
+  // Unique per instance (`useId`), readable per field (the label slug).
+  const fieldId =
+    id ?? `${label ? label.toLowerCase().replace(/\s+/g, '-') : 'time-field'}-${autoId}`;
   const hourRef = useRef<HTMLInputElement>(null);
   const minuteRef = useRef<HTMLInputElement>(null);
 
@@ -164,7 +167,11 @@ export function TimeField({
   }
 
   const emit = (nextDraft: TimeParts) => {
-    const next = joinTime(nextDraft);
+    const complete = joinTime(nextDraft);
+    if (complete === '') return;
+    // Bounds apply wherever a complete time is committed, not only when the field is left: a
+    // segment typed or stepped past the limit must not sit in the form unbounded until blur.
+    const next = clampTime(complete, min, max);
     if (next !== value) {
       setEmitted(next);
       onChange(next);
@@ -219,7 +226,7 @@ export function TimeField({
     event.preventDefault();
     const next = splitTime(parsed);
     setDraft(next);
-    if (parsed !== value) onChange(parsed);
+    if (parsed !== value) onChange(clampTime(parsed, min, max));
     minuteRef.current?.focus();
   };
 
@@ -228,7 +235,7 @@ export function TimeField({
     if (next && event.currentTarget.contains(next)) return;
     const complete = joinTime(draft);
     if (complete === '') return;
-    const clamped = min && complete < min ? min : max && complete > max ? max : complete;
+    const clamped = clampTime(complete, min, max);
     if (clamped !== complete) {
       setDraft(splitTime(clamped));
       if (clamped !== value) onChange(clamped);
