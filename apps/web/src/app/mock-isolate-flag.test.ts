@@ -14,9 +14,9 @@ import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
 const testUnit = (): string => {
-  const pkg = JSON.parse(
-    readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
-  ) as { scripts?: Record<string, string | undefined> };
+  const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+    scripts?: Record<string, string | undefined>;
+  };
   return pkg.scripts?.['test:unit'] ?? '';
 };
 
