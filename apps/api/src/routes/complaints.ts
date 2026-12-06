@@ -15,15 +15,16 @@ import { publishEvent } from '../lib/eventBus.js';
 import { createNotification } from '../services/notification.service.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { uploadEvidenceImage } from '../services/storage.service.js';
+import { httpImageUrlSchema } from '../lib/evidence-url.js';
 
 const complaints = new Hono();
 
 // ── Schemas ─────────────────────────────────────────────
-const photoUrlSchema = z
-  .string()
-  .url('Photo must be a valid URL')
-  .max(2048, 'Photo URL too long')
-  .refine((value) => /^https?:\/\//i.test(value), 'Photo URL must use http or https');
+// Evidence photos may come from our upload endpoint or an external HTTPS host
+// (the complaint UI has always accepted pasted links); the shared schema keeps
+// the scheme and length rule in one place. Payment receipts and profile photos
+// use the stricter own-origin schema instead.
+const photoUrlSchema = httpImageUrlSchema;
 
 const createComplaintSchema = z.strictObject({
   /** Required when an admin files on behalf of a tenant. Ignored for tenant role. */
