@@ -12,9 +12,14 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { clearSegment, typeSegment } from './TimeField';
-import { joinTime, settleValue } from '../../lib/time-field';
+import { clampTime, joinTime, settleValue } from '../../lib/time-field';
 
 const EMPTY = { hour: '', minute: '' };
+
+/** Source with block and line comments removed, so a note cannot satisfy a check. */
+function withoutComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+}
 
 describe('typing in the hour segment', () => {
   it('pads a digit that cannot start a two-digit hour, then moves to the minute', () => {
@@ -231,5 +236,44 @@ describe('an empty time field shows the mask', () => {
       '<input maxLength={2} value={draft.hour || \'--\'} placeholder="09" />' +
       '<input maxLength={2} value={draft.minute} placeholder="00" />';
     expect(maskProblems(fallback).join(' | ')).toContain('carries a fallback');
+  });
+});
+
+describe('a bound is enforced where a time is committed, not only when the field is left', () => {
+  it('clamps below the minimum and above the maximum, and leaves the rest alone', () => {
+    expect(clampTime('09:00', '10:00', undefined)).toBe('10:00');
+    expect(clampTime('18:30', undefined, '17:00')).toBe('17:00');
+    expect(clampTime('12:00', '10:00', '17:00')).toBe('12:00');
+    expect(clampTime('', '10:00', '17:00')).toBe('');
+    expect(clampTime('12:00')).toBe('12:00');
+  });
+
+  it('the common-times chip commits the bound instead of the chip', () => {
+    const source = withoutComments(
+      readFileSync(new URL('./TimePicker.tsx', import.meta.url), 'utf8'),
+    );
+    const onPick = /onPick=\{\(time\) => \{([\s\S]{0,200}?)\}\}/.exec(source)?.[1] ?? '';
+    expect(onPick).toContain('clampTime(time, min, max)');
+  });
+
+  it('the date-time commit bounds the whole timestamp', () => {
+    const source = withoutComments(
+      readFileSync(new URL('./DateTimePicker.tsx', import.meta.url), 'utf8'),
+    );
+    const commit = /const commit = \(\) => \{([\s\S]{0,400}?)\n  \};/.exec(source)?.[1] ?? '';
+    expect(commit).toContain('clampTime(');
+  });
+
+  it('a pasted time lands on the bound too', () => {
+    const source = withoutComments(
+      readFileSync(new URL('./TimeField.tsx', import.meta.url), 'utf8'),
+    );
+    expect(source).toContain('onChange(clampTime(parsed, min, max))');
+  });
+
+  it('goes red on the shipped chip line (negative control)', () => {
+    const chipIsClamped = (body: string) => body.includes('clampTime(');
+    expect(chipIsClamped('onChange(time); setOpen(false);')).toBe(false);
+    expect(chipIsClamped('onChange(clampTime(time, min, max)); setOpen(false);')).toBe(true);
   });
 });
