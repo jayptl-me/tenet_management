@@ -81,8 +81,18 @@ export function redactTenantPhoto(
 
   const access = photoAccess(docs);
   // Drop the stored photoUrl unconditionally: for a legacy public asset it is the
-  // leak, and for a private asset it is a raw URL that does not open.
-  const { photoUrl: _storedPhotoUrl, ...rest } = docs;
+  // leak, and for a private asset it is a raw URL that does not open. The storage
+  // handles go too: a public cloud name plus `photoPublicId` rebuilds the very URL
+  // this unit says no longer opens, and a private public id is not a client's
+  // business either. Clients read `photoAvailable` / `photoReuploadRequired`.
+  const {
+    photoUrl: _storedPhotoUrl,
+    photoPublicId: _photoPublicId,
+    photoFormat: _photoFormat,
+    idPublicId: _idPublicId,
+    aadhaarPublicId: _aadhaarPublicId,
+    ...rest
+  } = docs;
 
   return {
     ...tenant,
