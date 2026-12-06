@@ -144,12 +144,7 @@ export function MonthBarChart({
   const ticks = [0, 1, 2, 3, 4].map((step) => (step / 4) * max);
 
   return (
-    <div
-      data-chart-shape="bars"
-      role="group"
-      aria-label="Month bar chart"
-      className="w-full pt-2"
-    >
+    <div data-chart-shape="bars" role="group" aria-label="Month bar chart" className="w-full pt-2">
       <div className="relative" style={{ height }}>
         {/* The zero-based axis: four rows and their ₹/count labels. */}
         {ticks.map((tick) => (
