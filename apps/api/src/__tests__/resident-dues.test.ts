@@ -9,6 +9,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { Hono } from 'hono';
+import mongoose from 'mongoose';
 import { User } from '../models/user.js';
 import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
@@ -157,6 +158,30 @@ const PARTIAL_PAID = 4000;
 const OTHER_TOTAL = 5000;
 
 /**
+ * A legacy invoice whose total was never recorded. The model's pre-save would
+ * compute a total, so the row is written through the raw driver, exactly the
+ * way such a document exists in production: no `totalAmount` field at all.
+ */
+async function seedUnknownTotalInvoice(tenantId: string): Promise<string> {
+  const _id = new mongoose.Types.ObjectId();
+  await Invoice.collection.insertOne({
+    _id,
+    invoiceNumber: `INV-202604-${String(next()).padStart(3, '0')}`,
+    tenantId: new mongoose.Types.ObjectId(tenantId),
+    month: '2026-04',
+    lineItems: [],
+    rentAmount: 0,
+    electricityAmount: 0,
+    otherCharges: 0,
+    status: 'sent',
+    dueDate: new Date('2026-04-05T00:00:00.000Z'),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  return String(_id);
+}
+
+/**
  * One resident with three invoices (unpaid, partly paid, settled) and a second
  * resident with one unpaid invoice.
  */
@@ -219,6 +244,34 @@ describe('Resident dues (GET /tenants/me/dues)', () => {
     expect(partial!.paidAmount).toBe(PARTIAL_PAID);
     expect(partial!.remaining).toBe(TOTAL - PARTIAL_PAID);
     expect(partial!.status).toBe('partial');
+  });
+
+  it('never turns an unknown invoice total into zero money, and says the amount is unknown', async () => {
+    const s = await seedScenario();
+    const unknownId = await seedUnknownTotalInvoice(s.first.tenantId);
+
+    const res = await req('GET', '/api/v1/tenants/me/dues', s.first.token);
+    expect(res.status).toBe(200);
+    const data = res.json.data as Json;
+
+    // The known invoices are still counted exactly.
+    expect(data.totalDue).toBe(TOTAL + (TOTAL - PARTIAL_PAID));
+    // The unknown invoice is not money: it is reported as an unknown balance,
+    // never added as 0 (which would read as settled).
+    expect(data.unknownBalanceInvoices).toBe(1);
+
+    const rows = data.unpaidInvoices as Json[];
+    const unknown = rows.find((row) => String(row._id) === unknownId);
+    expect(unknown).toBeTruthy();
+    expect(unknown!.remaining).toBeNull();
+    expect(unknown!.status).toBe('sent');
+
+    // The admin view reports the same unknown, so the office cannot see a
+    // different total from the resident.
+    const admin = await req('GET', `/api/v1/tenants/${s.first.tenantId}/dues`, s.adminToken);
+    expect(admin.status).toBe(200);
+    expect((admin.json.data as Json).totalDue).toBe(data.totalDue);
+    expect((admin.json.data as Json).unknownBalanceInvoices).toBe(1);
   });
 
   it('never shows another tenant their dues, and never shows a resident another tenant dues', async () => {
