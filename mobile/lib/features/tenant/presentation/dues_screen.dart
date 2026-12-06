@@ -85,6 +85,8 @@ class _TenantDuesScreenState extends ConsumerState<TenantDuesScreen> {
   Widget build(BuildContext context) {
     final dues = _dues;
     final totalDue = (dues?['totalDue'] as num?)?.toDouble() ?? 0;
+    final unknownBalance =
+        (dues?['unknownBalanceInvoices'] as num?)?.toInt() ?? 0;
     final depositHeld = (dues?['depositHeld'] as num?)?.toDouble() ?? 0;
     final rows = _unpaidInvoices;
 
@@ -105,7 +107,8 @@ class _TenantDuesScreenState extends ConsumerState<TenantDuesScreen> {
                     const SizedBox(height: 12),
                   ],
                   if (dues != null) ...[
-                    _buildSummary(context, totalDue, depositHeld),
+                    _buildSummary(
+                        context, totalDue, depositHeld, unknownBalance),
                     const SizedBox(height: 16),
                   ],
                   if (dues == null)
@@ -137,6 +140,7 @@ class _TenantDuesScreenState extends ConsumerState<TenantDuesScreen> {
     BuildContext context,
     double totalDue,
     double depositHeld,
+    int unknownBalance,
   ) {
     final cs = Theme.of(context).colorScheme;
 
@@ -155,7 +159,7 @@ class _TenantDuesScreenState extends ConsumerState<TenantDuesScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              formatMoney(totalDue),
+              duesTotalText(totalDue, unknownBalance),
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: totalDue > 0 ? AppTheme.dangerTextFor(context) : cs.primary,
@@ -172,7 +176,7 @@ class _TenantDuesScreenState extends ConsumerState<TenantDuesScreen> {
                 ),
               ),
             ],
-            if (totalDue > 0) ...[
+            if (totalDue > 0 || unknownBalance > 0) ...[
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: () => context.go('/tenant/payments'),

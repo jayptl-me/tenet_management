@@ -592,6 +592,22 @@ String formatMoney(num? amount) {
       .format(v);
 }
 
+/// The headline amount for a dues summary.
+///
+/// `totalDue` never includes invoices whose balance the server could not
+/// compute; the server reports how many there are in
+/// `unknownBalanceInvoices`. Print the known money with a short qualifier
+/// instead of a confident number that silently leaves that money out. With no
+/// such invoice the text is exactly the money, as it always was.
+String duesTotalText(num? totalDue, num? unknownBalanceInvoices) {
+  final unknown = unknownBalanceInvoices?.toInt() ?? 0;
+  if (unknown <= 0) return formatMoney(totalDue);
+  final label =
+      unknown == 1 ? '1 bill unavailable' : '$unknown bills unavailable';
+  final known = totalDue?.toDouble() ?? 0;
+  return known > 0 ? '${formatMoney(known)} + $label' : label;
+}
+
 /// The balance line for one invoice, from the server-reported `balance`.
 ///
 /// `null` is not zero: it means the server could not compute the balance

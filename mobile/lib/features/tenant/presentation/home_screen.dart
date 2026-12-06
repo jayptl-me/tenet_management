@@ -543,6 +543,8 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
     }
 
     final totalDue = (dues['totalDue'] as num?)?.toDouble() ?? 0;
+    final unknownBalance =
+        (dues['unknownBalanceInvoices'] as num?)?.toInt() ?? 0;
     final depositHeld = (dues['depositHeld'] as num?)?.toDouble() ?? 0;
     final unpaid = dues['unpaidInvoices'];
     final openCount = unpaid is List ? unpaid.length : 0;
@@ -578,7 +580,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              formatMoney(totalDue),
+              duesTotalText(totalDue, unknownBalance),
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: totalDue > 0
