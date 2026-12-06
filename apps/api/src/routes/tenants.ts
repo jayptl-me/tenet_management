@@ -720,7 +720,10 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
     }
 
     const populatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
-    return c.json({ success: true, data: populatedTenant });
+    // Every tenant payload goes through the same redaction as GET /:id: this handler
+    // used to return the stored `documents.photoUrl` (the legacy public URL) and the
+    // document URLs verbatim.
+    return c.json({ success: true, data: redactTenantPhoto(populatedTenant) });
   } catch (err: unknown) {
     if (err instanceof AppError) {
       return c.json(
@@ -879,7 +882,7 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
     }
 
     const updatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
-    return c.json({ success: true, data: updatedTenant });
+    return c.json({ success: true, data: redactTenantPhoto(updatedTenant) });
   } catch (err: unknown) {
     if (err instanceof AppError) {
       return c.json(
@@ -1001,7 +1004,7 @@ router.post(
         // Non-fatal
       }
 
-      return c.json({ success: true, data: updatedTenant });
+      return c.json({ success: true, data: redactTenantPhoto(updatedTenant) });
     } catch (err: unknown) {
       console.error('REINSTATE_ERROR:', err);
       if (err instanceof AppError) {
@@ -2076,7 +2079,7 @@ router.patch('/me/profile', authGuard, zValidator('json', selfProfileSchema), as
     .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
     .lean();
 
-  return c.json({ success: true, data: populated });
+  return c.json({ success: true, data: redactTenantPhoto(populated) });
 });
 
 // ── GET /:id/invoices

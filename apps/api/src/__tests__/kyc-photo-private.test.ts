@@ -37,7 +37,6 @@ vi.mock('../services/storage.service.js', () => ({
   uploadEvidenceImage: vi.fn(),
   // The factory replaces the whole module: an export it omits is `undefined`, and
   // the `vi.mocked(...).mockClear()` below would throw before any test ran.
-  deleteKycDocument: vi.fn(async () => undefined),
 }));
 
 import { User } from '../models/user.js';
