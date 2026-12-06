@@ -112,7 +112,10 @@ export async function createNotification(
     for (const user of targetUsers) {
       const topic = user.ntfyTopic;
       if (topic) {
-        publishToNtfy({
+        // A push is a side effect of the write, never part of it: it is not awaited
+        // (a request never waits on ntfy.sh) and the transport gives up inside its
+        // own bound. The SSE broadcast below is what the app actually shows.
+        void publishToNtfy({
           topic,
           title,
           message: body,
