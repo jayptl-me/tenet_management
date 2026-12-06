@@ -203,9 +203,13 @@ class _TenantInvoiceDetailScreenState
   }
 
   bool _needsPayment(Map<String, dynamic> inv) {
-    final balance = (inv['balance'] as num?) ?? 0;
     final status = (inv['status']?.toString() ?? '').toLowerCase();
     if (status == 'paid' || status == 'cancelled') return false;
+    final rawBalance = inv['balance'];
+    // A null balance is an unknown total: the amount is still outstanding,
+    // never settled, so the resident must still be able to pay.
+    if (rawBalance == null) return true;
+    final balance = (rawBalance as num?) ?? 0;
     return balance > 0 ||
         status == 'unpaid' ||
         status == 'partial' ||
@@ -332,7 +336,7 @@ class _TenantInvoiceDetailScreenState
                     formatMoney(inv['totalAmount'] as num?)),
                 _kv(context, 'Paid amount',
                     formatMoney(inv['paidAmount'] as num?)),
-                _kv(context, 'Balance', formatMoney(inv['balance'] as num?)),
+                _kv(context, 'Balance', invoiceBalanceText(inv)),
               ],
             ),
           ),
