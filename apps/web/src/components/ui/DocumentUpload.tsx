@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   FileUp,
   FileText,
@@ -12,8 +12,10 @@ import {
   Camera,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { CheckboxBox } from '@/components/ui/Checkbox';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
 
@@ -39,6 +41,35 @@ const ACCEPTED_TYPES = 'image/jpeg,image/png,image/webp,application/pdf';
 const MAX_SIZE_MB = 5;
 const MAX_SIZE_BYTES = MAX_SIZE_MB * 1024 * 1024;
 
+/**
+ * A refused upload carries a server message the person can act on. Read it off
+ * the error body; if there is none, return null so the caller keeps its generic
+ * wording. The consent refusal is the case this exists for.
+ */
+async function serverMessage(err: unknown): Promise<string | null> {
+  const response = (err as { response?: Response } | undefined)?.response;
+  if (!response || typeof response.json !== 'function') return null;
+  try {
+    const body = (await response.clone().json()) as {
+      error?: { message?: unknown };
+    };
+    const message = body?.error?.message;
+    return typeof message === 'string' && message.trim() ? message.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The statutory consent gate for an Aadhaar/OVD upload: nothing is sent until
+ * the officer ticks the box. A profile photo carries no such requirement, so it
+ * is never blocked. One named predicate, so the button's disabled state and the
+ * upload guard cannot drift apart.
+ */
+export function uploadBlocked(isPhoto: boolean, consentGiven: boolean): boolean {
+  return !isPhoto && !consentGiven;
+}
+
 export function DocumentUpload({
   tenantId,
   docType: initialDocType,
@@ -55,11 +86,17 @@ export function DocumentUpload({
 
   const [selectedIdType, setSelectedIdType] = useState<GovIdType>(initialSelectedType);
   const [maskedId, setMaskedId] = useState(initialMaskedId || '');
-  const [consentGiven, setConsentGiven] = useState(true);
+  const [consentGiven, setConsentGiven] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isViewing, setIsViewing] = useState(false);
   const [error, setError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // The masked-ID field is the only free-text control in this card, so it needs
+  // an id the label can point at: a label above an input labels nothing.
+  const maskedIdFieldId = useId();
+  // The consent sentence is what a screen reader reads with the disabled Upload
+  // button: a disabled control gives no reason of its own.
+  const consentTextId = useId();
 
   const activeDocType = isPhoto ? 'photo' : selectedIdType;
 
@@ -76,7 +113,7 @@ export function DocumentUpload({
       return;
     }
 
-    if (!isPhoto && !consentGiven) {
+    if (uploadBlocked(isPhoto, consentGiven)) {
       setError('Statutory resident consent is required for Indian compliance');
       toast.error('Please confirm resident consent');
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -92,9 +129,8 @@ export function DocumentUpload({
       if (!isPhoto && maskedId.trim()) {
         formData.append('idNumberMasked', maskedId.trim());
       }
-      if (!isPhoto) {
-        formData.append('consentGiven', 'true');
-      }
+      // No consent flag in the body: the server reads the stored record, so a
+      // field here would only suggest a trust this client does not have.
 
       const res = await api.post(`tenants/${tenantId}/documents`, { body: formData }).json<{
         success: boolean;
@@ -110,12 +146,41 @@ export function DocumentUpload({
         docType: res.data.docType,
         idNumberMasked: res.data.idNumberMasked || maskedId,
       });
-    } catch {
-      setError('Failed to upload document');
-      toast.error(`Failed to upload ${isPhoto ? 'Photo' : selectedIdType}`);
+    } catch (err) {
+      // The server owns the consent record. When it refuses an identity upload
+      // it says exactly why, and the person needs those words plus the step to
+      // take, not a generic "upload failed".
+      const message = await serverMessage(err);
+      if (message) {
+        setError(message);
+        toast.error(message);
+      } else {
+        setError('Failed to upload document');
+        toast.error(`Failed to upload ${isPhoto ? 'Photo' : selectedIdType}`);
+      }
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleConsentChange = async (checked: boolean) => {
+    if (!checked) {
+      setConsentGiven(false);
+      return;
+    }
+    // Ticking the box is the moment the resident's consent is recorded, once,
+    // on the server. The upload then reads that stored record, so a tick alone
+    // in the browser can never be the consent the server trusts.
+    try {
+      await api.post(`tenants/${tenantId}/documents/consent`).json();
+      setConsentGiven(true);
+      setError('');
+    } catch (err) {
+      const message = await serverMessage(err);
+      setConsentGiven(false);
+      setError(message ?? 'Could not record resident consent');
+      toast.error(message ?? 'Could not record resident consent');
     }
   };
 
@@ -168,26 +233,25 @@ export function DocumentUpload({
         <div className="mb-3 space-y-2.5">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-(--color-text-secondary)">
-                Document Type
-              </label>
-              <select
+              {/* Select draws its own label, so the words the screen shows are
+                  the words a screen reader announces (WCAG 2.5.3). */}
+              <Select
+                label="Document Type"
+                size="compact"
                 value={selectedIdType}
-                onChange={(e) => setSelectedIdType(e.target.value as GovIdType)}
-                className="w-full rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-field-bg) px-2.5 py-1.5 text-xs font-medium text-(--color-text-primary) focus:border-(--color-brand-500) focus:outline-none"
-              >
-                {ID_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                options={ID_OPTIONS}
+                onValueChange={(next) => setSelectedIdType(next as GovIdType)}
+              />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-(--color-text-secondary)">
+              <label
+                htmlFor={maskedIdFieldId}
+                className="mb-1 block text-xs font-medium text-(--color-text-secondary)"
+              >
                 Masked ID Number
               </label>
               <input
+                id={maskedIdFieldId}
                 type="text"
                 value={maskedId}
                 onChange={(e) => setMaskedId(e.target.value)}
@@ -214,13 +278,12 @@ export function DocumentUpload({
           )}
 
           <label className="text-11 flex cursor-pointer items-start gap-2 pt-0.5 text-(--color-text-secondary)">
-            <input
-              type="checkbox"
+            <CheckboxBox
+              className="mt-0.5"
               checked={consentGiven}
-              onChange={(e) => setConsentGiven(e.target.checked)}
-              className="mt-0.5 rounded border-(--border-color) text-(--color-brand-600) focus:ring-(--color-brand-500)"
+              onChange={(e) => void handleConsentChange(e.target.checked)}
             />
-            <span>
+            <span id={consentTextId}>
               Resident provided statutory consent under Aadhaar Act & DPDP Act 2023 for police
               verification records.
             </span>
@@ -268,6 +331,8 @@ export function DocumentUpload({
         variant="outline"
         size="sm"
         loading={isUploading}
+        disabled={uploadBlocked(isPhoto, consentGiven)}
+        aria-describedby={uploadBlocked(isPhoto, consentGiven) ? consentTextId : undefined}
         onClick={() => fileInputRef.current?.click()}
         className="w-full justify-center"
       >

@@ -30,7 +30,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
 import type { INotification } from '@pg/types';
 

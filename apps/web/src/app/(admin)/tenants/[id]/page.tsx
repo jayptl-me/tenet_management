@@ -12,6 +12,8 @@ import {
   MessageCircle,
   Copy,
   AlertTriangle,
+  AlertCircle,
+  CheckCircle2,
   CreditCard,
   Loader2,
   User,
@@ -29,7 +31,7 @@ import {
   Route,
   Archive,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
@@ -40,6 +42,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TenantActivityTimeline } from '@/components/ui/TenantActivityTimeline';
 import { TenantStayCalendar, type StayCalendarEvent } from '@/components/ui/TenantStayCalendar';
 import { DocumentUpload } from '@/components/ui/DocumentUpload';
+import { InfoHint } from '@/components/ui/InfoHint';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
@@ -193,6 +196,29 @@ function formatDate(d: string | null | undefined): string {
 
 function asRows<T>(data: T[] | undefined): T[] {
   return Array.isArray(data) ? data : [];
+}
+
+/**
+ * One document, one chip: present or missing.
+ *
+ * The card used to open with a four-sentence paragraph that said both facts inside it
+ * ("the identity document is missing, the photo is missing") wrapped in the consequence, and the
+ * picture review scored the screen 4 out of 10 for it. The two facts a person needs before they
+ * upload anything are now two chips, and the consequence is one line beside them.
+ */
+function DocumentStatus({ label, present }: { label: string; present: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
+        present
+          ? 'bg-(--color-success-50) text-(--color-success-700)'
+          : 'bg-(--color-surface-200) text-(--color-text-secondary)'
+      }`}
+    >
+      {present ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertCircle className="h-3.5 w-3.5" />}
+      {label} {present ? 'uploaded' : 'missing'}
+    </span>
+  );
 }
 
 /**
@@ -876,7 +902,7 @@ export default function TenantDetailPage() {
               ) : canVerifyKyc ? (
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="primary"
                   onClick={handleVerifyKyc}
                   loading={verifyingKyc}
                 >
@@ -886,17 +912,19 @@ export default function TenantDetailPage() {
             }
           >
             {!tenant.documents?.isVerified && (
-              <p className="mb-4 text-xs font-medium text-(--color-text-secondary)">
-                The identity is not verified yet. The office verifies only when both documents are
-                uploaded:{' '}
-                {hasIdDocument
-                  ? 'the identity document is there'
-                  : 'the identity document is missing'}
-                , {hasPhoto ? 'the photo is there' : 'the photo is missing'}. Verification is
-                stamped here and the resident is notified. A resident who uploads their own document
-                from the portal flips the state back to unverified; an upload from the office
-                replaces the file and leaves the verdict as it is.
-              </p>
+              <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                <DocumentStatus label="Identity document" present={hasIdDocument} />
+                <DocumentStatus label="Photo" present={hasPhoto} />
+                <span className="text-xs font-medium text-(--color-text-secondary)">
+                  An upload from the office replaces the file and keeps the verdict; a
+                  resident&apos;s own upload sets it back to unverified.
+                </span>
+                <InfoHint label="How verification works">
+                  Verification happens once, from this page, and the resident is notified when it is
+                  stamped. It needs both documents: the government identity document and the profile
+                  photo. Nothing else on this page changes because of it.
+                </InfoHint>
+              </div>
             )}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <DocumentUpload

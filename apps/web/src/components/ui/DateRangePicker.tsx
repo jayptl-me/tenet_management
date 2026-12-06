@@ -39,6 +39,7 @@ export function DateRangePicker({
             label={compact ? undefined : 'From'}
             aria-label="From date"
             placeholder="From"
+            max={toDate || undefined}
           />
         </div>
         <span
@@ -56,11 +57,12 @@ export function DateRangePicker({
             label={compact ? undefined : 'To'}
             aria-label="To date"
             placeholder="To"
+            min={fromDate || undefined}
           />
         </div>
       </div>
       {fromDate && toDate && fromDate > toDate ? (
-        <span className="text-2xs font-semibold text-(--color-danger-700)">
+        <span role="alert" className="text-2xs font-semibold text-(--color-danger-700)">
           From date must be on or before To date.
         </span>
       ) : null}

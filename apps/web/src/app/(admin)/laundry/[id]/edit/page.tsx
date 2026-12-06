@@ -5,16 +5,17 @@ import { useMemo } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
-import { Clock, Shirt, UserRound, Hash, Info, TriangleAlert } from 'lucide-react';
+import { Shirt, UserRound, Hash, Info, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { TimePicker } from '@/components/ui/TimePicker';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { CrudFormPage } from '@/components/ui/CrudFormPage';
 import { FormSection, FormGrid } from '@/components/ui/FormSection';
-import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { DetailCard } from '@/components/ui/DetailCard';
 import { useApiQuery } from '@/hooks/useApiQuery';
 
 const schema = z.object({
@@ -97,6 +98,7 @@ export default function EditLaundrySlotPage() {
     resolver: zodResolver(schema),
   });
   const watchedSlotDate = useWatch({ control: form.control, name: 'slotDate' }) ?? '';
+  const watchedSlotTime = useWatch({ control: form.control, name: 'slotTime' }) ?? '';
   const { errors } = form.formState;
   const err = errors as Record<string, { message?: string }>;
 
@@ -142,42 +144,36 @@ export default function EditLaundrySlotPage() {
       }}
       preflight={
         <DetailCard title="The slot you are changing" icon={<UserRound />}>
-          <DetailList>
-            <DetailRow label="Resident" value={tenant?.user?.name ?? 'Unknown resident'} />
-            <DetailRow
-              label="Room"
-              value={
-                <span className="inline-flex items-center gap-1.5">
-                  <Hash className="h-3.5 w-3.5 text-(--color-text-muted)" />
-                  {tenant?.room?.roomNumber ?? 'unknown'} · Bed {tenant?.bedId ?? 'unknown'}
-                </span>
-              }
-            />
-            <DetailRow label="Phone" value={tenant?.user?.phone ?? 'not reported'} />
-          </DetailList>
-
-          <div className="text-2xs mt-3 space-y-2 font-medium text-(--color-text-secondary)">
-            <p>
-              <strong className="text-(--color-text-primary)">What the save commits.</strong> The
-              office writes the date, the time, the number of items, the note and the status, and
-              writes an update entry in the audit log. It changes nothing else: the place is still
-              the place of that resident at that time.
-            </p>
-            <p>
-              <strong className="text-(--color-text-primary)">Who is told.</strong> The office
-              pushes a message to the resident only when the status moves to confirmed. Every other
-              save here reaches nobody: the resident sees the new state the next time they open the
-              portal.
-            </p>
-            <p>
-              <strong className="text-(--color-text-primary)">What the save refuses.</strong> The
-              office compares the date the save carries with its own today and refuses the whole
-              write when the day has passed. A slot of a day that is gone cannot be closed or
-              corrected until you move it to today or later. It also refuses a second booking by the
-              same resident for the same date and time, and it refuses a move out of a closed slot
-              that does not land on booked.
-            </p>
-          </div>
+          {/* One strip, three facts, one line of consequence (Jay's 5 Dec review, laundry edit,
+              taste 4/4: "replace the three paragraphs with one line", "move Resident, Room, Phone
+              into a 3-column strip"). The long explanation is gone: the refusals it described are
+              already printed by the fields that can raise them. */}
+          <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-(--radius-md) bg-(--border-color) sm:grid-cols-3">
+            {[
+              { label: 'Resident', value: tenant?.user?.name ?? 'Unknown resident' },
+              {
+                label: 'Room',
+                value: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Hash className="h-3.5 w-3.5 text-(--color-text-muted)" />
+                    {tenant?.room?.roomNumber ?? 'unknown'} · Bed {tenant?.bedId ?? 'unknown'}
+                  </span>
+                ),
+              },
+              { label: 'Phone', value: tenant?.user?.phone ?? 'not reported' },
+            ].map((row) => (
+              <div key={row.label} className="min-w-0 bg-(--color-card-bg) px-3 py-2.5">
+                <dt className="text-2xs font-medium text-(--color-text-secondary)">{row.label}</dt>
+                <dd className="truncate text-sm font-semibold text-(--color-text-primary)">
+                  {row.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-2xs mt-3 font-medium text-(--color-text-secondary)">
+            Every save writes an audit entry. The resident is told only when the slot becomes
+            confirmed.
+          </p>
         </DetailCard>
       }
       submit={async ({ values }) => {
@@ -200,12 +196,12 @@ export default function EditLaundrySlotPage() {
             value={watchedSlotDate}
             onChange={(value) => form.setValue('slotDate', value, { shouldValidate: true })}
           />
-          <Input
+          <TimePicker
             label="Slot time"
-            type="time"
             error={err.slotTime?.message}
-            leftIcon={<Clock className="h-4 w-4" />}
-            {...form.register('slotTime')}
+            name="slotTime"
+            value={watchedSlotTime}
+            onChange={(value) => form.setValue('slotTime', value, { shouldValidate: true })}
           />
           <Input
             label="Item count"

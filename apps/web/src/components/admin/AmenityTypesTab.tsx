@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Switch } from '@/components/ui/Switch';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import type { AmenityDefinition, AmenityCategory } from '@pg/types';
 
@@ -110,6 +111,24 @@ function getCategoryBadge(category: AmenityCategory): string {
   return found?.color ?? 'bg-(--color-surface-200) text-(--color-surface-700)';
 }
 
+/**
+ * The key the API stores, derived from the label the office types.
+ *
+ * Jay's 5 Dec review asked for one field instead of two: "Derive Key from Label". A key that
+ * starts with a digit, or is empty, is refused by the route's own pattern
+ * (`/^[a-z][a-z0-9_]*$/`), so the derivation prefixes `a_` in that one case rather than letting
+ * the person hit Save and be told about a rule they were not shown.
+ */
+export function keyFromLabel(label: string): string {
+  const slug = label
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '');
+  if (slug === '') return '';
+  return /^[a-z]/.test(slug) ? slug : `a_${slug}`;
+}
+
 interface AmenityTypesTabProps {
   definitions: AmenityDefinition[];
   onChange: (definitions: AmenityDefinition[]) => void;
@@ -123,6 +142,10 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
   const [deleteIndex, setDeleteIndex] = useState<number | null>(null);
   const [iconSearch, setIconSearch] = useState('');
   const [showIconPicker, setShowIconPicker] = useState(false);
+  /* While adding, the key follows the label until the person types a key themselves. Once they
+     have, this stays true for that draft so their key is never overwritten by a later edit to the
+     label. On an existing definition the key is fixed by the API and the field is read-only. */
+  const [keyEditedByHand, setKeyEditedByHand] = useState(false);
 
   const filteredIcons = useMemo(() => {
     if (!iconSearch.trim()) return ICON_OPTIONS;
@@ -137,6 +160,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
     setEditingIndex(null);
     setShowIconPicker(false);
     setIconSearch('');
+    setKeyEditedByHand(false);
   };
 
   // ── Start editing existing ──
@@ -147,6 +171,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
     setIsAdding(false);
     setShowIconPicker(false);
     setIconSearch('');
+    setKeyEditedByHand(true);
   };
 
   // ── Cancel form ──
@@ -253,23 +278,38 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
           )}
 
           <div className="space-y-4">
-            {/* Key + Label row */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {/* Label, and the key it derives */}
+            <Input
+              label="Label"
+              value={formData.label}
+              onChange={(e) => {
+                const label = e.target.value;
+                setFormData((prev) => ({
+                  ...prev,
+                  label,
+                  // The key follows the label until the person writes one of their own.
+                  key: isAdding && !keyEditedByHand ? keyFromLabel(label) : prev.key,
+                }));
+                setFormErrors([]);
+              }}
+              placeholder="e.g. Washing Machine"
+            />
+            <div>
               <Input
                 label="Key"
                 value={formData.key}
-                onChange={(e) =>
-                  updateField('key', e.target.value.toLowerCase().replace(/\s+/g, '_'))
-                }
+                onChange={(e) => {
+                  setKeyEditedByHand(true);
+                  updateField('key', e.target.value.toLowerCase().replace(/\s+/g, '_'));
+                }}
                 placeholder="e.g. washing_machine"
                 disabled={editingIndex !== null}
               />
-              <Input
-                label="Label"
-                value={formData.label}
-                onChange={(e) => updateField('label', e.target.value)}
-                placeholder="e.g. Washing Machine"
-              />
+              <p className="mt-1 text-xs text-(--color-text-muted)">
+                {editingIndex !== null
+                  ? 'The key is fixed once the amenity exists: floors, rooms and complaint categories are stored against it.'
+                  : 'Made from the label. Edit it here if another name is clearer to whoever reads the data.'}
+              </p>
             </div>
 
             {/* Icon picker */}
@@ -346,10 +386,10 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                     key={cat.value}
                     type="button"
                     onClick={() => updateField('category', cat.value)}
-                    className={`font-display inline-flex items-center rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
+                    className={`font-display inline-flex items-center rounded-full px-3 py-1.5 text-xs font-bold transition-[color,background-color,border-color] duration-[var(--duration-hover)] ease-[var(--ease-out-soft)] ${
                       formData.category === cat.value
-                        ? `${cat.color} border-[length:var(--bw-default)] border-(--border-color) shadow-[var(--shadow-button)]`
-                        : 'border-[length:var(--bw-default)] border-transparent bg-(--color-surface-50) text-(--color-text-muted)'
+                        ? `${cat.color} border-[length:var(--bw-default)] border-(--border-color)`
+                        : 'border-[length:var(--bw-default)] border-transparent bg-(--color-surface-50) text-(--color-text-muted) hover:text-(--color-text-secondary)'
                     }`}
                   >
                     {cat.label}
@@ -361,40 +401,24 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
             {/* Toggles row */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {/* Show as status label */}
-              <label className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) px-4 py-3 transition-colors hover:border-(--color-brand-500)">
-                <input
-                  type="checkbox"
+              <div className="rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) px-4 py-3">
+                <Switch
                   checked={formData.showAsStatusLabel}
                   onChange={(e) => updateField('showAsStatusLabel', e.target.checked)}
-                  className="h-4 w-4 rounded border-[length:var(--bw-default)] border-(--border-color) text-(--color-brand-600) focus:ring-(--color-brand-500)"
+                  label="Show as Status Label"
+                  description="Green or red dot on room and floor lists"
                 />
-                <div>
-                  <span className="block text-sm font-semibold text-(--color-text-primary)">
-                    Show as Status Label
-                  </span>
-                  <span className="block text-xs text-(--color-text-muted)">
-                    Display green/red dot on room/floor list views
-                  </span>
-                </div>
-              </label>
+              </div>
 
               {/* Is per floor */}
-              <label className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) px-4 py-3 transition-colors hover:border-(--color-brand-500)">
-                <input
-                  type="checkbox"
+              <div className="rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) px-4 py-3">
+                <Switch
                   checked={formData.isPerFloor}
                   onChange={(e) => updateField('isPerFloor', e.target.checked)}
-                  className="h-4 w-4 rounded border-[length:var(--bw-default)] border-(--border-color) text-(--color-brand-600) focus:ring-(--color-brand-500)"
+                  label="Per Floor"
+                  description="One status per floor, not per room"
                 />
-                <div>
-                  <span className="block text-sm font-semibold text-(--color-text-primary)">
-                    Per Floor
-                  </span>
-                  <span className="block text-xs text-(--color-text-muted)">
-                    One status per floor (vs. per room)
-                  </span>
-                </div>
-              </label>
+              </div>
             </div>
 
             {/* Max per floor (only when isPerFloor) */}

@@ -28,6 +28,8 @@ import { PageBand, type PageBandMetric } from '@/components/ui/PageBand';
 import { Surface } from '@/components/ui/Surface';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { LineChart } from '@/components/ui/LineChart';
+import { MonthBarChart } from '@/components/ui/MonthBarChart';
+import { InfoHint } from '@/components/ui/InfoHint';
 import { GaugeChart } from '@/components/ui/GaugeChart';
 import { Timeline } from '@/components/ui/Timeline';
 import { HeatmapCalendar } from '@/components/ui/HeatmapCalendar';
@@ -226,8 +228,6 @@ const STATUS_PRIORITY: Record<string, number> = {
 // The prose of the panels lives here, so that it is read as one piece and
 // not as a paragraph of a screen.
 
-const ACT_NOW_NOTE = `Every link opens the list it names, already filtered. Every count covers that list.`;
-
 const MONEY_NOTE = `Collected is the amount paid against the bills of the named month. Billed is the gross total raised for that month before payments. A payment waiting for verification is not collected.`;
 
 const BILLS_NOTE = `A bill that is not paid is a resident who owes money: the row opens the bills of that state for the month, so the office can chase them.`;
@@ -284,24 +284,35 @@ const BILL_ROWS: Array<{ status: string; label: string; hint: string; dot: strin
 
 // ── Panel chrome ────────────────────────────────────────────────────────
 
+/** The ink of a count: a zero is information, so it stays, in the muted token. */
+function countInk(count: number): string {
+  return count === 0 ? 'text-(--color-text-muted)' : 'text-(--color-text-primary)';
+}
+
 /** The header of a panel: its title, the scope of its numbers and its action. */
 function PanelHeader({
   title,
   subtitle,
+  hint,
   actionLabel,
   onAction,
 }: {
   title: string;
   subtitle?: string;
+  /** The description, held behind the title's question mark so the title is one line. */
+  hint?: string;
   actionLabel?: string;
   onAction?: () => void;
 }) {
   return (
     <div className="mb-4 flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <h3 className="font-display text-15 font-bold tracking-tight text-(--color-text-primary)">
-          {title}
-        </h3>
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-15 font-display truncate font-bold tracking-tight text-(--color-text-primary)">
+            {title}
+          </h3>
+          {hint && <InfoHint label={`What ${title} shows`}>{hint}</InfoHint>}
+        </div>
         {subtitle && (
           <p className="text-2xs mt-0.5 leading-snug font-medium text-(--color-text-muted)">
             {subtitle}
@@ -634,12 +645,9 @@ export default function DashboardPage() {
 
       {/* ── The band: what is waiting, and where it is ─────────────── */}
       <section aria-label="Act now" className="space-y-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="font-display text-15 font-bold tracking-tight text-(--color-text-primary)">
-            Act now
-          </h2>
-          <p className="text-2xs font-medium text-(--color-text-muted)">{ACT_NOW_NOTE}</p>
-        </div>
+        <h2 className="font-display text-15 font-bold tracking-tight text-(--color-text-primary)">
+          Act now
+        </h2>
         <PageBand metrics={bandMetrics} />
       </section>
 
@@ -669,8 +677,8 @@ export default function DashboardPage() {
 
         <Surface as="div" variant="card" padding="md" className="flex flex-col">
           <PanelHeader
-            title="Residents over six months"
-            subtitle="the residents whose stay overlaps each month; beds in service are read beside it"
+            title="Residents by month"
+            hint="the residents whose stay overlaps each month over the last six months; the beds in service are read beside it"
             actionLabel="Open the residents"
             onAction={() => router.push('/tenants')}
           />
@@ -686,15 +694,12 @@ export default function DashboardPage() {
             />
           ) : (
             <div className="flex min-h-[280px] flex-1 flex-col">
-              <LineChart
+              <MonthBarChart
                 data={occupancyHistory.map((point) => ({
                   occupied: point.occupied,
                 }))}
                 labels={occupancyHistory.map((point) => monthTick(point.month))}
-                height="fill"
-                lines={[{ key: 'occupied', color: chartTokens.brand, label: 'Residents' }]}
-                showGrid
-                showLegend
+                series={[{ key: 'occupied', color: chartTokens.brand, label: 'Residents' }]}
               />
               <div className="text-12 mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-(--border-color)/60 pt-3 font-medium text-(--color-text-muted)">
                 <span>{bedsNowNote}</span>
@@ -710,7 +715,7 @@ export default function DashboardPage() {
         <Surface as="div" variant="card" padding="md" className="xl:col-span-2">
           <PanelHeader
             title={`Money of ${monthName}`}
-            subtitle={moneySubtitle}
+            hint={`${moneySubtitle} ${MONEY_NOTE}`}
             actionLabel="Open the ledger"
             onAction={() => router.push('/payments')}
           />
@@ -725,23 +730,15 @@ export default function DashboardPage() {
               }}
             />
           ) : (
-            <>
-              <LineChart
-                data={revenueChartData}
-                labels={revenueChartLabels}
-                height={220}
-                lines={[
-                  { key: 'collected', color: chartTokens.brand, label: 'Collected' },
-                  { key: 'expected', color: chartTokens.barSecondary, label: 'Billed (gross)' },
-                ]}
-                showGrid
-                showLegend
-                isCurrency
-              />
-              <p className="text-2xs mt-3 leading-relaxed font-medium text-(--color-text-muted)">
-                {MONEY_NOTE}
-              </p>
-            </>
+            <MonthBarChart
+              data={revenueChartData}
+              labels={revenueChartLabels}
+              series={[
+                { key: 'collected', color: chartTokens.brand, label: 'Collected' },
+                { key: 'expected', color: chartTokens.barSecondary, label: 'Billed (gross)' },
+              ]}
+              isCurrency
+            />
           )}
         </Surface>
 
@@ -773,7 +770,12 @@ export default function DashboardPage() {
                   </span>
                 </span>
                 <span className="flex flex-shrink-0 items-center gap-2">
-                  <span className="font-display text-15 font-bold text-(--color-text-primary) tabular-nums">
+                  <span
+                    className={clsx(
+                      'font-display text-15 font-bold tabular-nums',
+                      countInk(row.count),
+                    )}
+                  >
                     {row.count}
                   </span>
                   <ArrowRight className="h-3.5 w-3.5 text-(--color-text-muted) transition-transform duration-150 group-hover:translate-x-0.5" />

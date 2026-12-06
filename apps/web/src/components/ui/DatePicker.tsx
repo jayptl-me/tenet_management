@@ -12,6 +12,7 @@ import {
 import { clsx } from 'clsx';
 import * as Popover from '@radix-ui/react-popover';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { CalendarMonth } from '@/components/ui/CalendarMonth';
 import {
   fieldControlBase,
   fieldControlBorderError,
@@ -54,21 +55,6 @@ export interface DatePickerProps extends Omit<
 
 // ── Constants & Helpers ────────────────────────────────
 
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
 const MONTH_SHORT = [
   'Jan',
   'Feb',
@@ -84,10 +70,46 @@ const MONTH_SHORT = [
   'Dec',
 ];
 
-const DAY_NAMES = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-
 function padZero(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
+}
+
+export interface CalendarView {
+  year: number;
+  /** 0-based, like `Date.getMonth()`. */
+  month: number;
+  day: number;
+}
+
+/**
+ * The value's own digits as a calendar date. Never `new Date('2026-03-01')`,
+ * which parses as UTC midnight and then reads `getMonth()` in local time: west
+ * of UTC that lands on February, so the calendar opened a month early with
+ * nothing selected.
+ */
+export function calendarView(value: string): CalendarView | null {
+  const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(value.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = match[3] ? Number(match[3]) : 1;
+  if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+  return { year, month, day };
+}
+
+/**
+ * The month the calendar opens on: the value's own month, or today's when the
+ * field is empty or holds something unreadable. `now` is a parameter so a test
+ * can pin the clock.
+ */
+export function pickerView(value: string, now: Date = new Date()): CalendarView {
+  return (
+    calendarView(value) ?? {
+      year: now.getFullYear(),
+      month: now.getMonth(),
+      day: now.getDate(),
+    }
+  );
 }
 
 function getTodayString(type: 'date' | 'month'): string {
@@ -177,13 +199,13 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
 
     const current = isControlled ? String(valueProp ?? '') : uncontrolled;
 
-    // View state for popover calendar (year, month)
-    const initialDate = current
-      ? new Date(current.length === 7 ? `${current}-01` : current)
-      : new Date();
-    const validInitial = isNaN(initialDate.getTime()) ? new Date() : initialDate;
-    const [viewYear, setViewYear] = useState<number>(validInitial.getFullYear());
-    const [viewMonth, setViewMonth] = useState<number>(validInitial.getMonth());
+    // View state for popover calendar (year, month). Read from the value's own
+    // digits: `new Date('2026-03-01')` is UTC midnight and its local
+    // `.getMonth()` opened February west of UTC. `pickerView` is that one reader;
+    // an empty or unreadable value opens on today.
+    const initialView = pickerView(current);
+    const [viewYear, setViewYear] = useState<number>(initialView.year);
+    const [viewMonth, setViewMonth] = useState<number>(initialView.month);
     const [prevCurrent, setPrevCurrent] = useState(current);
     const [prevOpen, setPrevOpen] = useState(open);
 
@@ -193,10 +215,10 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       setPrevCurrent(current);
       setPrevOpen(open);
       if (!open && current) {
-        const d = new Date(current.length === 7 ? `${current}-01` : current);
-        if (!isNaN(d.getTime())) {
-          setViewYear(d.getFullYear());
-          setViewMonth(d.getMonth());
+        const view = calendarView(current);
+        if (view) {
+          setViewYear(view.year);
+          setViewMonth(view.month);
         }
       }
     }
@@ -215,20 +237,14 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       [isControlled, onChange],
     );
 
-    const handleSelectDay = (day: number) => {
-      const formatted = `${viewYear}-${padZero(viewMonth + 1)}-${padZero(day)}`;
-      emitChange(formatted);
-      setOpen(false);
-    };
-
     const handleSelectMonth = (monthIdx: number) => {
       const formatted = `${viewYear}-${padZero(monthIdx + 1)}`;
       emitChange(formatted);
       setOpen(false);
     };
 
-    const handleClear = (e: React.MouseEvent) => {
-      e.stopPropagation();
+    const handleClear = (e?: React.MouseEvent) => {
+      e?.stopPropagation();
       emitChange('');
     };
 
@@ -258,8 +274,6 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       }
     };
 
-    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-    const firstDayOfWeek = new Date(viewYear, viewMonth, 1).getDay();
     const today = getTodayString('date');
     const thisMonth = getTodayString('month');
 
@@ -278,239 +292,200 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
           </div>
         )}
 
-        {/* Hidden native input for RHF register/ref/reset */}
+        {/* Hidden native input for RHF register/ref/reset. `value` alone controls it: passing
+            `defaultValue` beside a `value` makes React treat one input as both controlled and
+            uncontrolled, and after the first emit the two disagree about what the form holds. */}
         <input
           ref={nativeRef}
           id={inputId}
           name={name}
           type="hidden"
           value={current}
-          defaultValue={defaultValue}
           disabled={disabled}
           required={required}
           {...rest}
         />
 
-        <Popover.Root open={open} onOpenChange={setOpen}>
-          <Popover.Trigger asChild>
+        <div className="relative">
+          <Popover.Root open={open} onOpenChange={setOpen}>
+            <Popover.Trigger asChild>
+              <button
+                type="button"
+                id={`${inputId}-trigger`}
+                disabled={disabled}
+                className={clsx(
+                  fieldControlBase,
+                  'flex items-center justify-between gap-2 text-left',
+                  // Room for the clear button, drawn as a sibling over this field's right edge.
+                  clearable && current && !disabled && 'pr-9',
+                  !current && 'text-(--color-text-muted)',
+                  error ? fieldControlBorderError : fieldControlBorderOk,
+                )}
+                aria-label={ariaLabel || label || defaultPlaceholder}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={
+                  error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined
+                }
+              >
+                <span className="flex items-center gap-2 truncate">
+                  {leftIcon ? (
+                    <span className="text-(--color-text-muted) [&_svg]:h-4 [&_svg]:w-4">
+                      {leftIcon}
+                    </span>
+                  ) : (
+                    <CalendarIcon className="h-4 w-4 shrink-0 text-(--color-text-muted)" />
+                  )}
+                  <span className="truncate">
+                    {displayValue || placeholder || defaultPlaceholder}
+                  </span>
+                </span>
+              </button>
+            </Popover.Trigger>
+
+            <Popover.Portal>
+              <Popover.Content
+                align="start"
+                sideOffset={4}
+                className="motion-pop z-50 w-72 rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) p-3 shadow-[var(--shadow-dropdown)] outline-none"
+              >
+                {/* Header. The day view draws its own inside `CalendarMonth`, so this one must not
+                  repeat it: two titles and two pairs of arrows is what the extraction left behind. */}
+                {type === 'month' && (
+                  <div className="mb-3 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={handlePrev}
+                      className="rounded-[var(--radius-md)] p-1.5 text-(--color-text-secondary) transition-colors duration-(--duration-hover) ease-(--ease-out-soft) hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
+                      aria-label="Previous"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+
+                    <div className="text-sm font-bold text-(--color-text-primary)">{viewYear}</div>
+
+                    <button
+                      type="button"
+                      onClick={handleNext}
+                      className="rounded-[var(--radius-md)] p-1.5 text-(--color-text-secondary) transition-colors duration-(--duration-hover) ease-(--ease-out-soft) hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
+                      aria-label="Next"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Day Grid View */}
+                {type === 'date' && (
+                  <CalendarMonth
+                    viewYear={viewYear}
+                    viewMonth={viewMonth}
+                    onViewChange={(year, month) => {
+                      setViewYear(year);
+                      setViewMonth(month);
+                    }}
+                    selected={current}
+                    onSelect={(day) => {
+                      emitChange(day);
+                      setOpen(false);
+                    }}
+                    onToday={() => {
+                      emitChange(today);
+                      setOpen(false);
+                    }}
+                    onClear={
+                      current
+                        ? () => {
+                            emitChange('');
+                            setOpen(false);
+                          }
+                        : undefined
+                    }
+                    today={today}
+                    min={minStr}
+                    max={maxStr}
+                  />
+                )}
+
+                {/* Month Grid View */}
+                {type === 'month' && (
+                  <div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {MONTH_SHORT.map((m, idx) => {
+                        const monthStr = `${viewYear}-${padZero(idx + 1)}`;
+                        const isSelected = current === monthStr;
+                        const isThisMonth = thisMonth === monthStr;
+                        const isPastMin = minStr && monthStr < minStr.slice(0, 7);
+                        const isFutureMax = maxStr && monthStr > maxStr.slice(0, 7);
+                        const isMonthDisabled = isPastMin || isFutureMax;
+
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            disabled={Boolean(isMonthDisabled)}
+                            onClick={() => handleSelectMonth(idx)}
+                            className={clsx(
+                              'h-9 rounded-[var(--radius-md)] text-xs font-medium transition-colors duration-(--duration-hover) ease-(--ease-out-soft)',
+                              isSelected
+                                ? 'bg-(--color-brand-solid) font-bold text-(--color-on-brand-solid) shadow-[var(--shadow-xs)]'
+                                : isThisMonth
+                                  ? 'border border-(--color-brand-500) font-bold text-(--color-brand-600) hover:bg-(--color-field-bg)'
+                                  : 'text-(--color-text-primary) hover:bg-(--color-field-bg)',
+                              isMonthDisabled && 'pointer-events-none opacity-30',
+                            )}
+                          >
+                            {m}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Shortcuts */}
+                    <div className="mt-3 flex items-center justify-between border-t border-(--border-color) pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          emitChange(thisMonth);
+                          setOpen(false);
+                        }}
+                        className="text-xs font-semibold text-(--color-brand-600) hover:underline"
+                      >
+                        This Month
+                      </button>
+                      {current && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            emitChange('');
+                            setOpen(false);
+                          }}
+                          className="text-xs font-medium text-(--color-text-muted) hover:text-(--color-text-primary)"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+
+          {/* The clear control is a sibling of the trigger, never a child of it: a `role="button"`
+            span inside a `<button>` is nested interactive content, reachable by Enter only and
+            invisible to assistive technology as a separate control. A real button takes Space and
+            Enter alike, and its press cannot reach the trigger's open handler. */}
+          {clearable && current && !disabled && (
             <button
               type="button"
-              id={`${inputId}-trigger`}
-              disabled={disabled}
-              className={clsx(
-                fieldControlBase,
-                'flex items-center justify-between gap-2 text-left',
-                !current && 'text-(--color-text-muted)',
-                error ? fieldControlBorderError : fieldControlBorderOk,
-              )}
-              aria-label={ariaLabel || label || defaultPlaceholder}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={
-                error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined
-              }
+              onClick={() => handleClear()}
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-(--color-text-muted) transition-[background-color,color] duration-(--duration-hover) ease-(--ease-out-soft) hover:bg-(--color-surface-200) hover:text-(--color-text-primary)"
+              aria-label="Clear date"
             >
-              <span className="flex items-center gap-2 truncate">
-                {leftIcon ? (
-                  <span className="text-(--color-text-muted) [&_svg]:h-4 [&_svg]:w-4">
-                    {leftIcon}
-                  </span>
-                ) : (
-                  <CalendarIcon className="h-4 w-4 shrink-0 text-(--color-text-muted)" />
-                )}
-                <span className="truncate">
-                  {displayValue || placeholder || defaultPlaceholder}
-                </span>
-              </span>
-
-              <div className="flex shrink-0 items-center gap-1">
-                {clearable && current && !disabled && (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    onClick={handleClear}
-                    onKeyDown={(e) =>
-                      e.key === 'Enter' && handleClear(e as unknown as React.MouseEvent)
-                    }
-                    className="rounded p-0.5 text-(--color-text-muted) transition-colors hover:bg-(--color-surface-200) hover:text-(--color-text-primary)"
-                    aria-label="Clear date"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </span>
-                )}
-              </div>
+              <X className="h-3.5 w-3.5" />
             </button>
-          </Popover.Trigger>
-
-          <Popover.Portal>
-            <Popover.Content
-              align="start"
-              sideOffset={4}
-              className="z-50 w-72 rounded-[var(--radius-lg)] border border-(--border-color) bg-(--color-card-bg) p-3 shadow-[var(--shadow-dropdown)] outline-none"
-            >
-              {/* Header */}
-              <div className="mb-3 flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  className="rounded-[var(--radius-md)] p-1.5 text-(--color-text-secondary) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
-                  aria-label="Previous"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-
-                <div className="text-sm font-bold text-(--color-text-primary)">
-                  {type === 'month' ? viewYear : `${MONTH_NAMES[viewMonth]} ${viewYear}`}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className="rounded-[var(--radius-md)] p-1.5 text-(--color-text-secondary) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
-                  aria-label="Next"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-
-              {/* Day Grid View */}
-              {type === 'date' && (
-                <div>
-                  <div className="mb-1 grid grid-cols-7 gap-1 text-center text-xs font-semibold text-(--color-text-muted)">
-                    {DAY_NAMES.map((d) => (
-                      <div key={d} className="flex h-7 items-center justify-center">
-                        {d}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-7 gap-1">
-                    {Array.from({ length: firstDayOfWeek }).map((_, i) => (
-                      <div key={`empty-${i}`} className="h-8" />
-                    ))}
-
-                    {Array.from({ length: daysInMonth }).map((_, i) => {
-                      const day = i + 1;
-                      const dateStr = `${viewYear}-${padZero(viewMonth + 1)}-${padZero(day)}`;
-                      const isSelected = current === dateStr;
-                      const isToday = today === dateStr;
-                      const isPastMin = minStr && dateStr < minStr;
-                      const isFutureMax = maxStr && dateStr > maxStr;
-                      const isDayDisabled = isPastMin || isFutureMax;
-
-                      return (
-                        <button
-                          key={day}
-                          type="button"
-                          disabled={Boolean(isDayDisabled)}
-                          onClick={() => handleSelectDay(day)}
-                          className={clsx(
-                            'h-8 w-full rounded-[var(--radius-md)] text-xs font-medium transition-colors',
-                            isSelected
-                              ? 'bg-(--color-brand-solid) font-bold text-(--color-on-brand-solid) shadow-[var(--shadow-xs)]'
-                              : isToday
-                                ? 'border border-(--color-brand-500) font-bold text-(--color-brand-600) hover:bg-(--color-field-bg)'
-                                : 'text-(--color-text-primary) hover:bg-(--color-field-bg)',
-                            isDayDisabled && 'pointer-events-none opacity-30',
-                          )}
-                        >
-                          {day}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Shortcuts */}
-                  <div className="mt-3 flex items-center justify-between border-t border-(--border-color) pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        emitChange(today);
-                        setOpen(false);
-                      }}
-                      className="text-xs font-semibold text-(--color-brand-600) hover:underline"
-                    >
-                      Today
-                    </button>
-                    {current && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          emitChange('');
-                          setOpen(false);
-                        }}
-                        className="text-xs font-medium text-(--color-text-muted) hover:text-(--color-text-primary)"
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Month Grid View */}
-              {type === 'month' && (
-                <div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {MONTH_SHORT.map((m, idx) => {
-                      const monthStr = `${viewYear}-${padZero(idx + 1)}`;
-                      const isSelected = current === monthStr;
-                      const isThisMonth = thisMonth === monthStr;
-                      const isPastMin = minStr && monthStr < minStr.slice(0, 7);
-                      const isFutureMax = maxStr && monthStr > maxStr.slice(0, 7);
-                      const isMonthDisabled = isPastMin || isFutureMax;
-
-                      return (
-                        <button
-                          key={m}
-                          type="button"
-                          disabled={Boolean(isMonthDisabled)}
-                          onClick={() => handleSelectMonth(idx)}
-                          className={clsx(
-                            'h-9 rounded-[var(--radius-md)] text-xs font-medium transition-colors',
-                            isSelected
-                              ? 'bg-(--color-brand-solid) font-bold text-(--color-on-brand-solid) shadow-[var(--shadow-xs)]'
-                              : isThisMonth
-                                ? 'border border-(--color-brand-500) font-bold text-(--color-brand-600) hover:bg-(--color-field-bg)'
-                                : 'text-(--color-text-primary) hover:bg-(--color-field-bg)',
-                            isMonthDisabled && 'pointer-events-none opacity-30',
-                          )}
-                        >
-                          {m}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Shortcuts */}
-                  <div className="mt-3 flex items-center justify-between border-t border-(--border-color) pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        emitChange(thisMonth);
-                        setOpen(false);
-                      }}
-                      className="text-xs font-semibold text-(--color-brand-600) hover:underline"
-                    >
-                      This Month
-                    </button>
-                    {current && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          emitChange('');
-                          setOpen(false);
-                        }}
-                        className="text-xs font-medium text-(--color-text-muted) hover:text-(--color-text-primary)"
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
+          )}
+        </div>
 
         {error && (
           <p id={`${inputId}-error`} className={fieldErrorClass} role="alert">

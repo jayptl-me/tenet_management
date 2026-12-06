@@ -1,15 +1,18 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Wallet, Smartphone, Landmark, CircleDollarSign } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { DateTimePicker } from '@/components/ui/DateTimePicker';
 import { Textarea } from '@/components/ui/Textarea';
 import { surfaceNestedClass } from '@/lib/field-styles';
+import { amountInputValue, decideConflictAmount } from '@/lib/conflict-amount';
 import type { PaymentReceiptSource } from '@/components/admin/ReceiptDocument';
 import { clsx } from 'clsx';
 
@@ -48,13 +51,18 @@ const METHODS = [
   { value: 'other', label: 'Other', icon: CircleDollarSign },
 ] as const;
 
+/**
+ * The cache keys the money surfaces use. They mirror the pages that own them
+ * (`app/(admin)/invoices/[id]` and `app/(admin)/payments/new`) so a refusal
+ * here re-reads the same entries that page renders; no new data layer.
+ */
+const INVOICES_PREFIX = ['invoices'] as const;
+const PAYMENTS_SUMMARY_PREFIX = ['payments', 'summary'] as const;
+const TENANT_DUES_KEY = (tenantId: string) => ['tenants', tenantId, 'dues'] as const;
+
 function fmtMoney(n: number | null | undefined): string {
   if (n == null) return '₹0';
   return `₹${n.toLocaleString('en-IN')}`;
-}
-
-function amountInputValue(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.?0+$/, '');
 }
 
 function decimalInputValue(raw: string): string {
@@ -109,12 +117,21 @@ export function RecordPaymentModal({
 
   // The balance the office reported for this invoice. `null` means the office
   // did not send one, so the client never derives it.
-  const balance = typeof target?.balance === 'number' ? target.balance : null;
+  const reportedBalance = typeof target?.balance === 'number' ? target.balance : null;
+  // A refusal because the invoice already has money against it means the
+  // balance this form opened with is stale. After the re-read below this holds
+  // the office's fresh number, and `undefined` means no conflict has happened
+  // yet (so `reportedBalance` stands). `null` means the re-read could not get
+  // one: the client then blocks nothing, exactly as for an unreported balance.
+  const [conflictBalance, setConflictBalance] = useState<number | null | undefined>(undefined);
+  const balance = conflictBalance !== undefined ? conflictBalance : reportedBalance;
+  const queryClient = useQueryClient();
 
   // Reset the form when a new invoice is targeted (render-time adjustment
   // instead of an effect).
   if (prevTarget !== target) {
     setPrevTarget(target);
+    setConflictBalance(undefined);
     if (target) {
       setAmountInput(amountInputValue(initialAmount(target)));
       setMethod('cash');
@@ -181,6 +198,10 @@ export function RecordPaymentModal({
             method,
             paidAt: paidAtIso,
             notes: notes.trim() || undefined,
+            // The balance this sheet is showing. If a colleague's collection
+            // lands while it is open, the office compares this to its own
+            // number and answers "reload" instead of blaming the amount.
+            expectedBalance: balance ?? undefined,
           },
           headers: { 'Idempotency-Key': idempotencyKey.current },
         })
@@ -213,7 +234,64 @@ export function RecordPaymentModal({
       }
       onClose();
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      const parsed = await parseApiError(err);
+      if (parsed.code === 'PAYMENT_BALANCE_CONFLICT') {
+        // The idempotency key is NOT released here: no write happened on a
+        // 409, so the key was never consumed and reusing it is safe (the
+        // full-page form only nulls it after success).
+        // Another collection landed: the balance this form opened with is
+        // stale, so the sheet re-reads the money BEFORE it shows the answer -
+        // otherwise the operator retries the identical amount into the
+        // identical refusal with a resident standing at the desk. Because the
+        // reload has already happened by the time the message is written, no
+        // message below asks the operator to reload.
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: INVOICES_PREFIX }),
+          queryClient.invalidateQueries({ queryKey: PAYMENTS_SUMMARY_PREFIX }),
+          queryClient.invalidateQueries({ queryKey: TENANT_DUES_KEY(target.tenantId) }),
+        ]);
+        let freshBalance: number | null = null;
+        try {
+          const fresh = await api
+            .get(`invoices/${target.invoiceId}`)
+            .json<{ success: boolean; data?: { balance?: number; status?: string } }>();
+          freshBalance = typeof fresh.data?.balance === 'number' ? fresh.data.balance : null;
+        } catch {
+          // The re-read failed, so what is on screen was NOT refreshed: the
+          // office's own reload instruction still stands.
+        }
+        const outcome = decideConflictAmount(collected, freshBalance);
+        if (outcome.kind === 'settled') {
+          // Nothing left to collect: the sheet has no job. Close it so the page
+          // behind shows the settled invoice instead of an unusable form.
+          onClose();
+          toast.error(
+            'The office now reports nothing due on this invoice, so there is nothing left to collect.',
+          );
+          return;
+        }
+        if (outcome.kind === 'unknown') {
+          setError(parsed.message);
+          return;
+        }
+        setConflictBalance(freshBalance);
+        if (outcome.kind === 'reduce') {
+          // The typed amount no longer fits. Say that it was reduced: a money
+          // form must never quietly submit a different number.
+          setAmountInput(outcome.amount);
+          setError(
+            `Another collection was recorded while this form was open. The office now reports ${fmtMoney(freshBalance)} still due, so the amount was reduced to that.`,
+          );
+          return;
+        }
+        // The typed amount still fits the office's balance: it stays exactly
+        // as the operator entered it.
+        setError(
+          `Another collection was recorded while this form was open. The office now reports ${fmtMoney(freshBalance)} still due; the ${fmtMoney(collected)} entered still fits.`,
+        );
+        return;
+      }
+      setError(parsed.message);
     } finally {
       inFlight.current = false;
       setSubmitLocked(false);
@@ -364,16 +442,16 @@ export function RecordPaymentModal({
         {/* Payment date */}
         <div>
           <label
-            htmlFor="modal-payment-date"
+            htmlFor="modal-payment-date-trigger"
             className="mb-1 block text-xs font-semibold text-(--color-text-secondary)"
           >
             Payment Date & Time
           </label>
-          <Input
+          <DateTimePicker
             id="modal-payment-date"
-            type="datetime-local"
+            aria-label="Payment Date & Time"
             value={paidAt}
-            onChange={(e) => setPaidAt(e.target.value)}
+            onChange={setPaidAt}
             required
           />
         </div>

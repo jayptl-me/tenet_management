@@ -31,11 +31,27 @@ export interface IPayment {
 export interface IOfflinePaymentCreate {
   tenantId: string;
   invoiceId: string;
+  /**
+   * Rupees and paise: at most two decimal places. A third decimal is refused
+   * as 400 VALIDATION_ERROR ("Amount can have at most two decimal places"), a
+   * refusal this schema introduces.
+   */
   amount: number;
   method: 'cash' | 'bank_transfer' | 'other' | 'upi';
   type?: IPaymentType;
   paidAt: string;
   notes?: string;
+  /**
+   * The balance the operator was shown when they typed the amount. Optional.
+   * Omitting it does NOT restore the old answer: a settled ledger, an invoice
+   * already marked paid and a lagging status re-sync answer 409
+   * PAYMENT_BALANCE_CONFLICT for every client. This field adds one more 409
+   * cause: when the office's balance is lower than this shown balance, the
+   * collection is told to reload instead of being blamed for the amount. When
+   * it is absent or agrees, an amount above a stable balance is a genuine
+   * overpay (400 AMOUNT_EXCEEDS_BALANCE).
+   */
+  expectedBalance?: number;
   /**
    * Optional idempotency key. The server also accepts it as the
    * `Idempotency-Key` header; with the same key twice, the second call returns

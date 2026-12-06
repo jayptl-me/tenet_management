@@ -23,10 +23,11 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { Select } from '@/components/ui/Select';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { FormPage } from '@/components/ui/FormPage';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
@@ -686,20 +687,23 @@ function NewInvoiceForm() {
                         />
                       </div>
                       <div className="flex items-center gap-2">
-                        <select
-                          aria-label={`Item ${idx + 1} type`}
-                          value={item.type}
-                          onChange={(e) =>
-                            updateLineItem(item.id, {
-                              type: e.target.value as LineItemInput['type'],
-                            })
-                          }
-                          className="w-28 rounded-(--radius-md) border border-(--border-color) bg-(--color-surface) px-2 py-1.5 text-xs font-medium text-(--color-text-primary) focus:border-(--color-brand-500) focus:outline-none"
-                        >
-                          <option value="rent">Rent</option>
-                          <option value="electricity">Electricity</option>
-                          <option value="other">Other</option>
-                        </select>
+                        <div className="w-28">
+                          <Select
+                            size="compact"
+                            aria-label={`Item ${idx + 1} type`}
+                            value={item.type}
+                            options={[
+                              { value: 'rent', label: 'Rent' },
+                              { value: 'electricity', label: 'Electricity' },
+                              { value: 'other', label: 'Other' },
+                            ]}
+                            onValueChange={(next) =>
+                              updateLineItem(item.id, {
+                                type: next as LineItemInput['type'],
+                              })
+                            }
+                          />
+                        </div>
                         <div className="relative w-36">
                           <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-bold text-(--color-text-muted)">
                             ₹
