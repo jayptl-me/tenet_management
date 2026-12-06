@@ -112,6 +112,18 @@ export function pickerView(value: string, now: Date = new Date()): CalendarView 
   );
 }
 
+/**
+ * The id a date field's parts are built from: the label's slug plus the per-instance `useId`, so
+ * two fields labelled "Date" on one page never share an id. A caller-supplied `id` wins outright.
+ *
+ * It is exported because the id rule has to be checkable without rendering: another test file
+ * replaces this module for a whole process, so a rendered copy here would sometimes be that stub.
+ */
+export function dateFieldId(label: string | undefined, autoId: string, id?: string): string {
+  const slug = label ? label.toLowerCase().replace(/\s+/g, '-') : 'date';
+  return id ?? `${slug}-${autoId}`;
+}
+
 function getTodayString(type: 'date' | 'month'): string {
   const d = new Date();
   const y = d.getFullYear();
@@ -174,7 +186,9 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
     ref,
   ) => {
     const autoId = useId();
-    const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-') ?? autoId;
+    // The slug keeps the id readable; `useId` keeps it unique. Two fields labelled "Date" on one
+    // page used to share an id, so the second label drove the first field.
+    const inputId = dateFieldId(label, autoId, id);
     const minStr = min !== undefined && min !== null ? String(min) : undefined;
     const maxStr = max !== undefined && max !== null ? String(max) : undefined;
     const nativeRef = useRef<HTMLInputElement>(null);
@@ -284,7 +298,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       <div className={clsx('flex flex-col gap-1.5', className)}>
         {label && (
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor={inputId} className={fieldLabelClass}>
+            <label htmlFor={`${inputId}-trigger`} className={fieldLabelClass}>
               {label}
               {required ? <span className="ml-0.5 text-(--color-danger-600)">*</span> : null}
             </label>
@@ -302,7 +316,6 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
           type="hidden"
           value={current}
           disabled={disabled}
-          required={required}
           {...rest}
         />
 
@@ -323,6 +336,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
                 )}
                 aria-label={ariaLabel || label || defaultPlaceholder}
                 aria-invalid={error ? true : undefined}
+                aria-required={required || undefined}
                 aria-describedby={
                   error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined
                 }
