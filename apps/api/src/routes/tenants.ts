@@ -49,6 +49,7 @@ import {
 import {
   PRIVATE_PHOTO_TTL_SECONDS,
   photoAccess,
+  publicIdFromUrl,
   redactTenantPhoto,
 } from '../lib/tenant-documents.js';
 import { getPgUpiConfig } from '../lib/upi.js';
@@ -1105,6 +1106,19 @@ async function handleKycUpload(
         // A photo uploaded before private storage lives under type: 'upload'.
         // Deleting it as authenticated would leave the public asset in place.
         await deleteKycDocument(previousPublicId, false, tenant.documents?.photoPrivate === true);
+      } else if (tenant.documents?.photoUrl) {
+        // The normal legacy shape is a public URL with no private id. Deleting
+        // nothing would leave the public image live at the very URL this unit stops
+        // serving, so the id is derived from the URL and the asset destroyed.
+        const legacyPublicId = publicIdFromUrl(tenant.documents.photoUrl);
+        if (legacyPublicId) {
+          await deleteKycDocument(legacyPublicId, false, false);
+        } else {
+          logger.warn(
+            { tenantId },
+            'Legacy photo URL was not a Cloudinary upload; the public asset was not deleted',
+          );
+        }
       }
     } else {
       if (tenant.documents?.idPublicId) {
@@ -1151,6 +1165,13 @@ async function handleKycUpload(
       docs.verifiedAt = undefined;
     }
     await tenant.save();
+
+    // `docs.photoUrl = undefined` relies on Mongoose turning the assignment into an
+    // `$unset`, which is easy to lose. A stale public URL left in the record is the
+    // exact leak this unit closes, so the removal is explicit and atomic.
+    if (docType === 'photo') {
+      await Tenant.updateOne({ _id: tenant._id }, { $unset: { 'documents.photoUrl': '' } });
+    }
 
     // The signed link is the only thing a client may be given; `secure_url` for a
     // private asset does not open, so a notification must carry the signed one.
@@ -1309,7 +1330,10 @@ router.post('/me/documents/consent', authGuard, async (c) => {
     );
   }
 
-  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  // A checked-out resident keeps a live access token for its lifetime, so the
+  // record itself has to be active: re-consenting on a closed tenancy would stamp
+  // a notice against someone who no longer lives there.
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub), isActive: true }));
   if (!tenant) return notFound(c, 'Tenant profile');
 
   const data = await recordConsentForTenant(tenant, String(user.sub), 'resident');
@@ -1385,7 +1409,7 @@ router.post('/me/documents', authGuard, async (c) => {
     );
   }
 
-  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub), isActive: true }));
   if (!tenant) return notFound(c, 'Tenant profile');
 
   return handleKycUpload(c, tenant, String(user.sub), true);
@@ -1475,6 +1499,11 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
   if (denied) return denied;
 
   const docType = c.req.param('docType');
+  // Only the named slots exist. Without this, any unknown segment fell through to
+  // the identity-document branch and returned a working signed link.
+  const DOC_TYPES = ['aadhaar', 'passport', 'voter_id', 'driving_license', 'id', 'photo'];
+  if (!DOC_TYPES.includes(docType)) return notFound(c, 'Identity document');
+
   const tenant = await Tenant.findById(id);
   if (!tenant) return notFound(c, 'Tenant');
 
@@ -1514,6 +1543,9 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
       );
     }
     if (c.req.query('redirect') === 'true') {
+      // A live signed link is not cacheable material: an intermediary that stores
+      // the 302 would keep handing out a link that should have died in 600 s.
+      c.header('Cache-Control', 'no-store');
       return c.redirect(access.signedUrl);
     }
     return c.json({
@@ -1572,6 +1604,7 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
   }
 
   if (c.req.query('redirect') === 'true') {
+    c.header('Cache-Control', 'no-store');
     return c.redirect(signedUrl);
   }
 

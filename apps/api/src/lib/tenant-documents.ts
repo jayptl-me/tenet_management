@@ -68,6 +68,33 @@ export function photoAccess(docs?: PhotoFields | null): PhotoAccess {
 }
 
 /**
+ * The Cloudinary public id of a public `upload` URL, or null when the URL is not
+ * one. Used to destroy the legacy asset when a resident uploads a replacement: the
+ * metadata stops pointing at it either way, but leaving the image live would keep
+ * the public link working for anyone who already has it.
+ *
+ * The host must be Cloudinary itself: `endsWith('cloudinary.com')` also matches
+ * `evilcloudinary.com`, which would have pointed a delete at someone else's asset.
+ */
+export function publicIdFromUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    if (host !== 'cloudinary.com' && !host.endsWith('.cloudinary.com')) return null;
+    const marker = '/upload/';
+    const at = parsed.pathname.indexOf(marker);
+    if (at === -1) return null;
+    const path = decodeURIComponent(parsed.pathname.slice(at + marker.length));
+    // Strip an optional transformation/version segment like `v1712345678/`.
+    const parts = path.split('/').filter((p) => p && !/^v\d+$/.test(p));
+    const withoutExt = parts.join('/').replace(/\.[a-z0-9]+$/i, '');
+    return withoutExt || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Replace a tenant record's stored photo URL with a freshly signed link (private
  * photos) or nothing (legacy public photos), and state whether a photo exists.
  * The record is not mutated: the caller sends the returned copy.

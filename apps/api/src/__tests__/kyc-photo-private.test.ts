@@ -35,8 +35,6 @@ vi.mock('../services/storage.service.js', () => ({
     () => 'https://res.cloudinary.com/demo/image/authenticated/signed.jpg',
   ),
   uploadEvidenceImage: vi.fn(),
-  // The factory replaces the whole module: an export it omits is `undefined`, and
-  // the `vi.mocked(...).mockClear()` below would throw before any test ran.
 }));
 
 import { User } from '../models/user.js';
@@ -183,6 +181,63 @@ describe('Profile photos are private like identity documents', () => {
     // The legacy asset lived under type: 'upload'; deleting it as authenticated
     // would leave it public and the replacement would leak storage.
     expect(deleteKycDocument).toHaveBeenCalledWith('legacy/photo', false, false);
+  });
+
+  it('destroys a legacy public photo that has a URL but no storage id', async () => {
+    const h = await seedTenant();
+    // The normal pre-unit shape: a public URL and no private id at all.
+    await Tenant.findByIdAndUpdate(h.tenantId, {
+      $set: { 'documents.photoUrl': LEGACY_PUBLIC_URL },
+    });
+    await uploadPhoto(h.adminToken, h.tenantId);
+
+    // Negative control: deleting nothing would leave the public image live at the
+    // exact URL the unit stops serving.
+    expect(deleteKycDocument).toHaveBeenCalledWith('legacy-public-photo', false, false);
+    const tenant = await Tenant.findById(h.tenantId).lean();
+    expect(tenant?.documents?.photoUrl ?? null).toBeNull();
+    expect(tenant?.documents?.photoPrivate).toBe(true);
+  });
+
+  it('drops the stored photo URL and storage handles from a tenant read', async () => {
+    const h = await seedTenant();
+    await Tenant.findByIdAndUpdate(h.tenantId, {
+      $set: {
+        'documents.photoUrl': LEGACY_PUBLIC_URL,
+        'documents.idUrl': `${LEGACY_PUBLIC_URL}?id`,
+        'documents.idPublicId': 'tenet/legacy-id',
+      },
+    });
+
+    const res = await app.request(`/api/v1/tenants/${h.tenantId}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${h.adminToken}` },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    // The handle is enough to rebuild the public URL on a public cloud name.
+    expect(body).not.toContain('legacy-public-photo');
+    expect(body).not.toContain('legacy-id');
+    expect(body).not.toContain('photoPublicId');
+  });
+
+  it('redacts the photo from a tenant update response', async () => {
+    const h = await seedTenant();
+    await Tenant.findByIdAndUpdate(h.tenantId, {
+      $set: { 'documents.photoUrl': LEGACY_PUBLIC_URL },
+    });
+
+    const res = await app.request(`/api/v1/tenants/${h.tenantId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${h.adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ monthlyRent: 8100 }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    // Negative control: this handler returned the whole lean tenant, so the stored
+    // public URL left the server here even though GET /:id redacted it.
+    expect(body).not.toContain('legacy-public-photo');
+    expect(body).toContain('photoReuploadRequired');
   });
 
   it('serves a private photo only through a short-lived signed link', async () => {
