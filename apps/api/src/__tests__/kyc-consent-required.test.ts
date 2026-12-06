@@ -6,11 +6,18 @@
  * is NOT the record; the record is the tenant's stored consent, stamped by the
  * server with its own timestamp and the version of the text agreed to.
  *
- * Two negative controls live here on purpose:
+ * Re-consent (Jay, 6 Dec 2026): a stamp only counts when it names the current
+ * notice version. The old body-flag stamps never named a text, so they no longer
+ * open the gate; the resident (or the office at the desk) records consent once
+ * more under today's notice.
+ *
+ * Negative controls live here on purpose:
  *  - posting `consentGiven=true` with no stored record must still be refused:
  *    red the moment the handler starts trusting the body flag;
  *  - the stored record must carry the server's timestamp and version: red the
- *    moment the consent endpoint stops writing them.
+ *    moment the consent endpoint stops writing them;
+ *  - a pre-version or retired-version stamp must be refused: red the moment the
+ *    gate starts accepting an old consent as today's consent.
  *
  * Cloudinary is mocked: this suite proves the consent gate, not storage.
  */
@@ -156,14 +163,14 @@ describe('Identity-verification consent gate (server-side)', () => {
       consentVersion?: string;
       consentTimestamp?: string;
     };
-    expect(data.consentVersion).toBe('identity-verification-v1');
+    expect(data.consentVersion).toBe('identity-verification-v2');
 
     // Negative control: the timestamp must be written by the server, or the
     // record is not a record and the upload stays refused below.
     const tenant = await Tenant.findById(h.tenantId);
     expect(tenant?.documents?.consentGiven).toBe(true);
     expect(tenant?.documents?.consentTimestamp).toBeInstanceOf(Date);
-    expect(tenant?.documents?.consentVersion).toBe('identity-verification-v1');
+    expect(tenant?.documents?.consentVersion).toBe('identity-verification-v2');
 
     const res = await uploadDocument(h.adminToken, `/api/v1/tenants/${h.tenantId}/documents`, {
       docType: 'aadhaar',
@@ -172,7 +179,7 @@ describe('Identity-verification consent gate (server-side)', () => {
     expect(res.json.success).toBe(true);
   });
 
-  it('keeps the first timestamp when consent is recorded again (recorded once)', async () => {
+  it('keeps the first timestamp when the same notice is accepted again', async () => {
     const h = await seedTenant();
     await recordConsentAsAdmin(h.adminToken, h.tenantId);
 
@@ -186,13 +193,11 @@ describe('Identity-verification consent gate (server-side)', () => {
     expect((tenant?.documents?.consentTimestamp as Date).toISOString()).toBe(fixed.toISOString());
   });
 
-  it('still accepts a pre-version consent sheet written by the old body flag (policy pending)', async () => {
+  it('refuses an identity upload on a pre-version consent stamp (old stamps do not count)', async () => {
     const h = await seedTenant();
     // The old upload path stamped consentGiven and a timestamp, and no version.
     // Those stamps were the client boolean this unit removed - they never named a
-    // consent text. Accepting them is the current behaviour, and whether they
-    // should keep counting is the owner's ruling (ASK A-026). This test pins the
-    // behaviour so a change to it is deliberate either way.
+    // consent text, so they cannot stand for consent under today's notice.
     await Tenant.findByIdAndUpdate(h.tenantId, {
       $set: {
         'documents.consentGiven': true,
@@ -203,8 +208,87 @@ describe('Identity-verification consent gate (server-side)', () => {
     const res = await uploadDocument(h.adminToken, `/api/v1/tenants/${h.tenantId}/documents`, {
       docType: 'aadhaar',
     });
+    // Negative control: if the gate ignored the version this would be 200.
+    expect(res.status).toBe(409);
+    expect(errorOf(res.json).code).toBe('IDENTITY_CONSENT_REQUIRED');
+  });
+
+  it('refuses a stamp recorded under a retired notice version', async () => {
+    const h = await seedTenant();
+    await Tenant.findByIdAndUpdate(h.tenantId, {
+      $set: {
+        'documents.consentGiven': true,
+        'documents.consentTimestamp': new Date('2026-11-01T09:00:00.000Z'),
+        'documents.consentVersion': 'identity-verification-v1',
+      },
+    });
+
+    const res = await uploadDocument(h.adminToken, `/api/v1/tenants/${h.tenantId}/documents`, {
+      docType: 'passport',
+    });
+    expect(res.status).toBe(409);
+    expect(errorOf(res.json).code).toBe('IDENTITY_CONSENT_REQUIRED');
+  });
+
+  it('re-records consent under the current notice and keeps the retired stamp', async () => {
+    const h = await seedTenant();
+    const retiredAt = new Date('2026-11-01T09:00:00.000Z');
+    await Tenant.findByIdAndUpdate(h.tenantId, {
+      $set: {
+        'documents.consentGiven': true,
+        'documents.consentTimestamp': retiredAt,
+        'documents.consentVersion': 'identity-verification-v1',
+        'documents.consentRecordedBy': 'old-office-account',
+        'documents.consentRecordedVia': 'office',
+      },
+    });
+
+    const recorded = await recordConsentAsAdmin(h.adminToken, h.tenantId);
+    expect(recorded.status).toBe(200);
+    const data = (recorded.json.data ?? {}) as { consentTimestamp?: string };
+    // Today's consent must carry today's date, never the retired stamp's date.
+    expect(new Date(String(data.consentTimestamp)).getTime()).toBeGreaterThan(retiredAt.getTime());
+
+    const tenant = await Tenant.findById(h.tenantId);
+    expect(tenant?.documents?.consentVersion).toBe('identity-verification-v2');
+    expect((tenant?.documents?.consentTimestamp as Date).getTime()).toBeGreaterThan(
+      retiredAt.getTime(),
+    );
+    const history = tenant?.documents?.consentHistory ?? [];
+    expect(history).toHaveLength(1);
+    expect(history[0]?.version).toBe('identity-verification-v1');
+
+    const res = await uploadDocument(h.adminToken, `/api/v1/tenants/${h.tenantId}/documents`, {
+      docType: 'aadhaar',
+    });
     expect(res.status).toBe(200);
-    expect(res.json.success).toBe(true);
+  });
+
+  it('exposes the current notice and this resident state to the portal', async () => {
+    const h = await seedTenant();
+    const before = await app.request('/api/v1/tenants/me/documents/consent', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${h.tenantToken}` },
+    });
+    expect(before.status).toBe(200);
+    const beforeBody = (await before.json()) as Json;
+    const beforeData = (beforeBody.data ?? {}) as {
+      notice?: { version?: string; text?: string };
+      needsConsent?: boolean;
+    };
+    expect(beforeData.notice?.version).toBe('identity-verification-v2');
+    expect((beforeData.notice?.text ?? '').length).toBeGreaterThan(20);
+    expect(beforeData.needsConsent).toBe(true);
+
+    await recordConsentAsAdmin(h.adminToken, h.tenantId);
+    const after = await app.request('/api/v1/tenants/me/documents/consent', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${h.tenantToken}` },
+    });
+    const afterData = (((await after.json()) as Json).data ?? {}) as {
+      needsConsent?: boolean;
+    };
+    expect(afterData.needsConsent).toBe(false);
   });
 
   it('lets a resident record their own consent, then upload from the portal', async () => {

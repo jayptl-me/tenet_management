@@ -1,0 +1,96 @@
+/**
+ * How a tenant's profile photo is exposed to a client.
+ *
+ * Photos use the same model as identity documents: the asset lives in private
+ * authenticated storage and is served only through a short-lived signed link. A
+ * photo uploaded before that model is a public asset; this module refuses to serve
+ * it and reports that a re-upload is needed, rather than leaking the stored URL.
+ */
+import { isServiceAvailable } from './serviceAvailability.js';
+import { generatePrivateDocumentUrl } from '../services/storage.service.js';
+
+/** Same lifetime as the identity-document link. */
+export const PRIVATE_PHOTO_TTL_SECONDS = 600;
+
+export interface PhotoFields {
+  photoUrl?: string;
+  photoPublicId?: string;
+  photoPrivate?: boolean;
+  photoFormat?: string;
+  [key: string]: unknown;
+}
+
+export type PhotoState = 'none' | 'private' | 'legacy-public' | 'signing-unavailable';
+
+export interface PhotoAccess {
+  /** A photo exists (private or legacy). */
+  available: boolean;
+  state: PhotoState;
+  /** Present only when `state === 'private'`. */
+  signedUrl?: string;
+  /** True for a public asset stored before private photo storage. */
+  reuploadRequired: boolean;
+}
+
+/**
+ * Resolve how a stored photo may be shown.
+ *
+ * - no asset: `none`
+ * - private authenticated asset, signed link built: `private`
+ * - private asset but the signer is not configured: `signing-unavailable`
+ * - public `photoUrl` with no private asset: `legacy-public` (needs a re-upload)
+ */
+export function photoAccess(docs?: PhotoFields | null): PhotoAccess {
+  const hasPublicId = Boolean(docs?.photoPublicId);
+  const hasUrl = Boolean(docs?.photoUrl);
+  if (!hasPublicId && !hasUrl) {
+    return { available: false, state: 'none', reuploadRequired: false };
+  }
+
+  if (docs?.photoPrivate === true && docs.photoPublicId) {
+    if (!isServiceAvailable('cloudinary')) {
+      // The asset is private and safe; we simply cannot mint a link right now.
+      return { available: true, state: 'signing-unavailable', reuploadRequired: false };
+    }
+    const signedUrl = generatePrivateDocumentUrl(
+      docs.photoPublicId,
+      docs.photoFormat || 'jpg',
+      PRIVATE_PHOTO_TTL_SECONDS,
+    );
+    if (signedUrl) {
+      return { available: true, state: 'private', signedUrl, reuploadRequired: false };
+    }
+    return { available: true, state: 'signing-unavailable', reuploadRequired: false };
+  }
+
+  // A stored URL with no private id is the pre-unit public asset.
+  return { available: true, state: 'legacy-public', reuploadRequired: true };
+}
+
+/**
+ * Replace a tenant record's stored photo URL with a freshly signed link (private
+ * photos) or nothing (legacy public photos), and state whether a photo exists.
+ * The record is not mutated: the caller sends the returned copy.
+ */
+export function redactTenantPhoto(
+  tenant: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null | undefined {
+  if (!tenant) return tenant;
+  const docs = tenant.documents as PhotoFields | undefined;
+  if (!docs) return tenant;
+
+  const access = photoAccess(docs);
+  // Drop the stored photoUrl unconditionally: for a legacy public asset it is the
+  // leak, and for a private asset it is a raw URL that does not open.
+  const { photoUrl: _storedPhotoUrl, ...rest } = docs;
+
+  return {
+    ...tenant,
+    documents: {
+      ...rest,
+      photoUrl: access.signedUrl,
+      photoAvailable: access.available,
+      photoReuploadRequired: access.reuploadRequired,
+    },
+  };
+}

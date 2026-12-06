@@ -73,4 +73,57 @@ describe('Aadhaar/OVD consent gate', () => {
     expect(source).toContain('/documents/consent');
     expect(source).toContain('disabled={uploadBlocked(isPhoto, consentGiven)}');
   });
+
+  it('asks the server for the current notice and this resident state', () => {
+    const source = readFileSync(new URL('./DocumentUpload.tsx', import.meta.url), 'utf8');
+    // The page must show the words the record names, and a stamp from an older
+    // notice must come back as "needs consent" - both read from the server.
+    expect(source).toContain('tenants/${tenantId}/documents/consent');
+    expect(source).toContain('noticeText');
+  });
+
+  it('tells the officer a legacy public photo must be uploaded again', () => {
+    const html = renderToStaticMarkup(
+      createElement(DocumentUpload, {
+        tenantId: 'tenant-1',
+        docType: 'photo',
+        photoReuploadRequired: true,
+        onUploaded: noop,
+      }),
+    );
+    // Negative control: without this line the officer sees "no photo uploaded"
+    // and the resident's public photo stays public.
+    expect(html).toContain('old public format');
+  });
+
+  it('shows a private photo as a file on record with a signed view', () => {
+    const html = renderToStaticMarkup(
+      createElement(DocumentUpload, {
+        tenantId: 'tenant-1',
+        docType: 'photo',
+        photoAvailable: true,
+        onUploaded: noop,
+      }),
+    );
+    // The card used to read "no photo uploaded" for a private photo, because its
+    // row was gated on a URL that a private photo never carries.
+    expect(html).toContain('Profile Photo');
+    expect(html).toContain('View Secure');
+    expect(html).not.toContain('No document uploaded yet');
+  });
+
+  it('offers no View for a legacy public photo, only a re-upload', () => {
+    const html = renderToStaticMarkup(
+      createElement(DocumentUpload, {
+        tenantId: 'tenant-1',
+        docType: 'photo',
+        photoAvailable: true,
+        photoReuploadRequired: true,
+        onUploaded: noop,
+      }),
+    );
+    // A dead link would teach the office to distrust the button.
+    expect(html).not.toContain('View Secure');
+    expect(html).toContain('Profile Photo (needs re-upload)');
+  });
 });

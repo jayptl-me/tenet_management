@@ -20,6 +20,8 @@ export interface ITenantDocument extends Document {
     idPublicId?: string;
     photoUrl?: string;
     photoPublicId?: string;
+    photoPrivate?: boolean;
+    photoFormat?: string;
     isVerified?: boolean;
     verifiedAt?: Date;
     consentGiven?: boolean;
@@ -27,6 +29,12 @@ export interface ITenantDocument extends Document {
     consentVersion?: string;
     consentRecordedBy?: string;
     consentRecordedVia?: 'resident' | 'office';
+    consentHistory?: Array<{
+      version?: string;
+      timestamp?: Date;
+      recordedBy?: string;
+      recordedVia?: 'resident' | 'office';
+    }>;
     // Backward compatibility fields
     aadhaarUrl?: string;
     aadhaarPublicId?: string;
@@ -129,6 +137,8 @@ const tenantSchema = new Schema<ITenantDocument>(
       idPublicId: { type: String },
       photoUrl: { type: String },
       photoPublicId: { type: String },
+      photoPrivate: { type: Boolean },
+      photoFormat: { type: String, trim: true, maxlength: 16 },
       isVerified: { type: Boolean, default: false },
       verifiedAt: { type: Date },
       consentGiven: { type: Boolean, default: false },
@@ -136,6 +146,18 @@ const tenantSchema = new Schema<ITenantDocument>(
       consentVersion: { type: String, trim: true, maxlength: 40 },
       consentRecordedBy: { type: String, trim: true, maxlength: 64 },
       consentRecordedVia: { type: String, enum: ['resident', 'office'] },
+      consentHistory: {
+        type: [
+          {
+            _id: false,
+            version: { type: String, trim: true, maxlength: 40 },
+            timestamp: { type: Date },
+            recordedBy: { type: String, trim: true, maxlength: 64 },
+            recordedVia: { type: String, enum: ['resident', 'office'] },
+          },
+        ],
+        default: [],
+      },
       // Backward compatibility fields
       aadhaarUrl: { type: String },
       aadhaarPublicId: { type: String },
