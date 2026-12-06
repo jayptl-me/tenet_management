@@ -405,6 +405,10 @@ function NewPaymentForm() {
             method: data.method,
             paidAt: toIsoFromLocal(data.paidAt),
             notes: data.notes || undefined,
+            // The balance this form is showing. A stale number is how the
+            // office tells a promise made against an old balance from a
+            // genuinely wrong amount.
+            expectedBalance: balance ?? undefined,
           },
           headers: { 'Idempotency-Key': idempotencyKey.current },
         })
@@ -423,7 +427,22 @@ function NewPaymentForm() {
       idempotencyKey.current = null;
       router.push(createdId ? `/payments/${createdId}` : '/payments');
     } catch (err) {
-      setSubmitError((await parseApiError(err)).message);
+      const parsed = await parseApiError(err);
+      if (parsed.code === 'PAYMENT_BALANCE_CONFLICT') {
+        // Another collection landed while this form was open. The rail, the
+        // payments summary and the resident's dues must show the office's
+        // numbers before the operator retries; the pre-write re-read above then
+        // uses them. (`['payments']` covers the summary key `['payments',
+        // 'summary']`, the same family the invoice page invalidates after a
+        // mutation.)
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: INVOICE_MONEY_KEY(data.invoiceId) }),
+          queryClient.invalidateQueries({ queryKey: INVOICES_PREFIX }),
+          queryClient.invalidateQueries({ queryKey: PAYMENTS_PREFIX }),
+          queryClient.invalidateQueries({ queryKey: TENANT_DUES_KEY(data.tenantId) }),
+        ]);
+      }
+      setSubmitError(parsed.message);
     } finally {
       submitInFlight.current = false;
       setSubmitLocked(false);
