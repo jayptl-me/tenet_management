@@ -28,6 +28,7 @@ import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Enquiry } from '../models/enquiry.js';
 import { AuditLog } from '../models/auditLog.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
+import { logger } from '../lib/logger.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import {
@@ -40,7 +41,6 @@ import {
 } from '../lib/routeUtils.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import { getPgUpiConfig } from '../lib/upi.js';
-import { logger } from '../lib/logger.js';
 import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import {
   getInvoiceSettlement,
@@ -158,7 +158,11 @@ const createTenantSchema = z.strictObject({
   monthlyRent: z.number().min(1000).max(50000),
   depositPaid: z.number().min(0).optional(),
   emergencyContact: emergencyContactSchema.optional(),
-  aadhaarUrl: z.string().url().optional(),
+  // No `aadhaarUrl` here on purpose. A tenant created with an arbitrary external
+  // "Aadhaar" URL had no storage review and no consent record, and
+  // `GET /:id/documents/:docType` then served that raw URL. Identity documents
+  // enter through POST /:id/documents (admin) or /me/documents (resident), which
+  // require a stored consent record and upload to the private bucket.
   photoUrl: z.string().url().optional(),
   enquiryId: z.string().optional(),
   verificationProfile: verificationProfileSchema.optional(),
@@ -279,7 +283,6 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
             depositPaid: body.depositPaid ?? 0,
             emergencyContact: body.emergencyContact,
             documents: {
-              aadhaarUrl: body.aadhaarUrl,
               photoUrl: body.photoUrl,
             },
             verificationProfile: body.verificationProfile
@@ -1003,6 +1006,54 @@ router.post(
 // ── Shared KYC document upload pipeline (admin + tenant self-service) ──
 // Validates multipart fields, uploads private authenticated documents to Cloudinary,
 // overwrites previous assets without leaks, and writes an audit entry.
+
+// Version of the identity-verification consent text. Bump when the text changes.
+const IDENTITY_CONSENT_VERSION = 'identity-verification-v1';
+
+/**
+ * A resident's identity-verification consent is a stored record, not a request
+ * flag: it exists on the tenant with the server's own timestamp.
+ *
+ * Known limit, recorded rather than hidden: before this unit, the only write of
+ * `consentGiven`/`consentTimestamp` was the client body flag, so every tenant who
+ * ever uploaded with the box ticked already satisfies this test. For those
+ * residents the gate changes nothing until a consent version is required. That is
+ * a policy call put to the owner (A-026) - this comment does not claim the old
+ * stamps named a consent text, because they never named one.
+ */
+function hasStoredIdentityConsent(tenant: ITenantDocument): boolean {
+  const docs = tenant.documents;
+  return Boolean(docs?.consentGiven) && Boolean(docs?.consentTimestamp);
+}
+
+/**
+ * Record the resident's identity-verification consent once: the first timestamp,
+ * the version of the text agreed to, and who recorded it are kept, so a later call
+ * can never re-collect consent or silently upgrade it to a new text.
+ */
+function recordIdentityConsent(
+  tenant: ITenantDocument,
+  recorded: { recordedBy: string; recordedVia: 'resident' | 'office' },
+): {
+  consentTimestamp: Date;
+  consentVersion: string;
+} {
+  if (!tenant.documents) {
+    (tenant as unknown as Record<string, unknown>).documents = {};
+  }
+  const docs = tenant.documents;
+  const consentTimestamp = docs.consentTimestamp ?? new Date();
+  const consentVersion = docs.consentVersion ?? IDENTITY_CONSENT_VERSION;
+  docs.consentGiven = true;
+  docs.consentTimestamp = consentTimestamp;
+  docs.consentVersion = consentVersion;
+  // The artefact that says "the office attested on the resident's behalf" has to
+  // name who did it, or it is a timestamp with no evidence behind it.
+  docs.consentRecordedBy = docs.consentRecordedBy ?? recorded.recordedBy;
+  docs.consentRecordedVia = docs.consentRecordedVia ?? recorded.recordedVia;
+  return { consentTimestamp, consentVersion };
+}
+
 async function handleKycUpload(
   c: Context,
   tenant: ITenantDocument,
@@ -1033,7 +1084,6 @@ async function handleKycUpload(
       typeof body?.idNumberMasked === 'string' && body.idNumberMasked.trim()
         ? body.idNumberMasked.trim()
         : undefined;
-    const consentGiven = body?.consentGiven === 'true';
 
     // Validate file type and size
     const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -1045,6 +1095,19 @@ async function handleKycUpload(
 
     if (file.size > MAX_SIZE) {
       throw new ValidationError('File size must be under 5MB.');
+    }
+
+    // The record is the resident's stored consent, never a client body flag.
+    // Identity documents need it; a profile photo is not an identity document.
+    // This runs before any previous asset is deleted, so a refusal writes nothing.
+    if (docType !== 'photo' && !hasStoredIdentityConsent(tenant)) {
+      throw new AppError(
+        'Identity verification consent has not been recorded for this resident.',
+        409,
+        'IDENTITY_CONSENT_REQUIRED',
+        { docType },
+        'Identity verification consent must be recorded before uploading an identity document.',
+      );
     }
 
     const isPrivate = docType !== 'photo';
@@ -1083,15 +1146,17 @@ async function handleKycUpload(
       if (idNumberMasked) {
         tenant.documents.idNumberMasked = idNumberMasked;
       }
-      if (consentGiven) {
-        tenant.documents.consentGiven = true;
-        tenant.documents.consentTimestamp = new Date();
-      }
       // Backward compatibility for aadhaar
       if (docType === 'aadhaar') {
         tenant.documents.aadhaarUrl = result.secure_url;
         tenant.documents.aadhaarPublicId = result.public_id;
       }
+    }
+    // A successful fresh upload needs the office to review it again. Set here,
+    // with the rest of the document mutation, so a refused upload writes nothing.
+    if (isSelfService) {
+      tenant.documents.isVerified = false;
+      tenant.documents.verifiedAt = undefined;
     }
     await tenant.save();
 
@@ -1176,6 +1241,101 @@ async function handleKycUpload(
   }
 }
 
+// ── POST /me/documents/consent — resident records identity-verification consent ──
+// Recorded once, stamped by the server with its own timestamp and the version of
+// the text agreed to. An upload reads this record; it never creates it.
+router.post('/me/documents/consent', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can record document consent.' },
+      },
+      403,
+    );
+  }
+
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  if (!tenant) return notFound(c, 'Tenant profile');
+
+  const recorded = recordIdentityConsent(tenant, {
+    recordedBy: String(user.sub),
+    recordedVia: 'resident',
+  });
+  await tenant.save();
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: user.sub,
+      action: 'update',
+      resource: 'tenant_identity_consent',
+      resourceId: String(tenant._id),
+      details: { version: recorded.consentVersion },
+    });
+  } catch (err) {
+    // The consent record is saved; the audit trail for it is not allowed to fail
+    // silently, because it is the evidence that the consent happened.
+    logger.warn(
+      { err, tenantId: String(tenant._id) },
+      'identity consent recorded but its audit entry failed',
+    );
+  }
+
+  return c.json({
+    success: true,
+    data: {
+      consentGiven: true,
+      consentTimestamp: recorded.consentTimestamp,
+      consentVersion: recorded.consentVersion,
+    },
+  });
+});
+
+// ── POST /:id/documents/consent — office records the resident's consent ──
+// The office attests on the resident's behalf at the desk; the server still owns
+// the timestamp and version, and a later call never overwrites the first record.
+router.post('/:id/documents/consent', authGuard, adminOnly, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id) throw new ValidationError('Invalid tenant ID');
+
+  const tenant = await Tenant.findById(id);
+  if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
+
+  const recorded = recordIdentityConsent(tenant, {
+    recordedBy: (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system',
+    recordedVia: 'office',
+  });
+  await tenant.save();
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system',
+      action: 'update',
+      resource: 'tenant_identity_consent',
+      resourceId: String(tenant._id),
+      details: { version: recorded.consentVersion, via: 'office' },
+    });
+  } catch (err) {
+    // Never swallow the audit of an office attesting consent on a resident's behalf.
+    logger.warn(
+      { err, tenantId: String(tenant._id) },
+      'office-recorded identity consent saved but its audit entry failed',
+    );
+  }
+
+  return c.json({
+    success: true,
+    data: {
+      consentGiven: true,
+      consentTimestamp: recorded.consentTimestamp,
+      consentVersion: recorded.consentVersion,
+    },
+  });
+});
+
 // ── POST /me/documents — tenant self-service KYC upload ──
 // Tenants can upload/replace their own Aadhaar and photo. A fresh upload flips
 // documents.isVerified back to false so the admin must re-review. Registered
@@ -1201,12 +1361,6 @@ router.post('/me/documents', authGuard, async (c) => {
 
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
   if (!tenant) return notFound(c, 'Tenant profile');
-
-  if (tenant.documents?.isVerified) {
-    tenant.documents.isVerified = false;
-    tenant.documents.verifiedAt = undefined;
-    await tenant.save();
-  }
 
   return handleKycUpload(c, tenant, String(user.sub), true);
 });
