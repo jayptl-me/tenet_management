@@ -162,6 +162,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
   void _showPhoneEditor(String currentPhone) {
     showModalBottomSheet<Object?>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => _PhoneSheet(currentPhone: currentPhone),
     ).then((result) {
@@ -178,6 +179,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
   }) {
     showModalBottomSheet<Object?>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => _EmergencySheet(
         initialName: name,
@@ -216,6 +218,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
 
     return showModalBottomSheet<_IdConfigResult>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setModalState) => PortalSheetBody(
@@ -350,6 +353,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
   Future<_DocSource?> _chooseSource({required bool allowPdf}) async {
     return showModalBottomSheet<_DocSource>(
       context: context,
+      useRootNavigator: true,
       builder: (sheetCtx) => PortalSheetBody(
         top: 0,
         bottomGap: 0,

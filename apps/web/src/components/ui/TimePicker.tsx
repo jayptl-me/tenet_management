@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import * as Popover from '@radix-ui/react-popover';
 import { Clock } from 'lucide-react';
-import { currentTimeHHmm } from '@/lib/time-field';
+import { clampTime, currentTimeHHmm } from '@/lib/time-field';
 import { TimeField } from './TimeField';
 
 /**
@@ -179,7 +179,7 @@ export function TimePicker({
           <TimeChips
             value={value}
             onPick={(time) => {
-              onChange(time);
+              onChange(clampTime(time, min, max));
               setOpen(false);
             }}
           />

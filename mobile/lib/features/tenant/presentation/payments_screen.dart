@@ -717,6 +717,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
 
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) {
@@ -870,6 +871,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
 
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) {

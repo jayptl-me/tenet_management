@@ -33,10 +33,11 @@ describe('the label names the trigger', () => {
     expect(html).not.toMatch(/for="modal-payment-date"/);
   });
 
-  it('derives the same trigger id from a label when no id is given', () => {
+  it('derives the trigger id from the label plus a unique suffix when no id is given', () => {
     const html = render({ label: 'Expected arrival', value: '' });
-    expect(html).toMatch(/for="expected-arrival-trigger"/);
-    expect(html).toMatch(/id="expected-arrival-trigger"/);
+    // The label still makes the id readable; `useId` is what keeps two same-labelled controls apart.
+    expect(html).toMatch(/for="expected-arrival[^"]*-trigger"/);
+    expect(html).toMatch(/id="expected-arrival[^"]*-trigger"/);
   });
 });
 
