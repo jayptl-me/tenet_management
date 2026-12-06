@@ -557,10 +557,9 @@ class _TimePickerSheetState extends State<_TimePickerSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = AppTheme.tokensOf(context);
-    return SafeArea(
-      top: false,
+    return PortalSheetBody(
+      top: 0,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
