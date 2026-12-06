@@ -596,6 +596,246 @@ describe('Loop closures: every state change a human waits on notifies them', () 
     expect(invoice.outstandingBalance).toBe(0);
   });
 
+  it('a settled ledger whose status lagged is told to reload, not that the amount is invalid', async () => {
+    // The drift shape `reconcileInvoicePayments` tolerates: the ledger is fully
+    // paid but the invoice row never moved off "partial". A collection on it
+    // must reload, not blame the office's amount. This state is also what a
+    // losing racer reads when the winner committed before it computed the
+    // balance, so the sentence is cause-neutral ("reload"), never "at the same
+    // time".
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-settled');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000, 'partial');
+    await seedPayment(tenantId, invoiceId, 9000, '2026-12', 'paid');
+
+    const res = await req('POST', '/api/v1/payments/offline', adminToken, {
+      tenantId,
+      invoiceId,
+      amount: 1000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+    });
+    // No balance left, and no amount of rupees is valid against a settled
+    // invoice: 409 with the one conflict sentence, never a 400 about the amount.
+    expect(res.status).toBe(409);
+    const error = res.json.error as Record<string, unknown>;
+    expect(error.code).toBe('PAYMENT_BALANCE_CONFLICT');
+    expect(error.message).toBe(
+      'This invoice already has a payment recorded against it. Reload it before recording another collection.',
+    );
+
+    const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
+    expect(paidRows).toHaveLength(1);
+  });
+
+  it('a collection that meets an invoice already marked paid is told to reload, not refused as invalid', async () => {
+    // The other way the loser can be met: the winning collection's status
+    // update landed before this request read the invoice, so the row already
+    // says "paid". Same race, so the same answer and the same sentence.
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-paid-status');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000, 'paid');
+    await seedPayment(tenantId, invoiceId, 9000, '2026-12', 'paid');
+
+    const res = await req('POST', '/api/v1/payments/offline', adminToken, {
+      tenantId,
+      invoiceId,
+      amount: 9000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+    });
+    expect(res.status).toBe(409);
+    const error = res.json.error as Record<string, unknown>;
+    expect(error.code).toBe('PAYMENT_BALANCE_CONFLICT');
+    // Contract change made explicit: a paid invoice used to answer 400
+    // INVOICE_NOT_PAYABLE; it now answers this one conflict sentence.
+    expect(error.message).toBe(
+      'This invoice already has a payment recorded against it. Reload it before recording another collection.',
+    );
+
+    const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
+    expect(paidRows).toHaveLength(1);
+  });
+
+  it('a genuine overpay against a partly due invoice answers 400 with the amount sentence', async () => {
+    // Negative control for the stale-view guard: the invoice is genuinely
+    // partly paid (status "partial", the state a successful re-sync leaves),
+    // the ledger is stable, and the form showed the operator exactly the
+    // ₹5,000 that is still due — so ₹9,000 is a bad amount, not a stale view.
+    // This is the shape that keeps the 400 and its amount message; the same
+    // ledger with an older displayed balance is the 409 test below.
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-overpay');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000, 'partial');
+    await seedPayment(tenantId, invoiceId, 4000, '2026-12', 'paid');
+
+    const res = await req('POST', '/api/v1/payments/offline', adminToken, {
+      tenantId,
+      invoiceId,
+      amount: 9000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+      expectedBalance: 5000,
+    });
+    expect(res.status).toBe(400);
+    const error = res.json.error as Record<string, unknown>;
+    // The code is the point: errorParser keeps an unknown code's backend
+    // message when it is safe (apps/web/src/lib/errorParser.ts:96-101), so the
+    // operator reads the amount sentence instead of "Please check the
+    // highlighted fields...". Reverting this branch to `badRequest` would make
+    // it VALIDATION_ERROR and the assertion below would fail.
+    expect(error.code).toBe('AMOUNT_EXCEEDS_BALANCE');
+    expect(String(error.message)).toContain('Amount exceeds remaining balance of');
+  });
+
+  it('a collection that meets a PARTIAL winner is told to reload, not that the amount is invalid', async () => {
+    // The exact case the previous fix missed. Invoice 9000; a colleague
+    // collected 4000, so a paid row exists, but the invoice row still reads
+    // "sent" and this request sees balance 5000 before asking for 6000. The
+    // ledger moved mid-request (or its status re-sync lagged), so the office
+    // must be told to reload — not that its amount was malformed.
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-partial-winner');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000);
+    await seedPayment(tenantId, invoiceId, 4000, '2026-12', 'paid');
+
+    const res = await req('POST', '/api/v1/payments/offline', adminToken, {
+      tenantId,
+      invoiceId,
+      amount: 6000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+    });
+    expect(res.status).toBe(409);
+    const error = res.json.error as Record<string, unknown>;
+    expect(error.code).toBe('PAYMENT_BALANCE_CONFLICT');
+    expect(error.message).toBe(
+      'This invoice already has a payment recorded against it. Reload it before recording another collection.',
+    );
+
+    const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
+    expect(paidRows).toHaveLength(1);
+  });
+
+  it('a loser whose winner already re-synced is told to reload when the form showed an older balance', async () => {
+    // The case that had no signal of its own: the winner's collection and its
+    // status re-sync both landed before this request read the invoice, so the
+    // ledger and the status are STABLE between the two reads and every
+    // movement guard is silent. The operator's form, though, still showed the
+    // old ₹9,000 and they typed ₹6,000 — the field carries that number, and a
+    // displayed balance above the office's is proof of a stale view.
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-partial-resynced');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000, 'partial');
+    await seedPayment(tenantId, invoiceId, 4000, '2026-12', 'paid');
+
+    const res = await req('POST', '/api/v1/payments/offline', adminToken, {
+      tenantId,
+      invoiceId,
+      amount: 6000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+      expectedBalance: 9000,
+    });
+    expect(res.status).toBe(409);
+    const error = res.json.error as Record<string, unknown>;
+    expect(error.code).toBe('PAYMENT_BALANCE_CONFLICT');
+    expect(error.message).toBe(
+      'This invoice already has a payment recorded against it. Reload it before recording another collection.',
+    );
+
+    const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
+    expect(paidRows).toHaveLength(1);
+  });
+
+  it('a client that sends no expected balance keeps the amount answer on a stable partial ledger', async () => {
+    // The same re-synced partial ledger as the test above, but a client that
+    // does not say what it displayed. The field is absent, yet the code and
+    // sentence are the same: what a client omits only loses the extra
+    // stale-shown-balance 409, never the settled, already-paid or
+    // lagging-status 409s. Both admin forms send the field
+    // (RecordPaymentModal.tsx and payments/new/page.tsx), so this shape is a
+    // third-party or stale client.
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-partial-no-field');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000, 'partial');
+    await seedPayment(tenantId, invoiceId, 4000, '2026-12', 'paid');
+
+    const res = await req('POST', '/api/v1/payments/offline', adminToken, {
+      tenantId,
+      invoiceId,
+      amount: 6000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+    });
+    expect(res.status).toBe(400);
+    const error = res.json.error as Record<string, unknown>;
+    expect(error.code).toBe('AMOUNT_EXCEEDS_BALANCE');
+    expect(JSON.stringify(res.json)).toContain('Amount exceeds remaining balance');
+
+    const paidRows = await Payment.find({ invoiceId, status: 'paid' }).lean();
+    expect(paidRows).toHaveLength(1);
+  });
+
+  it('two simultaneous partial collections settle as a win and a reload, decided by the reservation', async () => {
+    // This is the reservation guard's test: both requests read the invoice
+    // before either writes, so the atomic balance reservation is what makes
+    // exactly one of them land. The mid-request movement guard cannot fire
+    // here, and its own test is the unit case in
+    // `offline-payment-guard.test.ts` ("a ledger that grew between the two
+    // reads").
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-partial-race');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000);
+    const base = { tenantId, invoiceId, method: 'cash', paidAt: '2026-12-02T10:00:00.000Z' };
+
+    const [first, second] = await Promise.all([
+      req('POST', '/api/v1/payments/offline', adminToken, { ...base, amount: 4000 }),
+      req('POST', '/api/v1/payments/offline', adminToken, { ...base, amount: 6000 }),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([201, 409]);
+    for (const res of [first, second]) {
+      if (res.status === 409) {
+        expect((res.json.error as Record<string, unknown>).code).toBe('PAYMENT_BALANCE_CONFLICT');
+      } else {
+        expect(res.status).toBe(201);
+      }
+    }
+
+    const paidRows = (await Payment.find({
+      invoiceId,
+      status: 'paid',
+    }).lean()) as unknown as AnyDoc[];
+    expect(paidRows).toHaveLength(1);
+    // Exactly one collection was recorded, and it is one of the two amounts
+    // that were sent - never a number the server invented.
+    expect([4000, 6000]).toContain(paidRows[0].amount);
+  });
+
+  it('a cancelled invoice is still refused as not payable, never swallowed as a conflict', async () => {
+    // The paid-status branch now answers 409; the other non-payable statuses
+    // must not be dragged with it. Cancelled stays a 400 with its own sentence.
+    const { adminToken } = await seedAdmin();
+    const { tenantId } = await seedResident('cash-cancelled');
+    const invoiceId = await seedInvoice(tenantId, '2026-12', 9000);
+    await Invoice.findByIdAndUpdate(invoiceId, { status: 'cancelled' });
+
+    const res = await req('POST', '/api/v1/payments/offline', adminToken, {
+      tenantId,
+      invoiceId,
+      amount: 9000,
+      method: 'cash',
+      paidAt: '2026-12-02T10:00:00.000Z',
+    });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.json)).toContain(
+      'Cannot record offline payment on invoice with status',
+    );
+    expect((res.json.error as Record<string, unknown>).code).toBe('VALIDATION_ERROR');
+    const paidRows = await Payment.find({ invoiceId }).lean();
+    expect(paidRows).toHaveLength(0);
+  });
+
   it('reconciliation reports invoice drift without repairing it', async () => {
     const { adminToken } = await seedAdmin();
     const { tenantId } = await seedResident('reconcile');

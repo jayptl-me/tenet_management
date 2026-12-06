@@ -21,7 +21,7 @@ import { Tenant } from '../models/tenant.js';
 import { Invoice } from '../models/invoice.js';
 import { signAccessToken } from '../lib/jwt.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
-import paymentRoutes from '../routes/payments.js';
+import paymentRoutes, { offlinePaymentSchema } from '../routes/payments.js';
 
 type Json = Record<string, unknown>;
 type AnyDoc = Record<string, unknown>;
@@ -174,6 +174,37 @@ describe('Payment boundary validation survives zod 4', () => {
     expect(fields(res.json)).toHaveProperty('amount');
   });
 
+  it('REFUSES a sub-paise amount that would leave the ledger and the reservation disagreeing', async () => {
+    // `balance + 0.0005` used to pass the pre-check and the reservation while
+    // the ledger stored the raw value, driving the reservation field below the
+    // ledger - the drift `reconcileInvoicePayments` reports. Money is rupees
+    // and paise, so the third decimal is refused at the edge.
+    const s = await seedScenario();
+    const res = await req(
+      'POST',
+      '/api/v1/payments/offline',
+      s.token,
+      offlineBody(s.tenantId, s.invoiceId, 5000.005),
+    );
+    expect(res.status).toBe(400);
+    expect(fields(res.json)).toHaveProperty('amount');
+    expect(String(fields(res.json).amount)).toContain('two decimal');
+  });
+
+  it('accepts an amount that uses both paise digits', async () => {
+    // The negative control for the constraint above: it must refuse a third
+    // decimal, not every decimal. A real two-paise amount still records.
+    const s = await seedScenario();
+    const res = await req(
+      'POST',
+      '/api/v1/payments/offline',
+      s.token,
+      offlineBody(s.tenantId, s.invoiceId, 4999.99),
+    );
+    expect(res.status).toBe(201);
+    expect(res.json.success).toBe(true);
+  });
+
   it('REFUSES a non-ISO paidAt, keeping the field message', async () => {
     const s = await seedScenario();
     const body = { ...offlineBody(s.tenantId, s.invoiceId, 5000), paidAt: 'not-a-date' };
@@ -224,7 +255,7 @@ describe('Payment boundary validation survives zod 4', () => {
     expect(fields(res.json)).toHaveProperty('status');
   });
 
-  it('NEGATIVE CONTROL: a loose copy accepts what the strict boundary refuses', () => {
+  it('NEGATIVE CONTROL: production strict schema refuses the extra key, a loose copy accepts it', () => {
     // Mirrors offlinePaymentSchema's fields without the strict wrapper.
     const loose = z.object({
       tenantId: z.string().min(1),
@@ -236,18 +267,9 @@ describe('Payment boundary validation survives zod 4', () => {
     const withExtra = offlineBody('tenant-1', 'invoice-1', 5000);
     (withExtra as Json).amountTamperedBy = 'client';
     expect(loose.safeParse(withExtra).success).toBe(true);
-    // The production schema must refuse the same payload. If this line fails,
-    // the strict guard was removed and the refusal cases above are not real.
-    expect(
-      z
-        .strictObject({
-          tenantId: z.string().min(1),
-          invoiceId: z.string().min(1),
-          amount: z.number().min(0.01),
-          method: z.enum(['cash', 'bank_transfer', 'other', 'upi']),
-          paidAt: z.string().datetime('Must be ISO 8601 date string'),
-        })
-        .safeParse(withExtra).success,
-    ).toBe(false);
+    // The schema production actually mounts must refuse the same payload. If
+    // `strictObject` is swapped for `object`, this line fails and the refusal
+    // case above is no longer real.
+    expect(offlinePaymentSchema.safeParse(withExtra).success).toBe(false);
   });
 });

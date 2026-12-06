@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -18,6 +18,7 @@ import { logger } from '../lib/logger.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
 import { invoicePaymentType } from '../lib/money.js';
+import { classifyOverpay, isOverpay } from '../lib/offline-payment-guard.js';
 import {
   updateInvoicePaymentStatus,
   findOpenInvoicePaymentRow,
@@ -194,16 +195,104 @@ async function releaseInvoiceBalance(invoiceId: string, amount: number): Promise
   });
 }
 
+/**
+ * The one answer when a collection meets an invoice that already has money
+ * against it.
+ *
+ * One code, one sentence, for every branch below: a settled ledger whose row
+ * still reads as payable, an invoice already marked paid, a concurrent
+ * collection that moved the balance mid-request, and the atomic reservation
+ * losing. Which branch a request reaches depends only on how two requests
+ * interleave — or on a status re-sync that lagged — so the answer must not
+ * vary with it. The sentence is deliberately cause-neutral: "at the same time"
+ * would be a false cause for a stale-status ledger that settled days earlier,
+ * and "try again" is not an instruction when the balance has already moved.
+ * "Reload" is true in every one of those cases.
+ *
+ * Deliberate contract change: an invoice marked paid long ago now answers 409
+ * here instead of the 400 `INVOICE_NOT_PAYABLE` the generic status guard used
+ * to give. A paid invoice has money against it, and "reload" is truer than
+ * "cannot record a payment". Cancelled and other non-payable statuses keep
+ * their 400.
+ */
+const PAYMENT_CONFLICT_MESSAGE =
+  'This invoice already has a payment recorded against it. Reload it before recording another collection.';
+
+function paymentBalanceConflict(
+  c: Context,
+  trace: {
+    invoiceId: string;
+    amount: number;
+    /** `null` when the branch reached the refusal before reading the ledger. */
+    balance: number | null;
+    paidAmount: number | null;
+    reason: string;
+  },
+) {
+  // This branch answers with `c.json` directly instead of throwing through
+  // `globalErrorHandler`, so it has to log for itself: without this a support
+  // call ("it told me someone else collected") leaves no trace at all. The
+  // numbers are what tell a live race from a lagging status re-sync later.
+  const requestId = c.get('requestId') as string | undefined;
+  logger.warn(
+    {
+      requestId,
+      invoiceId: trace.invoiceId,
+      amount: trace.amount,
+      balance: trace.balance,
+      paidAmount: trace.paidAmount,
+      reason: trace.reason,
+    },
+    'Offline collection refused: the invoice already has a payment against it',
+  );
+  return c.json(
+    {
+      success: false,
+      error: {
+        code: 'PAYMENT_BALANCE_CONFLICT',
+        message: PAYMENT_CONFLICT_MESSAGE,
+        ...(requestId ? { requestId } : {}),
+      },
+    },
+    409,
+  );
+}
+
 // ── Schemas ─────────────────────────────────────────────
 
-const offlinePaymentSchema = z.strictObject({
+export const offlinePaymentSchema = z.strictObject({
   tenantId: z.string().min(1, 'Tenant ID is required'),
   invoiceId: z.string().min(1, 'Invoice ID is required'),
-  amount: z.number().min(0.01, 'Amount must be greater than 0'),
+  amount: z
+    .number()
+    .min(0.01, 'Amount must be greater than 0')
+    // Money is rupees and paise: a third decimal would pass both the balance
+    // pre-check and the reservation while the ledger stored the raw value,
+    // driving the reservation field below the ledger (the drift
+    // `reconcileInvoicePayments` reports). Refuse it at the edge.
+    .multipleOf(0.01, 'Amount can have at most two decimal places'),
   method: z.enum(['cash', 'bank_transfer', 'other', 'upi']),
   type: z.enum(['rent', 'electricity', 'deposit', 'laundry', 'other']).optional(),
   paidAt: z.string().datetime('Must be ISO 8601 date string'),
   notes: z.string().max(500).optional(),
+  /**
+   * The balance the operator was SHOWN when they typed the amount, as the
+   * office last reported it. Optional. Omitting it does NOT restore the old
+   * answer: the settled, already-paid and lagging-status 409s apply to every
+   * client; this field only adds the stale-shown-balance 409.
+   *
+   * It exists to tell two situations apart that the server cannot separate on
+   * its own numbers: an operator who saw ₹9,000 due and typed ₹6,000 while a
+   * colleague's ₹4,000 landed (a stale view - reload), and an operator who saw
+   * ₹5,000 due and still typed ₹6,000 (a genuine overpay - the amount is
+   * wrong). Both leave a stable ledger, a `partial` invoice and the same
+   * ₹5,000 balance at the office; only what the client displayed differs.
+   */
+  expectedBalance: z
+    .number()
+    .min(0, 'Expected balance cannot be negative')
+    .multipleOf(0.01, 'Expected balance can have at most two decimal places')
+    .optional(),
   /**
    * Optional client-supplied key that makes the write idempotent. The
    * `Idempotency-Key` header wins; this field is the fallback for a client
@@ -507,6 +596,22 @@ payments.post(
     // draft included: admin may collect cash before formal send
     const payableStatuses = new Set(['draft', 'sent', 'partial', 'overdue']);
     if (!payableStatuses.has(invoiceStatus)) {
+      // A paid invoice is what the winning request of a race leaves behind:
+      // it read the invoice as payable, then a concurrent collection settled
+      // it before this request's own read. That is the same conflict the
+      // balance and reservation guards below report, not a malformed request,
+      // so the office gets "reload" and not "cannot record payment".
+      if (invoiceStatus === 'paid') {
+        return paymentBalanceConflict(c, {
+          invoiceId: body.invoiceId,
+          amount: body.amount,
+          // The status guard ran before the settlement read, so these are
+          // unknown here, not zero: the log says so instead of inventing a 0.
+          balance: null,
+          paidAmount: null,
+          reason: 'paid-status',
+        });
+      }
       return badRequest(
         c,
         `Cannot record offline payment on invoice with status "${invoiceStatus}"`,
@@ -532,11 +637,79 @@ payments.post(
       );
     }
 
-    if (body.amount > balance + 0.001) {
-      return badRequest(
-        c,
-        `Amount exceeds remaining balance of ${formatMoneyINR(balance)}`,
-        'AMOUNT_EXCEEDS_BALANCE',
+    if (isOverpay(body.amount, balance)) {
+      const traceBase = {
+        invoiceId: body.invoiceId,
+        amount: body.amount,
+        balance,
+        paidAmount: settlement.paidAmount,
+      };
+      // Re-read both numbers once, because the answer depends on whether
+      // another collection landed while this request was open. The re-read runs
+      // for every overpay refusal, the settled one included, so that the whole
+      // decision lives in one unit-tested function instead of in a call order;
+      // refusals are rare and both reads are indexed.
+      const [freshSettlement, freshInvoiceRaw] = await Promise.all([
+        getInvoiceSettlement(body.invoiceId, invoiceTotal),
+        invoiceFindOne(safeFilter({ _id: new mongoose.Types.ObjectId(body.invoiceId) })),
+      ]);
+      const freshInvoice = freshInvoiceRaw as Record<string, unknown> | null;
+      const freshStatus = freshInvoice ? String(freshInvoice.status ?? '') : null;
+      const outcome = classifyOverpay({
+        balance,
+        paidAmount: settlement.paidAmount,
+        invoiceStatus,
+        expectedBalance: body.expectedBalance,
+        reread: { paidAmount: freshSettlement.paidAmount, status: freshStatus },
+      });
+      if (outcome.kind === 'conflict') {
+        return paymentBalanceConflict(c, { ...traceBase, reason: outcome.reason });
+      }
+      if (outcome.kind === 'not-found') {
+        // The invoice was deleted between the two reads: a request arriving a
+        // moment later would simply find nothing left to collect against.
+        return notFound(c, 'Invoice');
+      }
+      if (outcome.kind === 'no-longer-payable') {
+        // The invoice was cancelled (or otherwise stopped being collectible)
+        // while the request was open. The same refusal a request arriving one
+        // moment later gets: no claim that money was collected.
+        return badRequest(
+          c,
+          `Cannot record offline payment on invoice with status "${outcome.status}"`,
+          'INVOICE_NOT_PAYABLE',
+        );
+      }
+
+      // A genuine overpay against a partly-due invoice with a STABLE ledger:
+      // the office asked for more than this invoice owes. Answer 400 with a
+      // code of its own, because `badRequest` throws a ValidationError that
+      // discards the code and the web client then replaces the amount sentence
+      // with its generic "Please check the highlighted fields..." copy
+      // (apps/web/src/lib/errorParser.ts:76,101). Same body shape as
+      // paymentBalanceConflict: this returns straight from the route, so it
+      // logs for itself.
+      const requestId = (c as Context).get('requestId') as string | undefined;
+      logger.warn(
+        {
+          requestId,
+          invoiceId: body.invoiceId,
+          amount: body.amount,
+          balance,
+          paidAmount: settlement.paidAmount,
+        },
+        'Offline collection refused: amount exceeds the remaining balance',
+      );
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'AMOUNT_EXCEEDS_BALANCE',
+            message: `Amount exceeds remaining balance of ${formatMoneyINR(balance)}`,
+            ...(requestId ? { requestId } : {}),
+          },
+        },
+        400,
       );
     }
 
@@ -582,17 +755,13 @@ payments.post(
 
     const reserved = await reserveInvoiceBalance(body.invoiceId, body.amount, balance);
     if (!reserved) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            code: 'PAYMENT_BALANCE_CONFLICT',
-            message:
-              'Another payment was recorded against this invoice at the same time. Refresh the balance and try again.',
-          },
-        },
-        409,
-      );
+      return paymentBalanceConflict(c, {
+        invoiceId: body.invoiceId,
+        amount: body.amount,
+        balance,
+        paidAmount: settlement.paidAmount,
+        reason: 'reservation',
+      });
     }
 
     try {
