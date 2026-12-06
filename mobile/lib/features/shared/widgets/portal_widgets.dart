@@ -80,6 +80,50 @@ class PortalScaffold extends StatelessWidget {
   }
 }
 
+/// The body of a bottom sheet.
+///
+/// The home indicator is cleared here once, so no sheet body works out its own
+/// bottom inset. `showModalBottomSheet` keeps the bottom inset but drops the
+/// top one, so a body without a `SafeArea` puts its last row under the gesture
+/// area; the inset arithmetic lives here instead of in ten call sites.
+///
+/// A keyboard is lifted by hand: `MediaQuery.padding.bottom` is derived from
+/// `viewInsets`, so while the keyboard is up `SafeArea` no longer moves the
+/// body and the keyboard would cover it.
+///
+/// [horizontal] exists for the sheets that are full-bleed by design (0) or on
+/// the wider auth grid (24); everywhere else it is the project's own 20.
+class PortalSheetBody extends StatelessWidget {
+  const PortalSheetBody({
+    super.key,
+    required this.child,
+    this.top = 8,
+    this.bottomGap = 20,
+    this.horizontal = 20,
+  });
+
+  final Widget child;
+  final double top;
+  final double bottomGap;
+  final double horizontal;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          horizontal,
+          top,
+          horizontal,
+          bottomGap + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
 /// Empty state panel.
 ///
 /// An empty state must never be a dead end:

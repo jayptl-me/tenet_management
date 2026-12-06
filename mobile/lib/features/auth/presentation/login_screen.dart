@@ -8,6 +8,7 @@ import '../../../core/config/env.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/user_error_message.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../shared/widgets/portal_widgets.dart';
 import '../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -75,9 +76,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final bottom = MediaQuery.viewInsetsOf(ctx).bottom;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(24, 8, 24, 24 + bottom),
+            return PortalSheetBody(
+              horizontal: 24,
+              bottomGap: 24,
               child: Form(
                 key: formKey,
                 child: Column(
