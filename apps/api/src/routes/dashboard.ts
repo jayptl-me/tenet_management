@@ -195,7 +195,13 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     Complaint.find({ archivedAt: null })
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .limit(5)
-      .populate({ path: 'tenantId', populate: { path: 'userId' } })
+      .populate({
+        path: 'tenantId',
+        // Selected, not spread: the dashboard used to ship each tenant's whole
+        // `documents` (photo and ID handles) and verification profile.
+        select: 'userId roomId bedId',
+        populate: { path: 'userId', select: 'name' },
+      })
       .lean(),
     Enquiry.find({ archivedAt: null })
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)

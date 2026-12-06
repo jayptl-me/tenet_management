@@ -264,6 +264,24 @@ describe('Identity-verification consent gate (server-side)', () => {
     expect(res.status).toBe(200);
   });
 
+  it('refuses a checked-out resident their token would otherwise still allow', async () => {
+    const h = await seedTenant();
+    await Tenant.findByIdAndUpdate(h.tenantId, { $set: { isActive: false } });
+
+    // Negative control: without the active-tenancy filter both calls would reach
+    // the closed record and stamp consent / replace KYC on it.
+    const consent = await app.request('/api/v1/tenants/me/documents/consent', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${h.tenantToken}` },
+    });
+    expect(consent.status).toBe(404);
+
+    const upload = await uploadDocument(h.tenantToken, '/api/v1/tenants/me/documents', {
+      docType: 'aadhaar',
+    });
+    expect(upload.status).toBe(404);
+  });
+
   it('exposes the current notice and this resident state to the portal', async () => {
     const h = await seedTenant();
     const before = await app.request('/api/v1/tenants/me/documents/consent', {

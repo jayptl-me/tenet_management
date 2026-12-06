@@ -45,14 +45,6 @@ const ACCEPTED_TYPES = 'image/jpeg,image/png,image/webp,application/pdf';
 const MAX_SIZE_MB = 5;
 const MAX_SIZE_BYTES = MAX_SIZE_MB * 1024 * 1024;
 
-/**
- * Shown only when the server cannot hand over the notice (it is the server's words
- * that count). Kept as one constant so the long sentence is not re-flowed prose in
- * the markup.
- */
-const DEFAULT_CONSENT_TEXT =
-  'Resident provided statutory consent under Aadhaar Act & DPDP Act 2023 for police verification records.';
-
 /** The one action that can fix a photo stored before private photo storage. */
 const LEGACY_PHOTO_HINT =
   'This photo was saved in the old public format. Ask the resident to upload it once more so it is stored privately and served only through an expiring link.';
@@ -82,8 +74,21 @@ async function serverMessage(err: unknown): Promise<string | null> {
  * is never blocked. One named predicate, so the button's disabled state and the
  * upload guard cannot drift apart.
  */
-export function uploadBlocked(isPhoto: boolean, consentGiven: boolean): boolean {
-  return !isPhoto && !consentGiven;
+export type NoticeState = 'loading' | 'ready' | 'failed';
+
+/**
+ * The upload stays blocked until the box is ticked AND the server's notice is on
+ * screen. Recording consent against a sentence the officer never saw would put the
+ * server's record and the person's agreement out of step, so a missing notice
+ * blocks the upload instead of being replaced by a local fallback.
+ */
+export function uploadBlocked(
+  isPhoto: boolean,
+  consentGiven: boolean,
+  noticeState: NoticeState = 'ready',
+): boolean {
+  if (isPhoto) return false;
+  return noticeState !== 'ready' || !consentGiven;
 }
 
 /** A server timestamp as the date an officer can read back to a resident. */
@@ -138,6 +143,9 @@ export function DocumentUpload({
   const [selectedIdType, setSelectedIdType] = useState<GovIdType>(initialSelectedType);
   const [maskedId, setMaskedId] = useState(initialMaskedId || '');
   const [consentGiven, setConsentGiven] = useState(false);
+  // A photo needs no consent, so its notice is "ready" from the start; an identity
+  // document waits for the server's own notice before the box can be ticked.
+  const [noticeState, setNoticeState] = useState<NoticeState>(isPhoto ? 'ready' : 'loading');
   const [isUploading, setIsUploading] = useState(false);
   const [isViewing, setIsViewing] = useState(false);
   const [error, setError] = useState('');
@@ -178,13 +186,16 @@ export function DocumentUpload({
           .get(`tenants/${tenantId}/documents/consent`)
           .json<ConsentStateResponse>();
         if (cancelled) return;
-        if (res.data?.notice?.text) setNoticeText(res.data.notice.text);
+        setNoticeText(res.data?.notice?.text ?? null);
         setConsentGiven(res.data?.consentGiven === true);
         setConsentStampedAt(formatStamp(res.data?.consentTimestamp));
+        setNoticeState(res.data?.notice?.text ? 'ready' : 'failed');
       } catch {
-        // The server owns the notice. If it cannot be read, the fallback sentence
-        // below is shown and the upload stays blocked until the box is ticked -
-        // and ticking it records consent through that same server.
+        if (cancelled) return;
+        // Never substitute a second legal sentence: a tick against words the person
+        // did not see would stamp the server's version for a different text.
+        setNoticeState('failed');
+        setConsentGiven(false);
       }
     })();
     return () => {
@@ -205,7 +216,7 @@ export function DocumentUpload({
       return;
     }
 
-    if (uploadBlocked(isPhoto, consentGiven)) {
+    if (uploadBlocked(isPhoto, consentGiven, noticeState)) {
       setError('Statutory resident consent is required for Indian compliance');
       toast.error('Please confirm resident consent');
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -380,14 +391,25 @@ export function DocumentUpload({
             <CheckboxBox
               className="mt-0.5"
               checked={consentGiven}
+              disabled={noticeState !== 'ready'}
               onChange={(e) => void handleConsentChange(e.target.checked)}
             />
-            <span id={consentTextId}>{noticeText ?? DEFAULT_CONSENT_TEXT}</span>
+            <span id={consentTextId}>
+              {noticeState === 'ready'
+                ? noticeText
+                : noticeState === 'loading'
+                  ? 'Loading the resident consent notice…'
+                  : 'The consent notice could not be loaded. Reload this page before recording consent.'}
+            </span>
           </label>
           <p className="text-11 text-(--color-text-muted)">
-            {consentStampedAt
+            {consentGiven && consentStampedAt
               ? `Consent recorded on ${consentStampedAt} under the current notice.`
-              : 'Tick this with the resident present. The date is stamped by the server.'}
+              : consentGiven
+                ? 'Consent recorded under the current notice.'
+                : consentStampedAt
+                  ? `An earlier consent was recorded on ${consentStampedAt}, under a notice that no longer counts. Tick this with the resident present.`
+                  : 'Tick this with the resident present. The date is stamped by the server.'}
           </p>
         </div>
       )}
@@ -440,8 +462,8 @@ export function DocumentUpload({
         variant="outline"
         size="sm"
         loading={isUploading}
-        disabled={uploadBlocked(isPhoto, consentGiven)}
-        aria-describedby={uploadBlocked(isPhoto, consentGiven) ? consentTextId : undefined}
+        disabled={uploadBlocked(isPhoto, consentGiven, noticeState)}
+        aria-describedby={uploadBlocked(isPhoto, consentGiven, noticeState) ? consentTextId : undefined}
         onClick={() => fileInputRef.current?.click()}
         className="w-full justify-center"
       >

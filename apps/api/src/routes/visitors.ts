@@ -178,6 +178,10 @@ visitors.post('/', authGuard, zValidator('json', createVisitorSchema), async (c)
 // chain without per-row fetches. bedId rides on the tenant document itself.
 const visitorTenantPopulate = {
   path: 'tenant',
+  // A tenant document carries the identity-document and photo fields, so a
+  // populate without a projection put every visitor row's host KYC handle in the
+  // response. Only the context the list and CSV need is selected.
+  select: 'bedId moveInDate isActive userId roomId',
   populate: [
     { path: 'user', select: 'name email phone' },
     {
