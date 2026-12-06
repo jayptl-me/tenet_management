@@ -41,7 +41,6 @@ import {
 } from '../lib/routeUtils.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import { getPgUpiConfig } from '../lib/upi.js';
-import { logger } from '../lib/logger.js';
 import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import {
   getInvoiceSettlement,
