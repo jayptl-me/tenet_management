@@ -11,19 +11,28 @@
  * clicking "Move-in date" did nothing and the label named nothing. `DateTimePicker` already points
  * at its trigger; this file holds `DatePicker` to the same rule.
  *
- * Both checks render real markup (no DOM library here), and both carry a negative control on
- * literal old markup, because a guard that cannot fail is not a guard.
+ * `DatePicker` is read from its source, not rendered: `DateRangePicker.test.ts` replaces
+ * `./DatePicker` with a stub for the whole process while it runs, so a render here reaches the stub
+ * (a bare `<span>`, no ids) and finds nothing. `native-required.test.ts` records the same trap. The
+ * four controls nothing replaces are rendered for real.
+ *
+ * Every check carries a negative control on literal old markup or the old line, because a guard
+ * that cannot fail is not a guard.
  */
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DatePicker } from './DatePicker';
 import { DateTimePicker } from './DateTimePicker';
 import { SearchableSelect } from './SearchableSelect';
 import { Select } from './Select';
 import { TimeField } from './TimeField';
 
 const noop = () => {};
+
+/** DatePicker's source, where its ids are declared. See the file header for why it is not rendered. */
+const DATE_PICKER = readFileSync(join(__dirname, 'DatePicker.tsx'), 'utf8');
 
 /** Two same-labelled copies of one control, rendered into one tree - the collision case. */
 function twice(element: ReactElement): string {
@@ -36,17 +45,6 @@ function idsMatching(html: string, pattern: RegExp): string[] {
     .filter((id) => pattern.test(id));
 }
 
-/** Does the first `<label for>` name an element that is a `type="hidden"` input (or nothing)? */
-function labelTargetsHidden(html: string): boolean {
-  const target = /<label[^>]*\bfor="([^"]+)"/.exec(html)?.[1];
-  if (!target) return false;
-  const at = html.indexOf(`id="${target}"`);
-  if (at < 0) return true; // the label names nothing that exists
-  const open = html.lastIndexOf('<', at);
-  const tag = html.slice(open, html.indexOf('>', at) + 1);
-  return /\btype="hidden"/.test(tag);
-}
-
 const cases: Array<{
   name: string;
   element: () => ReactElement;
@@ -57,13 +55,6 @@ const cases: Array<{
   /** The slug the old label-only expression produced - the id both copies shared. */
   slug: string;
 }> = [
-  {
-    name: 'DatePicker',
-    slug: 'move-in-date',
-    element: () => createElement(DatePicker, { label: 'Move-in date', value: '', onChange: noop }),
-    family: /^move-in-date/,
-    perInstance: 2, // the hidden input and the trigger
-  },
   {
     name: 'DateTimePicker',
     slug: 'expected-arrival',
@@ -119,16 +110,33 @@ describe.each(cases)(
   },
 );
 
-describe('a date field’s label names the control a person can reach', () => {
-  it('points its htmlFor at the trigger, not the hidden input', () => {
-    const html = renderToStaticMarkup(
-      createElement(DatePicker, { label: 'Move-in date', value: '2026-03-01', onChange: noop }),
-    );
-    expect(labelTargetsHidden(html)).toBe(false);
+/**
+ * DatePicker cannot be rendered in this suite (see the file header), so its id contract is read
+ * from where the ids are declared: the field id is the label slug plus the per-instance `useId`,
+ * the hidden input keeps the bare id, and the label and trigger share the `-trigger` id.
+ */
+describe('DatePicker gives each control its own ids', () => {
+  it('appends the per-instance useId, and the label names the trigger', () => {
+    // `useId` is unique per render, so two same-labelled copies get different ids.
+    expect(DATE_PICKER).toContain('-${autoId}');
+    // The label points at the trigger a person can reach, not the hidden input.
+    expect(DATE_PICKER).toContain('htmlFor={`${inputId}-trigger`}');
+    // Two ids per instance: the hidden input's bare id and the trigger's `-trigger` id.
+    expect(DATE_PICKER).toContain('id={inputId}');
+    expect(DATE_PICKER).toContain('id={`${inputId}-trigger`}');
   });
 
-  it('goes red on a label pointed at a hidden input (negative control)', () => {
-    expect(labelTargetsHidden('<label for="date"/><input id="date" type="hidden"/>')).toBe(true);
-    expect(labelTargetsHidden('<label for="missing"/>')).toBe(true);
+  it('goes red on the old label-only expression (negative control)', () => {
+    // The line that shipped before: `autoId` was never reached while a label was present, so two
+    // controls labelled the same drew one id, and the old label pointed at the hidden input.
+    const old = "const inputId = id ?? label?.toLowerCase().replace(/\\s+/g, '-') ?? autoId;";
+    expect(old).not.toContain('-${autoId}');
+    expect('htmlFor={inputId}').not.toContain('-trigger');
+  });
+
+  it('goes red on two copies of the old markup (negative control)', () => {
+    const old = `<input id="move-in-date"/><button id="move-in-date-trigger"/>`.repeat(2);
+    const ids = idsMatching(old, /^move-in-date/);
+    expect(new Set(ids).size).toBeLessThan(ids.length);
   });
 });
