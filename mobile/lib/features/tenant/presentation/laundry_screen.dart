@@ -63,6 +63,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
     final motion = Motion.of(context);
     final picked = await showModalBottomSheet<TimeOfDay>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,
       sheetAnimationStyle: AnimationStyle(
