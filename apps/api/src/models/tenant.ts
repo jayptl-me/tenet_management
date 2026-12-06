@@ -24,6 +24,9 @@ export interface ITenantDocument extends Document {
     verifiedAt?: Date;
     consentGiven?: boolean;
     consentTimestamp?: Date;
+    consentVersion?: string;
+    consentRecordedBy?: string;
+    consentRecordedVia?: 'resident' | 'office';
     // Backward compatibility fields
     aadhaarUrl?: string;
     aadhaarPublicId?: string;
@@ -130,6 +133,9 @@ const tenantSchema = new Schema<ITenantDocument>(
       verifiedAt: { type: Date },
       consentGiven: { type: Boolean, default: false },
       consentTimestamp: { type: Date },
+      consentVersion: { type: String, trim: true, maxlength: 40 },
+      consentRecordedBy: { type: String, trim: true, maxlength: 64 },
+      consentRecordedVia: { type: String, enum: ['resident', 'office'] },
       // Backward compatibility fields
       aadhaarUrl: { type: String },
       aadhaarPublicId: { type: String },

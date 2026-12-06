@@ -42,6 +42,25 @@ const MAX_SIZE_MB = 5;
 const MAX_SIZE_BYTES = MAX_SIZE_MB * 1024 * 1024;
 
 /**
+ * A refused upload carries a server message the person can act on. Read it off
+ * the error body; if there is none, return null so the caller keeps its generic
+ * wording. The consent refusal is the case this exists for.
+ */
+async function serverMessage(err: unknown): Promise<string | null> {
+  const response = (err as { response?: Response } | undefined)?.response;
+  if (!response || typeof response.json !== 'function') return null;
+  try {
+    const body = (await response.clone().json()) as {
+      error?: { message?: unknown };
+    };
+    const message = body?.error?.message;
+    return typeof message === 'string' && message.trim() ? message.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The statutory consent gate for an Aadhaar/OVD upload: nothing is sent until
  * the officer ticks the box. A profile photo carries no such requirement, so it
  * is never blocked. One named predicate, so the button's disabled state and the
@@ -110,9 +129,8 @@ export function DocumentUpload({
       if (!isPhoto && maskedId.trim()) {
         formData.append('idNumberMasked', maskedId.trim());
       }
-      if (!isPhoto) {
-        formData.append('consentGiven', consentGiven ? 'true' : 'false');
-      }
+      // No consent flag in the body: the server reads the stored record, so a
+      // field here would only suggest a trust this client does not have.
 
       const res = await api.post(`tenants/${tenantId}/documents`, { body: formData }).json<{
         success: boolean;
@@ -128,12 +146,41 @@ export function DocumentUpload({
         docType: res.data.docType,
         idNumberMasked: res.data.idNumberMasked || maskedId,
       });
-    } catch {
-      setError('Failed to upload document');
-      toast.error(`Failed to upload ${isPhoto ? 'Photo' : selectedIdType}`);
+    } catch (err) {
+      // The server owns the consent record. When it refuses an identity upload
+      // it says exactly why, and the person needs those words plus the step to
+      // take, not a generic "upload failed".
+      const message = await serverMessage(err);
+      if (message) {
+        setError(message);
+        toast.error(message);
+      } else {
+        setError('Failed to upload document');
+        toast.error(`Failed to upload ${isPhoto ? 'Photo' : selectedIdType}`);
+      }
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleConsentChange = async (checked: boolean) => {
+    if (!checked) {
+      setConsentGiven(false);
+      return;
+    }
+    // Ticking the box is the moment the resident's consent is recorded, once,
+    // on the server. The upload then reads that stored record, so a tick alone
+    // in the browser can never be the consent the server trusts.
+    try {
+      await api.post(`tenants/${tenantId}/documents/consent`).json();
+      setConsentGiven(true);
+      setError('');
+    } catch (err) {
+      const message = await serverMessage(err);
+      setConsentGiven(false);
+      setError(message ?? 'Could not record resident consent');
+      toast.error(message ?? 'Could not record resident consent');
     }
   };
 
@@ -234,7 +281,7 @@ export function DocumentUpload({
             <CheckboxBox
               className="mt-0.5"
               checked={consentGiven}
-              onChange={(e) => setConsentGiven(e.target.checked)}
+              onChange={(e) => void handleConsentChange(e.target.checked)}
             />
             <span id={consentTextId}>
               Resident provided statutory consent under Aadhaar Act & DPDP Act 2023 for police
