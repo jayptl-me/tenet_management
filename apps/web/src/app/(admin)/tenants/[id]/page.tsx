@@ -106,6 +106,8 @@ interface TenantDetail {
     idNumberMasked?: string;
     idUrl?: string;
     photoUrl?: string;
+    photoAvailable?: boolean;
+    photoReuploadRequired?: boolean;
     isVerified?: boolean;
     verifiedAt?: string;
     consentGiven?: boolean;
@@ -256,7 +258,9 @@ interface TrailStep {
 /** The onboarding trail of one resident, from the fields the office holds. */
 function onboardingTrail(tenant: TenantDetail): TrailStep[] {
   const hasIdDocument = Boolean(tenant.documents?.idUrl || tenant.documents?.aadhaarUrl);
-  const hasPhoto = Boolean(tenant.documents?.photoUrl);
+  // `photoAvailable` covers a private photo (no raw URL in the payload) as well
+  // as a legacy public one awaiting re-upload.
+  const hasPhoto = Boolean(tenant.documents?.photoAvailable || tenant.documents?.photoUrl);
   const verified = Boolean(tenant.documents?.isVerified);
   return [
     {
@@ -564,7 +568,9 @@ export default function TenantDetailPage() {
   }
 
   const hasIdDocument = Boolean(tenant?.documents?.idUrl || tenant?.documents?.aadhaarUrl);
-  const hasPhoto = Boolean(tenant?.documents?.photoUrl);
+  const hasPhoto = Boolean(
+    tenant?.documents?.photoAvailable || tenant?.documents?.photoUrl,
+  );
   const canVerifyKyc = hasIdDocument && hasPhoto && !tenant?.documents?.isVerified;
 
   return (
@@ -941,6 +947,8 @@ export default function TenantDetailPage() {
                 tenantId={tenant._id}
                 docType="photo"
                 currentUrl={tenant.documents?.photoUrl}
+                photoAvailable={tenant.documents?.photoAvailable}
+                photoReuploadRequired={tenant.documents?.photoReuploadRequired}
                 isVerified={tenant.documents?.isVerified}
                 onUploaded={() => {
                   queryClient.invalidateQueries({ queryKey: [...TENANT_KEY, tenant._id] });

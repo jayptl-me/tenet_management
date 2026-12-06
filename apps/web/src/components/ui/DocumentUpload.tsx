@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   FileUp,
   FileText,
@@ -25,6 +25,10 @@ interface DocumentUploadProps {
   tenantId: string;
   docType: 'photo' | GovIdType | string;
   currentUrl?: string;
+  /** A photo is stored but not linkable in this render (private, or legacy). */
+  photoAvailable?: boolean;
+  /** Stored before private photo storage: the resident must upload it again. */
+  photoReuploadRequired?: boolean;
   idNumberMasked?: string;
   isVerified?: boolean;
   onUploaded: (data: { url: string; docType: string; idNumberMasked?: string }) => void;
@@ -40,6 +44,18 @@ const ID_OPTIONS: { value: GovIdType; label: string }[] = [
 const ACCEPTED_TYPES = 'image/jpeg,image/png,image/webp,application/pdf';
 const MAX_SIZE_MB = 5;
 const MAX_SIZE_BYTES = MAX_SIZE_MB * 1024 * 1024;
+
+/**
+ * Shown only when the server cannot hand over the notice (it is the server's words
+ * that count). Kept as one constant so the long sentence is not re-flowed prose in
+ * the markup.
+ */
+const DEFAULT_CONSENT_TEXT =
+  'Resident provided statutory consent under Aadhaar Act & DPDP Act 2023 for police verification records.';
+
+/** The one action that can fix a photo stored before private photo storage. */
+const LEGACY_PHOTO_HINT =
+  'This photo was saved in the old public format. Ask the resident to upload it once more so it is stored privately and served only through an expiring link.';
 
 /**
  * A refused upload carries a server message the person can act on. Read it off
@@ -70,10 +86,45 @@ export function uploadBlocked(isPhoto: boolean, consentGiven: boolean): boolean 
   return !isPhoto && !consentGiven;
 }
 
+/** A server timestamp as the date an officer can read back to a resident. */
+function formatStamp(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+interface ConsentStateResponse {
+  success: boolean;
+  data?: {
+    notice?: { version?: string; text?: string };
+    consentGiven?: boolean;
+    consentTimestamp?: string | null;
+    needsConsent?: boolean;
+  };
+}
+
+/**
+ * The one line the stored-file row shows: the masked ID when there is one, else
+ * what kind of file it is. A legacy photo says so, because the office's next step
+ * is an upload rather than a view.
+ */
+function storedFileLabel(
+  maskedId: string,
+  isPhoto: boolean,
+  photoReuploadRequired: boolean,
+): string {
+  if (maskedId) return maskedId;
+  if (!isPhoto) return 'Identity Document';
+  return photoReuploadRequired ? 'Profile Photo (needs re-upload)' : 'Profile Photo';
+}
+
 export function DocumentUpload({
   tenantId,
   docType: initialDocType,
   currentUrl,
+  photoAvailable = false,
+  photoReuploadRequired = false,
   idNumberMasked: initialMaskedId,
   isVerified = false,
   onUploaded,
@@ -90,6 +141,10 @@ export function DocumentUpload({
   const [isUploading, setIsUploading] = useState(false);
   const [isViewing, setIsViewing] = useState(false);
   const [error, setError] = useState('');
+  // The notice text and this resident's stamped consent come from the server: the
+  // page must show the words the record names, never a sentence kept only here.
+  const [noticeText, setNoticeText] = useState<string | null>(null);
+  const [consentStampedAt, setConsentStampedAt] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // The masked-ID field is the only free-text control in this card, so it needs
   // an id the label can point at: a label above an input labels nothing.
@@ -99,6 +154,43 @@ export function DocumentUpload({
   const consentTextId = useId();
 
   const activeDocType = isPhoto ? 'photo' : selectedIdType;
+  // A private photo never arrives as a URL, so "is a file on record" cannot be
+  // read off `currentUrl`. It comes from the server's `photoAvailable` flags.
+  const hasStoredFile = isPhoto
+    ? Boolean(photoAvailable || photoReuploadRequired)
+    : Boolean(currentUrl);
+  // A legacy public photo is on record but has no link to open: the only fix is
+  // an upload, so the View button is hidden instead of offering a dead link.
+  const canViewStoredFile = isPhoto
+    ? Boolean(photoAvailable && !photoReuploadRequired)
+    : Boolean(currentUrl);
+  const fileLabel = storedFileLabel(maskedId, isPhoto, photoReuploadRequired);
+
+  // Load the server's current notice and this resident's stored consent. A stamp
+  // from an older notice comes back as `needsConsent`, so the box is shown empty
+  // and the officer records the resident's consent again before any upload.
+  useEffect(() => {
+    if (isPhoto) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await api
+          .get(`tenants/${tenantId}/documents/consent`)
+          .json<ConsentStateResponse>();
+        if (cancelled) return;
+        if (res.data?.notice?.text) setNoticeText(res.data.notice.text);
+        setConsentGiven(res.data?.consentGiven === true);
+        setConsentStampedAt(formatStamp(res.data?.consentTimestamp));
+      } catch {
+        // The server owns the notice. If it cannot be read, the fallback sentence
+        // below is shown and the upload stays blocked until the box is ticked -
+        // and ticking it records consent through that same server.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isPhoto, tenantId]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -169,12 +261,16 @@ export function DocumentUpload({
       setConsentGiven(false);
       return;
     }
-    // Ticking the box is the moment the resident's consent is recorded, once,
-    // on the server. The upload then reads that stored record, so a tick alone
-    // in the browser can never be the consent the server trusts.
+    // Ticking the box is the moment the resident's consent is recorded on the
+    // server, stamped with the server's own date and the notice version. The
+    // upload then reads that record, so a tick in the browser alone can never be
+    // the consent the server trusts.
     try {
-      await api.post(`tenants/${tenantId}/documents/consent`).json();
+      const res = await api
+        .post(`tenants/${tenantId}/documents/consent`)
+        .json<ConsentStateResponse>();
       setConsentGiven(true);
+      setConsentStampedAt(formatStamp(res.data?.consentTimestamp));
       setError('');
     } catch (err) {
       const message = await serverMessage(err);
@@ -196,8 +292,11 @@ export function DocumentUpload({
       } else {
         toast.error('Document URL not found');
       }
-    } catch {
-      toast.error('Failed to generate secure document access link');
+    } catch (err) {
+      // A legacy public photo is refused by design; the server's words say to
+      // upload it again, which is the only step that can fix it.
+      const message = await serverMessage(err);
+      toast.error(message ?? 'Failed to generate secure document access link');
     } finally {
       setIsViewing(false);
     }
@@ -283,33 +382,43 @@ export function DocumentUpload({
               checked={consentGiven}
               onChange={(e) => void handleConsentChange(e.target.checked)}
             />
-            <span id={consentTextId}>
-              Resident provided statutory consent under Aadhaar Act & DPDP Act 2023 for police
-              verification records.
-            </span>
+            <span id={consentTextId}>{noticeText ?? DEFAULT_CONSENT_TEXT}</span>
           </label>
+          <p className="text-11 text-(--color-text-muted)">
+            {consentStampedAt
+              ? `Consent recorded on ${consentStampedAt} under the current notice.`
+              : 'Tick this with the resident present. The date is stamped by the server.'}
+          </p>
         </div>
       )}
 
-      {currentUrl ? (
+      {isPhoto && photoReuploadRequired && (
+        <div className="text-11 mb-3 rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-field-bg) p-2 text-(--color-text-secondary)">
+          {LEGACY_PHOTO_HINT}
+        </div>
+      )}
+
+      {hasStoredFile ? (
         <div className="mb-3 flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-field-bg) p-2">
           <div className="flex items-center gap-2 overflow-hidden">
             <FileText className="h-4 w-4 shrink-0 text-(--color-brand-600)" />
             <span className="truncate font-mono text-xs font-medium text-(--color-text-primary)">
-              {maskedId ? `${maskedId}` : isPhoto ? 'Profile Photo' : 'Identity Document'}
+              {fileLabel}
             </span>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            loading={isViewing}
-            onClick={handleViewSecureDocument}
-            className="shrink-0 text-xs text-(--color-brand-600) hover:text-(--color-brand-700)"
-          >
-            <ExternalLink className="mr-1 h-3.5 w-3.5" />
-            View Secure
-          </Button>
+          {canViewStoredFile && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              loading={isViewing}
+              onClick={handleViewSecureDocument}
+              className="shrink-0 text-xs text-(--color-brand-600) hover:text-(--color-brand-700)"
+            >
+              <ExternalLink className="mr-1 h-3.5 w-3.5" />
+              View Secure
+            </Button>
+          )}
         </div>
       ) : (
         <p className="mb-3 text-xs text-(--color-text-muted)">
@@ -344,7 +453,7 @@ export function DocumentUpload({
         ) : (
           <>
             <FileUp className="mr-1.5 h-3.5 w-3.5" />
-            {currentUrl ? 'Replace Document' : 'Upload Document'}
+            {hasStoredFile ? 'Replace Document' : 'Upload Document'}
           </>
         )}
       </Button>

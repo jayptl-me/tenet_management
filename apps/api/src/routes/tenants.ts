@@ -40,6 +40,17 @@ import {
   safeFilter,
 } from '../lib/routeUtils.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
+import {
+  IDENTITY_CONSENT_TEXT,
+  IDENTITY_CONSENT_VERSION,
+  hasCurrentIdentityConsent,
+  recordIdentityConsent,
+} from '../lib/identity-consent.js';
+import {
+  PRIVATE_PHOTO_TTL_SECONDS,
+  photoAccess,
+  redactTenantPhoto,
+} from '../lib/tenant-documents.js';
 import { getPgUpiConfig } from '../lib/upi.js';
 import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import {
@@ -158,12 +169,11 @@ const createTenantSchema = z.strictObject({
   monthlyRent: z.number().min(1000).max(50000),
   depositPaid: z.number().min(0).optional(),
   emergencyContact: emergencyContactSchema.optional(),
-  // No `aadhaarUrl` here on purpose. A tenant created with an arbitrary external
-  // "Aadhaar" URL had no storage review and no consent record, and
-  // `GET /:id/documents/:docType` then served that raw URL. Identity documents
-  // enter through POST /:id/documents (admin) or /me/documents (resident), which
-  // require a stored consent record and upload to the private bucket.
-  photoUrl: z.string().url().optional(),
+  // No `aadhaarUrl` or `photoUrl` here on purpose. A tenant created with an
+  // arbitrary external "Aadhaar" or photo URL had no storage review and no consent
+  // record, and the read routes then served that raw URL. Both enter through
+  // POST /:id/documents (admin) or /me/documents (resident), which store them
+  // privately and serve only a signed link.
   enquiryId: z.string().optional(),
   verificationProfile: verificationProfileSchema.optional(),
 });
@@ -263,7 +273,6 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
             passwordHash: temporaryPassword,
             role: 'tenant',
             isActive: true,
-            profilePhoto: body.photoUrl,
           },
         ],
         { session },
@@ -282,9 +291,6 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
             monthlyRent: body.monthlyRent,
             depositPaid: body.depositPaid ?? 0,
             emergencyContact: body.emergencyContact,
-            documents: {
-              photoUrl: body.photoUrl,
-            },
             verificationProfile: body.verificationProfile
               ? {
                   ...body.verificationProfile,
@@ -479,9 +485,12 @@ router.get('/', authGuard, adminOnly, async (c) => {
     ]);
   }
 
+  // Every row carries a signed photo link (private photos) or no photo URL at
+  // all (legacy public assets awaiting re-upload), never the stored URL.
+  const rows = data.map((row) => redactTenantPhoto(row as Record<string, unknown>));
   return c.json({
     success: true,
-    data,
+    data: rows,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
 });
@@ -500,7 +509,12 @@ router.get('/:id', authGuard, async (c) => {
     .lean();
   if (!tenant) return notFound(c, 'Tenant');
 
-  return c.json({ success: true, data: tenant });
+  // Replace the stored photo URL with a fresh signed link, or nothing when the
+  // photo is a legacy public asset. The stored URL never leaves the server.
+  return c.json({
+    success: true,
+    data: redactTenantPhoto(tenant as unknown as Record<string, unknown>),
+  });
 });
 
 // ── PUT /:id — update (admin only) — atomic room/bed transfer
@@ -1006,52 +1020,17 @@ router.post(
 // ── Shared KYC document upload pipeline (admin + tenant self-service) ──
 // Validates multipart fields, uploads private authenticated documents to Cloudinary,
 // overwrites previous assets without leaks, and writes an audit entry.
+//
+// The consent gate, its notice and its re-consent record live in
+// `lib/identity-consent.ts`. A stamp counts only when it names the current notice
+// version, so the old body-flag stamps no longer open an identity upload.
 
-// Version of the identity-verification consent text. Bump when the text changes.
-const IDENTITY_CONSENT_VERSION = 'identity-verification-v1';
-
-/**
- * A resident's identity-verification consent is a stored record, not a request
- * flag: it exists on the tenant with the server's own timestamp.
- *
- * Known limit, recorded rather than hidden: before this unit, the only write of
- * `consentGiven`/`consentTimestamp` was the client body flag, so every tenant who
- * ever uploaded with the box ticked already satisfies this test. For those
- * residents the gate changes nothing until a consent version is required. That is
- * a policy call put to the owner (A-026) - this comment does not claim the old
- * stamps named a consent text, because they never named one.
- */
-function hasStoredIdentityConsent(tenant: ITenantDocument): boolean {
-  const docs = tenant.documents;
-  return Boolean(docs?.consentGiven) && Boolean(docs?.consentTimestamp);
-}
-
-/**
- * Record the resident's identity-verification consent once: the first timestamp,
- * the version of the text agreed to, and who recorded it are kept, so a later call
- * can never re-collect consent or silently upgrade it to a new text.
- */
-function recordIdentityConsent(
-  tenant: ITenantDocument,
-  recorded: { recordedBy: string; recordedVia: 'resident' | 'office' },
-): {
-  consentTimestamp: Date;
-  consentVersion: string;
-} {
+/** Documents sub-document, created lazily the same way for every write below. */
+function ensureDocuments(tenant: ITenantDocument): NonNullable<ITenantDocument['documents']> {
   if (!tenant.documents) {
     (tenant as unknown as Record<string, unknown>).documents = {};
   }
-  const docs = tenant.documents;
-  const consentTimestamp = docs.consentTimestamp ?? new Date();
-  const consentVersion = docs.consentVersion ?? IDENTITY_CONSENT_VERSION;
-  docs.consentGiven = true;
-  docs.consentTimestamp = consentTimestamp;
-  docs.consentVersion = consentVersion;
-  // The artefact that says "the office attested on the resident's behalf" has to
-  // name who did it, or it is a timestamp with no evidence behind it.
-  docs.consentRecordedBy = docs.consentRecordedBy ?? recorded.recordedBy;
-  docs.consentRecordedVia = docs.consentRecordedVia ?? recorded.recordedVia;
-  return { consentTimestamp, consentVersion };
+  return tenant.documents;
 }
 
 async function handleKycUpload(
@@ -1099,23 +1078,30 @@ async function handleKycUpload(
 
     // The record is the resident's stored consent, never a client body flag.
     // Identity documents need it; a profile photo is not an identity document.
-    // This runs before any previous asset is deleted, so a refusal writes nothing.
-    if (docType !== 'photo' && !hasStoredIdentityConsent(tenant)) {
+    // A stamp counts only under the current notice, so a resident re-consents
+    // once after the notice version changes. This runs before any previous asset
+    // is deleted, so a refusal writes nothing.
+    if (docType !== 'photo' && !hasCurrentIdentityConsent(tenant.documents)) {
       throw new AppError(
-        'Identity verification consent has not been recorded for this resident.',
+        'Identity verification consent has not been recorded for this resident under the current notice.',
         409,
         'IDENTITY_CONSENT_REQUIRED',
-        { docType },
-        'Identity verification consent must be recorded before uploading an identity document.',
+        { docType, consentVersionRequired: IDENTITY_CONSENT_VERSION },
+        'Identity verification consent must be recorded again under the current notice before uploading an identity document.',
       );
     }
 
-    const isPrivate = docType !== 'photo';
+    // Every KYC asset is private: an identity document or a profile photo is
+    // served only through a short-lived signed link, never a public URL.
+    const isPrivate = true;
 
-    // Delete previous asset if overwriting to prevent storage leaks
+    // Delete previous asset if overwriting to prevent storage leaks.
     if (docType === 'photo') {
-      if (tenant.documents?.photoPublicId) {
-        await deleteKycDocument(tenant.documents.photoPublicId, false, false);
+      const previousPublicId = tenant.documents?.photoPublicId;
+      if (previousPublicId) {
+        // A photo uploaded before private storage lives under type: 'upload'.
+        // Deleting it as authenticated would leave the public asset in place.
+        await deleteKycDocument(previousPublicId, false, tenant.documents?.photoPrivate === true);
       }
     } else {
       if (tenant.documents?.idPublicId) {
@@ -1132,33 +1118,42 @@ async function handleKycUpload(
     const result = await uploadKycDocument(tenantId, docType, file, isPrivate);
 
     // Update tenant with document metadata
-    if (!tenant.documents) {
-      (tenant as unknown as Record<string, unknown>).documents = {};
-    }
+    const docs = ensureDocuments(tenant);
 
     if (docType === 'photo') {
-      tenant.documents.photoUrl = result.secure_url;
-      tenant.documents.photoPublicId = result.public_id;
+      docs.photoPublicId = result.public_id;
+      docs.photoFormat = result.format;
+      docs.photoPrivate = true;
+      // No URL is stored: the asset is private and every client gets a fresh
+      // signed link at read time. A stored URL would be either the public leak
+      // this unit removes or a raw private URL that does not open.
+      docs.photoUrl = undefined;
     } else {
-      tenant.documents.idType = docType as 'aadhaar' | 'passport' | 'voter_id' | 'driving_license';
-      tenant.documents.idUrl = result.secure_url;
-      tenant.documents.idPublicId = result.public_id;
+      docs.idType = docType as 'aadhaar' | 'passport' | 'voter_id' | 'driving_license';
+      docs.idUrl = result.secure_url;
+      docs.idPublicId = result.public_id;
       if (idNumberMasked) {
-        tenant.documents.idNumberMasked = idNumberMasked;
+        docs.idNumberMasked = idNumberMasked;
       }
       // Backward compatibility for aadhaar
       if (docType === 'aadhaar') {
-        tenant.documents.aadhaarUrl = result.secure_url;
-        tenant.documents.aadhaarPublicId = result.public_id;
+        docs.aadhaarUrl = result.secure_url;
+        docs.aadhaarPublicId = result.public_id;
       }
     }
     // A successful fresh upload needs the office to review it again. Set here,
     // with the rest of the document mutation, so a refused upload writes nothing.
     if (isSelfService) {
-      tenant.documents.isVerified = false;
-      tenant.documents.verifiedAt = undefined;
+      docs.isVerified = false;
+      docs.verifiedAt = undefined;
     }
     await tenant.save();
+
+    // The signed link is the only thing a client may be given; `secure_url` for a
+    // private asset does not open, so a notification must carry the signed one.
+    const viewUrl = isPrivate
+      ? generatePrivateDocumentUrl(result.public_id, result.format, 600)
+      : result.secure_url;
 
     // Notify all active admins so uploaded KYC documents get reviewed
     if (isSelfService) {
@@ -1186,7 +1181,8 @@ async function handleKycUpload(
             data: {
               tenantId,
               docType,
-              url: result.secure_url,
+              // A signed, expiring link; never the raw stored URL.
+              url: viewUrl,
             },
             sendPush: true,
           });
@@ -1217,10 +1213,6 @@ async function handleKycUpload(
 
     logger.info({ tenantId, docType, isPrivate }, 'Tenant document uploaded');
 
-    const viewUrl = isPrivate
-      ? generatePrivateDocumentUrl(result.public_id, result.format, 600)
-      : result.secure_url;
-
     return c.json({
       success: true,
       data: {
@@ -1241,9 +1233,67 @@ async function handleKycUpload(
   }
 }
 
-// ── POST /me/documents/consent — resident records identity-verification consent ──
-// Recorded once, stamped by the server with its own timestamp and the version of
-// the text agreed to. An upload reads this record; it never creates it.
+// ── Identity-verification consent: notice, state and recording ──
+const CONSENT_NOTICE = { version: IDENTITY_CONSENT_VERSION, text: IDENTITY_CONSENT_TEXT } as const;
+
+/** What a client shows and what it needs to do before an identity upload. */
+function consentState(docs: ITenantDocument['documents'] | undefined) {
+  const current = hasCurrentIdentityConsent(docs);
+  return {
+    notice: CONSENT_NOTICE,
+    consentGiven: current,
+    consentTimestamp: docs?.consentTimestamp ?? null,
+    consentVersion: docs?.consentVersion ?? null,
+    needsConsent: !current,
+  };
+}
+
+/**
+ * Record consent under the current notice and audit it. A repeat under the same
+ * version is a no-op (the first timestamp stands); a version change re-records.
+ */
+async function recordConsentForTenant(
+  tenant: ITenantDocument,
+  recordedBy: string,
+  recordedVia: 'resident' | 'office',
+) {
+  const docs = ensureDocuments(tenant);
+  const result = recordIdentityConsent(docs, { recordedBy, recordedVia });
+  if (result.changed) {
+    await tenant.save();
+    try {
+      const { writeAuditLog } = await import('../lib/write-audit-log.js');
+      await writeAuditLog({
+        userId: recordedBy,
+        action: 'update',
+        resource: 'tenant_identity_consent',
+        resourceId: String(tenant._id),
+        details: {
+          version: result.consentVersion,
+          via: recordedVia,
+          reconsented: result.reconsented,
+        },
+      });
+    } catch (err) {
+      // The consent record is saved; the audit trail for it is not allowed to
+      // fail silently, because it is the evidence that the consent happened.
+      logger.warn(
+        { err, tenantId: String(tenant._id) },
+        'identity consent recorded but its audit entry failed',
+      );
+    }
+  }
+  return {
+    notice: CONSENT_NOTICE,
+    consentGiven: true,
+    consentTimestamp: result.consentTimestamp,
+    consentVersion: result.consentVersion,
+    needsConsent: false,
+    reconsented: result.reconsented,
+  };
+}
+
+// ── POST /me/documents/consent — resident re-consents under the current notice ──
 router.post('/me/documents/consent', authGuard, async (c) => {
   const user = c.get('user');
   if (user?.role !== 'tenant') {
@@ -1259,43 +1309,33 @@ router.post('/me/documents/consent', authGuard, async (c) => {
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
   if (!tenant) return notFound(c, 'Tenant profile');
 
-  const recorded = recordIdentityConsent(tenant, {
-    recordedBy: String(user.sub),
-    recordedVia: 'resident',
-  });
-  await tenant.save();
+  const data = await recordConsentForTenant(tenant, String(user.sub), 'resident');
+  return c.json({ success: true, data });
+});
 
-  try {
-    const { writeAuditLog } = await import('../lib/write-audit-log.js');
-    await writeAuditLog({
-      userId: user.sub,
-      action: 'update',
-      resource: 'tenant_identity_consent',
-      resourceId: String(tenant._id),
-      details: { version: recorded.consentVersion },
-    });
-  } catch (err) {
-    // The consent record is saved; the audit trail for it is not allowed to fail
-    // silently, because it is the evidence that the consent happened.
-    logger.warn(
-      { err, tenantId: String(tenant._id) },
-      'identity consent recorded but its audit entry failed',
+// ── GET /me/documents/consent — the notice and this resident's consent state ──
+router.get('/me/documents/consent', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can read document consent.' },
+      },
+      403,
     );
   }
 
-  return c.json({
-    success: true,
-    data: {
-      consentGiven: true,
-      consentTimestamp: recorded.consentTimestamp,
-      consentVersion: recorded.consentVersion,
-    },
-  });
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  if (!tenant) return notFound(c, 'Tenant profile');
+
+  return c.json({ success: true, data: consentState(tenant.documents) });
 });
 
 // ── POST /:id/documents/consent — office records the resident's consent ──
 // The office attests on the resident's behalf at the desk; the server still owns
-// the timestamp and version, and a later call never overwrites the first record.
+// the timestamp and version, and a version change re-records rather than
+// silently upgrading an old stamp.
 router.post('/:id/documents/consent', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) throw new ValidationError('Invalid tenant ID');
@@ -1303,37 +1343,20 @@ router.post('/:id/documents/consent', authGuard, adminOnly, async (c) => {
   const tenant = await Tenant.findById(id);
   if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
 
-  const recorded = recordIdentityConsent(tenant, {
-    recordedBy: (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system',
-    recordedVia: 'office',
-  });
-  await tenant.save();
+  const recordedBy = (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system';
+  const data = await recordConsentForTenant(tenant, recordedBy, 'office');
+  return c.json({ success: true, data });
+});
 
-  try {
-    const { writeAuditLog } = await import('../lib/write-audit-log.js');
-    await writeAuditLog({
-      userId: (c.get('user') as { sub?: string } | undefined)?.sub ?? 'system',
-      action: 'update',
-      resource: 'tenant_identity_consent',
-      resourceId: String(tenant._id),
-      details: { version: recorded.consentVersion, via: 'office' },
-    });
-  } catch (err) {
-    // Never swallow the audit of an office attesting consent on a resident's behalf.
-    logger.warn(
-      { err, tenantId: String(tenant._id) },
-      'office-recorded identity consent saved but its audit entry failed',
-    );
-  }
+// ── GET /:id/documents/consent — the notice and this resident's consent state ──
+router.get('/:id/documents/consent', authGuard, adminOnly, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
-  return c.json({
-    success: true,
-    data: {
-      consentGiven: true,
-      consentTimestamp: recorded.consentTimestamp,
-      consentVersion: recorded.consentVersion,
-    },
-  });
+  const tenant = await Tenant.findById(id);
+  if (!tenant) return notFound(c, 'Tenant');
+
+  return c.json({ success: true, data: consentState(tenant.documents) });
 });
 
 // ── POST /me/documents — tenant self-service KYC upload ──
@@ -1453,18 +1476,49 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
   if (!tenant) return notFound(c, 'Tenant');
 
   if (docType === 'photo') {
-    const photoUrl = tenant.documents?.photoUrl;
-    if (!photoUrl) {
+    const access = photoAccess(tenant.documents);
+    if (access.state === 'none') {
       return notFound(c, 'Profile photo');
     }
+    // A photo uploaded before private storage is a public asset. It is never
+    // served and its stored URL is never returned; the resident re-uploads it into
+    // the private pipeline instead.
+    if (access.state === 'legacy-public') {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'PHOTO_REUPLOAD_REQUIRED',
+            message:
+              'This photo was stored before private photo storage. Upload it again to view it here; the old public link is no longer served.',
+          },
+        },
+        409,
+      );
+    }
+    // The photo is private but this server cannot mint a link (storage not
+    // configured). That is a temporary outage, not a reason to re-upload.
+    if (access.state === 'signing-unavailable' || !access.signedUrl) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'STORAGE_UNAVAILABLE',
+            message: 'The private photo link is temporarily unavailable. Please try again later.',
+          },
+        },
+        503,
+      );
+    }
     if (c.req.query('redirect') === 'true') {
-      return c.redirect(photoUrl);
+      return c.redirect(access.signedUrl);
     }
     return c.json({
       success: true,
       data: {
         docType: 'photo',
-        url: photoUrl,
+        url: access.signedUrl,
+        expiresInSeconds: PRIVATE_PHOTO_TTL_SECONDS,
         isVerified: tenant.documents?.isVerified ?? false,
       },
     });
@@ -1477,15 +1531,29 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
     return notFound(c, 'Identity document');
   }
 
+  // An identity document stored before private storage has only a public
+  // `idUrl`/`aadhaarUrl` and no public id. That URL is permanent and unsigned, so
+  // it is never served and never redirected to: the caller is asked to re-upload,
+  // the same answer the legacy photo gets. Only a public id can mint a signed,
+  // short-lived link.
+  if (!publicId) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'DOCUMENT_REUPLOAD_REQUIRED',
+          message:
+            'This identity document was stored before private document storage. Upload it again to view it here; the old public link is no longer served.',
+        },
+      },
+      409,
+    );
+  }
+
   const isPdf = rawUrl ? rawUrl.toLowerCase().endsWith('.pdf') : false;
   const format = isPdf ? 'pdf' : 'jpg';
 
-  let signedUrl = '';
-  if (publicId) {
-    signedUrl = generatePrivateDocumentUrl(publicId, format, 600);
-  } else if (rawUrl) {
-    signedUrl = rawUrl;
-  }
+  const signedUrl = generatePrivateDocumentUrl(publicId, format, 600);
 
   if (!signedUrl) {
     return c.json(
@@ -1512,7 +1580,10 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
       expiresInSeconds: 600,
       idNumberMasked: tenant.documents?.idNumberMasked,
       isVerified: tenant.documents?.isVerified ?? false,
-      consentGiven: tenant.documents?.consentGiven ?? false,
+      // The route must not report an old stamp as today's consent: the same rule
+      // the upload gate uses, so an admin reads "consent recorded" only when the
+      // resident agreed to the current notice.
+      consentGiven: hasCurrentIdentityConsent(tenant.documents),
       consentTimestamp: tenant.documents?.consentTimestamp,
     },
   });
@@ -1557,11 +1628,16 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
 
   const upiConfig = await getPgUpiConfig();
 
-  // If photo is stored in authenticated mode, generate a temporary signed URL
-  let photoUrl = t.documents?.photoUrl;
-  if (t.documents?.photoPublicId && !photoUrl) {
-    photoUrl = generatePrivateDocumentUrl(t.documents.photoPublicId, 'jpg', 3600);
-  }
+  // A private photo is signed for this one-hour document; a legacy public photo
+  // is left out rather than embedding a public URL in a generated PDF.
+  const photoUrl =
+    t.documents?.photoPrivate === true && t.documents?.photoPublicId
+      ? generatePrivateDocumentUrl(
+          t.documents.photoPublicId,
+          t.documents.photoFormat || 'jpg',
+          3600,
+        )
+      : undefined;
 
   const pdfProps = {
     generatedOnLabel: new Date().toLocaleDateString('en-IN'),

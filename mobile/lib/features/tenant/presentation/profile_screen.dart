@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
+import '../data/tenant_repository.dart' show IdentityConsentState;
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
 import '../../../core/widgets/toast.dart';
@@ -20,12 +21,10 @@ enum _DocSource { gallery, camera, pdfFile }
 class _IdConfigResult {
   final String docType;
   final String? maskedId;
-  final bool consent;
 
   const _IdConfigResult({
     required this.docType,
     this.maskedId,
-    required this.consent,
   });
 }
 
@@ -210,11 +209,17 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
 
   // ── KYC document upload ──────────────────────────────────
 
-  Future<_IdConfigResult?> _chooseIdDetails(String currentDocType) async {
+  Future<_IdConfigResult?> _chooseIdDetails(
+    String currentDocType,
+    IdentityConsentState consentState,
+  ) async {
     String selectedType =
         currentDocType == 'photo' ? 'aadhaar' : currentDocType;
     final idController = TextEditingController();
-    bool consent = true;
+    // The box starts empty. A resident consents by ticking it; the office or an
+    // earlier session cannot tick it for them, and the upload never starts
+    // without the server holding today's consent.
+    bool consent = !consentState.needsConsent;
 
     return showModalBottomSheet<_IdConfigResult>(
       context: context,
@@ -312,39 +317,60 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Checkbox(
-                    value: consent,
-                    onChanged: (val) {
-                      setModalState(() => consent = val ?? true);
-                    },
-                  ),
-                  const Expanded(
-                    child: Text(
-                      'I give statutory consent to store this document for police tenant verification under Section 223 BNS.',
-                      style: TextStyle(fontSize: 11),
+              if (consentState.needsConsent) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Checkbox(
+                      value: consent,
+                      onChanged: (val) {
+                        setModalState(() => consent = val ?? false);
+                      },
                     ),
+                    Expanded(
+                      child: Text(
+                        consentState.text.isNotEmpty
+                            ? consentState.text
+                            : 'I give statutory consent to store this document for police tenant verification under Section 223 BNS.',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  ],
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(left: 4, top: 2),
+                  child: Text(
+                    'You are consenting again under the current notice. The date is recorded on the server and the office can see it.',
+                    style: TextStyle(fontSize: 10, color: Colors.black54),
                   ),
-                ],
-              ),
+                ),
+              ] else
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(
+                    consentState.consentTimestamp != null
+                        ? 'Consent recorded on ${_consentDate(consentState.consentTimestamp!)}.'
+                        : 'Consent recorded.',
+                    style: const TextStyle(fontSize: 11, color: Colors.black54),
+                  ),
+                ),
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
-                  onPressed: () {
-                    Navigator.pop(
-                      sheetCtx,
-                      _IdConfigResult(
-                        docType: selectedType,
-                        maskedId: idController.text.trim().isNotEmpty
-                            ? idController.text.trim()
-                            : null,
-                        consent: consent,
-                      ),
-                    );
-                  },
+                  onPressed: consentState.needsConsent && !consent
+                      ? null
+                      : () {
+                          Navigator.pop(
+                            sheetCtx,
+                            _IdConfigResult(
+                              docType: selectedType,
+                              maskedId: idController.text.trim().isNotEmpty
+                                  ? idController.text.trim()
+                                  : null,
+                            ),
+                          );
+                        },
                   child: const Text('Continue to Select File'),
                 ),
               ),
@@ -391,17 +417,38 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         type: isError ? ToastType.error : ToastType.success);
   }
 
+  String _consentDate(DateTime d) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final local = d.toLocal();
+    return '${local.day} ${months[local.month - 1]} ${local.year}';
+  }
+
   Future<void> _uploadDocument(String docType) async {
     String finalDocType = docType;
     String? maskedId;
-    bool consent = true;
+    var needsConsent = false;
 
     if (docType != 'photo') {
-      final config = await _chooseIdDetails(docType);
+      // Ask the server what notice is current and whether this resident has
+      // already consented under it. The app shows the server's own words.
+      IdentityConsentState consentState;
+      try {
+        consentState = await ref.read(tenantRepositoryProvider).identityConsentState();
+      } catch (e) {
+        if (!mounted) return;
+        _showSnack(userErrorMessage(e), isError: true);
+        return;
+      }
+      if (!mounted) return;
+      needsConsent = consentState.needsConsent;
+
+      final config = await _chooseIdDetails(docType, consentState);
       if (config == null || !mounted) return;
       finalDocType = config.docType;
       maskedId = config.maskedId;
-      consent = config.consent;
     }
 
     final allowPdf = finalDocType != 'photo';
@@ -445,11 +492,16 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
 
     setState(() => _uploadingDoc = finalDocType);
     try {
+      // Record consent before the file leaves the phone: the server refuses an
+      // identity upload with no stored consent under the current notice, and
+      // this is the one place the resident actually agrees.
+      if (needsConsent) {
+        await ref.read(tenantRepositoryProvider).recordIdentityConsent();
+      }
       final url = await ref.read(tenantRepositoryProvider).uploadKycDocument(
             filePath,
             finalDocType,
             idNumberMasked: maskedId,
-            consentGiven: consent,
           );
       if (!mounted) return;
       setState(() {
@@ -718,7 +770,11 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
 
     final docType = docs?['idType']?.toString() ?? 'aadhaar';
     final idOnFile = docs?['idUrl'] != null || docs?['aadhaarUrl'] != null;
-    final photoOnFile = docs?['photoUrl'] != null;
+    // `photoAvailable` covers a private photo (served as a signed link in
+    // `photoUrl`) and a legacy public one, which is deliberately not linkable.
+    final photoOnFile =
+        docs?['photoAvailable'] == true || docs?['photoUrl'] != null;
+    final photoReuploadRequired = docs?['photoReuploadRequired'] == true;
     final kycVerified = docs?['isVerified'] == true;
     final maskedId = docs?['idNumberMasked']?.toString();
 
@@ -1015,6 +1071,14 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                   isUploaded: photoOnFile,
                   icon: Icons.account_box_outlined,
                 ),
+                if (photoReuploadRequired)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6, left: 4, right: 4),
+                    child: Text(
+                      'Your photo was saved in the old public format. Upload it once more so it is stored privately.',
+                      style: TextStyle(fontSize: 11, color: Colors.black54),
+                    ),
+                  ),
                 const Divider(height: 20),
                 Text(
                   'Uploads are reviewed by the PG manager. Replacing a document '
