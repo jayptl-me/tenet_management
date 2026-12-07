@@ -52,3 +52,14 @@ docs/CREDENTIALS.md
 
 # agent lane claim files are per-worktree scratch, never part of a commit
 .lane-claim
+
+# 2026-12-07 (Jay's pick A): a receipt is text. Audit screenshots, clips and run logs stay
+# on disk and out of the repo, so every work tree stops carrying them.
+docs/audit/**/*.png
+docs/audit/**/*.jpg
+docs/audit/**/*.jpeg
+docs/audit/**/*.webp
+docs/audit/**/*.webm
+docs/audit/**/*.mp4
+docs/audit/**/*.mov
+docs/audit/**/*.log
