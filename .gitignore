@@ -52,3 +52,9 @@ docs/CREDENTIALS.md
 
 # agent lane claim files are per-worktree scratch, never part of a commit
 .lane-claim
+
+# Repo trim 2026-12-07: moved audit/research/generated bulk out of the product repo.
+/docs/audit/captures/**
+!/docs/audit/captures/README-archived.md
+!/docs/audit/captures/archive/2026-12-01/theme-softClay-home-light.png
+!/docs/audit/captures/archive/2026-12-01/theme-calmTeal-home-light.png
