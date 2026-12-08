@@ -1,7 +1,0 @@
-sha: 3c6d5caf7269f9018a4ed5379415b2cc6a686a09
-source_sha: 3c6d5caf7269f9018a4ed5379415b2cc6a686a09
-built_at: 2026-12-03T06:10:45.000Z
-surface: tenant
-admin_command: exact 3c6d5caf7269f9018a4ed5379415b2cc6a686a09 clean clone, bun run start on port 3001
-portal_command: exact 3c6d5caf7269f9018a4ed5379415b2cc6a686a09 clean clone, flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1, python http.server on port 8081
-screens: batch-tenant-state-denied,batch-tenant-state-empty,batch-tenant-state-error,batch-tenant-state-loading
