@@ -1,8 +1,0 @@
-sha: 26c89bed0fd026d18a7df1da91082a8107496863
-source_sha: 26c89bed0fd026d18a7df1da91082a8107496863
-built_at: 2026-12-03T00:02:26Z
-admin_command: mv apps/web/.next /tmp/tenet-next-backup-<sha>-<time> && (cd apps/web && bun run build) && (cd apps/web && bun run start)
-portal_command: (cd mobile && flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1) && python3 -m http.server 8080 --directory mobile/build/web
-admin_pid: 1317276
-portal_pid: 1317667
-screens: batch-admin-dashboard,batch-admin-floors-list,batch-admin-invoices-list,batch-admin-menus-list,batch-admin-payments-list,batch-admin-rooms-detail,batch-admin-rooms-list

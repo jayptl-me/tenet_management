@@ -1,7 +1,0 @@
-sha: 1cc47623fb340bb3cc8698fd99a2a2cc14b70d5b
-source_sha: 1cc47623fb340bb3cc8698fd99a2a2cc14b70d5b
-built_at: 2026-12-03T07:22:12.952Z
-surface: tenant
-capture_status: skipped
-reason: this additive batch proves the two repaired admin states only; no tenant image was rendered or claimed
-screens:

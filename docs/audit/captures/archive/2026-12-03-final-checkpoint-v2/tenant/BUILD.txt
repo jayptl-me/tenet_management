@@ -1,8 +1,0 @@
-sha: d57dbce69a6476281a77dee4353c022cbc45f490
-source_sha: d57dbce69a6476281a77dee4353c022cbc45f490
-built_at: 2026-12-03T00:27:22Z
-admin_command: mv apps/web/.next /tmp/tenet-next-backup-<sha>-<time> && (cd apps/web && bun run build) && (cd apps/web && bun run start)
-portal_command: (cd mobile && flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1) && python3 -m http.server 8080 --directory mobile/build/web
-admin_pid: 1334117
-portal_pid: 1338988
-screens: batch-tenant-phone-attendance,batch-tenant-phone-complaints,batch-tenant-phone-home,batch-tenant-phone-laundry,batch-tenant-phone-notices,batch-tenant-phone-payments,batch-tenant-phone-profile,batch-tenant-phone-room
