@@ -1,8 +1,0 @@
-sha: 2c91f3bb4774d53be7e8cfede404fec51cde8060
-source_sha: 2c91f3bb4774d53be7e8cfede404fec51cde8060
-built_at: 2026-12-03T01:03:12Z
-admin_command: mv apps/web/.next /tmp/tenet-next-backup-<sha>-<time> && (cd apps/web && bun run build) && (cd apps/web && bun run start)
-portal_command: (cd mobile && flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1) && python3 -m http.server 8080 --directory mobile/build/web
-admin_pid: 1364620
-portal_pid: 1365012
-screens: batch-tenant-phone-attendance,batch-tenant-phone-complaint-detail,batch-tenant-phone-complaints,batch-tenant-phone-dues,batch-tenant-phone-electricity,batch-tenant-phone-home,batch-tenant-phone-invoice-detail,batch-tenant-phone-invoices,batch-tenant-phone-laundry,batch-tenant-phone-leaves,batch-tenant-phone-meals,batch-tenant-phone-more,batch-tenant-phone-notices,batch-tenant-phone-notifications,batch-tenant-phone-payments,batch-tenant-phone-profile,batch-tenant-phone-room,batch-tenant-phone-services,batch-tenant-phone-settings,batch-tenant-phone-visitors,batch-tenant-phone-washing-machines
