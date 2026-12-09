@@ -17,6 +17,10 @@ export interface PhotoFields {
   photoPublicId?: string;
   photoPrivate?: boolean;
   photoFormat?: string;
+  idUrl?: string;
+  aadhaarUrl?: string;
+  idPublicId?: string;
+  aadhaarPublicId?: string;
   [key: string]: unknown;
 }
 
@@ -67,6 +71,32 @@ export function photoAccess(docs?: PhotoFields | null): PhotoAccess {
   return { available: true, state: 'legacy-public', reuploadRequired: true };
 }
 
+export interface IdentityAccess {
+  /** A public id exists, so the signed document route can mint a link. */
+  available: boolean;
+  /** A stored legacy URL exists but no public id: upload it again. */
+  reuploadRequired: boolean;
+}
+
+/**
+ * Resolve how a stored identity document may be shown, from the DB-side
+ * fields before any redaction. Mirrors `photoAccess` naming: `available`
+ * means a signed link can be minted, `reuploadRequired` means only a
+ * legacy public URL is stored. Existence on file is
+ * `available || reuploadRequired`.
+ */
+export function identityAccess(docs?: PhotoFields | null): IdentityAccess {
+  const hasPublicId = Boolean(docs?.idPublicId || docs?.aadhaarPublicId);
+  if (hasPublicId) {
+    return { available: true, reuploadRequired: false };
+  }
+  const hasStoredUrl = Boolean(docs?.idUrl || docs?.aadhaarUrl);
+  if (hasStoredUrl) {
+    return { available: false, reuploadRequired: true };
+  }
+  return { available: false, reuploadRequired: false };
+}
+
 /**
  * The Cloudinary public id of a public `upload` URL, or null when the URL is not
  * one. Used to destroy the legacy asset when a resident uploads a replacement: the
@@ -107,6 +137,7 @@ export function redactTenantPhoto<T extends { documents?: PhotoFields | null | u
   if (!docs) return tenant as Record<string, unknown>;
 
   const access = photoAccess(docs);
+  const idAccess = identityAccess(docs);
   // Drop the stored photoUrl unconditionally: for a legacy public asset it is the
   // leak, and for a private asset it is a raw URL that does not open. The storage
   // handles go too: a public cloud name plus `photoPublicId` rebuilds the very URL
@@ -116,6 +147,8 @@ export function redactTenantPhoto<T extends { documents?: PhotoFields | null | u
   // row they are the permanent public link, and for a private asset the raw stored
   // URL is never the link a client opens — viewing goes through the signed
   // document route, so the stored value never belongs in a tenant payload.
+  // Clients read `idAvailable` / `idReuploadRequired` for identity existence:
+  // a public id mints a signed link, a stored URL alone needs a re-upload.
   const {
     photoUrl: _storedPhotoUrl,
     photoPublicId: _photoPublicId,
@@ -134,6 +167,8 @@ export function redactTenantPhoto<T extends { documents?: PhotoFields | null | u
       photoUrl: access.signedUrl,
       photoAvailable: access.available,
       photoReuploadRequired: access.reuploadRequired,
+      idAvailable: idAccess.available,
+      idReuploadRequired: idAccess.reuploadRequired,
     },
   };
 }
