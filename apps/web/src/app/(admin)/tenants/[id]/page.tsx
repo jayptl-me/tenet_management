@@ -574,9 +574,7 @@ export default function TenantDetailPage() {
   const hasIdDocument = Boolean(
     tenant?.documents?.idAvailable || tenant?.documents?.idReuploadRequired,
   );
-  const hasPhoto = Boolean(
-    tenant?.documents?.photoAvailable || tenant?.documents?.photoUrl,
-  );
+  const hasPhoto = Boolean(tenant?.documents?.photoAvailable || tenant?.documents?.photoUrl);
   const canVerifyKyc = hasIdDocument && hasPhoto && !tenant?.documents?.isVerified;
 
   return (

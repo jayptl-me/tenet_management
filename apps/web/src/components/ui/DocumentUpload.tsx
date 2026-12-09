@@ -480,7 +480,9 @@ export function DocumentUpload({
         size="sm"
         loading={isUploading}
         disabled={uploadBlocked(isPhoto, consentGiven, noticeState)}
-        aria-describedby={uploadBlocked(isPhoto, consentGiven, noticeState) ? consentTextId : undefined}
+        aria-describedby={
+          uploadBlocked(isPhoto, consentGiven, noticeState) ? consentTextId : undefined
+        }
         onClick={() => fileInputRef.current?.click()}
         className="w-full justify-center"
       >
