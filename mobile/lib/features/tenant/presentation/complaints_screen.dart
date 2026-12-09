@@ -585,348 +585,356 @@ class _RaiseComplaintBottomSheetState
         color: Theme.of(context).colorScheme.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.9,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // ── Drag Handle ──
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(top: 12, bottom: 8),
-              decoration: BoxDecoration(
-                color: colorScheme.outlineVariant,
-                borderRadius: BorderRadius.circular(2),
+      // Full-bleed by design: every row below pads itself 20, so the wrapper
+      // only clears the home indicator and the keyboard.
+      child: PortalSheetBody(
+        top: 0,
+        horizontal: 0,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // ── Drag Handle ──
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(top: 12, bottom: 8),
+                decoration: BoxDecoration(
+                  color: colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
-          ),
 
-          // ── Sheet Header ──
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
+            // ── Sheet Header ──
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Raise an Issue',
+                          style:
+                              Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Staff will review and resolve this based on PG SLA.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(false),
+                    icon: const Icon(Icons.close),
+                    tooltip: 'Cancel',
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+
+            // ── Form Body (Scrollable) ──
+            Flexible(
+              child: SingleChildScrollView(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                child: Form(
+                  key: _formKey,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Raise an Issue',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Staff will review and resolve this based on PG SLA.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Cancel',
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
-
-          // ── Form Body (Scrollable) ──
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_sheetError != null) ...[
-                      ErrorBanner(message: _sheetError!),
-                      const SizedBox(height: 14),
-                    ],
-
-                    // ── Category Selection Grid ──
-                    Text(
-                      'SELECT CATEGORY',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: colorScheme.outline,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: _categories.map((cat) {
-                        final isSelected = _category == cat.$1;
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () {
-                            setState(() {
-                              _category = cat.$1;
-                              if (_titleController.text.isEmpty ||
-                                  _titleController.text
-                                      .startsWith('Issue with ')) {
-                                _titleController.text = 'Issue with ${cat.$2}';
-                              }
-                            });
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 150),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppTheme.brand.withValues(alpha: 0.1)
-                                  : colorScheme.surfaceContainerLowest,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isSelected
-                                    ? AppTheme.brand
-                                    : colorScheme.outlineVariant
-                                        .withValues(alpha: 0.5),
-                                width: isSelected ? 1.5 : 1,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  cat.$3,
-                                  size: 16,
-                                  color: isSelected
-                                      ? AppTheme.brand
-                                      : colorScheme.onSurfaceVariant,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  cat.$2,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: isSelected
-                                        ? AppTheme.brand
-                                        : colorScheme.onSurface,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // ── Priority Selector ──
-                    Text(
-                      'URGENCY / PRIORITY',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: colorScheme.outline,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: _priorities.map((prio) {
-                        final isSelected = _priority == prio;
-                        return Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 3),
-                            child: ChoiceChip(
-                              label: Center(
-                                child: Text(
-                                  prio.toUpperCase(),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: isSelected ? Colors.white : null,
-                                  ),
-                                ),
-                              ),
-                              selected: isSelected,
-                              showCheckmark: false,
-                              selectedColor: prio == 'urgent'
-                                  ? AppTheme.danger
-                                  : prio == 'high'
-                                      ? AppTheme.warning
-                                      : AppTheme.brand,
-                              onSelected: (_) =>
-                                  setState(() => _priority = prio),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // ── Title Input ──
-                    TextFormField(
-                      controller: _titleController,
-                      textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Issue Title',
-                        hintText: 'Brief summary (e.g. WiFi connection drops)',
-                        prefixIcon: Icon(Icons.title, size: 18),
-                      ),
-                      validator: (v) {
-                        if (v == null || v.trim().length < 5) {
-                          return 'Title must be at least 5 characters';
-                        }
-                        if (v.trim().length > 200) {
-                          return 'Title cannot exceed 200 characters';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 14),
-
-                    // ── Description Input ──
-                    TextFormField(
-                      controller: _descController,
-                      maxLines: 3,
-                      textInputAction: TextInputAction.newline,
-                      decoration: const InputDecoration(
-                        labelText: 'Description',
-                        hintText:
-                            'Provide details, symptoms, and exact location...',
-                        alignLabelWithHint: true,
-                      ),
-                      validator: (v) {
-                        if (v == null || v.trim().length < 10) {
-                          return 'Description must be at least 10 characters';
-                        }
-                        if (v.trim().length > 2000) {
-                          return 'Description cannot exceed 2000 characters';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-
-                    // ── Photo Evidence URLs ──
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'PHOTO EVIDENCE (${_photos.length}/5)',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.8,
-                            color: colorScheme.outline,
-                          ),
-                        ),
-                        if (_photos.length < 5)
-                          Text(
-                            'Stored securely',
-                            style: TextStyle(
-                                fontSize: 11, color: colorScheme.outline),
-                          ),
+                      if (_sheetError != null) ...[
+                        ErrorBanner(message: _sheetError!),
+                        const SizedBox(height: 14),
                       ],
-                    ),
-                    const SizedBox(height: 8),
 
-                    if (_photos.isNotEmpty) ...[
+                      // ── Category Selection Grid ──
+                      Text(
+                        'SELECT CATEGORY',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: colorScheme.outline,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
-                        children: _photos.asMap().entries.map((entry) {
-                          final idx = entry.key;
-                          final url = entry.value;
-                          return Tooltip(
-                            message: url,
-                            child: Chip(
-                              avatar: const Icon(Icons.image, size: 16),
-                              label: Text(
-                                'Photo ${idx + 1}',
-                                style: const TextStyle(fontSize: 12),
+                        children: _categories.map((cat) {
+                          final isSelected = _category == cat.$1;
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              setState(() {
+                                _category = cat.$1;
+                                if (_titleController.text.isEmpty ||
+                                    _titleController.text
+                                        .startsWith('Issue with ')) {
+                                  _titleController.text =
+                                      'Issue with ${cat.$2}';
+                                }
+                              });
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 150),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? AppTheme.brand.withValues(alpha: 0.1)
+                                    : colorScheme.surfaceContainerLowest,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? AppTheme.brand
+                                      : colorScheme.outlineVariant
+                                          .withValues(alpha: 0.5),
+                                  width: isSelected ? 1.5 : 1,
+                                ),
                               ),
-                              onDeleted: () {
-                                setState(() => _photos.removeAt(idx));
-                              },
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    cat.$3,
+                                    size: 16,
+                                    color: isSelected
+                                        ? AppTheme.brand
+                                        : colorScheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    cat.$2,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: isSelected
+                                          ? AppTheme.brand
+                                          : colorScheme.onSurface,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           );
                         }).toList(),
                       ),
-                      const SizedBox(height: 8),
-                    ],
+                      const SizedBox(height: 18),
 
-                    if (_photos.length < 5)
-                      OutlinedButton.icon(
-                        onPressed: _addPhoto,
-                        icon: const Icon(Icons.add_photo_alternate_outlined,
-                            size: 18),
-                        label: const Text('Choose photo'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                      // ── Priority Selector ──
+                      Text(
+                        'URGENCY / PRIORITY',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: colorScheme.outline,
                         ),
                       ),
-                    const SizedBox(height: 24),
-
-                    // ── Action Buttons ──
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: _submitting
-                                ? null
-                                : () => Navigator.of(context).pop(false),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: _priorities.map((prio) {
+                          final isSelected = _priority == prio;
+                          return Expanded(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 3),
+                              child: ChoiceChip(
+                                label: Center(
+                                  child: Text(
+                                    prio.toUpperCase(),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: isSelected ? Colors.white : null,
+                                    ),
+                                  ),
+                                ),
+                                selected: isSelected,
+                                showCheckmark: false,
+                                selectedColor: prio == 'urgent'
+                                    ? AppTheme.danger
+                                    : prio == 'high'
+                                        ? AppTheme.warning
+                                        : AppTheme.brand,
+                                onSelected: (_) =>
+                                    setState(() => _priority = prio),
                               ),
                             ),
-                            child: const Text('Cancel'),
-                          ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 18),
+
+                      // ── Title Input ──
+                      TextFormField(
+                        controller: _titleController,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Issue Title',
+                          hintText:
+                              'Brief summary (e.g. WiFi connection drops)',
+                          prefixIcon: Icon(Icons.title, size: 18),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          flex: 2,
-                          child: FilledButton(
-                            onPressed: _submitting ? null : _submit,
-                            child: _submitting
-                                ? const SizedBox(
-                                    height: 20,
-                                    width: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text('Submit Complaint'),
-                          ),
+                        validator: (v) {
+                          if (v == null || v.trim().length < 5) {
+                            return 'Title must be at least 5 characters';
+                          }
+                          if (v.trim().length > 200) {
+                            return 'Title cannot exceed 200 characters';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+
+                      // ── Description Input ──
+                      TextFormField(
+                        controller: _descController,
+                        maxLines: 3,
+                        textInputAction: TextInputAction.newline,
+                        decoration: const InputDecoration(
+                          labelText: 'Description',
+                          hintText:
+                              'Provide details, symptoms, and exact location...',
+                          alignLabelWithHint: true,
                         ),
+                        validator: (v) {
+                          if (v == null || v.trim().length < 10) {
+                            return 'Description must be at least 10 characters';
+                          }
+                          if (v.trim().length > 2000) {
+                            return 'Description cannot exceed 2000 characters';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // ── Photo Evidence URLs ──
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'PHOTO EVIDENCE (${_photos.length}/5)',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
+                              color: colorScheme.outline,
+                            ),
+                          ),
+                          if (_photos.length < 5)
+                            Text(
+                              'Stored securely',
+                              style: TextStyle(
+                                  fontSize: 11, color: colorScheme.outline),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+
+                      if (_photos.isNotEmpty) ...[
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: _photos.asMap().entries.map((entry) {
+                            final idx = entry.key;
+                            final url = entry.value;
+                            return Tooltip(
+                              message: url,
+                              child: Chip(
+                                avatar: const Icon(Icons.image, size: 16),
+                                label: Text(
+                                  'Photo ${idx + 1}',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                onDeleted: () {
+                                  setState(() => _photos.removeAt(idx));
+                                },
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 8),
                       ],
-                    ),
-                  ],
+
+                      if (_photos.length < 5)
+                        OutlinedButton.icon(
+                          onPressed: _addPhoto,
+                          icon: const Icon(Icons.add_photo_alternate_outlined,
+                              size: 18),
+                          label: const Text('Choose photo'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 24),
+
+                      // ── Action Buttons ──
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _submitting
+                                  ? null
+                                  : () => Navigator.of(context).pop(false),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text('Cancel'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 2,
+                            child: FilledButton(
+                              onPressed: _submitting ? null : _submit,
+                              child: _submitting
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Text('Submit Complaint'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
