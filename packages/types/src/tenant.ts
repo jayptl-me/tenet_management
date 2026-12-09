@@ -19,6 +19,10 @@ export interface ITenantDocuments {
   photoAvailable?: boolean;
   /** The stored photo is a legacy public asset and must be uploaded again. */
   photoReuploadRequired?: boolean;
+  /** A private identity document exists and can be served by signed link. Present on API responses. */
+  idAvailable?: boolean;
+  /** The stored identity document is a legacy public asset and must be uploaded again. */
+  idReuploadRequired?: boolean;
   isVerified?: boolean;
   verifiedAt?: string;
   consentGiven?: boolean;
