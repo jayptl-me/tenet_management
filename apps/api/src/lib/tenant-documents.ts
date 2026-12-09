@@ -112,10 +112,16 @@ export function redactTenantPhoto<T extends { documents?: PhotoFields | null | u
   // handles go too: a public cloud name plus `photoPublicId` rebuilds the very URL
   // this unit says no longer opens, and a private public id is not a client's
   // business either. Clients read `photoAvailable` / `photoReuploadRequired`.
+  // The stored identity URLs (`idUrl`/`aadhaarUrl`) go the same way: for a legacy
+  // row they are the permanent public link, and for a private asset the raw stored
+  // URL is never the link a client opens — viewing goes through the signed
+  // document route, so the stored value never belongs in a tenant payload.
   const {
     photoUrl: _storedPhotoUrl,
     photoPublicId: _photoPublicId,
     photoFormat: _photoFormat,
+    idUrl: _idUrl,
+    aadhaarUrl: _aadhaarUrl,
     idPublicId: _idPublicId,
     aadhaarPublicId: _aadhaarPublicId,
     ...rest
