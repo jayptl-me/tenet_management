@@ -721,107 +721,104 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
       isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Payment details',
-                      style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Center(
-                  child: Text(
-                    formatMoney(amount),
-                    style: Theme.of(ctx).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: Theme.of(ctx).colorScheme.primary,
-                        ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                _sheetKv(ctx, 'Method', method),
-                _sheetKv(ctx, 'Category', type),
-                _sheetKv(ctx, 'Date', date),
-                if (invoiceId != null && invoiceId.isNotEmpty)
-                  _sheetKv(ctx, 'Invoice', invoiceId),
-                if (utr != null && utr.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'UTR / Ref',
-                          style: TextStyle(
-                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              utr,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontFamily: 'monospace',
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            IconButton(
-                              icon: const Icon(Icons.copy, size: 16),
-                              tooltip: 'Copy UTR',
-                              onPressed: () async {
-                                await Clipboard.setData(
-                                    ClipboardData(text: utr));
-                                if (!ctx.mounted) return;
-                                Toast.show(
-                                  ctx,
-                                  'UTR copied: $utr',
-                                  type: ToastType.success,
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                if (notes != null && notes.isNotEmpty) ...[
-                  const SizedBox(height: 8),
+        return PortalSheetBody(
+          bottomGap: 24,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
                   Text(
-                    'Notes: $notes',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                    ),
+                    'Payment details',
+                    style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                   ),
                 ],
-                if (canViewReceipt && paymentId.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      Navigator.pop(ctx);
-                      await _showReceipt(paymentId);
-                    },
-                    icon: const Icon(Icons.receipt_long),
-                    label: const Text('View receipt'),
+              ),
+              const SizedBox(height: 16),
+              Center(
+                child: Text(
+                  formatMoney(amount),
+                  style: Theme.of(ctx).textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: Theme.of(ctx).colorScheme.primary,
+                      ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              _sheetKv(ctx, 'Method', method),
+              _sheetKv(ctx, 'Category', type),
+              _sheetKv(ctx, 'Date', date),
+              if (invoiceId != null && invoiceId.isNotEmpty)
+                _sheetKv(ctx, 'Invoice', invoiceId),
+              if (utr != null && utr.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'UTR / Ref',
+                        style: TextStyle(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            utr,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            icon: const Icon(Icons.copy, size: 16),
+                            tooltip: 'Copy UTR',
+                            onPressed: () async {
+                              await Clipboard.setData(ClipboardData(text: utr));
+                              if (!ctx.mounted) return;
+                              Toast.show(
+                                ctx,
+                                'UTR copied: $utr',
+                                type: ToastType.success,
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ],
-            ),
+              if (notes != null && notes.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Notes: $notes',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (canViewReceipt && paymentId.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: () async {
+                    Navigator.pop(ctx);
+                    await _showReceipt(paymentId);
+                  },
+                  icon: const Icon(Icons.receipt_long),
+                  label: const Text('View receipt'),
+                ),
+              ],
+            ],
           ),
         );
       },
@@ -878,9 +875,9 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
       isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) {
-        return SafeArea(
+        return PortalSheetBody(
+          bottomGap: 24,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             child: PaymentReceiptCard(receipt: receipt),
           ),
         );

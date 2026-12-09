@@ -52,6 +52,7 @@ import {
   publicIdFromUrl,
   redactTenantPhoto,
 } from '../lib/tenant-documents.js';
+import { isOwnImageUrl } from '../lib/evidence-url.js';
 import { getPgUpiConfig } from '../lib/upi.js';
 import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import {
@@ -60,6 +61,7 @@ import {
   roundMoney,
   type InvoiceSettlement,
 } from '../services/payment-status.service.js';
+import { statementInvoiceRow, statementTotals } from '../services/statement.service.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -1690,7 +1692,7 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
       moveInDate: t.moveInDate ? new Date(t.moveInDate).toISOString() : new Date().toISOString(),
       monthlyRent: t.monthlyRent || 0,
       depositPaid: t.depositPaid || 0,
-      photoUrl: photoUrl || undefined,
+      photoUrl: photoUrl && isOwnImageUrl(photoUrl) ? photoUrl : undefined,
     },
     pg: {
       name: upiConfig.upiPayeeName || 'Tenet PG Living',
@@ -2220,6 +2222,10 @@ async function buildDuesSummary(tenant: Record<string, unknown>) {
   // unknown balance counts as open: the tenant still owes it.
   const openWithBalance = invoiceRows.filter((r) => r.remaining == null || r.remaining > 0.001);
   const totalDue = openWithBalance.reduce((sum, r) => sum + (r.remaining ?? 0), 0);
+  // A null balance is an unknown total, never zero. It is excluded from the
+  // money total and reported as a count, so a client can say the amount is
+  // unavailable instead of reading the invoice as settled.
+  const unknownBalanceInvoices = openWithBalance.filter((r) => r.remaining == null).length;
   const electricityDues = openWithBalance.reduce((sum, r) => sum + r.electricityRemaining, 0);
 
   let pendingPayments: unknown[] = [];
@@ -2233,6 +2239,9 @@ async function buildDuesSummary(tenant: Record<string, unknown>) {
 
   return {
     totalDue: roundMoney(totalDue),
+    // Open invoices whose total (and therefore balance) is not known. They
+    // are not part of totalDue; the amount is outstanding, not zero.
+    unknownBalanceInvoices,
     unpaidInvoices: openWithBalance.map((inv) => ({
       _id: inv._id,
       invoiceNumber: inv.invoiceNumber,
@@ -2319,32 +2328,22 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
 
   // Money per invoice from the shared money helper: the settled sum and the
   // balance are the same numbers the ledger, the invoice row and the dues
-  // summary report, so the statement can never disagree with them.
+  // summary report, so the statement can never disagree with them. An
+  // unknown balance stays null here; the PDF marks the row instead of
+  // printing a zero that would read as "nothing due".
   const invoiceRows = await Promise.all(
     (invoices as unknown as Array<Record<string, unknown>>).map(async (inv) => {
       const rawTotal = inv.totalAmount;
       const invoiceTotal =
         typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : undefined;
-      const { paidAmount, balance } = await getInvoiceSettlement(String(inv._id), invoiceTotal);
-      // An unknown balance means the invoice total is not known. The amount is
-      // still outstanding, never settled. A statement cannot print an unknown
-      // number, so the anomaly is logged instead of being hidden behind a
-      // zero that reads as "nothing due".
-      if (balance == null) {
+      const settlement = await getInvoiceSettlement(String(inv._id), invoiceTotal);
+      if (settlement.balance == null) {
         logger.warn(
           { invoiceId: String(inv._id) },
           'Statement: the invoice total is unknown, the outstanding amount cannot be printed',
         );
       }
-      const remaining = balance ?? 0;
-      return {
-        invoiceNumber: (inv.invoiceNumber as string) ?? '--',
-        month: (inv.month as string) ?? '',
-        totalAmount: invoiceTotal ?? 0,
-        paidAmount,
-        remaining,
-        status: (inv.status as string) ?? 'draft',
-      };
+      return statementInvoiceRow(inv, invoiceTotal, settlement);
     }),
   );
 
@@ -2364,12 +2363,7 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
     isActive?: boolean;
   };
 
-  const totals = {
-    invoiced: invoiceRows.reduce((s, r) => s + r.totalAmount, 0),
-    paid: invoiceRows.reduce((s, r) => s + r.paidAmount, 0),
-    outstanding: invoiceRows.reduce((s, r) => s + r.remaining, 0),
-    depositHeld: t.depositPaid || 0,
-  };
+  const totals = statementTotals(invoiceRows, t.depositPaid || 0);
 
   const statement = {
     tenant,
@@ -2386,6 +2380,7 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
       invoiced: roundMoney(totals.invoiced),
       paid: roundMoney(totals.paid),
       outstanding: roundMoney(totals.outstanding),
+      unknownInvoices: totals.unknownInvoices,
       depositHeld: totals.depositHeld,
     },
     generatedAt: new Date(),

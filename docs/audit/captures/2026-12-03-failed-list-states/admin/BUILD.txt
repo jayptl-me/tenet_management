@@ -1,7 +1,0 @@
-sha: 1cc47623fb340bb3cc8698fd99a2a2cc14b70d5b
-source_sha: 1cc47623fb340bb3cc8698fd99a2a2cc14b70d5b
-built_at: 2026-12-03T07:22:12.952Z
-surface: admin
-admin_command: exact 1cc47623fb340bb3cc8698fd99a2a2cc14b70d5b clean clone, bun run start on port 3001
-portal_command: not run; tenant surface skipped for this admin-only proof batch
-screens: batch-admin-state-denied,batch-admin-state-error

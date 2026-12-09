@@ -1,7 +1,0 @@
-sha: d18442077b1db2131e17b16d6790126f78714c24
-source_sha: d18442077b1db2131e17b16d6790126f78714c24
-built_at: 2026-12-03T08:51:14Z
-surface: admin-width web error boundary
-admin_command: exact d18442077b1db2131e17b16d6790126f78714c24 clean clone, CRASH_CAPTURE=1 bun run start on port 3002
-portal_command: not run; tenant surface is not claimed by this batch
-screens: batch-error-boundary
