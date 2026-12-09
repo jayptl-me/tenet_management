@@ -18,6 +18,8 @@ import { logger } from '../lib/logger.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
 import { invoicePaymentType } from '../lib/money.js';
+import { ownImageUrlSchema } from '../lib/evidence-url.js';
+import { uploadEvidenceImage } from '../services/storage.service.js';
 import { classifyOverpay, isOverpay } from '../lib/offline-payment-guard.js';
 import {
   updateInvoicePaymentStatus,
@@ -310,7 +312,9 @@ const utrSubmitSchema = z.strictObject({
     .max(22, 'UTR cannot exceed 22 characters')
     .toUpperCase()
     .trim(),
-  screenshotUrl: z.string().url().optional(),
+  // Only our own upload origin: an admin opening the receipt must never fetch
+  // an image from a host the resident chose (tracking pixel, IP leak, LAN target).
+  screenshotUrl: ownImageUrlSchema.optional(),
 });
 
 const verifyUtrSchema = z.strictObject({
@@ -1071,6 +1075,40 @@ payments.get('/qr-code', authGuard, async (c) => {
   });
 });
 
+// ── POST /payments/upload-screenshot — multipart receipt upload ──
+// The supported way to attach a receipt image: the URL handed back is on our
+// own storage origin, which is the only origin utrSubmitSchema accepts.
+payments.post('/upload-screenshot', authGuard, async (c) => {
+  const authUser = c.get('user');
+  if (authUser.role !== 'admin' && authUser.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Only admins or residents can upload a payment receipt.',
+        },
+      },
+      403,
+    );
+  }
+
+  const body = await c.req.parseBody();
+  const file = body?.file as File | undefined;
+  if (!file || !(file instanceof File)) {
+    return badRequest(c, 'Choose a receipt image to upload', 'FILE_REQUIRED');
+  }
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    return badRequest(c, 'The receipt must be a JPEG, PNG or WebP image', 'INVALID_FILE_TYPE');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    return badRequest(c, 'The receipt must be under 5MB', 'FILE_TOO_LARGE');
+  }
+
+  const uploaded = await uploadEvidenceImage('payments', file);
+  return c.json({ success: true, data: { url: uploaded.secure_url } }, 201);
+});
+
 // ── POST /payments/submit-utr ───────────────────────────
 payments.post(
   '/submit-utr',
@@ -1124,17 +1162,47 @@ payments.post(
       return badRequest(c, 'Invoice has no remaining balance', 'INVOICE_PAID');
     }
 
-    const existingUtr = await paymentFindOne(
-      safeFilter({
-        utrNumber: body.utrNumber,
-        status: { $nin: ['cancelled', 'rejected'] },
-      }),
-    );
-    if (existingUtr) {
+    // A UTR may not be re-used across residents (fraud signal), but the refusal
+    // must not tell one resident that another resident's bank reference exists.
+    // The resident's own duplicate keeps the plain message; any other match is
+    // logged for an admin and answered with a message that names no record.
+    const utrLock = safeFilter({
+      utrNumber: body.utrNumber,
+      status: { $nin: ['cancelled', 'rejected'] },
+    });
+
+    const ownDuplicate = await paymentFindOne(safeFilter({ ...utrLock, tenantId: tenant._id }));
+    if (ownDuplicate) {
       return c.json(
         {
           success: false,
           error: { code: 'DUPLICATE_UTR', message: 'This UTR number has already been submitted.' },
+        },
+        409,
+      );
+    }
+
+    const otherResidentDuplicate = await paymentFindOne(
+      safeFilter({ ...utrLock, tenantId: { $ne: tenant._id } }),
+    );
+    if (otherResidentDuplicate) {
+      logger.warn(
+        {
+          tenantId: tenant._id,
+          invoiceId: body.invoiceId,
+          matchedPaymentId: (otherResidentDuplicate as Record<string, unknown>)._id,
+          utr: body.utrNumber,
+        },
+        'UTR reuse attempt across residents refused; reference matched another resident',
+      );
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'UTR_NOT_ACCEPTED',
+            message:
+              'This payment reference could not be accepted. Please check the reference number and try again.',
+          },
         },
         409,
       );

@@ -1,8 +1,0 @@
-sha: bc508176b88838b189fa33675c4f65991d66ae48
-source_sha: bc508176b88838b189fa33675c4f65991d66ae48
-built_at: 2026-12-02T20:21:07Z
-admin_command: mv apps/web/.next /tmp/tenet-next-backup-<sha>-<time> && (cd apps/web && bun run build) && (cd apps/web && bun run start)
-portal_command: (cd mobile && flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1) && python3 -m http.server 8080 --directory mobile/build/web
-admin_pid: 1183880
-portal_pid: 1184466
-screens: batch-admin-assets-detail,batch-admin-assets-edit,batch-admin-assets-list,batch-admin-assets-new,batch-admin-attendance-detail,batch-admin-attendance-edit,batch-admin-attendance-list,batch-admin-attendance-new,batch-admin-electricity-clear-image-reason,batch-admin-electricity-detail,batch-admin-electricity-edit,batch-admin-electricity-list,batch-admin-electricity-new,batch-admin-guardians-detail,batch-admin-guardians-edit,batch-admin-guardians-list,batch-admin-guardians-new,batch-admin-notifications-detail,batch-admin-notifications-edit,batch-admin-notifications-list,batch-admin-notifications-new,batch-admin-rooms-detail,batch-admin-rooms-edit,batch-admin-rooms-list,batch-admin-rooms-new,batch-admin-tenants-archive-reason,batch-admin-tenants-detail,batch-admin-tenants-edit,batch-admin-tenants-list,batch-admin-tenants-new,batch-admin-visitors-detail,batch-admin-visitors-edit,batch-admin-visitors-list,batch-admin-visitors-new

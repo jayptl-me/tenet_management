@@ -124,4 +124,25 @@ void main() {
     expect(find.text('Pay now'), findsNothing);
     expect(find.text('9+'), findsOneWidget);
   });
+
+  testWidgets('home names an open bill it cannot price', (tester) async {
+    when(() => repo.myDues()).thenAnswer((_) async => {
+          'totalDue': 4500,
+          'depositHeld': 5000,
+          'unknownBalanceInvoices': 1,
+          'unpaidInvoices': [
+            {'_id': 'inv-1', 'remaining': null}
+          ],
+        });
+
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(buildSubject());
+    await tester.pumpAndSettle();
+
+    expect(find.text('₹4,500 + 1 bill unavailable'), findsOneWidget);
+    expect(find.text('View dues'), findsOneWidget);
+  });
 }

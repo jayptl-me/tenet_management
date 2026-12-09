@@ -420,12 +420,9 @@ class _LeaveCreateSheetState extends ConsumerState<_LeaveCreateSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
+    return PortalSheetBody(
+      top: 20,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
         child: Form(
           key: _formKey,
           child: Column(

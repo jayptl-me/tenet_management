@@ -1,5 +1,6 @@
 import React from 'react';
 import { Document, Page, View, Text, StyleSheet } from '@react-pdf/renderer';
+import type { StatementInvoiceRow, StatementTotals } from '../services/statement.service.js';
 
 // ── Styles ──────────────────────────────────────────────
 const styles = StyleSheet.create({
@@ -129,6 +130,13 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     fontFamily: 'Courier',
   },
+  totalsNote: {
+    fontSize: 8,
+    color: '#999999',
+    width: 250,
+    textAlign: 'right',
+    marginTop: 2,
+  },
   grandTotalRow: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
@@ -183,6 +191,11 @@ function formatINR(amount: number): string {
   }).format(amount);
 }
 
+/** A statement amount that may be unknown. Never print an unknown as zero. */
+function formatINROrUnavailable(amount: number | null): string {
+  return amount == null ? 'unavailable' : formatINR(amount);
+}
+
 function formatDate(dateStr: string | Date | null | undefined): string {
   if (!dateStr) return '--';
   const d = typeof dateStr === 'string' ? new Date(dateStr) : dateStr;
@@ -215,14 +228,7 @@ function getMonthLabel(month: string): string {
 
 // ── Types ───────────────────────────────────────────────
 
-export interface StatementInvoiceRow {
-  invoiceNumber: string;
-  month: string;
-  totalAmount: number;
-  paidAmount: number;
-  remaining: number;
-  status: string;
-}
+export type { StatementInvoiceRow, StatementTotals };
 
 export interface StatementPaymentRow {
   amount: number;
@@ -243,12 +249,7 @@ export interface StatementData {
   depositPaid: number;
   invoices: StatementInvoiceRow[];
   payments: StatementPaymentRow[];
-  totals: {
-    invoiced: number;
-    paid: number;
-    outstanding: number;
-    depositHeld: number;
-  };
+  totals: StatementTotals;
   generatedAt: string | Date;
 }
 
@@ -276,6 +277,8 @@ export function StatementPdf({ statement, appConfig }: StatementPdfProps) {
   const stayLabel = statement.stay.isActive
     ? `Active since ${formatDate(statement.stay.moveInDate)}`
     : `${formatDate(statement.stay.moveInDate)} to ${formatDate(statement.stay.moveOutDate)}`;
+
+  const unavailableCount = statement.totals.unknownInvoices;
 
   return React.createElement(
     Document,
@@ -394,8 +397,16 @@ export function StatementPdf({ statement, appConfig }: StatementPdfProps) {
                 { style: styles.tableRow },
                 React.createElement(Text, { style: styles.cellText }, getMonthLabel(inv.month)),
                 React.createElement(Text, { style: styles.cellMono }, inv.invoiceNumber),
-                React.createElement(Text, { style: styles.cellMono }, formatINR(inv.totalAmount)),
-                React.createElement(Text, { style: styles.cellMono }, formatINR(inv.remaining)),
+                React.createElement(
+                  Text,
+                  { style: styles.cellMono },
+                  formatINROrUnavailable(inv.totalAmount),
+                ),
+                React.createElement(
+                  Text,
+                  { style: styles.cellMono },
+                  formatINROrUnavailable(inv.remaining),
+                ),
                 React.createElement(Text, { style: styles.cellMuted }, inv.status.toUpperCase()),
               ),
             ),
@@ -475,13 +486,26 @@ export function StatementPdf({ statement, appConfig }: StatementPdfProps) {
         React.createElement(
           View,
           { style: styles.grandTotalRow },
-          React.createElement(Text, { style: styles.grandTotalLabel }, 'Outstanding'),
+          React.createElement(
+            Text,
+            { style: styles.grandTotalLabel },
+            unavailableCount > 0
+              ? `Outstanding (excludes ${unavailableCount} unavailable)`
+              : 'Outstanding',
+          ),
           React.createElement(
             Text,
             { style: styles.grandTotalValue },
             formatINR(statement.totals.outstanding),
           ),
         ),
+        unavailableCount > 0
+          ? React.createElement(
+              Text,
+              { style: styles.totalsNote },
+              `${unavailableCount} invoice(s) have an unavailable total; their amount is not included above.`,
+            )
+          : null,
       ),
       React.createElement(
         View,
