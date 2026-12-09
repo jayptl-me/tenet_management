@@ -91,7 +91,10 @@ async function seedTenant(): Promise<Seeded> {
   return { tenantId: String(tenant._id), adminToken, tenantToken };
 }
 
-async function uploadPhoto(token: string, tenantId: string): Promise<{ status: number; json: Json }> {
+async function uploadPhoto(
+  token: string,
+  tenantId: string,
+): Promise<{ status: number; json: Json }> {
   const form = new FormData();
   form.append('docType', 'photo');
   form.append('file', new File([new Uint8Array([1, 2, 3])], 'photo.jpg', { type: 'image/jpeg' }));
@@ -128,13 +131,10 @@ async function getDocument(
   docType: string,
   query = '',
 ): Promise<{ status: number; json: Json; location?: string | null }> {
-  const res = await app.request(
-    `/api/v1/tenants/${tenantId}/documents/${docType}${query}`,
-    {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}` },
-    },
-  );
+  const res = await app.request(`/api/v1/tenants/${tenantId}/documents/${docType}${query}`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+  });
   const text = await res.text();
   let json: Json = {};
   try {

@@ -65,7 +65,11 @@ async function migrateOne(photo: MigratablePhoto, apply: boolean): Promise<Outco
   }
 
   if (!apply) {
-    return { tenantId, result: 'moved', detail: `would copy ${sourceId} into authenticated storage` };
+    return {
+      tenantId,
+      result: 'moved',
+      detail: `would copy ${sourceId} into authenticated storage`,
+    };
   }
 
   try {
@@ -153,7 +157,9 @@ async function main(): Promise<void> {
       }
     }
     if (!apply) {
-      logger.info('Dry run only. Nothing was written. Re-run with --apply and CONFIRM_PHOTO_MIGRATION=yes to migrate.');
+      logger.info(
+        'Dry run only. Nothing was written. Re-run with --apply and CONFIRM_PHOTO_MIGRATION=yes to migrate.',
+      );
     }
   } finally {
     await disconnectDatabase();
