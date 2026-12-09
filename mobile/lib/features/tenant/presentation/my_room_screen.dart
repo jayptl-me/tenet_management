@@ -887,45 +887,47 @@ class _RaiseComplaintModalWrapper extends StatelessWidget {
         color: Theme.of(context).colorScheme.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Report Room Issue',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.of(context).pop(false),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Report a problem directly linked to your room and assigned bed.',
-            style: TextStyle(
-              fontSize: 13,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+      child: PortalSheetBody(
+        top: 20,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Report Room Issue',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(context).pop(false),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: () {
-              Navigator.of(context).pop(false);
-              context.push('/tenant/complaints?category=$initialCategory');
-            },
-            icon: const Icon(Icons.add_task),
-            label: const Text('Open Complaint Form'),
-          ),
-          const SizedBox(height: 10),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              'Report a problem directly linked to your room and assigned bed.',
+              style: TextStyle(
+                fontSize: 13,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.of(context).pop(false);
+                context.push('/tenant/complaints?category=$initialCategory');
+              },
+              icon: const Icon(Icons.add_task),
+              label: const Text('Open Complaint Form'),
+            ),
+            const SizedBox(height: 10),
+          ],
+        ),
       ),
     );
   }
