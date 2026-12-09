@@ -636,6 +636,24 @@ String formatMoney(num? amount) {
       .format(v);
 }
 
+/// The balance line for one invoice, from the server-reported `balance`.
+///
+/// `null` is not zero: it means the server could not compute the balance
+/// (typically the invoice total is not known) and the amount is still
+/// outstanding. A closed invoice reads as settled; every other unknown reads
+/// "balance unavailable" so the portal never asserts a wrong amount.
+String invoiceBalanceText(Map<String, dynamic> invoice) {
+  final balance = (invoice['balance'] as num?)?.toDouble();
+  if (balance == null) {
+    final status = (invoice['status']?.toString() ?? '').toLowerCase();
+    return status == 'paid' || status == 'cancelled'
+        ? 'Fully settled'
+        : 'balance unavailable';
+  }
+  if (balance <= 0.001) return 'Fully settled';
+  return '${formatMoney(balance)} due';
+}
+
 /// Money line for an invoice row.
 ///
 /// `balance` is computed by the server (total minus settled payments) and is
@@ -645,20 +663,15 @@ String formatMoney(num? amount) {
 String invoiceMoneyLine(Map<String, dynamic> invoice) {
   final month = (invoice['month'] ?? '').toString();
   final total = formatMoney(invoice['totalAmount'] as num?);
-  final balance = (invoice['balance'] as num?)?.toDouble();
-  final status = (invoice['status']?.toString() ?? '').toLowerCase();
+  final balanceText = invoiceBalanceText(invoice);
 
   final String money;
-  if (balance == null) {
-    if (status == 'paid' || status == 'cancelled') {
-      money = 'Fully settled';
-    } else {
-      money = 'Total $total · balance unavailable';
-    }
-  } else if (balance <= 0.001) {
-    money = 'Fully settled';
+  if (balanceText == 'Fully settled') {
+    money = balanceText;
+  } else if (balanceText == 'balance unavailable') {
+    money = 'Total $total · $balanceText';
   } else {
-    money = '${formatMoney(balance)} due · total $total';
+    money = '$balanceText · total $total';
   }
 
   return month.isEmpty ? money : '${formatMonthLabel(month)} · $money';
