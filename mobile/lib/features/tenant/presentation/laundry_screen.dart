@@ -507,9 +507,15 @@ class _TimePickerSheetState extends State<_TimePickerSheet> {
     super.dispose();
   }
 
+  /// The wheels only report a time once they are on screen, and build reads
+  /// this line before they are, so the first frame shows the seeded time.
   TimeOfDay get _selected => TimeOfDay(
-        hour: _hourController.selectedItem,
-        minute: _minuteController.selectedItem,
+        hour: _hourController.hasClients
+            ? _hourController.selectedItem
+            : widget.initial.hour,
+        minute: _minuteController.hasClients
+            ? _minuteController.selectedItem
+            : widget.initial.minute,
       );
 
   Widget _wheel({

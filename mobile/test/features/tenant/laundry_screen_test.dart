@@ -286,6 +286,37 @@ void main() {
     );
   });
 
+  testWidgets('the time sheet opens on the booked time instead of throwing',
+      (tester) async {
+    final repo = MockTenantRepository();
+    when(() => repo.laundrySlots()).thenAnswer((_) async => []);
+
+    await pumpLaundryScreen(tester, repo);
+
+    // The booking form is seeded at 10:00, and the tile shows it before the
+    // sheet exists.
+    expect(find.text('10:00 AM'), findsOneWidget);
+
+    await tester.ensureVisible(find.byIcon(Icons.schedule));
+    await tester.tap(find.byIcon(Icons.schedule));
+    await tester.pumpAndSettle();
+
+    // Without the fix the sheet's first build read a wheel controller with no
+    // attached position, so it never drew: "FixedExtentScrollController
+    // .selectedItem cannot be accessed before a scroll view is built with it."
+    expect(tester.takeException(), isNull);
+    expect(find.text('Laundry time'), findsOneWidget);
+
+    // The sheet's read-back line, not the tile behind it, shows the seed.
+    final sheetBody = find
+        .ancestor(of: find.text('Laundry time'), matching: find.byType(Column))
+        .first;
+    expect(
+      find.descendant(of: sheetBody, matching: find.text('10:00 AM')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('zero slots still renders the no-slots empty state',
       (tester) async {
     final repo = MockTenantRepository();
