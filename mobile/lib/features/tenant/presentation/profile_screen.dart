@@ -510,13 +510,13 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
           if (finalDocType == 'photo') {
             docs['photoUrl'] = url;
           } else {
-            docs['idUrl'] = url;
+            // The payload no longer carries the stored identity URL: set the
+            // existence flags the server will send on the next read instead.
+            docs['idAvailable'] = true;
+            docs['idReuploadRequired'] = false;
             docs['idType'] = finalDocType;
             if (maskedId != null && maskedId.isNotEmpty) {
               docs['idNumberMasked'] = maskedId;
-            }
-            if (finalDocType == 'aadhaar') {
-              docs['aadhaarUrl'] = url;
             }
           }
           // Fresh upload requires admin re-verification.
@@ -767,7 +767,11 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     final emergencyPhone = emergency?['phone']?.toString() ?? '';
 
     final docType = docs?['idType']?.toString() ?? 'aadhaar';
-    final idOnFile = docs?['idUrl'] != null || docs?['aadhaarUrl'] != null;
+    // `idAvailable` means a private identity document can be served by signed
+    // link; `idReuploadRequired` means only a legacy URL is stored. Either one
+    // means a document is on file (the stored URL itself is never sent).
+    final idOnFile =
+        docs?['idAvailable'] == true || docs?['idReuploadRequired'] == true;
     // `photoAvailable` covers a private photo (served as a signed link in
     // `photoUrl`) and a legacy public one, which is deliberately not linkable.
     final photoOnFile =
