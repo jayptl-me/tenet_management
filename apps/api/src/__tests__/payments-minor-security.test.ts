@@ -303,31 +303,41 @@ describe('L-76 payments minor security', () => {
     expect(res.status).toBe(400);
   });
 
-  it('refuses a tenant profile photo hosted anywhere but our own storage', async () => {
+  it('rejects tenant creation with a foreign-host photoUrl (create accepts no photoUrl)', async () => {
     const adminToken = await seedAdmin();
     const { roomId, bedId } = await seedRoomBed();
-    const res = await req(
-      'POST',
-      '/api/v1/tenants',
-      adminToken,
-      tenantBody(roomId, bedId, { photoUrl: 'https://evil.example/profile.jpg' }),
-    );
+    const body = tenantBody(roomId, bedId, { photoUrl: 'https://evil.example/profile.jpg' });
+    const res = await req('POST', '/api/v1/tenants', adminToken, body);
 
+    // Reconsent contract: createTenantSchema has no photoUrl field at all, so
+    // the key is rejected as unrecognised regardless of host. Photos enter
+    // only through the consent-gated document routes and are served signed.
     expect(res.status).toBe(400);
-    expect(fields(res.json)).toHaveProperty('photoUrl');
+    expect(fields(res.json)).not.toHaveProperty('photoUrl');
+    expect(JSON.stringify(res.json)).toContain('photoUrl');
+    expect(JSON.stringify(res.json)).toContain('Unrecognized key');
+    expect(res.json.data).toBeUndefined();
+    expect(
+      await Tenant.findOne({ 'documents.photoUrl': 'https://evil.example/profile.jpg' }).lean(),
+    ).toBeNull();
+    expect(await User.findOne({ email: String(body.email) }).lean()).toBeNull();
   });
 
-  it('still accepts a tenant profile photo on our own storage', async () => {
+  it('rejects tenant creation with an own-storage photoUrl (create accepts no photoUrl)', async () => {
     const adminToken = await seedAdmin();
     const { roomId, bedId } = await seedRoomBed();
-    const res = await req(
-      'POST',
-      '/api/v1/tenants',
-      adminToken,
-      tenantBody(roomId, bedId, { photoUrl: OWN_PHOTO }),
-    );
+    const body = tenantBody(roomId, bedId, { photoUrl: OWN_PHOTO });
+    const res = await req('POST', '/api/v1/tenants', adminToken, body);
 
-    expect(res.status).toBe(201);
+    // Even our own storage host is rejected at create: there is no field to
+    // accept it into, so no photo URL can be stored by creation.
+    expect(res.status).toBe(400);
+    expect(fields(res.json)).not.toHaveProperty('photoUrl');
+    expect(JSON.stringify(res.json)).toContain('photoUrl');
+    expect(JSON.stringify(res.json)).toContain('Unrecognized key');
+    expect(res.json.data).toBeUndefined();
+    expect(await Tenant.findOne({ 'documents.photoUrl': OWN_PHOTO }).lean()).toBeNull();
+    expect(await User.findOne({ email: String(body.email) }).lean()).toBeNull();
   });
 
   it('does not redirect an admin to a stored photo on a foreign origin', async () => {
