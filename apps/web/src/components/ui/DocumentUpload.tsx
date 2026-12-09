@@ -29,6 +29,10 @@ interface DocumentUploadProps {
   photoAvailable?: boolean;
   /** Stored before private photo storage: the resident must upload it again. */
   photoReuploadRequired?: boolean;
+  /** A private identity document exists and can be served by signed link. */
+  idAvailable?: boolean;
+  /** Stored before private identity storage: the resident must upload it again. */
+  idReuploadRequired?: boolean;
   idNumberMasked?: string;
   isVerified?: boolean;
   onUploaded: (data: { url: string; docType: string; idNumberMasked?: string }) => void;
@@ -118,9 +122,12 @@ function storedFileLabel(
   maskedId: string,
   isPhoto: boolean,
   photoReuploadRequired: boolean,
+  idReuploadRequired = false,
 ): string {
   if (maskedId) return maskedId;
-  if (!isPhoto) return 'Identity Document';
+  if (!isPhoto) {
+    return idReuploadRequired ? 'Identity Document (needs re-upload)' : 'Identity Document';
+  }
   return photoReuploadRequired ? 'Profile Photo (needs re-upload)' : 'Profile Photo';
 }
 
@@ -130,6 +137,8 @@ export function DocumentUpload({
   currentUrl,
   photoAvailable = false,
   photoReuploadRequired = false,
+  idAvailable,
+  idReuploadRequired = false,
   idNumberMasked: initialMaskedId,
   isVerified = false,
   onUploaded,
@@ -162,17 +171,25 @@ export function DocumentUpload({
   const consentTextId = useId();
 
   const activeDocType = isPhoto ? 'photo' : selectedIdType;
-  // A private photo never arrives as a URL, so "is a file on record" cannot be
-  // read off `currentUrl`. It comes from the server's `photoAvailable` flags.
+  // A private photo or identity document never arrives as a URL, so "is a file
+  // on record" cannot be read off `currentUrl`. It comes from the server's
+  // availability flags. Identity flags override the URL check when supplied;
+  // callers that still pass only a URL keep the old read.
+  const hasIdFlags = idAvailable !== undefined || idReuploadRequired;
   const hasStoredFile = isPhoto
     ? Boolean(photoAvailable || photoReuploadRequired)
-    : Boolean(currentUrl);
-  // A legacy public photo is on record but has no link to open: the only fix is
+    : hasIdFlags
+      ? Boolean(idAvailable || idReuploadRequired)
+      : Boolean(currentUrl);
+  // A legacy public file is on record but has no link to open: the only fix is
   // an upload, so the View button is hidden instead of offering a dead link.
+  // Viewing still goes through the signed document route, never `currentUrl`.
   const canViewStoredFile = isPhoto
     ? Boolean(photoAvailable && !photoReuploadRequired)
-    : Boolean(currentUrl);
-  const fileLabel = storedFileLabel(maskedId, isPhoto, photoReuploadRequired);
+    : hasIdFlags
+      ? Boolean(idAvailable && !idReuploadRequired)
+      : Boolean(currentUrl);
+  const fileLabel = storedFileLabel(maskedId, isPhoto, photoReuploadRequired, idReuploadRequired);
 
   // Load the server's current notice and this resident's stored consent. A stamp
   // from an older notice comes back as `needsConsent`, so the box is shown empty
