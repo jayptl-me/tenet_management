@@ -1,0 +1,13 @@
+sha: 5c5cc7d4f81bac00367ff00c3316305c0c5aff88
+source_sha: b93fb2b448473435588645fa26c34dfda7b2d047
+trunk_sha: 5c5cc7d4f81bac00367ff00c3316305c0c5aff88
+captured_at_utc: 2026-12-09T14:09-14:13Z (final set; first full-page pass 14:02Z superseded after seed fix)
+box: devin-af3d9bff (shared CPU VM)
+build: NEXT_PUBLIC_API_URL=http://127.0.0.1:8012/api/v1 bun run --cwd apps/web build, from a git archive export of trunk_sha (gz sha256 333153824a74d7085bf1d1b37c1159d67073a7c899b6a5c03dc8faa688354fcc) materialised as VM-side synthetic git commit source_sha above (the VM cannot fetch this local-only trunk; no source files were altered)
+seed: prepare-capture-data.mjs, then seed.ts --with-sample-data, then prepare-capture-data.mjs again post-seed (the post-seed prepare puts December 2026 money in the window: expected 46,713). Throwaway mongod x64 replSet rs0 port 27031, api 8012, web 3011.
+capture: capture-v3.mjs (spine captureBoth full pages + MonthBarChart clip close-ups), capture-v4.mjs (Meals card), capture-v5.mjs (Collection trend card); spine adminPage viewport 1440x1000
+ports: web 3011 api 8012 mongo 27031
+screens: chart-c1-residents,chart-c2-money,chart-c3-meals,chart-c4-collection,chart-dashboard-full,chart-invoices-full
+screens_files: chart-c1-residents-dark,chart-c1-residents-light,chart-c2-money-dark,chart-c2-money-light,chart-c3-meals-dark,chart-c3-meals-light,chart-c4-collection-dark,chart-c4-collection-light,chart-dashboard-full-dark,chart-dashboard-full-light,chart-invoices-full-dark,chart-invoices-full-light
+pixel_check: PIL per-pair mean abs diff 196-209/255, 99.7-99.9% pixels differ >8 (output in lane report)
+note: laundry mobile frames L1-L5 NOT captured in this batch - see VISUAL-CAPTURES-2026-12-09.md
