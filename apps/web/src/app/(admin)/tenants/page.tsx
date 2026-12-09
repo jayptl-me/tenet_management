@@ -50,6 +50,9 @@ interface TenantRow {
     aadhaarUrl?: string;
     idUrl?: string;
     photoUrl?: string;
+    photoAvailable?: boolean;
+    idAvailable?: boolean;
+    idReuploadRequired?: boolean;
     isVerified?: boolean;
   };
 }
@@ -143,8 +146,8 @@ function kycState(t: TenantRow): {
       detail: 'the office verified the identity documents',
     };
   }
-  const hasId = Boolean(t.documents?.idUrl || t.documents?.aadhaarUrl);
-  const hasPhoto = Boolean(t.documents?.photoUrl);
+  const hasId = Boolean(t.documents?.idAvailable || t.documents?.idReuploadRequired);
+  const hasPhoto = Boolean(t.documents?.photoAvailable || t.documents?.photoUrl);
   if (hasId && hasPhoto) {
     return {
       label: 'Waiting',
@@ -426,7 +429,12 @@ function TenantsContent() {
   }).length;
 
   const kycWaitingCount = activeRows.filter(
-    (row) => !row.documents?.isVerified && (row.documents?.idUrl || row.documents?.photoUrl),
+    (row) =>
+      !row.documents?.isVerified &&
+      (row.documents?.idAvailable ||
+        row.documents?.idReuploadRequired ||
+        row.documents?.photoAvailable ||
+        row.documents?.photoUrl),
   ).length;
 
   const handleDelete = async (reason?: string) => {

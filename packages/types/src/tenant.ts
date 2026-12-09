@@ -5,12 +5,32 @@ export interface ITenantDocuments {
   idNumberMasked?: string;
   idUrl?: string;
   idPublicId?: string;
+  /**
+   * A short-lived signed link for a private photo, or absent for a legacy public
+   * photo (which is never served). Check `photoAvailable` for "does a photo exist".
+   */
   photoUrl?: string;
   photoPublicId?: string;
+  /** The photo is stored in private authenticated storage. */
+  photoPrivate?: boolean;
+  /** Image format of the private photo, for signing (`jpg`, `png`, `webp`). */
+  photoFormat?: string;
+  /** A photo exists (private or legacy public). Present on API responses. */
+  photoAvailable?: boolean;
+  /** The stored photo is a legacy public asset and must be uploaded again. */
+  photoReuploadRequired?: boolean;
+  /** A private identity document exists and can be served by signed link. Present on API responses. */
+  idAvailable?: boolean;
+  /** The stored identity document is a legacy public asset and must be uploaded again. */
+  idReuploadRequired?: boolean;
   isVerified?: boolean;
   verifiedAt?: string;
   consentGiven?: boolean;
   consentTimestamp?: string;
+  /** Version of the identity-verification notice this consent names. */
+  consentVersion?: string;
+  consentRecordedBy?: string;
+  consentRecordedVia?: 'resident' | 'office';
   // Backward compatibility fields
   aadhaarUrl?: string;
   aadhaarPublicId?: string;
