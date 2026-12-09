@@ -40,6 +40,7 @@ import {
   safeFilter,
 } from '../lib/routeUtils.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
+import { isOwnImageUrl, ownImageUrlSchema } from '../lib/evidence-url.js';
 import { getPgUpiConfig } from '../lib/upi.js';
 import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import {
@@ -164,7 +165,7 @@ const createTenantSchema = z.strictObject({
   // `GET /:id/documents/:docType` then served that raw URL. Identity documents
   // enter through POST /:id/documents (admin) or /me/documents (resident), which
   // require a stored consent record and upload to the private bucket.
-  photoUrl: z.string().url().optional(),
+  photoUrl: ownImageUrlSchema.optional(),
   enquiryId: z.string().optional(),
   verificationProfile: verificationProfileSchema.optional(),
 });
@@ -1458,6 +1459,15 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
     if (!photoUrl) {
       return notFound(c, 'Profile photo');
     }
+    // A row written before the edge guard existed can still point anywhere.
+    // Never 302 an authenticated admin (or anyone) to an origin the resident chose.
+    if (!isOwnImageUrl(photoUrl)) {
+      logger.warn(
+        { tenantId: id },
+        'Stored profile photo points outside our storage; refusing to serve it',
+      );
+      return notFound(c, 'Profile photo');
+    }
     if (c.req.query('redirect') === 'true') {
       return c.redirect(photoUrl);
     }
@@ -1579,7 +1589,7 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
       moveInDate: t.moveInDate ? new Date(t.moveInDate).toISOString() : new Date().toISOString(),
       monthlyRent: t.monthlyRent || 0,
       depositPaid: t.depositPaid || 0,
-      photoUrl: photoUrl || undefined,
+      photoUrl: photoUrl && isOwnImageUrl(photoUrl) ? photoUrl : undefined,
     },
     pg: {
       name: upiConfig.upiPayeeName || 'Tenet PG Living',
