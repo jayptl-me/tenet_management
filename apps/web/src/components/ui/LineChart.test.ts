@@ -3,12 +3,45 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { axisGutter, getLinePath, LineChart, niceCeiling } from './LineChart';
 
+/**
+ * LineChart draws every y-axis label at x=6 in viewBox units, and the gridline starts at the
+ * gutter: the two numbers are a pair. On 2026-12-03 they disagreed by 6 and Jay saw the "12"
+ * label touching its divider line.
+ */
+const LABEL_X = 6;
+const LABEL_GAP = 8;
+
 describe('LineChart scale and geometry', () => {
-  it('sizes the axis gutter from the widest measured label plus its gap', () => {
+  it('sizes the axis gutter from the label x, the widest label and its gap', () => {
     const measure = (text: string) => text.length * 6.6;
-    const expected = 4 * 6.6 + 8;
+    const expected = LABEL_X + 4 * 6.6 + LABEL_GAP;
     expect(axisGutter(['0', '500', '1000'], measure)).toBeGreaterThanOrEqual(expected);
     expect(axisGutter(['0', '500', '1000'], measure)).toBe(Math.ceil(expected));
+  });
+
+  it('leaves the gap it asks for as clear ink between the label and the gridline', () => {
+    // The failure Jay saw was ink, not arithmetic: gutter 24 with the label at 6 left 4.8px
+    // under "12" and 2.4px under "₹50K". Every label the axis prints is checked here, and the
+    // render is checked in the same breath so the constant and the draw site cannot drift apart.
+    const measure = (text: string) => text.length * 6.6;
+    for (const label of ['12', '₹50K', '₹1.2L', '3.75']) {
+      const gutter = axisGutter([label], measure);
+      expect(gutter - (LABEL_X + measure(label))).toBeGreaterThanOrEqual(LABEL_GAP);
+    }
+    const html = renderToStaticMarkup(
+      createElement(LineChart, {
+        data: [{ residents: 4 }, { residents: 6 }],
+        labels: ['Nov', 'Dec'],
+        lines: [{ key: 'residents', color: 'red', label: 'Residents' }],
+        isCurrency: true,
+      }),
+    );
+    // The y-axis labels are the mono ones; the month labels below the plot are the other two.
+    const tickTexts = (html.match(/<text[^>]*>/g) ?? []).filter((tag) =>
+      tag.includes('font-family="var(--font-mono, monospace)"'),
+    );
+    expect(tickTexts.length).toBe(5);
+    for (const tick of tickTexts) expect(tick).toContain(`x="${LABEL_X}"`);
   });
 
   it('widens the axis gutter when a wider money label appears', () => {

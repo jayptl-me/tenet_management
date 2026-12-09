@@ -80,6 +80,50 @@ class PortalScaffold extends StatelessWidget {
   }
 }
 
+/// The body of a bottom sheet.
+///
+/// The home indicator is cleared here once, so no sheet body works out its own
+/// bottom inset. `showModalBottomSheet` keeps the bottom inset but drops the
+/// top one, so a body without a `SafeArea` puts its last row under the gesture
+/// area; the inset arithmetic lives here instead of in ten call sites.
+///
+/// A keyboard is lifted by hand: `MediaQuery.padding.bottom` is derived from
+/// `viewInsets`, so while the keyboard is up `SafeArea` no longer moves the
+/// body and the keyboard would cover it.
+///
+/// [horizontal] exists for the sheets that are full-bleed by design (0) or on
+/// the wider auth grid (24); everywhere else it is the project's own 20.
+class PortalSheetBody extends StatelessWidget {
+  const PortalSheetBody({
+    super.key,
+    required this.child,
+    this.top = 8,
+    this.bottomGap = 20,
+    this.horizontal = 20,
+  });
+
+  final Widget child;
+  final double top;
+  final double bottomGap;
+  final double horizontal;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          horizontal,
+          top,
+          horizontal,
+          bottomGap + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
 /// Empty state panel.
 ///
 /// An empty state must never be a dead end:
@@ -592,6 +636,40 @@ String formatMoney(num? amount) {
       .format(v);
 }
 
+/// The headline amount for a dues summary.
+///
+/// `totalDue` never includes invoices whose balance the server could not
+/// compute; the server reports how many there are in
+/// `unknownBalanceInvoices`. Print the known money with a short qualifier
+/// instead of a confident number that silently leaves that money out. With no
+/// such invoice the text is exactly the money, as it always was.
+String duesTotalText(num? totalDue, num? unknownBalanceInvoices) {
+  final unknown = unknownBalanceInvoices?.toInt() ?? 0;
+  if (unknown <= 0) return formatMoney(totalDue);
+  final label =
+      unknown == 1 ? '1 bill unavailable' : '$unknown bills unavailable';
+  final known = totalDue?.toDouble() ?? 0;
+  return known > 0 ? '${formatMoney(known)} + $label' : label;
+}
+
+/// The balance line for one invoice, from the server-reported `balance`.
+///
+/// `null` is not zero: it means the server could not compute the balance
+/// (typically the invoice total is not known) and the amount is still
+/// outstanding. A closed invoice reads as settled; every other unknown reads
+/// "balance unavailable" so the portal never asserts a wrong amount.
+String invoiceBalanceText(Map<String, dynamic> invoice) {
+  final balance = (invoice['balance'] as num?)?.toDouble();
+  if (balance == null) {
+    final status = (invoice['status']?.toString() ?? '').toLowerCase();
+    return status == 'paid' || status == 'cancelled'
+        ? 'Fully settled'
+        : 'balance unavailable';
+  }
+  if (balance <= 0.001) return 'Fully settled';
+  return '${formatMoney(balance)} due';
+}
+
 /// Money line for an invoice row.
 ///
 /// `balance` is computed by the server (total minus settled payments) and is
@@ -601,20 +679,15 @@ String formatMoney(num? amount) {
 String invoiceMoneyLine(Map<String, dynamic> invoice) {
   final month = (invoice['month'] ?? '').toString();
   final total = formatMoney(invoice['totalAmount'] as num?);
-  final balance = (invoice['balance'] as num?)?.toDouble();
-  final status = (invoice['status']?.toString() ?? '').toLowerCase();
+  final balanceText = invoiceBalanceText(invoice);
 
   final String money;
-  if (balance == null) {
-    if (status == 'paid' || status == 'cancelled') {
-      money = 'Fully settled';
-    } else {
-      money = 'Total $total · balance unavailable';
-    }
-  } else if (balance <= 0.001) {
-    money = 'Fully settled';
+  if (balanceText == 'Fully settled') {
+    money = balanceText;
+  } else if (balanceText == 'balance unavailable') {
+    money = 'Total $total · $balanceText';
   } else {
-    money = '${formatMoney(balance)} due · total $total';
+    money = '$balanceText · total $total';
   }
 
   return month.isEmpty ? money : '${formatMonthLabel(month)} · $money';

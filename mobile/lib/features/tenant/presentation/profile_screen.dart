@@ -226,13 +226,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       useRootNavigator: true,
       isScrollControlled: true,
       builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
+        builder: (ctx, setModalState) => PortalSheetBody(
+          top: 20,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -385,7 +380,10 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     return showModalBottomSheet<_DocSource>(
       context: context,
       useRootNavigator: true,
-      builder: (sheetCtx) => SafeArea(
+      builder: (sheetCtx) => PortalSheetBody(
+        top: 0,
+        bottomGap: 0,
+        horizontal: 0,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1248,13 +1246,8 @@ class _SheetScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 12,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
+    return PortalSheetBody(
+      top: 12,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

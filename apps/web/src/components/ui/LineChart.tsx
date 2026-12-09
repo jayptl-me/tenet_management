@@ -31,8 +31,16 @@ export function niceCeiling(value: number): number {
 }
 
 /**
- * The measured width a y-axis needs: its widest label plus the visual gap to
- * the plot, never below the floor an empty axis still needs.
+ * Where a y-axis tick's ink starts, in viewBox units. The gridline begins at the gutter
+ * `axisGutter` returns, and the two are one pair: a label drawn further right than this
+ * eats its own gap (Jay, 3 Dec 2026: "the 12 label overlaps the divider line").
+ */
+export const AXIS_LABEL_X = 6;
+
+/**
+ * The measured width a y-axis needs: its widest label, the x it is drawn from, and the visual
+ * gap to the plot, never below the floor an empty axis still needs. Summing all three is what
+ * keeps the label and the gridline from drifting apart; 8 alone left 4.8px of ink under "12".
  */
 export function axisGutter(
   labels: readonly string[],
@@ -41,7 +49,7 @@ export function axisGutter(
   min = 24,
 ): number {
   const widest = labels.reduce((m, l) => Math.max(m, measure(l)), 0);
-  return Math.max(min, Math.ceil(widest + gap));
+  return Math.max(min, Math.ceil(AXIS_LABEL_X + widest + gap));
 }
 
 function measureSvgAxisGutter(labels: readonly string[]): number {
@@ -301,7 +309,7 @@ export function LineChart({
               gridRows.map((gr, i) => (
                 <text
                   key={`y-label-${i}`}
-                  x={6}
+                  x={AXIS_LABEL_X}
                   y={Math.min(chartAreaH - 6, Math.max(7, gr.y))}
                   fill="var(--color-text-secondary)"
                   fontFamily="var(--font-mono, monospace)"
