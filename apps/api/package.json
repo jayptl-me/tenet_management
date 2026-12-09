@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "seed": "bun run src/scripts/seed.ts",
     "seed:dashboard": "bun run src/scripts/seed-dashboard-telemetry.ts",
+    "migrate:photos": "bun run src/scripts/migrate-photos-private.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {
