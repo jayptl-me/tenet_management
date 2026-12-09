@@ -121,6 +121,8 @@ interface TenantRecord {
     photoUrl?: string;
     photoAvailable?: boolean;
     photoReuploadRequired?: boolean;
+    idAvailable?: boolean;
+    idReuploadRequired?: boolean;
     isVerified?: boolean;
   };
   emergencyContact?: Record<string, string>;
@@ -741,7 +743,8 @@ export default function EditTenantPage() {
               <DocumentUpload
                 tenantId={id}
                 docType={tenantData.documents?.idType || 'aadhaar'}
-                currentUrl={tenantData.documents?.idUrl || tenantData.documents?.aadhaarUrl}
+                idAvailable={tenantData.documents?.idAvailable}
+                idReuploadRequired={tenantData.documents?.idReuploadRequired}
                 idNumberMasked={tenantData.documents?.idNumberMasked}
                 isVerified={Boolean(tenantData.documents?.isVerified)}
                 onUploaded={() =>
