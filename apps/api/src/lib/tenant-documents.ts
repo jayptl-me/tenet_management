@@ -99,12 +99,12 @@ export function publicIdFromUrl(url: string): string | null {
  * photos) or nothing (legacy public photos), and state whether a photo exists.
  * The record is not mutated: the caller sends the returned copy.
  */
-export function redactTenantPhoto(
-  tenant: Record<string, unknown> | null | undefined,
+export function redactTenantPhoto<T extends { documents?: PhotoFields | null | undefined }>(
+  tenant: T | null | undefined,
 ): Record<string, unknown> | null | undefined {
   if (!tenant) return tenant;
-  const docs = tenant.documents as PhotoFields | undefined;
-  if (!docs) return tenant;
+  const docs = tenant.documents;
+  if (!docs) return tenant as Record<string, unknown>;
 
   const access = photoAccess(docs);
   // Drop the stored photoUrl unconditionally: for a legacy public asset it is the
