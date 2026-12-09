@@ -61,6 +61,18 @@ export function formatMonthValue(value: number, isCurrency: boolean): string {
 }
 
 /**
+ * A tick row is anchored by its bottom edge while its line and its label are centred inside
+ * it, so the row has to drop by half its own height for that centre — the value's own point —
+ * to land on the tick. Without it every label and every gridline sat 7.5px above the value it
+ * names: the 100% line outside the plot, and a full bar short of it. A percentage, never a
+ * pixel, so any label size still centres.
+ */
+export function tickRowOffset(tick: number, max: number): { bottom: string; transform: string } {
+  const fraction = max > 0 ? tick / max : 0;
+  return { bottom: `${fraction * 100}%`, transform: 'translateY(50%)' };
+}
+
+/**
  * MonthBarChart: one bar per month per series, a zero-based axis, and a value
  * row beneath so every month keeps its number. In our own code with the design
  * tokens; the structure follows Plausible (one graph, the figures beneath) and
@@ -151,7 +163,7 @@ export function MonthBarChart({
           <div
             key={tick}
             className="absolute inset-x-0 flex items-center gap-2"
-            style={{ bottom: `${(tick / max) * 100}%` }}
+            style={tickRowOffset(tick, max)}
             aria-hidden="true"
           >
             <span className="text-10 w-12 shrink-0 text-right font-mono font-medium text-(--color-text-muted) tabular-nums">
