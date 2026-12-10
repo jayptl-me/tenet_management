@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
   Package,
@@ -14,6 +15,10 @@ import {
   CalendarClock,
   History,
   Activity,
+  AlertTriangle,
+  ExternalLink,
+  Loader2,
+  Plus,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
@@ -79,7 +84,18 @@ function serviceHealth(
   return { label: formatShortDate(nextServiceDate), variant: 'success' };
 }
 
+interface RoomComplaintItem {
+  _id: string;
+  title: string;
+  category?: string;
+  priority?: string;
+  status: string;
+  createdAt?: string;
+}
+
 const ASSET_KEY = (id: string | undefined) => ['assets', id] as const;
+const ASSET_ROOM_COMPLAINTS_KEY = (roomId: string | undefined) =>
+  ['assets', 'room-complaints', roomId] as const;
 
 export default function AssetDetailPage() {
   const router = useRouter();
@@ -93,6 +109,13 @@ export default function AssetDetailPage() {
     isPending: isLoading,
     error: queryError,
   } = useApiQuery<AssetDetail>(ASSET_KEY(id), `assets/${id}`, { enabled: Boolean(id) });
+  const roomId = asset?.roomId && typeof asset.roomId === 'object' ? asset.roomId._id : undefined;
+  const roomComplaintsQuery = useApiQuery<RoomComplaintItem[]>(
+    ASSET_ROOM_COMPLAINTS_KEY(roomId),
+    `complaints?roomId=${roomId}&limit=5`,
+    { enabled: Boolean(roomId) },
+  );
+  const roomComplaints = Array.isArray(roomComplaintsQuery.data) ? roomComplaintsQuery.data : [];
   const queryErrorMessage = errorMessage(queryError);
 
   const handleRetire = async () => {
@@ -244,10 +267,23 @@ export default function AssetDetailPage() {
                   <DetailRow
                     label="Floor"
                     value={
-                      asset.floorId.label ??
-                      (asset.floorId.floorNumber != null
-                        ? `Floor ${asset.floorId.floorNumber}`
-                        : '—')
+                      asset.floorId._id ? (
+                        <Link
+                          href={`/floors/${asset.floorId._id}`}
+                          className="inline-flex items-center gap-1 font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
+                        >
+                          {asset.floorId.label ??
+                            (asset.floorId.floorNumber != null
+                              ? `Floor ${asset.floorId.floorNumber}`
+                              : 'Floor')}
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </Link>
+                      ) : (
+                        (asset.floorId.label ??
+                        (asset.floorId.floorNumber != null
+                          ? `Floor ${asset.floorId.floorNumber}`
+                          : '—'))
+                      )
                     }
                   />
                 )}
@@ -364,6 +400,67 @@ export default function AssetDetailPage() {
               className="mt-5"
             />
           </DetailCard>
+
+          {roomId && (
+            <DetailCard
+              title="Related Room Complaints"
+              icon={<AlertTriangle />}
+              action={
+                <Link
+                  href={`/complaints/new?roomId=${roomId}`}
+                  className="inline-flex items-center gap-1 rounded-(--radius-md) border border-(--border-color) bg-(--color-card-bg) px-3 py-1.5 text-xs font-semibold text-(--color-text-primary) transition-colors hover:bg-(--color-field-bg)"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Report Issue
+                </Link>
+              }
+            >
+              {roomComplaintsQuery.isPending ? (
+                <div className="flex items-center gap-2 py-3 text-sm text-(--color-text-muted)">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading related room complaints...
+                </div>
+              ) : roomComplaintsQuery.isError ? (
+                <div className="rounded-(--radius-lg) border border-(--color-danger-300) bg-(--color-danger-50) p-3 text-sm font-semibold text-(--color-danger-700)">
+                  {errorMessage(roomComplaintsQuery.error) || 'Failed to load room complaints'}
+                </div>
+              ) : roomComplaints.length === 0 ? (
+                <p className="text-sm text-(--color-text-muted)">
+                  No complaints reported for this room.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {roomComplaints.map((complaint) => (
+                    <Link
+                      key={complaint._id}
+                      href={`/complaints/${complaint._id}`}
+                      className="group flex w-full items-center justify-between gap-3 rounded-(--radius-md) border border-(--border-color) px-3.5 py-2.5 text-sm transition-colors hover:border-(--border-color-hover) hover:bg-(--color-field-bg)"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-(--color-text-primary) group-hover:text-(--color-brand-600)">
+                          {complaint.title}
+                        </p>
+                        {(complaint.category || complaint.priority) && (
+                          <p className="text-xs text-(--color-text-muted) capitalize">
+                            {[complaint.category?.replace(/_/g, ' '), complaint.priority]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <StatusBadge
+                          variant={statusToVariant(complaint.status)}
+                          label={complaint.status.replace(/_/g, ' ')}
+                        />
+                        <ExternalLink className="h-3.5 w-3.5 text-(--color-text-muted) transition-colors group-hover:text-(--color-brand-600)" />
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </DetailCard>
+          )}
 
           {asset.notes && (
             <DetailCard title="Notes" icon={<FileText />}>

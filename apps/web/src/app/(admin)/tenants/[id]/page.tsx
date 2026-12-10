@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useRouter } from 'next/navigation';
 import {
@@ -125,6 +126,7 @@ interface TenantDetail {
 }
 
 const TENANT_KEY = ['tenants', 'detail'] as const;
+const TENANT_DUES_KEY = ['tenants', 'dues'] as const;
 const TENANT_PAYMENTS_KEY = ['tenants', 'payments'] as const;
 const TENANT_INVOICES_KEY = ['tenants', 'invoices'] as const;
 const TENANT_COMPLAINTS_KEY = ['tenants', 'complaints'] as const;
@@ -183,8 +185,6 @@ export default function TenantDetailPage() {
 
   const [error, setError] = useState('');
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
-  const [duesLoading, setDuesLoading] = useState(false);
-  const [duesData, setDuesData] = useState<CheckoutDues | null>(null);
   const [checkoutError, setCheckoutError] = useState('');
   const [checkingOut, setCheckingOut] = useState(false);
   const [reinstating, setReinstating] = useState(false);
@@ -201,6 +201,9 @@ export default function TenantDetailPage() {
   } = useApiQuery<TenantDetail>([...TENANT_KEY, id], `tenants/${id}`, { enabled: !!id });
   const tenant = data ?? null;
 
+  const duesQuery = useApiQuery<CheckoutDues>([...TENANT_DUES_KEY, id], `tenants/${id}/dues`, {
+    enabled: !!id,
+  });
   const guardiansQuery = useApiQuery<GuardianLink[]>(
     [...TENANT_GUARDIANS_KEY, id],
     `guardians?tenantId=${id}&limit=20`,
@@ -257,22 +260,17 @@ export default function TenantDetailPage() {
   }));
   const calendarEvents = [...activityEvents, ...invoiceEvents];
 
-  const handleCheckoutClick = async () => {
+  const duesData = duesQuery.data ?? null;
+  const duesLoading = duesQuery.isPending || duesQuery.isFetching;
+  const duesErrorMessage = duesQuery.isError
+    ? errorMessage(duesQuery.error) || 'Failed to fetch dues summary'
+    : '';
+
+  const handleCheckoutClick = () => {
     if (!tenant) return;
     setShowCheckoutModal(true);
-    setDuesLoading(true);
-    setDuesData(null);
     setCheckoutError('');
-    try {
-      const res = await api
-        .get(`tenants/${tenant._id}/dues`)
-        .json<{ success: boolean; data: typeof duesData }>();
-      setDuesData(res.data);
-    } catch {
-      setCheckoutError('Failed to fetch dues summary');
-    } finally {
-      setDuesLoading(false);
-    }
+    void duesQuery.refetch();
   };
 
   const checkoutBlocked = Boolean(
@@ -474,8 +472,38 @@ export default function TenantDetailPage() {
 
             <DetailCard title="Room" icon={<Home />}>
               <DetailList>
-                <DetailRow label="Room Number" value={tenant.room?.roomNumber ?? 'N/A'} />
-                <DetailRow label="Floor" value={tenant.room?.floor?.label ?? 'N/A'} />
+                <DetailRow
+                  label="Room Number"
+                  value={
+                    tenant.room?._id ? (
+                      <Link
+                        href={`/rooms/${tenant.room._id}`}
+                        className="inline-flex items-center gap-1 font-semibold text-(--color-brand-600) underline-offset-2 hover:underline"
+                      >
+                        Room {tenant.room.roomNumber}
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </Link>
+                    ) : (
+                      (tenant.room?.roomNumber ?? 'N/A')
+                    )
+                  }
+                />
+                <DetailRow
+                  label="Floor"
+                  value={
+                    tenant.room?.floor?._id ? (
+                      <Link
+                        href={`/floors/${tenant.room.floor._id}`}
+                        className="inline-flex items-center gap-1 font-semibold text-(--color-brand-600) underline-offset-2 hover:underline"
+                      >
+                        {tenant.room.floor.label}
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </Link>
+                    ) : (
+                      (tenant.room?.floor?.label ?? 'N/A')
+                    )
+                  }
+                />
                 <DetailRow
                   label="Bed ID"
                   value={<span className="font-mono text-sm font-bold">{tenant.bedId}</span>}
@@ -483,6 +511,130 @@ export default function TenantDetailPage() {
               </DetailList>
             </DetailCard>
           </div>
+
+          <DetailCard
+            title="Outstanding Dues"
+            icon={<Receipt />}
+            action={
+              <div className="flex items-center gap-2">
+                {duesData && (
+                  <StatusBadge
+                    variant={duesData.totalDue > 0 ? 'warning' : 'success'}
+                    label={
+                      duesData.totalDue > 0
+                        ? `${formatCurrency(duesData.totalDue)} Due`
+                        : 'All Clear'
+                    }
+                  />
+                )}
+                {tenant.isActive && (
+                  <Button variant="primary" size="sm" onClick={handleCheckoutClick}>
+                    <LogOut className="h-3.5 w-3.5" />
+                    Check Out
+                  </Button>
+                )}
+              </div>
+            }
+          >
+            {duesQuery.isPending ? (
+              <div className="flex items-center gap-2 py-4 text-sm text-(--color-text-muted)">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Loading dues summary...
+              </div>
+            ) : duesQuery.isError && !duesData ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-(--radius-lg) border border-(--color-danger-300) bg-(--color-danger-50) p-3 text-sm font-semibold text-(--color-danger-700)">
+                <span>{duesErrorMessage}</span>
+                <Button variant="outline" size="sm" onClick={() => void duesQuery.refetch()}>
+                  Retry
+                </Button>
+              </div>
+            ) : duesData ? (
+              <div className="space-y-5">
+                <div className="grid grid-cols-2 gap-4 border-b border-(--border-color) pb-4 sm:grid-cols-4">
+                  <div>
+                    <p className="text-2xs font-semibold tracking-wider text-(--color-text-muted) uppercase">
+                      Total Pending Dues
+                    </p>
+                    <p className="mt-1 font-mono text-base font-bold text-(--color-text-primary) tabular-nums">
+                      {formatCurrency(duesData.totalDue)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-2xs font-semibold tracking-wider text-(--color-text-muted) uppercase">
+                      Electricity Dues
+                    </p>
+                    <p className="mt-1 font-mono text-base font-bold text-(--color-text-primary) tabular-nums">
+                      {formatCurrency(duesData.electricityDues)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-2xs font-semibold tracking-wider text-(--color-text-muted) uppercase">
+                      Deposit Held
+                    </p>
+                    <p className="mt-1 font-mono text-base font-bold text-(--color-text-primary) tabular-nums">
+                      {formatCurrency(duesData.depositHeld)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-2xs font-semibold tracking-wider text-(--color-text-muted) uppercase">
+                      Unresolved Payments
+                    </p>
+                    <p className="mt-1 font-mono text-base font-bold text-(--color-text-primary) tabular-nums">
+                      {duesData.pendingPayments}
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-2xs mb-2 font-semibold tracking-wider text-(--color-text-muted) uppercase">
+                    Unpaid Invoices
+                    {duesData.unpaidInvoices.length > 0
+                      ? ` (${duesData.unpaidInvoices.length})`
+                      : ''}
+                  </p>
+                  {duesData.unpaidInvoices.length === 0 ? (
+                    <p className="text-sm text-(--color-text-muted)">No unpaid invoices.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {duesData.unpaidInvoices.map((inv) => (
+                        <Link
+                          key={inv._id}
+                          href={`/invoices/${inv._id}`}
+                          className="group flex w-full items-center justify-between rounded-(--radius-lg) border border-(--border-color) px-3.5 py-2.5 text-sm transition-all hover:border-(--border-color-hover) hover:bg-(--color-field-bg)"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-(--color-brand-600) group-hover:underline">
+                              {inv.invoiceNumber}
+                            </span>
+                            <span className="text-xs text-(--color-text-muted)">{inv.month}</span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2.5">
+                            <div className="text-right">
+                              <span className="font-mono font-bold text-(--color-text-primary) tabular-nums">
+                                {formatCurrency(
+                                  inv.remaining != null ? inv.remaining : inv.totalAmount,
+                                )}
+                              </span>
+                              {inv.remaining != null && inv.remaining !== inv.totalAmount && (
+                                <p className="text-3xs font-semibold text-(--color-text-muted) tabular-nums">
+                                  of {formatCurrency(inv.totalAmount)}
+                                </p>
+                              )}
+                            </div>
+                            <StatusBadge
+                              variant={statusToVariant(inv.status ?? 'unpaid')}
+                              label={inv.status ?? 'unpaid'}
+                            />
+                            <ExternalLink className="h-3.5 w-3.5 text-(--color-text-muted) transition-colors group-hover:text-(--color-brand-600)" />
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </DetailCard>
 
           {(tenant.emergencyContact?.name || tenant.emergencyContact?.phone) && (
             <DetailCard title="Emergency Contact" icon={<Shield />} variant="warning">
@@ -979,7 +1131,6 @@ export default function TenantDetailPage() {
             open={showCheckoutModal}
             onClose={() => {
               setShowCheckoutModal(false);
-              setDuesData(null);
               setCheckoutError('');
             }}
             title={`Checkout ${tenant.user?.name ?? 'Tenant'}`}
@@ -992,7 +1143,6 @@ export default function TenantDetailPage() {
                   variant="outline"
                   onClick={() => {
                     setShowCheckoutModal(false);
-                    setDuesData(null);
                     setCheckoutError('');
                   }}
                   disabled={checkingOut}
@@ -1003,26 +1153,32 @@ export default function TenantDetailPage() {
                   variant="danger"
                   onClick={() => void handleConfirmCheckout()}
                   loading={checkingOut}
-                  disabled={duesLoading || !duesData || checkoutBlocked}
+                  disabled={duesLoading || duesQuery.isError || !duesData || checkoutBlocked}
                 >
                   <LogOut className="h-4 w-4" /> Confirm Checkout
                 </Button>
               </>
             }
           >
-            {duesLoading ? (
+            {duesLoading && !duesData ? (
               <div className="flex items-center justify-center gap-2 py-8">
                 <Loader2 className="h-5 w-5 animate-spin text-(--color-warning-500)" />
                 <span className="text-13 font-semibold text-(--color-text-muted)">
                   Loading dues...
                 </span>
               </div>
-            ) : checkoutError ? (
+            ) : checkoutError || duesErrorMessage ? (
               <div className="text-13 rounded-(--radius-lg) border border-(--color-danger-300) bg-(--color-danger-50) p-3 font-semibold text-(--color-danger-700)">
-                {checkoutError}
+                {checkoutError || duesErrorMessage}
               </div>
             ) : duesData ? (
               <div className="space-y-4">
+                {duesQuery.isFetching && (
+                  <div className="flex items-center gap-2 text-xs font-semibold text-(--color-text-muted)">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Refreshing latest dues...
+                  </div>
+                )}
                 <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-field-bg) p-4">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-bold text-(--color-text-primary)">

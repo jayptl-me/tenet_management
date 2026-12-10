@@ -18,6 +18,9 @@ import {
   Image as ImageIcon,
   Plus,
   UserPlus,
+  AlertTriangle,
+  ExternalLink,
+  Loader2,
 } from 'lucide-react';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -95,7 +98,17 @@ const occupiedBedColumns: DataTableColumn<BedDetail>[] = [
   },
 ];
 
+interface RoomComplaintItem {
+  _id: string;
+  title: string;
+  category?: string;
+  priority?: string;
+  status: string;
+  createdAt?: string;
+}
+
 const ROOM_KEY = (id: string) => ['rooms', id] as const;
+const ROOM_COMPLAINTS_KEY = (id: string) => ['rooms', id, 'complaints'] as const;
 
 export default function RoomDetailPage() {
   const params = useParams();
@@ -109,6 +122,12 @@ export default function RoomDetailPage() {
     isPending: isLoading,
     error: queryError,
   } = useApiQuery<RoomDetail>(ROOM_KEY(id), `rooms/${id}`, { enabled: Boolean(id) });
+  const complaintsQuery = useApiQuery<RoomComplaintItem[]>(
+    ROOM_COMPLAINTS_KEY(id),
+    `complaints?roomId=${id}&limit=10`,
+    { enabled: Boolean(id) },
+  );
+  const roomComplaints = Array.isArray(complaintsQuery.data) ? complaintsQuery.data : [];
   const queryErrorMessage = errorMessage(queryError);
 
   if (!isLoading && (queryErrorMessage || !room)) {
@@ -333,13 +352,96 @@ export default function RoomDetailPage() {
           {room.floor && (
             <DetailCard title="Floor Details" icon={<Building />}>
               <DetailList>
-                <DetailRow label="Label" value={room.floor.label} />
+                <DetailRow
+                  label="Label"
+                  value={
+                    room.floor._id || room.floor.id ? (
+                      <Link
+                        href={`/floors/${room.floor._id ?? room.floor.id}`}
+                        className="inline-flex items-center gap-1 font-semibold text-(--color-brand-600) underline-offset-2 hover:underline"
+                      >
+                        {room.floor.label}
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </Link>
+                    ) : (
+                      room.floor.label
+                    )
+                  }
+                />
                 {room.floor.floorNumber != null && (
                   <DetailRow label="Floor #" value={room.floor.floorNumber} />
                 )}
               </DetailList>
             </DetailCard>
           )}
+
+          <DetailCard
+            title="Room Complaints"
+            icon={<AlertTriangle />}
+            action={
+              <Link
+                href={`/complaints/new?roomId=${id}`}
+                className="inline-flex items-center gap-1 rounded-(--radius-md) border border-(--border-color) bg-(--color-card-bg) px-3 py-1.5 text-xs font-semibold text-(--color-text-primary) transition-colors hover:bg-(--color-field-bg)"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Report Issue
+              </Link>
+            }
+          >
+            {complaintsQuery.isPending ? (
+              <div className="flex items-center gap-2 py-3 text-sm text-(--color-text-muted)">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Loading room complaints...
+              </div>
+            ) : complaintsQuery.isError ? (
+              <div className="rounded-(--radius-lg) border border-(--color-danger-300) bg-(--color-danger-50) p-3 text-sm font-semibold text-(--color-danger-700)">
+                {errorMessage(complaintsQuery.error) || 'Failed to load room complaints'}
+              </div>
+            ) : roomComplaints.length === 0 ? (
+              <div className="space-y-2">
+                <p className="text-sm text-(--color-text-muted)">
+                  No complaints reported for this room.
+                </p>
+                <Link
+                  href={`/complaints/new?roomId=${id}`}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-(--color-brand-600) underline-offset-2 hover:underline"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Report Issue
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {roomComplaints.map((complaint) => (
+                  <Link
+                    key={complaint._id}
+                    href={`/complaints/${complaint._id}`}
+                    className="group flex w-full items-center justify-between gap-3 rounded-(--radius-md) border border-(--border-color) px-3.5 py-2.5 text-sm transition-colors hover:border-(--border-color-hover) hover:bg-(--color-field-bg)"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-(--color-text-primary) group-hover:text-(--color-brand-600)">
+                        {complaint.title}
+                      </p>
+                      {(complaint.category || complaint.priority) && (
+                        <p className="text-xs text-(--color-text-muted) capitalize">
+                          {[complaint.category?.replace(/_/g, ' '), complaint.priority]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <StatusBadge
+                        variant={statusToVariant(complaint.status)}
+                        label={complaint.status.replace(/_/g, ' ')}
+                      />
+                      <ExternalLink className="h-3.5 w-3.5 text-(--color-text-muted) transition-colors group-hover:text-(--color-brand-600)" />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </DetailCard>
 
           {/* In-room appliance and amenity status */}
           {room.roomAmenities && room.roomAmenities.length > 0 && (

@@ -13,17 +13,21 @@ import {
   BedDouble,
   Users,
   IndianRupee,
+  Loader2,
+  AlertTriangle,
+  CheckCircle2,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
-import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { Select } from '@/components/ui/Select';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { Modal } from '@/components/ui/Modal';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { ServiceStatusIndicator } from '@/components/ui/ServiceStatusIndicator';
 import { TableActions } from '@/components/ui/TableActions';
@@ -103,6 +107,8 @@ interface RoomsListBody {
 const EMPTY_ROOMS: RoomRow[] = [];
 
 const ROOMS_LIST_PREFIX = ['rooms', 'list'] as const;
+const ROOMS_AVAILABLE_KEY = ['rooms', 'available'] as const;
+const ROOMS_RECONCILE_PREVIEW_KEY = ['rooms', 'reconcile-occupancy', 'preview'] as const;
 
 const ROOMS_LIST_KEY = (
   page: number,
@@ -144,6 +150,8 @@ function RoomsContent() {
   if (statusFilter) listParams.set('isActive', statusFilter);
   if (floorFilter) listParams.set('floorId', floorFilter);
 
+  const useAvailableEndpoint = availabilityFilter === 'vacant' && statusFilter !== 'false';
+
   const {
     data: listBody,
     isPending: isLoading,
@@ -160,24 +168,68 @@ function RoomsContent() {
     `rooms?${listParams.toString()}`,
   );
 
+  const availableRoomsQuery = useApiQuery<RoomRow[]>(ROOMS_AVAILABLE_KEY, 'rooms/available', {
+    enabled: useAvailableEndpoint,
+  });
+
+  const reconcilePreviewQuery = useApiQuery<ReconcileReport>(
+    ROOMS_RECONCILE_PREVIEW_KEY,
+    'rooms/reconcile-occupancy',
+    { enabled: reconcileConfirm, staleTime: 0 },
+  );
+
   const rooms = listBody?.data ?? EMPTY_ROOMS;
-  const total = listBody?.meta.total ?? 0;
+  const availableRooms = availableRoomsQuery.data ?? EMPTY_ROOMS;
   const stats = listBody?.meta.stats ?? null;
 
   const refreshRooms = useCallback(() => {
     // A fresh list run used to clear the banner along with refetching data.
     setError('');
     queryClient.invalidateQueries({ queryKey: ROOMS_LIST_PREFIX });
+    queryClient.invalidateQueries({ queryKey: ROOMS_AVAILABLE_KEY });
   }, [queryClient]);
 
   const visibleRooms = useMemo(() => {
+    if (useAvailableEndpoint) {
+      const normalizedSearch = search.trim().toLowerCase();
+      return availableRooms.filter((r) => {
+        if (normalizedSearch && !r.roomNumber.toLowerCase().includes(normalizedSearch)) {
+          return false;
+        }
+        if (sharingFilter && String(r.sharingType) !== sharingFilter) {
+          return false;
+        }
+        if (floorFilter && r.floor?._id !== floorFilter) {
+          return false;
+        }
+        return true;
+      });
+    }
     if (!availabilityFilter) return rooms;
     return rooms.filter((r) => {
       const beds = r.beds ?? [];
       const vacant = beds.some((b) => !b.isOccupied);
       return availabilityFilter === 'vacant' ? vacant : !vacant;
     });
-  }, [rooms, availabilityFilter]);
+  }, [
+    useAvailableEndpoint,
+    availableRooms,
+    search,
+    sharingFilter,
+    floorFilter,
+    availabilityFilter,
+    rooms,
+  ]);
+
+  const tableRooms = useMemo(() => {
+    if (!useAvailableEndpoint) return visibleRooms;
+    const start = (page - 1) * perPage;
+    return visibleRooms.slice(start, start + perPage);
+  }, [useAvailableEndpoint, visibleRooms, page, perPage]);
+
+  const total = useAvailableEndpoint ? visibleRooms.length : (listBody?.meta.total ?? 0);
+  const tableLoading = useAvailableEndpoint ? availableRoomsQuery.isPending : isLoading;
+  const effectiveQueryError = useAvailableEndpoint ? availableRoomsQuery.error : queryError;
 
   const handleExportCsv = () => {
     if (visibleRooms.length === 0) return;
@@ -358,7 +410,7 @@ function RoomsContent() {
           </div>
         }
       />
-      <ErrorBanner message={errorMessage(queryError) || error} />
+      <ErrorBanner message={errorMessage(effectiveQueryError) || error} />
 
       {/* Filter-aware KPI strip — aggregates over the full filtered set */}
       {!isLoading && stats && (
@@ -577,6 +629,7 @@ function RoomsContent() {
           value={availabilityFilter}
           onChange={(e) => {
             setAvailabilityFilter(e.target.value as AvailabilityFilter);
+            setPage(1);
           }}
           className="w-full sm:w-[195px]"
         />
@@ -587,13 +640,13 @@ function RoomsContent() {
       </div>
 
       {viewMode === 'matrix' ? (
-        <BedOccupancyGrid rooms={visibleRooms} isLoading={isLoading} />
+        <BedOccupancyGrid rooms={visibleRooms} isLoading={tableLoading} />
       ) : (
         <DataTable
           columns={columns}
-          data={visibleRooms}
+          data={tableRooms}
           keyExtractor={(row: RoomRow) => row._id}
-          isLoading={isLoading}
+          isLoading={tableLoading}
           onRowClick={(row) => router.push(`/rooms/${row._id}`)}
           pagination={{
             page,
@@ -650,14 +703,136 @@ function RoomsContent() {
         onCancel={() => setDeleteTarget(null)}
       />
 
-      <ConfirmModal
+      <Modal
         open={reconcileConfirm}
+        onClose={() => setReconcileConfirm(false)}
         title="Reconcile Occupancy"
-        message="Rebuild every room's bed assignments from active tenants? Beds pointing at checked-out or missing tenants will be freed. Rooms with two active tenants on one bed keep the earliest move-in; the rest are listed for manual transfer."
+        description="Dry-run preview of bed assignment drift before applying changes"
+        size="lg"
         loading={reconciling}
-        onConfirm={handleReconcile}
-        onCancel={() => setReconcileConfirm(false)}
-      />
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setReconcileConfirm(false)}
+              disabled={reconciling}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => void handleReconcile()}
+              loading={reconciling}
+              disabled={
+                reconcilePreviewQuery.isFetching ||
+                reconcilePreviewQuery.isError ||
+                !reconcilePreviewQuery.data
+              }
+            >
+              <Wrench className="h-4 w-4" />
+              Confirm Reconcile
+            </Button>
+          </>
+        }
+      >
+        {reconcilePreviewQuery.isFetching ? (
+          <div className="flex items-center justify-center gap-2 py-8">
+            <Loader2 className="h-5 w-5 animate-spin text-(--color-brand-500)" />
+            <span className="text-13 font-semibold text-(--color-text-muted)">
+              Running dry-run occupancy check...
+            </span>
+          </div>
+        ) : reconcilePreviewQuery.isError ? (
+          <div className="space-y-3">
+            <div className="text-13 flex items-start gap-2 rounded-(--radius-lg) border border-(--color-danger-300) bg-(--color-danger-50) p-3 font-semibold text-(--color-danger-700)">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                {errorMessage(reconcilePreviewQuery.error) ||
+                  'Failed to load dry-run reconcile preview. Retry before applying changes.'}
+              </span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void reconcilePreviewQuery.refetch()}
+            >
+              Retry Preview
+            </Button>
+          </div>
+        ) : reconcilePreviewQuery.data ? (
+          <div className="space-y-4">
+            <p className="text-sm text-(--color-text-secondary)">
+              Rebuilding bed assignments from active tenants will scan{' '}
+              <span className="font-semibold text-(--color-text-primary)">
+                {reconcilePreviewQuery.data.scannedRooms} rooms
+              </span>{' '}
+              and{' '}
+              <span className="font-semibold text-(--color-text-primary)">
+                {reconcilePreviewQuery.data.scannedTenants} active tenants
+              </span>
+              .
+            </p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-field-bg) p-3">
+                <p className="text-2xs font-semibold tracking-wider text-(--color-text-muted) uppercase">
+                  Rooms to Fix
+                </p>
+                <p className="mt-1 font-mono text-lg font-bold text-(--color-text-primary) tabular-nums">
+                  {reconcilePreviewQuery.data.fixedRooms}
+                </p>
+              </div>
+              <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-field-bg) p-3">
+                <p className="text-2xs font-semibold tracking-wider text-(--color-text-muted) uppercase">
+                  Beds to Free
+                </p>
+                <p className="mt-1 font-mono text-lg font-bold text-(--color-text-primary) tabular-nums">
+                  {reconcilePreviewQuery.data.freedBeds}
+                </p>
+              </div>
+              <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-field-bg) p-3">
+                <p className="text-2xs font-semibold tracking-wider text-(--color-text-muted) uppercase">
+                  Conflicts
+                </p>
+                <p className="mt-1 font-mono text-lg font-bold text-(--color-text-primary) tabular-nums">
+                  {reconcilePreviewQuery.data.conflicts.length}
+                </p>
+              </div>
+              <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-field-bg) p-3">
+                <p className="text-2xs font-semibold tracking-wider text-(--color-text-muted) uppercase">
+                  Orphans
+                </p>
+                <p className="mt-1 font-mono text-lg font-bold text-(--color-text-primary) tabular-nums">
+                  {reconcilePreviewQuery.data.orphans.length}
+                </p>
+              </div>
+              <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-field-bg) p-3">
+                <p className="text-2xs font-semibold tracking-wider text-(--color-text-muted) uppercase">
+                  Invalid Rooms
+                </p>
+                <p className="mt-1 font-mono text-lg font-bold text-(--color-text-primary) tabular-nums">
+                  {reconcilePreviewQuery.data.invalidRooms.length}
+                </p>
+              </div>
+            </div>
+            {reconcilePreviewQuery.data.fixedRooms === 0 &&
+            reconcilePreviewQuery.data.freedBeds === 0 &&
+            reconcilePreviewQuery.data.conflicts.length === 0 &&
+            reconcilePreviewQuery.data.orphans.length === 0 &&
+            reconcilePreviewQuery.data.invalidRooms.length === 0 ? (
+              <div className="text-13 flex items-center gap-2 rounded-(--radius-lg) border border-(--color-success-300) bg-(--color-success-50) p-3 font-semibold text-(--color-success-700)">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                No occupancy drift detected. Bed assignments are already in sync.
+              </div>
+            ) : (
+              <p className="text-xs text-(--color-text-muted)">
+                Beds pointing at checked-out or missing tenants will be freed. Rooms with two active
+                tenants on one bed keep the earliest move-in; the rest are listed for manual
+                transfer.
+              </p>
+            )}
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }
