@@ -196,14 +196,7 @@ export default function AttendancePage() {
   if (search.trim()) dayParams.set('search', search.trim());
 
   const dayQuery = useApiQuery<AttendanceDayRecord[]>(
-    [
-      ...ATTENDANCE_DAY_KEY,
-      selectedDay ?? '',
-      statusFilter,
-      methodFilter,
-      tenantFilter,
-      search,
-    ],
+    [...ATTENDANCE_DAY_KEY, selectedDay ?? '', statusFilter, methodFilter, tenantFilter, search],
     `attendance?${dayParams.toString()}`,
     { enabled: selectedDay !== null },
   );

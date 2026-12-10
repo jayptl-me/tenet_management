@@ -121,18 +121,7 @@ const PAYMENTS_LIST_KEY = (
   fromDate: string,
   toDate: string,
   search: string,
-) => [
-  ...PAYMENTS_PREFIX,
-  'list',
-  page,
-  perPage,
-  method,
-  type,
-  status,
-  fromDate,
-  toDate,
-  search,
-];
+) => [...PAYMENTS_PREFIX, 'list', page, perPage, method, type, status, fromDate, toDate, search];
 
 const PAYMENTS_SUMMARY_KEY = (month: string) => [...PAYMENTS_PREFIX, 'summary', month];
 

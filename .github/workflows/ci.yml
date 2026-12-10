@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
 
@@ -23,9 +23,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: bun run lint || bun run format:check
+      - run: bun run lint
+
+  format-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run format:check
 
   test-api:
     runs-on: ubuntu-latest
@@ -38,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run test
         env:
@@ -58,9 +68,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run --filter '@pg/web' build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-next-build
+          path: apps/web/.next
+          include-hidden-files: true
+          retention-days: 1
 
   build-api:
     runs-on: ubuntu-latest
@@ -68,18 +84,92 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run --filter '@pg/api' build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-dist-build
+          path: apps/api/dist
+          retention-days: 1
 
   e2e:
     needs: [build-web, build-api]
     runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps chromium
-      - run: bun run test:e2e
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-next-build
+          path: apps/web/.next
+      - uses: actions/download-artifact@v4
+        with:
+          name: api-dist-build
+          path: apps/api/dist
+      - run: bunx playwright install --with-deps chromium firefox webkit
+      - name: Start API server and run E2E tests
+        env:
+          NODE_ENV: test
+          MONGODB_URI: mongodb://localhost:27017/pg_e2e
+          JWT_ACCESS_SECRET: test-access-secret-minimum-32-chars
+          JWT_REFRESH_SECRET: test-refresh-secret-minimum-32-chars
+          FRONTEND_URL: http://localhost:3000
+          CLOUDINARY_CLOUD_NAME: test
+          CLOUDINARY_API_KEY: test
+          CLOUDINARY_API_SECRET: test
+          RESEND_API_KEY: re_test
+          ADMIN_EMAIL: admin@test.com
+          ADMIN_PASSWORD: Test1234!
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+        run: |
+          PORT=8000 bun run apps/api/dist/index.js > /tmp/api.log 2>&1 &
+          API_PID=$!
+          trap 'kill $API_PID 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/api/v1/health; then
+              echo ""
+              echo "API server is healthy"
+              break
+            fi
+            if ! kill -0 "$API_PID" 2>/dev/null; then
+              echo "API server exited unexpectedly:"
+              cat /tmp/api.log
+              exit 1
+            fi
+            sleep 1
+          done
+
+          curl -fsS http://localhost:8000/api/v1/health > /dev/null
+          bun run test:e2e
+
+  flutter-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.1'
+          channel: 'stable'
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test

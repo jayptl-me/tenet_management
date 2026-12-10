@@ -119,10 +119,16 @@ export default function AssetsPage() {
   );
 
   // Cached full alert sets double as StatCard counts (single fetch each).
-  const { data: lowStockRows, isPending: lowStockPending, error: lowStockError } =
-    useApiQuery<AssetRow[]>(LOW_STOCK_KEY, 'assets/low-stock');
-  const { data: serviceDueRows, isPending: serviceDuePending, error: serviceDueError } =
-    useApiQuery<AssetRow[]>(SERVICE_DUE_KEY, 'assets/service-due');
+  const {
+    data: lowStockRows,
+    isPending: lowStockPending,
+    error: lowStockError,
+  } = useApiQuery<AssetRow[]>(LOW_STOCK_KEY, 'assets/low-stock');
+  const {
+    data: serviceDueRows,
+    isPending: serviceDuePending,
+    error: serviceDueError,
+  } = useApiQuery<AssetRow[]>(SERVICE_DUE_KEY, 'assets/service-due');
   const { data: retiredBody } = useApiBodyQuery<{ meta: { total: number } }>(
     RETIRED_TOTAL_KEY,
     'assets?status=retired&limit=1',
@@ -130,11 +136,7 @@ export default function AssetsPage() {
   const retiredTotal = retiredBody?.meta?.total ?? 0;
 
   const isLoading =
-    alertMode === 'all'
-      ? listPending
-      : alertMode === 'low'
-        ? lowStockPending
-        : serviceDuePending;
+    alertMode === 'all' ? listPending : alertMode === 'low' ? lowStockPending : serviceDuePending;
   const fetchErrorMessage =
     alertMode === 'all'
       ? errorMessage(listError)
