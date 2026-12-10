@@ -190,13 +190,21 @@ visitors.get('/my', authGuard, tenantOnly, async (c) => {
     return notFound(c, 'Active tenant profile');
   }
 
-  const raw = await Visitor.find(safeFilter({ tenantId: tenant._id }))
-    .sort({ createdAt: -1 })
-    .lean();
+  const { page, limit, skip } = parsePagination(c);
+  const filter = safeFilter({ tenantId: tenant._id });
+
+  const [raw, total] = await Promise.all([
+    Visitor.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Visitor.countDocuments(filter),
+  ]);
 
   const data = (raw as unknown[]).map((d) => mapVisitor(d as Record<string, unknown>));
 
-  return c.json({ success: true, data });
+  return c.json({
+    success: true,
+    data,
+    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  });
 });
 
 // ── GET /visitors/:id ─────────────────────────────────

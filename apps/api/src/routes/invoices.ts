@@ -209,12 +209,24 @@ invoices.get('/my', authGuard, tenantOnly, async (c) => {
   if (!tenantRaw) return notFound(c, 'Tenant profile');
 
   const tenant = tenantRaw as Record<string, unknown>;
-  const data = await (Invoice.find(safeFilter({ tenantId: tenant._id }))
-    .sort({ month: -1 } as Record<string, -1>)
-    .populate('tenantId')
-    .lean() as unknown);
+  const { page, limit, skip } = parsePagination(c);
+  const filter = safeFilter({ tenantId: tenant._id });
 
-  return c.json({ success: true, data });
+  const [data, total] = await Promise.all([
+    Invoice.find(filter)
+      .sort({ month: -1 } as Record<string, -1>)
+      .skip(skip)
+      .limit(limit)
+      .populate('tenantId')
+      .lean() as unknown as Promise<unknown[]>,
+    invoiceCountDocs(filter),
+  ]);
+
+  return c.json({
+    success: true,
+    data,
+    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  });
 });
 
 /** Check role-based access to an invoice. Admin can access all; tenant can access own; guardian can access ward. */
@@ -283,17 +295,85 @@ invoices.post(
 // Outstanding (unpaid, non-cancelled) invoices bucketed by days past due:
 // current, 1-30, 31-60, 61-90, 90+ with counts and outstanding totals.
 invoices.get('/aging', authGuard, adminOnly, async (c) => {
-  const outstanding = (await Invoice.find(
-    safeFilter({ status: { $in: ['sent', 'partial', 'overdue'] } }),
-  )
-    .select('totalAmount dueDate status month invoiceNumber tenantId')
-    .lean()) as unknown as Array<Record<string, unknown>>;
+  const now = new Date();
+  const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-  const paidAgg = (await Payment.aggregate([
-    { $match: { status: 'paid' } },
-    { $group: { _id: '$invoiceId', total: { $sum: '$amount' } } },
-  ])) as Array<Record<string, unknown>>;
-  const paidMap = new Map(paidAgg.map((r) => [String(r._id), (r.total as number) ?? 0]));
+  const agg = (await Invoice.aggregate([
+    { $match: { status: { $in: ['sent', 'partial', 'overdue'] } } },
+    {
+      $lookup: {
+        from: Payment.collection.name,
+        let: { invId: '$_id' },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $and: [{ $eq: ['$invoiceId', '$$invId'] }, { $eq: ['$status', 'paid'] }],
+              },
+            },
+          },
+          { $group: { _id: null, total: { $sum: '$amount' } } },
+        ],
+        as: 'paidAgg',
+      },
+    },
+    {
+      $addFields: {
+        paidTotal: { $ifNull: [{ $arrayElemAt: ['$paidAgg.total', 0] }, 0] },
+      },
+    },
+    {
+      $addFields: {
+        balance: {
+          $max: [0, { $subtract: [{ $ifNull: ['$totalAmount', 0] }, '$paidTotal'] }],
+        },
+      },
+    },
+    { $match: { balance: { $gt: 0.001 } } },
+    {
+      $addFields: {
+        daysPastDue: {
+          $cond: [
+            { $ne: [{ $ifNull: ['$dueDate', null] }, null] },
+            { $floor: { $divide: [{ $subtract: [now, '$dueDate'] }, MS_PER_DAY] } },
+            0,
+          ],
+        },
+      },
+    },
+    {
+      $addFields: {
+        bucket: {
+          $cond: [
+            { $lte: ['$daysPastDue', 0] },
+            'current',
+            {
+              $cond: [
+                { $lte: ['$daysPastDue', 30] },
+                'days1_30',
+                {
+                  $cond: [
+                    { $lte: ['$daysPastDue', 60] },
+                    'days31_60',
+                    {
+                      $cond: [{ $lte: ['$daysPastDue', 90] }, 'days61_90', 'days90Plus'],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+    {
+      $group: {
+        _id: '$bucket',
+        count: { $sum: 1 },
+        amount: { $sum: '$balance' },
+      },
+    },
+  ])) as Array<{ _id: string; count: number; amount: number }>;
 
   const buckets = {
     current: { count: 0, amount: 0 },
@@ -303,32 +383,12 @@ invoices.get('/aging', authGuard, adminOnly, async (c) => {
     days90Plus: { count: 0, amount: 0 },
   };
 
-  const nowMs = Date.now();
-  for (const inv of outstanding) {
-    const total = (inv.totalAmount as number) ?? 0;
-    const paid = paidMap.get(String(inv._id)) ?? 0;
-    const balance = Math.max(0, total - paid);
-    if (balance <= 0.001) continue;
-
-    const due = inv.dueDate ? new Date(inv.dueDate as string | Date) : null;
-    const dueMs = due && !Number.isNaN(due.getTime()) ? due.getTime() : null;
-    const daysPastDue = dueMs != null ? Math.floor((nowMs - dueMs) / (24 * 60 * 60 * 1000)) : 0;
-
-    if (daysPastDue <= 0) {
-      buckets.current.count += 1;
-      buckets.current.amount += balance;
-    } else if (daysPastDue <= 30) {
-      buckets.days1_30.count += 1;
-      buckets.days1_30.amount += balance;
-    } else if (daysPastDue <= 60) {
-      buckets.days31_60.count += 1;
-      buckets.days31_60.amount += balance;
-    } else if (daysPastDue <= 90) {
-      buckets.days61_90.count += 1;
-      buckets.days61_90.amount += balance;
-    } else {
-      buckets.days90Plus.count += 1;
-      buckets.days90Plus.amount += balance;
+  for (const row of agg) {
+    if (row._id in buckets) {
+      buckets[row._id as keyof typeof buckets] = {
+        count: row.count ?? 0,
+        amount: row.amount ?? 0,
+      };
     }
   }
 

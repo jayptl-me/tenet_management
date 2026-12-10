@@ -80,6 +80,64 @@ export async function updateInvoicePaymentStatus(invoiceId: string): Promise<voi
   await Invoice.findByIdAndUpdate(invoiceId, { status: newStatus });
 }
 
+export interface InvoiceBalanceInput {
+  _id: unknown;
+  totalAmount?: number;
+}
+
+/**
+ * Batch-compute remaining balances for multiple invoices in one MongoDB aggregation.
+ * Returns a Map from invoice ID string to rounded remaining balance (>= 0).
+ */
+export async function getInvoiceBalances(
+  invoices: InvoiceBalanceInput[],
+): Promise<Map<string, number>> {
+  const balances = new Map<string, number>();
+  if (invoices.length === 0) return balances;
+
+  const objectIds: mongoose.Types.ObjectId[] = [];
+  const seen = new Set<string>();
+  for (const inv of invoices) {
+    const idStr = String(inv._id);
+    if (seen.has(idStr)) continue;
+    seen.add(idStr);
+    if (mongoose.Types.ObjectId.isValid(idStr)) {
+      objectIds.push(new mongoose.Types.ObjectId(idStr));
+    }
+  }
+
+  const paidMap = new Map<string, number>();
+  if (objectIds.length > 0) {
+    const paidAgg = (await Payment.aggregate([
+      {
+        $match: {
+          invoiceId: { $in: objectIds },
+          status: 'paid',
+        },
+      },
+      {
+        $group: {
+          _id: '$invoiceId',
+          totalPaid: { $sum: '$amount' },
+        },
+      },
+    ])) as Array<{ _id: unknown; totalPaid?: number }>;
+
+    for (const row of paidAgg) {
+      paidMap.set(String(row._id), row.totalPaid ?? 0);
+    }
+  }
+
+  for (const inv of invoices) {
+    const idStr = String(inv._id);
+    const total = inv.totalAmount ?? 0;
+    const totalPaid = paidMap.get(idStr) ?? 0;
+    balances.set(idStr, Math.max(0, Math.round((total - totalPaid) * 100) / 100));
+  }
+
+  return balances;
+}
+
 /**
  * Remaining balance on an invoice (total - sum of paid payments).
  * Shared by QR, UTR submit, and offline residual logic.

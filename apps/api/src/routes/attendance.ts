@@ -11,7 +11,7 @@ import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../l
 import { requireFeature } from '../middleware/featureFlags.js';
 import { todayInTZ, currentHourInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
-import type mongoose from 'mongoose';
+import mongoose from 'mongoose';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateOneFn = (doc: Record<string, unknown>) => Promise<unknown>;
@@ -404,24 +404,36 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
 // ── GET /attendance/today — today's summary ─────────────
 attendance.get('/today', authGuard, adminOnly, async (c) => {
   const date = today();
+  const { page, limit, skip } = parsePagination(c);
 
-  const records = await AttendanceRecord.find(safeFilter({ date }))
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
-    .populate('recordedBy', 'name')
-    .lean();
+  const [statusAgg, allActiveTenants, records] = await Promise.all([
+    AttendanceRecord.aggregate([
+      { $match: { date } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]) as Promise<Array<{ _id: string; count: number }>>,
+    Tenant.countDocuments({ isActive: true }),
+    AttendanceRecord.find(safeFilter({ date }))
+      .sort({ createdAt: -1 } as Record<string, 1 | -1>)
+      .skip(skip)
+      .limit(limit)
+      .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
+      .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+      .populate('recordedBy', 'name')
+      .lean(),
+  ]);
 
-  const allActiveTenants = await Tenant.countDocuments({ isActive: true });
-  const present = records.filter(
-    (r) => (r as unknown as Record<string, unknown>).status === 'present',
-  ).length;
-  const absent = records.filter(
-    (r) => (r as unknown as Record<string, unknown>).status === 'absent',
-  ).length;
-  const onLeave = records.filter(
-    (r) => (r as unknown as Record<string, unknown>).status === 'on_leave',
-  ).length;
-  const notReturned = allActiveTenants - records.length;
+  let present = 0;
+  let absent = 0;
+  let onLeave = 0;
+  let totalRecords = 0;
+  for (const row of statusAgg) {
+    const count = row.count ?? 0;
+    totalRecords += count;
+    if (row._id === 'present') present = count;
+    else if (row._id === 'absent') absent = count;
+    else if (row._id === 'on_leave') onLeave = count;
+  }
+  const notReturned = allActiveTenants - totalRecords;
 
   const mapped = (records as unknown[]).map((doc) => mapRecord(doc as Record<string, unknown>));
 
@@ -432,6 +444,7 @@ attendance.get('/today', authGuard, adminOnly, async (c) => {
       summary: { total: allActiveTenants, present, absent, onLeave, notReturned },
       records: mapped,
     },
+    meta: { total: totalRecords, page, limit, totalPages: Math.ceil(totalRecords / limit) },
   });
 });
 
@@ -506,6 +519,16 @@ attendance.get('/summary', authGuard, async (c) => {
     return badRequest(c, 'fromDate must be on or before toDate');
   }
 
+  const fromMs = Date.parse(`${fromDate}T00:00:00Z`);
+  const toMs = Date.parse(`${toDate}T00:00:00Z`);
+  if (Number.isNaN(fromMs) || Number.isNaN(toMs)) {
+    return badRequest(c, 'fromDate and toDate must be valid calendar dates');
+  }
+  const spanDays = Math.floor((toMs - fromMs) / (24 * 60 * 60 * 1000)) + 1;
+  if (spanDays > 366) {
+    return badRequest(c, 'Date range cannot exceed 366 days');
+  }
+
   let tenantId: string | undefined;
   if (authUser?.role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
@@ -525,36 +548,53 @@ attendance.get('/summary', authGuard, async (c) => {
       );
     }
     tenantId = (guardian as unknown as Record<string, unknown>).tenantId?.toString();
-  } else {
-    tenantId = tenantIdQuery;
+  } else if (tenantIdQuery) {
+    const validTenantId = parseId(tenantIdQuery);
+    if (!validTenantId) return badRequest(c, 'Invalid tenant ID');
+    tenantId = validTenantId;
   }
 
-  const filterBase: Record<string, unknown> = {
+  const matchStage: Record<string, unknown> = {
     date: { $gte: fromDate, $lte: toDate },
   };
-  if (tenantId) filterBase.tenantId = tenantId;
-  const rows = await AttendanceRecord.find(safeFilter(filterBase))
-    .select('date status tenantId')
-    .lean();
+  if (tenantId) {
+    matchStage.tenantId = new mongoose.Types.ObjectId(tenantId);
+  }
+
+  const grouped = (await AttendanceRecord.aggregate([
+    { $match: matchStage },
+    {
+      $group: {
+        _id: '$date',
+        present: { $sum: { $cond: [{ $eq: ['$status', 'present'] }, 1, 0] } },
+        absent: { $sum: { $cond: [{ $eq: ['$status', 'absent'] }, 1, 0] } },
+        on_leave: { $sum: { $cond: [{ $eq: ['$status', 'on_leave'] }, 1, 0] } },
+        not_returned: { $sum: { $cond: [{ $eq: ['$status', 'not_returned'] }, 1, 0] } },
+        total: { $sum: 1 },
+      },
+    },
+    { $sort: { _id: 1 } },
+  ])) as Array<{
+    _id: string;
+    present: number;
+    absent: number;
+    on_leave: number;
+    not_returned: number;
+    total: number;
+  }>;
 
   const days: Record<
     string,
     { present: number; absent: number; on_leave: number; not_returned: number; total: number }
   > = {};
-  for (const row of rows as unknown as Array<{ date: string; status: string }>) {
-    const entry = days[row.date] ?? {
-      present: 0,
-      absent: 0,
-      on_leave: 0,
-      not_returned: 0,
-      total: 0,
+  for (const row of grouped) {
+    days[row._id] = {
+      present: row.present,
+      absent: row.absent,
+      on_leave: row.on_leave,
+      not_returned: row.not_returned,
+      total: row.total,
     };
-    if (row.status === 'present') entry.present += 1;
-    else if (row.status === 'absent') entry.absent += 1;
-    else if (row.status === 'on_leave') entry.on_leave += 1;
-    else if (row.status === 'not_returned') entry.not_returned += 1;
-    entry.total += 1;
-    days[row.date] = entry;
   }
 
   return c.json({ success: true, data: { fromDate, toDate, tenantId: tenantId ?? null, days } });

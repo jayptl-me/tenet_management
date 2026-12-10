@@ -331,23 +331,35 @@ payments.get('/my', authGuard, tenantOnly, async (c) => {
   if (!tenantRaw) return notFound(c, 'Tenant profile');
 
   const tenant = tenantRaw as Record<string, unknown>;
-  const data = await (Payment.find(safeFilter({ tenantId: tenant._id }))
-    .sort({ createdAt: -1 } as Record<string, 1 | -1>)
-    .populate({
-      path: 'tenantId',
-      populate: [
-        { path: 'userId', select: 'name email phone' },
-        {
-          path: 'roomId',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      ],
-    })
-    .populate('invoiceId')
-    .lean() as unknown);
+  const { page, limit, skip } = parsePagination(c);
+  const filter = safeFilter({ tenantId: tenant._id });
 
-  return c.json({ success: true, data });
+  const [data, total] = await Promise.all([
+    Payment.find(filter)
+      .sort({ createdAt: -1 } as Record<string, 1 | -1>)
+      .skip(skip)
+      .limit(limit)
+      .populate({
+        path: 'tenantId',
+        populate: [
+          { path: 'userId', select: 'name email phone' },
+          {
+            path: 'roomId',
+            select: 'roomNumber floor',
+            populate: { path: 'floor', select: 'label floorNumber' },
+          },
+        ],
+      })
+      .populate('invoiceId')
+      .lean() as unknown as Promise<unknown[]>,
+    Payment.countDocuments(filter),
+  ]);
+
+  return c.json({
+    success: true,
+    data,
+    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  });
 });
 
 // ── POST /payments/offline ──────────────────────────────

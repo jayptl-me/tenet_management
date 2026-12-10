@@ -20,7 +20,7 @@ import {
 } from '../lib/routeUtils.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
-import { getInvoiceBalance } from '../services/payment-status.service.js';
+import { getInvoiceBalances } from '../services/payment-status.service.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -344,9 +344,10 @@ guardians.get('/me/ward', authGuard, async (c) => {
     }>;
 
     if (unpaidInvoices.length > 0) {
+      const balanceMap = await getInvoiceBalances(unpaidInvoices);
       let totalDue = 0;
       for (const inv of unpaidInvoices) {
-        const remaining = await getInvoiceBalance(String(inv._id), inv.totalAmount || 0);
+        const remaining = balanceMap.get(String(inv._id)) ?? 0;
         if (remaining > 0.001) totalDue += remaining;
       }
       duesSummary = {

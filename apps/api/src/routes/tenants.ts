@@ -41,7 +41,7 @@ import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import { getPgUpiConfig } from '../lib/upi.js';
 import { logger } from '../lib/logger.js';
 import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
-import { getInvoiceBalance } from '../services/payment-status.service.js';
+import { getInvoiceBalances } from '../services/payment-status.service.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -709,9 +709,10 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
     .select('_id totalAmount')
     .lean();
 
+  const balanceMap = await getInvoiceBalances(openInvoices);
   let unpaidWithBalance = 0;
   for (const inv of openInvoices) {
-    const remaining = await getInvoiceBalance(String(inv._id), inv.totalAmount || 0);
+    const remaining = balanceMap.get(String(inv._id)) ?? 0;
     if (remaining > 0.001) unpaidWithBalance += 1;
   }
   if (unpaidWithBalance > 0) {
@@ -1435,8 +1436,17 @@ router.get('/:id/payments', authGuard, async (c) => {
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
 
-  const payments = await Payment.find(safeFilter({ tenantId: id })).lean();
-  return c.json({ success: true, data: payments });
+  const { page, limit, skip } = parsePagination(c);
+  const filter = safeFilter({ tenantId: id });
+  const [payments, total] = await Promise.all([
+    Payment.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Payment.countDocuments(filter),
+  ]);
+  return c.json({
+    success: true,
+    data: payments,
+    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  });
 });
 
 // ── GET /:id/complaints
@@ -1447,8 +1457,17 @@ router.get('/:id/complaints', authGuard, async (c) => {
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
 
-  const complaints = await Complaint.find(safeFilter({ tenantId: id })).lean();
-  return c.json({ success: true, data: complaints });
+  const { page, limit, skip } = parsePagination(c);
+  const filter = safeFilter({ tenantId: id });
+  const [complaints, total] = await Promise.all([
+    Complaint.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Complaint.countDocuments(filter),
+  ]);
+  return c.json({
+    success: true,
+    data: complaints,
+    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  });
 });
 
 // ── DELETE /:id — delete tenant with full cascade (admin only)
@@ -1715,8 +1734,17 @@ router.get('/:id/invoices', authGuard, async (c) => {
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
 
-  const invoices = await Invoice.find(safeFilter({ tenantId: id })).lean();
-  return c.json({ success: true, data: invoices });
+  const { page, limit, skip } = parsePagination(c);
+  const filter = safeFilter({ tenantId: id });
+  const [invoices, total] = await Promise.all([
+    Invoice.find(filter).sort({ month: -1, createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Invoice.countDocuments(filter),
+  ]);
+  return c.json({
+    success: true,
+    data: invoices,
+    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  });
 });
 
 // ── GET /:id/dues — checkout dues summary (admin only)
@@ -1746,46 +1774,46 @@ router.get('/:id/dues', authGuard, adminOnly, async (c) => {
     .select('invoiceNumber month totalAmount status electricityAmount lineItems')
     .lean();
 
-  // Remaining balance per invoice (after paid payments), not gross totals
-  const invoiceRows = await Promise.all(
-    unpaidInvoices.map(async (inv) => {
-      const invId = String(inv._id);
-      const totalAmount = inv.totalAmount || 0;
-      const remaining = await getInvoiceBalance(invId, totalAmount);
-      const invDoc = inv as unknown as {
-        electricityAmount?: number;
-        lineItems?: Array<{ description: string; amount: number }>;
-      };
-      const lineElec = (invDoc.lineItems || [])
-        .filter((li) => /electricity/i.test(li.description))
-        .reduce((s, li) => s + (li.amount || 0), 0);
-      const electricityAmount = invDoc.electricityAmount ?? lineElec;
-      // Pro-rate electricity portion of remaining balance
-      const electricityRemaining =
-        totalAmount > 0 ? Math.round(remaining * (electricityAmount / totalAmount) * 100) / 100 : 0;
-      return {
-        _id: inv._id,
-        invoiceNumber: inv.invoiceNumber,
-        month: inv.month,
-        totalAmount,
-        remaining,
-        electricityAmount,
-        electricityRemaining,
-        status: inv.status,
-      };
-    }),
-  );
+  // Remaining balance per invoice (after paid payments) in one batched query,
+  // alongside pending payment count directly in MongoDB.
+  const [balanceMap, pendingPaymentsCount] = await Promise.all([
+    getInvoiceBalances(unpaidInvoices),
+    Payment.countDocuments(
+      safeFilter({ tenantId: id, status: { $in: ['pending', 'pending_verification', 'overdue'] } }),
+    ),
+  ]);
+
+  const invoiceRows = unpaidInvoices.map((inv) => {
+    const invId = String(inv._id);
+    const totalAmount = inv.totalAmount || 0;
+    const remaining = balanceMap.get(invId) ?? 0;
+    const invDoc = inv as unknown as {
+      electricityAmount?: number;
+      lineItems?: Array<{ description: string; amount: number }>;
+    };
+    const lineElec = (invDoc.lineItems || [])
+      .filter((li) => /electricity/i.test(li.description))
+      .reduce((s, li) => s + (li.amount || 0), 0);
+    const electricityAmount = invDoc.electricityAmount ?? lineElec;
+    // Pro-rate electricity portion of remaining balance
+    const electricityRemaining =
+      totalAmount > 0 ? Math.round(remaining * (electricityAmount / totalAmount) * 100) / 100 : 0;
+    return {
+      _id: inv._id,
+      invoiceNumber: inv.invoiceNumber,
+      month: inv.month,
+      totalAmount,
+      remaining,
+      electricityAmount,
+      electricityRemaining,
+      status: inv.status,
+    };
+  });
 
   // Only open invoices that still have balance matter for checkout
   const openWithBalance = invoiceRows.filter((r) => r.remaining > 0.001);
   const totalDue = openWithBalance.reduce((sum, r) => sum + r.remaining, 0);
   const electricityDues = openWithBalance.reduce((sum, r) => sum + r.electricityRemaining, 0);
-
-  const pendingPayments = await Payment.find(
-    safeFilter({ tenantId: id, status: { $in: ['pending', 'pending_verification', 'overdue'] } }),
-  )
-    .select('amount type status month')
-    .lean();
 
   return c.json({
     success: true,
@@ -1801,7 +1829,7 @@ router.get('/:id/dues', authGuard, adminOnly, async (c) => {
       })),
       electricityDues: Math.round(electricityDues * 100) / 100,
       depositHeld: tenant.depositPaid || 0,
-      pendingPayments: pendingPayments.length,
+      pendingPayments: pendingPaymentsCount,
       checkedOut: false,
     },
   });
@@ -1839,21 +1867,26 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
     getPgUpiConfig().catch(() => ({})),
   ]);
 
-  // Remaining balance per invoice via the shared payment-status service
-  const invoiceRows = await Promise.all(
-    (invoices as unknown as Array<Record<string, unknown>>).map(async (inv) => {
-      const totalAmount = (inv.totalAmount as number) || 0;
-      const remaining = await getInvoiceBalance(String(inv._id), totalAmount);
-      return {
-        invoiceNumber: (inv.invoiceNumber as string) ?? '--',
-        month: (inv.month as string) ?? '',
-        totalAmount,
-        paidAmount: Math.max(0, totalAmount - remaining),
-        remaining,
-        status: (inv.status as string) ?? 'draft',
-      };
-    }),
+  // Remaining balance per invoice via batched payment-status service
+  const invoiceDocs = invoices as unknown as Array<Record<string, unknown>>;
+  const balanceMap = await getInvoiceBalances(
+    invoiceDocs.map((inv) => ({
+      _id: inv._id,
+      totalAmount: (inv.totalAmount as number) || 0,
+    })),
   );
+  const invoiceRows = invoiceDocs.map((inv) => {
+    const totalAmount = (inv.totalAmount as number) || 0;
+    const remaining = balanceMap.get(String(inv._id)) ?? 0;
+    return {
+      invoiceNumber: (inv.invoiceNumber as string) ?? '--',
+      month: (inv.month as string) ?? '',
+      totalAmount,
+      paidAmount: Math.max(0, totalAmount - remaining),
+      remaining,
+      status: (inv.status as string) ?? 'draft',
+    };
+  });
 
   const paymentRows = (payments as unknown as Array<Record<string, unknown>>).map((p) => ({
     amount: (p.amount as number) || 0,
@@ -1935,13 +1968,60 @@ router.get('/:id/activity', authGuard, async (c) => {
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
 
+  const { page, limit, skip } = parsePagination(c);
+  const perSourceLimit = Math.min(skip + limit, 500);
+  const noticeLimit = Math.min(20, perSourceLimit);
+
+  const tenantFilter = safeFilter({ tenantId: id });
+  const notificationFilter = {
+    $or: [{ targetType: 'all' }, { targetIds: id }],
+    type: { $in: ['announcement', 'welcome'] },
+  };
+
+  const [
+    tenant,
+    payments,
+    paymentTotal,
+    complaints,
+    complaintTotal,
+    leaves,
+    leaveTotal,
+    notifications,
+    notificationTotal,
+  ] = await Promise.all([
+    Tenant.findById(id).select('moveInDate createdAt isActive moveOutDate').lean(),
+    Payment.find(tenantFilter)
+      .select('amount type status paidAt createdAt method')
+      .sort({ createdAt: -1 })
+      .limit(perSourceLimit)
+      .lean(),
+    Payment.countDocuments(tenantFilter),
+    Complaint.find(tenantFilter)
+      .select('title status createdAt')
+      .sort({ createdAt: -1 })
+      .limit(perSourceLimit)
+      .lean(),
+    Complaint.countDocuments(tenantFilter),
+    LeaveApplication.find(tenantFilter)
+      .select('fromDate toDate status createdAt')
+      .sort({ createdAt: -1 })
+      .limit(perSourceLimit)
+      .lean(),
+    LeaveApplication.countDocuments(tenantFilter),
+    Notification.find(notificationFilter)
+      .select('title body sentAt type')
+      .sort({ sentAt: -1 })
+      .limit(noticeLimit)
+      .lean(),
+    Notification.countDocuments(notificationFilter),
+  ]);
+
   const events: Array<Record<string, unknown>> = [];
 
-  // 1. Tenant move-in event
-  const tenant = await Tenant.findById(id)
-    .select('moveInDate createdAt isActive moveOutDate')
-    .lean();
+  // 1. Tenant move-in / checkout events
+  let tenantEventCount = 0;
   if (tenant) {
+    tenantEventCount += 1;
     events.push({
       id: `movein-${String(tenant._id)}`,
       type: 'move_in',
@@ -1950,6 +2030,7 @@ router.get('/:id/activity', authGuard, async (c) => {
     });
 
     if (tenant.moveOutDate) {
+      tenantEventCount += 1;
       events.push({
         id: `checkout-${String(tenant._id)}`,
         type: 'checkout',
@@ -1960,11 +2041,6 @@ router.get('/:id/activity', authGuard, async (c) => {
   }
 
   // 2. Payments made
-  const payments = await Payment.find(safeFilter({ tenantId: id }))
-    .select('amount type status paidAt createdAt method')
-    .sort({ createdAt: -1 })
-    .lean();
-
   for (const p of payments) {
     events.push({
       id: `payment-${String(p._id)}`,
@@ -1978,49 +2054,30 @@ router.get('/:id/activity', authGuard, async (c) => {
   }
 
   // 3. Complaints filed
-  const complaints = await Complaint.find(safeFilter({ tenantId: id }))
-    .select('title status createdAt')
-    .sort({ createdAt: -1 })
-    .lean();
-
-  for (const c of complaints) {
+  for (const comp of complaints) {
     events.push({
-      id: `complaint-${String(c._id)}`,
-      type: c.status === 'resolved' ? 'complaint_resolved' : 'complaint_filed',
-      title: c.title || 'Complaint',
-      subtitle: c.status === 'resolved' ? 'Resolved' : c.status,
-      date: c.createdAt,
-      status: c.status,
+      id: `complaint-${String(comp._id)}`,
+      type: comp.status === 'resolved' ? 'complaint_resolved' : 'complaint_filed',
+      title: comp.title || 'Complaint',
+      subtitle: comp.status === 'resolved' ? 'Resolved' : comp.status,
+      date: comp.createdAt,
+      status: comp.status,
     });
   }
 
-  // 4. Leaves taken (if attendance feature enabled)
-  const leaves = await LeaveApplication.find(safeFilter({ tenantId: id }))
-    .select('fromDate toDate status createdAt')
-    .sort({ createdAt: -1 })
-    .lean();
-
+  // 4. Leaves taken
   for (const l of leaves) {
     events.push({
       id: `leave-${String(l._id)}`,
       type: 'leave',
-      title: `Leave: ${l.fromDate} → ${l.toDate}`,
+      title: `Leave: ${l.fromDate} -> ${l.toDate}`,
       subtitle: l.status,
       date: l.createdAt,
       status: l.status,
     });
   }
 
-  // 5. Notifications received (notices/announcements targeted)
-  const notifications = await Notification.find({
-    $or: [{ targetType: 'all' }, { targetIds: id }],
-    type: { $in: ['announcement', 'welcome'] },
-  })
-    .select('title body sentAt type')
-    .sort({ sentAt: -1 })
-    .limit(20)
-    .lean();
-
+  // 5. Notifications received (notices/announcements targeted, capped at 20)
   for (const n of notifications) {
     events.push({
       id: `notice-${String(n._id)}`,
@@ -2031,14 +2088,22 @@ router.get('/:id/activity', authGuard, async (c) => {
     });
   }
 
-  // Sort all events by date descending
+  // Sort merged events by date descending and slice requested page
   events.sort((a, b) => {
     const da = new Date(a.date as string).getTime();
     const db = new Date(b.date as string).getTime();
     return db - da;
   });
 
-  return c.json({ success: true, data: events });
+  const total =
+    tenantEventCount + paymentTotal + complaintTotal + leaveTotal + Math.min(notificationTotal, 20);
+  const pagedEvents = events.slice(skip, skip + limit);
+
+  return c.json({
+    success: true,
+    data: pagedEvents,
+    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  });
 });
 
 export default router;

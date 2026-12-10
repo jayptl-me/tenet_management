@@ -85,6 +85,7 @@ const visitorSchema = new Schema<IVisitorDocument>(
 // toJSON transform already aliases visitorName -> name / visitorPhone -> phone
 // for frontend compatibility
 visitorSchema.index({ tenantId: 1, expectedArrival: -1 });
+visitorSchema.index({ tenantId: 1, createdAt: -1 });
 visitorSchema.index({ status: 1 });
 visitorSchema.index({ expectedArrival: 1 });
 

@@ -184,14 +184,23 @@ complaints.get('/my', authGuard, tenantOnly, async (c) => {
     return notFound(c, 'Tenant profile');
   }
 
-  const data = await Complaint.find({ tenantId: tenant._id } as Record<string, unknown>)
-    .sort({ createdAt: -1 })
-    .populate(complaintStayPopulate)
-    .lean();
+  const { page, limit, skip } = parsePagination(c);
+  const filter = { tenantId: tenant._id } as Record<string, unknown>;
+
+  const [data, total] = await Promise.all([
+    Complaint.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .populate(complaintStayPopulate)
+      .lean(),
+    Complaint.countDocuments(filter),
+  ]);
 
   return c.json({
     success: true,
     data: (data as unknown as Record<string, unknown>[]).map(mapComplaint),
+    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
 });
 
