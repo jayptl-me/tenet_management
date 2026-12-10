@@ -4,22 +4,110 @@ import { useAuthStore } from '@/store/auth';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
 
+export interface RefreshedTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
+let refreshPromise: Promise<RefreshedTokens> | null = null;
+let didFallbackHydrationRead = false;
+
+function readPersistedTokensOnce(): {
+  accessToken: string | null;
+  refreshToken: string | null;
+} {
+  if (didFallbackHydrationRead || typeof window === 'undefined') {
+    return { accessToken: null, refreshToken: null };
+  }
+  didFallbackHydrationRead = true;
+  try {
+    const raw = localStorage.getItem('pg-auth-storage');
+    if (!raw) return { accessToken: null, refreshToken: null };
+    const parsed = JSON.parse(raw) as {
+      state?: { accessToken?: string | null; refreshToken?: string | null };
+    };
+    const accessToken = parsed?.state?.accessToken ?? null;
+    const refreshToken = parsed?.state?.refreshToken ?? null;
+    const current = useAuthStore.getState();
+    if (!current.accessToken && !current.refreshToken && accessToken && refreshToken) {
+      current.setTokens(accessToken, refreshToken);
+    }
+    return { accessToken, refreshToken };
+  } catch {
+    return { accessToken: null, refreshToken: null };
+  }
+}
+
+function getAccessTokenFromMemory(): string | null {
+  const token = useAuthStore.getState().accessToken;
+  if (token) return token;
+  if (!useAuthStore.persist?.hasHydrated?.()) {
+    return readPersistedTokensOnce().accessToken;
+  }
+  return null;
+}
+
+function getRefreshTokenFromMemory(): string | null {
+  const token = useAuthStore.getState().refreshToken;
+  if (token) return token;
+  if (!useAuthStore.persist?.hasHydrated?.()) {
+    return readPersistedTokensOnce().refreshToken;
+  }
+  return null;
+}
+
+/**
+ * Single-flight token refresh helper shared by the HTTP interceptor and AdminLayout.
+ * Deduplicates concurrent 401 refresh calls so only one /auth/refresh request is sent.
+ */
+export function refreshAccessToken(explicitRefreshToken?: string | null): Promise<RefreshedTokens> {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  const refreshToken = explicitRefreshToken ?? getRefreshTokenFromMemory();
+  if (!refreshToken) {
+    return Promise.reject(new Error('No refresh token available'));
+  }
+
+  refreshPromise = ky
+    .post(`${API_BASE_URL}/auth/refresh`, {
+      json: { refreshToken },
+      retry: 0,
+    })
+    .json<{
+      success: boolean;
+      data: RefreshedTokens;
+    }>()
+    .then((refreshResponse) => {
+      const { accessToken, refreshToken: newRefreshToken } = refreshResponse.data;
+      if (!accessToken || !newRefreshToken) {
+        throw new Error('Invalid refresh response');
+      }
+      // Update Zustand store in memory (also persists to localStorage via middleware)
+      useAuthStore.getState().setTokens(accessToken, newRefreshToken);
+      return { accessToken, refreshToken: newRefreshToken };
+    })
+    .finally(() => {
+      refreshPromise = null;
+    });
+
+  return refreshPromise;
+}
+
+/** Reset internal module state between unit tests. */
+export function resetApiAuthStateForTests(): void {
+  refreshPromise = null;
+  didFallbackHydrationRead = false;
+}
+
 const rawApi = ky.create({
   prefixUrl: API_BASE_URL,
   hooks: {
     beforeRequest: [
       (request) => {
         if (typeof window !== 'undefined') {
-          let token: string | null = null;
-          try {
-            const raw = localStorage.getItem('pg-auth-storage');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              token = parsed?.state?.accessToken ?? null;
-            }
-          } catch {
-            // localStorage not available
-          }
+          const token = getAccessTokenFromMemory();
           if (token) {
             request.headers.set('Authorization', `Bearer ${token}`);
           }
@@ -29,45 +117,28 @@ const rawApi = ky.create({
     afterResponse: [
       async (_request, _options, response) => {
         if (response.status === 401 && typeof window !== 'undefined') {
-          // Avoid infinite loop on auth endpoints
+          // Avoid infinite loop on auth endpoints or already-retried requests
           if (_request.url.includes('/auth/')) return response;
+          if ((_options as { _authRetried?: boolean })._authRetried) return response;
 
-          let refreshToken: string | null = null;
+          const refreshToken = getRefreshTokenFromMemory();
+          if (!refreshToken) return response;
+
+          let refreshed: RefreshedTokens;
           try {
-            const raw = localStorage.getItem('pg-auth-storage');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              refreshToken = parsed?.state?.refreshToken ?? null;
-            }
+            refreshed = await refreshAccessToken(refreshToken);
           } catch {
-            // localStorage not available
-          }
-
-          if (refreshToken) {
-            try {
-              const refreshResponse = await ky
-                .post(`${API_BASE_URL}/auth/refresh`, {
-                  json: { refreshToken },
-                })
-                .json<{
-                  success: boolean;
-                  data: { accessToken: string; refreshToken: string };
-                }>();
-
-              const { accessToken, refreshToken: newRefreshToken } = refreshResponse.data;
-
-              // Update Zustand store (also persists to localStorage via middleware)
-              useAuthStore.getState().setTokens(accessToken, newRefreshToken);
-
-              // Retry original request with new token
-              const newRequest = new Request(_request);
-              newRequest.headers.set('Authorization', `Bearer ${accessToken}`);
-              return ky(newRequest);
-            } catch {
-              localStorage.removeItem('pg-auth-storage');
+            useAuthStore.getState().logout();
+            if (window.location) {
               window.location.href = '/login';
             }
+            return response;
           }
+
+          // Retry original request once with new token via vanilla ky (does not re-enter rawApi hooks)
+          const newRequest = new Request(_request);
+          newRequest.headers.set('Authorization', `Bearer ${refreshed.accessToken}`);
+          return ky(newRequest, { retry: 0, throwHttpErrors: false });
         }
         return response;
       },

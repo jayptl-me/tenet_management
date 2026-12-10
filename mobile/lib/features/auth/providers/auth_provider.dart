@@ -1,5 +1,7 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/env.dart';
 import '../../../core/models/user.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
@@ -10,37 +12,53 @@ final tokenStorageProvider = Provider<TokenStorage>((ref) => TokenStorage());
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final storage = ref.watch(tokenStorageProvider);
+  final refreshHelper = DioRefreshHelper(storage);
   return ApiClient(
     storage: storage,
     onRefresh: () async {
       final refresh = await storage.readRefreshToken();
       if (refresh == null || refresh.isEmpty) return null;
-      // Lightweight refresh without circular repository dependency
-      final client = DioRefreshHelper(storage);
-      return client.refresh(refresh);
+      return refreshHelper.refresh(refresh);
     },
   );
 });
 
-/// Small helper to avoid circular provider deps on refresh.
+/// Lightweight reusable helper to avoid circular provider deps and per-401 allocations on refresh.
 class DioRefreshHelper {
-  DioRefreshHelper(this.storage);
+  DioRefreshHelper(this.storage, {Dio? dio})
+      : _dio = dio ??
+            Dio(
+              BaseOptions(
+                baseUrl: Env.apiBaseUrl,
+                connectTimeout: const Duration(seconds: 20),
+                receiveTimeout: const Duration(seconds: 30),
+                headers: const {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json',
+                },
+              ),
+            );
+
   final TokenStorage storage;
+  final Dio _dio;
 
   Future<String?> refresh(String refreshToken) async {
     try {
-      final temp = ApiClient(storage: storage);
-      final data = await temp.postJson<Map<String, dynamic>>(
-        'auth/refresh',
-        body: {'refreshToken': refreshToken},
-        parse: (d) => Map<String, dynamic>.from(d as Map),
+      final res = await _dio.post<dynamic>(
+        '/auth/refresh',
+        data: {'refreshToken': refreshToken},
       );
-      final access = data['accessToken'] as String? ?? '';
-      final nextRefresh = data['refreshToken'] as String? ?? refreshToken;
+      final body = res.data;
+      if (body is! Map || body['success'] == false) return null;
+      final rawData = body.containsKey('data') ? body['data'] : body;
+      if (rawData is! Map) return null;
+      final access = rawData['accessToken'] as String? ?? '';
+      final nextRefresh = rawData['refreshToken'] as String? ?? refreshToken;
+      if (access.isEmpty) return null;
       await storage.saveTokens(
         AuthTokens(accessToken: access, refreshToken: nextRefresh),
       );
-      return access.isEmpty ? null : access;
+      return access;
     } catch (_) {
       return null;
     }

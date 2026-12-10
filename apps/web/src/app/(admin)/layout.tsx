@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/auth';
 import { api } from '@/lib/api';
+import { bootstrapAdminSession } from '@/lib/admin-auth';
+import { AdminSSEProvider } from '@/components/admin/AdminSSEProvider';
 import { Sidebar } from '@/components/admin/Sidebar';
 import { NotificationBell } from '@/components/admin/NotificationBell';
 import { DarkModeToggle } from '@/components/admin/DarkModeToggle';
@@ -16,7 +18,6 @@ import { useTheme } from '@/hooks/useTheme';
 import { motion } from 'motion/react';
 import { pageReveal } from '@/lib/animations';
 import { Search } from 'lucide-react';
-import type { IUser } from '@pg/types';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -28,8 +29,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { theme, toggleMode } = useTheme();
 
   const [commandOpen, setCommandOpen] = useState(false);
+  const isBootstrappingRef = useRef(false);
 
-  // Auth guard — admin web shell only (tenant/guardian/visitor live in Flutter)
+  // Auth guard -- admin web shell only (tenant/guardian/visitor live in Flutter)
   useEffect(() => {
     if (!accessToken) {
       router.replace('/login');
@@ -42,44 +44,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       return;
     }
 
-    if (!user) {
-      api
-        .get('auth/me')
-        .json<{ success: boolean; data: IUser }>()
-        .then((res) => {
-          if (res.data.role !== 'admin') {
-            logout();
-            router.replace('/login');
-            return;
-          }
-          login(res.data, accessToken, refreshToken ?? '');
-        })
-        .catch(async () => {
-          try {
-            const res = await api
-              .post('auth/refresh', {
-                json: { refreshToken },
-              })
-              .json<{
-                success: boolean;
-                data: { accessToken: string; refreshToken: string };
-              }>();
-            const { accessToken: newAt, refreshToken: newRt } = res.data;
-            const meRes = await api.get('auth/me').json<{
-              success: boolean;
-              data: IUser;
-            }>();
-            if (meRes.data.role !== 'admin') {
-              logout();
-              router.replace('/login');
-              return;
-            }
-            login(meRes.data, newAt, newRt);
-          } catch {
-            logout();
-            router.replace('/login');
-          }
-        });
+    if (!user && !isBootstrappingRef.current) {
+      isBootstrappingRef.current = true;
+      void bootstrapAdminSession({
+        accessToken,
+        refreshToken,
+        login,
+        logout,
+        onRedirectToLogin: () => router.replace('/login'),
+      }).finally(() => {
+        isBootstrappingRef.current = false;
+      });
     }
   }, [accessToken, user, router, login, logout, refreshToken]);
 
@@ -111,62 +86,64 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, [logout, router]);
 
   return (
-    <div className="flex min-h-screen bg-(--color-page-bg)">
-      <GlobalLoadingBar />
-      <Sidebar />
+    <AdminSSEProvider>
+      <div className="flex min-h-screen bg-(--color-page-bg)">
+        <GlobalLoadingBar />
+        <Sidebar />
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        {/* ── Top Bar (Glass morphism) ────────────── */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-b-(--border-color) bg-(--glass-bg) px-6 py-3 backdrop-blur-(--glass-blur)">
-          <div className="flex items-center gap-3">
-            {/* Mobile spacer for hamburger */}
-            <div className="w-8 md:hidden" />
+        <main className="flex min-w-0 flex-1 flex-col">
+          {/* ── Top Bar (Glass morphism) ────────────── */}
+          <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-b-(--border-color) bg-(--glass-bg) px-6 py-3 backdrop-blur-(--glass-blur)">
+            <div className="flex items-center gap-3">
+              {/* Mobile spacer for hamburger */}
+              <div className="w-8 md:hidden" />
 
-            {/* Breadcrumbs */}
-            <Breadcrumbs />
-          </div>
+              {/* Breadcrumbs */}
+              <Breadcrumbs />
+            </div>
 
-          <div className="flex items-center gap-2">
-            {/* Cmd+K hint */}
-            <button
-              onClick={() => setCommandOpen(true)}
-              className="text-2xs hidden items-center gap-1.5 rounded-lg border border-(--border-color) bg-(--color-card-bg) px-2.5 py-1.5 font-medium text-(--color-text-muted) shadow-(--shadow-xs) transition-all duration-(--transition-duration) hover:border-(--color-brand-200) hover:text-(--color-text-secondary) hover:shadow-(--shadow-sm) sm:flex"
-            >
-              <Search className="h-3 w-3" />
-              <span>Search</span>
-              <kbd className="text-3xs ml-1 rounded border border-(--border-color) bg-(--color-surface-50) px-1 py-0.5 font-semibold">
-                ⌘K
-              </kbd>
-            </button>
+            <div className="flex items-center gap-2">
+              {/* Cmd+K hint */}
+              <button
+                onClick={() => setCommandOpen(true)}
+                className="text-2xs hidden items-center gap-1.5 rounded-lg border border-(--border-color) bg-(--color-card-bg) px-2.5 py-1.5 font-medium text-(--color-text-muted) shadow-(--shadow-xs) transition-all duration-(--transition-duration) hover:border-(--color-brand-200) hover:text-(--color-text-secondary) hover:shadow-(--shadow-sm) sm:flex"
+              >
+                <Search className="h-3 w-3" />
+                <span>Search</span>
+                <kbd className="text-3xs ml-1 rounded border border-(--border-color) bg-(--color-surface-50) px-1 py-0.5 font-semibold">
+                  ⌘K
+                </kbd>
+              </button>
 
-            <EmergencyAlertButton />
-            <DarkModeToggle />
-            <NotificationBell />
-          </div>
-        </header>
+              <EmergencyAlertButton />
+              <DarkModeToggle />
+              <NotificationBell />
+            </div>
+          </header>
 
-        {/* ── Page Content ────────────────────────── */}
-        <motion.div
-          variants={pageReveal}
-          initial="initial"
-          animate="animate"
-          className="flex-1 p-6"
-        >
-          {children}
-        </motion.div>
-      </main>
+          {/* ── Page Content ────────────────────────── */}
+          <motion.div
+            variants={pageReveal}
+            initial="initial"
+            animate="animate"
+            className="flex-1 p-6"
+          >
+            {children}
+          </motion.div>
+        </main>
 
-      {/* ── Command Palette ──────────────────────── */}
-      <CommandPalette
-        open={commandOpen}
-        onClose={() => setCommandOpen(false)}
-        isDark={theme.mode === 'dark'}
-        onToggleTheme={handleToggleTheme}
-        onLogout={handleLogout}
-      />
+        {/* ── Command Palette ──────────────────────── */}
+        <CommandPalette
+          open={commandOpen}
+          onClose={() => setCommandOpen(false)}
+          isDark={theme.mode === 'dark'}
+          onToggleTheme={handleToggleTheme}
+          onLogout={handleLogout}
+        />
 
-      {/* ── Quick Create FAB + Cmd+N ────────────── */}
-      <QuickCreate />
-    </div>
+        {/* ── Quick Create FAB + Cmd+N ────────────── */}
+        <QuickCreate />
+      </div>
+    </AdminSSEProvider>
   );
 }

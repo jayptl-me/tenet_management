@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -10,6 +11,8 @@ import 'api_exception.dart';
 typedef TokenRefresher = Future<String?> Function();
 
 class ApiClient {
+  static const _kAuthRetriedExtra = '_authRetried';
+
   ApiClient({
     required TokenStorage storage,
     TokenRefresher? onRefresh,
@@ -26,18 +29,28 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final token = await _storage.readAccessToken();
-          if (token != null && token.isNotEmpty) {
-            options.headers['Authorization'] = 'Bearer $token';
+          if (options.extra[_kAuthRetriedExtra] != true) {
+            final token = await _storage.readAccessToken();
+            if (token != null && token.isNotEmpty) {
+              options.headers['Authorization'] = 'Bearer $token';
+            }
           }
           handler.next(options);
         },
         onError: (error, handler) async {
-          if (error.response?.statusCode == 401 && onRefresh != null) {
+          final path = error.requestOptions.path;
+          final isAuthEndpoint = path.contains('/auth/') || path.startsWith('auth/');
+          final alreadyRetried = error.requestOptions.extra[_kAuthRetriedExtra] == true;
+
+          if (error.response?.statusCode == 401 &&
+              onRefresh != null &&
+              !isAuthEndpoint &&
+              !alreadyRetried) {
             try {
-              final newToken = await onRefresh();
+              final newToken = await _refreshTokenSingleFlight(onRefresh);
               if (newToken != null && newToken.isNotEmpty) {
                 final req = error.requestOptions;
+                req.extra[_kAuthRetriedExtra] = true;
                 req.headers['Authorization'] = 'Bearer $newToken';
                 final clone = await _dio.fetch(req);
                 return handler.resolve(clone);
@@ -60,8 +73,29 @@ class ApiClient {
 
   late final Dio _dio;
   final TokenStorage _storage;
+  Completer<String?>? _refreshCompleter;
 
   Dio get dio => _dio;
+
+  Future<String?> _refreshTokenSingleFlight(TokenRefresher onRefresh) async {
+    final existing = _refreshCompleter;
+    if (existing != null) {
+      return existing.future;
+    }
+
+    final completer = Completer<String?>();
+    _refreshCompleter = completer;
+    try {
+      final token = await onRefresh();
+      completer.complete(token);
+      return token;
+    } catch (_) {
+      completer.complete(null);
+      return null;
+    } finally {
+      _refreshCompleter = null;
+    }
+  }
 
   String _normalizePath(String path) {
     if (path.startsWith('http://') || path.startsWith('https://')) return path;
