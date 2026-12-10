@@ -139,7 +139,11 @@ logger.info({ port: env.PORT }, `Server running on http://localhost:${env.PORT}`
 
 try {
   await connectDatabase();
-  startScheduler();
+  if (env.ENABLE_IN_PROCESS_SCHEDULER) {
+    startScheduler();
+  } else {
+    logger.info('In-process scheduler disabled via ENABLE_IN_PROCESS_SCHEDULER=false');
+  }
 } catch (error) {
   logger.fatal({ err: error }, 'Failed to start server — database offline');
   process.exit(1);

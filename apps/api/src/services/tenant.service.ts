@@ -1,0 +1,1681 @@
+import mongoose, { type Schema } from 'mongoose';
+import crypto from 'node:crypto';
+import { Tenant, type ITenantDocument } from '../models/tenant.js';
+import { Room } from '../models/room.js';
+import { User } from '../models/user.js';
+import { Payment } from '../models/payment.js';
+import { Complaint } from '../models/complaint.js';
+import { Invoice } from '../models/invoice.js';
+import { Notification } from '../models/notification.js';
+import { LeaveApplication } from '../models/leaveApplication.js';
+import { Visitor } from '../models/visitor.js';
+import { Guardian } from '../models/guardian.js';
+import { LaundrySlot } from '../models/laundrySlot.js';
+import { MealFeedback } from '../models/mealFeedback.js';
+import { AttendanceRecord } from '../models/attendanceRecord.js';
+import { Enquiry } from '../models/enquiry.js';
+import {
+  uploadKycDocument,
+  generatePrivateDocumentUrl,
+  deleteKycDocument,
+} from './storage.service.js';
+import { createNotification } from './notification.service.js';
+import { getInvoiceBalance } from './payment-status.service.js';
+import { renderPoliceVerificationPdf, renderStatementPdf } from './pdf.service.js';
+import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
+import { safeFilter } from '../lib/routeUtils.js';
+import { isServiceAvailable } from '../lib/serviceAvailability.js';
+import { getPgUpiConfig } from '../lib/upi.js';
+import { logger } from '../lib/logger.js';
+import { writeAuditLog } from '../lib/write-audit-log.js';
+import {
+  AppError,
+  ForbiddenError,
+  ResourceNotFoundError,
+  ServiceUnavailableError,
+  ValidationError,
+} from '../lib/errors.js';
+
+// ── Cast helpers for Mongoose 9 ─────────────────────────
+type CreateArrFn = (
+  docs: Record<string, unknown>[],
+  opts?: Record<string, unknown>,
+) => Promise<unknown[]>;
+type FindByIdAndUpdateFn = (
+  id: unknown,
+  update: Record<string, unknown>,
+  options?: Record<string, unknown>,
+) => Promise<unknown>;
+
+const userCreate = User.create.bind(User) as unknown as CreateArrFn;
+const tenantCreate = Tenant.create.bind(Tenant) as unknown as CreateArrFn;
+const userFindByIdAndUpdate = User.findByIdAndUpdate.bind(User) as unknown as FindByIdAndUpdateFn;
+
+export interface TenantAuthActor {
+  sub: string;
+  role: string;
+}
+
+export interface EmergencyContactInput {
+  name: string;
+  phone: string;
+  relation: string;
+}
+
+export interface VerificationProfileInput {
+  fatherOrSpouseName?: string;
+  dob?: string;
+  gender?: 'male' | 'female' | 'other';
+  bloodGroup?: string;
+  identificationMark?: string;
+  permanentAddress?: {
+    street?: string;
+    city?: string;
+    district?: string;
+    state?: string;
+    pincode?: string;
+    policeStation?: string;
+  };
+  occupation?: {
+    category?: 'salaried' | 'student' | 'business' | 'other';
+    organizationName?: string;
+    officeAddress?: string;
+    idNumber?: string;
+    contactPhone?: string;
+  };
+  localReferences?: Array<{
+    name?: string;
+    phone?: string;
+    relation?: string;
+    address?: string;
+  }>;
+  stayPurpose?: string;
+}
+
+export interface CreateTenantInput {
+  name: string;
+  email: string;
+  phone: string;
+  roomId: string;
+  bedId: string;
+  moveInDate: string;
+  monthlyRent: number;
+  depositPaid?: number;
+  emergencyContact?: EmergencyContactInput;
+  aadhaarUrl?: string;
+  photoUrl?: string;
+  enquiryId?: string;
+  verificationProfile?: VerificationProfileInput;
+}
+
+export interface UpdateTenantInput {
+  monthlyRent?: number;
+  depositPaid?: number;
+  bedId?: 'A' | 'B' | 'C' | 'D';
+  roomId?: string;
+  moveInDate?: string;
+  emergencyContact?: EmergencyContactInput;
+  verificationProfile?: VerificationProfileInput;
+  user?: {
+    name?: string;
+    email?: string;
+    phone?: string;
+  };
+}
+
+export interface ListTenantsParams {
+  page: number;
+  limit: number;
+  isActive?: string;
+  roomId?: string;
+  floorId?: string;
+  search?: string;
+  sortParam?: string;
+}
+
+export interface ReinstateTenantInput {
+  roomId?: string;
+  bedId?: 'A' | 'B' | 'C' | 'D';
+}
+
+export interface KycUploadInput {
+  docType?: string;
+  file?: File;
+  idNumberMasked?: string;
+  consentGiven?: boolean;
+  ip?: string;
+  userAgent?: string;
+}
+
+export interface SelfProfileUpdateInput {
+  phone?: string;
+  emergencyContact?: EmergencyContactInput;
+}
+
+/** Admin any tenant; tenant only own profile; all other roles 403. */
+export async function assertAdminOrTenantOwner(
+  user: TenantAuthActor | undefined,
+  tenantId: string,
+): Promise<void> {
+  if (user?.role === 'admin') return;
+  if (user?.role !== 'tenant') {
+    throw new ForbiddenError('Access denied.');
+  }
+  const tenant = await Tenant.findById(tenantId).select('userId').lean();
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
+  if (String(tenant.userId) !== user.sub) {
+    throw new ForbiddenError('Access denied.');
+  }
+}
+
+export async function createTenant(
+  body: CreateTenantInput,
+  adminId: string,
+): Promise<Record<string, unknown>> {
+  const [emailExists, phoneExists] = await Promise.all([
+    User.exists({ email: body.email }),
+    User.exists({ phone: body.phone }),
+  ]);
+  if (emailExists) {
+    throw new AppError('A user with this email already exists.', 409, 'DUPLICATE_EMAIL');
+  }
+  if (phoneExists) {
+    throw new AppError('A user with this phone number already exists.', 409, 'DUPLICATE_PHONE');
+  }
+
+  const temporaryPassword = crypto.randomBytes(4).toString('hex') + 'A1!';
+  const session = await mongoose.startSession();
+
+  try {
+    let result: { tenantId: string; userId: string } | null = null;
+
+    await session.withTransaction(async () => {
+      const room = await Room.findById(body.roomId).session(session);
+      if (!room) throw new AppError('Room not found', 400, 'ROOM_NOT_FOUND');
+      if (!room.isActive) throw new AppError('Room is not active', 400, 'ROOM_INACTIVE');
+
+      const bed = room.beds.find((b) => b.bedId === body.bedId);
+      if (!bed) throw new AppError('Bed not found in this room', 400, 'BED_NOT_FOUND');
+      if (bed.isOccupied) throw new AppError('Bed is already occupied', 400, 'BED_OCCUPIED');
+
+      const [createdUser] = await userCreate(
+        [
+          {
+            name: body.name,
+            email: body.email,
+            phone: body.phone,
+            passwordHash: temporaryPassword,
+            role: 'tenant',
+            isActive: true,
+            profilePhoto: body.photoUrl,
+          },
+        ],
+        { session },
+      );
+
+      if (!createdUser) throw new AppError('Failed to create user', 500, 'USER_CREATE_FAILED');
+      const u = createdUser as { _id: mongoose.Types.ObjectId };
+
+      const [createdTenant] = await tenantCreate(
+        [
+          {
+            userId: u._id,
+            roomId: body.roomId,
+            bedId: body.bedId,
+            moveInDate: body.moveInDate,
+            monthlyRent: body.monthlyRent,
+            depositPaid: body.depositPaid ?? 0,
+            emergencyContact: body.emergencyContact,
+            documents: {
+              aadhaarUrl: body.aadhaarUrl,
+              photoUrl: body.photoUrl,
+            },
+            verificationProfile: body.verificationProfile
+              ? {
+                  ...body.verificationProfile,
+                  dob: body.verificationProfile.dob
+                    ? new Date(body.verificationProfile.dob)
+                    : undefined,
+                }
+              : undefined,
+            isActive: true,
+          },
+        ],
+        { session },
+      );
+
+      if (!createdTenant) {
+        throw new AppError('Failed to create tenant', 500, 'TENANT_CREATE_FAILED');
+      }
+      const t = createdTenant as { _id: mongoose.Types.ObjectId; bedId: string };
+
+      const targetBed = room.beds.find((b) => b.bedId === body.bedId);
+      if (targetBed) {
+        targetBed.isOccupied = true;
+        targetBed.tenantId = t._id as unknown as Schema.Types.ObjectId;
+      }
+      room.occupancyCount = room.beds.filter((b) => b.isOccupied).length;
+      await room.save({ session });
+
+      await userFindByIdAndUpdate(u._id, { tenantId: t._id }, { session });
+
+      if (body.enquiryId) {
+        if (!mongoose.Types.ObjectId.isValid(body.enquiryId)) {
+          throw new AppError('Invalid enquiry ID', 400, 'ENQUIRY_NOT_FOUND');
+        }
+        const linked = await Enquiry.findByIdAndUpdate(
+          body.enquiryId,
+          { status: 'converted', convertedTenantId: t._id },
+          { session },
+        );
+        if (!linked) throw new AppError('Enquiry not found', 400, 'ENQUIRY_NOT_FOUND');
+      }
+
+      result = { tenantId: String(t._id), userId: String(u._id) };
+    });
+
+    if (body.enquiryId) {
+      void broadcastBadgesUpdate();
+    }
+
+    const ids = result!;
+    const populated = await Tenant.findById(ids.tenantId)
+      .populate('user')
+      .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
+      .lean();
+
+    try {
+      await writeAuditLog({
+        userId: adminId,
+        action: 'create',
+        resource: 'tenant',
+        resourceId: ids.tenantId,
+        details: { userId: ids.userId, roomId: body.roomId, bedId: body.bedId },
+      });
+    } catch {
+      // Non-fatal
+    }
+
+    return {
+      ...(populated as unknown as Record<string, unknown>),
+      temporaryPassword,
+    };
+  } catch (err: unknown) {
+    if (err instanceof AppError) {
+      throw err;
+    }
+    const mongoCode = (err as { code?: number }).code;
+    if (mongoCode === 11000) {
+      throw new AppError('This bed is already occupied by an active tenant.', 409, 'BED_OCCUPIED');
+    }
+    throw err;
+  } finally {
+    session.endSession();
+  }
+}
+
+export async function listTenants(params: ListTenantsParams): Promise<{
+  data: unknown[];
+  meta: { total: number; page: number; limit: number; totalPages: number };
+}> {
+  const { page, limit, isActive, roomId, floorId, search } = params;
+  const sortParam = params.sortParam ?? '-createdAt';
+  const order = sortParam.startsWith('-') ? -1 : 1;
+  const sortField = sortParam.startsWith('-') ? sortParam.slice(1) : sortParam;
+  const sortObj: Record<string, 1 | -1> = { [sortField]: order };
+  const skip = (page - 1) * limit;
+
+  let data: unknown[];
+  let total: number;
+
+  if (floorId) {
+    const floorRooms = await Room.find(safeFilter({ floorId, isActive: true }))
+      .select('_id')
+      .lean();
+    const roomIds = floorRooms.map((r) => r._id.toString());
+
+    if (roomIds.length === 0) {
+      return { data: [], meta: { total: 0, page, limit, totalPages: 0 } };
+    }
+
+    const f: Record<string, unknown> = { roomId: { $in: roomIds } };
+    if (isActive !== undefined) f.isActive = isActive === 'true';
+    if (search) {
+      const users = await User.find({ name: { $regex: search, $options: 'i' } })
+        .select('_id')
+        .lean();
+      f.userId = { $in: users.map((u) => u._id) };
+    }
+
+    [data, total] = await Promise.all([
+      Tenant.find(safeFilter(f))
+        .sort(sortObj)
+        .skip(skip)
+        .limit(limit)
+        .populate('user')
+        .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
+        .lean(),
+      Tenant.countDocuments(safeFilter(f)),
+    ]);
+  } else if (search) {
+    const users = await User.find({ name: { $regex: search, $options: 'i' } })
+      .select('_id')
+      .lean();
+    const userIds = users.map((u) => u._id);
+
+    if (userIds.length === 0) {
+      return { data: [], meta: { total: 0, page, limit, totalPages: 0 } };
+    }
+
+    const f: Record<string, unknown> = { userId: { $in: userIds } };
+    if (isActive !== undefined) f.isActive = isActive === 'true';
+    if (roomId) f.roomId = roomId;
+
+    [data, total] = await Promise.all([
+      Tenant.find(safeFilter(f))
+        .sort(sortObj)
+        .skip(skip)
+        .limit(limit)
+        .populate('user')
+        .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
+        .lean(),
+      Tenant.countDocuments(safeFilter(f)),
+    ]);
+  } else {
+    const f: Record<string, unknown> = {};
+    if (isActive !== undefined) f.isActive = isActive === 'true';
+    if (roomId) f.roomId = roomId;
+
+    [data, total] = await Promise.all([
+      Tenant.find(safeFilter(f))
+        .sort(sortObj)
+        .skip(skip)
+        .limit(limit)
+        .populate('user')
+        .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
+        .lean(),
+      Tenant.countDocuments(safeFilter(f)),
+    ]);
+  }
+
+  return {
+    data,
+    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  };
+}
+
+export async function getTenantById(id: string, user: TenantAuthActor): Promise<unknown> {
+  await assertAdminOrTenantOwner(user, id);
+
+  const tenant = await Tenant.findById(id)
+    .populate('user')
+    .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
+    .lean();
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
+
+  return tenant;
+}
+
+export async function updateTenant(
+  id: string,
+  body: UpdateTenantInput,
+  adminId: string,
+): Promise<unknown> {
+  const tenant = await Tenant.findById(id);
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
+
+  const oldRoomId = String(tenant.roomId);
+  const oldBedId = tenant.bedId;
+  const changingRoom = Boolean(body.roomId && body.roomId !== String(tenant.roomId));
+  const changingBed = Boolean(body.bedId && body.bedId !== tenant.bedId);
+
+  if ((changingRoom || changingBed) && !tenant.isActive) {
+    throw new AppError(
+      'Cannot change room or bed for a checked-out tenant. Reinstate them first (or reinstate to a free bed).',
+      409,
+      'TENANT_INACTIVE',
+    );
+  }
+
+  let targetRoom: unknown = null;
+
+  if (changingRoom || changingBed) {
+    const roomIdToCheck = body.roomId ?? String(tenant.roomId);
+    targetRoom = await Room.findById(roomIdToCheck);
+    const roomDoc = targetRoom as Record<string, unknown> | null;
+    if (!roomDoc) throw new ValidationError('Target room not found');
+    if (!roomDoc.isActive) throw new ValidationError('Target room is not active');
+
+    const beds = roomDoc.beds as Array<Record<string, unknown>> | undefined;
+    const newBedId = body.bedId ?? tenant.bedId;
+    const newBed = beds?.find((b) => b.bedId === newBedId);
+    if (!newBed) throw new ValidationError('Bed not found in target room');
+
+    const currentlyOwned = newBed.isOccupied && String(newBed.tenantId ?? '') === id;
+    if (newBed.isOccupied && !currentlyOwned) {
+      throw new AppError('Target bed is already occupied by another tenant.', 409, 'BED_OCCUPIED');
+    }
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const sessionTenant = await Tenant.findById(id).session(session);
+      if (!sessionTenant) {
+        throw new AppError('Tenant not found after reload', 404, 'TENANT_NOT_FOUND');
+      }
+
+      const typedTenant = sessionTenant as unknown as Record<string, unknown>;
+      const scalarFields = ['monthlyRent', 'depositPaid'] as const;
+      for (const field of scalarFields) {
+        if (body[field] !== undefined) typedTenant[field] = body[field];
+      }
+      if (body.bedId !== undefined && !changingRoom && !changingBed) {
+        typedTenant.bedId = body.bedId;
+      }
+
+      if (body.moveInDate !== undefined) {
+        sessionTenant.moveInDate = new Date(body.moveInDate);
+      }
+      if (body.emergencyContact !== undefined) {
+        sessionTenant.emergencyContact = {
+          ...sessionTenant.emergencyContact,
+          ...body.emergencyContact,
+        };
+      }
+      if (body.verificationProfile !== undefined) {
+        sessionTenant.verificationProfile = {
+          ...sessionTenant.verificationProfile,
+          ...body.verificationProfile,
+          dob: body.verificationProfile.dob
+            ? new Date(body.verificationProfile.dob)
+            : sessionTenant.verificationProfile?.dob,
+        };
+      }
+
+      if (changingRoom && targetRoom) {
+        const targetRoomObj = targetRoom as Record<string, unknown>;
+        const newRoom = await Room.findById(targetRoomObj._id).session(session);
+        if (!newRoom) throw new AppError('Target room vanished', 500, 'ROOM_VANISHED');
+
+        const newBedId = body.bedId ?? sessionTenant.bedId;
+        const newBed = newRoom.beds.find((b) => b.bedId === newBedId);
+        if (!newBed) throw new AppError('Target bed disappeared', 500, 'BED_VANISHED');
+
+        if (newBed.isOccupied && String(newBed.tenantId ?? '') !== String(sessionTenant._id)) {
+          throw new AppError('Bed is already occupied', 409, 'BED_OCCUPIED');
+        }
+
+        const oldRoom = await Room.findById(sessionTenant.roomId).session(session);
+        if (oldRoom) {
+          const oldBed = oldRoom.beds.find((b) => b.bedId === sessionTenant.bedId);
+          if (oldBed) {
+            oldBed.isOccupied = false;
+            oldBed.tenantId = null;
+          }
+          oldRoom.occupancyCount = oldRoom.beds.filter((b) => b.isOccupied).length;
+          await oldRoom.save({ session });
+        }
+
+        newBed.isOccupied = true;
+        newBed.tenantId = sessionTenant._id as unknown as Schema.Types.ObjectId;
+        newRoom.markModified('beds');
+        newRoom.occupancyCount = newRoom.beds.filter((b) => b.isOccupied).length;
+        await newRoom.save({ session });
+
+        sessionTenant.roomId = newRoom._id as unknown as Schema.Types.ObjectId;
+        sessionTenant.bedId = newBedId;
+      }
+
+      if (!changingRoom && changingBed && targetRoom) {
+        const currentRoom = await Room.findById(sessionTenant.roomId).session(session);
+        if (currentRoom) {
+          const targetBed = currentRoom.beds.find((b) => b.bedId === body.bedId);
+          if (!targetBed) throw new AppError('Target bed disappeared', 500, 'BED_VANISHED');
+          if (
+            targetBed.isOccupied &&
+            String(targetBed.tenantId ?? '') !== String(sessionTenant._id)
+          ) {
+            throw new AppError('Bed is already occupied', 409, 'BED_OCCUPIED');
+          }
+
+          const oldBed = currentRoom.beds.find((b) => b.bedId === sessionTenant.bedId);
+          if (oldBed) {
+            oldBed.isOccupied = false;
+            oldBed.tenantId = null;
+          }
+          targetBed.isOccupied = true;
+          targetBed.tenantId = sessionTenant._id as unknown as Schema.Types.ObjectId;
+          currentRoom.occupancyCount = currentRoom.beds.filter((b) => b.isOccupied).length;
+          await currentRoom.save({ session });
+        }
+        sessionTenant.bedId = body.bedId!;
+      }
+
+      if (body.user) {
+        const userFields: Record<string, string | undefined> = {};
+        if (body.user.name) userFields.name = body.user.name;
+        if (body.user.email) userFields.email = body.user.email;
+        if (body.user.phone) userFields.phone = body.user.phone;
+        if (Object.keys(userFields).length > 0) {
+          await userFindByIdAndUpdate(String(sessionTenant.userId), userFields, { session });
+        }
+      }
+
+      await sessionTenant.save({ session });
+    });
+
+    if (oldRoomId !== (body.roomId ?? oldRoomId) || oldBedId !== (body.bedId ?? oldBedId)) {
+      try {
+        await writeAuditLog({
+          userId: adminId,
+          action: 'tenant_transfer',
+          resource: 'tenant',
+          resourceId: id,
+          details: {
+            roomTransfer: oldRoomId !== (body.roomId ?? oldRoomId),
+            bedSwap: oldBedId !== (body.bedId ?? oldBedId),
+            fromRoomId: oldRoomId,
+            toRoomId: body.roomId ?? oldRoomId,
+            fromBedId: oldBedId,
+            toBedId: body.bedId ?? oldBedId,
+          },
+        });
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    return Tenant.findById(id).populate('user').populate('room').lean();
+  } catch (err: unknown) {
+    if (err instanceof AppError) {
+      throw err;
+    }
+    const mongoCode = (err as { code?: number }).code;
+    if (mongoCode === 11000) {
+      throw new AppError('Target bed is already occupied by an active tenant.', 409, 'BED_OCCUPIED');
+    }
+    throw err;
+  } finally {
+    session.endSession();
+  }
+}
+
+export async function checkoutTenant(id: string, adminId: string): Promise<unknown> {
+  const openInvoices = await Invoice.find(
+    safeFilter({
+      tenantId: id,
+      status: { $in: ['sent', 'partial', 'overdue'] },
+    }),
+  )
+    .select('_id totalAmount')
+    .lean();
+
+  let unpaidWithBalance = 0;
+  for (const inv of openInvoices) {
+    const remaining = await getInvoiceBalance(String(inv._id), inv.totalAmount || 0);
+    if (remaining > 0.001) unpaidWithBalance += 1;
+  }
+  if (unpaidWithBalance > 0) {
+    throw new AppError(
+      `Tenant has ${unpaidWithBalance} unpaid invoice(s). Please clear all dues before checkout.`,
+      409,
+      'UNPAID_INVOICES',
+    );
+  }
+
+  const unresolvedPayments = await Payment.countDocuments(
+    safeFilter({
+      tenantId: id,
+      status: { $in: ['pending', 'pending_verification', 'overdue'] },
+    }),
+  );
+  if (unresolvedPayments > 0) {
+    throw new AppError(
+      `Tenant has ${unresolvedPayments} unresolved payment(s). Please verify or cancel them before checkout.`,
+      409,
+      'UNRESOLVED_PAYMENTS',
+    );
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const tenant = await Tenant.findById(id).session(session);
+      if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
+      if (!tenant.isActive) throw new AppError('Already checked out', 400, 'ALREADY_CHECKED_OUT');
+
+      tenant.moveOutDate = new Date();
+      tenant.isActive = false;
+      await tenant.save({ session });
+
+      const room = await Room.findById(tenant.roomId).session(session);
+      if (room) {
+        const bed = room.beds.find((b) => b.bedId === tenant.bedId);
+        if (bed) {
+          bed.isOccupied = false;
+          bed.tenantId = null;
+        }
+        room.occupancyCount = room.beds.filter((b) => b.isOccupied).length;
+        await room.save({ session });
+      }
+
+      await userFindByIdAndUpdate(String(tenant.userId), { isActive: false }, { session });
+
+      const guardians = await Guardian.find(safeFilter({ tenantId: id }))
+        .session(session)
+        .lean();
+      for (const g of guardians) {
+        const gUserId = (g as { userId?: unknown }).userId;
+        await Guardian.findByIdAndUpdate(
+          (g as { _id?: unknown })._id as string,
+          { isActive: false },
+          { session },
+        );
+        if (gUserId) {
+          await userFindByIdAndUpdate(String(gUserId), { isActive: false }, { session });
+        }
+      }
+    });
+
+    try {
+      await writeAuditLog({
+        userId: adminId,
+        action: 'tenant_checkout',
+        resource: 'tenant',
+        resourceId: id,
+        details: { checkoutDate: new Date() },
+      });
+    } catch {
+      // Non-fatal
+    }
+
+    return Tenant.findById(id).populate('user').populate('room').lean();
+  } finally {
+    session.endSession();
+  }
+}
+
+export async function reinstateTenant(
+  id: string,
+  body: ReinstateTenantInput,
+  adminId: string,
+): Promise<unknown> {
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const tenant = await Tenant.findById(id).session(session);
+      if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
+      if (tenant.isActive) throw new AppError('Tenant is already active', 400, 'ALREADY_ACTIVE');
+
+      const targetRoomId = body.roomId ? String(body.roomId) : String(tenant.roomId);
+      const targetBedId = body.bedId ?? tenant.bedId;
+
+      const room = await Room.findById(targetRoomId).session(session);
+      if (!room) throw new AppError('Room not found', 404, 'ROOM_NOT_FOUND');
+      if (!room.isActive) throw new AppError('Room is no longer active', 400, 'ROOM_INACTIVE');
+
+      const bed = room.beds.find((b) => b.bedId === targetBedId);
+      if (!bed) throw new AppError(`Bed ${targetBedId} not found in room`, 404, 'BED_NOT_FOUND');
+
+      const occupiedBySelf = bed.isOccupied && String(bed.tenantId ?? '') === String(tenant._id);
+      if (bed.isOccupied && !occupiedBySelf) {
+        throw new AppError(
+          `Bed ${targetBedId} is occupied by another tenant. Choose a free bed when reinstating.`,
+          409,
+          'BED_OCCUPIED',
+        );
+      }
+
+      const originalRoomId = String(tenant.roomId);
+      if (originalRoomId !== targetRoomId || tenant.bedId !== targetBedId) {
+        const oldRoom = await Room.findById(tenant.roomId).session(session);
+        if (oldRoom) {
+          const oldBed = oldRoom.beds.find((b) => b.bedId === tenant.bedId);
+          if (oldBed && String(oldBed.tenantId ?? '') === String(tenant._id)) {
+            oldBed.isOccupied = false;
+            oldBed.tenantId = null;
+            oldRoom.occupancyCount = oldRoom.beds.filter((b) => b.isOccupied).length;
+            await oldRoom.save({ session });
+          }
+        }
+      }
+
+      bed.isOccupied = true;
+      bed.tenantId = tenant._id as unknown as Schema.Types.ObjectId;
+      room.markModified('beds');
+      room.occupancyCount = room.beds.filter((b) => b.isOccupied).length;
+      await room.save({ session });
+
+      tenant.roomId = room._id as unknown as Schema.Types.ObjectId;
+      tenant.bedId = targetBedId;
+      tenant.isActive = true;
+      tenant.moveOutDate = null;
+      await tenant.save({ session });
+
+      await userFindByIdAndUpdate(String(tenant.userId), { isActive: true }, { session });
+
+      const guardians = await Guardian.find(safeFilter({ tenantId: id }))
+        .session(session)
+        .lean();
+      for (const g of guardians) {
+        const gUserId = (g as { userId?: unknown }).userId;
+        await Guardian.findByIdAndUpdate(
+          (g as { _id?: unknown })._id as string,
+          { isActive: true },
+          { session },
+        );
+        if (gUserId) {
+          await userFindByIdAndUpdate(String(gUserId), { isActive: true }, { session });
+        }
+      }
+    });
+
+    const updatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
+
+    try {
+      await writeAuditLog({
+        userId: adminId,
+        action: 'update',
+        resource: 'tenant',
+        resourceId: id,
+        details: { reinstated: true },
+      });
+    } catch {
+      // Non-fatal
+    }
+
+    return updatedTenant;
+  } finally {
+    session.endSession();
+  }
+}
+
+async function performKycUpload(
+  tenant: ITenantDocument,
+  input: KycUploadInput,
+  auditUserId: string,
+  isSelfService: boolean,
+): Promise<{
+  docType: string;
+  url: string;
+  idNumberMasked?: string;
+  message: string;
+}> {
+  const tenantId = String(tenant._id);
+  const docType = input.docType || 'aadhaar';
+
+  const ALLOWED_DOC_TYPES = ['aadhaar', 'passport', 'voter_id', 'driving_license', 'photo'];
+  if (!ALLOWED_DOC_TYPES.includes(docType)) {
+    throw new ValidationError(
+      'docType must be "aadhaar", "passport", "voter_id", "driving_license", or "photo"',
+    );
+  }
+
+  const file = input.file;
+  if (!file || !(file instanceof File)) {
+    throw new ValidationError(
+      'A file is required. Use multipart/form-data with field name "file".',
+    );
+  }
+
+  const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+  const MAX_SIZE = 5 * 1024 * 1024; // 5MB
+
+  if (!ALLOWED_TYPES.includes(file.type)) {
+    throw new ValidationError('Invalid file type. Allowed: JPEG, PNG, WebP, PDF.');
+  }
+  if (file.size > MAX_SIZE) {
+    throw new ValidationError('File size must be under 5MB.');
+  }
+
+  const isPrivate = docType !== 'photo';
+
+  if (docType === 'photo') {
+    if (tenant.documents?.photoPublicId) {
+      await deleteKycDocument(tenant.documents.photoPublicId, false, false);
+    }
+  } else {
+    if (tenant.documents?.idPublicId) {
+      await deleteKycDocument(
+        tenant.documents.idPublicId,
+        tenant.documents.idUrl?.endsWith('.pdf') ?? false,
+        true,
+      );
+    } else if (tenant.documents?.aadhaarPublicId) {
+      await deleteKycDocument(tenant.documents.aadhaarPublicId, false, false);
+    }
+  }
+
+  const result = await uploadKycDocument(tenantId, docType, file, isPrivate);
+
+  if (!tenant.documents) {
+    (tenant as unknown as Record<string, unknown>).documents = {};
+  }
+
+  if (docType === 'photo') {
+    tenant.documents.photoUrl = result.secure_url;
+    tenant.documents.photoPublicId = result.public_id;
+  } else {
+    tenant.documents.idType = docType as 'aadhaar' | 'passport' | 'voter_id' | 'driving_license';
+    tenant.documents.idUrl = result.secure_url;
+    tenant.documents.idPublicId = result.public_id;
+    if (input.idNumberMasked) {
+      tenant.documents.idNumberMasked = input.idNumberMasked;
+    }
+    if (input.consentGiven) {
+      tenant.documents.consentGiven = true;
+      tenant.documents.consentTimestamp = new Date();
+    }
+    if (docType === 'aadhaar') {
+      tenant.documents.aadhaarUrl = result.secure_url;
+      tenant.documents.aadhaarPublicId = result.public_id;
+    }
+  }
+  await tenant.save();
+
+  if (isSelfService) {
+    try {
+      const adminUsers = await User.find({ role: 'admin', isActive: true }).select('_id').lean();
+      const adminIds = adminUsers.map((a) => String(a._id));
+      if (adminIds.length > 0) {
+        const docLabel =
+          docType === 'photo'
+            ? 'profile photo'
+            : `${docType.replace('_', ' ').toUpperCase()} document`;
+        const tenantName =
+          (
+            (await User.findById(tenant.userId).select('name').lean()) as {
+              name?: string;
+            } | null
+          )?.name ?? 'A tenant';
+        await createNotification({
+          targetType: 'individual',
+          targetIds: adminIds,
+          title: 'KYC document uploaded',
+          body: `${tenantName} uploaded a new ${docLabel}. Review it on the tenant page.`,
+          type: 'kyc_uploaded',
+          data: {
+            tenantId,
+            docType,
+            url: result.secure_url,
+          },
+          sendPush: true,
+        });
+      }
+    } catch (notifyErr) {
+      logger.warn({ err: notifyErr }, 'Failed to notify admins of KYC upload');
+    }
+  }
+
+  try {
+    await writeAuditLog({
+      userId: auditUserId,
+      action: 'update',
+      resource: 'tenant',
+      resourceId: tenantId,
+      details: {
+        documentUploaded: docType,
+        isPrivate,
+        selfService: auditUserId === String(tenant.userId),
+      },
+      ip: input.ip,
+      userAgent: input.userAgent,
+    });
+  } catch (auditErr) {
+    logger.warn({ auditErr }, 'Failed to write audit log for document upload');
+  }
+
+  logger.info({ tenantId, docType, isPrivate }, 'Tenant document uploaded');
+
+  const viewUrl = isPrivate
+    ? generatePrivateDocumentUrl(result.public_id, result.format, 600)
+    : result.secure_url;
+
+  return {
+    docType,
+    url: viewUrl,
+    idNumberMasked: tenant.documents.idNumberMasked,
+    message: `${docType === 'photo' ? 'Photo' : docType.replace('_', ' ').toUpperCase()} uploaded successfully.`,
+  };
+}
+
+export async function uploadSelfKycDocument(
+  user: TenantAuthActor,
+  input: KycUploadInput,
+): Promise<{ docType: string; url: string; idNumberMasked?: string; message: string }> {
+  if (user.role !== 'tenant') {
+    throw new ForbiddenError('Only tenants can upload documents here.');
+  }
+
+  if (!isServiceAvailable('cloudinary')) {
+    throw new ServiceUnavailableError(
+      'Cloudinary',
+      'Document uploads are not available. Please contact the PG office.',
+    );
+  }
+
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
+
+  if (tenant.documents?.isVerified) {
+    tenant.documents.isVerified = false;
+    tenant.documents.verifiedAt = undefined;
+    await tenant.save();
+  }
+
+  return performKycUpload(tenant, input, String(user.sub), true);
+}
+
+export async function uploadAdminKycDocument(
+  tenantId: string,
+  adminId: string,
+  input: KycUploadInput,
+): Promise<{ docType: string; url: string; idNumberMasked?: string; message: string }> {
+  if (!isServiceAvailable('cloudinary')) {
+    throw new ServiceUnavailableError(
+      'Cloudinary',
+      'Document uploads are not available because Cloudinary is not configured. Please set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in your environment variables.',
+    );
+  }
+
+  const tenant = await Tenant.findById(tenantId);
+  if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
+
+  return performKycUpload(tenant, input, adminId, false);
+}
+
+export async function verifyTenantKyc(
+  id: string,
+  adminId: string,
+  requestMeta: { ip?: string; userAgent?: string },
+): Promise<{ isVerified: true; verifiedAt: Date; message: string }> {
+  const tenant = await Tenant.findById(id);
+  if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
+
+  if (!tenant.documents) {
+    (tenant as unknown as Record<string, unknown>).documents = {};
+  }
+  const verifiedAt = new Date();
+  tenant.documents.isVerified = true;
+  tenant.documents.verifiedAt = verifiedAt;
+  await tenant.save();
+
+  try {
+    await writeAuditLog({
+      userId: adminId,
+      action: 'update',
+      resource: 'tenant',
+      resourceId: String(tenant._id),
+      details: { kycVerified: true, verifiedAt },
+      ip: requestMeta.ip,
+      userAgent: requestMeta.userAgent,
+    });
+  } catch (auditErr) {
+    logger.warn({ auditErr }, 'Failed to write audit log for KYC verification');
+  }
+
+  return {
+    isVerified: true,
+    verifiedAt,
+    message: 'Tenant KYC marked as verified.',
+  };
+}
+
+export async function getTenantDocumentAccess(
+  id: string,
+  docType: string,
+  user: TenantAuthActor,
+): Promise<Record<string, unknown> & { url: string }> {
+  await assertAdminOrTenantOwner(user, id);
+
+  const tenant = await Tenant.findById(id);
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
+
+  if (docType === 'photo') {
+    const photoUrl = tenant.documents?.photoUrl;
+    if (!photoUrl) {
+      throw new ResourceNotFoundError('Profile photo');
+    }
+    return {
+      docType: 'photo',
+      url: photoUrl,
+      isVerified: tenant.documents?.isVerified ?? false,
+    };
+  }
+
+  const publicId = tenant.documents?.idPublicId || tenant.documents?.aadhaarPublicId;
+  const rawUrl = tenant.documents?.idUrl || tenant.documents?.aadhaarUrl;
+  if (!publicId && !rawUrl) {
+    throw new ResourceNotFoundError('Identity document');
+  }
+
+  const isPdf = rawUrl ? rawUrl.toLowerCase().endsWith('.pdf') : false;
+  const format = isPdf ? 'pdf' : 'jpg';
+
+  let signedUrl = '';
+  if (publicId) {
+    signedUrl = generatePrivateDocumentUrl(publicId, format, 600);
+  } else if (rawUrl) {
+    signedUrl = rawUrl;
+  }
+
+  if (!signedUrl) {
+    throw new AppError('Failed to generate secure access URL for document.', 500, 'SIGNED_URL_FAILED');
+  }
+
+  return {
+    docType: tenant.documents?.idType || 'aadhaar',
+    url: signedUrl,
+    expiresInSeconds: 600,
+    idNumberMasked: tenant.documents?.idNumberMasked,
+    isVerified: tenant.documents?.isVerified ?? false,
+    consentGiven: tenant.documents?.consentGiven ?? false,
+    consentTimestamp: tenant.documents?.consentTimestamp,
+  };
+}
+
+export async function generatePoliceVerificationPdfBuffer(
+  id: string,
+  user: TenantAuthActor,
+): Promise<{ pdfBuffer: Buffer; fileName: string }> {
+  await assertAdminOrTenantOwner(user, id);
+
+  const tenant = await Tenant.findById(id)
+    .populate({ path: 'userId', select: 'name email phone' })
+    .populate({
+      path: 'roomId',
+      select: 'roomNumber floorId',
+      populate: { path: 'floorId', select: 'label floorNumber' },
+    })
+    .lean();
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
+
+  const t = tenant as unknown as {
+    _id: unknown;
+    bedId: string;
+    moveInDate: Date;
+    monthlyRent: number;
+    depositPaid: number;
+    userId?: { name?: string; phone?: string; email?: string };
+    roomId?: {
+      roomNumber?: string;
+      floorId?: { label?: string; floorNumber?: number };
+    };
+    documents?: ITenantDocument['documents'];
+    emergencyContact?: ITenantDocument['emergencyContact'];
+    verificationProfile?: ITenantDocument['verificationProfile'];
+  };
+
+  const tenantUser = t.userId;
+  const tenantRoom = t.roomId;
+  const upiConfig = await getPgUpiConfig();
+
+  let photoUrl = t.documents?.photoUrl;
+  if (t.documents?.photoPublicId && !photoUrl) {
+    photoUrl = generatePrivateDocumentUrl(t.documents.photoPublicId, 'jpg', 3600);
+  }
+
+  const pdfProps: Record<string, unknown> = {
+    tenant: {
+      name: tenantUser?.name || 'Resident',
+      phone: tenantUser?.phone || '',
+      email: tenantUser?.email || '',
+      roomNumber: tenantRoom?.roomNumber || 'N/A',
+      floorLabel:
+        tenantRoom?.floorId?.floorNumber !== undefined
+          ? `Floor ${tenantRoom.floorId.floorNumber}`
+          : 'N/A',
+      bedId: t.bedId,
+      moveInDate: t.moveInDate ? new Date(t.moveInDate).toISOString() : new Date().toISOString(),
+      monthlyRent: t.monthlyRent || 0,
+      depositPaid: t.depositPaid || 0,
+      photoUrl: photoUrl || undefined,
+    },
+    pg: {
+      name: upiConfig.upiPayeeName || 'Tenet PG Living',
+      address: '12th Main Road, Indiranagar, Bengaluru, Karnataka - 560038',
+      phone: '+919876543210',
+      email: 'admin@tenetpg.com',
+      ownerName: upiConfig.upiPayeeName || 'Property Manager',
+      policeStation: 'Indiranagar Police Station',
+    },
+    profile: t.verificationProfile
+      ? {
+          fatherOrSpouseName: t.verificationProfile.fatherOrSpouseName,
+          dob: t.verificationProfile.dob
+            ? new Date(t.verificationProfile.dob).toISOString()
+            : undefined,
+          gender: t.verificationProfile.gender,
+          bloodGroup: t.verificationProfile.bloodGroup,
+          identificationMark: t.verificationProfile.identificationMark,
+          permanentAddress: t.verificationProfile.permanentAddress,
+          occupation: t.verificationProfile.occupation,
+          localReferences: t.verificationProfile.localReferences,
+          stayPurpose: t.verificationProfile.stayPurpose,
+        }
+      : undefined,
+    emergencyContact: t.emergencyContact,
+    documentInfo: {
+      type: t.documents?.idType || (t.documents?.aadhaarUrl ? 'aadhaar' : 'None'),
+      numberMasked:
+        t.documents?.idNumberMasked ||
+        (t.documents?.aadhaarUrl ? 'XXXX-XXXX-Verified' : 'Pending Verification'),
+      isVerified: Boolean(t.documents?.isVerified),
+    },
+  };
+
+  try {
+    const pdfBuffer = await renderPoliceVerificationPdf(pdfProps);
+    const safeTenantName = (tenantUser?.name || 'resident')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '-');
+    const fileName = `police-verification-${safeTenantName}-${String(tenant._id).slice(-4)}.pdf`;
+    return { pdfBuffer, fileName };
+  } catch (err) {
+    logger.error({ err, tenantId: id }, 'Failed to render police verification PDF');
+    throw new AppError('Failed to generate police verification PDF.', 500, 'PDF_GENERATION_FAILED');
+  }
+}
+
+export async function getTenantPayments(id: string, user: TenantAuthActor): Promise<unknown> {
+  await assertAdminOrTenantOwner(user, id);
+  return Payment.find(safeFilter({ tenantId: id })).lean();
+}
+
+export async function getTenantComplaints(id: string, user: TenantAuthActor): Promise<unknown> {
+  await assertAdminOrTenantOwner(user, id);
+  return Complaint.find(safeFilter({ tenantId: id })).lean();
+}
+
+export async function deleteTenantCascade(
+  id: string,
+  adminId: string,
+): Promise<{ message: string; deletedCounts: Record<string, number> }> {
+  const session = await mongoose.startSession();
+  try {
+    const deletedCounts: Record<string, number> = {};
+
+    await session.withTransaction(async () => {
+      const tenant = await Tenant.findById(id).session(session);
+      if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
+
+      const tenantIdStr = String(tenant._id);
+
+      if (tenant.documents?.idPublicId) {
+        await deleteKycDocument(
+          tenant.documents.idPublicId,
+          tenant.documents.idUrl?.endsWith('.pdf') ?? false,
+          true,
+        );
+      } else if (tenant.documents?.aadhaarPublicId) {
+        await deleteKycDocument(tenant.documents.aadhaarPublicId, false, false);
+      }
+      if (tenant.documents?.photoPublicId) {
+        await deleteKycDocument(tenant.documents.photoPublicId, false, false);
+      }
+
+      const paymentResult = await Payment.deleteMany(safeFilter({ tenantId: tenantIdStr })).session(
+        session,
+      );
+      deletedCounts.payments = paymentResult.deletedCount;
+
+      const complaintResult = await Complaint.deleteMany(
+        safeFilter({ tenantId: tenantIdStr }),
+      ).session(session);
+      deletedCounts.complaints = complaintResult.deletedCount;
+
+      const invoiceResult = await Invoice.deleteMany(safeFilter({ tenantId: tenantIdStr })).session(
+        session,
+      );
+      deletedCounts.invoices = invoiceResult.deletedCount;
+
+      const visitorResult = await Visitor.deleteMany(safeFilter({ tenantId: tenantIdStr })).session(
+        session,
+      );
+      deletedCounts.visitors = visitorResult.deletedCount;
+
+      const linkedGuardians = await Guardian.find(safeFilter({ tenantId: tenantIdStr }))
+        .select('userId')
+        .session(session)
+        .lean();
+      const guardianUserIds = linkedGuardians
+        .map((g) => g.userId)
+        .filter((uid): uid is NonNullable<typeof uid> => Boolean(uid));
+
+      const guardianResult = await Guardian.deleteMany(
+        safeFilter({ tenantId: tenantIdStr }),
+      ).session(session);
+      deletedCounts.guardians = guardianResult.deletedCount;
+
+      if (guardianUserIds.length > 0) {
+        const stamp = Date.now();
+        let guardianUsersDeactivated = 0;
+        for (let i = 0; i < guardianUserIds.length; i++) {
+          const gUid = guardianUserIds[i];
+          const res = await userFindByIdAndUpdate(
+            gUid,
+            {
+              isActive: false,
+              email: `deleted-guardian:${stamp}:${i}:${String(gUid)}`,
+              phone: `deleted-g:${stamp}${i}${String(gUid).slice(-6)}`,
+            },
+            { session },
+          );
+          if (res) guardianUsersDeactivated += 1;
+        }
+        deletedCounts.guardianUsers = guardianUsersDeactivated;
+      }
+
+      const laundryResult = await LaundrySlot.deleteMany(
+        safeFilter({ tenantId: tenantIdStr }),
+      ).session(session);
+      deletedCounts.laundrySlots = laundryResult.deletedCount;
+
+      const mealFeedbackResult = await MealFeedback.deleteMany(
+        safeFilter({ tenantId: tenantIdStr }),
+      ).session(session);
+      deletedCounts.mealFeedbacks = mealFeedbackResult.deletedCount;
+
+      const attendanceResult = await AttendanceRecord.deleteMany(
+        safeFilter({ tenantId: tenantIdStr }),
+      ).session(session);
+      deletedCounts.attendanceRecords = attendanceResult.deletedCount;
+
+      const leaveResult = await LeaveApplication.deleteMany(
+        safeFilter({ tenantId: tenantIdStr }),
+      ).session(session);
+      deletedCounts.leaveApplications = leaveResult.deletedCount;
+
+      const room = await Room.findById(tenant.roomId).session(session);
+      if (room) {
+        const bed = room.beds.find((b) => b.bedId === tenant.bedId);
+        if (bed) {
+          bed.isOccupied = false;
+          bed.tenantId = null;
+        }
+        room.occupancyCount = room.beds.filter((b) => b.isOccupied).length;
+        await room.save({ session });
+      }
+
+      const userResult = await userFindByIdAndUpdate(
+        tenant.userId,
+        {
+          isActive: false,
+          email: `deleted:${Date.now()}:${Date.now()}`,
+          phone: `deleted:${Date.now()}:${Date.now()}`,
+        },
+        { session },
+      );
+      if (userResult) deletedCounts.user = 1;
+
+      await Tenant.findByIdAndDelete(id, { session });
+      deletedCounts.tenant = 1;
+
+      logger.info({ tenantId: id, deletedCounts }, 'Tenant and children cascade-deleted');
+    });
+
+    try {
+      await writeAuditLog({
+        userId: adminId,
+        action: 'delete',
+        resource: 'tenant',
+        resourceId: id,
+        details: { deletedCounts },
+      });
+    } catch {
+      // Non-fatal
+    }
+
+    return { message: 'Tenant and associated records deleted', deletedCounts };
+  } finally {
+    session.endSession();
+  }
+}
+
+export async function updateSelfProfile(
+  user: TenantAuthActor,
+  body: SelfProfileUpdateInput,
+): Promise<unknown> {
+  if (user.role !== 'tenant') {
+    throw new ForbiddenError('Only tenants can update their profile here.');
+  }
+
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
+
+  if (body.phone) {
+    const phoneOwner = await User.findOne({ phone: body.phone }).select('_id').lean();
+    if (phoneOwner && String(phoneOwner._id) !== String(user.sub)) {
+      throw new AppError('A user with this phone number already exists.', 409, 'DUPLICATE_PHONE');
+    }
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      if (body.phone) {
+        await userFindByIdAndUpdate(user.sub, { phone: body.phone }, { session });
+      }
+      if (body.emergencyContact) {
+        tenant.emergencyContact = { ...tenant.emergencyContact, ...body.emergencyContact };
+      }
+      await tenant.save({ session });
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Profile update failed';
+    throw new AppError(msg, 400, 'PROFILE_UPDATE_FAILED');
+  } finally {
+    session.endSession();
+  }
+
+  try {
+    await writeAuditLog({
+      userId: user.sub,
+      action: 'update',
+      resource: 'tenant',
+      resourceId: String(tenant._id),
+      details: {
+        selfService: true,
+        fields: [
+          ...(body.phone ? ['phone'] : []),
+          ...(body.emergencyContact ? ['emergencyContact'] : []),
+        ],
+      },
+    });
+  } catch {
+    // Non-fatal
+  }
+
+  return Tenant.findById(tenant._id)
+    .populate('user')
+    .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
+    .lean();
+}
+
+export async function getTenantInvoices(id: string, user: TenantAuthActor): Promise<unknown> {
+  await assertAdminOrTenantOwner(user, id);
+  return Invoice.find(safeFilter({ tenantId: id })).lean();
+}
+
+export async function getTenantDues(id: string): Promise<Record<string, unknown>> {
+  const tenant = await Tenant.findById(id).lean();
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
+
+  if (!tenant.isActive) {
+    return {
+      totalDue: 0,
+      unpaidInvoices: [],
+      electricityDues: 0,
+      depositHeld: tenant.depositPaid,
+      checkedOut: true,
+    };
+  }
+
+  const unpaidInvoices = await Invoice.find(
+    safeFilter({ tenantId: id, status: { $in: ['sent', 'partial', 'overdue'] } }),
+  )
+    .select('invoiceNumber month totalAmount status electricityAmount lineItems')
+    .lean();
+
+  const invoiceRows = await Promise.all(
+    unpaidInvoices.map(async (inv) => {
+      const invId = String(inv._id);
+      const totalAmount = inv.totalAmount || 0;
+      const remaining = await getInvoiceBalance(invId, totalAmount);
+      const invDoc = inv as unknown as {
+        electricityAmount?: number;
+        lineItems?: Array<{ description: string; amount: number }>;
+      };
+      const lineElec = (invDoc.lineItems || [])
+        .filter((li) => /electricity/i.test(li.description))
+        .reduce((s, li) => s + (li.amount || 0), 0);
+      const electricityAmount = invDoc.electricityAmount ?? lineElec;
+      const electricityRemaining =
+        totalAmount > 0 ? Math.round(remaining * (electricityAmount / totalAmount) * 100) / 100 : 0;
+      return {
+        _id: inv._id,
+        invoiceNumber: inv.invoiceNumber,
+        month: inv.month,
+        totalAmount,
+        remaining,
+        electricityAmount,
+        electricityRemaining,
+        status: inv.status,
+      };
+    }),
+  );
+
+  const openWithBalance = invoiceRows.filter((r) => r.remaining > 0.001);
+  const totalDue = openWithBalance.reduce((sum, r) => sum + r.remaining, 0);
+  const electricityDues = openWithBalance.reduce((sum, r) => sum + r.electricityRemaining, 0);
+
+  const pendingPayments = await Payment.find(
+    safeFilter({ tenantId: id, status: { $in: ['pending', 'pending_verification', 'overdue'] } }),
+  )
+    .select('amount type status month')
+    .lean();
+
+  return {
+    totalDue: Math.round(totalDue * 100) / 100,
+    unpaidInvoices: openWithBalance.map((inv) => ({
+      _id: inv._id,
+      invoiceNumber: inv.invoiceNumber,
+      month: inv.month,
+      totalAmount: inv.totalAmount,
+      remaining: inv.remaining,
+      status: inv.status,
+    })),
+    electricityDues: Math.round(electricityDues * 100) / 100,
+    depositHeld: tenant.depositPaid || 0,
+    pendingPayments: pendingPayments.length,
+    checkedOut: false,
+  };
+}
+
+export async function generateTenantStatementPdfBuffer(
+  id: string,
+  user: TenantAuthActor,
+): Promise<{ pdfBuffer: Buffer; fileName: string }> {
+  await assertAdminOrTenantOwner(user, id);
+
+  const tenant = await Tenant.findById(id)
+    .populate({ path: 'userId', select: 'name email phone' })
+    .populate({
+      path: 'roomId',
+      select: 'roomNumber floorId',
+      populate: { path: 'floorId', select: 'label floorNumber' },
+    })
+    .lean();
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
+
+  const tenantIdStr = String((tenant as { _id: unknown })._id);
+
+  const [invoices, payments, upiConfig] = await Promise.all([
+    Invoice.find(safeFilter({ tenantId: id }))
+      .select('invoiceNumber month totalAmount paidAmount status')
+      .sort({ month: 1 })
+      .lean(),
+    Payment.find(safeFilter({ tenantId: id }))
+      .select('amount method status paidAt month createdAt')
+      .sort({ createdAt: 1 })
+      .lean(),
+    getPgUpiConfig().catch(() => ({})),
+  ]);
+
+  const invoiceRows = await Promise.all(
+    (invoices as unknown as Array<Record<string, unknown>>).map(async (inv) => {
+      const totalAmount = (inv.totalAmount as number) || 0;
+      const remaining = await getInvoiceBalance(String(inv._id), totalAmount);
+      return {
+        invoiceNumber: (inv.invoiceNumber as string) ?? '--',
+        month: (inv.month as string) ?? '',
+        totalAmount,
+        paidAmount: Math.max(0, totalAmount - remaining),
+        remaining,
+        status: (inv.status as string) ?? 'draft',
+      };
+    }),
+  );
+
+  const paymentRows = (payments as unknown as Array<Record<string, unknown>>).map((p) => ({
+    amount: (p.amount as number) || 0,
+    method: (p.method as string) ?? 'unknown',
+    status: (p.status as string) ?? 'unknown',
+    paidAt: (p.paidAt as string | null) ?? (p.createdAt as string | null) ?? null,
+    month: (p.month as string | null) ?? null,
+  }));
+
+  const t = tenant as unknown as {
+    monthlyRent?: number;
+    depositPaid?: number;
+    moveInDate?: string;
+    moveOutDate?: string | null;
+    isActive?: boolean;
+  };
+
+  const totals = {
+    invoiced: invoiceRows.reduce((s, r) => s + r.totalAmount, 0),
+    paid: invoiceRows.reduce((s, r) => s + r.paidAmount, 0),
+    outstanding: invoiceRows.reduce((s, r) => s + r.remaining, 0),
+    depositHeld: t.depositPaid || 0,
+  };
+
+  const statement: Record<string, unknown> = {
+    tenant,
+    stay: {
+      moveInDate: t.moveInDate ?? null,
+      moveOutDate: t.moveOutDate ?? null,
+      isActive: t.isActive ?? false,
+    },
+    monthlyRent: t.monthlyRent || 0,
+    depositPaid: t.depositPaid || 0,
+    invoices: invoiceRows,
+    payments: paymentRows,
+    totals: {
+      invoiced: Math.round(totals.invoiced * 100) / 100,
+      paid: Math.round(totals.paid * 100) / 100,
+      outstanding: Math.round(totals.outstanding * 100) / 100,
+      depositHeld: totals.depositHeld,
+    },
+    generatedAt: new Date(),
+  };
+
+  try {
+    const pdfBuffer = await renderStatementPdf(
+      statement,
+      upiConfig as unknown as Record<string, unknown>,
+    );
+    const fileName = `statement-${tenantIdStr.slice(-6)}.pdf`;
+    return { pdfBuffer, fileName };
+  } catch (err) {
+    logger.error({ err, tenantId: id }, 'Failed to render statement PDF');
+    throw new AppError('Failed to generate statement PDF.', 500, 'PDF_GENERATION_FAILED');
+  }
+}
+
+export async function getTenantActivity(
+  id: string,
+  user: TenantAuthActor,
+): Promise<Array<Record<string, unknown>>> {
+  await assertAdminOrTenantOwner(user, id);
+
+  const events: Array<Record<string, unknown>> = [];
+
+  const tenant = await Tenant.findById(id)
+    .select('moveInDate createdAt isActive moveOutDate')
+    .lean();
+  if (tenant) {
+    events.push({
+      id: `movein-${String(tenant._id)}`,
+      type: 'move_in',
+      title: 'Moved in',
+      date: tenant.moveInDate || tenant.createdAt,
+    });
+
+    if (tenant.moveOutDate) {
+      events.push({
+        id: `checkout-${String(tenant._id)}`,
+        type: 'checkout',
+        title: 'Checked out',
+        date: tenant.moveOutDate,
+      });
+    }
+  }
+
+  const payments = await Payment.find(safeFilter({ tenantId: id }))
+    .select('amount type status paidAt createdAt method')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  for (const p of payments) {
+    events.push({
+      id: `payment-${String(p._id)}`,
+      type: p.status === 'paid' ? 'payment_verified' : 'payment',
+      title: `Payment ${p.status === 'paid' ? 'verified' : 'received'}`,
+      subtitle: `Via ${p.method}`,
+      amount: p.amount,
+      date: p.paidAt || p.createdAt,
+      status: p.status,
+    });
+  }
+
+  const complaints = await Complaint.find(safeFilter({ tenantId: id }))
+    .select('title status createdAt')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  for (const c of complaints) {
+    events.push({
+      id: `complaint-${String(c._id)}`,
+      type: c.status === 'resolved' ? 'complaint_resolved' : 'complaint_filed',
+      title: c.title || 'Complaint',
+      subtitle: c.status === 'resolved' ? 'Resolved' : c.status,
+      date: c.createdAt,
+      status: c.status,
+    });
+  }
+
+  const leaves = await LeaveApplication.find(safeFilter({ tenantId: id }))
+    .select('fromDate toDate status createdAt')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  for (const l of leaves) {
+    events.push({
+      id: `leave-${String(l._id)}`,
+      type: 'leave',
+      title: `Leave: ${l.fromDate} -> ${l.toDate}`,
+      subtitle: l.status,
+      date: l.createdAt,
+      status: l.status,
+    });
+  }
+
+  const notifications = await Notification.find({
+    $or: [{ targetType: 'all' }, { targetIds: id }],
+    type: { $in: ['announcement', 'welcome'] },
+  })
+    .select('title body sentAt type')
+    .sort({ sentAt: -1 })
+    .limit(20)
+    .lean();
+
+  for (const n of notifications) {
+    events.push({
+      id: `notice-${String(n._id)}`,
+      type: 'notice',
+      title: n.title || 'Notice',
+      subtitle: n.body?.slice(0, 80),
+      date: n.sentAt,
+    });
+  }
+
+  events.sort((a, b) => {
+    const da = new Date(a.date as string).getTime();
+    const db = new Date(b.date as string).getTime();
+    return db - da;
+  });
+
+  return events;
+}

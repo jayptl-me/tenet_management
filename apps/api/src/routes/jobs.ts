@@ -1,12 +1,14 @@
 import { Hono } from 'hono';
 import { env } from '../lib/env.js';
-import { generateMonthlyInvoices, getCurrentMonth } from '../services/invoice.service.js';
-import { createNotification } from '../services/notification.service.js';
-import { Payment } from '../models/payment.js';
-import { Invoice } from '../models/invoice.js';
-import { Tenant } from '../models/tenant.js';
-import { WashingMachine } from '../models/washingMachine.js';
 import { logger } from '../lib/logger.js';
+import {
+  runGenerateInvoicesJob,
+  runMealPromptsJob,
+  runOverdueCheckJob,
+  runReleaseWashingMachinesJob,
+  runSendRemindersJob,
+  type JobRunResult,
+} from '../services/job-runner.service.js';
 
 const jobs = new Hono();
 
@@ -25,24 +27,50 @@ jobs.use('*', async (c, next) => {
   await next();
 });
 
+function formatJobResponse<T>(
+  result: JobRunResult<T>,
+  completedMessage: string,
+): {
+  success: true;
+  message: string;
+  skipped?: boolean;
+  reason?: 'already_locked' | 'already_completed';
+  windowKey?: string;
+  data: T | null;
+} {
+  if (result.skipped) {
+    return {
+      success: true,
+      skipped: true,
+      reason: result.reason,
+      windowKey: result.windowKey,
+      message:
+        result.reason === 'already_completed'
+          ? `Job ${result.jobName} already completed for window ${result.windowKey}`
+          : `Job ${result.jobName} is currently locked for window ${result.windowKey}`,
+      data: result.data ?? null,
+    };
+  }
+  return {
+    success: true,
+    message: completedMessage,
+    data: result.data ?? null,
+  };
+}
+
 // POST /jobs/generate-invoices
 jobs.post('/generate-invoices', async (c) => {
-  const month = getCurrentMonth();
-  logger.info({ month }, 'Triggered job: generate-invoices');
+  logger.info('Triggered job: generate-invoices');
   try {
-    const result = await generateMonthlyInvoices(month);
-    return c.json({
-      success: true,
-      message: 'Monthly invoice generation complete',
-      data: result,
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
-    logger.error({ err, month }, 'Job generate-invoices failed');
+    const result = await runGenerateInvoicesJob();
+    return c.json(formatJobResponse(result, 'Monthly invoice generation complete'));
+  } catch (err: unknown) {
+    logger.error({ err }, 'Job generate-invoices failed');
+    const message = err instanceof Error ? err.message : 'Invoice generation failed';
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Invoice generation failed' },
+        error: { code: 'JOB_FAILED', message },
       },
       500,
     );
@@ -51,38 +79,17 @@ jobs.post('/generate-invoices', async (c) => {
 
 // POST /jobs/overdue-check
 jobs.post('/overdue-check', async (c) => {
-  const now = new Date();
   logger.info('Triggered job: overdue-check');
   try {
-    const [paymentResult, invoiceResult] = await Promise.all([
-      Payment.updateMany({ status: 'pending', dueDate: { $lt: now } }, { status: 'overdue' }),
-      // Preserve partial status for accounting integrity: only mark 'sent' invoices as overdue
-      Invoice.updateMany({ status: 'sent', dueDate: { $lt: now } }, { status: 'overdue' }),
-    ]);
-
-    logger.info(
-      {
-        paymentsOverdue: paymentResult.modifiedCount,
-        invoicesOverdue: invoiceResult.modifiedCount,
-      },
-      'Job overdue-check complete',
-    );
-
-    return c.json({
-      success: true,
-      message: 'Daily overdue check complete',
-      data: {
-        paymentsOverdue: paymentResult.modifiedCount,
-        invoicesOverdue: invoiceResult.modifiedCount,
-      },
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
+    const result = await runOverdueCheckJob();
+    return c.json(formatJobResponse(result, 'Daily overdue check complete'));
+  } catch (err: unknown) {
     logger.error({ err }, 'Job overdue-check failed');
+    const message = err instanceof Error ? err.message : 'Overdue check failed';
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Overdue check failed' },
+        error: { code: 'JOB_FAILED', message },
       },
       500,
     );
@@ -91,75 +98,17 @@ jobs.post('/overdue-check', async (c) => {
 
 // POST /jobs/send-reminders
 jobs.post('/send-reminders', async (c) => {
-  const month = getCurrentMonth();
-  logger.info({ month }, 'Triggered job: send-reminders');
-
+  logger.info('Triggered job: send-reminders');
   try {
-    const overduePayments = await (Payment.find({
-      status: { $in: ['pending', 'overdue'] },
-      month,
-    })
-      .populate({
-        path: 'tenantId',
-        populate: { path: 'userId', select: 'name phone' },
-      })
-      .lean() as unknown as Array<Record<string, unknown>>);
-
-    logger.info({ count: overduePayments.length, month }, 'Payment reminders triggered');
-
-    const userIds = new Set<string>();
-    for (const payment of overduePayments) {
-      const t = payment.tenantId as { userId?: { _id?: unknown } } | null;
-      if (t?.userId?._id) {
-        userIds.add(String(t.userId._id));
-      }
-    }
-
-    let notificationsDispatched = 0;
-    for (const userId of userIds) {
-      try {
-        await createNotification({
-          targetType: 'individual',
-          targetIds: [userId],
-          title: 'Payment Reminder',
-          body: `You have pending or overdue dues for ${month}. Please settle your payment to avoid late penalties.`,
-          type: 'payment_reminder',
-          data: { month },
-          sendPush: true,
-        });
-        notificationsDispatched++;
-      } catch (err) {
-        logger.error({ err, userId }, 'Failed to dispatch payment reminder notification');
-      }
-    }
-
-    // Perform the due date update
-    const now = new Date();
-    const [paymentUpdate, invoiceUpdate] = await Promise.all([
-      Payment.updateMany(
-        { status: 'pending', dueDate: { $lt: now }, month },
-        { status: 'overdue' },
-      ),
-      Invoice.updateMany({ status: 'sent', dueDate: { $lt: now }, month }, { status: 'overdue' }),
-    ]);
-
-    return c.json({
-      success: true,
-      message: 'Payment reminders processed',
-      data: {
-        remindersLoggedCount: overduePayments.length,
-        notificationsDispatched,
-        paymentsMarkedOverdue: paymentUpdate.modifiedCount,
-        invoicesMarkedOverdue: invoiceUpdate.modifiedCount,
-      },
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
-    logger.error({ err, month }, 'Job send-reminders failed');
+    const result = await runSendRemindersJob();
+    return c.json(formatJobResponse(result, 'Payment reminders processed'));
+  } catch (err: unknown) {
+    logger.error({ err }, 'Job send-reminders failed');
+    const message = err instanceof Error ? err.message : 'Payment reminders job failed';
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Payment reminders job failed' },
+        error: { code: 'JOB_FAILED', message },
       },
       500,
     );
@@ -170,36 +119,15 @@ jobs.post('/send-reminders', async (c) => {
 jobs.post('/meal-prompts', async (c) => {
   logger.info('Triggered job: meal-prompts');
   try {
-    const activeTenants = await (Tenant.find({ isActive: true })
-      .populate('userId', 'name')
-      .lean() as unknown as Array<Record<string, unknown>>);
-
-    logger.info({ count: activeTenants.length }, 'Meal feedback prompts triggered');
-
-    if (activeTenants.length > 0) {
-      await createNotification({
-        targetType: 'all',
-        title: 'Meal Feedback Prompt',
-        body: 'How was your recent meal? Please share your rating and feedback in the meal menu.',
-        type: 'meal_feedback',
-        sendPush: true,
-      });
-    }
-
-    return c.json({
-      success: true,
-      message: 'Meal feedback prompts processed',
-      data: {
-        tenantsPromptedCount: activeTenants.length,
-      },
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
+    const result = await runMealPromptsJob();
+    return c.json(formatJobResponse(result, 'Meal feedback prompts processed'));
+  } catch (err: unknown) {
     logger.error({ err }, 'Job meal-prompts failed');
+    const message = err instanceof Error ? err.message : 'Meal prompts job failed';
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Meal prompts job failed' },
+        error: { code: 'JOB_FAILED', message },
       },
       500,
     );
@@ -210,37 +138,15 @@ jobs.post('/meal-prompts', async (c) => {
 jobs.post('/release-washing-machines', async (c) => {
   logger.info('Triggered job: release-washing-machines');
   try {
-    const result = await WashingMachine.updateMany(
-      {
-        status: 'in_use',
-        timerEndsAt: { $lte: new Date() },
-      },
-      {
-        $set: {
-          status: 'available',
-          currentUserId: null,
-          claimedAt: null,
-          timerEndsAt: null,
-        },
-      },
-    );
-
-    logger.info({ released: result.modifiedCount }, 'Job release-washing-machines complete');
-
-    return c.json({
-      success: true,
-      message: 'Expired washing machine timers released',
-      data: {
-        releasedCount: result.modifiedCount,
-      },
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
+    const result = await runReleaseWashingMachinesJob();
+    return c.json(formatJobResponse(result, 'Expired washing machine timers released'));
+  } catch (err: unknown) {
     logger.error({ err }, 'Job release-washing-machines failed');
+    const message = err instanceof Error ? err.message : 'Washing machine release failed';
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Washing machine release failed' },
+        error: { code: 'JOB_FAILED', message },
       },
       500,
     );

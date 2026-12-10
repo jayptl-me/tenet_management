@@ -1,7 +1,7 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { env } from '../lib/env.js';
 import { logger } from '../lib/logger.js';
-import { AppError } from '../lib/errors.js';
+import { AppError, ServiceUnavailableError } from '../lib/errors.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 
 // Initialize Cloudinary SDK
@@ -130,3 +130,70 @@ export async function deleteKycDocument(
     logger.warn({ err, publicId }, 'Failed to delete Cloudinary KYC document');
   }
 }
+
+/**
+ * Upload an electricity bill image or PDF to Cloudinary.
+ */
+export async function uploadElectricityBillImage(
+  billId: string,
+  file: File,
+): Promise<UploadResult> {
+  if (!isServiceAvailable('cloudinary')) {
+    throw new ServiceUnavailableError(
+      'Cloudinary',
+      'Bill image uploads are not available because Cloudinary is not configured. Please set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in your environment variables.',
+    );
+  }
+
+  const arrayBuffer = await file.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+  const base64Data = `data:${file.type};base64,${buffer.toString('base64')}`;
+
+  const isPdf = file.type === 'application/pdf';
+  const resourceType = isPdf ? 'raw' : 'image';
+
+  try {
+    const result = await cloudinary.uploader.upload(base64Data, {
+      folder: 'tenet_pg/electricity',
+      public_id: `electricity/${billId}/bill_${Date.now()}`,
+      resource_type: resourceType,
+      type: 'upload',
+    });
+
+    return {
+      secure_url: result.secure_url,
+      public_id: result.public_id,
+      format: result.format || (isPdf ? 'pdf' : 'jpg'),
+    };
+  } catch (err) {
+    logger.error({ err, billId }, 'Cloudinary electricity bill upload failed');
+    throw new AppError(
+      `Bill image upload failed: ${err instanceof Error ? err.message : 'Upload failed'}`,
+      502,
+      'UPLOAD_FAILED',
+      undefined,
+      'The bill image upload could not be completed. Please try again.',
+    );
+  }
+}
+
+/**
+ * Delete an electricity bill image or PDF from Cloudinary when replacing or deleting a bill.
+ */
+export async function deleteElectricityBillImage(
+  publicId?: string | null,
+  isRaw: boolean = false,
+): Promise<void> {
+  if (!isServiceAvailable('cloudinary') || !publicId) return;
+
+  try {
+    await cloudinary.uploader.destroy(publicId, {
+      type: 'upload',
+      resource_type: isRaw ? 'raw' : 'image',
+    });
+    logger.info({ publicId }, 'Cloudinary electricity bill image deleted successfully');
+  } catch (err) {
+    logger.warn({ err, publicId }, 'Failed to delete Cloudinary electricity bill image');
+  }
+}
+
