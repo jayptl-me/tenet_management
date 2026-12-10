@@ -7,12 +7,15 @@ import React from 'react';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  buildAnchoredPrefixRegex,
+  emptyPaginatedResponse,
+  resolveSearchTenantIds,
+} from '../lib/search-helper.js';
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';
 import { Guardian } from '../models/guardian.js';
-import { User } from '../models/user.js';
-import { Room } from '../models/room.js';
 import { ElectricityBill } from '../models/electricityBill.js';
 import { AppConfig } from '../models/appConfig.js';
 import { generateSingleInvoice, generateMonthlyInvoices } from '../services/invoice.service.js';
@@ -73,37 +76,27 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
   }
 
   if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const [matchingUsers, matchingRooms] = await Promise.all([
-      User.find({
-        $or: [
-          { name: { $regex: escaped, $options: 'i' } },
-          { phone: { $regex: escaped, $options: 'i' } },
-          { email: { $regex: escaped, $options: 'i' } },
-        ],
-      })
-        .select('_id')
-        .lean(),
-      Room.find({ roomNumber: { $regex: escaped, $options: 'i' } })
-        .select('_id')
-        .lean(),
-    ]);
+    const { tenantIds } = await resolveSearchTenantIds(search, {
+      includeContactFields: true,
+      includeRooms: true,
+    });
 
-    const userIds = matchingUsers.map((u) => u._id);
-    const roomIds = matchingRooms.map((r) => r._id);
+    const canMatchInvoiceNumber = /^[A-Z0-9-]+$/i.test(search);
+    const orClauses: Array<Record<string, unknown>> = [];
+    if (canMatchInvoiceNumber) {
+      orClauses.push({
+        invoiceNumber: buildAnchoredPrefixRegex(search, { caseMode: 'upper' }),
+      });
+    }
+    if (tenantIds.length > 0) {
+      orClauses.push({ tenantId: { $in: tenantIds } });
+    }
 
-    const matchingTenants = (await Tenant.find({
-      $or: [{ userId: { $in: userIds } }, { roomId: { $in: roomIds } }],
-    } as Record<string, unknown>)
-      .select('_id')
-      .lean()) as unknown as Array<Record<string, unknown>>;
+    if (orClauses.length === 0) {
+      return c.json(emptyPaginatedResponse(page, limit));
+    }
 
-    const tenantIds = matchingTenants.map((t) => t._id);
-
-    filter.$or = [
-      { invoiceNumber: { $regex: escaped, $options: 'i' } },
-      ...(tenantIds.length > 0 ? [{ tenantId: { $in: tenantIds } }] : []),
-    ];
+    filter.$or = orClauses;
   }
 
   const [data, total] = await Promise.all([

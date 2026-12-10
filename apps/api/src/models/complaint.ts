@@ -100,6 +100,8 @@ complaintSchema.index({ status: 1 });
 complaintSchema.index({ category: 1 });
 complaintSchema.index({ priority: 1 });
 complaintSchema.index({ status: 1, priority: 1 });
+complaintSchema.index({ createdAt: -1 }, { background: true });
+complaintSchema.index({ status: 1, createdAt: -1 }, { background: true });
 
 complaintSchema.virtual('tenant', {
   ref: 'Tenant',

@@ -5,10 +5,10 @@ import { LeaveApplication } from '../models/leaveApplication.js';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Tenant } from '../models/tenant.js';
 import { Guardian } from '../models/guardian.js';
-import { User } from '../models/user.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
+import { emptyPaginatedResponse, resolveSearchTenantIds } from '../lib/search-helper.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 
 /** Inclusive YYYY-MM-DD range as calendar strings (no timezone shift). */
@@ -283,41 +283,21 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
     filter.fromDate = { $lte: toDate };
   }
 
-  // Resolve search by tenant name (same pattern as meals feedback / tenants)
+  // Resolve search by tenant identity using shared anchored-prefix helper
   if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
-      .select('_id')
-      .lean();
-    const userIds = users.map((u) => u._id);
-
-    if (userIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
-    }
-
-    const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
-      .select('_id')
-      .lean();
-    const tenantIds = tenants.map((t) => String(t._id));
+    const { tenantIds } = await resolveSearchTenantIds(search, {
+      includeContactFields: true,
+      includeRooms: false,
+    });
 
     if (tenantIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return c.json(emptyPaginatedResponse(page, limit));
     }
 
+    const tenantIdStrings = tenantIds.map((id) => String(id));
     if (tenantId) {
-      if (!tenantIds.includes(tenantId)) {
-        return c.json({
-          success: true,
-          data: [],
-          meta: { total: 0, page, limit, totalPages: 0 },
-        });
+      if (!tenantIdStrings.includes(tenantId)) {
+        return c.json(emptyPaginatedResponse(page, limit));
       }
       filter.tenantId = tenantId;
     } else {

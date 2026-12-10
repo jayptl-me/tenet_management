@@ -7,6 +7,7 @@ const SALT_ROUNDS = 12;
 export interface IUserDocument extends Document {
   id: string;
   name: string;
+  nameLower?: string;
   email: string;
   phone: string;
   passwordHash: string;
@@ -41,6 +42,12 @@ const userSchema = new Schema<IUserDocument, IUserModel>(
       trim: true,
       minlength: [2, 'Name must be at least 2 characters'],
       maxlength: [100, 'Name must be at most 100 characters'],
+    },
+    nameLower: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      select: false,
     },
     email: {
       type: String,
@@ -112,6 +119,7 @@ const userSchema = new Schema<IUserDocument, IUserModel>(
         ret.id = String(ret._id ?? '');
         delete ret._id;
         delete ret.__v;
+        delete ret.nameLower;
         return ret;
       },
     },
@@ -121,6 +129,45 @@ const userSchema = new Schema<IUserDocument, IUserModel>(
 
 userSchema.index({ role: 1 });
 userSchema.index({ isActive: 1 });
+userSchema.index({ nameLower: 1 }, { background: true });
+userSchema.index({ name: 1 }, { collation: { locale: 'en', strength: 2 }, background: true });
+
+userSchema.pre('validate', function () {
+  if (this.name && (this.isModified('name') || !this.nameLower)) {
+    this.nameLower = this.name.trim().toLowerCase();
+  }
+});
+
+userSchema.pre('insertMany', function (docs: Array<Record<string, unknown>>) {
+  if (!Array.isArray(docs)) return;
+  for (const doc of docs) {
+    if (typeof doc.name === 'string') {
+      doc.nameLower = doc.name.trim().toLowerCase();
+    }
+  }
+});
+
+function syncNameLowerOnUpdate(this: { getUpdate(): unknown; setUpdate(u: unknown): void }) {
+  const update = this.getUpdate();
+  if (!update || Array.isArray(update) || typeof update !== 'object') return;
+  const record = update as Record<string, unknown>;
+  if (typeof record.name === 'string') {
+    record.nameLower = record.name.trim().toLowerCase();
+  }
+  const setObj = record.$set;
+  if (
+    setObj &&
+    typeof setObj === 'object' &&
+    typeof (setObj as Record<string, unknown>).name === 'string'
+  ) {
+    (setObj as Record<string, unknown>).nameLower = String((setObj as Record<string, unknown>).name)
+      .trim()
+      .toLowerCase();
+  }
+}
+
+userSchema.pre('findOneAndUpdate', syncNameLowerOnUpdate);
+userSchema.pre('updateOne', syncNameLowerOnUpdate);
 
 userSchema.pre('save', async function () {
   if (this.isModified('passwordHash')) {
@@ -154,6 +201,7 @@ userSchema.methods.toPublicJSON = function () {
   delete obj.loginAttempts;
   delete obj.lockedUntil;
   delete obj.ntfyTopic;
+  delete obj.nameLower;
   return obj;
 };
 

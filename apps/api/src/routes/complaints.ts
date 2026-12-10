@@ -4,11 +4,11 @@ import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import { buildAnchoredPrefixRegex, resolveSearchTenantIds } from '../lib/search-helper.js';
 import { complaintStatusPatch, type ComplaintStatus } from '../lib/complaint-status.js';
 import { Complaint } from '../models/complaint.js';
 import { Room } from '../models/room.js';
 import { Tenant } from '../models/tenant.js';
-import { User } from '../models/user.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { publishEvent } from '../lib/eventBus.js';
@@ -349,36 +349,19 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
     filter.roomId = parsed;
   }
 
-  // Search filter (title, description, or tenant user name)
+  // Search filter (title, description, or tenant user identity)
   const search = c.req.query('search')?.trim();
   if (search) {
-    const matchingUsers = await User.find({
-      $or: [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } },
-      ],
-    })
-      .select('_id')
-      .lean();
-
-    const matchingUserIds = matchingUsers.map((u) => u._id);
-    let matchingTenantIds: unknown[] = [];
-    if (matchingUserIds.length > 0) {
-      const matchingTenants = await Tenant.find(
-        safeFilter({
-          userId: { $in: matchingUserIds },
-        }),
-      )
-        .select('_id')
-        .lean();
-      matchingTenantIds = matchingTenants.map((t) => t._id);
-    }
+    const { tenantIds } = await resolveSearchTenantIds(search, {
+      includeContactFields: true,
+      includeRooms: false,
+    });
+    const textPrefix = buildAnchoredPrefixRegex(search, { caseInsensitive: true });
 
     filter.$or = [
-      { title: { $regex: search, $options: 'i' } },
-      { description: { $regex: search, $options: 'i' } },
-      ...(matchingTenantIds.length > 0 ? [{ tenantId: { $in: matchingTenantIds } }] : []),
+      { title: textPrefix },
+      { description: textPrefix },
+      ...(tenantIds.length > 0 ? [{ tenantId: { $in: tenantIds } }] : []),
     ];
   }
 

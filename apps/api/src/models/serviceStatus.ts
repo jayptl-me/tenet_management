@@ -64,6 +64,9 @@ const serviceStatusSchema = new Schema<IServiceStatusDocument>(
 );
 
 serviceStatusSchema.index({ floorId: 1, serviceType: 1 }, { unique: true });
+serviceStatusSchema.index({ status: 1 }, { background: true });
+serviceStatusSchema.index({ lastUpdatedAt: -1 }, { background: true });
+serviceStatusSchema.index({ serviceType: 1 }, { background: true });
 
 // Virtual: populate floor data for frontend display
 serviceStatusSchema.virtual('floor', {

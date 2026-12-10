@@ -5,9 +5,9 @@ import type { PipelineStage } from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import { emptyPaginatedResponse, resolveSearchTenantIds } from '../lib/search-helper.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
-import { User } from '../models/user.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { publishEvent } from '../lib/eventBus.js';
@@ -284,32 +284,23 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
   const rating = c.req.query('rating');
   if (rating) filter.rating = Number(rating);
 
-  const search = c.req.query('search');
-
-  // Resolve search by tenant name (same pattern as tenants route)
-  if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
-      .select('_id')
-      .lean();
-    const userIds = users.map((u) => u._id);
-
-    if (userIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page: 1, limit: 25, totalPages: 0 },
-      });
-    }
-
-    const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
-      .select('_id')
-      .lean();
-    const tenantIds = tenants.map((t) => String(t._id));
-    filter.tenantId = { $in: tenantIds };
-  }
-
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
+  const search = c.req.query('search')?.trim();
+
+  // Resolve search by tenant identity using shared anchored-prefix helper
+  if (search) {
+    const { tenantIds } = await resolveSearchTenantIds(search, {
+      includeContactFields: true,
+      includeRooms: false,
+    });
+
+    if (tenantIds.length === 0) {
+      return c.json(emptyPaginatedResponse(page, limit));
+    }
+
+    filter.tenantId = { $in: tenantIds };
+  }
 
   const [data, total] = await Promise.all([
     MealFeedback.find(filter as Record<string, unknown>)

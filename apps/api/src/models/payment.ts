@@ -116,6 +116,9 @@ paymentSchema.index({ month: 1 });
 paymentSchema.index({ status: 1 });
 paymentSchema.index({ dueDate: 1 });
 paymentSchema.index({ tenantId: 1, month: 1 });
+paymentSchema.index({ status: 1, month: 1 }, { background: true });
+paymentSchema.index({ invoiceId: 1, status: 1 }, { background: true });
+paymentSchema.index({ createdAt: -1 }, { background: true });
 
 // ── Virtuals ────────────────────────────────────────────
 paymentSchema.virtual('tenant', {

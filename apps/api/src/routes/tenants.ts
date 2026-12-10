@@ -27,6 +27,11 @@ import { MealFeedback } from '../models/mealFeedback.js';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Enquiry } from '../models/enquiry.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
+import {
+  emptyPaginatedResponse,
+  findMatchingRoomIds,
+  findMatchingUserIds,
+} from '../lib/search-helper.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import {
@@ -358,7 +363,7 @@ router.get('/', authGuard, adminOnly, async (c) => {
   const isActive = c.req.query('isActive');
   const roomId = c.req.query('roomId');
   const floorId = c.req.query('floorId');
-  const search = c.req.query('search');
+  const search = c.req.query('search')?.trim();
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const order = sortParam.startsWith('-') ? -1 : 1;
@@ -377,16 +382,31 @@ router.get('/', authGuard, adminOnly, async (c) => {
     const roomIds = floorRooms.map((r) => r._id.toString());
 
     if (roomIds.length === 0) {
-      return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
+      return c.json(emptyPaginatedResponse(page, limit));
     }
 
     const f: Record<string, unknown> = { roomId: { $in: roomIds } };
     if (isActive !== undefined) f.isActive = isActive === 'true';
     if (search) {
-      const users = await User.find({ name: { $regex: search, $options: 'i' } })
-        .select('_id')
-        .lean();
-      f.userId = { $in: users.map((u) => u._id) };
+      const [userIds, matchingRoomIds] = await Promise.all([
+        findMatchingUserIds(search, { includeContactFields: true }),
+        findMatchingRoomIds(search),
+      ]);
+      const floorRoomSet = new Set(roomIds);
+      const matchedFloorRoomIds = matchingRoomIds.filter((id) => floorRoomSet.has(String(id)));
+
+      if (userIds.length === 0 && matchedFloorRoomIds.length === 0) {
+        return c.json(emptyPaginatedResponse(page, limit));
+      }
+
+      const searchOr: Array<Record<string, unknown>> = [];
+      if (userIds.length > 0) searchOr.push({ userId: { $in: userIds } });
+      if (matchedFloorRoomIds.length > 0) searchOr.push({ roomId: { $in: matchedFloorRoomIds } });
+      if (searchOr.length === 1) {
+        Object.assign(f, searchOr[0]);
+      } else {
+        f.$or = searchOr;
+      }
     }
 
     [data, total] = await Promise.all([
@@ -400,18 +420,27 @@ router.get('/', authGuard, adminOnly, async (c) => {
       Tenant.countDocuments(safeFilter(f)),
     ]);
   } else if (search) {
-    const users = await User.find({ name: { $regex: search, $options: 'i' } })
-      .select('_id')
-      .lean();
-    const userIds = users.map((u) => u._id);
+    const [userIds, matchingRoomIds] = await Promise.all([
+      findMatchingUserIds(search, { includeContactFields: true }),
+      roomId ? Promise.resolve([]) : findMatchingRoomIds(search),
+    ]);
 
-    if (userIds.length === 0) {
-      return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
+    if (userIds.length === 0 && matchingRoomIds.length === 0) {
+      return c.json(emptyPaginatedResponse(page, limit));
     }
 
-    const f: Record<string, unknown> = { userId: { $in: userIds } };
+    const f: Record<string, unknown> = {};
     if (isActive !== undefined) f.isActive = isActive === 'true';
     if (roomId) f.roomId = roomId;
+
+    const searchOr: Array<Record<string, unknown>> = [];
+    if (userIds.length > 0) searchOr.push({ userId: { $in: userIds } });
+    if (matchingRoomIds.length > 0) searchOr.push({ roomId: { $in: matchingRoomIds } });
+    if (searchOr.length === 1) {
+      Object.assign(f, searchOr[0]);
+    } else {
+      f.$or = searchOr;
+    }
 
     [data, total] = await Promise.all([
       Tenant.find(safeFilter(f))

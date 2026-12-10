@@ -5,12 +5,16 @@ import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  buildAnchoredPrefixRegex,
+  emptyPaginatedResponse,
+  findMatchingInvoiceIds,
+  resolveSearchTenantIds,
+} from '../lib/search-helper.js';
 import { Payment } from '../models/payment.js';
 import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
 import { Guardian } from '../models/guardian.js';
-import { User } from '../models/user.js';
-import { Room } from '../models/room.js';
 import { AppConfig } from '../models/appConfig.js';
 import { generateUpiQr, generateTransactionRef, getPgUpiConfig } from '../lib/upi.js';
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
@@ -170,42 +174,28 @@ payments.get('/', authGuard, adminOnly, async (c) => {
   }
 
   if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const [matchingUsers, matchingRooms, matchingInvoices] = await Promise.all([
-      User.find({
-        $or: [
-          { name: { $regex: escaped, $options: 'i' } },
-          { phone: { $regex: escaped, $options: 'i' } },
-          { email: { $regex: escaped, $options: 'i' } },
-        ],
-      })
-        .select('_id')
-        .lean(),
-      Room.find({ roomNumber: { $regex: escaped, $options: 'i' } })
-        .select('_id')
-        .lean(),
-      Invoice.find({ invoiceNumber: { $regex: escaped, $options: 'i' } })
-        .select('_id')
-        .lean(),
+    const [{ tenantIds }, invoiceIds] = await Promise.all([
+      resolveSearchTenantIds(search, { includeContactFields: true, includeRooms: true }),
+      findMatchingInvoiceIds(search),
     ]);
 
-    const userIds = matchingUsers.map((u) => u._id);
-    const roomIds = matchingRooms.map((r) => r._id);
-    const invoiceIds = matchingInvoices.map((inv) => inv._id);
+    const canMatchUtr = /^[A-Z0-9]+$/i.test(search);
+    const orClauses: Array<Record<string, unknown>> = [];
+    if (canMatchUtr) {
+      orClauses.push({ utrNumber: buildAnchoredPrefixRegex(search, { caseMode: 'upper' }) });
+    }
+    if (tenantIds.length > 0) {
+      orClauses.push({ tenantId: { $in: tenantIds } });
+    }
+    if (invoiceIds.length > 0) {
+      orClauses.push({ invoiceId: { $in: invoiceIds } });
+    }
 
-    const matchingTenants = (await Tenant.find({
-      $or: [{ userId: { $in: userIds } }, { roomId: { $in: roomIds } }],
-    } as Record<string, unknown>)
-      .select('_id')
-      .lean()) as unknown as Array<Record<string, unknown>>;
+    if (orClauses.length === 0) {
+      return c.json(emptyPaginatedResponse(page, limit));
+    }
 
-    const tenantIds = matchingTenants.map((t) => t._id);
-
-    filter.$or = [
-      { utrNumber: { $regex: escaped, $options: 'i' } },
-      ...(tenantIds.length > 0 ? [{ tenantId: { $in: tenantIds } }] : []),
-      ...(invoiceIds.length > 0 ? [{ invoiceId: { $in: invoiceIds } }] : []),
-    ];
+    filter.$or = orClauses;
   }
 
   const [data, total] = await Promise.all([

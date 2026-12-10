@@ -67,6 +67,8 @@ const mealFeedbackSchema = new Schema<IMealFeedbackDocument>(
 );
 
 mealFeedbackSchema.index({ tenantId: 1, date: 1, mealType: 1 }, { unique: true });
+mealFeedbackSchema.index({ date: -1, mealType: 1 }, { background: true });
+mealFeedbackSchema.index({ createdAt: -1 }, { background: true });
 
 // Virtual: populate tenant -> user + room for frontend display
 mealFeedbackSchema.virtual('tenant', {
