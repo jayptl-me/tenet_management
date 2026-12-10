@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm, useWatch, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -8,10 +8,12 @@ import { z } from 'zod';
 import { Plus, Trash2, Calculator, Zap, AlertTriangle, Building2, FileUp } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
+import type { SearchableOption } from '@/components/ui/SearchableSelect';
 import { FormPage } from '@/components/ui/FormPage';
 import { FormCard } from '@/components/ui/FormCard';
 import { FormActions } from '@/components/ui/FormActions';
@@ -58,6 +60,16 @@ const formSchema = z
 
 type FormData = z.infer<typeof formSchema>;
 
+interface ActiveRoomOption {
+  _id: string;
+  roomNumber?: string;
+  sharingType?: number;
+  monthlyRent?: number;
+}
+
+const ACTIVE_ROOMS_ENDPOINT = 'rooms?limit=100&isActive=true';
+const ROOM_OPTIONS_STALE_TIME = 60_000;
+
 function currentMonth(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -93,16 +105,29 @@ export default function NewElectricityPage() {
   const entries = useWatch({ control, name: 'roomEntries' });
   const totalBillAmount = useWatch({ control, name: 'totalBillAmount' });
 
+  const { data: activeRooms = [], refetch: refetchActiveRooms } = useApiQuery<ActiveRoomOption[]>(
+    ['rooms', 'active-select'],
+    ACTIVE_ROOMS_ENDPOINT,
+    { staleTime: ROOM_OPTIONS_STALE_TIME },
+  );
+
+  const roomOptions = useMemo<SearchableOption[]>(
+    () =>
+      activeRooms.map((r) => ({
+        value: r._id,
+        label: roomLabel(r),
+      })),
+    [activeRooms],
+  );
+
   const populateAllRooms = async () => {
     setPopulatingRooms(true);
     try {
-      const res = await api.get('rooms?limit=100&isActive=true').json<{
-        success: boolean;
-        data: Array<{ _id: string }>;
-      }>();
-      if (res.data && res.data.length > 0) {
+      const roomsList =
+        activeRooms.length > 0 ? activeRooms : ((await refetchActiveRooms()).data ?? []);
+      if (roomsList.length > 0) {
         replace(
-          res.data.map((r) => ({
+          roomsList.map((r) => ({
             roomId: r._id,
             previousReading: 0,
             currentReading: 0,
@@ -320,7 +345,8 @@ export default function NewElectricityPage() {
                         render={({ field: rf }) => (
                           <ResourceSelect
                             label="Room"
-                            endpoint="rooms?limit=100&isActive=true"
+                            endpoint={ACTIVE_ROOMS_ENDPOINT}
+                            options={roomOptions}
                             value={rf.value}
                             onChange={rf.onChange}
                             placeholder="Select room..."

@@ -131,12 +131,17 @@ router.get('/', authGuard, async (c) => {
   const sharingType = c.req.query('sharingType');
   const isActive = c.req.query('isActive');
   const roomNumber = c.req.query('roomNumber');
+  const search = c.req.query('search');
 
   const filter: Record<string, unknown> = {};
   if (floorId) filter.floorId = floorId;
   if (sharingType) filter.sharingType = Number(sharingType);
   if (isActive !== undefined) filter.isActive = isActive === 'true';
-  if (roomNumber) filter.roomNumber = { $regex: roomNumber, $options: 'i' };
+  const roomSearch = roomNumber?.trim() || search?.trim();
+  if (roomSearch) {
+    const escaped = roomSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.roomNumber = { $regex: escaped, $options: 'i' };
+  }
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const orderParam = c.req.query('order') ?? 'desc';

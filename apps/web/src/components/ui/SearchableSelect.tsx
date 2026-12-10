@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { keepPreviousData } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import { Search, ChevronDown, Loader2, X } from 'lucide-react';
-import { api } from '@/lib/api';
+import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import {
   fieldControlBase,
   fieldControlBorderError,
@@ -13,10 +14,25 @@ import {
   fieldLabelClass,
 } from '@/lib/field-styles';
 
-interface SearchableOption {
+export interface SearchableOption {
   value: string;
   label: string;
   sublabel?: string;
+}
+
+const RESOURCE_SELECT_STALE_TIME = 60_000;
+const SEARCH_DEBOUNCE_MS = 250;
+
+export function buildSearchEndpoint(endpoint: string, search: string): string {
+  if (!endpoint) return '';
+  const trimmed = search.trim();
+  if (!trimmed) return endpoint;
+
+  const queryIndex = endpoint.indexOf('?');
+  const basePath = queryIndex >= 0 ? endpoint.slice(0, queryIndex) : endpoint;
+  const params = new URLSearchParams(queryIndex >= 0 ? endpoint.slice(queryIndex + 1) : '');
+  params.set('search', trimmed);
+  return `${basePath}?${params.toString()}`;
 }
 
 interface SearchableSelectProps<T extends Record<string, unknown> = Record<string, unknown>> {
@@ -69,98 +85,92 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
 }: SearchableSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [options, setOptions] = useState<SearchableOption[]>([]);
-  const [isLoading, setIsLoading] = useState(() => !staticOptions && !!endpoint);
-  const [fetchError, setFetchError] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [lastSelectedOption, setLastSelectedOption] = useState<SearchableOption | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const [prevStaticOptions, setPrevStaticOptions] = useState<SearchableOption[] | undefined>(
-    undefined,
-  );
-  const fetchInputs: ReadonlyArray<unknown> = [
-    endpoint,
-    valueKey,
-    dataPath,
-    staticOptions,
-    labelKey,
-    sublabelFn,
-  ];
-  const [prevFetchInputs, setPrevFetchInputs] = useState<ReadonlyArray<unknown>>(fetchInputs);
 
-  // Push static options into state and prime the endpoint fetch while
-  // rendering (guarded render-time adjustments instead of synchronous
-  // resets inside the effect).
-  if (prevStaticOptions !== staticOptions) {
-    setPrevStaticOptions(staticOptions);
-    if (staticOptions) setOptions(staticOptions);
-  }
-  if (fetchInputs.some((input, index) => input !== prevFetchInputs[index])) {
-    setPrevFetchInputs(fetchInputs);
-    if (endpoint && !staticOptions) {
-      setIsLoading(true);
-      setFetchError('');
-    }
-  }
-
-  // Fetch from endpoint if provided, otherwise static options are used as-is
   useEffect(() => {
-    if (staticOptions) return;
-    if (!endpoint) return;
+    const trimmed = search.trim();
+    if (!trimmed) return;
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
 
-    let cancelled = false;
+  const effectiveSearch = search.trim() ? debouncedSearch : '';
 
-    api
-      .get(endpoint)
-      .json<unknown>()
-      .then((res) => {
-        if (cancelled) return;
-        const raw = getByPath(res, dataPath);
-        const items = Array.isArray(raw) ? raw : [];
-
-        const mapped: SearchableOption[] = items
-          .map((item) => {
-            const record = item as T;
-            const rawVal = record[valueKey];
-            let val = '';
-            if (typeof rawVal === 'string' || typeof rawVal === 'number') {
-              val = String(rawVal);
-            } else if (rawVal && typeof rawVal === 'object') {
-              const obj = rawVal as Record<string, unknown>;
-              if (obj._id != null) val = String(obj._id);
-              else if (obj.id != null) val = String(obj.id);
-            }
-            const lbl =
-              typeof labelKey === 'function'
-                ? labelKey(record)
-                : String(record[labelKey] ?? record.name ?? record.roomNumber ?? val);
-            const sub = sublabelFn ? sublabelFn(record) : undefined;
-            return { value: val, label: lbl, sublabel: sub };
-          })
-          .filter((opt) => opt.value !== '');
-
-        setOptions(mapped);
-        setIsLoading(false);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setFetchError('Failed to load options');
-        setIsLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [endpoint, valueKey, dataPath, staticOptions, labelKey, sublabelFn]);
-
-  // Filter options based on search
-  const filtered = options.filter(
-    (opt) =>
-      opt.label.toLowerCase().includes(search.toLowerCase()) ||
-      opt.sublabel?.toLowerCase().includes(search.toLowerCase()),
+  const requestEndpoint = useMemo(
+    () => (endpoint ? buildSearchEndpoint(endpoint, effectiveSearch) : ''),
+    [endpoint, effectiveSearch],
   );
 
-  // Find selected label
-  const selectedOption = options.find((opt) => opt.value === value);
+  const shouldFetch = !staticOptions && Boolean(requestEndpoint);
+
+  const query = useApiBodyQuery<unknown>(['resource-select', requestEndpoint], requestEndpoint, {
+    enabled: shouldFetch,
+    staleTime: RESOURCE_SELECT_STALE_TIME,
+    placeholderData: keepPreviousData,
+  });
+
+  const options = useMemo<SearchableOption[]>(() => {
+    if (staticOptions) return staticOptions;
+    if (!query.data) return [];
+
+    const raw = getByPath(query.data, dataPath);
+    const items = Array.isArray(raw) ? raw : [];
+
+    return items
+      .map((item) => {
+        const record = item as T;
+        const rawVal = record[valueKey];
+        let val = '';
+        if (typeof rawVal === 'string' || typeof rawVal === 'number') {
+          val = String(rawVal);
+        } else if (rawVal && typeof rawVal === 'object') {
+          const obj = rawVal as Record<string, unknown>;
+          if (obj._id != null) val = String(obj._id);
+          else if (obj.id != null) val = String(obj.id);
+        }
+        const lbl =
+          typeof labelKey === 'function'
+            ? labelKey(record)
+            : String(record[labelKey] ?? record.name ?? record.roomNumber ?? val);
+        const sub = sublabelFn ? sublabelFn(record) : undefined;
+        return { value: val, label: lbl, sublabel: sub };
+      })
+      .filter((opt) => opt.value !== '');
+  }, [staticOptions, query.data, dataPath, valueKey, labelKey, sublabelFn]);
+
+  const isLoading = shouldFetch && query.isLoading;
+  const fetchError = shouldFetch && query.isError ? 'Failed to load options' : '';
+
+  // Filter options based on search (fallback for unpaginated endpoints and static options)
+  const normalizedSearch = search.trim().toLowerCase();
+  const filtered = normalizedSearch
+    ? options.filter(
+        (opt) =>
+          opt.label.toLowerCase().includes(normalizedSearch) ||
+          opt.sublabel?.toLowerCase().includes(normalizedSearch),
+      )
+    : options;
+
+  // Find selected label, preserving the last matched option when a server
+  // search returns results that exclude the currently selected value.
+  const matchedOption = options.find((opt) => opt.value === value);
+
+  if (
+    matchedOption &&
+    (lastSelectedOption?.value !== matchedOption.value ||
+      lastSelectedOption?.label !== matchedOption.label ||
+      lastSelectedOption?.sublabel !== matchedOption.sublabel)
+  ) {
+    setLastSelectedOption(matchedOption);
+  }
+
+  const selectedOption =
+    matchedOption ?? (lastSelectedOption?.value === value ? lastSelectedOption : undefined);
   const selectedLabel = selectedOption?.label ?? '';
 
   // Close on outside click
@@ -175,17 +185,21 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
   }, []);
 
   const handleSelect = useCallback(
-    (val: string) => {
-      onChange(val);
+    (opt: SearchableOption) => {
+      setLastSelectedOption(opt);
+      onChange(opt.value);
       setIsOpen(false);
       setSearch('');
+      setDebouncedSearch('');
     },
     [onChange],
   );
 
   const handleClear = useCallback(() => {
+    setLastSelectedOption(null);
     onChange('');
     setSearch('');
+    setDebouncedSearch('');
   }, [onChange]);
 
   const selectId = `searchable-${label?.toLowerCase().replace(/\s+/g, '-')}`;
@@ -256,7 +270,11 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
                 ref={inputRef}
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setSearch(next);
+                  if (!next.trim()) setDebouncedSearch('');
+                }}
                 placeholder={searchPlaceholder}
                 className="w-full border-0 bg-transparent py-2.5 pr-3 pl-9 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-muted)] focus:outline-none"
                 aria-label="Search options"
@@ -284,7 +302,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
                     type="button"
                     role="option"
                     aria-selected={opt.value === value}
-                    onClick={() => handleSelect(opt.value)}
+                    onClick={() => handleSelect(opt)}
                     className={clsx(
                       'flex w-full flex-col gap-0.5 px-3 py-2.5 text-left text-sm transition-colors',
                       opt.value === value

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useForm, useWatch, useFieldArray, Controller } from 'react-hook-form';
@@ -9,10 +9,12 @@ import { z } from 'zod';
 import { Plus, Trash2, Zap, Calculator, Lock, AlertTriangle } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
+import type { SearchableOption } from '@/components/ui/SearchableSelect';
 import { FormPage } from '@/components/ui/FormPage';
 import { FormCard } from '@/components/ui/FormCard';
 import { FormActions } from '@/components/ui/FormActions';
@@ -59,6 +61,16 @@ const formSchema = z
   );
 
 type FormData = z.infer<typeof formSchema>;
+
+interface RoomOptionSource {
+  _id: string;
+  roomNumber?: string;
+  sharingType?: number;
+  monthlyRent?: number;
+}
+
+const ALL_ROOMS_ENDPOINT = 'rooms?limit=100';
+const ROOM_OPTIONS_STALE_TIME = 60_000;
 
 // ── Component ───────────────────────────────────────────
 
@@ -107,6 +119,21 @@ export default function EditElectricityPage() {
   const showReconcileWarning = !isNaN(reconcileDiff) && reconcileDiff > 0.5;
   const blockReconcile = reconcileDiff > RECONCILE_BLOCK_THRESHOLD;
   const isLocked = billStatus === 'finalized' || billStatus === 'distributed';
+
+  const { data: rooms = [] } = useApiQuery<RoomOptionSource[]>(
+    ['rooms', 'all-select'],
+    ALL_ROOMS_ENDPOINT,
+    { staleTime: ROOM_OPTIONS_STALE_TIME },
+  );
+
+  const roomOptions = useMemo<SearchableOption[]>(
+    () =>
+      rooms.map((r) => ({
+        value: r._id,
+        label: roomLabel(r),
+      })),
+    [rooms],
+  );
 
   useEffect(() => {
     if (!id) return;
@@ -341,7 +368,8 @@ export default function EditElectricityPage() {
                         render={({ field: rf }) => (
                           <ResourceSelect
                             label="Room"
-                            endpoint="rooms?limit=100"
+                            endpoint={ALL_ROOMS_ENDPOINT}
+                            options={roomOptions}
                             value={rf.value}
                             onChange={rf.onChange}
                             placeholder="Select room..."

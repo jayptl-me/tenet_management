@@ -1,11 +1,12 @@
 'use client';
 
 import { clsx } from 'clsx';
-import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { SearchableSelect, type SearchableOption } from '@/components/ui/SearchableSelect';
 
 interface ResourceSelectProps<T extends Record<string, unknown> = Record<string, unknown>> {
   label?: string;
-  endpoint: string;
+  endpoint?: string;
+  options?: SearchableOption[];
   value?: string;
   onChange?: (value: string) => void;
   error?: string;
@@ -32,6 +33,7 @@ interface ResourceSelectProps<T extends Record<string, unknown> = Record<string,
 export function ResourceSelect<T extends Record<string, unknown> = Record<string, unknown>>({
   label,
   endpoint,
+  options,
   value,
   onChange,
   error,
@@ -49,6 +51,7 @@ export function ResourceSelect<T extends Record<string, unknown> = Record<string
       <SearchableSelect<T>
         label={label}
         endpoint={endpoint}
+        options={options}
         value={value ?? ''}
         onChange={(v) => onChange?.(v)}
         error={error}
