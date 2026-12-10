@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect } from 'react';
+import * as AlertDialog from '@radix-ui/react-alert-dialog';
 import { AlertTriangle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { modalContent } from '@/lib/animations';
 import { Button } from '@/components/ui/Button';
+import { useReturnFocus } from '@/hooks/useReturnFocus';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -47,88 +48,94 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !loading) {
-        onCancel();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, loading, onCancel]);
+  const handleCloseAutoFocus = useReturnFocus(open);
 
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          {/* Overlay — fades in from transparent */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={loading ? undefined : onCancel}
-          />
-
-          {/* Panel */}
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="confirm-modal-title"
-            aria-describedby="confirm-modal-desc"
-            variants={modalContent}
-            initial="hidden"
-            animate="visible"
-            exit="hidden"
-            className="relative z-10 mx-4 w-full max-w-md rounded-[var(--radius-xl)] border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] p-6 shadow-[var(--shadow-modal)]"
-          >
-            {/* Header */}
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <div
-                  className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${iconStyles[variant]}`}
-                >
-                  <AlertTriangle className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3
-                    id="confirm-modal-title"
-                    className="text-[15px] font-bold text-[color:var(--color-text-primary)]"
-                  >
-                    {title}
-                  </h3>
-                  <p
-                    id="confirm-modal-desc"
-                    className="mt-1 text-[13px] leading-relaxed text-[color:var(--color-text-secondary)]"
-                  >
-                    {message}
-                  </p>
-                </div>
-              </div>
-              <button
+    <AlertDialog.Root
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !loading) onCancel();
+      }}
+    >
+      <AnimatePresence>
+        {open && (
+          <AlertDialog.Portal forceMount>
+            {/* Overlay — fades in from transparent */}
+            <AlertDialog.Overlay asChild forceMount>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+                className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm"
                 onClick={loading ? undefined : onCancel}
-                disabled={loading}
-                className="flex-shrink-0 rounded-[var(--radius-md)] p-1 text-[color:var(--color-text-muted)] transition-colors hover:bg-[color:var(--color-field-bg-hover)] hover:text-[color:var(--color-text-secondary)] disabled:pointer-events-none disabled:opacity-40"
-                aria-label="Close"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+              />
+            </AlertDialog.Overlay>
 
-            {/* Actions */}
-            <div className="mt-6 flex items-center justify-end gap-3">
-              <Button variant="outline" onClick={onCancel} disabled={loading}>
-                {cancelLabel}
-              </Button>
-              <Button variant={confirmVariant[variant]} onClick={onConfirm} loading={loading}>
-                {confirmLabel}
-              </Button>
+            <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center">
+              {/* Panel */}
+              <AlertDialog.Content
+                asChild
+                forceMount
+                aria-modal="true"
+                onCloseAutoFocus={handleCloseAutoFocus}
+                onEscapeKeyDown={(e) => {
+                  if (loading) e.preventDefault();
+                }}
+              >
+                <motion.div
+                  variants={modalContent}
+                  initial="hidden"
+                  animate="visible"
+                  exit="hidden"
+                  className="pointer-events-auto relative mx-4 w-full max-w-md rounded-[var(--radius-xl)] border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] p-6 shadow-[var(--shadow-modal)] outline-none"
+                >
+                  {/* Header */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${iconStyles[variant]}`}
+                      >
+                        <AlertTriangle className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <AlertDialog.Title className="text-[15px] font-bold text-[color:var(--color-text-primary)]">
+                          {title}
+                        </AlertDialog.Title>
+                        <AlertDialog.Description className="mt-1 text-[13px] leading-relaxed text-[color:var(--color-text-secondary)]">
+                          {message}
+                        </AlertDialog.Description>
+                      </div>
+                    </div>
+                    <AlertDialog.Cancel asChild>
+                      <button
+                        type="button"
+                        disabled={loading}
+                        className="flex-shrink-0 rounded-[var(--radius-md)] p-1 text-[color:var(--color-text-muted)] transition-colors hover:bg-[color:var(--color-field-bg-hover)] hover:text-[color:var(--color-text-secondary)] disabled:pointer-events-none disabled:opacity-40"
+                        aria-label="Close"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </AlertDialog.Cancel>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="mt-6 flex items-center justify-end gap-3">
+                    <AlertDialog.Cancel asChild>
+                      <Button variant="outline" disabled={loading}>
+                        {cancelLabel}
+                      </Button>
+                    </AlertDialog.Cancel>
+                    <Button variant={confirmVariant[variant]} onClick={onConfirm} loading={loading}>
+                      {confirmLabel}
+                    </Button>
+                  </div>
+                </motion.div>
+              </AlertDialog.Content>
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+          </AlertDialog.Portal>
+        )}
+      </AnimatePresence>
+    </AlertDialog.Root>
   );
 }

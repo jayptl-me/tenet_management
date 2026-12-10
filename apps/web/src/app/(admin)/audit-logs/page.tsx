@@ -1,9 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { ScrollText, Eye, X, Download, Loader2, Search, RotateCcw } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
-import { modalContent } from '@/lib/animations';
+import { ScrollText, Eye, Download, Loader2, Search, RotateCcw } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
@@ -11,6 +9,7 @@ import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { Select } from '@/components/ui/Select';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -143,20 +142,23 @@ export default function AuditLogsPage() {
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);
 
-  const { data: logsBody, isPending: isLoading, error: queryError } =
-    useApiBodyQuery<AuditLogsListBody>(
-      [
-        ...AUDIT_LOGS_LIST_KEY,
-        page,
-        perPage,
-        actionFilter,
-        resourceFilter,
-        userIdFilter,
-        fromDate,
-        toDate,
-      ],
-      `audit-logs?${params.toString()}`,
-    );
+  const {
+    data: logsBody,
+    isPending: isLoading,
+    error: queryError,
+  } = useApiBodyQuery<AuditLogsListBody>(
+    [
+      ...AUDIT_LOGS_LIST_KEY,
+      page,
+      perPage,
+      actionFilter,
+      resourceFilter,
+      userIdFilter,
+      fromDate,
+      toDate,
+    ],
+    `audit-logs?${params.toString()}`,
+  );
   const fetchErrorMessage = errorMessage(queryError);
   const logs = logsBody?.data ?? EMPTY_LOGS;
   const total = logsBody?.meta.total ?? 0;
@@ -490,113 +492,78 @@ export default function AuditLogsPage() {
         )}
       />
 
-      <AnimatePresence>
+      <Modal
+        open={Boolean(selectedLog)}
+        onClose={() => setSelectedLog(null)}
+        title="Audit Log Details"
+        size="md"
+        footer={
+          <Button variant="outline" size="sm" onClick={() => setSelectedLog(null)}>
+            Close
+          </Button>
+        }
+      >
         {selectedLog && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
-              className="absolute inset-0 bg-gradient-to-b from-black/30 to-black/50 backdrop-blur-sm"
-              onClick={() => setSelectedLog(null)}
-            />
-            <motion.div
-              variants={modalContent}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-              className="relative w-full max-w-lg rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) p-6 shadow-(--shadow-modal)"
-            >
-              <div className="flex items-center justify-between border-b border-b-(--border-color) pb-4">
-                <div className="flex items-center gap-2">
-                  <StatusBadge
-                    variant={formatActionVariant(selectedLog.action)}
-                    label={formatAction(selectedLog.action)}
-                  />
-                  <h3 className="text-base font-semibold text-(--color-text-primary)">
-                    Audit Log Details
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedLog(null)}
-                  className="rounded-lg p-1 text-(--color-text-muted) hover:bg-(--color-surface-100) hover:text-(--color-text-primary)"
-                  aria-label="Close modal"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
+          <div className="space-y-4 text-sm">
+            <div className="flex items-center gap-2 border-b border-b-(--border-color) pb-3">
+              <StatusBadge
+                variant={formatActionVariant(selectedLog.action)}
+                label={formatAction(selectedLog.action)}
+              />
+              <span className="text-xs text-(--color-text-muted)">
+                {new Date(selectedLog.timestamp).toLocaleString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                })}
+              </span>
+            </div>
 
-              <div className="mt-4 space-y-3 text-sm">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <span className="text-xs text-(--color-text-muted)">User</span>
-                    <p className="font-semibold text-(--color-text-primary)">
-                      {selectedLog.userId?.name ?? 'System'}
-                    </p>
-                    {selectedLog.userId?.email && (
-                      <p className="text-xs text-(--color-text-muted)">
-                        {selectedLog.userId.email}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <span className="text-xs text-(--color-text-muted)">Role</span>
-                    <p className="font-semibold text-(--color-text-primary) capitalize">
-                      {selectedLog.userId?.role ?? '—'}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-xs text-(--color-text-muted)">Resource</span>
-                    <p className="font-semibold text-(--color-text-primary)">
-                      {selectedLog.resource}
-                    </p>
-                    <p className="font-mono text-xs text-(--color-text-muted)">
-                      ID: {selectedLog.resourceId}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-xs text-(--color-text-muted)">IP Address</span>
-                    <p className="font-mono text-xs text-(--color-text-primary)">
-                      {selectedLog.ip ?? '—'}
-                    </p>
-                  </div>
-                </div>
-
-                <div>
-                  <span className="text-xs text-(--color-text-muted)">Timestamp</span>
-                  <p className="text-xs text-(--color-text-secondary)">
-                    {new Date(selectedLog.timestamp).toLocaleString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      second: '2-digit',
-                    })}
-                  </p>
-                </div>
-
-                {selectedLog.details && Object.keys(selectedLog.details).length > 0 && (
-                  <div>
-                    <span className="text-xs text-(--color-text-muted)">Action Details</span>
-                    <pre className="mt-1 max-h-48 overflow-auto rounded-(--radius-md) border border-(--border-color) bg-(--color-surface-100) p-3 font-mono text-xs text-(--color-text-primary)">
-                      {JSON.stringify(selectedLog.details, null, 2)}
-                    </pre>
-                  </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <span className="text-xs text-(--color-text-muted)">User</span>
+                <p className="font-semibold text-(--color-text-primary)">
+                  {selectedLog.userId?.name ?? 'System'}
+                </p>
+                {selectedLog.userId?.email && (
+                  <p className="text-xs text-(--color-text-muted)">{selectedLog.userId.email}</p>
                 )}
               </div>
-
-              <div className="mt-6 flex justify-end">
-                <Button variant="outline" size="sm" onClick={() => setSelectedLog(null)}>
-                  Close
-                </Button>
+              <div>
+                <span className="text-xs text-(--color-text-muted)">Role</span>
+                <p className="font-semibold text-(--color-text-primary) capitalize">
+                  {selectedLog.userId?.role ?? '—'}
+                </p>
               </div>
-            </motion.div>
+              <div>
+                <span className="text-xs text-(--color-text-muted)">Resource</span>
+                <p className="font-semibold text-(--color-text-primary)">{selectedLog.resource}</p>
+                <p className="font-mono text-xs text-(--color-text-muted)">
+                  ID: {selectedLog.resourceId}
+                </p>
+              </div>
+              <div>
+                <span className="text-xs text-(--color-text-muted)">IP Address</span>
+                <p className="font-mono text-xs text-(--color-text-primary)">
+                  {selectedLog.ip ?? '—'}
+                </p>
+              </div>
+            </div>
+
+            {selectedLog.details && Object.keys(selectedLog.details).length > 0 && (
+              <div>
+                <span className="text-xs text-(--color-text-muted)">Action Details</span>
+                <pre className="mt-1 max-h-48 overflow-auto rounded-(--radius-md) border border-(--border-color) bg-(--color-surface-100) p-3 font-mono text-xs text-(--color-text-primary)">
+                  {JSON.stringify(selectedLog.details, null, 2)}
+                </pre>
+              </div>
+            )}
           </div>
         )}
-      </AnimatePresence>
+      </Modal>
     </div>
   );
 }

@@ -41,6 +41,7 @@ import {
 import { useAuthStore } from '@/store/auth';
 import { useAppConfigPublic } from '@/hooks/useAppConfig';
 import { useSidebarBadges } from '@/hooks/useSidebarBadges';
+import * as Dialog from '@radix-ui/react-dialog';
 import { motion, AnimatePresence } from 'motion/react';
 import { collapse } from '@/lib/animations';
 
@@ -639,42 +640,50 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Mobile hamburger */}
-      <button
-        className="fixed top-3 left-3 z-50 rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-surface-100)] p-2.5 shadow-[var(--shadow-md)] transition-all duration-[var(--transition-duration)] hover:translate-[var(--hover-lift)] hover:shadow-[var(--shadow-lg)] active:scale-[var(--active-press-scale)] lg:hidden"
-        onClick={() => setMobileOpen(true)}
-        aria-label="Open sidebar"
-      >
-        <Menu className="h-5 w-5 text-[color:var(--color-text-secondary)]" />
-      </button>
+      <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
+        {/* Mobile hamburger */}
+        <Dialog.Trigger asChild>
+          <button
+            type="button"
+            className="fixed top-3 left-3 z-50 rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-surface-100)] p-2.5 shadow-[var(--shadow-md)] transition-all duration-[var(--transition-duration)] hover:translate-[var(--hover-lift)] hover:shadow-[var(--shadow-lg)] active:scale-[var(--active-press-scale)] lg:hidden"
+            aria-label="Open sidebar"
+          >
+            <Menu className="h-5 w-5 text-[color:var(--color-text-secondary)]" />
+          </button>
+        </Dialog.Trigger>
+
+        {/* Mobile overlay */}
+        <AnimatePresence>
+          {mobileOpen && (
+            <Dialog.Portal forceMount>
+              <Dialog.Overlay asChild forceMount>
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
+                />
+              </Dialog.Overlay>
+              <Dialog.Content asChild forceMount aria-modal="true" aria-describedby={undefined}>
+                <motion.aside
+                  initial={{ x: '-100%' }}
+                  animate={{ x: '0%' }}
+                  exit={{ x: '-100%' }}
+                  transition={{ type: 'spring', stiffness: 400, damping: 42, mass: 0.85 }}
+                  className="fixed inset-y-0 left-0 z-50 h-full w-72 outline-none lg:hidden"
+                >
+                  <Dialog.Title className="sr-only">Navigation menu</Dialog.Title>
+                  {sidebarContent}
+                </motion.aside>
+              </Dialog.Content>
+            </Dialog.Portal>
+          )}
+        </AnimatePresence>
+      </Dialog.Root>
 
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-screen flex-shrink-0 lg:flex">{sidebarContent}</aside>
-
-      {/* Mobile overlay */}
-      <AnimatePresence>
-        {mobileOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
-            onClick={() => setMobileOpen(false)}
-          >
-            <motion.aside
-              initial={{ x: '-100%' }}
-              animate={{ x: '0%' }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'spring', stiffness: 400, damping: 42, mass: 0.85 }}
-              className="h-full w-72"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {sidebarContent}
-            </motion.aside>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </>
   );
 }

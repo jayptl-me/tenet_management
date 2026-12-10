@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import * as Dialog from '@radix-ui/react-dialog';
 import { clsx } from 'clsx';
+import { useReturnFocus } from '@/hooks/useReturnFocus';
 import {
   Search,
   LayoutDashboard,
@@ -522,6 +524,7 @@ export function CommandPalette({
   }, [query, commands]);
 
   // Reset state when opened (render-time adjustment instead of an effect)
+  const handleCloseAutoFocus = useReturnFocus(open);
   if (prevOpen !== open) {
     setPrevOpen(open);
     if (open) {
@@ -529,13 +532,6 @@ export function CommandPalette({
       setSelectedIdx(0);
     }
   }
-
-  // Focus input after animation
-  useEffect(() => {
-    if (!open) return;
-    const timer = setTimeout(() => inputRef.current?.focus(), 100);
-    return () => clearTimeout(timer);
-  }, [open]);
 
   // Keyboard navigation
   const handleKeyDown = useCallback(
@@ -564,10 +560,6 @@ export function CommandPalette({
           }
           break;
         }
-        case 'Escape':
-          e.preventDefault();
-          onClose();
-          break;
       }
     },
     [open, results, selectedIdx, router, onClose],
@@ -613,135 +605,158 @@ export function CommandPalette({
   }, [results]);
 
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[15vh]">
-          {/* Overlay */}
-          <motion.div
-            variants={modalOverlay}
-            initial="hidden"
-            animate="visible"
-            exit="hidden"
-            className="absolute inset-0 bg-black/30 backdrop-blur-sm"
-            onClick={onClose}
-          />
-
-          {/* Panel */}
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Command Palette"
-            variants={modalContent}
-            initial="hidden"
-            animate="visible"
-            exit="hidden"
-            className="relative z-10 mx-4 w-full max-w-lg overflow-hidden rounded-xl border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-modal)]"
-          >
-            {/* Search input */}
-            <div className="flex items-center gap-3 border-b border-b-[color:var(--border-color)] px-4 py-3">
-              <Search className="h-4 w-4 flex-shrink-0 text-[color:var(--color-text-muted)]" />
-              <input
-                ref={inputRef}
-                type="text"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setSelectedIdx(0);
-                }}
-                placeholder="Search pages and actions..."
-                aria-label="Search pages and actions"
-                className="flex-1 bg-transparent text-[15px] font-medium text-[color:var(--color-text-primary)] outline-none placeholder:text-[color:var(--color-text-muted)]"
+    <Dialog.Root
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
+    >
+      <AnimatePresence>
+        {open && (
+          <Dialog.Portal forceMount>
+            {/* Overlay */}
+            <Dialog.Overlay asChild forceMount>
+              <motion.div
+                variants={modalOverlay}
+                initial="hidden"
+                animate="visible"
+                exit="hidden"
+                className="fixed inset-0 z-[100] bg-black/30 backdrop-blur-sm"
               />
-              <kbd className="hidden h-5 items-center gap-0.5 rounded-md border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1.5 text-[10px] font-semibold text-[color:var(--color-text-muted)] sm:inline-flex">
-                <span className="text-[11px]">⌘</span>K
-              </kbd>
-              <button
-                onClick={onClose}
-                className="rounded-md p-0.5 text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text-secondary)]"
-                aria-label="Close command palette"
+            </Dialog.Overlay>
+
+            <div className="pointer-events-none fixed inset-0 z-[100] flex items-start justify-center pt-[15vh]">
+              {/* Panel */}
+              <Dialog.Content
+                asChild
+                forceMount
+                aria-modal="true"
+                aria-describedby={undefined}
+                onCloseAutoFocus={handleCloseAutoFocus}
+                onOpenAutoFocus={(e) => {
+                  e.preventDefault();
+                  inputRef.current?.focus();
+                }}
               >
-                <span className="text-xs font-semibold">ESC</span>
-              </button>
-            </div>
-
-            {/* Results */}
-            <div ref={listRef} className="max-h-64 overflow-y-auto p-2">
-              {Object.entries(groupedResults).map(([category, items]) => (
-                <div key={category} className="mb-2 last:mb-0">
-                  <div className="px-3 py-1.5 text-[10px] font-semibold tracking-widest text-[color:var(--color-text-muted)] uppercase">
-                    {category}
-                  </div>
-                  {items.map((item) => {
-                    const flatIndex = results.indexOf(item);
-                    const isSelected = flatIndex === selectedIdx;
-                    const Icon = item.icon;
-                    return (
+                <motion.div
+                  variants={modalContent}
+                  initial="hidden"
+                  animate="visible"
+                  exit="hidden"
+                  className="pointer-events-auto relative mx-4 w-full max-w-lg overflow-hidden rounded-xl border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-modal)] outline-none"
+                >
+                  <Dialog.Title className="sr-only">Command Palette</Dialog.Title>
+                  {/* Search input */}
+                  <div className="flex items-center gap-3 border-b border-b-[color:var(--border-color)] px-4 py-3">
+                    <Search className="h-4 w-4 flex-shrink-0 text-[color:var(--color-text-muted)]" />
+                    <input
+                      ref={inputRef}
+                      type="text"
+                      value={query}
+                      onChange={(e) => {
+                        setQuery(e.target.value);
+                        setSelectedIdx(0);
+                      }}
+                      placeholder="Search pages and actions..."
+                      aria-label="Search pages and actions"
+                      className="flex-1 bg-transparent text-[15px] font-medium text-[color:var(--color-text-primary)] outline-none placeholder:text-[color:var(--color-text-muted)]"
+                    />
+                    <kbd className="hidden h-5 items-center gap-0.5 rounded-md border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1.5 text-[10px] font-semibold text-[color:var(--color-text-muted)] sm:inline-flex">
+                      <span className="text-[11px]">⌘</span>K
+                    </kbd>
+                    <Dialog.Close asChild>
                       <button
-                        key={item.id}
-                        onClick={() => {
-                          if (item.href) {
-                            router.push(item.href);
-                          } else if (item.action) {
-                            item.action();
-                          }
-                          onClose();
-                        }}
-                        onMouseEnter={() => setSelectedIdx(flatIndex)}
-                        className={clsx(
-                          'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors duration-[var(--transition-duration)]',
-                          isSelected
-                            ? 'bg-[color:var(--color-brand-50)] text-[color:var(--color-brand-700)]'
-                            : 'text-[color:var(--color-text-secondary)] hover:bg-[color:var(--color-surface-50)]',
-                        )}
+                        type="button"
+                        className="rounded-md p-0.5 text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text-secondary)]"
+                        aria-label="Close command palette"
                       >
-                        <Icon
-                          className={clsx(
-                            'h-4 w-4 flex-shrink-0',
-                            isSelected
-                              ? 'text-[color:var(--color-brand-600)]'
-                              : 'text-[color:var(--color-text-muted)]',
-                          )}
-                        />
-                        <span className="text-[13px] font-medium">{item.label}</span>
+                        <span className="text-xs font-semibold">ESC</span>
                       </button>
-                    );
-                  })}
-                </div>
-              ))}
+                    </Dialog.Close>
+                  </div>
 
-              {results.length === 0 && (
-                <div className="px-3 py-8 text-center">
-                  <p className="text-[13px] font-medium text-[color:var(--color-text-muted)]">
-                    No results found
-                  </p>
-                </div>
-              )}
-            </div>
+                  {/* Results */}
+                  <div ref={listRef} className="max-h-64 overflow-y-auto p-2">
+                    {Object.entries(groupedResults).map(([category, items]) => (
+                      <div key={category} className="mb-2 last:mb-0">
+                        <div className="px-3 py-1.5 text-[10px] font-semibold tracking-widest text-[color:var(--color-text-muted)] uppercase">
+                          {category}
+                        </div>
+                        {items.map((item) => {
+                          const flatIndex = results.indexOf(item);
+                          const isSelected = flatIndex === selectedIdx;
+                          const Icon = item.icon;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                if (item.href) {
+                                  router.push(item.href);
+                                } else if (item.action) {
+                                  item.action();
+                                }
+                                onClose();
+                              }}
+                              onMouseEnter={() => setSelectedIdx(flatIndex)}
+                              className={clsx(
+                                'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors duration-[var(--transition-duration)]',
+                                isSelected
+                                  ? 'bg-[color:var(--color-brand-50)] text-[color:var(--color-brand-700)]'
+                                  : 'text-[color:var(--color-text-secondary)] hover:bg-[color:var(--color-surface-50)]',
+                              )}
+                            >
+                              <Icon
+                                className={clsx(
+                                  'h-4 w-4 flex-shrink-0',
+                                  isSelected
+                                    ? 'text-[color:var(--color-brand-600)]'
+                                    : 'text-[color:var(--color-text-muted)]',
+                                )}
+                              />
+                              <span className="text-[13px] font-medium">{item.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))}
 
-            {/* Footer */}
-            <div className="flex items-center gap-4 border-t border-t-[color:var(--border-color)] px-4 py-2 text-[10px] font-medium text-[color:var(--color-text-muted)]">
-              <span className="flex items-center gap-1">
-                <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1 py-0.5">
-                  ↑↓
-                </kbd>
-                Navigate
-              </span>
-              <span className="flex items-center gap-1">
-                <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1 py-0.5">
-                  ↵
-                </kbd>
-                Select
-              </span>
-              <span className="flex items-center gap-1">
-                <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1 py-0.5">
-                  ESC
-                </kbd>
-                Close
-              </span>
+                    {results.length === 0 && (
+                      <div className="px-3 py-8 text-center">
+                        <p className="text-[13px] font-medium text-[color:var(--color-text-muted)]">
+                          No results found
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Footer */}
+                  <div className="flex items-center gap-4 border-t border-t-[color:var(--border-color)] px-4 py-2 text-[10px] font-medium text-[color:var(--color-text-muted)]">
+                    <span className="flex items-center gap-1">
+                      <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1 py-0.5">
+                        ↑↓
+                      </kbd>
+                      Navigate
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1 py-0.5">
+                        ↵
+                      </kbd>
+                      Select
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1 py-0.5">
+                        ESC
+                      </kbd>
+                      Close
+                    </span>
+                  </div>
+                </motion.div>
+              </Dialog.Content>
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+          </Dialog.Portal>
+        )}
+      </AnimatePresence>
+    </Dialog.Root>
   );
 }

@@ -12,13 +12,13 @@ import {
   ArrowRight,
   Building2,
   Zap,
-  X,
   CheckCircle2,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { useAuthStore } from '@/store/auth';
 import { parseApiError } from '@/lib/errorParser';
 import type { ILoginRequest, IUserWithTokens } from '@pg/types';
@@ -320,117 +320,76 @@ export default function AdminLoginPage() {
       </motion.div>
 
       {/* Forgot Password Modal */}
-      <AnimatePresence>
-        {forgotOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+      <Modal
+        open={forgotOpen}
+        onClose={() => setForgotOpen(false)}
+        title="Reset Password"
+        description="Receive recovery instructions via email"
+        size="md"
+        loading={forgotSubmitting}
+      >
+        {forgotSuccess ? (
+          <div className="space-y-4 py-2 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-(--color-success-100) text-(--color-success-600)">
+              <CheckCircle2 className="h-6 w-6" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-(--color-text-primary)">
+                Reset Link Dispatched
+              </h3>
+              <p className="mt-1 text-xs text-(--color-text-muted)">
+                If an account exists with this email address, a password reset link has been sent.
+                The link expires in 1 hour.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
               onClick={() => setForgotOpen(false)}
-              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+              className="w-full"
+            >
+              Back to Sign In
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={handleForgotSubmit} className="space-y-4">
+            <p className="text-xs text-(--color-text-secondary)">
+              Enter the email address registered with your administrator account.
+            </p>
+
+            {forgotError && (
+              <div className="flex items-start gap-2 rounded-xl border border-(--color-danger-200) bg-(--color-danger-50) p-3 text-xs text-(--color-danger-700)">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-(--color-danger-500)" />
+                <span>{forgotError}</span>
+              </div>
+            )}
+
+            <Input
+              label="Administrator Email"
+              type="email"
+              value={forgotEmail}
+              onChange={(e) => setForgotEmail(e.target.value)}
+              placeholder="admin@pg.com"
+              required
             />
 
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 16 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 16 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="relative w-full max-w-md rounded-2xl border border-(--border-color) bg-(--color-card-bg) p-6 shadow-(--shadow-lg)"
-            >
-              <div className="flex items-start justify-between pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-(--color-brand-100) text-(--color-brand-600)">
-                    <KeyRound className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-lg font-bold text-(--color-text-primary)">
-                      Reset Password
-                    </h2>
-                    <p className="text-xs text-(--color-text-muted)">
-                      Receive recovery instructions via email
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setForgotOpen(false)}
-                  className="rounded-lg p-1 text-(--color-text-muted) hover:bg-(--color-surface-100) hover:text-(--color-text-primary)"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              {forgotSuccess ? (
-                <div className="space-y-4 py-2 text-center">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-(--color-success-100) text-(--color-success-600)">
-                    <CheckCircle2 className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-(--color-text-primary)">
-                      Reset Link Dispatched
-                    </h3>
-                    <p className="mt-1 text-xs text-(--color-text-muted)">
-                      If an account exists with this email address, a password reset link has been
-                      sent. The link expires in 1 hour.
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setForgotOpen(false)}
-                    className="w-full"
-                  >
-                    Back to Sign In
-                  </Button>
-                </div>
-              ) : (
-                <form onSubmit={handleForgotSubmit} className="space-y-4 pt-2">
-                  <p className="text-xs text-(--color-text-secondary)">
-                    Enter the email address registered with your administrator account.
-                  </p>
-
-                  {forgotError && (
-                    <div className="flex items-start gap-2 rounded-xl border border-(--color-danger-200) bg-(--color-danger-50) p-3 text-xs text-(--color-danger-700)">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-(--color-danger-500)" />
-                      <span>{forgotError}</span>
-                    </div>
-                  )}
-
-                  <Input
-                    label="Administrator Email"
-                    type="email"
-                    value={forgotEmail}
-                    onChange={(e) => setForgotEmail(e.target.value)}
-                    placeholder="admin@pg.com"
-                    autoFocus
-                    required
-                  />
-
-                  <div className="flex gap-2.5 pt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setForgotOpen(false)}
-                      className="flex-1"
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      loading={forgotSubmitting}
-                      className="flex-1"
-                    >
-                      Send Reset Link
-                    </Button>
-                  </div>
-                </form>
-              )}
-            </motion.div>
-          </div>
+            <div className="flex gap-2.5 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setForgotOpen(false)}
+                disabled={forgotSubmitting}
+                className="flex-1"
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={forgotSubmitting} className="flex-1">
+                Send Reset Link
+              </Button>
+            </div>
+          </form>
         )}
-      </AnimatePresence>
+      </Modal>
     </div>
   );
 }
