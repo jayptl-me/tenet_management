@@ -33,3 +33,35 @@ export async function nextInvoiceNumber(month: string): Promise<string> {
   const seq = String(doc.seq).padStart(3, '0');
   return `INV-${yearMonth}-${seq}`;
 }
+
+/**
+ * Atomic range increment — reserves `count` consecutive padded invoice numbers
+ * in a single Counter update.
+ * Format: INV-YYYYMM-NNN
+ */
+export async function reserveInvoiceNumbers(month: string, count: number): Promise<string[]> {
+  if (count <= 0) {
+    return [];
+  }
+
+  const yearMonth = month.replace('-', '');
+  const counterId = `invoice-${yearMonth}`;
+
+  const doc = await Counter.findByIdAndUpdate(
+    counterId,
+    { $inc: { seq: count } },
+    { returnDocument: 'after', upsert: true },
+  );
+
+  if (!doc) {
+    throw new Error('Failed to reserve invoice numbers');
+  }
+
+  const startSeq = doc.seq - count + 1;
+  const numbers: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const seq = String(startSeq + i).padStart(3, '0');
+    numbers.push(`INV-${yearMonth}-${seq}`);
+  }
+  return numbers;
+}
