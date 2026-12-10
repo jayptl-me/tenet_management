@@ -43,6 +43,8 @@ Rules:
 
 ### Bun (API + admin web)
 
+- `bun run setup` -- bootstrap local dev (`.env` files, MongoDB 7 via Docker Compose, default admin seed); pass `--sample` for sample PG data or `--force` to overwrite `.env` files
+- `bun run db:up` / `db:down` -- start (with health wait) / stop local MongoDB container
 - `bun run dev` -- API + Next admin
 - `bun run build` / `typecheck` / `lint` / `test` / `test:e2e`
 - `bun run seed` / `seed:sample`
@@ -80,7 +82,7 @@ Rules:
 | ---------------- | ------------------------------------------------------------------------------- |
 | Env              | `apps/api/src/lib/env.ts` -- `FRONTEND_URL`, `PORTAL_URL`, `CORS_EXTRA_ORIGINS` |
 | CORS             | `apps/api/src/lib/cors-origins.ts`, wired in `apps/api/src/index.ts`            |
-| Env template     | `apps/api/.env.example`                                                         |
+| Env templates    | `apps/api/.env.example`, `apps/web/.env.example`                                |
 | Flutter API base | `mobile/lib/core/config/env.dart` (`API_BASE_URL`)                              |
 | Admin API base   | `NEXT_PUBLIC_API_URL` in apps/web                                               |
 | Guide            | [docs/PORTAL_CONNECTIVITY.md](docs/PORTAL_CONNECTIVITY.md)                      |

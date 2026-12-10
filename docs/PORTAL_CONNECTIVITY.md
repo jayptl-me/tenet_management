@@ -68,6 +68,18 @@ cd mobile && flutter build apk --dart-define=API_BASE_URL=https://api.example.co
 
 `NEXT_PUBLIC_API_URL` (see `apps/web/.env.example`) defaults to `http://localhost:8000/api/v1`.
 
+For local development from a fresh clone, run:
+
+```bash
+bun install
+bun run setup            # creates apps/api/.env + apps/web/.env.local, starts MongoDB, seeds admin
+# or populate sample floors, rooms, and tenants:
+bun run setup -- --sample
+bun run dev
+```
+
+You can also run `bun run seed:sample` at any time after setup to seed sample PG records.
+
 ## Auth contract
 
 1. `POST /auth/login` `{ email, password }` -> `{ accessToken, refreshToken, user }`

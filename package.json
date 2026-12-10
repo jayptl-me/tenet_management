@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "setup": "bun scripts/setup-dev.ts",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
     "dev": "bun run --cwd apps/api dev & bun run --cwd apps/web dev & wait",
     "build": "bun --filter '*' build",
     "lint": "oxlint",

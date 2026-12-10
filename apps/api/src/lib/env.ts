@@ -56,6 +56,23 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
 });
 
-export const env = envSchema.parse(process.env);
+function parseEnv(): z.infer<typeof envSchema> {
+  try {
+    return envSchema.parse(process.env);
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      const issues = error.issues
+        .map((issue) => `  - ${issue.path.join('.') || 'env'}: ${issue.message}`)
+        .join('\n');
+      console.error(
+        `Invalid or missing API environment variables:\n${issues}\n\nRun "bun run setup" from the repository root to generate local .env files and start MongoDB, or copy apps/api/.env.example to apps/api/.env.`,
+      );
+      process.exit(1);
+    }
+    throw error;
+  }
+}
+
+export const env = parseEnv();
 
 export type Env = z.infer<typeof envSchema>;

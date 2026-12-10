@@ -63,6 +63,9 @@
 ### API + admin web (Bun)
 
 ```bash
+bun run setup            # create .env files, start MongoDB 7, seed admin (--sample for sample data)
+bun run db:up            # start local MongoDB 7 container and wait until healthy
+bun run db:down          # stop local MongoDB 7 container
 bun run dev              # API + Next admin
 bun run typecheck
 bun run lint
