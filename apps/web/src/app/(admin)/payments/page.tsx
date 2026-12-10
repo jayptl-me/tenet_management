@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Receipt, CheckCircle2, ShieldCheck, Download, IndianRupee } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
@@ -121,18 +122,7 @@ const PAYMENTS_LIST_KEY = (
   fromDate: string,
   toDate: string,
   search: string,
-) => [
-  ...PAYMENTS_PREFIX,
-  'list',
-  page,
-  perPage,
-  method,
-  type,
-  status,
-  fromDate,
-  toDate,
-  search,
-];
+) => [...PAYMENTS_PREFIX, 'list', page, perPage, method, type, status, fromDate, toDate, search];
 
 const PAYMENTS_SUMMARY_KEY = (month: string) => [...PAYMENTS_PREFIX, 'summary', month];
 
@@ -154,20 +144,16 @@ export default function PaymentsPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
   // Mutation (delete/export) failures; list failures come from the query.
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<PaymentRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [verifyTarget, setVerifyTarget] = useState<VerifyPaymentTarget | null>(null);
   const [verifying, setVerifying] = useState(false);
-  const searchInit = useRef(false);
 
-  // Debounce search input
-  useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
-    return () => window.clearTimeout(t);
-  }, [search]);
+  const debouncedSearch = useDebouncedValue(search, {
+    onDebounce: () => setPage(1),
+  });
 
   const refreshAfterMutation = useCallback(() => {
     // Mirrors the old fetch runs: clear the stale banner, then refetch.
@@ -207,6 +193,7 @@ export default function PaymentsPage() {
   const {
     data: listBody,
     isPending: isLoading,
+    isFetching,
     error: queryError,
   } = useApiBodyQuery<PaymentsListBody>(
     PAYMENTS_LIST_KEY(
@@ -420,7 +407,7 @@ export default function PaymentsPage() {
             value: debouncedSearch,
             onRemove: () => {
               setSearch('');
-              setDebouncedSearch('');
+              setPage(1);
             },
           },
         ]
@@ -434,7 +421,6 @@ export default function PaymentsPage() {
     setFromDate('');
     setToDate('');
     setSearch('');
-    setDebouncedSearch('');
     setPage(1);
   };
 
@@ -648,14 +634,11 @@ export default function PaymentsPage() {
         data={visiblePayments}
         keyExtractor={(row) => row._id}
         isLoading={isLoading}
+        isRefreshing={isFetching && !isLoading}
         searchable
         searchPlaceholder="Search tenant, UTR, invoice, amount..."
         searchValue={search}
-        onSearchChange={(v) => {
-          setSearch(v);
-          if (searchInit.current) setPage(1);
-          searchInit.current = true;
-        }}
+        onSearchChange={setSearch}
         toolbar={
           <div className="flex flex-wrap items-center gap-3">
             <div className="w-40">

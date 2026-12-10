@@ -3,6 +3,19 @@ import { api } from './api';
 import { parseApiError } from './errorParser';
 
 /**
+ * Named React Query `staleTime` tiers (in milliseconds) so callers can declare
+ * freshness intent explicitly instead of scattering magic numbers.
+ */
+export const CACHE_STALE_TIME = {
+  /** Operational lists and dashboard summaries (30 seconds). */
+  OPERATIONAL: 30 * 1000,
+  /** Static or rarely-changing configuration such as public app config (5 minutes). */
+  STATIC_CONFIG: 5 * 60 * 1000,
+  /** Edit forms that must load the latest record before saving (0 seconds). */
+  EDIT_FORM: 0,
+} as const;
+
+/**
  * Error thrown by the query helpers in this module.
  *
  * `message` is already user-facing because it comes from `parseApiError`, so

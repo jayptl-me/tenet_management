@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { CACHE_STALE_TIME } from '@/lib/query';
 import type { IAppConfigPublic } from '@pg/types';
 
 export const DEFAULT_CONFIG: Partial<IAppConfigPublic> = {
@@ -49,7 +50,7 @@ export function useAppConfigPublic() {
         .get('app-config')
         .json<{ success: boolean; data: IAppConfigPublic }>()
         .then((res) => res.data),
-    staleTime: 5 * 60 * 1000,
+    staleTime: CACHE_STALE_TIME.STATIC_CONFIG,
     placeholderData: DEFAULT_CONFIG as IAppConfigPublic,
   });
 }

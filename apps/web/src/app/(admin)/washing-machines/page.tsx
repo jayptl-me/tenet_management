@@ -117,6 +117,7 @@ export default function WashingMachinesPage() {
   const {
     data,
     isPending: isLoading,
+    isFetching,
     error: queryError,
   } = useApiBodyQuery<MachinesListBody>(
     [...WASHING_MACHINES_KEY, page, perPage, statusFilter],
@@ -278,6 +279,7 @@ export default function WashingMachinesPage() {
         data={machines}
         keyExtractor={(row) => row._id}
         isLoading={isLoading}
+        isRefreshing={isFetching && !isLoading}
         onRowClick={(row) => router.push(`/washing-machines/${row._id}`)}
         pagination={{
           page,

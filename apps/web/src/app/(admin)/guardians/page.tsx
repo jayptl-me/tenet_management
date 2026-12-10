@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DataTable } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -52,18 +53,23 @@ function GuardiansList() {
   const [deleteTarget, setDeleteTarget] = useState<GuardianRow | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const debouncedSearch = useDebouncedValue(search, {
+    onDebounce: () => setPage(1),
+  });
+
   const params = new URLSearchParams();
   params.set('page', String(page));
   params.set('limit', String(perPage));
-  if (search) params.set('search', search);
+  if (debouncedSearch) params.set('search', debouncedSearch);
   if (tenantIdFilter) params.set('tenantId', tenantIdFilter);
 
   const {
     data,
     isPending: isLoading,
+    isFetching,
     error: queryError,
   } = useApiBodyQuery<GuardiansListBody>(
-    [...GUARDIANS_KEY, page, perPage, search, tenantIdFilter],
+    [...GUARDIANS_KEY, page, perPage, debouncedSearch, tenantIdFilter],
     `guardians?${params.toString()}`,
   );
 
@@ -178,10 +184,7 @@ function GuardiansList() {
         <Input
           placeholder="Search by name..."
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
         />
       </div>
@@ -190,6 +193,7 @@ function GuardiansList() {
         data={guardians}
         keyExtractor={(row: GuardianRow) => row._id}
         isLoading={isLoading}
+        isRefreshing={isFetching && !isLoading}
         onRowClick={(row) => router.push(`/guardians/${row._id}`)}
         pagination={{
           page,

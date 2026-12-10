@@ -68,11 +68,15 @@ export default function ElectricityPage() {
   if (statusFilter) params.set('status', statusFilter);
   if (monthFilter) params.set('month', monthFilter);
 
-  const { data: billsBody, isPending: isLoading, error: queryError } =
-    useApiBodyQuery<ElectricityListBody>(
-      [...ELECTRICITY_LIST_KEY, page, perPage, statusFilter, monthFilter],
-      `electricity?${params.toString()}`,
-    );
+  const {
+    data: billsBody,
+    isPending: isLoading,
+    isFetching,
+    error: queryError,
+  } = useApiBodyQuery<ElectricityListBody>(
+    [...ELECTRICITY_LIST_KEY, page, perPage, statusFilter, monthFilter],
+    `electricity?${params.toString()}`,
+  );
   const fetchErrorMessage = errorMessage(queryError);
   const bills = billsBody?.data ?? EMPTY_BILLS;
   const total = billsBody?.meta.total ?? 0;
@@ -293,6 +297,7 @@ export default function ElectricityPage() {
         data={bills}
         keyExtractor={(row: ElectricityBillRow) => row._id}
         isLoading={isLoading}
+        isRefreshing={isFetching && !isLoading}
         onRowClick={(row) => router.push(`/electricity/${row._id}`)}
         pagination={{
           page,

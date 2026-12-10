@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/auth';
 import { api } from '@/lib/api';
-import { errorMessage } from '@/lib/query';
+import { CACHE_STALE_TIME, errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { toast } from 'sonner';
 import { parseApiError } from '@/lib/errorParser';
@@ -368,7 +368,9 @@ export default function SettingsPage() {
     data: appConfigBody,
     isPending: isLoading,
     error: queryError,
-  } = useApiBodyQuery<AppConfigBody>(['app-config', reloadKey], 'app-config');
+  } = useApiBodyQuery<AppConfigBody>(['app-config', reloadKey], 'app-config', {
+    staleTime: CACHE_STALE_TIME.EDIT_FORM,
+  });
 
   const error = errorMessage(queryError) || actionError;
 

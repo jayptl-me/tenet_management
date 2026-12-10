@@ -19,6 +19,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DataTable } from '@/components/ui/DataTable';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Button } from '@/components/ui/Button';
@@ -307,7 +308,11 @@ function ComplaintsContent() {
   const tableParams = new URLSearchParams();
   tableParams.set('page', String(page));
   tableParams.set('limit', String(perPage));
-  if (searchFilter.trim()) tableParams.set('search', searchFilter.trim());
+  const debouncedSearch = useDebouncedValue(searchFilter, {
+    onDebounce: () => setPage(1),
+  });
+
+  if (debouncedSearch) tableParams.set('search', debouncedSearch);
   if (statusFilter) tableParams.set('status', statusFilter);
   if (categoryFilter) tableParams.set('category', categoryFilter);
   if (priorityFilter) tableParams.set('priority', priorityFilter);
@@ -316,7 +321,7 @@ function ComplaintsContent() {
 
   const kanbanParams = new URLSearchParams();
   kanbanParams.set('limit', '200');
-  if (searchFilter.trim()) kanbanParams.set('search', searchFilter.trim());
+  if (debouncedSearch) kanbanParams.set('search', debouncedSearch);
   if (categoryFilter) kanbanParams.set('category', categoryFilter);
   if (priorityFilter) kanbanParams.set('priority', priorityFilter);
   if (fromDate) kanbanParams.set('fromDate', fromDate);
@@ -330,7 +335,7 @@ function ComplaintsContent() {
       'table',
       page,
       perPage,
-      searchFilter,
+      debouncedSearch,
       statusFilter,
       categoryFilter,
       priorityFilter,
@@ -344,7 +349,7 @@ function ComplaintsContent() {
   const kanbanKey = [
     ...COMPLAINTS_KEY,
     'kanban',
-    searchFilter,
+    debouncedSearch,
     categoryFilter,
     priorityFilter,
     fromDate,
@@ -822,10 +827,7 @@ function ComplaintsContent() {
             <Input
               placeholder="Search title, description, or tenant..."
               value={searchFilter}
-              onChange={(e) => {
-                setSearchFilter(e.target.value);
-                setPage(1);
-              }}
+              onChange={(e) => setSearchFilter(e.target.value)}
               leftIcon={<Search className="h-4 w-4 text-(--color-text-muted)" />}
               aria-label="Search complaints"
             />
@@ -930,6 +932,7 @@ function ComplaintsContent() {
           data={complaints}
           keyExtractor={(row: ComplaintRow) => row._id}
           isLoading={isLoading}
+          isRefreshing={activeQuery.isFetching && !activeQuery.isPending}
           onRowClick={(row) => router.push(`/complaints/${row._id}`)}
           pagination={{
             page,

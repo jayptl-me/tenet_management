@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -55,29 +56,37 @@ export default function MealsPage() {
   const [deleteTarget, setDeleteTarget] = useState<MealFeedbackRow | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const debouncedSearch = useDebouncedValue(search, {
+    onDebounce: () => setPage(1),
+  });
+
   const params = new URLSearchParams();
   params.set('page', String(page));
   params.set('limit', String(perPage));
-  if (search) params.set('search', search);
+  if (debouncedSearch) params.set('search', debouncedSearch);
   if (mealFilter) params.set('mealType', mealFilter);
   if (ratingFilter) params.set('rating', ratingFilter);
   if (statusFilter) params.set('status', statusFilter);
   if (dateFilter) params.set('date', dateFilter);
 
-  const { data: listBody, isPending: isLoading, error: queryError } =
-    useApiBodyQuery<MealFeedbackListBody>(
-      [
-        ...MEALS_FEEDBACK_LIST_KEY,
-        page,
-        perPage,
-        search,
-        mealFilter,
-        ratingFilter,
-        statusFilter,
-        dateFilter,
-      ],
-      `meals/feedback?${params.toString()}`,
-    );
+  const {
+    data: listBody,
+    isPending: isLoading,
+    isFetching,
+    error: queryError,
+  } = useApiBodyQuery<MealFeedbackListBody>(
+    [
+      ...MEALS_FEEDBACK_LIST_KEY,
+      page,
+      perPage,
+      debouncedSearch,
+      mealFilter,
+      ratingFilter,
+      statusFilter,
+      dateFilter,
+    ],
+    `meals/feedback?${params.toString()}`,
+  );
   const fetchErrorMessage = errorMessage(queryError);
   const feedbacks = listBody?.data ?? [];
   const total = listBody?.meta.total ?? 0;
@@ -234,10 +243,7 @@ export default function MealsPage() {
         <Input
           placeholder="Search by tenant name..."
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           className="w-full sm:w-64"
         />
         <DatePicker
@@ -300,6 +306,7 @@ export default function MealsPage() {
         data={feedbacks}
         keyExtractor={(row: MealFeedbackRow) => row._id}
         isLoading={isLoading}
+        isRefreshing={isFetching && !isLoading}
         onRowClick={(row) => router.push(`/meals/${row._id}`)}
         pagination={{
           page,

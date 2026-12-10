@@ -18,6 +18,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -135,11 +136,15 @@ function RoomsContent() {
   const [reconciling, setReconciling] = useState(false);
   const [reconcileResult, setReconcileResult] = useState<ReconcileReport | null>(null);
 
+  const debouncedSearch = useDebouncedValue(search, {
+    onDebounce: () => setPage(1),
+  });
+
   const listParams = new URLSearchParams();
   listParams.set('page', String(page));
   // Matrix view must show every matching room, not just the current page.
   listParams.set('limit', viewMode === 'matrix' ? '500' : String(perPage));
-  if (search) listParams.set('roomNumber', search);
+  if (debouncedSearch) listParams.set('roomNumber', debouncedSearch);
   if (sharingFilter) listParams.set('sharingType', sharingFilter);
   if (statusFilter) listParams.set('isActive', statusFilter);
   if (floorFilter) listParams.set('floorId', floorFilter);
@@ -147,12 +152,13 @@ function RoomsContent() {
   const {
     data: listBody,
     isPending: isLoading,
+    isFetching,
     error: queryError,
   } = useApiBodyQuery<RoomsListBody>(
     ROOMS_LIST_KEY(
       page,
       viewMode === 'matrix' ? 500 : perPage,
-      search,
+      debouncedSearch,
       sharingFilter,
       statusFilter,
       floorFilter,
@@ -519,10 +525,7 @@ function RoomsContent() {
           placeholder="Search by room number..."
           aria-label="Search by room number"
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
         />
         <Select
@@ -577,6 +580,7 @@ function RoomsContent() {
           value={availabilityFilter}
           onChange={(e) => {
             setAvailabilityFilter(e.target.value as AvailabilityFilter);
+            setPage(1);
           }}
           className="w-full sm:w-[195px]"
         />
@@ -594,6 +598,7 @@ function RoomsContent() {
           data={visibleRooms}
           keyExtractor={(row: RoomRow) => row._id}
           isLoading={isLoading}
+          isRefreshing={isFetching && !isLoading}
           onRowClick={(row) => router.push(`/rooms/${row._id}`)}
           pagination={{
             page,

@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -150,12 +151,16 @@ export default function AttendancePage() {
   const [summaryMonth, setSummaryMonth] = useState(currentMonth);
   const [showCalendar, setShowCalendar] = useState(true);
 
+  const debouncedSearch = useDebouncedValue(search, {
+    onDebounce: () => setPage(1),
+  });
+
   const rangeInvalid = fromDate !== '' && toDate !== '' && fromDate > toDate;
 
   const listParams = new URLSearchParams();
   listParams.set('page', String(page));
   listParams.set('limit', String(perPage));
-  if (search.trim()) listParams.set('search', search.trim());
+  if (debouncedSearch) listParams.set('search', debouncedSearch);
   if (statusFilter) listParams.set('status', statusFilter);
   if (methodFilter) listParams.set('method', methodFilter);
   if (tenantFilter) listParams.set('tenantId', tenantFilter);
@@ -167,7 +172,7 @@ export default function AttendancePage() {
       ...ATTENDANCE_LIST_KEY,
       page,
       perPage,
-      search,
+      debouncedSearch,
       statusFilter,
       methodFilter,
       tenantFilter,
@@ -193,7 +198,7 @@ export default function AttendancePage() {
   if (statusFilter) dayParams.set('status', statusFilter);
   if (methodFilter) dayParams.set('method', methodFilter);
   if (tenantFilter) dayParams.set('tenantId', tenantFilter);
-  if (search.trim()) dayParams.set('search', search.trim());
+  if (debouncedSearch) dayParams.set('search', debouncedSearch);
 
   const dayQuery = useApiQuery<AttendanceDayRecord[]>(
     [
@@ -202,7 +207,7 @@ export default function AttendancePage() {
       statusFilter,
       methodFilter,
       tenantFilter,
-      search,
+      debouncedSearch,
     ],
     `attendance?${dayParams.toString()}`,
     { enabled: selectedDay !== null },
@@ -399,10 +404,7 @@ export default function AttendancePage() {
         <Input
           placeholder="Search by tenant name..."
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            resetPage();
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
         />
         <Select
@@ -461,6 +463,7 @@ export default function AttendancePage() {
         data={records}
         keyExtractor={(row: AttendanceRow) => row._id}
         isLoading={listQuery.isPending}
+        isRefreshing={listQuery.isFetching && !listQuery.isPending}
         onRowClick={(row) => router.push(`/attendance/${row._id}`)}
         pagination={{
           page,

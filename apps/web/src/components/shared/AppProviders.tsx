@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { shouldRetry } from '@/lib/query';
+import { CACHE_STALE_TIME, shouldRetry } from '@/lib/query';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ToastProvider, useGlobalToastListener } from '@/components/ui/Toast';
 
@@ -23,9 +23,11 @@ export default function AppProviders({ children }: { children: React.ReactNode }
       new QueryClient({
         defaultOptions: {
           queries: {
-            // Always refetch on mount so an admin never edits a stale row, but
-            // paint immediately from cache when a payload is already there.
-            staleTime: 0,
+            // Operational lists and summaries stay fresh for 30 seconds so
+            // back-and-forth navigation paints from cache without redundant
+            // network refetches. Mutations invalidate affected keys immediately,
+            // and edit forms override with CACHE_STALE_TIME.EDIT_FORM (0).
+            staleTime: CACHE_STALE_TIME.OPERATIONAL,
             // One retry for network/5xx only; 4xx fails fast (see lib/query).
             retry: shouldRetry,
             refetchOnWindowFocus: false,

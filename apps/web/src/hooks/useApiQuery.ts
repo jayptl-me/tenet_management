@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  keepPreviousData,
   useQuery,
   type QueryKey,
   type UseQueryOptions,
@@ -41,15 +42,32 @@ export function useApiQuery<T>(
   });
 }
 
-/** Same as `useApiQuery` but resolves to the whole response body. */
+/**
+ * Builds the React Query options used by `useApiBodyQuery`, with
+ * `placeholderData: keepPreviousData` enabled by default unless overridden.
+ */
+export function buildApiBodyQueryOptions<T>(
+  queryKey: QueryKey,
+  path: string,
+  options?: ApiQueryOptions<T>,
+): UseQueryOptions<T, ApiQueryError, T, QueryKey> {
+  return {
+    queryKey,
+    queryFn: () => queryJson<T>(path),
+    placeholderData: keepPreviousData,
+    ...options,
+  };
+}
+
+/**
+ * Same as `useApiQuery` but resolves to the whole response body.
+ * Retains previous rows via `keepPreviousData` during pagination, search, and
+ * filter transitions unless overridden by the caller's `options.placeholderData`.
+ */
 export function useApiBodyQuery<T>(
   queryKey: QueryKey,
   path: string,
   options?: ApiQueryOptions<T>,
 ): UseQueryResult<T, ApiQueryError> {
-  return useQuery<T, ApiQueryError>({
-    queryKey,
-    queryFn: () => queryJson<T>(path),
-    ...options,
-  });
+  return useQuery<T, ApiQueryError>(buildApiBodyQueryOptions(queryKey, path, options));
 }

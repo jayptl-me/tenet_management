@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -86,11 +87,17 @@ export default function AssetsPage() {
   // intersecting IDs with the current page, so counts and pagination are exact.
   const [alertMode, setAlertMode] = useState<'all' | 'low' | 'due'>('all');
 
+  const debouncedSearch = useDebouncedValue(search, {
+    onDebounce: () => setPage(1),
+  });
+
   const matchesFilters = useCallback(
     (row: AssetRow) => {
       if (
-        search &&
-        !`${row.name ?? ''} ${row.location ?? ''}`.toLowerCase().includes(search.toLowerCase())
+        debouncedSearch &&
+        !`${row.name ?? ''} ${row.location ?? ''}`
+          .toLowerCase()
+          .includes(debouncedSearch.toLowerCase())
       ) {
         return false;
       }
@@ -98,31 +105,40 @@ export default function AssetsPage() {
       if (categoryFilter && row.category !== categoryFilter) return false;
       return true;
     },
-    [search, statusFilter, categoryFilter],
+    [debouncedSearch, statusFilter, categoryFilter],
   );
 
   const params = new URLSearchParams();
   params.set('page', String(page));
   params.set('limit', String(perPage));
-  if (search) params.set('search', search);
+  if (debouncedSearch) params.set('search', debouncedSearch);
   if (statusFilter) params.set('status', statusFilter);
   if (categoryFilter) params.set('category', categoryFilter);
 
   const {
     data: listBody,
     isPending: listPending,
+    isFetching: listFetching,
     error: listError,
   } = useApiBodyQuery<AssetsListBody>(
-    [...ASSETS_LIST_KEY, page, perPage, search, statusFilter, categoryFilter],
+    [...ASSETS_LIST_KEY, page, perPage, debouncedSearch, statusFilter, categoryFilter],
     `assets?${params.toString()}`,
     { enabled: alertMode === 'all' },
   );
 
   // Cached full alert sets double as StatCard counts (single fetch each).
-  const { data: lowStockRows, isPending: lowStockPending, error: lowStockError } =
-    useApiQuery<AssetRow[]>(LOW_STOCK_KEY, 'assets/low-stock');
-  const { data: serviceDueRows, isPending: serviceDuePending, error: serviceDueError } =
-    useApiQuery<AssetRow[]>(SERVICE_DUE_KEY, 'assets/service-due');
+  const {
+    data: lowStockRows,
+    isPending: lowStockPending,
+    isFetching: lowStockFetching,
+    error: lowStockError,
+  } = useApiQuery<AssetRow[]>(LOW_STOCK_KEY, 'assets/low-stock');
+  const {
+    data: serviceDueRows,
+    isPending: serviceDuePending,
+    isFetching: serviceDueFetching,
+    error: serviceDueError,
+  } = useApiQuery<AssetRow[]>(SERVICE_DUE_KEY, 'assets/service-due');
   const { data: retiredBody } = useApiBodyQuery<{ meta: { total: number } }>(
     RETIRED_TOTAL_KEY,
     'assets?status=retired&limit=1',
@@ -130,11 +146,13 @@ export default function AssetsPage() {
   const retiredTotal = retiredBody?.meta?.total ?? 0;
 
   const isLoading =
+    alertMode === 'all' ? listPending : alertMode === 'low' ? lowStockPending : serviceDuePending;
+  const isRefreshing =
     alertMode === 'all'
-      ? listPending
+      ? listFetching && !listPending
       : alertMode === 'low'
-        ? lowStockPending
-        : serviceDuePending;
+        ? lowStockFetching && !lowStockPending
+        : serviceDueFetching && !serviceDuePending;
   const fetchErrorMessage =
     alertMode === 'all'
       ? errorMessage(listError)
@@ -317,10 +335,7 @@ export default function AssetsPage() {
         <Input
           placeholder="Search by name, location, or notes..."
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
         />
         <Select
@@ -361,6 +376,7 @@ export default function AssetsPage() {
         data={displayedAssets}
         keyExtractor={(row: AssetRow) => row._id}
         isLoading={isLoading}
+        isRefreshing={isRefreshing}
         onRowClick={(row) => router.push(`/assets/${row._id}`)}
         pagination={{
           page,

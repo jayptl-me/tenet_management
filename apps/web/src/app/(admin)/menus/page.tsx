@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -79,17 +80,25 @@ export default function MenusPage() {
   const [deleting, setDeleting] = useState(false);
   const [view, setView] = useState<'list' | 'week'>('list');
 
+  const debouncedSearch = useDebouncedValue(search, {
+    onDebounce: () => setPage(1),
+  });
+
   const params = new URLSearchParams();
   params.set('page', String(page));
   params.set('limit', String(perPage));
-  if (search) params.set('search', search);
+  if (debouncedSearch) params.set('search', debouncedSearch);
   if (statusFilter) params.set('isActive', statusFilter);
 
-  const { data: listBody, isPending: isLoading, error: queryError } =
-    useApiBodyQuery<MenusListBody>(
-      [...MENUS_LIST_KEY, page, perPage, search, statusFilter],
-      `menus?${params.toString()}`,
-    );
+  const {
+    data: listBody,
+    isPending: isLoading,
+    isFetching,
+    error: queryError,
+  } = useApiBodyQuery<MenusListBody>(
+    [...MENUS_LIST_KEY, page, perPage, debouncedSearch, statusFilter],
+    `menus?${params.toString()}`,
+  );
   const fetchErrorMessage = errorMessage(queryError);
   const menus = listBody?.data ?? [];
   const total = listBody?.meta.total ?? 0;
@@ -270,10 +279,7 @@ export default function MenusPage() {
             <Input
               placeholder="Search by date..."
               value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
+              onChange={(e) => setSearch(e.target.value)}
               className="max-w-xs"
             />
             <Select
@@ -295,6 +301,7 @@ export default function MenusPage() {
             data={menus}
             keyExtractor={(row: MenuRow) => row._id}
             isLoading={isLoading}
+            isRefreshing={isFetching && !isLoading}
             onRowClick={(row) => router.push(`/menus/${row._id}`)}
             pagination={{
               page,

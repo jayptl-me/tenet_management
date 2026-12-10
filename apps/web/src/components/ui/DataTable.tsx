@@ -31,6 +31,8 @@ export interface DataTableProps<T> {
   data: T[];
   keyExtractor: (row: T) => string;
   isLoading?: boolean;
+  /** True while fetching updated rows when existing rows are already rendered. */
+  isRefreshing?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
   searchValue?: string;
@@ -85,6 +87,7 @@ export function DataTable<T>({
   data,
   keyExtractor,
   isLoading = false,
+  isRefreshing = false,
   searchable = false,
   searchPlaceholder = 'Search...',
   searchValue = '',
@@ -102,6 +105,8 @@ export function DataTable<T>({
   toolbar,
 }: DataTableProps<T>) {
   const pages = pagination ? Math.ceil(pagination.total / pagination.perPage) : 0;
+  const showSkeleton = isLoading && data.length === 0;
+  const showRefreshing = isRefreshing && data.length > 0;
   const selection = selectedKeys ?? new Set<string>();
   const pageSelectedCount = data.filter((row) => selection.has(keyExtractor(row))).length;
   const allPageSelected = data.length > 0 && pageSelectedCount === data.length;
@@ -173,8 +178,17 @@ export function DataTable<T>({
 
       {/* Mobile Card View (only when mobileCardRenderer is provided) */}
       {mobileCardRenderer && (
-        <div className="block space-y-3 md:hidden">
-          {isLoading ? (
+        <div className="relative block space-y-3 md:hidden" aria-busy={showRefreshing || undefined}>
+          {showRefreshing && (
+            <div
+              role="progressbar"
+              aria-label="Updating rows"
+              className="h-0.5 w-full overflow-hidden rounded-full bg-[color:var(--color-brand-100)]"
+            >
+              <div className="h-full w-full animate-pulse bg-[color:var(--color-brand-500)] motion-reduce:animate-none" />
+            </div>
+          )}
+          {showSkeleton ? (
             Array.from({ length: 3 }).map((_, i) => <MobileCardSkeleton key={`mobile-skel-${i}`} />)
           ) : data.length === 0 ? (
             <div className="rounded-[var(--radius-xl)] border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] px-6 py-12 text-center shadow-[var(--shadow-sm)]">
@@ -190,19 +204,26 @@ export function DataTable<T>({
               )}
             </div>
           ) : (
-            data.map((row) => (
-              <div
-                key={keyExtractor(row)}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={clsx(
-                  'rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] p-4 shadow-[var(--shadow-xs)] transition-all duration-[var(--transition-duration)]',
-                  onRowClick &&
-                    'cursor-pointer hover:border-[color:var(--color-brand-200)] hover:shadow-[var(--shadow-sm)] active:scale-[var(--active-press-scale)]',
-                )}
-              >
-                {mobileCardRenderer(row)}
-              </div>
-            ))
+            <div
+              className={clsx(
+                'space-y-3 transition-opacity duration-150 motion-reduce:transition-none',
+                showRefreshing && 'opacity-60',
+              )}
+            >
+              {data.map((row) => (
+                <div
+                  key={keyExtractor(row)}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  className={clsx(
+                    'rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] p-4 shadow-[var(--shadow-xs)] transition-all duration-[var(--transition-duration)] motion-reduce:transition-none',
+                    onRowClick &&
+                      'cursor-pointer hover:border-[color:var(--color-brand-200)] hover:shadow-[var(--shadow-sm)] active:scale-[var(--active-press-scale)]',
+                  )}
+                >
+                  {mobileCardRenderer(row)}
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}
@@ -210,10 +231,19 @@ export function DataTable<T>({
       {/* Desktop Table (hidden on mobile when card view is active) */}
       <div
         className={clsx(
-          'overflow-x-auto rounded-[var(--radius-xl)] border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-card)]',
+          'relative overflow-x-auto rounded-[var(--radius-xl)] border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-card)]',
           mobileCardRenderer && 'hidden md:block',
         )}
       >
+        {showRefreshing && (
+          <div
+            role="progressbar"
+            aria-label="Updating rows"
+            className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-[color:var(--color-brand-100)]"
+          >
+            <div className="h-full w-full animate-pulse bg-[color:var(--color-brand-500)] motion-reduce:animate-none" />
+          </div>
+        )}
         <table className="w-full border-collapse bg-[color:var(--color-card-bg)]">
           <thead className="sticky top-0 z-10">
             <tr className="bg-[color:var(--color-field-bg)]">
@@ -244,8 +274,14 @@ export function DataTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody>
-            {isLoading ? (
+          <tbody
+            aria-busy={showRefreshing || undefined}
+            className={clsx(
+              'transition-opacity duration-150 motion-reduce:transition-none',
+              showRefreshing && 'opacity-60',
+            )}
+          >
+            {showSkeleton ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <SkeletonRow key={`skel-${i}`} columns={columns.length + (selectable ? 1 : 0)} />
               ))

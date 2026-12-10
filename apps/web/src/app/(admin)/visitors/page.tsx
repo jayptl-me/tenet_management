@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DataTable } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -74,19 +75,24 @@ export default function VisitorsPage() {
   const [deleteTarget, setDeleteTarget] = useState<VisitorRow | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const debouncedSearch = useDebouncedValue(search, {
+    onDebounce: () => setPage(1),
+  });
+
   const params = new URLSearchParams();
   params.set('page', String(page));
   params.set('limit', String(perPage));
   if (statusFilter) params.set('status', statusFilter);
-  if (search.trim()) params.set('search', search.trim());
+  if (debouncedSearch) params.set('search', debouncedSearch);
   if (tenantFilter) params.set('tenantId', tenantFilter);
 
   const {
     data,
     isPending: isLoading,
+    isFetching,
     error: queryError,
   } = useApiBodyQuery<VisitorsListBody>(
-    [...VISITORS_KEY, page, perPage, statusFilter, search, tenantFilter],
+    [...VISITORS_KEY, page, perPage, statusFilter, debouncedSearch, tenantFilter],
     `visitors?${params.toString()}`,
   );
 
@@ -243,10 +249,7 @@ export default function VisitorsPage() {
           placeholder="Search by visitor name or phone..."
           aria-label="Search visitors"
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
         />
         <ResourceSelect
@@ -277,6 +280,7 @@ export default function VisitorsPage() {
         data={visitors}
         keyExtractor={(row: VisitorRow) => row._id}
         isLoading={isLoading}
+        isRefreshing={isFetching && !isLoading}
         onRowClick={(row) => router.push(`/visitors/${row._id}`)}
         pagination={{
           page,

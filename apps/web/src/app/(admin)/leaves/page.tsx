@@ -6,6 +6,7 @@ import { Plus, CalendarClock, Download } from 'lucide-react';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -79,10 +80,14 @@ export default function LeavesPage() {
   const [deleteTarget, setDeleteTarget] = useState<LeaveRow | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const debouncedSearch = useDebouncedValue(search, {
+    onDebounce: () => setPage(1),
+  });
+
   const params = new URLSearchParams();
   params.set('page', String(page));
   params.set('limit', String(perPage));
-  if (search.trim()) params.set('search', search.trim());
+  if (debouncedSearch) params.set('search', debouncedSearch);
   if (statusFilter) params.set('status', statusFilter);
   if (tenantFilter) params.set('tenantId', tenantFilter);
   if (fromDate) params.set('fromDate', fromDate);
@@ -91,9 +96,10 @@ export default function LeavesPage() {
   const {
     data,
     isPending: isLoading,
+    isFetching,
     error: queryError,
   } = useApiBodyQuery<LeavesListBody>(
-    [...LEAVES_KEY, page, perPage, search, statusFilter, tenantFilter, fromDate, toDate],
+    [...LEAVES_KEY, page, perPage, debouncedSearch, statusFilter, tenantFilter, fromDate, toDate],
     `leaves?${params.toString()}`,
   );
 
@@ -272,10 +278,7 @@ export default function LeavesPage() {
         <Input
           placeholder="Search by tenant name..."
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
         />
         <ResourceSelect
@@ -325,6 +328,7 @@ export default function LeavesPage() {
         data={leaves}
         keyExtractor={(row: LeaveRow) => row._id}
         isLoading={isLoading}
+        isRefreshing={isFetching && !isLoading}
         onRowClick={(row) => router.push(`/leaves/${row._id}`)}
         pagination={{
           page,

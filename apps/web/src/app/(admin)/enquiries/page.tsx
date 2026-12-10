@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -18,6 +18,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -103,7 +104,6 @@ export default function EnquiriesPage() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
   const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
@@ -112,14 +112,9 @@ export default function EnquiriesPage() {
   const [deleteTarget, setDeleteTarget] = useState<EnquiryRow | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Debounce search term
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(search);
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [search]);
+  const debouncedSearch = useDebouncedValue(search, {
+    onDebounce: () => setPage(1),
+  });
 
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -130,21 +125,25 @@ export default function EnquiriesPage() {
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);
 
-  const { data: listBody, isPending: isLoading, error: queryError } =
-    useApiBodyQuery<EnquiriesListBody>(
-      [
-        ...ENQUIRIES_KEY,
-        'list',
-        page,
-        perPage,
-        statusFilter,
-        sourceFilter,
-        debouncedSearch,
-        fromDate,
-        toDate,
-      ],
-      `enquiries?${params.toString()}`,
-    );
+  const {
+    data: listBody,
+    isPending: isLoading,
+    isFetching,
+    error: queryError,
+  } = useApiBodyQuery<EnquiriesListBody>(
+    [
+      ...ENQUIRIES_KEY,
+      'list',
+      page,
+      perPage,
+      statusFilter,
+      sourceFilter,
+      debouncedSearch,
+      fromDate,
+      toDate,
+    ],
+    `enquiries?${params.toString()}`,
+  );
   const fetchErrorMessage = errorMessage(queryError);
   const enquiries = listBody?.data ?? [];
   const total = listBody?.meta.total ?? 0;
@@ -394,6 +393,7 @@ export default function EnquiriesPage() {
         data={enquiries}
         keyExtractor={(row: EnquiryRow) => row._id}
         isLoading={isLoading}
+        isRefreshing={isFetching && !isLoading}
         onRowClick={(row) => router.push(`/enquiries/${row._id}`)}
         pagination={{
           page,

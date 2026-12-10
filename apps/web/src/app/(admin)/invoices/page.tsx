@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useState, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -23,6 +23,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
@@ -141,8 +142,12 @@ const INVOICES_LIST_KEY = (
   search: string,
 ) => [...INVOICES_PREFIX, 'list', page, perPage, status, month, tenantId, search];
 
-const INVOICE_BULK_PREVIEW_KEY = (modalOpen: boolean, month: string) =>
-  [...INVOICES_PREFIX, 'preview-bulk', modalOpen, month];
+const INVOICE_BULK_PREVIEW_KEY = (modalOpen: boolean, month: string) => [
+  ...INVOICES_PREFIX,
+  'preview-bulk',
+  modalOpen,
+  month,
+];
 
 const PAYMENTS_SUMMARY_KEY = (month: string) => [...PAYMENTS_SUMMARY_PREFIX, month];
 
@@ -164,7 +169,6 @@ function InvoicesContent() {
   const [tenantFilterLabel, setTenantFilterLabel] = useState('');
   const [monthFilter, setMonthFilter] = useState(() => searchParams.get('month') ?? '');
   const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
   // Mutation (delete/export) failures; list failures come from the query.
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<InvoiceRow | null>(null);
@@ -180,11 +184,9 @@ function InvoicesContent() {
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkDeleteLoading, setBulkDeleteLoading] = useState(false);
 
-  // Debounce search input
-  useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
-    return () => window.clearTimeout(t);
-  }, [search]);
+  const debouncedSearch = useDebouncedValue(search, {
+    onDebounce: () => setPage(1),
+  });
 
   const listParams = new URLSearchParams();
   listParams.set('page', String(page));
@@ -197,6 +199,7 @@ function InvoicesContent() {
   const {
     data: listBody,
     isPending: isLoading,
+    isFetching,
     error: queryError,
   } = useApiBodyQuery<InvoicesListBody>(
     INVOICES_LIST_KEY(page, perPage, statusFilter, monthFilter, tenantFilter, debouncedSearch),
@@ -232,10 +235,7 @@ function InvoicesContent() {
   );
 
   // Pre-flight preview for the bulk generate modal.
-  const {
-    data: bulkPreview = null,
-    isPending: previewLoading,
-  } = useApiQuery<BulkPreviewData>(
+  const { data: bulkPreview = null, isPending: previewLoading } = useApiQuery<BulkPreviewData>(
     INVOICE_BULK_PREVIEW_KEY(bulkGenerateOpen, bulkMonth),
     `invoices/preview-bulk?month=${bulkMonth}`,
     { enabled: bulkGenerateOpen && Boolean(bulkMonth) },
@@ -475,7 +475,7 @@ function InvoicesContent() {
             value: debouncedSearch,
             onRemove: () => {
               setSearch('');
-              setDebouncedSearch('');
+              setPage(1);
             },
           },
         ]
@@ -488,7 +488,6 @@ function InvoicesContent() {
     setTenantFilterLabel('');
     setStatusFilter('');
     setSearch('');
-    setDebouncedSearch('');
     setPage(1);
   };
 
@@ -698,13 +697,11 @@ function InvoicesContent() {
         data={invoices}
         keyExtractor={(row: InvoiceRow) => row._id}
         isLoading={isLoading}
+        isRefreshing={isFetching && !isLoading}
         searchable
         searchPlaceholder="Search invoice, tenant, room, month..."
         searchValue={search}
-        onSearchChange={(v) => {
-          setSearch(v);
-          setPage(1);
-        }}
+        onSearchChange={setSearch}
         selectable
         selectedKeys={selectedKeys}
         onSelectionChange={setSelectedKeys}

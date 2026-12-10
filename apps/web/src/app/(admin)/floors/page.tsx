@@ -89,6 +89,7 @@ export default function FloorsPage() {
   const {
     data: floors = [],
     isPending: isLoading,
+    isFetching,
     error: queryError,
   } = useApiQuery<FloorRow[]>(FLOORS_KEY, 'floors/overview');
 
@@ -396,6 +397,7 @@ export default function FloorsPage() {
           data={pagedFloors}
           keyExtractor={(row: FloorRow) => row._id}
           isLoading={isLoading}
+          isRefreshing={isFetching && !isLoading}
           onRowClick={(row) => router.push(`/floors/${row._id}`)}
           pagination={{
             page,

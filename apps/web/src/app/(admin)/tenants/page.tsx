@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DataTable } from '@/components/ui/DataTable';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Button } from '@/components/ui/Button';
@@ -72,19 +73,24 @@ export default function TenantsPage() {
   const [deleteTarget, setDeleteTarget] = useState<TenantRow | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const debouncedSearch = useDebouncedValue(search, {
+    onDebounce: () => setPage(1),
+  });
+
   const params = new URLSearchParams();
   params.set('page', String(page));
   params.set('limit', String(perPage));
-  if (search) params.set('search', search);
+  if (debouncedSearch) params.set('search', debouncedSearch);
   if (statusFilter) params.set('isActive', statusFilter);
   if (floorFilter) params.set('floorId', floorFilter);
 
   const {
     data,
     isPending: isLoading,
+    isFetching,
     error: queryError,
   } = useApiBodyQuery<TenantsListBody>(
-    [...TENANTS_KEY, page, perPage, search, statusFilter, floorFilter],
+    [...TENANTS_KEY, page, perPage, debouncedSearch, statusFilter, floorFilter],
     `tenants?${params.toString()}`,
   );
 
@@ -222,10 +228,7 @@ export default function TenantsPage() {
         <Input
           placeholder="Search by name..."
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
         />
         <Select
@@ -268,6 +271,7 @@ export default function TenantsPage() {
         data={tenants}
         keyExtractor={(row: TenantRow) => row._id}
         isLoading={isLoading}
+        isRefreshing={isFetching && !isLoading}
         onRowClick={(row) => router.push(`/tenants/${row._id}`)}
         pagination={{
           page,
