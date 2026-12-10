@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
@@ -14,7 +24,7 @@ import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { publishEvent } from '../lib/eventBus.js';
 import { createNotification } from '../services/notification.service.js';
 
-const complaints = new Hono();
+const complaints = createOpenAPIHono();
 
 // ── Schemas ─────────────────────────────────────────────
 const photoUrlSchema = z.string().url('Photo must be a valid URL').max(2048, 'Photo URL too long');
@@ -153,7 +163,18 @@ function assertComplaintTransition(from: string, to: string): string | null {
 }
 
 // ── GET /complaints/stats ───────────────────────────────
-complaints.get('/stats', authGuard, adminOnly, async (c) => {
+registerRoute(
+  complaints,
+  createRoute({
+  method: 'get',
+  path: '/stats',
+  tags: ['Complaints'],
+  summary: 'GET Complaints /stats',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: { 200: jsonSuccess('GET Complaints /stats'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const [statusCounts, categoryCounts] = await Promise.all([
     Complaint.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     Complaint.aggregate([{ $group: { _id: '$category', count: { $sum: 1 } } }]),
@@ -173,10 +194,22 @@ complaints.get('/stats', authGuard, adminOnly, async (c) => {
     success: true,
     data: { byStatus, byCategory },
   });
-});
+},
+);
 
 // ── GET /complaints/my ─────────────────────────────────
-complaints.get('/my', authGuard, tenantOnly, async (c) => {
+registerRoute(
+  complaints,
+  createRoute({
+  method: 'get',
+  path: '/my',
+  tags: ['Complaints'],
+  summary: 'GET Complaints /my',
+  security: bearerSecurity,
+  middleware: [authGuard, tenantOnly] as const,
+  responses: { 200: jsonSuccess('GET Complaints /my'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const userId = c.get('user').sub;
 
   const tenant = await Tenant.findOne(safeFilter({ userId })).lean();
@@ -193,10 +226,23 @@ complaints.get('/my', authGuard, tenantOnly, async (c) => {
     success: true,
     data: (data as unknown as Record<string, unknown>[]).map(mapComplaint),
   });
-});
+},
+);
 
 // ── POST /complaints ────────────────────────────────────
-complaints.post('/', authGuard, zValidator('json', createComplaintSchema), async (c) => {
+registerRoute(
+  complaints,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Complaints'],
+  summary: 'POST Complaints',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { ...jsonBody(createComplaintSchema) },
+  responses: { 201: jsonSuccess('POST Complaints created'), 200: jsonSuccess('POST Complaints'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const authUser = c.get('user');
   const userId = authUser.sub;
@@ -312,10 +358,23 @@ complaints.post('/', authGuard, zValidator('json', createComplaintSchema), async
   void broadcastBadgesUpdate();
 
   return c.json({ success: true, data: complaint }, 201);
-});
+},
+);
 
 // ── GET /complaints ─────────────────────────────────────
-complaints.get('/', authGuard, adminOnly, async (c) => {
+registerRoute(
+  complaints,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Complaints'],
+  summary: 'GET Complaints',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery, status: z.string().optional(), category: z.string().optional(), priority: z.string().optional(), roomId: z.string().optional(), search: z.string().optional(), fromDate: z.string().optional(), toDate: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Complaints', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const filter: Record<string, unknown> = {};
 
   const status = c.req.query('status');
@@ -415,10 +474,23 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
       totalPages: Math.ceil(total / limit),
     },
   });
-});
+},
+);
 
 // ── GET /complaints/:id ─────────────────────────────────
-complaints.get('/:id', authGuard, async (c) => {
+registerRoute(
+  complaints,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Complaints'],
+  summary: 'GET Complaints /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Complaints /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid complaint ID');
 
@@ -451,14 +523,22 @@ complaints.get('/:id', authGuard, async (c) => {
     success: true,
     data: mapComplaint(complaint as unknown as Record<string, unknown>),
   });
-});
+},
+);
 
 // ── PUT /complaints/:id/status ──────────────────────────
-complaints.put(
-  '/:id/status',
-  authGuard,
-  adminOnly,
-  zValidator('json', updateStatusSchema),
+registerRoute(
+  complaints,
+  createRoute({
+  method: 'put',
+  path: '/{id}/status',
+  tags: ['Complaints'],
+  summary: 'PUT Complaints /:id/status',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateStatusSchema) },
+  responses: { 200: jsonSuccess('PUT Complaints /:id/status'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid complaint ID');
@@ -542,7 +622,19 @@ const appendPhotosSchema = z.strictObject({
   photos: z.array(photoUrlSchema).min(1).max(5),
 });
 
-complaints.post('/:id/photos', authGuard, zValidator('json', appendPhotosSchema), async (c) => {
+registerRoute(
+  complaints,
+  createRoute({
+  method: 'post',
+  path: '/{id}/photos',
+  tags: ['Complaints'],
+  summary: 'POST Complaints /:id/photos',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam, ...jsonBody(appendPhotosSchema) },
+  responses: { 200: jsonSuccess('POST Complaints /:id/photos'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid complaint ID');
 
@@ -581,14 +673,22 @@ complaints.post('/:id/photos', authGuard, zValidator('json', appendPhotosSchema)
   });
 
   return c.json({ success: true, data: complaint });
-});
+},
+);
 
 // ── PUT /complaints/:id — full admin edit ────────────────
-complaints.put(
-  '/:id',
-  authGuard,
-  adminOnly,
-  zValidator('json', updateComplaintSchema),
+registerRoute(
+  complaints,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Complaints'],
+  summary: 'PUT Complaints /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateComplaintSchema) },
+  responses: { 200: jsonSuccess('PUT Complaints /:id'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid complaint ID');
@@ -667,7 +767,19 @@ complaints.put(
 );
 
 // ── DELETE /complaints/:id ───────────────────────────────
-complaints.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  complaints,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Complaints'],
+  summary: 'DELETE Complaints /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Complaints /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid complaint ID');
 
@@ -694,6 +806,7 @@ complaints.delete('/:id', authGuard, adminOnly, async (c) => {
   void broadcastBadgesUpdate();
 
   return c.json({ success: true, data: { message: 'Complaint deleted' } });
-});
+},
+);
 
 export default complaints;

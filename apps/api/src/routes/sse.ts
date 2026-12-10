@@ -1,4 +1,3 @@
-import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { MiddlewareHandler } from 'hono';
 import { verifyAccessToken } from '../lib/jwt.js';
@@ -6,8 +5,16 @@ import { subscribe, unsubscribeAll } from '../lib/eventBus.js';
 import { logger } from '../lib/logger.js';
 import { randomUUID } from 'node:crypto';
 import type { AccessTokenPayload } from '../lib/jwt.js';
+import {
+  createOpenAPIHono,
+  createRoute,
+  z,
+  sseSecurity,
+  sseSuccess,
+  defaultErrorResponses,
+} from '../lib/openapi.js';
 
-const sseRoutes = new Hono();
+const sseRoutes = createOpenAPIHono();
 
 // EventSource API doesn't support custom headers, so we accept token
 // via query param in addition to the standard Authorization header.
@@ -62,7 +69,30 @@ const sseAuthGuard: MiddlewareHandler = async (c, next) => {
  * Requires authentication and admin role.
  * Streams real-time events: new complaints, payment verifications, etc.
  */
-sseRoutes.get('/admin', sseAuthGuard, (c) => {
+const adminSseRoute = createRoute({
+  method: 'get',
+  path: '/admin',
+  tags: ['SSE'],
+  summary: 'Admin Server-Sent Events stream',
+  description:
+    'Streams real-time admin events (new complaints, payment verifications, badge updates) over text/event-stream. Accepts JWT via Authorization header or ?token= query parameter.',
+  security: sseSecurity,
+  middleware: [sseAuthGuard] as const,
+  request: {
+    query: z.object({
+      token: z
+        .string()
+        .optional()
+        .openapi({ description: 'JWT access token fallback for EventSource clients' }),
+    }),
+  },
+  responses: {
+    200: sseSuccess('Real-time admin SSE event stream'),
+    ...defaultErrorResponses,
+  },
+});
+
+sseRoutes.openapi(adminSseRoute, (c) => {
   const user = c.get('user');
 
   if (user.role !== 'admin') {

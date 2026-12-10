@@ -2,12 +2,21 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:pg_api_client/pg_api_client.dart';
 
 import '../config/env.dart';
 import '../storage/token_storage.dart';
 import 'api_exception.dart';
 
 typedef TokenRefresher = Future<String?> Function();
+
+String _apiOrigin(String apiBaseUrl) {
+  final trimmed = apiBaseUrl.replaceAll(RegExp(r'/+$'), '');
+  if (trimmed.endsWith('/api/v1')) {
+    return trimmed.substring(0, trimmed.length - '/api/v1'.length);
+  }
+  return trimmed;
+}
 
 class ApiClient {
   ApiClient({
@@ -23,45 +32,75 @@ class ApiClient {
       ),
     );
 
-    _dio.interceptors.add(
-      InterceptorsWrapper(
-        onRequest: (options, handler) async {
-          final token = await _storage.readAccessToken();
-          if (token != null && token.isNotEmpty) {
-            options.headers['Authorization'] = 'Bearer $token';
-          }
-          handler.next(options);
-        },
-        onError: (error, handler) async {
-          if (error.response?.statusCode == 401 && onRefresh != null) {
-            try {
-              final newToken = await onRefresh();
-              if (newToken != null && newToken.isNotEmpty) {
-                final req = error.requestOptions;
-                req.headers['Authorization'] = 'Bearer $newToken';
-                final clone = await _dio.fetch(req);
-                return handler.resolve(clone);
-              }
-            } catch (_) {
-              // fall through
+    final authInterceptor = InterceptorsWrapper(
+      onRequest: (options, handler) async {
+        final token = await _storage.readAccessToken();
+        if (token != null && token.isNotEmpty) {
+          options.headers['Authorization'] = 'Bearer $token';
+        }
+        handler.next(options);
+      },
+      onError: (error, handler) async {
+        if (error.response?.statusCode == 401 && onRefresh != null) {
+          try {
+            final newToken = await onRefresh();
+            if (newToken != null && newToken.isNotEmpty) {
+              final req = error.requestOptions;
+              req.headers['Authorization'] = 'Bearer $newToken';
+              final clone = await _dio.fetch(req);
+              return handler.resolve(clone);
             }
+          } catch (_) {
+            // fall through
           }
-          handler.next(error);
-        },
-      ),
+        }
+        handler.next(error);
+      },
     );
+
+    _dio.interceptors.add(authInterceptor);
 
     if (kDebugMode) {
       _dio.interceptors.add(
         LogInterceptor(requestBody: true, responseBody: false, error: true),
       );
     }
+
+    // Generated OpenAPI Dio client uses full /api/v1/... paths relative to the server origin.
+    _sdkDio = Dio(
+      BaseOptions(
+        baseUrl: _apiOrigin(Env.apiBaseUrl),
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 30),
+        headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      ),
+    );
+    _sdkDio.interceptors.add(authInterceptor);
+    _sdk = PgApiClient(dio: _sdkDio, interceptors: const []);
   }
 
   late final Dio _dio;
+  late final Dio _sdkDio;
+  late final PgApiClient _sdk;
   final TokenStorage _storage;
 
   Dio get dio => _dio;
+
+  /// Dio instance backing the generated [PgApiClient] (baseUrl without `/api/v1`).
+  Dio get sdkDio => _sdkDio;
+
+  /// Generated OpenAPI Dart Dio client preconfigured with Bearer auth and 401 refresh.
+  PgApiClient get sdk => _sdk;
+
+  /// Execute a generated SDK call and map [DioException] into [ApiException].
+  Future<T?> callSdk<T>(Future<Response<T>> Function(PgApiClient sdk) request) async {
+    try {
+      final res = await request(_sdk);
+      return res.data;
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
 
   String _normalizePath(String path) {
     if (path.startsWith('http://') || path.startsWith('https://')) return path;

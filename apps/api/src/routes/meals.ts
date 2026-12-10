@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import type { PipelineStage } from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
@@ -12,7 +22,7 @@ import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { publishEvent } from '../lib/eventBus.js';
 
-const meals = new Hono();
+const meals = createOpenAPIHono();
 meals.use('*', requireFeature('messFeedbackEnabled'));
 
 /**
@@ -81,7 +91,19 @@ const adminCreateFeedbackSchema = z.strictObject({
 });
 
 // ── POST /meals — admin records feedback for a tenant ─────
-meals.post('/', authGuard, adminOnly, zValidator('json', adminCreateFeedbackSchema), async (c) => {
+registerRoute(
+  meals,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Meals'],
+  summary: 'POST Meals',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(adminCreateFeedbackSchema) },
+  responses: { 201: jsonSuccess('POST Meals created'), 200: jsonSuccess('POST Meals'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
 
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -128,14 +150,22 @@ meals.post('/', authGuard, adminOnly, zValidator('json', adminCreateFeedbackSche
   });
 
   return c.json({ success: true, data: feedback }, 201);
-});
+},
+);
 
 // ── POST /meals/feedback ────────────────────────────────
-meals.post(
-  '/feedback',
-  authGuard,
-  tenantOnly,
-  zValidator('json', createFeedbackSchema),
+registerRoute(
+  meals,
+  createRoute({
+  method: 'post',
+  path: '/feedback',
+  tags: ['Meals'],
+  summary: 'POST Meals /feedback',
+  security: bearerSecurity,
+  middleware: [authGuard, tenantOnly] as const,
+  request: { ...jsonBody(createFeedbackSchema) },
+  responses: { 201: jsonSuccess('POST Meals /feedback created'), 200: jsonSuccess('POST Meals /feedback'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const body = c.req.valid('json');
 
@@ -183,7 +213,19 @@ meals.post(
 );
 
 // ── GET /meals/feedback/summary ─────────────────────────
-meals.get('/feedback/summary', authGuard, adminOnly, async (c) => {
+registerRoute(
+  meals,
+  createRoute({
+  method: 'get',
+  path: '/feedback/summary',
+  tags: ['Meals'],
+  summary: 'GET Meals /feedback/summary',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ dateFrom: z.string().optional(), dateTo: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Meals /feedback/summary'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const matchFilter: Record<string, unknown> = {};
 
   const dateFrom = c.req.query('dateFrom');
@@ -222,10 +264,23 @@ meals.get('/feedback/summary', authGuard, adminOnly, async (c) => {
   }));
 
   return c.json({ success: true, data });
-});
+},
+);
 
 // ── GET /meals/feedback/my ──────────────────────────────
-meals.get('/feedback/my', authGuard, tenantOnly, async (c) => {
+registerRoute(
+  meals,
+  createRoute({
+  method: 'get',
+  path: '/feedback/my',
+  tags: ['Meals'],
+  summary: 'GET Meals /feedback/my',
+  security: bearerSecurity,
+  middleware: [authGuard, tenantOnly] as const,
+  request: { query: z.object({ page: z.string().optional(), limit: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Meals /feedback/my'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const userId = c.get('user').sub;
 
   const tenant = await Tenant.findOne(safeFilter({ userId })).lean();
@@ -256,10 +311,23 @@ meals.get('/feedback/my', authGuard, tenantOnly, async (c) => {
       totalPages: Math.ceil(total / limit),
     },
   });
-});
+},
+);
 
 // ── GET /meals/feedback ─────────────────────────────────
-meals.get('/feedback', authGuard, adminOnly, async (c) => {
+registerRoute(
+  meals,
+  createRoute({
+  method: 'get',
+  path: '/feedback',
+  tags: ['Meals'],
+  summary: 'GET Meals /feedback',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery, date: z.string().optional(), mealType: z.string().optional(), status: z.string().optional(), rating: z.string().optional(), search: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Meals /feedback', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const filter: Record<string, unknown> = {};
 
   const date = c.req.query('date');
@@ -341,10 +409,23 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
       totalPages: Math.ceil(total / limit),
     },
   });
-});
+},
+);
 
 // ── GET /meals/:id ──────────────────────────────────────
-meals.get('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  meals,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Meals'],
+  summary: 'GET Meals /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Meals /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid meal feedback ID');
 
@@ -368,16 +449,20 @@ meals.get('/:id', authGuard, adminOnly, async (c) => {
     success: true,
     data: mapMealFeedback(feedback as unknown as Record<string, unknown>),
   });
-});
+},
+);
 
 // ── PUT /meals/:id ──────────────────────────────────────
-meals.put(
-  '/:id',
-  authGuard,
-  adminOnly,
-  zValidator(
-    'json',
-    z.strictObject({
+registerRoute(
+  meals,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Meals'],
+  summary: 'PUT Meals /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(z.strictObject({
       mealType: z.enum(['breakfast', 'lunch', 'dinner']).optional(),
       rating: z.number().int().min(1).max(5).optional(),
       comment: z.string().max(500).optional(),
@@ -385,8 +470,9 @@ meals.put(
       categories: z
         .array(z.enum(['taste', 'variety', 'quantity', 'cleanliness', 'service']))
         .optional(),
-    }),
-  ),
+    })) },
+  responses: { 200: jsonSuccess('PUT Meals /:id'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const id = c.req.param('id');
     if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid meal feedback ID');
@@ -430,7 +516,19 @@ meals.put(
 );
 
 // ── DELETE /meals/:id ───────────────────────────────────
-meals.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  meals,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Meals'],
+  summary: 'DELETE Meals /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Meals /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = c.req.param('id');
   if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid meal feedback ID');
   const feedback = await MealFeedback.findByIdAndDelete(id);
@@ -452,6 +550,7 @@ meals.delete('/:id', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: { message: 'Meal feedback deleted' } });
-});
+},
+);
 
 export default meals;

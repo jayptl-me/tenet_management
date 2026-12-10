@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { notFound, parsePagination, conflict } from '../lib/routeUtils.js';
@@ -9,7 +19,7 @@ import { todayInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 
-const menus = new Hono();
+const menus = createOpenAPIHono();
 // Menus are the mess surface: honor the mess feedback flag like meals routes do.
 menus.use('*', requireFeature('messFeedbackEnabled'));
 
@@ -41,15 +51,39 @@ function withMenuFlags<T extends { date?: string }>(menu: T) {
 }
 
 // ── GET /menus/today ────────────────────────────────────
-menus.get('/today', authGuard, async (c) => {
+registerRoute(
+  menus,
+  createRoute({
+  method: 'get',
+  path: '/today',
+  tags: ['Menus'],
+  summary: 'GET Menus /today',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  responses: { 200: jsonSuccess('GET Menus /today'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const today = todayInTZ();
   const menu = await DailyMenu.findOne({ date: today }).lean();
   if (!menu) return notFound(c, "Today's menu");
   return c.json({ success: true, data: withMenuFlags(menu as { date?: string }) });
-});
+},
+);
 
 // ── GET /menus ──────────────────────────────────────────
-menus.get('/', authGuard, async (c) => {
+registerRoute(
+  menus,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Menus'],
+  summary: 'GET Menus',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { query: z.object({ ...paginationQuery, fromDate: z.string().optional(), toDate: z.string().optional(), isActive: z.string().optional(), search: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Menus', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
   const isActive = c.req.query('isActive');
@@ -122,10 +156,23 @@ menus.get('/', authGuard, async (c) => {
       totalPages: Math.ceil(total / limit),
     },
   });
-});
+},
+);
 
 // ── POST /menus ─────────────────────────────────────────
-menus.post('/', authGuard, adminOnly, zValidator('json', menuDaySchema), async (c) => {
+registerRoute(
+  menus,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Menus'],
+  summary: 'POST Menus',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(menuDaySchema) },
+  responses: { 201: jsonSuccess('POST Menus created'), 200: jsonSuccess('POST Menus'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const today = todayInTZ();
 
@@ -163,10 +210,23 @@ menus.post('/', authGuard, adminOnly, zValidator('json', menuDaySchema), async (
     }
     throw err;
   }
-});
+},
+);
 
 // ── GET /menus/:id ──────────────────────────────────────────
-menus.get('/:id', authGuard, async (c) => {
+registerRoute(
+  menus,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Menus'],
+  summary: 'GET Menus /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Menus /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = c.req.param('id');
   // Support date-string lookup as well as ObjectId
   const menu = /^\d{4}-\d{2}-\d{2}$/.test(id)
@@ -174,10 +234,23 @@ menus.get('/:id', authGuard, async (c) => {
     : await DailyMenu.findById(id).lean();
   if (!menu) return notFound(c, 'Daily menu');
   return c.json({ success: true, data: withMenuFlags(menu as { date?: string }) });
-});
+},
+);
 
 // ── PUT /menus/:id ──────────────────────────────────────
-menus.put('/:id', authGuard, adminOnly, zValidator('json', menuDaySchema), async (c) => {
+registerRoute(
+  menus,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Menus'],
+  summary: 'PUT Menus /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(menuDaySchema) },
+  responses: { 200: jsonSuccess('PUT Menus /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = c.req.param('id');
   const body = c.req.valid('json');
 
@@ -241,10 +314,23 @@ menus.put('/:id', authGuard, adminOnly, zValidator('json', menuDaySchema), async
     }
     throw err;
   }
-});
+},
+);
 
 // ── DELETE /menus/:id ───────────────────────────────────
-menus.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  menus,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Menus'],
+  summary: 'DELETE Menus /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Menus /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = c.req.param('id');
   const adminUserId = (c.get('user') as { sub?: string })?.sub ?? 'system';
 
@@ -276,6 +362,7 @@ menus.delete('/:id', authGuard, adminOnly, async (c) => {
     userAgent: c.req.header('user-agent'),
   });
   return c.json({ success: true, data: { message: 'Daily menu deleted' } });
-});
+},
+);
 
 export default menus;

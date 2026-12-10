@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Tenant } from '../models/tenant.js';
 import { Guardian } from '../models/guardian.js';
@@ -79,11 +89,23 @@ function mapRecord(doc: Record<string, unknown>) {
 
 // ── Router ───────────────────────────────────────────────
 
-const attendance = new Hono();
+const attendance = createOpenAPIHono();
 attendance.use('*', requireFeature('attendanceEnabled'));
 
 // ── POST /attendance/check-in — tenant self check-in ────
-attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async (c) => {
+registerRoute(
+  attendance,
+  createRoute({
+  method: 'post',
+  path: '/check-in',
+  tags: ['Attendance'],
+  summary: 'POST Attendance /check-in',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { ...jsonBody(checkInSchema) },
+  responses: { 200: jsonSuccess('POST Attendance /check-in'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const authUser = c.get('user');
 
@@ -164,10 +186,23 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
     }
     throw err;
   }
-});
+},
+);
 
 // ── POST /attendance/check-out — tenant self check-out ──
-attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), async (c) => {
+registerRoute(
+  attendance,
+  createRoute({
+  method: 'post',
+  path: '/check-out',
+  tags: ['Attendance'],
+  summary: 'POST Attendance /check-out',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { ...jsonBody(checkOutSchema) },
+  responses: { 200: jsonSuccess('POST Attendance /check-out'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const authUser = c.get('user');
 
@@ -226,10 +261,23 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
     .lean();
 
   return c.json({ success: true, data: mapRecord(updated as unknown as Record<string, unknown>) });
-});
+},
+);
 
 // ── POST /attendance/manual — admin manual marking ──────
-attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema), async (c) => {
+registerRoute(
+  attendance,
+  createRoute({
+  method: 'post',
+  path: '/manual',
+  tags: ['Attendance'],
+  summary: 'POST Attendance /manual',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(manualSchema) },
+  responses: { 200: jsonSuccess('POST Attendance /manual'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const authUser = c.get('user');
 
@@ -288,12 +336,25 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
     }
     throw err;
   }
-});
+},
+);
 
 const ymdRegex = /^\d{4}-\d{2}-\d{2}$/;
 
 // ── GET /attendance — admin paginated list ──────────────
-attendance.get('/', authGuard, adminOnly, async (c) => {
+registerRoute(
+  attendance,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Attendance'],
+  summary: 'GET Attendance',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery, status: z.string().optional(), date: z.string().optional(), fromDate: z.string().optional(), toDate: z.string().optional(), method: z.string().optional(), tenantId: z.string().optional(), search: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Attendance', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { page, limit } = parsePagination(c);
   const status = c.req.query('status');
   const date = c.req.query('date');
@@ -399,10 +460,22 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
     data: mapped,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /attendance/today — today's summary ─────────────
-attendance.get('/today', authGuard, adminOnly, async (c) => {
+registerRoute(
+  attendance,
+  createRoute({
+  method: 'get',
+  path: '/today',
+  tags: ['Attendance'],
+  summary: 'GET Attendance /today',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: { 200: jsonSuccess('GET Attendance /today'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const date = today();
 
   const records = await AttendanceRecord.find(safeFilter({ date }))
@@ -433,10 +506,23 @@ attendance.get('/today', authGuard, adminOnly, async (c) => {
       records: mapped,
     },
   });
-});
+},
+);
 
 // ── GET /attendance/my — tenant's own attendance history ─
-attendance.get('/my', authGuard, async (c) => {
+registerRoute(
+  attendance,
+  createRoute({
+  method: 'get',
+  path: '/my',
+  tags: ['Attendance'],
+  summary: 'GET Attendance /my',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { query: z.object({ ...paginationQuery, fromDate: z.string().optional(), toDate: z.string().optional(), status: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Attendance /my', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const authUser = c.get('user');
   const { page, limit } = parsePagination(c);
   const fromDate = c.req.query('fromDate');
@@ -487,10 +573,23 @@ attendance.get('/my', authGuard, async (c) => {
     data: mapped,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /attendance/summary — per-day status counts for calendar ─
-attendance.get('/summary', authGuard, async (c) => {
+registerRoute(
+  attendance,
+  createRoute({
+  method: 'get',
+  path: '/summary',
+  tags: ['Attendance'],
+  summary: 'GET Attendance /summary',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { query: z.object({ fromDate: z.string().optional(), toDate: z.string().optional(), tenantId: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Attendance /summary'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const authUser = c.get('user');
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
@@ -558,10 +657,23 @@ attendance.get('/summary', authGuard, async (c) => {
   }
 
   return c.json({ success: true, data: { fromDate, toDate, tenantId: tenantId ?? null, days } });
-});
+},
+);
 
 // ── GET /attendance/:id — single record ─────────────────
-attendance.get('/:id', authGuard, async (c) => {
+registerRoute(
+  attendance,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Attendance'],
+  summary: 'GET Attendance /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Attendance /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid attendance ID');
 
@@ -612,7 +724,8 @@ attendance.get('/:id', authGuard, async (c) => {
   }
 
   return c.json({ success: true, data: mapRecord(record as unknown as Record<string, unknown>) });
-});
+},
+);
 
 const updateAttendanceSchema = z.strictObject({
   date: z
@@ -647,11 +760,18 @@ function parseTimeOnDate(dateStr: string, timeStr: string): Date | null {
 }
 
 // ── PUT /attendance/:id — admin correction ──────────────
-attendance.put(
-  '/:id',
-  authGuard,
-  adminOnly,
-  zValidator('json', updateAttendanceSchema),
+registerRoute(
+  attendance,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Attendance'],
+  summary: 'PUT Attendance /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateAttendanceSchema) },
+  responses: { 200: jsonSuccess('PUT Attendance /:id'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid attendance ID');
@@ -705,7 +825,19 @@ attendance.put(
 );
 
 // ── DELETE /attendance/:id — admin deletes a record ─────
-attendance.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  attendance,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Attendance'],
+  summary: 'DELETE Attendance /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Attendance /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid attendance ID');
   const authUser = c.get('user');
@@ -727,6 +859,7 @@ attendance.delete('/:id', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: { message: 'Attendance record deleted' } });
-});
+},
+);
 
 export default attendance;

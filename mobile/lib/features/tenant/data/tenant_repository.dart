@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pg_api_client/pg_api_client.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
@@ -35,16 +36,21 @@ class TenantRepository {
     required String priority,
     List<String>? photos,
   }) async {
+    final priorityEnum = ApiV1ComplaintsPostRequestPriorityEnum.values.firstWhere(
+      (e) => e.value == priority,
+      orElse: () => ApiV1ComplaintsPostRequestPriorityEnum.medium,
+    );
+    final payload = ApiV1ComplaintsPostRequest(
+      roomId: roomId,
+      title: title,
+      description: description,
+      category: category,
+      priority: priorityEnum,
+      photos: (photos != null && photos.isNotEmpty) ? photos : null,
+    );
     await _api.postJson(
       'complaints',
-      body: {
-        'roomId': roomId,
-        'title': title,
-        'description': description,
-        'category': category,
-        'priority': priority,
-        if (photos != null && photos.isNotEmpty) 'photos': photos,
-      },
+      body: payload.toJson(),
       parse: (_) => null,
     );
   }
@@ -65,14 +71,15 @@ class TenantRepository {
     required String utrNumber,
     String? screenshotUrl,
   }) async {
+    final trimmedUrl = screenshotUrl?.trim();
+    final payload = ApiV1PaymentsSubmitUtrPostRequest(
+      invoiceId: invoiceId,
+      utrNumber: utrNumber.trim().toUpperCase(),
+      screenshotUrl: (trimmedUrl != null && trimmedUrl.isNotEmpty) ? trimmedUrl : null,
+    );
     await _api.postJson(
       'payments/submit-utr',
-      body: {
-        'invoiceId': invoiceId,
-        'utrNumber': utrNumber.trim().toUpperCase(),
-        if (screenshotUrl != null && screenshotUrl.trim().isNotEmpty)
-          'screenshotUrl': screenshotUrl.trim(),
-      },
+      body: payload.toJson(),
       parse: (_) => null,
     );
   }

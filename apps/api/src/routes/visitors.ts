@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
@@ -10,7 +20,7 @@ import mongoose from 'mongoose';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
-const visitors = new Hono();
+const visitors = createOpenAPIHono();
 visitors.use('*', requireFeature('visitorManagementEnabled'));
 
 // ── Schemas ─────────────────────────────────────────────
@@ -48,7 +58,19 @@ function mapVisitor(doc: Record<string, unknown>) {
 }
 
 // ── POST /visitors — admin or tenant ────────────────────
-visitors.post('/', authGuard, zValidator('json', createVisitorSchema), async (c) => {
+registerRoute(
+  visitors,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Visitors'],
+  summary: 'POST Visitors',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { ...jsonBody(createVisitorSchema) },
+  responses: { 200: jsonSuccess('POST Visitors'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const user = c.get('user');
   const role = user?.role;
@@ -119,7 +141,8 @@ visitors.post('/', authGuard, zValidator('json', createVisitorSchema), async (c)
     { success: true, data: mapVisitor(populated as unknown as Record<string, unknown>) },
     201,
   );
-});
+},
+);
 
 // ── GET /visitors ───────────────────────────────────────
 // Populates host tenant identity + room/bed/floor context so admin list, CSV
@@ -137,7 +160,19 @@ const visitorTenantPopulate = {
   ],
 };
 
-visitors.get('/', authGuard, adminOnly, async (c) => {
+registerRoute(
+  visitors,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Visitors'],
+  summary: 'GET Visitors',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery, status: z.string().optional(), tenantId: z.string().optional(), search: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Visitors', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const filter: Record<string, unknown> = {};
 
   const status = c.req.query('status');
@@ -179,10 +214,22 @@ visitors.get('/', authGuard, adminOnly, async (c) => {
       totalPages: Math.ceil(total / limit),
     },
   });
-});
+},
+);
 
 // ── GET /visitors/my — static before /:id ────────────────
-visitors.get('/my', authGuard, tenantOnly, async (c) => {
+registerRoute(
+  visitors,
+  createRoute({
+  method: 'get',
+  path: '/my',
+  tags: ['Visitors'],
+  summary: 'GET Visitors /my',
+  security: bearerSecurity,
+  middleware: [authGuard, tenantOnly] as const,
+  responses: { 200: jsonSuccess('GET Visitors /my'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   const tenant = await Tenant.findOne(safeFilter({ userId: user.sub, isActive: true })).lean();
 
@@ -197,10 +244,23 @@ visitors.get('/my', authGuard, tenantOnly, async (c) => {
   const data = (raw as unknown[]).map((d) => mapVisitor(d as Record<string, unknown>));
 
   return c.json({ success: true, data });
-});
+},
+);
 
 // ── GET /visitors/:id ─────────────────────────────────
-visitors.get('/:id', authGuard, async (c) => {
+registerRoute(
+  visitors,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Visitors'],
+  summary: 'GET Visitors /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Visitors /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid visitor ID');
 
@@ -248,10 +308,23 @@ visitors.get('/:id', authGuard, async (c) => {
     success: true,
     data: mapVisitor(visitor as unknown as Record<string, unknown>),
   });
-});
+},
+);
 
 // ── POST /visitors/:id/approve ──────────────────────────
-visitors.post('/:id/approve', authGuard, adminOnly, async (c) => {
+registerRoute(
+  visitors,
+  createRoute({
+  method: 'post',
+  path: '/{id}/approve',
+  tags: ['Visitors'],
+  summary: 'POST Visitors /:id/approve',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('POST Visitors /:id/approve'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid visitor ID');
 
@@ -296,10 +369,23 @@ visitors.post('/:id/approve', authGuard, adminOnly, async (c) => {
     success: true,
     data: mapVisitor(updated as unknown as Record<string, unknown>),
   });
-});
+},
+);
 
 // ── POST /visitors/:id/arrive ───────────────────────────
-visitors.post('/:id/arrive', authGuard, async (c) => {
+registerRoute(
+  visitors,
+  createRoute({
+  method: 'post',
+  path: '/{id}/arrive',
+  tags: ['Visitors'],
+  summary: 'POST Visitors /:id/arrive',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('POST Visitors /:id/arrive'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid visitor ID');
 
@@ -363,10 +449,23 @@ visitors.post('/:id/arrive', authGuard, async (c) => {
   });
 
   return c.json({ success: true, data: mapVisitor(updated as unknown as Record<string, unknown>) });
-});
+},
+);
 
 // ── POST /visitors/:id/depart ───────────────────────────
-visitors.post('/:id/depart', authGuard, async (c) => {
+registerRoute(
+  visitors,
+  createRoute({
+  method: 'post',
+  path: '/{id}/depart',
+  tags: ['Visitors'],
+  summary: 'POST Visitors /:id/depart',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('POST Visitors /:id/depart'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid visitor ID');
 
@@ -430,11 +529,24 @@ visitors.post('/:id/depart', authGuard, async (c) => {
   });
 
   return c.json({ success: true, data: mapVisitor(updated as unknown as Record<string, unknown>) });
-});
+},
+);
 
 // ── POST /visitors/:id/cancel ───────────────────────────
 // FSM: expected -> cancelled (only). Re-open via /approve.
-visitors.post('/:id/cancel', authGuard, async (c) => {
+registerRoute(
+  visitors,
+  createRoute({
+  method: 'post',
+  path: '/{id}/cancel',
+  tags: ['Visitors'],
+  summary: 'POST Visitors /:id/cancel',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('POST Visitors /:id/cancel'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid visitor ID');
 
@@ -495,10 +607,23 @@ visitors.post('/:id/cancel', authGuard, async (c) => {
   });
 
   return c.json({ success: true, data: mapVisitor(updated as unknown as Record<string, unknown>) });
-});
+},
+);
 
 // ── PUT /visitors/:id ───────────────────────────────────
-visitors.put('/:id', authGuard, adminOnly, zValidator('json', updateVisitorSchema), async (c) => {
+registerRoute(
+  visitors,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Visitors'],
+  summary: 'PUT Visitors /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateVisitorSchema) },
+  responses: { 200: jsonSuccess('PUT Visitors /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid visitor ID');
 
@@ -531,10 +656,23 @@ visitors.put('/:id', authGuard, adminOnly, zValidator('json', updateVisitorSchem
     success: true,
     data: mapVisitor(visitor as unknown as Record<string, unknown>),
   });
-});
+},
+);
 
 // ── DELETE /visitors/:id ────────────────────────────────
-visitors.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  visitors,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Visitors'],
+  summary: 'DELETE Visitors /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Visitors /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = c.req.param('id');
   if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid visitor ID');
   const user = c.get('user');
@@ -550,6 +688,7 @@ visitors.delete('/:id', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: { message: 'Visitor deleted' } });
-});
+},
+);
 
 export default visitors;

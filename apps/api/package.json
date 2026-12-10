@@ -13,12 +13,15 @@
     "test:watch": "vitest",
     "seed": "bun run src/scripts/seed.ts",
     "seed:dashboard": "bun run src/scripts/seed-dashboard-telemetry.ts",
+    "openapi:export": "bun run src/scripts/export-openapi.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@hono/zod-openapi": "^0.19.10",
     "@hono/zod-validator": "^0.4.0",
     "@pg/types": "workspace:*",
     "@react-pdf/renderer": "^4.5.0",
+    "@scalar/hono-api-reference": "^0.12.31",
     "bcryptjs": "^2.4.3",
     "chroma-js": "^3.1.0",
     "cloudinary": "^2.5.0",
@@ -44,6 +47,7 @@
     "@types/react": "19.2.17",
     "@types/uuid": "^10.0.0",
     "mongodb-memory-server": "11.2.0",
+    "@scalar/openapi-parser": "^0.29.35",
     "typescript": "^7.0.0",
     "vitest": "^3.0.0"
   }

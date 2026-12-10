@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import mongoose from 'mongoose';
 import crypto from 'node:crypto';
 import { Guardian } from '../models/guardian.js';
@@ -105,11 +115,23 @@ function mapGuardian(doc: Record<string, unknown>) {
 
 // ── Router ───────────────────────────────────────────────
 
-const guardians = new Hono();
+const guardians = createOpenAPIHono();
 guardians.use('/me/*', requireFeature('guardianPortalEnabled'));
 
 // ── POST /guardians — create guardian (admin only) ──────
-guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchema), async (c) => {
+registerRoute(
+  guardians,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Guardians'],
+  summary: 'POST Guardians',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(createGuardianSchema) },
+  responses: { 200: jsonSuccess('POST Guardians'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   // Plain temporary password — User pre-save hashes passwordHash field
   const temporaryPassword = crypto.randomBytes(4).toString('hex') + 'A1!';
@@ -235,10 +257,23 @@ guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchem
   } finally {
     session.endSession();
   }
-});
+},
+);
 
 // ── GET /guardians — admin paginated list ───────────────
-guardians.get('/', authGuard, adminOnly, async (c) => {
+registerRoute(
+  guardians,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Guardians'],
+  summary: 'GET Guardians',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery, search: z.string().optional(), tenantId: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Guardians', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { page, limit } = parsePagination(c);
   const search = c.req.query('search');
   const tenantIdQ = c.req.query('tenantId');
@@ -283,11 +318,23 @@ guardians.get('/', authGuard, adminOnly, async (c) => {
     data: mapped,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /guardians/me/ward — guardian views linked tenant
 // Static paths MUST be registered before /:id
-guardians.get('/me/ward', authGuard, async (c) => {
+registerRoute(
+  guardians,
+  createRoute({
+  method: 'get',
+  path: '/me/ward',
+  tags: ['Guardians'],
+  summary: 'GET Guardians /me/ward',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  responses: { 200: jsonSuccess('GET Guardians /me/ward'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const authUser = c.get('user');
 
   if (authUser?.role !== 'guardian') {
@@ -367,10 +414,23 @@ guardians.get('/me/ward', authGuard, async (c) => {
       duesSummary,
     },
   });
-});
+},
+);
 
 // ── GET /guardians/me/ward/attendance ───────────────────
-guardians.get('/me/ward/attendance', authGuard, requireFeature('attendanceEnabled'), async (c) => {
+registerRoute(
+  guardians,
+  createRoute({
+  method: 'get',
+  path: '/me/ward/attendance',
+  tags: ['Guardians'],
+  summary: 'GET Guardians /me/ward/attendance',
+  security: bearerSecurity,
+  middleware: [authGuard, requireFeature('attendanceEnabled')] as const,
+  request: { query: z.object({ ...paginationQuery, fromDate: z.string().optional(), toDate: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Guardians /me/ward/attendance', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const authUser = c.get('user');
   const { page, limit } = parsePagination(c);
 
@@ -429,10 +489,23 @@ guardians.get('/me/ward/attendance', authGuard, requireFeature('attendanceEnable
     data: mapped,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /guardians/:id — single guardian ────────────────
-guardians.get('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  guardians,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Guardians'],
+  summary: 'GET Guardians /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Guardians /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid guardian ID');
 
@@ -457,10 +530,23 @@ guardians.get('/:id', authGuard, adminOnly, async (c) => {
     success: true,
     data: mapGuardian(guardian as unknown as Record<string, unknown>),
   });
-});
+},
+);
 
 // ── PUT /guardians/:id — update guardian ────────────────
-guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSchema), async (c) => {
+registerRoute(
+  guardians,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Guardians'],
+  summary: 'PUT Guardians /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateGuardianSchema) },
+  responses: { 200: jsonSuccess('PUT Guardians /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid guardian ID');
 
@@ -516,10 +602,23 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
     success: true,
     data: mapGuardian(guardian as unknown as Record<string, unknown>),
   });
-});
+},
+);
 
 // ── DELETE /guardians/:id — deactivate guardian and User ─
-guardians.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  guardians,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Guardians'],
+  summary: 'DELETE Guardians /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Guardians /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid guardian ID');
   const authUser = c.get('user');
@@ -554,6 +653,7 @@ guardians.delete('/:id', authGuard, adminOnly, async (c) => {
       userDeactivated: !!userResult,
     },
   });
-});
+},
+);
 
 export default guardians;

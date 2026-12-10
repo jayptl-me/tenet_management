@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
@@ -19,7 +29,7 @@ import { Room } from '../models/room.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 
-const washingMachines = new Hono();
+const washingMachines = createOpenAPIHono();
 washingMachines.use('*', requireFeature('laundryEnabled'));
 
 // ── Schemas ─────────────────────────────────────────────
@@ -88,7 +98,19 @@ async function resolveTenantFloorId(userSub: string): Promise<string | null> {
 }
 
 // ── GET /washing-machines ──────────────────────────────
-washingMachines.get('/', authGuard, async (c) => {
+registerRoute(
+  washingMachines,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['WashingMachines'],
+  summary: 'GET WashingMachines',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { query: z.object({ ...paginationQuery, floorId: z.string().optional(), status: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET WashingMachines', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const filter: Record<string, unknown> = {};
 
   const floorIdQ = c.req.query('floorId');
@@ -145,11 +167,24 @@ washingMachines.get('/', authGuard, async (c) => {
     data: (data as unknown as Record<string, unknown>[]).map(mapMachine),
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /washing-machines/floor/:floorId ───────────────
 // All machines on a floor with current-user info — used by Flutter and admin grid
-washingMachines.get('/floor/:floorId', authGuard, async (c) => {
+registerRoute(
+  washingMachines,
+  createRoute({
+  method: 'get',
+  path: '/floor/{floorId}',
+  tags: ['WashingMachines'],
+  summary: 'GET WashingMachines /floor/:floorId',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: z.object({ floorId: z.string().min(1).openapi({ param: { name: 'floorId', in: 'path' } }) }) },
+  responses: { 200: jsonSuccess('GET WashingMachines /floor/:floorId'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const floorId = parseId(c.req.param('floorId'));
   if (!floorId) return badRequest(c, 'Invalid floor ID');
 
@@ -193,10 +228,23 @@ washingMachines.get('/floor/:floorId', authGuard, async (c) => {
       machines: (data as unknown as Record<string, unknown>[]).map(mapMachine),
     },
   });
-});
+},
+);
 
 // ── GET /washing-machines/:id ──────────────────────────
-washingMachines.get('/:id', authGuard, async (c) => {
+registerRoute(
+  washingMachines,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['WashingMachines'],
+  summary: 'GET WashingMachines /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET WashingMachines /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid machine ID');
 
@@ -213,10 +261,23 @@ washingMachines.get('/:id', authGuard, async (c) => {
   if (!machine) return notFound(c, 'Washing machine');
 
   return c.json({ success: true, data: mapMachine(machine as unknown as Record<string, unknown>) });
-});
+},
+);
 
 // ── POST /washing-machines ────────────────────────────
-washingMachines.post('/', authGuard, adminOnly, zValidator('json', createSchema), async (c) => {
+registerRoute(
+  washingMachines,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['WashingMachines'],
+  summary: 'POST WashingMachines',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(createSchema) },
+  responses: { 200: jsonSuccess('POST WashingMachines'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const user = c.get('user');
 
@@ -267,10 +328,23 @@ washingMachines.post('/', authGuard, adminOnly, zValidator('json', createSchema)
     }
     throw err;
   }
-});
+},
+);
 
 // ── PUT /washing-machines/:id ──────────────────────────
-washingMachines.put('/:id', authGuard, adminOnly, zValidator('json', updateSchema), async (c) => {
+registerRoute(
+  washingMachines,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['WashingMachines'],
+  summary: 'PUT WashingMachines /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateSchema) },
+  responses: { 200: jsonSuccess('PUT WashingMachines /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid machine ID');
 
@@ -324,10 +398,23 @@ washingMachines.put('/:id', authGuard, adminOnly, zValidator('json', updateSchem
     }
     throw err;
   }
-});
+},
+);
 
 // ── POST /washing-machines/:id/claim — tenant claims a machine ──
-washingMachines.post('/:id/claim', authGuard, zValidator('json', claimSchema), async (c) => {
+registerRoute(
+  washingMachines,
+  createRoute({
+  method: 'post',
+  path: '/{id}/claim',
+  tags: ['WashingMachines'],
+  summary: 'POST WashingMachines /:id/claim',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam, ...jsonBody(claimSchema) },
+  responses: { 200: jsonSuccess('POST WashingMachines /:id/claim'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid machine ID');
 
@@ -431,10 +518,23 @@ washingMachines.post('/:id/claim', authGuard, zValidator('json', claimSchema), a
     data: mapMachine(machine as unknown as Record<string, unknown>),
     meta: { timerEndsAt: timerEnds.toISOString() },
   });
-});
+},
+);
 
 // ── POST /washing-machines/:id/release — tenant / admin releases ──
-washingMachines.post('/:id/release', authGuard, async (c) => {
+registerRoute(
+  washingMachines,
+  createRoute({
+  method: 'post',
+  path: '/{id}/release',
+  tags: ['WashingMachines'],
+  summary: 'POST WashingMachines /:id/release',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('POST WashingMachines /:id/release'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid machine ID');
 
@@ -486,10 +586,23 @@ washingMachines.post('/:id/release', authGuard, async (c) => {
     success: true,
     data: mapMachine(populated as unknown as Record<string, unknown>),
   });
-});
+},
+);
 
 // ── DELETE /washing-machines/:id ──────────────────────
-washingMachines.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  washingMachines,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['WashingMachines'],
+  summary: 'DELETE WashingMachines /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE WashingMachines /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid machine ID');
 
@@ -519,6 +632,7 @@ washingMachines.delete('/:id', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: { message: 'Washing machine deleted' } });
-});
+},
+);
 
 export default washingMachines;

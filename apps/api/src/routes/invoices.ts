@@ -1,6 +1,17 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  pdfSuccess,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import mongoose from 'mongoose';
 import ReactPDF from '@react-pdf/renderer';
 import React from 'react';
@@ -29,7 +40,7 @@ type CountFn = (filter: Record<string, unknown>) => Promise<number>;
 const invoiceCountDocs = Invoice.countDocuments.bind(Invoice) as unknown as CountFn;
 const tenantFindOne = Tenant.findOne.bind(Tenant) as unknown as FindOneFn;
 
-const invoices = new Hono();
+const invoices = createOpenAPIHono();
 
 // ── Schemas ─────────────────────────────────────────────
 const generateBulkSchema = z.strictObject({
@@ -51,7 +62,19 @@ const generateSingleSchema = z.strictObject({
 });
 
 // ── GET /invoices ───────────────────────────────────────
-invoices.get('/', authGuard, adminOnly, async (c) => {
+registerRoute(
+  invoices,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Invoices'],
+  summary: 'GET Invoices',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery, month: z.string().optional(), status: z.string().optional(), tenantId: z.string().optional(), search: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Invoices', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { page, limit, sort, order, skip } = parsePagination(c);
   const month = c.req.query('month');
   const status = c.req.query('status');
@@ -131,10 +154,23 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
     data,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /invoices/status-counts ─────────────────────────
-invoices.get('/status-counts', authGuard, adminOnly, async (c) => {
+registerRoute(
+  invoices,
+  createRoute({
+  method: 'get',
+  path: '/status-counts',
+  tags: ['Invoices'],
+  summary: 'GET Invoices /status-counts',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ month: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Invoices /status-counts'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const month = c.req.query('month');
   const match: Record<string, unknown> = {};
   if (month) match.month = month;
@@ -164,10 +200,23 @@ invoices.get('/status-counts', authGuard, adminOnly, async (c) => {
   counts.all = total;
 
   return c.json({ success: true, data: counts });
-});
+},
+);
 
 // ── GET /invoices/preview-bulk ──────────────────────────
-invoices.get('/preview-bulk', authGuard, adminOnly, async (c) => {
+registerRoute(
+  invoices,
+  createRoute({
+  method: 'get',
+  path: '/preview-bulk',
+  tags: ['Invoices'],
+  summary: 'GET Invoices /preview-bulk',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ month: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Invoices /preview-bulk'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const month = c.req.query('month');
   if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     return badRequest(c, 'month query parameter must be YYYY-MM format', 'INVALID_MONTH');
@@ -200,10 +249,22 @@ invoices.get('/preview-bulk', authGuard, adminOnly, async (c) => {
       estimatedTotalAmount,
     },
   });
-});
+},
+);
 
 // ── GET /invoices/my ────────────────────────────────────
-invoices.get('/my', authGuard, tenantOnly, async (c) => {
+registerRoute(
+  invoices,
+  createRoute({
+  method: 'get',
+  path: '/my',
+  tags: ['Invoices'],
+  summary: 'GET Invoices /my',
+  security: bearerSecurity,
+  middleware: [authGuard, tenantOnly] as const,
+  responses: { 200: jsonSuccess('GET Invoices /my'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const userId = c.get('user').sub;
   const tenantRaw = await tenantFindOne(safeFilter({ userId }));
   if (!tenantRaw) return notFound(c, 'Tenant profile');
@@ -215,7 +276,8 @@ invoices.get('/my', authGuard, tenantOnly, async (c) => {
     .lean() as unknown);
 
   return c.json({ success: true, data });
-});
+},
+);
 
 /** Check role-based access to an invoice. Admin can access all; tenant can access own; guardian can access ward. */
 async function canAccessInvoice(
@@ -250,11 +312,18 @@ async function canAccessInvoice(
 }
 
 // ── POST /invoices/generate-bulk ────────────────────────
-invoices.post(
-  '/generate-bulk',
-  authGuard,
-  adminOnly,
-  zValidator('json', generateBulkSchema),
+registerRoute(
+  invoices,
+  createRoute({
+  method: 'post',
+  path: '/generate-bulk',
+  tags: ['Invoices'],
+  summary: 'POST Invoices /generate-bulk',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(generateBulkSchema) },
+  responses: { 200: jsonSuccess('POST Invoices /generate-bulk'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const { month } = c.req.valid('json');
     const user = c.get('user');
@@ -282,7 +351,18 @@ invoices.post(
 // ── GET /invoices/aging — AR aging buckets (admin) ──────
 // Outstanding (unpaid, non-cancelled) invoices bucketed by days past due:
 // current, 1-30, 31-60, 61-90, 90+ with counts and outstanding totals.
-invoices.get('/aging', authGuard, adminOnly, async (c) => {
+registerRoute(
+  invoices,
+  createRoute({
+  method: 'get',
+  path: '/aging',
+  tags: ['Invoices'],
+  summary: 'GET Invoices /aging',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: { 200: jsonSuccess('GET Invoices /aging'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const outstanding = (await Invoice.find(
     safeFilter({ status: { $in: ['sent', 'partial', 'overdue'] } }),
   )
@@ -343,14 +423,22 @@ invoices.get('/aging', authGuard, adminOnly, async (c) => {
   };
 
   return c.json({ success: true, data });
-});
+},
+);
 
 // ── POST /invoices/generate-single ──────────────────────
-invoices.post(
-  '/generate-single',
-  authGuard,
-  adminOnly,
-  zValidator('json', generateSingleSchema),
+registerRoute(
+  invoices,
+  createRoute({
+  method: 'post',
+  path: '/generate-single',
+  tags: ['Invoices'],
+  summary: 'POST Invoices /generate-single',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(generateSingleSchema) },
+  responses: { 201: jsonSuccess('POST Invoices /generate-single created'), 200: jsonSuccess('POST Invoices /generate-single'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const { tenantId, month, lineItems, dueDate } = c.req.valid('json');
     const user = c.get('user');
@@ -379,7 +467,19 @@ invoices.post(
 );
 
 // ── GET /invoices/:id ───────────────────────────────────
-invoices.get('/:id', authGuard, async (c) => {
+registerRoute(
+  invoices,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Invoices'],
+  summary: 'GET Invoices /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Invoices /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid invoice ID');
 
@@ -502,7 +602,8 @@ invoices.get('/:id', authGuard, async (c) => {
       electricityDetails,
     },
   });
-});
+},
+);
 
 // ── PUT /invoices/:id — update amounts / status (admin) ──
 const updateInvoiceSchema = z.strictObject({
@@ -526,7 +627,19 @@ const updateInvoiceSchema = z.strictObject({
   dueDate: z.string().optional(),
 });
 
-invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchema), async (c) => {
+registerRoute(
+  invoices,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Invoices'],
+  summary: 'PUT Invoices /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateInvoiceSchema) },
+  responses: { 200: jsonSuccess('PUT Invoices /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid invoice ID');
 
@@ -679,10 +792,23 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
     .lean();
 
   return c.json({ success: true, data: populated });
-});
+},
+);
 
 // ── GET /invoices/:id/pdf ───────────────────────────────
-invoices.get('/:id/pdf', authGuard, async (c) => {
+registerRoute(
+  invoices,
+  createRoute({
+  method: 'get',
+  path: '/{id}/pdf',
+  tags: ['Invoices'],
+  summary: 'GET Invoices /:id/pdf',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: pdfSuccess('GET Invoices /:id/pdf PDF'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid invoice ID');
 
@@ -740,10 +866,23 @@ invoices.get('/:id/pdf', authGuard, async (c) => {
       500,
     );
   }
-});
+},
+);
 
 // ── DELETE /invoices/:id ──────────────────────────────────
-invoices.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  invoices,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Invoices'],
+  summary: 'DELETE Invoices /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Invoices /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid invoice ID');
   const user = c.get('user');
@@ -800,10 +939,23 @@ invoices.delete('/:id', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: { message: 'Invoice deleted' } });
-});
+},
+);
 
 // ── GET /invoices/:id/payment-status ────────────────────
-invoices.get('/:id/payment-status', authGuard, async (c) => {
+registerRoute(
+  invoices,
+  createRoute({
+  method: 'get',
+  path: '/{id}/payment-status',
+  tags: ['Invoices'],
+  summary: 'GET Invoices /:id/payment-status',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Invoices /:id/payment-status'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid invoice ID');
 
@@ -838,6 +990,7 @@ invoices.get('/:id/payment-status', authGuard, async (c) => {
     success: true,
     data: { totalAmount, totalPaid, remaining, paymentCount: (payments ?? []).length, payments },
   });
-});
+},
+);
 
 export default invoices;

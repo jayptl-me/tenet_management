@@ -1,4 +1,3 @@
-import { Hono } from 'hono';
 import { env } from '../lib/env.js';
 import { generateMonthlyInvoices, getCurrentMonth } from '../services/invoice.service.js';
 import { createNotification } from '../services/notification.service.js';
@@ -7,8 +6,21 @@ import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
 import { WashingMachine } from '../models/washingMachine.js';
 import { logger } from '../lib/logger.js';
+import {
+  createOpenAPIHono,
+  createRoute,
+  registerRoute,
+  z,
+  publicSecurity,
+  jsonSuccess,
+  defaultErrorResponses,
+} from '../lib/openapi.js';
 
-const jobs = new Hono();
+const jobs = createOpenAPIHono();
+
+const cronHeaderSchema = z.object({
+  'x-cron-secret': z.string().openapi({ description: 'Shared cron secret header' }),
+});
 
 // Middleware to protect routes with the cron secret
 jobs.use('*', async (c, next) => {
@@ -26,7 +38,17 @@ jobs.use('*', async (c, next) => {
 });
 
 // POST /jobs/generate-invoices
-jobs.post('/generate-invoices', async (c) => {
+const generateInvoicesJobRoute = createRoute({
+  method: 'post',
+  path: '/generate-invoices',
+  tags: ['Jobs'],
+  summary: 'Trigger monthly invoice generation job',
+  security: publicSecurity,
+  request: { headers: cronHeaderSchema },
+  responses: { 200: jsonSuccess('Invoice generation result'), ...defaultErrorResponses },
+});
+
+registerRoute(jobs, generateInvoicesJobRoute, async (c) => {
   const month = getCurrentMonth();
   logger.info({ month }, 'Triggered job: generate-invoices');
   try {
@@ -50,7 +72,17 @@ jobs.post('/generate-invoices', async (c) => {
 });
 
 // POST /jobs/overdue-check
-jobs.post('/overdue-check', async (c) => {
+const overdueCheckJobRoute = createRoute({
+  method: 'post',
+  path: '/overdue-check',
+  tags: ['Jobs'],
+  summary: 'Trigger daily overdue payment and invoice check job',
+  security: publicSecurity,
+  request: { headers: cronHeaderSchema },
+  responses: { 200: jsonSuccess('Overdue check result'), ...defaultErrorResponses },
+});
+
+registerRoute(jobs, overdueCheckJobRoute, async (c) => {
   const now = new Date();
   logger.info('Triggered job: overdue-check');
   try {
@@ -90,7 +122,17 @@ jobs.post('/overdue-check', async (c) => {
 });
 
 // POST /jobs/send-reminders
-jobs.post('/send-reminders', async (c) => {
+const sendRemindersJobRoute = createRoute({
+  method: 'post',
+  path: '/send-reminders',
+  tags: ['Jobs'],
+  summary: 'Trigger payment reminder dispatch job',
+  security: publicSecurity,
+  request: { headers: cronHeaderSchema },
+  responses: { 200: jsonSuccess('Reminder dispatch result'), ...defaultErrorResponses },
+});
+
+registerRoute(jobs, sendRemindersJobRoute, async (c) => {
   const month = getCurrentMonth();
   logger.info({ month }, 'Triggered job: send-reminders');
 
@@ -167,7 +209,17 @@ jobs.post('/send-reminders', async (c) => {
 });
 
 // POST /jobs/meal-prompts
-jobs.post('/meal-prompts', async (c) => {
+const mealPromptsJobRoute = createRoute({
+  method: 'post',
+  path: '/meal-prompts',
+  tags: ['Jobs'],
+  summary: 'Trigger meal feedback prompt notification job',
+  security: publicSecurity,
+  request: { headers: cronHeaderSchema },
+  responses: { 200: jsonSuccess('Meal prompt dispatch result'), ...defaultErrorResponses },
+});
+
+registerRoute(jobs, mealPromptsJobRoute, async (c) => {
   logger.info('Triggered job: meal-prompts');
   try {
     const activeTenants = await (Tenant.find({ isActive: true })
@@ -207,7 +259,17 @@ jobs.post('/meal-prompts', async (c) => {
 });
 
 // POST /jobs/release-washing-machines
-jobs.post('/release-washing-machines', async (c) => {
+const releaseWashingMachinesJobRoute = createRoute({
+  method: 'post',
+  path: '/release-washing-machines',
+  tags: ['Jobs'],
+  summary: 'Trigger expired washing machine timer release job',
+  security: publicSecurity,
+  request: { headers: cronHeaderSchema },
+  responses: { 200: jsonSuccess('Washing machine release result'), ...defaultErrorResponses },
+});
+
+registerRoute(jobs, releaseWashingMachinesJobRoute, async (c) => {
   logger.info('Triggered job: release-washing-machines');
   try {
     const result = await WashingMachine.updateMany(

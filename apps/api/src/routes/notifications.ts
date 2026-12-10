@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import {
@@ -16,14 +26,25 @@ import { Notification } from '../models/notification.js';
 import { parsePagination, parseId, notFound, badRequest } from '../lib/routeUtils.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
-const notifRoutes = new Hono();
+const notifRoutes = createOpenAPIHono();
 
 notifRoutes.use('*', authGuard);
 
 // ── GET /api/v1/notifications ────────────────────────────
 // List notifications for the authenticated user.
 // Non-admin default = history (recipientUserIds). Use unreadOnly=true or status=unread for inbox.
-notifRoutes.get('/', async (c) => {
+registerRoute(
+  notifRoutes,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Notifications'],
+  summary: 'GET Notifications',
+  security: bearerSecurity,
+  request: { query: z.object({ ...paginationQuery, type: z.string().optional(), unreadOnly: z.string().optional(), status: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Notifications', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   const { page, limit } = parsePagination(c);
   const type = c.req.query('type') as string | undefined;
@@ -51,10 +72,21 @@ notifRoutes.get('/', async (c) => {
       totalPages: Math.ceil(result.total / limit),
     },
   });
-});
+},
+);
 
 // ── GET /api/v1/notifications/unread-count ───────────────
-notifRoutes.get('/unread-count', async (c) => {
+registerRoute(
+  notifRoutes,
+  createRoute({
+  method: 'get',
+  path: '/unread-count',
+  tags: ['Notifications'],
+  summary: 'GET Notifications /unread-count',
+  security: bearerSecurity,
+  responses: { 200: jsonSuccess('GET Notifications /unread-count'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   const count = await getUnreadCount(user.sub);
 
@@ -62,7 +94,8 @@ notifRoutes.get('/unread-count', async (c) => {
     success: true,
     data: { count },
   });
-});
+},
+);
 
 // ── POST /api/v1/notifications ───────────────────────────
 // Admin-only: broadcast a notification to tenants
@@ -87,7 +120,19 @@ const createSchema = z.object({
   sendPush: z.boolean().optional().default(true),
 });
 
-notifRoutes.post('/', adminOnly, zValidator('json', createSchema), async (c) => {
+registerRoute(
+  notifRoutes,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Notifications'],
+  summary: 'POST Notifications',
+  security: bearerSecurity,
+  middleware: [adminOnly] as const,
+  request: { ...jsonBody(createSchema) },
+  responses: { 200: jsonSuccess('POST Notifications'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   const body = c.req.valid('json');
 
@@ -145,11 +190,22 @@ notifRoutes.post('/', adminOnly, zValidator('json', createSchema), async (c) => 
     },
     201,
   );
-});
+},
+);
 
 // ── PATCH /api/v1/notifications/read-all ──────────────────
 // Static path must be registered before /:id routes
-notifRoutes.patch('/read-all', async (c) => {
+registerRoute(
+  notifRoutes,
+  createRoute({
+  method: 'patch',
+  path: '/read-all',
+  tags: ['Notifications'],
+  summary: 'PATCH Notifications /read-all',
+  security: bearerSecurity,
+  responses: { 200: jsonSuccess('PATCH Notifications /read-all'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
 
   const result = await markAllAsRead(user.sub);
@@ -158,7 +214,8 @@ notifRoutes.patch('/read-all', async (c) => {
     success: true,
     message: `Marked ${result.modifiedCount} notifications as read`,
   });
-});
+},
+);
 
 const updateSchema = z.strictObject({
   title: z.string().min(1).max(200).optional(),
@@ -181,7 +238,18 @@ const updateSchema = z.strictObject({
 });
 
 // ── GET /api/v1/notifications/:id ────────────────────────
-notifRoutes.get('/:id', async (c) => {
+registerRoute(
+  notifRoutes,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Notifications'],
+  summary: 'GET Notifications /:id',
+  security: bearerSecurity,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Notifications /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid notification ID');
@@ -209,11 +277,24 @@ notifRoutes.get('/:id', async (c) => {
   }
 
   return c.json({ success: true, data: serializeNotification(notification, user.sub) });
-});
+},
+);
 
 // ── PUT /api/v1/notifications/:id ────────────────────────
 // Admin metadata edit (does not re-broadcast)
-notifRoutes.put('/:id', adminOnly, zValidator('json', updateSchema), async (c) => {
+registerRoute(
+  notifRoutes,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Notifications'],
+  summary: 'PUT Notifications /:id',
+  security: bearerSecurity,
+  middleware: [adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateSchema) },
+  responses: { 200: jsonSuccess('PUT Notifications /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid notification ID');
@@ -235,10 +316,22 @@ notifRoutes.put('/:id', adminOnly, zValidator('json', updateSchema), async (c) =
   });
 
   return c.json({ success: true, data: serializeNotification(notification, user.sub) });
-});
+},
+);
 
 // ── PATCH /api/v1/notifications/:id/read ─────────────────
-notifRoutes.patch('/:id/read', async (c) => {
+registerRoute(
+  notifRoutes,
+  createRoute({
+  method: 'patch',
+  path: '/{id}/read',
+  tags: ['Notifications'],
+  summary: 'PATCH Notifications /:id/read',
+  security: bearerSecurity,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('PATCH Notifications /:id/read'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   const notificationId = c.req.param('id');
 
@@ -261,10 +354,23 @@ notifRoutes.patch('/:id/read', async (c) => {
     success: true,
     message: 'Notification marked as read',
   });
-});
+},
+);
 
 // ── DELETE /api/v1/notifications/:id ─────────────────────
-notifRoutes.delete('/:id', adminOnly, async (c) => {
+registerRoute(
+  notifRoutes,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Notifications'],
+  summary: 'DELETE Notifications /:id',
+  security: bearerSecurity,
+  middleware: [adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Notifications /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid notification ID');
@@ -286,6 +392,7 @@ notifRoutes.delete('/:id', adminOnly, async (c) => {
     success: true,
     message: 'Notification deleted',
   });
-});
+},
+);
 
 export default notifRoutes;

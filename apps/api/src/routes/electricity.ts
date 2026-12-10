@@ -1,6 +1,18 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  multipartBody,
+  paginationQuery,
+  pdfSuccess,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
@@ -107,7 +119,7 @@ async function deleteCloudinaryAsset(publicId?: string): Promise<void> {
 type CountFn = (filter: Record<string, unknown>) => Promise<number>;
 const billCountDocs = ElectricityBill.countDocuments.bind(ElectricityBill) as unknown as CountFn;
 
-const electricity = new Hono();
+const electricity = createOpenAPIHono();
 
 // ── Schemas ─────────────────────────────────────────────
 
@@ -146,7 +158,19 @@ function billImagePayload(bill: {
 }
 
 // ── GET /electricity ────────────────────────────────────
-electricity.get('/', authGuard, adminOnly, async (c) => {
+registerRoute(
+  electricity,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Electricity'],
+  summary: 'GET Electricity',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery, month: z.string().optional(), status: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Electricity', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { page, limit, sort, order, skip } = parsePagination(c);
   const month = c.req.query('month');
   const status = c.req.query('status');
@@ -174,12 +198,25 @@ electricity.get('/', authGuard, adminOnly, async (c) => {
     data,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // -- GET /electricity/my ----------------------------------
 // Returns room submeter readings and calculation for the authenticated
 // tenant, or for a guardian's ward room (parity with invoices/payments).
-electricity.get('/my', authGuard, async (c) => {
+registerRoute(
+  electricity,
+  createRoute({
+  method: 'get',
+  path: '/my',
+  tags: ['Electricity'],
+  summary: 'GET Electricity /my',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { query: z.object({ month: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Electricity /my'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const authUser = c.get('user');
   const month = c.req.query('month');
 
@@ -292,12 +329,25 @@ electricity.get('/my', authGuard, async (c) => {
       readings,
     },
   });
-});
+},
+);
 
 // ── GET /electricity/share ──────────────────────────────
 // Allows admin (e.g. invoice builder) to look up the electricity share
 // for a tenant in a given month.
-electricity.get('/share', authGuard, adminOnly, async (c) => {
+registerRoute(
+  electricity,
+  createRoute({
+  method: 'get',
+  path: '/share',
+  tags: ['Electricity'],
+  summary: 'GET Electricity /share',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ tenantId: z.string().optional(), month: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Electricity /share'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const tenantId = c.req.query('tenantId');
   const month = c.req.query('month');
   if (!tenantId || !month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
@@ -376,12 +426,25 @@ electricity.get('/share', authGuard, adminOnly, async (c) => {
       tenantShare,
     },
   });
-});
+},
+);
 
 // ── GET /electricity/:id ────────────────────────────────
 // Admins read any bill; tenants/guardians may read bills containing
 // their own (or ward's) room entry.
-electricity.get('/:id', authGuard, async (c) => {
+registerRoute(
+  electricity,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Electricity'],
+  summary: 'GET Electricity /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Electricity /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid bill ID');
 
@@ -485,10 +548,23 @@ electricity.get('/:id', authGuard, async (c) => {
   }
 
   return c.json({ success: true, data: { ...bill, linkedInvoices } });
-});
+},
+);
 
 // ── POST /electricity ───────────────────────────────────
-electricity.post('/', authGuard, adminOnly, zValidator('json', createBillSchema), async (c) => {
+registerRoute(
+  electricity,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Electricity'],
+  summary: 'POST Electricity',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(createBillSchema) },
+  responses: { 201: jsonSuccess('POST Electricity created'), 200: jsonSuccess('POST Electricity'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
 
   for (const entry of body.roomEntries) {
@@ -557,11 +633,24 @@ electricity.post('/', authGuard, adminOnly, zValidator('json', createBillSchema)
     }
     throw err;
   }
-});
+},
+);
 
 // ── PUT /electricity/:id ────────────────────────────────
 // Must use document.save() so pre-save derives unitsConsumed/amount
-electricity.put('/:id', authGuard, adminOnly, zValidator('json', updateBillSchema), async (c) => {
+registerRoute(
+  electricity,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Electricity'],
+  summary: 'PUT Electricity /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateBillSchema) },
+  responses: { 200: jsonSuccess('PUT Electricity /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid bill ID');
 
@@ -638,10 +727,23 @@ electricity.put('/:id', authGuard, adminOnly, zValidator('json', updateBillSchem
     .lean();
 
   return c.json({ success: true, data: populated });
-});
+},
+);
 
 // ── POST /electricity/:id/finalize ──────────────────────
-electricity.post('/:id/finalize', authGuard, adminOnly, async (c) => {
+registerRoute(
+  electricity,
+  createRoute({
+  method: 'post',
+  path: '/{id}/finalize',
+  tags: ['Electricity'],
+  summary: 'POST Electricity /:id/finalize',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('POST Electricity /:id/finalize'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid bill ID');
 
@@ -686,12 +788,25 @@ electricity.post('/:id/finalize', authGuard, adminOnly, async (c) => {
   logger.info({ billId: id }, 'Electricity bill finalized');
 
   return c.json({ success: true, data: billRaw });
-});
+},
+);
 
 // ── POST /electricity/:id/distribute ────────────────────
 // Attaches per-tenant electricity share to existing monthly invoices when present;
 // otherwise generates a new invoice. Also re-syncs open pending payments.
-electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
+registerRoute(
+  electricity,
+  createRoute({
+  method: 'post',
+  path: '/{id}/distribute',
+  tags: ['Electricity'],
+  summary: 'POST Electricity /:id/distribute',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('POST Electricity /:id/distribute'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid bill ID');
 
@@ -934,10 +1049,23 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
       fullyDistributed: errors === 0,
     },
   });
-});
+},
+);
 
 // ── POST /electricity/:id/image — multipart bill image upload ──
-electricity.post('/:id/image', authGuard, adminOnly, async (c) => {
+registerRoute(
+  electricity,
+  createRoute({
+  method: 'post',
+  path: '/{id}/image',
+  tags: ['Electricity'],
+  summary: 'POST Electricity /:id/image',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...multipartBody() },
+  responses: { 200: pdfSuccess('POST Electricity /:id/image PDF'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid bill ID');
 
@@ -1048,10 +1176,23 @@ electricity.post('/:id/image', authGuard, adminOnly, async (c) => {
       'The bill image upload could not be completed. Please try again.',
     );
   }
-});
+},
+);
 
 // ── DELETE /electricity/:id/image — clear the bill image ──
-electricity.delete('/:id/image', authGuard, adminOnly, async (c) => {
+registerRoute(
+  electricity,
+  createRoute({
+  method: 'delete',
+  path: '/{id}/image',
+  tags: ['Electricity'],
+  summary: 'DELETE Electricity /:id/image',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Electricity /:id/image'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid bill ID');
 
@@ -1076,10 +1217,23 @@ electricity.delete('/:id/image', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: billImagePayload(bill) });
-});
+},
+);
 
 // ── DELETE /electricity/:id ─────────────────────────────
-electricity.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  electricity,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Electricity'],
+  summary: 'DELETE Electricity /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Electricity /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid bill ID');
 
@@ -1111,6 +1265,7 @@ electricity.delete('/:id', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: { message: 'Electricity bill deleted' } });
-});
+},
+);
 
 export default electricity;

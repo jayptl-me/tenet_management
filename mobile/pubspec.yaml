@@ -13,6 +13,8 @@ dependencies:
   flutter_riverpod: ^2.6.1
   go_router: ^17.4.0
   dio: ^5.8.0+1
+  pg_api_client:
+    path: packages/pg_api_client
   flutter_secure_storage: ^11.0.0
   shared_preferences: ^2.5.3
   intl: ^0.20.2

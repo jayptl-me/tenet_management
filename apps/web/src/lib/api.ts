@@ -1,28 +1,100 @@
 import ky from 'ky';
+import { createPgClient, type paths, type components, type operations } from '@pg/sdk';
 import { useApiLoadingStore } from '@/store/apiLoading';
 import { useAuthStore } from '@/store/auth';
 
+export type { paths, components, operations };
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
+
+function readStoredTokens(): { accessToken: string | null; refreshToken: string | null } {
+  if (typeof window === 'undefined') {
+    return { accessToken: null, refreshToken: null };
+  }
+  try {
+    const raw = localStorage.getItem('pg-auth-storage');
+    if (raw) {
+      const parsed = JSON.parse(raw) as {
+        state?: { accessToken?: string | null; refreshToken?: string | null };
+      };
+      return {
+        accessToken: parsed?.state?.accessToken ?? null,
+        refreshToken: parsed?.state?.refreshToken ?? null,
+      };
+    }
+  } catch {
+    // localStorage not available
+  }
+  return { accessToken: null, refreshToken: null };
+}
+
+const authRefreshClient = createPgClient({ baseUrl: API_BASE_URL });
+
+async function refreshAccessToken(): Promise<string | null> {
+  const { refreshToken } = readStoredTokens();
+  if (!refreshToken) return null;
+
+  const { data } = await authRefreshClient.POST('/api/v1/auth/refresh', {
+    body: { refreshToken },
+  });
+  const payload = data?.data as { accessToken?: string; refreshToken?: string } | undefined;
+  if (!payload?.accessToken || !payload?.refreshToken) {
+    throw new Error('Invalid refresh response');
+  }
+  useAuthStore.getState().setTokens(payload.accessToken, payload.refreshToken);
+  return payload.accessToken;
+}
+
+/**
+ * Strongly typed OpenAPI SDK client backed by openapi-fetch and @pg/sdk.
+ * Automatically injects Bearer tokens, refreshes on 401, and tracks loading state.
+ */
+export const sdkClient = createPgClient({
+  baseUrl: API_BASE_URL,
+  getAccessToken: () => readStoredTokens().accessToken,
+});
+
+sdkClient.use({
+  onRequest({ request }) {
+    if (typeof window !== 'undefined') {
+      useApiLoadingStore.getState().incrementRequests();
+    }
+    return request;
+  },
+  async onResponse({ request, response }) {
+    if (typeof window !== 'undefined') {
+      useApiLoadingStore.getState().decrementRequests();
+    }
+    if (response.status === 401 && typeof window !== 'undefined' && !request.url.includes('/auth/')) {
+      try {
+        const newAccessToken = await refreshAccessToken();
+        if (newAccessToken) {
+          const retried = new Request(request);
+          retried.headers.set('Authorization', `Bearer ${newAccessToken}`);
+          return fetch(retried);
+        }
+      } catch {
+        localStorage.removeItem('pg-auth-storage');
+        window.location.href = '/login';
+      }
+    }
+    return response;
+  },
+  onError() {
+    if (typeof window !== 'undefined') {
+      useApiLoadingStore.getState().decrementRequests();
+    }
+  },
+});
 
 const rawApi = ky.create({
   prefixUrl: API_BASE_URL,
   hooks: {
     beforeRequest: [
       (request) => {
-        if (typeof window !== 'undefined') {
-          let token: string | null = null;
-          try {
-            const raw = localStorage.getItem('pg-auth-storage');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              token = parsed?.state?.accessToken ?? null;
-            }
-          } catch {
-            // localStorage not available
-          }
-          if (token) {
-            request.headers.set('Authorization', `Bearer ${token}`);
-          }
+        const { accessToken: token } = readStoredTokens();
+        if (token) {
+          request.headers.set('Authorization', `Bearer ${token}`);
         }
       },
     ],
@@ -32,32 +104,11 @@ const rawApi = ky.create({
           // Avoid infinite loop on auth endpoints
           if (_request.url.includes('/auth/')) return response;
 
-          let refreshToken: string | null = null;
-          try {
-            const raw = localStorage.getItem('pg-auth-storage');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              refreshToken = parsed?.state?.refreshToken ?? null;
-            }
-          } catch {
-            // localStorage not available
-          }
-
+          const { refreshToken } = readStoredTokens();
           if (refreshToken) {
             try {
-              const refreshResponse = await ky
-                .post(`${API_BASE_URL}/auth/refresh`, {
-                  json: { refreshToken },
-                })
-                .json<{
-                  success: boolean;
-                  data: { accessToken: string; refreshToken: string };
-                }>();
-
-              const { accessToken, refreshToken: newRefreshToken } = refreshResponse.data;
-
-              // Update Zustand store (also persists to localStorage via middleware)
-              useAuthStore.getState().setTokens(accessToken, newRefreshToken);
+              const accessToken = await refreshAccessToken();
+              if (!accessToken) return response;
 
               // Retry original request with new token
               const newRequest = new Request(_request);

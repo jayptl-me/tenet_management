@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import mongoose from 'mongoose';
 import { Room } from '../models/room.js';
 import { Floor } from '../models/floor.js';
@@ -122,10 +132,22 @@ function rebuildBedsForSharingType(
 
 // ── Router ───────────────────────────────────────────────
 
-const router = new Hono();
+const router = createOpenAPIHono();
 
 // GET / — paginated list with filters
-router.get('/', authGuard, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Rooms'],
+  summary: 'GET Rooms',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { query: z.object({ ...paginationQuery, floorId: z.string().optional(), sharingType: z.string().optional(), isActive: z.string().optional(), roomNumber: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Rooms', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { page, limit } = parsePagination(c);
   const floorId = c.req.query('floorId');
   const sharingType = c.req.query('sharingType');
@@ -246,10 +268,22 @@ router.get('/', authGuard, async (c) => {
     data: enriched,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit), stats },
   });
-});
+},
+);
 
 // GET /available — rooms with vacant beds
-router.get('/available', authGuard, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/available',
+  tags: ['Rooms'],
+  summary: 'GET Rooms /available',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  responses: { 200: jsonSuccess('GET Rooms /available'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const rooms = await Room.find({
     isActive: true,
     'beds.isOccupied': false,
@@ -258,17 +292,41 @@ router.get('/available', authGuard, async (c) => {
     .lean();
 
   return c.json({ success: true, data: rooms });
-});
+},
+);
 
 // GET /reconcile-occupancy — dry-run drift report (admin only)
 // NOTE: mounted before /:id so the static segment is not treated as a room id.
-router.get('/reconcile-occupancy', authGuard, adminOnly, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/reconcile-occupancy',
+  tags: ['Rooms'],
+  summary: 'GET Rooms /reconcile-occupancy',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: { 200: jsonSuccess('GET Rooms /reconcile-occupancy'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const report = await reconcileOccupancy(true);
   return c.json({ success: true, data: report });
-});
+},
+);
 
 // POST /reconcile-occupancy — rebuild beds[] from active tenants (admin only)
-router.post('/reconcile-occupancy', authGuard, adminOnly, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'post',
+  path: '/reconcile-occupancy',
+  tags: ['Rooms'],
+  summary: 'POST Rooms /reconcile-occupancy',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: { 200: jsonSuccess('POST Rooms /reconcile-occupancy'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   const report = await reconcileOccupancy(false);
 
@@ -288,10 +346,23 @@ router.post('/reconcile-occupancy', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: report });
-});
+},
+);
 
 // GET /:id — single room with populated bed tenant names
-router.get('/:id', authGuard, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Rooms'],
+  summary: 'GET Rooms /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Rooms /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid room ID');
 
@@ -338,10 +409,23 @@ router.get('/:id', authGuard, async (c) => {
   }
 
   return c.json({ success: true, data: room });
-});
+},
+);
 
 // POST / — create room (admin only)
-router.post('/', authGuard, adminOnly, zValidator('json', createRoomSchema), async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Rooms'],
+  summary: 'POST Rooms',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(createRoomSchema) },
+  responses: { 201: jsonSuccess('POST Rooms created'), 200: jsonSuccess('POST Rooms'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const user = c.get('user');
 
@@ -394,10 +478,23 @@ router.post('/', authGuard, adminOnly, zValidator('json', createRoomSchema), asy
     }
     throw err;
   }
-});
+},
+);
 
 // PUT /:id — update room (admin only)
-router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Rooms'],
+  summary: 'PUT Rooms /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateRoomSchema) },
+  responses: { 200: jsonSuccess('PUT Rooms /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid room ID');
 
@@ -553,10 +650,23 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
   });
 
   return c.json({ success: true, data: room });
-});
+},
+);
 
 // DELETE /:id — soft delete room (admin only)
-router.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Rooms'],
+  summary: 'DELETE Rooms /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Rooms /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid room ID');
 
@@ -598,6 +708,7 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: room });
-});
+},
+);
 
 export default router;

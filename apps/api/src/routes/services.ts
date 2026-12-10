@@ -1,6 +1,14 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
@@ -104,7 +112,7 @@ async function enrichWithComplaintCounts(
   });
 }
 
-const services = new Hono();
+const services = createOpenAPIHono();
 
 // ── Schema ──────────────────────────────────────────────
 const updateServiceSchema = z.strictObject({
@@ -114,7 +122,18 @@ const updateServiceSchema = z.strictObject({
 
 // ── GET /services/summary — count by status (admin) ──
 // Registered before /:id so "summary" is not treated as an ObjectId
-services.get('/summary', authGuard, adminOnly, async (c) => {
+registerRoute(
+  services,
+  createRoute({
+  method: 'get',
+  path: '/summary',
+  tags: ['Services'],
+  summary: 'GET Services /summary',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: { 200: jsonSuccess('GET Services /summary'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const results = await ServiceStatus.aggregate([
     { $group: { _id: '$status', count: { $sum: 1 } } },
   ]);
@@ -123,10 +142,23 @@ services.get('/summary', authGuard, adminOnly, async (c) => {
     summary[entry._id as string] = entry.count;
   }
   return c.json({ success: true, data: summary });
-});
+},
+);
 
 // ── GET /services — paginated list (auth) ──
-services.get('/', authGuard, async (c) => {
+registerRoute(
+  services,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Services'],
+  summary: 'GET Services',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { query: z.object({ floorId: z.string().optional(), status: z.string().optional(), page: z.string().optional(), limit: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Services'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const filter: Record<string, unknown> = {};
 
   const floorIdQ = c.req.query('floorId');
@@ -167,10 +199,23 @@ services.get('/', authGuard, async (c) => {
     data: enriched,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /services/floor/:floorId/with-complaints ──
-services.get('/floor/:floorId/with-complaints', authGuard, async (c) => {
+registerRoute(
+  services,
+  createRoute({
+  method: 'get',
+  path: '/floor/{floorId}/with-complaints',
+  tags: ['Services'],
+  summary: 'GET Services /floor/:floorId/with-complaints',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: z.object({ floorId: z.string().min(1).openapi({ param: { name: 'floorId', in: 'path' } }) }) },
+  responses: { 200: jsonSuccess('GET Services /floor/:floorId/with-complaints'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const floorId = parseId(c.req.param('floorId'));
   if (!floorId) return badRequest(c, 'Invalid floor ID');
 
@@ -190,22 +235,27 @@ services.get('/floor/:floorId/with-complaints', authGuard, async (c) => {
       totalRooms,
     },
   });
-});
+},
+);
 
 // ── POST /services — create service status entry (admin) ──
-services.post(
-  '/',
-  authGuard,
-  adminOnly,
-  zValidator(
-    'json',
-    z.strictObject({
+registerRoute(
+  services,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Services'],
+  summary: 'POST Services',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(z.strictObject({
       floorId: z.string().min(1, 'Floor is required'),
       serviceType: z.string().min(1, 'Service type is required'),
       status: z.enum(['operational', 'degraded', 'down']).default('operational'),
       note: z.string().max(500).optional(),
-    }),
-  ),
+    })) },
+  responses: { 201: jsonSuccess('POST Services created'), 200: jsonSuccess('POST Services'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const body = c.req.valid('json');
     const user = c.get('user');
@@ -275,7 +325,19 @@ services.post(
 );
 
 // ── PUT /services/:id — update service status (auth) ──
-services.put('/:id', authGuard, zValidator('json', updateServiceSchema), async (c) => {
+registerRoute(
+  services,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Services'],
+  summary: 'PUT Services /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam, ...jsonBody(updateServiceSchema) },
+  responses: { 200: jsonSuccess('PUT Services /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid service ID');
 
@@ -361,10 +423,23 @@ services.put('/:id', authGuard, zValidator('json', updateServiceSchema), async (
   });
 
   return c.json({ success: true, data: populated });
-});
+},
+);
 
 // ── GET /services/:id — single service status with complaint count ──
-services.get('/:id', authGuard, async (c) => {
+registerRoute(
+  services,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Services'],
+  summary: 'GET Services /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Services /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid service ID');
 
@@ -377,21 +452,26 @@ services.get('/:id', authGuard, async (c) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const enriched = await enrichWithComplaintCounts([service as any]);
   return c.json({ success: true, data: enriched[0] });
-});
+},
+);
 
 // ── PUT /services/:id/full — full update (admin) ──
-services.put(
-  '/:id/full',
-  authGuard,
-  adminOnly,
-  zValidator(
-    'json',
-    z.strictObject({
+registerRoute(
+  services,
+  createRoute({
+  method: 'put',
+  path: '/{id}/full',
+  tags: ['Services'],
+  summary: 'PUT Services /:id/full',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(z.strictObject({
       serviceType: z.string().min(1).optional(),
       status: z.enum(['operational', 'degraded', 'down']).optional(),
       note: z.string().max(500).optional(),
-    }),
-  ),
+    })) },
+  responses: { 200: jsonSuccess('PUT Services /:id/full'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid service ID');
@@ -472,7 +552,19 @@ services.put(
 );
 
 // ── DELETE /services/:id — delete service (admin) ──
-services.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  services,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Services'],
+  summary: 'DELETE Services /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Services /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = c.req.param('id');
   if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid service ID');
   const service = await ServiceStatus.findByIdAndDelete(id);
@@ -497,6 +589,7 @@ services.delete('/:id', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: { message: 'Service deleted' } });
-});
+},
+);
 
 export default services;

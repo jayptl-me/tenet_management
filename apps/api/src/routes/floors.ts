@@ -1,6 +1,14 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
@@ -14,7 +22,7 @@ import { ServiceStatus } from '../models/serviceStatus.js';
 import { Complaint } from '../models/complaint.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
-const floors = new Hono();
+const floors = createOpenAPIHono();
 
 /**
  * Seed ServiceStatus rows for every isPerFloor amenity definition on a floor.
@@ -85,16 +93,39 @@ const createFloorSchema = z.strictObject({
 const updateFloorSchema = createFloorSchema.partial();
 
 // ── GET /floors ─────────────────────────────────────────
-floors.get('/', authGuard, async (c) => {
+registerRoute(
+  floors,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Floors'],
+  summary: 'GET Floors',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  responses: { 200: jsonSuccess('GET Floors'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const data = await Floor.find().sort({ floorNumber: 1 }).lean();
   return c.json({ success: true, data });
-});
+},
+);
 
 // ── GET /floors/overview — one-shot per-floor stats for the floors board ──
 // Registered before /:id. Server-side aggregation replaces the client's
 // rooms?limit=500 + services?limit=100 double fetch (both truncate on
 // larger datasets and force the UI to recompute bed math).
-floors.get('/overview', authGuard, async (c) => {
+registerRoute(
+  floors,
+  createRoute({
+  method: 'get',
+  path: '/overview',
+  tags: ['Floors'],
+  summary: 'GET Floors /overview',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  responses: { 200: jsonSuccess('GET Floors /overview'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const [allFloors, allRooms, serviceRows] = await Promise.all([
     Floor.find().sort({ floorNumber: 1 }).lean(),
     Room.find().select('floorId roomNumber sharingType monthlyRent isActive beds').lean(),
@@ -169,10 +200,23 @@ floors.get('/overview', authGuard, async (c) => {
   });
 
   return c.json({ success: true, data });
-});
+},
+);
 
 // ── GET /floors/:id ─────────────────────────────────────
-floors.get('/:id', authGuard, async (c) => {
+registerRoute(
+  floors,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Floors'],
+  summary: 'GET Floors /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Floors /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid floor ID');
 
@@ -180,12 +224,25 @@ floors.get('/:id', authGuard, async (c) => {
   if (!floor) return notFound(c, 'Floor');
 
   return c.json({ success: true, data: floor });
-});
+},
+);
 
 // ── GET /floors/:id/rooms — rooms + server-side occupancy aggregates ──
 // Single source of truth for floor stats so the UI never truncates room
 // lists at a client-side fetch limit (beds, occupancy, potential rent exact).
-floors.get('/:id/rooms', authGuard, async (c) => {
+registerRoute(
+  floors,
+  createRoute({
+  method: 'get',
+  path: '/{id}/rooms',
+  tags: ['Floors'],
+  summary: 'GET Floors /:id/rooms',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Floors /:id/rooms'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid floor ID');
 
@@ -257,10 +314,23 @@ floors.get('/:id/rooms', authGuard, async (c) => {
       },
     },
   });
-});
+},
+);
 
 // ── POST /floors ────────────────────────────────────────
-floors.post('/', authGuard, adminOnly, zValidator('json', createFloorSchema), async (c) => {
+registerRoute(
+  floors,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Floors'],
+  summary: 'POST Floors',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(createFloorSchema) },
+  responses: { 201: jsonSuccess('POST Floors created'), 200: jsonSuccess('POST Floors'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const user = c.get('user');
 
@@ -293,10 +363,23 @@ floors.post('/', authGuard, adminOnly, zValidator('json', createFloorSchema), as
     }
     throw err;
   }
-});
+},
+);
 
 // ── PUT /floors/:id ─────────────────────────────────────
-floors.put('/:id', authGuard, adminOnly, zValidator('json', updateFloorSchema), async (c) => {
+registerRoute(
+  floors,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Floors'],
+  summary: 'PUT Floors /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateFloorSchema) },
+  responses: { 200: jsonSuccess('PUT Floors /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid floor ID');
 
@@ -331,10 +414,23 @@ floors.put('/:id', authGuard, adminOnly, zValidator('json', updateFloorSchema), 
     }
     throw err;
   }
-});
+},
+);
 
 // ── DELETE /floors/:id ──────────────────────────────────
-floors.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  floors,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Floors'],
+  summary: 'DELETE Floors /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Floors /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid floor ID');
   const user = c.get('user');
@@ -383,12 +479,24 @@ floors.delete('/:id', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: { message: 'Floor deleted' } });
-});
+},
+);
 
 // ── POST /floors/reseed-services — backfill missing ServiceStatus rows ──
 // Covers new isPerFloor amenity keys added to AppConfig after floors existed.
 // Idempotent: only creates keys missing per floor.
-floors.post('/reseed-services', authGuard, adminOnly, async (c) => {
+registerRoute(
+  floors,
+  createRoute({
+  method: 'post',
+  path: '/reseed-services',
+  tags: ['Floors'],
+  summary: 'POST Floors /reseed-services',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: { 200: jsonSuccess('POST Floors /reseed-services'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   const allFloors = await Floor.find().select('_id label').lean();
 
@@ -411,6 +519,7 @@ floors.post('/reseed-services', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: { floorsTouched, rowsCreated } });
-});
+},
+);
 
 export default floors;

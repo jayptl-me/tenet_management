@@ -1,13 +1,21 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { AppConfig, DEFAULT_AMENITY_DEFINITIONS } from '../models/appConfig.js';
 import { verifyAccessToken } from '../lib/jwt.js';
 import chroma from 'chroma-js';
+import {
+  createOpenAPIHono,
+  createRoute,
+  registerRoute,
+  z,
+  bearerSecurity,
+  publicSecurity,
+  jsonBody,
+  jsonSuccess,
+  defaultErrorResponses,
+} from '../lib/openapi.js';
 
-const appConfig = new Hono();
+const appConfig = createOpenAPIHono();
 
 // ── Schemas ─────────────────────────────────────────────
 const appConfigUpdateSchema = z.object({
@@ -130,7 +138,20 @@ const appConfigUpdateSchema = z.object({
 });
 
 // ── GET /app-config ─────────────────────────────────────
-appConfig.get('/', async (c) => {
+const getAppConfigRoute = createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['AppConfig'],
+  summary: 'Get application configuration',
+  description: 'Returns PG branding, theme, feature flags, and amenity definitions. Admin callers also receive GST/PAN settings.',
+  security: publicSecurity,
+  responses: {
+    200: jsonSuccess('Application configuration'),
+    ...defaultErrorResponses,
+  },
+});
+
+registerRoute(appConfig, getAppConfigRoute, async (c) => {
   const config = await AppConfig.findOne().lean();
 
   if (!config) {
@@ -167,7 +188,23 @@ appConfig.get('/', async (c) => {
 });
 
 // ── PUT /app-config ─────────────────────────────────────
-appConfig.put('/', authGuard, adminOnly, zValidator('json', appConfigUpdateSchema), async (c) => {
+const updateAppConfigRoute = createRoute({
+  method: 'put',
+  path: '/',
+  tags: ['AppConfig'],
+  summary: 'Update application configuration',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: {
+    ...jsonBody(appConfigUpdateSchema),
+  },
+  responses: {
+    200: jsonSuccess('Updated application configuration'),
+    ...defaultErrorResponses,
+  },
+});
+
+registerRoute(appConfig, updateAppConfigRoute, async (c) => {
   const body = c.req.valid('json');
 
   if (body.theme?.brandColor) {

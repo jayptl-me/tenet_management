@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination } from '../lib/routeUtils.js';
@@ -10,7 +20,7 @@ import '../models/room.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import mongoose from 'mongoose';
 
-const assets = new Hono();
+const assets = createOpenAPIHono();
 
 // ── Cast helper for Mongoose 9 ──────────────────────────
 type CreateFn = (doc: Record<string, unknown>) => Promise<unknown>;
@@ -55,7 +65,19 @@ function toDateOrUndefined(value: string | undefined): Date | undefined {
 }
 
 // ── GET /assets ─────────────────────────────────────────
-assets.get('/', authGuard, adminOnly, async (c) => {
+registerRoute(
+  assets,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Assets'],
+  summary: 'GET Assets',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery, category: z.string().optional(), status: z.string().optional(), search: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Assets', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { page, limit, skip } = parsePagination(c);
   const category = c.req.query('category');
   const status = c.req.query('status');
@@ -106,10 +128,22 @@ assets.get('/', authGuard, adminOnly, async (c) => {
       totalPages: Math.ceil(total / limit),
     },
   });
-});
+},
+);
 
 // ── GET /assets/low-stock ───────────────────────────────
-assets.get('/low-stock', authGuard, adminOnly, async (c) => {
+registerRoute(
+  assets,
+  createRoute({
+  method: 'get',
+  path: '/low-stock',
+  tags: ['Assets'],
+  summary: 'GET Assets /low-stock',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: { 200: jsonSuccess('GET Assets /low-stock'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const data = await Asset.find({
     lowStockThreshold: { $gt: 0 },
     $expr: { $lte: ['$quantity', '$lowStockThreshold'] },
@@ -118,10 +152,22 @@ assets.get('/low-stock', authGuard, adminOnly, async (c) => {
     .lean();
 
   return c.json({ success: true, data });
-});
+},
+);
 
 // ── GET /assets/service-due ──────────────────────────────
-assets.get('/service-due', authGuard, adminOnly, async (c) => {
+registerRoute(
+  assets,
+  createRoute({
+  method: 'get',
+  path: '/service-due',
+  tags: ['Assets'],
+  summary: 'GET Assets /service-due',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: { 200: jsonSuccess('GET Assets /service-due'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const now = new Date();
   const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
@@ -133,10 +179,23 @@ assets.get('/service-due', authGuard, adminOnly, async (c) => {
     .lean();
 
   return c.json({ success: true, data });
-});
+},
+);
 
 // ── GET /assets/:id ─────────────────────────────────────
-assets.get('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  assets,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Assets'],
+  summary: 'GET Assets /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Assets /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid asset ID');
 
@@ -147,10 +206,23 @@ assets.get('/:id', authGuard, adminOnly, async (c) => {
   if (!asset) return notFound(c, 'Asset');
 
   return c.json({ success: true, data: asset });
-});
+},
+);
 
 // ── POST /assets ────────────────────────────────────────
-assets.post('/', authGuard, adminOnly, zValidator('json', createAssetSchema), async (c) => {
+registerRoute(
+  assets,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Assets'],
+  summary: 'POST Assets',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(createAssetSchema) },
+  responses: { 201: jsonSuccess('POST Assets created'), 200: jsonSuccess('POST Assets'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const user = c.get('user');
 
@@ -187,10 +259,23 @@ assets.post('/', authGuard, adminOnly, zValidator('json', createAssetSchema), as
   });
 
   return c.json({ success: true, data: asset }, 201);
-});
+},
+);
 
 // ── PUT /assets/:id ─────────────────────────────────────
-assets.put('/:id', authGuard, adminOnly, zValidator('json', updateAssetSchema), async (c) => {
+registerRoute(
+  assets,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Assets'],
+  summary: 'PUT Assets /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateAssetSchema) },
+  responses: { 200: jsonSuccess('PUT Assets /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid asset ID');
 
@@ -231,10 +316,23 @@ assets.put('/:id', authGuard, adminOnly, zValidator('json', updateAssetSchema), 
   });
 
   return c.json({ success: true, data: asset });
-});
+},
+);
 
 // ── DELETE /assets/:id ──────────────────────────────────
-assets.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  assets,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Assets'],
+  summary: 'DELETE Assets /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Assets /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid asset ID');
   const user = c.get('user');
@@ -261,6 +359,7 @@ assets.delete('/:id', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: { message: 'Asset retired' } });
-});
+},
+);
 
 export default assets;

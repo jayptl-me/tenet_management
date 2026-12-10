@@ -1,4 +1,3 @@
-import { Hono } from 'hono';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { Room } from '../models/room.js';
@@ -11,8 +10,16 @@ import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
 import { getBadgeCounts } from '../lib/broadcast-badges.js';
 import { monthStringInTZ, dateStringInTZ, PG_TIMEZONE } from '../lib/dates.js';
+import {
+  createOpenAPIHono,
+  createRoute,
+  registerRoute,
+  bearerSecurity,
+  jsonSuccess,
+  defaultErrorResponses,
+} from '../lib/openapi.js';
 
-const dashboard = new Hono();
+const dashboard = createOpenAPIHono();
 
 // ── Month helpers for occupancy history ─────────────────
 // A tenant counts for a YYYY-MM bucket only when their stay overlaps it:
@@ -49,7 +56,20 @@ const BILLABLE_INVOICE_STATUSES = ['sent', 'partial', 'paid', 'overdue'];
 
 // ── GET /dashboard/badges ────────────────────────────────
 // Shape shared with SSE event `badges-update` (broadcast-badges.ts)
-dashboard.get('/badges', authGuard, adminOnly, async (c) => {
+const badgesRoute = createRoute({
+  method: 'get',
+  path: '/badges',
+  tags: ['Dashboard'],
+  summary: 'Get admin sidebar badge counts',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: {
+    200: jsonSuccess('Badge counts'),
+    ...defaultErrorResponses,
+  },
+});
+
+registerRoute(dashboard, badgesRoute, async (c) => {
   const data = await getBadgeCounts();
   return c.json({
     success: true,
@@ -58,7 +78,20 @@ dashboard.get('/badges', authGuard, adminOnly, async (c) => {
 });
 
 // ── GET /dashboard/occupancy-history ──────────────────────
-dashboard.get('/occupancy-history', authGuard, adminOnly, async (c) => {
+const occupancyHistoryRoute = createRoute({
+  method: 'get',
+  path: '/occupancy-history',
+  tags: ['Dashboard'],
+  summary: 'Get 6-month occupancy history',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: {
+    200: jsonSuccess('Monthly occupancy history'),
+    ...defaultErrorResponses,
+  },
+});
+
+registerRoute(dashboard, occupancyHistoryRoute, async (c) => {
   const now = new Date();
   const last6Months: string[] = [];
   for (let i = 5; i >= 0; i--) {
@@ -91,7 +124,20 @@ dashboard.get('/occupancy-history', authGuard, adminOnly, async (c) => {
 });
 
 // ── GET /dashboard/stats ────────────────────────────────
-dashboard.get('/stats', authGuard, adminOnly, async (c) => {
+const statsRoute = createRoute({
+  method: 'get',
+  path: '/stats',
+  tags: ['Dashboard'],
+  summary: 'Get full admin dashboard analytics and KPIs',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: {
+    200: jsonSuccess('Dashboard telemetry and KPIs'),
+    ...defaultErrorResponses,
+  },
+});
+
+registerRoute(dashboard, statsRoute, async (c) => {
   const now = new Date();
   const currentMonth = monthStringInTZ(now);
   const sevenDaysAgo = new Date(now);

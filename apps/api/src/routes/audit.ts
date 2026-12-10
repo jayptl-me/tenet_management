@@ -1,16 +1,48 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { parsePagination, safeFilter } from '../lib/routeUtils.js';
 import { AuditLog } from '../models/auditLog.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import {
+  createOpenAPIHono,
+  createRoute,
+  registerRoute,
+  z,
+  bearerSecurity,
+  paginationQuery,
+  jsonBody,
+  jsonSuccess,
+  PaginatedResponseSchema,
+  defaultErrorResponses,
+} from '../lib/openapi.js';
 
-const audit = new Hono();
+const audit = createOpenAPIHono();
 
 // ── GET /audit-logs — paginated audit trail (admin only)
-audit.get('/', authGuard, adminOnly, async (c) => {
+const listAuditLogsRoute = createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['AuditLogs'],
+  summary: 'List paginated audit logs',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: {
+    query: z.object({
+      ...paginationQuery,
+      action: z.string().optional(),
+      resource: z.string().optional(),
+      userId: z.string().optional(),
+      fromDate: z.string().optional(),
+      toDate: z.string().optional(),
+    }),
+  },
+  responses: {
+    200: jsonSuccess('Paginated audit logs', PaginatedResponseSchema),
+    ...defaultErrorResponses,
+  },
+});
+
+registerRoute(audit, listAuditLogsRoute, async (c) => {
   const { page, limit, skip } = parsePagination(c);
   const action = c.req.query('action');
   const resource = c.req.query('resource');
@@ -48,7 +80,20 @@ audit.get('/', authGuard, adminOnly, async (c) => {
 });
 
 // ── GET /audit-logs/actions — list of distinct actions for filter dropdown
-audit.get('/actions', authGuard, adminOnly, async (_c) => {
+const listAuditActionsRoute = createRoute({
+  method: 'get',
+  path: '/actions',
+  tags: ['AuditLogs'],
+  summary: 'List distinct audit log actions',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: {
+    200: jsonSuccess('Distinct audit action names'),
+    ...defaultErrorResponses,
+  },
+});
+
+registerRoute(audit, listAuditActionsRoute, async (_c) => {
   const actions = await AuditLog.distinct('action');
   return _c.json({ success: true, data: actions });
 });
@@ -60,7 +105,23 @@ const logExportSchema = z.strictObject({
   format: z.enum(['csv', 'json']).optional(),
 });
 
-audit.post('/log-export', authGuard, adminOnly, zValidator('json', logExportSchema), async (c) => {
+const logExportRoute = createRoute({
+  method: 'post',
+  path: '/log-export',
+  tags: ['AuditLogs'],
+  summary: 'Record a client-side data export event',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: {
+    ...jsonBody(logExportSchema),
+  },
+  responses: {
+    200: jsonSuccess('Export logged'),
+    ...defaultErrorResponses,
+  },
+});
+
+registerRoute(audit, logExportRoute, async (c) => {
   const { resource, recordCount, format } = c.req.valid('json');
   const user = c.get('user');
 

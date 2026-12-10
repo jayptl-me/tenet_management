@@ -1,6 +1,18 @@
-import { Hono, type Context } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  pdfSuccess,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
+import { type Context  } from 'hono';
 import mongoose, { Schema } from 'mongoose';
 import crypto from 'node:crypto';
 import React from 'react';
@@ -151,7 +163,7 @@ const updateTenantSchema = z.strictObject({
 
 // ── Router ───────────────────────────────────────────────
 
-const router = new Hono();
+const router = createOpenAPIHono();
 
 /** Admin any tenant; tenant only own profile; all other roles 403. */
 async function assertAdminOrTenantOwner(c: Context, tenantId: string) {
@@ -169,7 +181,19 @@ async function assertAdminOrTenantOwner(c: Context, tenantId: string) {
 }
 
 // ── POST / — create tenant with full transaction (admin only)
-router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Tenants'],
+  summary: 'POST Tenants',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(createTenantSchema) },
+  responses: { 200: jsonSuccess('POST Tenants'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
 
   // Pre-check duplicate email/phone for friendly errors
@@ -350,10 +374,23 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
   } finally {
     session.endSession();
   }
-});
+},
+);
 
 // ── GET / — paginated list with filters (admin only)
-router.get('/', authGuard, adminOnly, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Tenants'],
+  summary: 'GET Tenants',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery, isActive: z.string().optional(), roomId: z.string().optional(), floorId: z.string().optional(), search: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Tenants', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { page, limit } = parsePagination(c);
   const isActive = c.req.query('isActive');
   const roomId = c.req.query('roomId');
@@ -445,10 +482,23 @@ router.get('/', authGuard, adminOnly, async (c) => {
     data,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /:id — single tenant (admin or self)
-router.get('/:id', authGuard, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Tenants'],
+  summary: 'GET Tenants /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Tenants /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -462,10 +512,23 @@ router.get('/:id', authGuard, async (c) => {
   if (!tenant) return notFound(c, 'Tenant');
 
   return c.json({ success: true, data: tenant });
-});
+},
+);
 
 // ── PUT /:id — update (admin only) — atomic room/bed transfer
-router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema), async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Tenants'],
+  summary: 'PUT Tenants /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateTenantSchema) },
+  responses: { 200: jsonSuccess('PUT Tenants /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -692,10 +755,23 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
   } finally {
     session.endSession();
   }
-});
+},
+);
 
 // ── POST /:id/checkout — checkout tenant (admin only)
-router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'post',
+  path: '/{id}/checkout',
+  tags: ['Tenants'],
+  summary: 'POST Tenants /:id/checkout',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('POST Tenants /:id/checkout'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -826,7 +902,8 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
   } finally {
     session.endSession();
   }
-});
+},
+);
 
 const reinstateSchema = z
   .object({
@@ -838,11 +915,18 @@ const reinstateSchema = z
 
 // ── POST /:id/reinstate — reinstate a checked-out tenant (admin only)
 // Optional body { roomId, bedId } places on an alternate free bed when original is taken.
-router.post(
-  '/:id/reinstate',
-  authGuard,
-  adminOnly,
-  zValidator('json', reinstateSchema),
+registerRoute(
+  router,
+  createRoute({
+  method: 'post',
+  path: '/{id}/reinstate',
+  tags: ['Tenants'],
+  summary: 'POST Tenants /:id/reinstate',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(reinstateSchema) },
+  responses: { 200: jsonSuccess('POST Tenants /:id/reinstate'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid tenant ID');
@@ -1132,7 +1216,18 @@ async function handleKycUpload(
 // Tenants can upload/replace their own Aadhaar and photo. A fresh upload flips
 // documents.isVerified back to false so the admin must re-review. Registered
 // before /:id/documents.
-router.post('/me/documents', authGuard, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'post',
+  path: '/me/documents',
+  tags: ['Tenants'],
+  summary: 'POST Tenants /me/documents',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  responses: { 200: jsonSuccess('POST Tenants /me/documents'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   if (user?.role !== 'tenant') {
     return c.json(
@@ -1161,10 +1256,23 @@ router.post('/me/documents', authGuard, async (c) => {
   }
 
   return handleKycUpload(c, tenant, String(user.sub), true);
-});
+},
+);
 
 // ── POST /:id/documents — upload KYC documents (Aadhaar, photo; admin only)
-router.post('/:id/documents', authGuard, adminOnly, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'post',
+  path: '/{id}/documents',
+  tags: ['Tenants'],
+  summary: 'POST Tenants /:id/documents',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('POST Tenants /:id/documents'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) throw new ValidationError('Invalid tenant ID');
 
@@ -1179,10 +1287,23 @@ router.post('/:id/documents', authGuard, adminOnly, async (c) => {
   if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
 
   return handleKycUpload(c, tenant, (c.get('user') as { sub?: string }).sub ?? 'system', false);
-});
+},
+);
 
 // ── POST /:id/verify-kyc — admin marks tenant KYC documents as verified
-router.post('/:id/verify-kyc', authGuard, adminOnly, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'post',
+  path: '/{id}/verify-kyc',
+  tags: ['Tenants'],
+  summary: 'POST Tenants /:id/verify-kyc',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('POST Tenants /:id/verify-kyc'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -1219,10 +1340,23 @@ router.post('/:id/verify-kyc', authGuard, adminOnly, async (c) => {
       message: 'Tenant KYC marked as verified.',
     },
   });
-});
+},
+);
 
 // ── GET /:id/documents/:docType — retrieve a private signed URL for a KYC document
-router.get('/:id/documents/:docType', authGuard, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/{id}/documents/{docType}',
+  tags: ['Tenants'],
+  summary: 'GET Tenants /:id/documents/:docType',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: z.object({ id: z.string().min(1).openapi({ param: { name: 'id', in: 'path' } }), docType: z.string().min(1).openapi({ param: { name: 'docType', in: 'path' } }) }), query: z.object({ redirect: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Tenants /:id/documents/:docType'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -1297,10 +1431,23 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
       consentTimestamp: tenant.documents?.consentTimestamp,
     },
   });
-});
+},
+);
 
 // ── GET /:id/police-verification.pdf — generate and download police verification form
-router.get('/:id/police-verification.pdf', authGuard, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/{id}/police-verification.pdf',
+  tags: ['Tenants'],
+  summary: 'GET Tenants /:id/police-verification.pdf',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: pdfSuccess('GET Tenants /:id/police-verification.pdf PDF'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -1425,10 +1572,23 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
       500,
     );
   }
-});
+},
+);
 
 // ── GET /:id/payments
-router.get('/:id/payments', authGuard, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/{id}/payments',
+  tags: ['Tenants'],
+  summary: 'GET Tenants /:id/payments',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Tenants /:id/payments'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -1437,10 +1597,23 @@ router.get('/:id/payments', authGuard, async (c) => {
 
   const payments = await Payment.find(safeFilter({ tenantId: id })).lean();
   return c.json({ success: true, data: payments });
-});
+},
+);
 
 // ── GET /:id/complaints
-router.get('/:id/complaints', authGuard, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/{id}/complaints',
+  tags: ['Tenants'],
+  summary: 'GET Tenants /:id/complaints',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Tenants /:id/complaints'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -1449,10 +1622,23 @@ router.get('/:id/complaints', authGuard, async (c) => {
 
   const complaints = await Complaint.find(safeFilter({ tenantId: id })).lean();
   return c.json({ success: true, data: complaints });
-});
+},
+);
 
 // ── DELETE /:id — delete tenant with full cascade (admin only)
-router.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Tenants'],
+  summary: 'DELETE Tenants /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Tenants /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -1614,7 +1800,8 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
   } finally {
     session.endSession();
   }
-});
+},
+);
 
 // ── PATCH /me/profile — tenant self-service profile update ──
 // Allows an authenticated tenant to update their own emergency contact and
@@ -1629,7 +1816,19 @@ const selfProfileSchema = z.strictObject({
   emergencyContact: emergencyContactSchema.optional(),
 });
 
-router.patch('/me/profile', authGuard, zValidator('json', selfProfileSchema), async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'patch',
+  path: '/me/profile',
+  tags: ['Tenants'],
+  summary: 'PATCH Tenants /me/profile',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { ...jsonBody(selfProfileSchema) },
+  responses: { 200: jsonSuccess('PATCH Tenants /me/profile'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   if (user?.role !== 'tenant') {
     return c.json(
@@ -1705,10 +1904,23 @@ router.patch('/me/profile', authGuard, zValidator('json', selfProfileSchema), as
     .lean();
 
   return c.json({ success: true, data: populated });
-});
+},
+);
 
 // ── GET /:id/invoices
-router.get('/:id/invoices', authGuard, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/{id}/invoices',
+  tags: ['Tenants'],
+  summary: 'GET Tenants /:id/invoices',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Tenants /:id/invoices'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -1717,10 +1929,23 @@ router.get('/:id/invoices', authGuard, async (c) => {
 
   const invoices = await Invoice.find(safeFilter({ tenantId: id })).lean();
   return c.json({ success: true, data: invoices });
-});
+},
+);
 
 // ── GET /:id/dues — checkout dues summary (admin only)
-router.get('/:id/dues', authGuard, adminOnly, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/{id}/dues',
+  tags: ['Tenants'],
+  summary: 'GET Tenants /:id/dues',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Tenants /:id/dues'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -1805,10 +2030,23 @@ router.get('/:id/dues', authGuard, adminOnly, async (c) => {
       checkedOut: false,
     },
   });
-});
+},
+);
 
 // ── GET /:id/statement.pdf — Statement of Account (admin or tenant self) ──
-router.get('/:id/statement.pdf', authGuard, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/{id}/statement.pdf',
+  tags: ['Tenants'],
+  summary: 'GET Tenants /:id/statement.pdf',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: pdfSuccess('GET Tenants /:id/statement.pdf PDF'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -1925,10 +2163,23 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
       500,
     );
   }
-});
+},
+);
 
 // ── GET /:id/activity — aggregated tenant activity timeline
-router.get('/:id/activity', authGuard, async (c) => {
+registerRoute(
+  router,
+  createRoute({
+  method: 'get',
+  path: '/{id}/activity',
+  tags: ['Tenants'],
+  summary: 'GET Tenants /:id/activity',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Tenants /:id/activity'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
@@ -2039,6 +2290,7 @@ router.get('/:id/activity', authGuard, async (c) => {
   });
 
   return c.json({ success: true, data: events });
-});
+},
+);
 
 export default router;

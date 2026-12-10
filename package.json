@@ -17,6 +17,9 @@
     "seed:sample": "bun --filter '@pg/api' seed -- --with-sample-data",
     "seed:dashboard": "bun --filter '@pg/api' seed:dashboard",
     "seo": "bun scripts/generate-seo-files.ts",
+    "openapi:export": "bun --filter '@pg/api' openapi:export",
+    "sdk:generate": "bun --filter '@pg/sdk' generate",
+    "sdk:dart:generate": "bun scripts/generate-dart-sdk.ts",
     "mobile:setup": "cd mobile && flutter pub get",
     "mobile:gen": "cd mobile && dart run build_runner build --delete-conflicting-outputs"
   },

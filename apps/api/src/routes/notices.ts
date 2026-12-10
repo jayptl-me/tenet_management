@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination } from '../lib/routeUtils.js';
@@ -12,7 +22,7 @@ import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { createNotification } from '../services/notification.service.js';
 
-const notices = new Hono();
+const notices = createOpenAPIHono();
 notices.use('*', requireFeature('noticeBoardEnabled'));
 
 /**
@@ -107,7 +117,19 @@ const updateNoticeSchema = z
   );
 
 // ── GET /notices ────────────────────────────────────────
-notices.get('/', authGuard, async (c) => {
+registerRoute(
+  notices,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Notices'],
+  summary: 'GET Notices',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { query: z.object({ ...paginationQuery, targetType: z.string().optional(), search: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Notices', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
 
   // Admin list with pagination (admin UI uses this endpoint)
@@ -185,10 +207,23 @@ notices.get('/', authGuard, async (c) => {
     data,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /notices/:id ────────────────────────────────────
-notices.get('/:id', authGuard, async (c) => {
+registerRoute(
+  notices,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Notices'],
+  summary: 'GET Notices /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Notices /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid notice ID');
 
@@ -208,10 +243,23 @@ notices.get('/:id', authGuard, async (c) => {
   }
 
   return c.json({ success: true, data: notice });
-});
+},
+);
 
 // ── POST /notices ───────────────────────────────────────
-notices.post('/', authGuard, adminOnly, zValidator('json', createNoticeSchema), async (c) => {
+registerRoute(
+  notices,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Notices'],
+  summary: 'POST Notices',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(createNoticeSchema) },
+  responses: { 201: jsonSuccess('POST Notices created'), 200: jsonSuccess('POST Notices'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const user = c.get('user');
 
@@ -244,10 +292,23 @@ notices.post('/', authGuard, adminOnly, zValidator('json', createNoticeSchema), 
   const populated = await NoticePost.findById(noticeId).populate('author', 'name email').lean();
 
   return c.json({ success: true, data: populated }, 201);
-});
+},
+);
 
 // ── PUT /notices/:id ────────────────────────────────────
-notices.put('/:id', authGuard, adminOnly, zValidator('json', updateNoticeSchema), async (c) => {
+registerRoute(
+  notices,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Notices'],
+  summary: 'PUT Notices /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateNoticeSchema) },
+  responses: { 200: jsonSuccess('PUT Notices /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid notice ID');
 
@@ -272,10 +333,23 @@ notices.put('/:id', authGuard, adminOnly, zValidator('json', updateNoticeSchema)
   });
 
   return c.json({ success: true, data: notice });
-});
+},
+);
 
 // ── DELETE /notices/:id ─────────────────────────────────
-notices.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  notices,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Notices'],
+  summary: 'DELETE Notices /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Notices /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid notice ID');
 
@@ -291,6 +365,7 @@ notices.delete('/:id', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: { message: 'Notice deleted' } });
-});
+},
+);
 
 export default notices;

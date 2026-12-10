@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import { LeaveApplication } from '../models/leaveApplication.js';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Tenant } from '../models/tenant.js';
@@ -158,11 +168,23 @@ const leaveTenantPopulate = [
 // ── Router ───────────────────────────────────────────────
 // FLAG-leaves: nav couples Leaves to attendanceEnabled; gate API the same way.
 
-const leaves = new Hono();
+const leaves = createOpenAPIHono();
 leaves.use('*', requireFeature('attendanceEnabled'));
 
 // ── POST /leaves — create leave application (admin or tenant only) ─────
-leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => {
+registerRoute(
+  leaves,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Leaves'],
+  summary: 'POST Leaves',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { ...jsonBody(createLeaveSchema) },
+  responses: { 201: jsonSuccess('POST Leaves created'), 200: jsonSuccess('POST Leaves'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const authUser = c.get('user');
 
@@ -260,10 +282,23 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
   }
 
   return c.json({ success: true, data: leave }, 201);
-});
+},
+);
 
 // ── GET /leaves — paginated list (admin) ────────────────
-leaves.get('/', authGuard, adminOnly, async (c) => {
+registerRoute(
+  leaves,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Leaves'],
+  summary: 'GET Leaves',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery, status: z.string().optional(), tenantId: z.string().optional(), search: z.string().optional(), fromDate: z.string().optional(), toDate: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Leaves', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { page, limit } = parsePagination(c);
   const status = c.req.query('status');
   const tenantId = c.req.query('tenantId');
@@ -345,10 +380,23 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
     data: mapped,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /leaves/my — tenant's own applications ──────────
-leaves.get('/my', authGuard, tenantOnly, async (c) => {
+registerRoute(
+  leaves,
+  createRoute({
+  method: 'get',
+  path: '/my',
+  tags: ['Leaves'],
+  summary: 'GET Leaves /my',
+  security: bearerSecurity,
+  middleware: [authGuard, tenantOnly] as const,
+  request: { query: z.object({ ...paginationQuery }) },
+  responses: { 200: jsonSuccess('GET Leaves /my', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const authUser = c.get('user');
   const { page, limit } = parsePagination(c);
 
@@ -381,10 +429,23 @@ leaves.get('/my', authGuard, tenantOnly, async (c) => {
     data: mapped,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /leaves/:id — single leave application ──────────
-leaves.get('/:id', authGuard, async (c) => {
+registerRoute(
+  leaves,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Leaves'],
+  summary: 'GET Leaves /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Leaves /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid leave ID');
 
@@ -428,10 +489,23 @@ leaves.get('/:id', authGuard, async (c) => {
   }
 
   return c.json({ success: true, data: mapLeave(leave as unknown as Record<string, unknown>) });
-});
+},
+);
 
 // ── POST /leaves/:id/cancel — tenant owner or admin withdraws pending leave
-leaves.post('/:id/cancel', authGuard, async (c) => {
+registerRoute(
+  leaves,
+  createRoute({
+  method: 'post',
+  path: '/{id}/cancel',
+  tags: ['Leaves'],
+  summary: 'POST Leaves /:id/cancel',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('POST Leaves /:id/cancel'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid leave ID');
 
@@ -496,10 +570,23 @@ leaves.post('/:id/cancel', authGuard, async (c) => {
     success: true,
     data: mapLeave(updated as unknown as Record<string, unknown>),
   });
-});
+},
+);
 
 // ── DELETE /leaves/:id — admin hard-deletes pending leave ────
-leaves.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  leaves,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Leaves'],
+  summary: 'DELETE Leaves /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Leaves /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid leave ID');
 
@@ -527,10 +614,23 @@ leaves.delete('/:id', authGuard, adminOnly, async (c) => {
   }
 
   return c.json({ success: true, data: { message: 'Leave application deleted' } });
-});
+},
+);
 
 // ── PUT /leaves/:id/approve — admin approves ───────────
-leaves.put('/:id/approve', authGuard, adminOnly, async (c) => {
+registerRoute(
+  leaves,
+  createRoute({
+  method: 'put',
+  path: '/{id}/approve',
+  tags: ['Leaves'],
+  summary: 'PUT Leaves /:id/approve',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('PUT Leaves /:id/approve'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid leave ID');
 
@@ -595,19 +695,24 @@ leaves.put('/:id/approve', authGuard, adminOnly, async (c) => {
     .lean();
 
   return c.json({ success: true, data: mapLeave(updated as unknown as Record<string, unknown>) });
-});
+},
+);
 
 // ── PUT /leaves/:id/reject — admin rejects ─────────────
-leaves.put(
-  '/:id/reject',
-  authGuard,
-  adminOnly,
-  zValidator(
-    'json',
-    z.strictObject({
+registerRoute(
+  leaves,
+  createRoute({
+  method: 'put',
+  path: '/{id}/reject',
+  tags: ['Leaves'],
+  summary: 'PUT Leaves /:id/reject',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(z.strictObject({
       adminNotes: z.string().max(500).optional(),
-    }),
-  ),
+    })) },
+  responses: { 200: jsonSuccess('PUT Leaves /:id/reject'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid leave ID');

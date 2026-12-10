@@ -1,6 +1,17 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  publicSecurity,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { publicLimiter } from '../middleware/rateLimiter.js';
@@ -9,7 +20,7 @@ import { Enquiry } from '../models/enquiry.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
-const enquiries = new Hono();
+const enquiries = createOpenAPIHono();
 
 // ── Schemas (aligned with Enquiry model: preferredSharing, optional email) ──
 const preferredSharingEnum = z.enum(['2', '3', '4', 'single']);
@@ -80,7 +91,19 @@ function assertEnquiryTransition(from: string, to: string, hasTenant: boolean): 
 }
 
 // ── POST /enquiries ─────────────────────────────────────
-enquiries.post('/', publicLimiter, zValidator('json', createEnquirySchema), async (c) => {
+registerRoute(
+  enquiries,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Enquiries'],
+  summary: 'POST Enquiries',
+  security: publicSecurity,
+  middleware: [publicLimiter] as const,
+  request: { ...jsonBody(createEnquirySchema) },
+  responses: { 201: jsonSuccess('POST Enquiries created'), 200: jsonSuccess('POST Enquiries'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
 
   const enquiry = await Enquiry.create({
@@ -112,10 +135,22 @@ enquiries.post('/', publicLimiter, zValidator('json', createEnquirySchema), asyn
   }
 
   return c.json({ success: true, data: enquiry }, 201);
-});
+},
+);
 
 // ── GET /enquiries/stats ────────────────────────────────
-enquiries.get('/stats', authGuard, adminOnly, async (c) => {
+registerRoute(
+  enquiries,
+  createRoute({
+  method: 'get',
+  path: '/stats',
+  tags: ['Enquiries'],
+  summary: 'GET Enquiries /stats',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  responses: { 200: jsonSuccess('GET Enquiries /stats'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const [statusCounts, sourceCounts, total] = await Promise.all([
     Enquiry.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     Enquiry.aggregate([{ $group: { _id: '$source', count: { $sum: 1 } } }]),
@@ -150,10 +185,23 @@ enquiries.get('/stats', authGuard, adminOnly, async (c) => {
       conversionRate,
     },
   });
-});
+},
+);
 
 // ── GET /enquiries ──────────────────────────────────────
-enquiries.get('/', authGuard, adminOnly, async (c) => {
+registerRoute(
+  enquiries,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Enquiries'],
+  summary: 'GET Enquiries',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery, status: z.string().optional(), source: z.string().optional(), search: z.string().optional(), fromDate: z.string().optional(), toDate: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Enquiries', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { page, limit, skip } = parsePagination(c);
   const status = c.req.query('status');
   const source = c.req.query('source');
@@ -214,10 +262,23 @@ enquiries.get('/', authGuard, adminOnly, async (c) => {
       totalPages: Math.ceil(total / limit),
     },
   });
-});
+},
+);
 
 // ── GET /enquiries/:id ──────────────────────────────────
-enquiries.get('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  enquiries,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Enquiries'],
+  summary: 'GET Enquiries /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Enquiries /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid enquiry ID');
 
@@ -225,14 +286,22 @@ enquiries.get('/:id', authGuard, adminOnly, async (c) => {
   if (!enquiry) return notFound(c, 'Enquiry');
 
   return c.json({ success: true, data: enquiry });
-});
+},
+);
 
 // ── PUT /enquiries/:id/status ───────────────────────────
-enquiries.put(
-  '/:id/status',
-  authGuard,
-  adminOnly,
-  zValidator('json', updateStatusSchema),
+registerRoute(
+  enquiries,
+  createRoute({
+  method: 'put',
+  path: '/{id}/status',
+  tags: ['Enquiries'],
+  summary: 'PUT Enquiries /:id/status',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateStatusSchema) },
+  responses: { 200: jsonSuccess('PUT Enquiries /:id/status'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid enquiry ID');
@@ -284,7 +353,19 @@ enquiries.put(
 );
 
 // ── PUT /enquiries/:id — full admin edit ─────────────────
-enquiries.put('/:id', authGuard, adminOnly, zValidator('json', updateEnquirySchema), async (c) => {
+registerRoute(
+  enquiries,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Enquiries'],
+  summary: 'PUT Enquiries /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateEnquirySchema) },
+  responses: { 200: jsonSuccess('PUT Enquiries /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid enquiry ID');
 
@@ -334,10 +415,23 @@ enquiries.put('/:id', authGuard, adminOnly, zValidator('json', updateEnquirySche
   }
 
   return c.json({ success: true, data: enquiry });
-});
+},
+);
 
 // ── DELETE /enquiries/:id ────────────────────────────────
-enquiries.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  enquiries,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Enquiries'],
+  summary: 'DELETE Enquiries /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Enquiries /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid enquiry ID');
 
@@ -361,6 +455,7 @@ enquiries.delete('/:id', authGuard, adminOnly, async (c) => {
   }
 
   return c.json({ success: true, data: { message: 'Enquiry deleted' } });
-});
+},
+);
 
 export default enquiries;

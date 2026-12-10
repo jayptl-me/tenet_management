@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
@@ -8,7 +18,7 @@ import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../l
 import { LaundrySlot } from '../models/laundrySlot.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 
-const laundry = new Hono();
+const laundry = createOpenAPIHono();
 
 // Feature gate for all laundry routes
 laundry.use('*', requireFeature('laundryEnabled'));
@@ -72,7 +82,19 @@ function mapLaundrySlot(doc: Record<string, unknown>) {
 }
 
 // ── GET /laundry-slots ──────────────────────────────────
-laundry.get('/', authGuard, async (c) => {
+registerRoute(
+  laundry,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Laundry'],
+  summary: 'GET Laundry',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { query: z.object({ ...paginationQuery, status: z.string().optional(), slotDate: z.string().optional(), tenantId: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Laundry', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
 
   // Tenants see only their own slots (same shape + meta contract as admin)
@@ -174,10 +196,23 @@ laundry.get('/', authGuard, async (c) => {
       totalPages: Math.ceil(total / limit),
     },
   });
-});
+},
+);
 
 // ── GET /laundry-slots/:id ──────────────────────────────
-laundry.get('/:id', authGuard, async (c) => {
+registerRoute(
+  laundry,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Laundry'],
+  summary: 'GET Laundry /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Laundry /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid slot ID');
 
@@ -198,10 +233,23 @@ laundry.get('/:id', authGuard, async (c) => {
     success: true,
     data: mapLaundrySlot(slot as unknown as Record<string, unknown>),
   });
-});
+},
+);
 
 // ── POST /laundry-slots ─────────────────────────────────
-laundry.post('/', authGuard, zValidator('json', createSlotSchema), async (c) => {
+registerRoute(
+  laundry,
+  createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['Laundry'],
+  summary: 'POST Laundry',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { ...jsonBody(createSlotSchema) },
+  responses: { 200: jsonSuccess('POST Laundry'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const body = c.req.valid('json');
   const user = c.get('user');
 
@@ -292,10 +340,23 @@ laundry.post('/', authGuard, zValidator('json', createSlotSchema), async (c) => 
     }
     throw err;
   }
-});
+},
+);
 
 // ── PUT /laundry-slots/:id ──────────────────────────────
-laundry.put('/:id', authGuard, adminOnly, zValidator('json', updateSlotSchema), async (c) => {
+registerRoute(
+  laundry,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Laundry'],
+  summary: 'PUT Laundry /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updateSlotSchema) },
+  responses: { 200: jsonSuccess('PUT Laundry /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid slot ID');
 
@@ -392,10 +453,23 @@ laundry.put('/:id', authGuard, adminOnly, zValidator('json', updateSlotSchema), 
     success: true,
     data: mapLaundrySlot(populated as unknown as Record<string, unknown>),
   });
-});
+},
+);
 
 // ── POST /laundry-slots/:id/cancel ──────────────────────────
-laundry.post('/:id/cancel', authGuard, async (c) => {
+registerRoute(
+  laundry,
+  createRoute({
+  method: 'post',
+  path: '/{id}/cancel',
+  tags: ['Laundry'],
+  summary: 'POST Laundry /:id/cancel',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('POST Laundry /:id/cancel'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid slot ID');
 
@@ -485,10 +559,23 @@ laundry.post('/:id/cancel', authGuard, async (c) => {
     success: true,
     data: mapLaundrySlot(populated as unknown as Record<string, unknown>),
   });
-});
+},
+);
 
 // ── DELETE /laundry-slots/:id ───────────────────────────
-laundry.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  laundry,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Laundry'],
+  summary: 'DELETE Laundry /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Laundry /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid slot ID');
 
@@ -511,6 +598,7 @@ laundry.delete('/:id', authGuard, adminOnly, async (c) => {
   }
 
   return c.json({ success: true, data: { message: 'Laundry slot deleted' } });
-});
+},
+);
 
 export default laundry;

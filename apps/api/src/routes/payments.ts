@@ -1,6 +1,16 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  PaginatedResponseSchema,
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  idParam,
+  jsonBody,
+  jsonSuccess,
+  paginationQuery,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
@@ -50,7 +60,7 @@ const paymentCountDocs = Payment.countDocuments.bind(Payment) as unknown as Coun
 const invoiceFindOne = Invoice.findOne.bind(Invoice) as unknown as FindOneFn;
 const tenantFindOne = Tenant.findOne.bind(Tenant) as unknown as FindOneFn;
 
-const payments = new Hono();
+const payments = createOpenAPIHono();
 
 /**
  * Payment month summary (collected / expected / pending).
@@ -128,7 +138,19 @@ const verifyPaymentSchema = z.strictObject({
 });
 
 // ── GET /payments ───────────────────────────────────────
-payments.get('/', authGuard, adminOnly, async (c) => {
+registerRoute(
+  payments,
+  createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Payments'],
+  summary: 'GET Payments',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery, status: z.string().optional(), month: z.string().optional(), tenantId: z.string().optional(), roomId: z.string().optional(), method: z.string().optional(), type: z.string().optional(), search: z.string().optional(), fromDate: z.string().optional(), toDate: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Payments', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { page, limit, sort, order, skip } = parsePagination(c);
   const status = c.req.query('status');
   const month = c.req.query('month');
@@ -234,11 +256,24 @@ payments.get('/', authGuard, adminOnly, async (c) => {
     data,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /payments/status-counts ─────────────────────────
 // Aggregated count of payments per status (all, pending_verification, paid, pending, overdue, cancelled)
-payments.get('/status-counts', authGuard, adminOnly, async (c) => {
+registerRoute(
+  payments,
+  createRoute({
+  method: 'get',
+  path: '/status-counts',
+  tags: ['Payments'],
+  summary: 'GET Payments /status-counts',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ month: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Payments /status-counts'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const month = c.req.query('month');
   const match: Record<string, unknown> = {};
   if (month) match.month = month;
@@ -267,11 +302,24 @@ payments.get('/status-counts', authGuard, adminOnly, async (c) => {
   counts.all = total;
 
   return c.json({ success: true, data: counts });
-});
+},
+);
 
 // ── GET /payments/summary ───────────────────────────────
 // Optional ?month=YYYY-MM (defaults to current month). Backwards compatible.
-payments.get('/summary', authGuard, adminOnly, async (c) => {
+registerRoute(
+  payments,
+  createRoute({
+  method: 'get',
+  path: '/summary',
+  tags: ['Payments'],
+  summary: 'GET Payments /summary',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ month: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Payments /summary'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const monthParam = c.req.query('month');
   let currentMonth: string;
   if (monthParam) {
@@ -288,11 +336,24 @@ payments.get('/summary', authGuard, adminOnly, async (c) => {
 
   const data = await getPaymentsMonthSummary(currentMonth);
   return c.json({ success: true, data });
-});
+},
+);
 
 // ── GET /payments/trend?months=6 ────────────────────────
 // Collected vs expected per month for the last N months (default 6, max 12).
-payments.get('/trend', authGuard, adminOnly, async (c) => {
+registerRoute(
+  payments,
+  createRoute({
+  method: 'get',
+  path: '/trend',
+  tags: ['Payments'],
+  summary: 'GET Payments /trend',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ months: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Payments /trend'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const monthsParam = Number(c.req.query('months')) || 6;
   const months = Math.min(12, Math.max(1, Math.floor(monthsParam)));
 
@@ -322,10 +383,22 @@ payments.get('/trend', authGuard, adminOnly, async (c) => {
   }));
 
   return c.json({ success: true, data });
-});
+},
+);
 
 // ── GET /payments/my ────────────────────────────────────
-payments.get('/my', authGuard, tenantOnly, async (c) => {
+registerRoute(
+  payments,
+  createRoute({
+  method: 'get',
+  path: '/my',
+  tags: ['Payments'],
+  summary: 'GET Payments /my',
+  security: bearerSecurity,
+  middleware: [authGuard, tenantOnly] as const,
+  responses: { 200: jsonSuccess('GET Payments /my'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const userId = c.get('user').sub;
   const tenantRaw = await tenantFindOne(safeFilter({ userId }));
   if (!tenantRaw) return notFound(c, 'Tenant profile');
@@ -348,16 +421,24 @@ payments.get('/my', authGuard, tenantOnly, async (c) => {
     .lean() as unknown);
 
   return c.json({ success: true, data });
-});
+},
+);
 
 // ── POST /payments/offline ──────────────────────────────
 // Records an admin offline payment. Reconciles the pending Payment row
 // created by generateSingleInvoice so summary "expected" is not double-counted.
-payments.post(
-  '/offline',
-  authGuard,
-  adminOnly,
-  zValidator('json', offlinePaymentSchema),
+registerRoute(
+  payments,
+  createRoute({
+  method: 'post',
+  path: '/offline',
+  tags: ['Payments'],
+  summary: 'POST Payments /offline',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { ...jsonBody(offlinePaymentSchema) },
+  responses: { 201: jsonSuccess('POST Payments /offline created'), 200: jsonSuccess('POST Payments /offline'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const body = c.req.valid('json');
     const adminId = c.get('user').sub;
@@ -529,7 +610,19 @@ payments.post(
 );
 
 // ── GET /payments/qr-code ───────────────────────────────
-payments.get('/qr-code', authGuard, async (c) => {
+registerRoute(
+  payments,
+  createRoute({
+  method: 'get',
+  path: '/qr-code',
+  tags: ['Payments'],
+  summary: 'GET Payments /qr-code',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { query: z.object({ invoiceId: z.string().optional() }) },
+  responses: { 200: jsonSuccess('GET Payments /qr-code'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const invoiceId = c.req.query('invoiceId');
   if (!invoiceId) return badRequest(c, 'invoiceId query param required');
 
@@ -622,14 +715,22 @@ payments.get('/qr-code', authGuard, async (c) => {
       shareText,
     },
   });
-});
+},
+);
 
 // ── POST /payments/submit-utr ───────────────────────────
-payments.post(
-  '/submit-utr',
-  authGuard,
-  tenantOnly,
-  zValidator('json', utrSubmitSchema),
+registerRoute(
+  payments,
+  createRoute({
+  method: 'post',
+  path: '/submit-utr',
+  tags: ['Payments'],
+  summary: 'POST Payments /submit-utr',
+  security: bearerSecurity,
+  middleware: [authGuard, tenantOnly] as const,
+  request: { ...jsonBody(utrSubmitSchema) },
+  responses: { 201: jsonSuccess('POST Payments /submit-utr created'), 200: jsonSuccess('POST Payments /submit-utr'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const body = c.req.valid('json');
     const userId = c.get('user').sub;
@@ -730,11 +831,18 @@ payments.post(
 );
 
 // ── POST /payments/verify-utr/:paymentId ────────────────
-payments.post(
-  '/verify-utr/:paymentId',
-  authGuard,
-  adminOnly,
-  zValidator('json', verifyUtrSchema),
+registerRoute(
+  payments,
+  createRoute({
+  method: 'post',
+  path: '/verify-utr/{paymentId}',
+  tags: ['Payments'],
+  summary: 'POST Payments /verify-utr/:paymentId',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: z.object({ paymentId: z.string().min(1).openapi({ param: { name: 'paymentId', in: 'path' } }) }), ...jsonBody(verifyUtrSchema) },
+  responses: { 200: jsonSuccess('POST Payments /verify-utr/:paymentId'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const paymentId = parseId(c.req.param('paymentId'));
     if (!paymentId) return badRequest(c, 'Invalid payment ID');
@@ -851,7 +959,19 @@ function mapPayment(doc: Record<string, unknown>) {
 }
 
 // ── GET /payments/pending-verification ──────────────────
-payments.get('/pending-verification', authGuard, adminOnly, async (c) => {
+registerRoute(
+  payments,
+  createRoute({
+  method: 'get',
+  path: '/pending-verification',
+  tags: ['Payments'],
+  summary: 'GET Payments /pending-verification',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { query: z.object({ ...paginationQuery }) },
+  responses: { 200: jsonSuccess('GET Payments /pending-verification', PaginatedResponseSchema), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { page, limit, skip } = parsePagination(c);
 
   const [data, total] = await Promise.all([
@@ -878,10 +998,23 @@ payments.get('/pending-verification', authGuard, adminOnly, async (c) => {
     data: (data as Record<string, unknown>[]).map(mapPayment),
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
-});
+},
+);
 
 // ── GET /payments/:id/receipt ───────────────────────────
-payments.get('/:id/receipt', authGuard, async (c) => {
+registerRoute(
+  payments,
+  createRoute({
+  method: 'get',
+  path: '/{id}/receipt',
+  tags: ['Payments'],
+  summary: 'GET Payments /:id/receipt',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Payments /:id/receipt'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid payment ID');
 
@@ -943,10 +1076,23 @@ payments.get('/:id/receipt', authGuard, async (c) => {
     : null;
 
   return c.json({ success: true, data: { ...payment, pgBranding } });
-});
+},
+);
 
 // ── GET /payments/:id ─────────────────────────────────
-payments.get('/:id', authGuard, async (c) => {
+registerRoute(
+  payments,
+  createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['Payments'],
+  summary: 'GET Payments /:id',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('GET Payments /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid payment ID');
 
@@ -994,10 +1140,23 @@ payments.get('/:id', authGuard, async (c) => {
   }
 
   return c.json({ success: true, data: mapPayment(payment) });
-});
+},
+);
 
 // ── PUT /payments/:id ──────────────────────────────────
-payments.put('/:id', authGuard, adminOnly, zValidator('json', updatePaymentSchema), async (c) => {
+registerRoute(
+  payments,
+  createRoute({
+  method: 'put',
+  path: '/{id}',
+  tags: ['Payments'],
+  summary: 'PUT Payments /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(updatePaymentSchema) },
+  responses: { 200: jsonSuccess('PUT Payments /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid payment ID');
 
@@ -1048,14 +1207,22 @@ payments.put('/:id', authGuard, adminOnly, zValidator('json', updatePaymentSchem
   logger.info({ paymentId: id, fields: Object.keys(updateData) }, 'Payment updated');
 
   return c.json({ success: true, data: payment });
-});
+},
+);
 
 // ── POST /payments/:id/verify ──────────────────────────
-payments.post(
-  '/:id/verify',
-  authGuard,
-  adminOnly,
-  zValidator('json', verifyPaymentSchema),
+registerRoute(
+  payments,
+  createRoute({
+  method: 'post',
+  path: '/{id}/verify',
+  tags: ['Payments'],
+  summary: 'POST Payments /:id/verify',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(verifyPaymentSchema) },
+  responses: { 200: jsonSuccess('POST Payments /:id/verify'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid payment ID');
@@ -1120,11 +1287,18 @@ payments.post(
 
 // ── POST /payments/:id/void — void a paid payment (admin only) ──
 // Returns money to owed state: status -> cancelled + invoice re-sync.
-payments.post(
-  '/:id/void',
-  authGuard,
-  adminOnly,
-  zValidator('json', z.strictObject({ notes: z.string().max(500).optional() })),
+registerRoute(
+  payments,
+  createRoute({
+  method: 'post',
+  path: '/{id}/void',
+  tags: ['Payments'],
+  summary: 'POST Payments /:id/void',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam, ...jsonBody(z.strictObject({ notes: z.string().max(500).optional() })) },
+  responses: { 200: jsonSuccess('POST Payments /:id/void'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid payment ID');
@@ -1170,7 +1344,19 @@ payments.post(
 );
 
 // ── DELETE /payments/:id ────────────────────────────────
-payments.delete('/:id', authGuard, adminOnly, async (c) => {
+registerRoute(
+  payments,
+  createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['Payments'],
+  summary: 'DELETE Payments /:id',
+  security: bearerSecurity,
+  middleware: [authGuard, adminOnly] as const,
+  request: { params: idParam },
+  responses: { 200: jsonSuccess('DELETE Payments /:id'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid payment ID');
 
@@ -1211,6 +1397,7 @@ payments.delete('/:id', authGuard, adminOnly, async (c) => {
   });
 
   return c.json({ success: true, data: { message: 'Payment deleted' } });
-});
+},
+);
 
 export default payments;

@@ -1,6 +1,14 @@
-import { Hono } from 'hono';
-import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
+import {
+  bearerSecurity,
+  createOpenAPIHono,
+  createRoute,
+  defaultErrorResponses,
+  jsonBody,
+  jsonSuccess,
+  publicSecurity,
+  registerRoute,
+  z,
+} from '../lib/openapi.js';
 import crypto from 'node:crypto';
 import { User } from '../models/user.js';
 import { signAccessToken, signRefreshToken } from '../lib/jwt.js';
@@ -11,7 +19,7 @@ import { logger } from '../lib/logger.js';
 import { sendPasswordResetEmail } from '../services/email.service.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
-const auth = new Hono();
+const auth = createOpenAPIHono();
 
 // ── Schemas ─────────────────────────────────────────────
 
@@ -46,7 +54,19 @@ const resetPasswordSchema = z.strictObject({
 
 // ── POST /auth/login ────────────────────────────────────
 
-auth.post('/login', authLimiter, zValidator('json', loginSchema), async (c) => {
+registerRoute(
+  auth,
+  createRoute({
+  method: 'post',
+  path: '/login',
+  tags: ['Auth'],
+  summary: 'POST Auth /login',
+  security: publicSecurity,
+  middleware: [authLimiter] as const,
+  request: { ...jsonBody(loginSchema) },
+  responses: { 200: jsonSuccess('POST Auth /login'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { email, password } = c.req.valid('json');
 
   const user = await User.findByEmail(email);
@@ -128,11 +148,24 @@ auth.post('/login', authLimiter, zValidator('json', loginSchema), async (c) => {
       user: user.toPublicJSON(),
     },
   });
-});
+},
+);
 
 // ── POST /auth/refresh ──────────────────────────────────
 
-auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (c) => {
+registerRoute(
+  auth,
+  createRoute({
+  method: 'post',
+  path: '/refresh',
+  tags: ['Auth'],
+  summary: 'POST Auth /refresh',
+  security: publicSecurity,
+  middleware: [refreshLimiter] as const,
+  request: { ...jsonBody(refreshSchema) },
+  responses: { 200: jsonSuccess('POST Auth /refresh'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { refreshToken } = c.req.valid('json');
 
   let payload;
@@ -187,11 +220,23 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
       refreshToken: newRefreshToken,
     },
   });
-});
+},
+);
 
 // ── POST /auth/logout ───────────────────────────────────
 
-auth.post('/logout', authGuard, async (c) => {
+registerRoute(
+  auth,
+  createRoute({
+  method: 'post',
+  path: '/logout',
+  tags: ['Auth'],
+  summary: 'POST Auth /logout',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  responses: { 200: jsonSuccess('POST Auth /logout'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const user = c.get('user');
   const revoked = revokeAllUserTokens(user.sub);
   logger.info({ userId: user.sub, tokensRevoked: revoked }, 'User logged out');
@@ -212,11 +257,23 @@ auth.post('/logout', authGuard, async (c) => {
     userAgent,
   });
   return c.json({ success: true, data: { message: 'Logged out successfully.' } });
-});
+},
+);
 
 // ── GET /auth/me ────────────────────────────────────────
 
-auth.get('/me', authGuard, async (c) => {
+registerRoute(
+  auth,
+  createRoute({
+  method: 'get',
+  path: '/me',
+  tags: ['Auth'],
+  summary: 'GET Auth /me',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  responses: { 200: jsonSuccess('GET Auth /me'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const authUser = c.get('user');
   const user = await User.findById(authUser.sub);
 
@@ -283,14 +340,23 @@ auth.get('/me', authGuard, async (c) => {
   }
 
   return c.json({ success: true, data: publicData });
-});
+},
+);
 
 // ── POST /auth/forgot-password ───────────────────────────
 
-auth.post(
-  '/forgot-password',
-  passwordResetLimiter,
-  zValidator('json', forgotPasswordSchema),
+registerRoute(
+  auth,
+  createRoute({
+  method: 'post',
+  path: '/forgot-password',
+  tags: ['Auth'],
+  summary: 'POST Auth /forgot-password',
+  security: publicSecurity,
+  middleware: [passwordResetLimiter] as const,
+  request: { ...jsonBody(forgotPasswordSchema) },
+  responses: { 200: jsonSuccess('POST Auth /forgot-password'), ...defaultErrorResponses },
+  }),
   async (c) => {
     const { email } = c.req.valid('json');
 
@@ -331,7 +397,18 @@ auth.post(
 
 // ── POST /auth/reset-password ────────────────────────────
 
-auth.post('/reset-password', zValidator('json', resetPasswordSchema), async (c) => {
+registerRoute(
+  auth,
+  createRoute({
+  method: 'post',
+  path: '/reset-password',
+  tags: ['Auth'],
+  summary: 'POST Auth /reset-password',
+  security: publicSecurity,
+  request: { ...jsonBody(resetPasswordSchema) },
+  responses: { 200: jsonSuccess('POST Auth /reset-password'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const { token, password } = c.req.valid('json');
 
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
@@ -383,11 +460,24 @@ auth.post('/reset-password', zValidator('json', resetPasswordSchema), async (c) 
     success: true,
     data: { message: 'Password reset successful. Please log in with your new password.' },
   });
-});
+},
+);
 
 // ── PUT /auth/password ──────────────────────────────────
 
-auth.put('/password', authGuard, zValidator('json', changePasswordSchema), async (c) => {
+registerRoute(
+  auth,
+  createRoute({
+  method: 'put',
+  path: '/password',
+  tags: ['Auth'],
+  summary: 'PUT Auth /password',
+  security: bearerSecurity,
+  middleware: [authGuard] as const,
+  request: { ...jsonBody(changePasswordSchema) },
+  responses: { 200: jsonSuccess('PUT Auth /password'), ...defaultErrorResponses },
+  }),
+  async (c) => {
   const authUser = c.get('user');
   const { currentPassword, newPassword } = c.req.valid('json');
 
@@ -439,6 +529,7 @@ auth.put('/password', authGuard, zValidator('json', changePasswordSchema), async
     success: true,
     data: { message: 'Password changed successfully. Please log in again.' },
   });
-});
+},
+);
 
 export default auth;
