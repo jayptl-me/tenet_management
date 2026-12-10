@@ -45,6 +45,7 @@ Rules:
 
 - `bun run dev` -- API + Next admin
 - `bun run build` / `typecheck` / `lint` / `test` / `test:e2e`
+- `bun run test` -- requires Node.js >= 20 on `PATH` (Vitest under Bun fails `zod` interop); defaults to 2 Vitest workers (override with `VITEST_MAX_WORKERS`)
 - `bun run seed` / `seed:sample`
 - `bun run format` / `format:check` / `clean` / `seo`
 

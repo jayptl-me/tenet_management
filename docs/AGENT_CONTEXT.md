@@ -60,13 +60,13 @@
 
 ## 3. Commands
 
-### API + admin web (Bun)
+### API + admin web (Bun; API tests require Node.js >= 20)
 
 ```bash
 bun run dev              # API + Next admin
 bun run typecheck
 bun run lint
-bun run test             # API unit tests
+bun run test             # API unit tests (requires Node.js >= 20 on PATH; defaults to 2 workers, override via VITEST_MAX_WORKERS)
 bun run seed:sample
 ```
 

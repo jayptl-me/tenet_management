@@ -9,8 +9,9 @@
     "start": "bun run dist/index.js",
     "lint": "oxlint src/",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "check:node": "bun -e \"const p = Bun.which('node'); if (!p) { console.error('Error: API tests require Node.js >= 20 on PATH (Vitest under Bun fails zod interop). Install Node.js 20+ and ensure node is on PATH.'); process.exit(1); } const r = Bun.spawnSync([p, '-p', 'process.versions.bun ? \\'bun:\\' + process.versions.bun : process.versions.node']); const v = r.stdout.toString().trim(); if (r.exitCode !== 0 || v.startsWith('bun:')) { console.error('Error: API tests require Node.js >= 20 on PATH, not Bun (Vitest under Bun fails zod interop). Install Node.js 20+ and ensure node is on PATH.'); process.exit(1); } const major = Number.parseInt(v.split('.')[0] || '', 10); if (!Number.isFinite(major) || major < 20) { console.error('Error: API tests require Node.js >= 20 on PATH (found ' + (v ? 'v' + v : 'unknown') + ').'); process.exit(1); }\"",
+    "test": "bun run check:node && vitest run",
+    "test:watch": "bun run check:node && vitest",
     "seed": "bun run src/scripts/seed.ts",
     "seed:dashboard": "bun run src/scripts/seed-dashboard-telemetry.ts",
     "clean": "rm -rf dist"
