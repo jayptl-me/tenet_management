@@ -12,6 +12,7 @@ import { Breadcrumbs } from '@/components/admin/Breadcrumbs';
 import { CommandPalette } from '@/components/admin/CommandPalette';
 import { QuickCreate } from '@/components/admin/QuickCreate';
 import { GlobalLoadingBar } from '@/components/admin/GlobalLoadingBar';
+import { AdminSSEProvider } from '@/components/admin/AdminSSEProvider';
 import { useTheme } from '@/hooks/useTheme';
 import { motion } from 'motion/react';
 import { pageReveal } from '@/lib/animations';
@@ -111,62 +112,64 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, [logout, router]);
 
   return (
-    <div className="flex min-h-screen bg-(--color-page-bg)">
-      <GlobalLoadingBar />
-      <Sidebar />
+    <AdminSSEProvider>
+      <div className="flex min-h-screen bg-(--color-page-bg)">
+        <GlobalLoadingBar />
+        <Sidebar />
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        {/* ── Top Bar (Glass morphism) ────────────── */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-b-(--border-color) bg-(--glass-bg) px-6 py-3 backdrop-blur-(--glass-blur)">
-          <div className="flex items-center gap-3">
-            {/* Mobile spacer for hamburger */}
-            <div className="w-8 md:hidden" />
+        <main className="flex min-w-0 flex-1 flex-col">
+          {/* ── Top Bar (Glass morphism) ────────────── */}
+          <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-b-(--border-color) bg-(--glass-bg) px-6 py-3 backdrop-blur-(--glass-blur)">
+            <div className="flex items-center gap-3">
+              {/* Mobile spacer for hamburger */}
+              <div className="w-8 md:hidden" />
 
-            {/* Breadcrumbs */}
-            <Breadcrumbs />
-          </div>
+              {/* Breadcrumbs */}
+              <Breadcrumbs />
+            </div>
 
-          <div className="flex items-center gap-2">
-            {/* Cmd+K hint */}
-            <button
-              onClick={() => setCommandOpen(true)}
-              className="text-2xs hidden items-center gap-1.5 rounded-lg border border-(--border-color) bg-(--color-card-bg) px-2.5 py-1.5 font-medium text-(--color-text-muted) shadow-(--shadow-xs) transition-all duration-(--transition-duration) hover:border-(--color-brand-200) hover:text-(--color-text-secondary) hover:shadow-(--shadow-sm) sm:flex"
-            >
-              <Search className="h-3 w-3" />
-              <span>Search</span>
-              <kbd className="text-3xs ml-1 rounded border border-(--border-color) bg-(--color-surface-50) px-1 py-0.5 font-semibold">
-                ⌘K
-              </kbd>
-            </button>
+            <div className="flex items-center gap-2">
+              {/* Cmd+K hint */}
+              <button
+                onClick={() => setCommandOpen(true)}
+                className="text-2xs hidden items-center gap-1.5 rounded-lg border border-(--border-color) bg-(--color-card-bg) px-2.5 py-1.5 font-medium text-(--color-text-muted) shadow-(--shadow-xs) transition-all duration-(--transition-duration) hover:border-(--color-brand-200) hover:text-(--color-text-secondary) hover:shadow-(--shadow-sm) sm:flex"
+              >
+                <Search className="h-3 w-3" />
+                <span>Search</span>
+                <kbd className="text-3xs ml-1 rounded border border-(--border-color) bg-(--color-surface-50) px-1 py-0.5 font-semibold">
+                  ⌘K
+                </kbd>
+              </button>
 
-            <EmergencyAlertButton />
-            <DarkModeToggle />
-            <NotificationBell />
-          </div>
-        </header>
+              <EmergencyAlertButton />
+              <DarkModeToggle />
+              <NotificationBell />
+            </div>
+          </header>
 
-        {/* ── Page Content ────────────────────────── */}
-        <motion.div
-          variants={pageReveal}
-          initial="initial"
-          animate="animate"
-          className="flex-1 p-6"
-        >
-          {children}
-        </motion.div>
-      </main>
+          {/* ── Page Content ────────────────────────── */}
+          <motion.div
+            variants={pageReveal}
+            initial="initial"
+            animate="animate"
+            className="flex-1 p-6"
+          >
+            {children}
+          </motion.div>
+        </main>
 
-      {/* ── Command Palette ──────────────────────── */}
-      <CommandPalette
-        open={commandOpen}
-        onClose={() => setCommandOpen(false)}
-        isDark={theme.mode === 'dark'}
-        onToggleTheme={handleToggleTheme}
-        onLogout={handleLogout}
-      />
+        {/* ── Command Palette ──────────────────────── */}
+        <CommandPalette
+          open={commandOpen}
+          onClose={() => setCommandOpen(false)}
+          isDark={theme.mode === 'dark'}
+          onToggleTheme={handleToggleTheme}
+          onLogout={handleLogout}
+        />
 
-      {/* ── Quick Create FAB + Cmd+N ────────────── */}
-      <QuickCreate />
-    </div>
+        {/* ── Quick Create FAB + Cmd+N ────────────── */}
+        <QuickCreate />
+      </div>
+    </AdminSSEProvider>
   );
 }
