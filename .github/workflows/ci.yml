@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
 
@@ -23,9 +23,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: bun run lint || bun run format:check
+      - run: bun run lint
+      - run: bun run format:check
 
   test-api:
     runs-on: ubuntu-latest
@@ -36,13 +37,17 @@ jobs:
           - 27017:27017
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run test
         env:
           MONGODB_URI: mongodb://localhost:27017/pg_test
+          MONGODB_URI_TEST: mongodb://localhost:27017/pg_test
           JWT_ACCESS_SECRET: test-access-secret-minimum-32-chars
           JWT_REFRESH_SECRET: test-refresh-secret-minimum-32-chars
           CLOUDINARY_CLOUD_NAME: test
@@ -58,7 +63,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run --filter '@pg/web' build
 
@@ -68,7 +73,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run --filter '@pg/api' build
 
@@ -79,7 +84,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - run: bun run test:e2e
