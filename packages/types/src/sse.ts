@@ -11,7 +11,9 @@ export type SSEEventType =
   | 'tenant_checkout'
   | 'meal_feedback_submitted'
   | 'emergency_alert'
-  | 'service_update';
+  | 'service_update'
+  | 'job_completed'
+  | 'job_failed';
 
 export interface SSEMessage {
   event: SSEEventType;

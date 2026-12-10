@@ -9,7 +9,7 @@ import { logger } from '../lib/logger.js';
 import { safeFilter } from '../lib/routeUtils.js';
 import type { IInvoiceLineItemSubdoc } from '../models/invoice.js';
 
-// ── Cast helpers (Mongoose 9 strict types) ─────────────
+// ── Cast helpers (Mongoose 9 strict types, resolved at call time for testability) ──
 type FindOneFn = (filter: Record<string, unknown>) => Promise<unknown>;
 type FindByIdFn = (id: string) => Promise<unknown>;
 type FindLeanFn = (filter: Record<string, unknown>) => Promise<unknown[]>;
@@ -17,34 +17,67 @@ type CountFn = (filter: Record<string, unknown>) => Promise<number>;
 type CreateFn = (doc: Record<string, unknown>) => Promise<IInvoiceDocument>;
 type CreatePaymentFn = (doc: Record<string, unknown>) => Promise<unknown>;
 
-const invoiceFindOne = Invoice.findOne.bind(Invoice) as unknown as FindOneFn;
-const invoiceCreate = Invoice.create.bind(Invoice) as unknown as CreateFn;
-const tenantFind = Tenant.find.bind(Tenant) as unknown as FindLeanFn;
-const tenantFindById = Tenant.findById.bind(Tenant) as unknown as FindByIdFn;
-const tenantCountDocs = Tenant.countDocuments.bind(Tenant) as unknown as CountFn;
-const roomFindById = Room.findById.bind(Room) as unknown as FindByIdFn;
-const billFindOne = ElectricityBill.findOne.bind(ElectricityBill) as unknown as FindOneFn;
-const paymentCreate = Payment.create.bind(Payment) as unknown as CreatePaymentFn;
+const invoiceFindOne: FindOneFn = (filter) =>
+  (Invoice.findOne as unknown as FindOneFn).call(Invoice, filter);
+const invoiceCreate: CreateFn = (doc) => (Invoice.create as unknown as CreateFn).call(Invoice, doc);
+const tenantFind: FindLeanFn = (filter) =>
+  (Tenant.find as unknown as FindLeanFn).call(Tenant, filter);
+const tenantFindById: FindByIdFn = (id) =>
+  (Tenant.findById as unknown as FindByIdFn).call(Tenant, id);
+const tenantCountDocs: CountFn = (filter) =>
+  (Tenant.countDocuments as unknown as CountFn).call(Tenant, filter);
+const roomFindById: FindByIdFn = (id) => (Room.findById as unknown as FindByIdFn).call(Room, id);
+const billFindOne: FindOneFn = (filter) =>
+  (ElectricityBill.findOne as unknown as FindOneFn).call(ElectricityBill, filter);
+const paymentCreate: CreatePaymentFn = (doc) =>
+  (Payment.create as unknown as CreatePaymentFn).call(Payment, doc);
 
-interface GenerateResult {
+export interface InvoiceTenantFailure {
+  tenantId: string;
+  reason: string;
+}
+
+export interface InvoiceElectricityWarning {
+  tenantId: string;
+  month: string;
+  reason: string;
+}
+
+export interface GenerateInvoicesResult {
   generated: number;
   skipped: number;
   errors: number;
+  failedTenants: InvoiceTenantFailure[];
+  electricityWarnings: InvoiceElectricityWarning[];
 }
 
-interface SingleInvoiceData {
+export interface SingleInvoiceData {
   tenantId: string;
   month: string;
   lineItems?: IInvoiceLineItemSubdoc[];
   dueDate?: Date | string;
+  onElectricityWarning?: (warning: InvoiceElectricityWarning) => void;
+}
+
+function getErrorReason(err: unknown): string {
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return String(err);
 }
 
 /**
  * Generates monthly invoices for all active tenants.
  * Skips tenants that already have an invoice for the given month.
  */
-export async function generateMonthlyInvoices(month: string): Promise<GenerateResult> {
-  const result: GenerateResult = { generated: 0, skipped: 0, errors: 0 };
+export async function generateMonthlyInvoices(month: string): Promise<GenerateInvoicesResult> {
+  const result: GenerateInvoicesResult = {
+    generated: 0,
+    skipped: 0,
+    errors: 0,
+    failedTenants: [],
+    electricityWarnings: [],
+  };
   const activeTenants = await tenantFind(safeFilter({ isActive: true }));
 
   for (const tenantRaw of activeTenants) {
@@ -63,15 +96,32 @@ export async function generateMonthlyInvoices(month: string): Promise<GenerateRe
         continue;
       }
 
-      await generateSingleInvoice({ tenantId, month });
+      await generateSingleInvoice({
+        tenantId,
+        month,
+        onElectricityWarning: (warning) => {
+          result.electricityWarnings.push(warning);
+        },
+      });
       result.generated++;
-    } catch (err) {
+    } catch (err: unknown) {
+      const reason = getErrorReason(err);
       logger.error({ err, tenantId, month }, 'Failed to generate invoice for tenant');
       result.errors++;
+      result.failedTenants.push({ tenantId, reason });
     }
   }
 
-  logger.info({ month, ...result }, 'Bulk invoice generation complete');
+  logger.info(
+    {
+      month,
+      generated: result.generated,
+      skipped: result.skipped,
+      errors: result.errors,
+      electricityWarnings: result.electricityWarnings.length,
+    },
+    'Bulk invoice generation complete',
+  );
   return result;
 }
 
@@ -79,7 +129,7 @@ export async function generateMonthlyInvoices(month: string): Promise<GenerateRe
  * Generates a single invoice for a specific tenant and month.
  */
 export async function generateSingleInvoice(params: SingleInvoiceData): Promise<IInvoiceDocument> {
-  const { tenantId, month } = params;
+  const { tenantId, month, onElectricityWarning } = params;
 
   const tenantRaw = await tenantFindById(tenantId);
   if (!tenantRaw) throw new Error(`Tenant ${tenantId} not found`);
@@ -118,7 +168,9 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
       },
     ];
 
-    // Add electricity charges if a finalized bill exists for the month
+    // Add electricity charges if a finalized bill exists for the month.
+    // Missing finalized bills or room entries return 0 cleanly from calculateElectricityShare;
+    // any thrown error represents an unexpected database or calculation failure.
     try {
       const share = await calculateElectricityShare(tenantId, month);
       if (share > 0) {
@@ -128,8 +180,13 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
           amount: share,
         });
       }
-    } catch {
-      // No electricity bill for this month - skip
+    } catch (err: unknown) {
+      const reason = getErrorReason(err);
+      logger.warn(
+        { err, tenantId, month },
+        'Unexpected electricity share calculation error; proceeding without electricity charge',
+      );
+      onElectricityWarning?.({ tenantId, month, reason });
     }
   }
 

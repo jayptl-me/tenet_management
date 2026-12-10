@@ -46,6 +46,9 @@ async function resolveTargetUsers(
       // Product intent: broadcast announcements to residents, not admins/guardians.
       return UserModel.find({ isActive: true, role: 'tenant' }).select('_id +ntfyTopic').exec();
     }
+    case 'admins': {
+      return UserModel.find({ isActive: true, role: 'admin' }).select('_id +ntfyTopic').exec();
+    }
     case 'individual': {
       return UserModel.find({ _id: { $in: targetIds }, isActive: true })
         .select('_id +ntfyTopic')
@@ -116,14 +119,16 @@ export async function createNotification(
           topic,
           title,
           message: body,
-          priority: type === 'emergency' ? 5 : 3,
+          priority: type === 'emergency' ? 5 : type === 'system_alert' ? 4 : 3,
           click: clickUrl,
           tags:
             type === 'emergency'
               ? 'rotating_light'
-              : type === 'payment_verified'
-                ? 'white_check_mark'
-                : 'bell',
+              : type === 'system_alert'
+                ? 'warning'
+                : type === 'payment_verified'
+                  ? 'white_check_mark'
+                  : 'bell',
         }).catch((err) => {
           logger.error({ err, userId: String(user._id) }, 'ntfy push failed');
         });

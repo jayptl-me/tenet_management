@@ -8,11 +8,14 @@ export type INotificationType =
   | 'welcome'
   | 'emergency'
   | 'meal_feedback'
-  | 'kyc_uploaded';
+  | 'kyc_uploaded'
+  | 'system_alert';
+
+export type INotificationTargetType = 'all' | 'individual' | 'room' | 'floor' | 'admins';
 
 export interface INotification {
   id: string;
-  targetType: 'all' | 'individual' | 'room' | 'floor';
+  targetType: INotificationTargetType;
   targetIds: string[];
   title: string;
   body: string;
@@ -28,7 +31,7 @@ export interface INotification {
 }
 
 export interface INotificationCreate {
-  targetType: 'all' | 'individual' | 'room' | 'floor';
+  targetType: INotificationTargetType;
   targetIds?: string[];
   title: string;
   body: string;

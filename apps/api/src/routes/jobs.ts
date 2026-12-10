@@ -1,14 +1,21 @@
 import { Hono } from 'hono';
 import { env } from '../lib/env.js';
-import { generateMonthlyInvoices, getCurrentMonth } from '../services/invoice.service.js';
-import { createNotification } from '../services/notification.service.js';
-import { Payment } from '../models/payment.js';
-import { Invoice } from '../models/invoice.js';
-import { Tenant } from '../models/tenant.js';
-import { WashingMachine } from '../models/washingMachine.js';
-import { logger } from '../lib/logger.js';
+import {
+  runDailyOverdueCheckJob,
+  runMealFeedbackPromptsJob,
+  runMonthlyInvoiceGenerationJob,
+  runPaymentRemindersJob,
+  runWashingMachineTimerReleaseJob,
+} from '../services/job-runner.service.js';
 
 const jobs = new Hono();
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return fallback;
+}
 
 // Middleware to protect routes with the cron secret
 jobs.use('*', async (c, next) => {
@@ -27,22 +34,21 @@ jobs.use('*', async (c, next) => {
 
 // POST /jobs/generate-invoices
 jobs.post('/generate-invoices', async (c) => {
-  const month = getCurrentMonth();
-  logger.info({ month }, 'Triggered job: generate-invoices');
   try {
-    const result = await generateMonthlyInvoices(month);
+    const result = await runMonthlyInvoiceGenerationJob('http');
     return c.json({
       success: true,
       message: 'Monthly invoice generation complete',
       data: result,
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
-    logger.error({ err, month }, 'Job generate-invoices failed');
+  } catch (err: unknown) {
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Invoice generation failed' },
+        error: {
+          code: 'JOB_FAILED',
+          message: getErrorMessage(err, 'Invoice generation failed'),
+        },
       },
       500,
     );
@@ -51,38 +57,21 @@ jobs.post('/generate-invoices', async (c) => {
 
 // POST /jobs/overdue-check
 jobs.post('/overdue-check', async (c) => {
-  const now = new Date();
-  logger.info('Triggered job: overdue-check');
   try {
-    const [paymentResult, invoiceResult] = await Promise.all([
-      Payment.updateMany({ status: 'pending', dueDate: { $lt: now } }, { status: 'overdue' }),
-      // Preserve partial status for accounting integrity: only mark 'sent' invoices as overdue
-      Invoice.updateMany({ status: 'sent', dueDate: { $lt: now } }, { status: 'overdue' }),
-    ]);
-
-    logger.info(
-      {
-        paymentsOverdue: paymentResult.modifiedCount,
-        invoicesOverdue: invoiceResult.modifiedCount,
-      },
-      'Job overdue-check complete',
-    );
-
+    const result = await runDailyOverdueCheckJob('http');
     return c.json({
       success: true,
       message: 'Daily overdue check complete',
-      data: {
-        paymentsOverdue: paymentResult.modifiedCount,
-        invoicesOverdue: invoiceResult.modifiedCount,
-      },
+      data: result,
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
-    logger.error({ err }, 'Job overdue-check failed');
+  } catch (err: unknown) {
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Overdue check failed' },
+        error: {
+          code: 'JOB_FAILED',
+          message: getErrorMessage(err, 'Overdue check failed'),
+        },
       },
       500,
     );
@@ -91,75 +80,21 @@ jobs.post('/overdue-check', async (c) => {
 
 // POST /jobs/send-reminders
 jobs.post('/send-reminders', async (c) => {
-  const month = getCurrentMonth();
-  logger.info({ month }, 'Triggered job: send-reminders');
-
   try {
-    const overduePayments = await (Payment.find({
-      status: { $in: ['pending', 'overdue'] },
-      month,
-    })
-      .populate({
-        path: 'tenantId',
-        populate: { path: 'userId', select: 'name phone' },
-      })
-      .lean() as unknown as Array<Record<string, unknown>>);
-
-    logger.info({ count: overduePayments.length, month }, 'Payment reminders triggered');
-
-    const userIds = new Set<string>();
-    for (const payment of overduePayments) {
-      const t = payment.tenantId as { userId?: { _id?: unknown } } | null;
-      if (t?.userId?._id) {
-        userIds.add(String(t.userId._id));
-      }
-    }
-
-    let notificationsDispatched = 0;
-    for (const userId of userIds) {
-      try {
-        await createNotification({
-          targetType: 'individual',
-          targetIds: [userId],
-          title: 'Payment Reminder',
-          body: `You have pending or overdue dues for ${month}. Please settle your payment to avoid late penalties.`,
-          type: 'payment_reminder',
-          data: { month },
-          sendPush: true,
-        });
-        notificationsDispatched++;
-      } catch (err) {
-        logger.error({ err, userId }, 'Failed to dispatch payment reminder notification');
-      }
-    }
-
-    // Perform the due date update
-    const now = new Date();
-    const [paymentUpdate, invoiceUpdate] = await Promise.all([
-      Payment.updateMany(
-        { status: 'pending', dueDate: { $lt: now }, month },
-        { status: 'overdue' },
-      ),
-      Invoice.updateMany({ status: 'sent', dueDate: { $lt: now }, month }, { status: 'overdue' }),
-    ]);
-
+    const result = await runPaymentRemindersJob('http');
     return c.json({
       success: true,
       message: 'Payment reminders processed',
-      data: {
-        remindersLoggedCount: overduePayments.length,
-        notificationsDispatched,
-        paymentsMarkedOverdue: paymentUpdate.modifiedCount,
-        invoicesMarkedOverdue: invoiceUpdate.modifiedCount,
-      },
+      data: result,
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
-    logger.error({ err, month }, 'Job send-reminders failed');
+  } catch (err: unknown) {
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Payment reminders job failed' },
+        error: {
+          code: 'JOB_FAILED',
+          message: getErrorMessage(err, 'Payment reminders job failed'),
+        },
       },
       500,
     );
@@ -168,38 +103,21 @@ jobs.post('/send-reminders', async (c) => {
 
 // POST /jobs/meal-prompts
 jobs.post('/meal-prompts', async (c) => {
-  logger.info('Triggered job: meal-prompts');
   try {
-    const activeTenants = await (Tenant.find({ isActive: true })
-      .populate('userId', 'name')
-      .lean() as unknown as Array<Record<string, unknown>>);
-
-    logger.info({ count: activeTenants.length }, 'Meal feedback prompts triggered');
-
-    if (activeTenants.length > 0) {
-      await createNotification({
-        targetType: 'all',
-        title: 'Meal Feedback Prompt',
-        body: 'How was your recent meal? Please share your rating and feedback in the meal menu.',
-        type: 'meal_feedback',
-        sendPush: true,
-      });
-    }
-
+    const result = await runMealFeedbackPromptsJob('http');
     return c.json({
       success: true,
       message: 'Meal feedback prompts processed',
-      data: {
-        tenantsPromptedCount: activeTenants.length,
-      },
+      data: result,
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
-    logger.error({ err }, 'Job meal-prompts failed');
+  } catch (err: unknown) {
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Meal prompts job failed' },
+        error: {
+          code: 'JOB_FAILED',
+          message: getErrorMessage(err, 'Meal prompts job failed'),
+        },
       },
       500,
     );
@@ -208,39 +126,21 @@ jobs.post('/meal-prompts', async (c) => {
 
 // POST /jobs/release-washing-machines
 jobs.post('/release-washing-machines', async (c) => {
-  logger.info('Triggered job: release-washing-machines');
   try {
-    const result = await WashingMachine.updateMany(
-      {
-        status: 'in_use',
-        timerEndsAt: { $lte: new Date() },
-      },
-      {
-        $set: {
-          status: 'available',
-          currentUserId: null,
-          claimedAt: null,
-          timerEndsAt: null,
-        },
-      },
-    );
-
-    logger.info({ released: result.modifiedCount }, 'Job release-washing-machines complete');
-
+    const result = await runWashingMachineTimerReleaseJob('http');
     return c.json({
       success: true,
       message: 'Expired washing machine timers released',
-      data: {
-        releasedCount: result.modifiedCount,
-      },
+      data: result,
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
-    logger.error({ err }, 'Job release-washing-machines failed');
+  } catch (err: unknown) {
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Washing machine release failed' },
+        error: {
+          code: 'JOB_FAILED',
+          message: getErrorMessage(err, 'Washing machine release failed'),
+        },
       },
       500,
     );

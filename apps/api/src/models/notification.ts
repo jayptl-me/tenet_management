@@ -19,7 +19,7 @@ const notificationSchema = new Schema<INotificationDocument>(
   {
     targetType: {
       type: String,
-      enum: ['all', 'individual', 'room', 'floor'],
+      enum: ['all', 'individual', 'room', 'floor', 'admins'],
       required: [true, 'Target type is required'],
     },
     targetIds: {
@@ -51,6 +51,7 @@ const notificationSchema = new Schema<INotificationDocument>(
         'emergency',
         'meal_feedback',
         'kyc_uploaded',
+        'system_alert',
       ],
       required: [true, 'Notification type is required'],
     },

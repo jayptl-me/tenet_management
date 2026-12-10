@@ -76,6 +76,7 @@ export function NotificationBell() {
     emergency: <AlertTriangle className="h-4 w-4 text-[color:var(--color-danger-500)]" />,
     meal_feedback: <Utensils className="h-4 w-4 text-[color:var(--color-brand-500)]" />,
     kyc_uploaded: <FileCheck className="h-4 w-4 text-[color:var(--color-brand-500)]" />,
+    system_alert: <AlertTriangle className="h-4 w-4 text-[color:var(--color-warning-500)]" />,
   };
 
   const typeColors: Record<string, string> = {
@@ -83,6 +84,7 @@ export function NotificationBell() {
     payment_verified: 'bg-[color:var(--color-success-100)] text-[color:var(--color-success-800)]',
     payment_reminder: 'bg-[color:var(--color-warning-100)] text-[color:var(--color-warning-800)]',
     welcome: 'bg-[color:var(--color-brand-100)] text-[color:var(--color-brand-800)]',
+    system_alert: 'bg-[color:var(--color-warning-100)] text-[color:var(--color-warning-800)]',
   };
 
   return (
