@@ -96,6 +96,44 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
   const currentMonth = monthStringInTZ(now);
   const sevenDaysAgo = new Date(now);
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  const fourteenDaysAgo = new Date(now);
+  fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
+  const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const fortyEightHoursAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000);
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+  // Revenue and occupancy history windows: last 6 months
+  const last6Months: string[] = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    last6Months.push(monthStringInTZ(d));
+  }
+  const monthsToQuery = last6Months.includes(currentMonth)
+    ? last6Months
+    : [...last6Months, currentMonth];
+
+  // Meal feedback trend window: last 14 days
+  const last14Days: string[] = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - i);
+    last14Days.push(dateStringInTZ(d));
+  }
+
+  // Daily complaint heatmap window: current month
+  const currentYear = now.getFullYear();
+  const currentMonthIndex = now.getMonth();
+  const daysInCurrentMonth = new Date(currentYear, currentMonthIndex + 1, 0).getDate();
+  const currentMonthStart = new Date(currentYear, currentMonthIndex, 1);
+  const currentMonthEnd = new Date(
+    currentYear,
+    currentMonthIndex,
+    daysInCurrentMonth,
+    23,
+    59,
+    59,
+    999,
+  );
 
   type ActiveRoomDoc = {
     _id: unknown;
@@ -107,143 +145,83 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     beds?: Array<{ bedId: string; isOccupied: boolean; tenantId?: unknown }>;
   };
 
-  const allActiveRooms = (await Room.find({ isActive: true })
-    .populate('floor', 'label floorNumber')
-    .sort({ roomNumber: 1 })
-    .lean()) as unknown as ActiveRoomDoc[];
+  // Wave 1 -> Wave 2 chain: rooms followed by tenant names for bed tooltips,
+  // executed concurrently with all independent dashboard queries below.
+  const loadRoomsAndBedTenants = async () => {
+    const allActiveRooms = (await Room.find({ isActive: true })
+      .populate('floor', 'label floorNumber')
+      .sort({ roomNumber: 1 })
+      .lean()) as unknown as ActiveRoomDoc[];
 
-  const totalRooms = allActiveRooms.length;
-  const totalBeds = allActiveRooms.reduce(
-    (sum: number, r: ActiveRoomDoc) => sum + (r.beds?.length ?? 0),
-    0,
-  );
-  const occupiedBeds = allActiveRooms.reduce(
-    (sum: number, r: ActiveRoomDoc) =>
-      sum + (r.beds?.filter((b: { isOccupied: boolean }) => b.isOccupied).length ?? 0),
-    0,
-  );
-
-  // Extract tenant names for bed tooltips
-  const bedTenantIds = Array.from(
-    new Set(
-      allActiveRooms
-        .flatMap((r: ActiveRoomDoc) => r.beds ?? [])
-        .map((b: { tenantId?: unknown }) => (b.tenantId ? String(b.tenantId) : ''))
-        .filter((id: string) => id !== ''),
-    ),
-  );
-  const tenantNameMap = new Map<string, string>();
-  if (bedTenantIds.length > 0) {
-    const tenants = await Tenant.find({ _id: { $in: bedTenantIds } })
-      .populate({ path: 'userId', select: 'name' })
-      .lean();
-    for (const t of tenants as Array<{ _id: unknown; userId?: { name?: string } | null }>) {
-      tenantNameMap.set(String(t._id), t.userId?.name ?? 'Tenant');
-    }
-  }
-
-  const roomOccupancyMatrix = allActiveRooms.map((r: ActiveRoomDoc) => {
-    const floor = r.floor as unknown as
-      { _id?: unknown; label?: string; floorNumber?: number } | undefined;
-    const roomBeds = (r.beds ?? []).map(
-      (b: { bedId: string; isOccupied: boolean; tenantId?: unknown }) => ({
-        bedId: b.bedId,
-        isOccupied: b.isOccupied,
-        tenantName: b.tenantId ? tenantNameMap.get(String(b.tenantId)) : undefined,
-      }),
+    const bedTenantIds = Array.from(
+      new Set(
+        allActiveRooms
+          .flatMap((r: ActiveRoomDoc) => r.beds ?? [])
+          .map((b: { tenantId?: unknown }) => (b.tenantId ? String(b.tenantId) : ''))
+          .filter((id: string) => id !== ''),
+      ),
     );
-    const totalBedsInRoom = roomBeds.length || r.sharingType || 0;
-    const occupiedInRoom = roomBeds.filter((b: { isOccupied: boolean }) => b.isOccupied).length;
+    const tenantNameMap = new Map<string, string>();
+    if (bedTenantIds.length > 0) {
+      const tenants = await Tenant.find({ _id: { $in: bedTenantIds } })
+        .populate({ path: 'userId', select: 'name' })
+        .lean();
+      for (const t of tenants as Array<{ _id: unknown; userId?: { name?: string } | null }>) {
+        tenantNameMap.set(String(t._id), t.userId?.name ?? 'Tenant');
+      }
+    }
 
-    return {
-      _id: String(r._id),
-      roomNumber: r.roomNumber,
-      floorId: floor?._id ? String(floor._id) : undefined,
-      floorLabel: floor?.label ?? 'Unassigned',
-      floorNumber: floor?.floorNumber ?? 99,
-      sharingType: r.sharingType,
-      monthlyRent: r.monthlyRent,
-      totalBeds: totalBedsInRoom,
-      occupiedBeds: occupiedInRoom,
-      beds: roomBeds,
-    };
-  });
+    return { allActiveRooms, tenantNameMap };
+  };
 
   const [
-    paymentAgg,
-    invoiceAgg,
-    complaintsByStatus,
-    servicesByStatus,
+    { allActiveRooms, tenantNameMap },
+    revenueHistoryCollected,
+    invoiceByMonthAndStatus,
+    complaintAggResult,
+    amenityBreakdownRaw,
     pendingEnquiries,
     contactedEnquiries,
     newThisWeekEnquiries,
     recentComplaints,
     recentEnquiries,
     pendingVerifications,
+    mealTrendRows,
+    tenantsForStatsHistory,
+    recentServiceChanges,
   ] = await Promise.all([
+    loadRoomsAndBedTenants(),
+    // Single Payment aggregation: 6-month collected totals + current-month revenue.collected
     Payment.aggregate([
-      { $match: { status: 'paid', month: currentMonth } },
-      { $group: { _id: null, total: { $sum: '$amount' } } },
+      { $match: { status: 'paid', month: { $in: monthsToQuery } } },
+      { $group: { _id: '$month', total: { $sum: '$amount' } } },
+      { $sort: { _id: 1 } },
     ]),
+    // Single Invoice aggregation: grouped by month and status for revenue.expected,
+    // 6-month revenueHistory expected totals, and current-month paymentFunnel
     Invoice.aggregate([
-      { $match: { month: currentMonth, status: { $in: BILLABLE_INVOICE_STATUSES } } },
-      { $group: { _id: null, total: { $sum: '$totalAmount' } } },
+      { $match: { month: { $in: monthsToQuery } } },
+      {
+        $group: {
+          _id: { month: '$month', status: '$status' },
+          count: { $sum: 1 },
+          totalAmount: { $sum: '$totalAmount' },
+        },
+      },
     ]),
-    Complaint.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-    ServiceStatus.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-    Enquiry.countDocuments({ status: 'new' } as Record<string, unknown>),
-    Enquiry.countDocuments({ status: 'contacted' } as Record<string, unknown>),
-    Enquiry.countDocuments({
-      status: 'new',
-      createdAt: { $gte: sevenDaysAgo },
-    } as Record<string, unknown>),
-    Complaint.find()
-      .sort({ createdAt: -1 } as Record<string, 1 | -1>)
-      .limit(5)
-      .populate({ path: 'tenantId', populate: { path: 'userId' } })
-      .lean(),
-    Enquiry.find()
-      .sort({ createdAt: -1 } as Record<string, 1 | -1>)
-      .limit(5)
-      .lean(),
-    Payment.countDocuments({ status: 'pending_verification' } as Record<string, unknown>),
-  ]);
-
-  // Build complaint status counts map
-  const complaintStatusMap: Record<string, number> = {
-    open: 0,
-    in_progress: 0,
-    resolved: 0,
-    dismissed: 0,
-  };
-  for (const entry of complaintsByStatus as Array<{ _id: string; count: number }>) {
-    complaintStatusMap[entry._id] = entry.count;
-  }
-
-  // Build service status counts map
-  const serviceStatusMap: Record<string, number> = { operational: 0, degraded: 0, down: 0 };
-  for (const entry of servicesByStatus as Array<{ _id: string; count: number }>) {
-    serviceStatusMap[entry._id] = entry.count;
-  }
-
-  // Complaint categories distribution
-  const complaintsByCategory = (await Complaint.aggregate([
-    { $group: { _id: '$category', count: { $sum: 1 } } },
-    { $sort: { count: -1 } },
-    { $limit: 6 },
-  ])) as Array<{ _id: string; count: number }>;
-
-  // Complaint SLA & triage metrics (Linear Triage & Incident Command)
-  const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const fortyEightHoursAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000);
-  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-
-  const [activeComplaintStats, resolvedComplaintStats] = await Promise.all([
+    // Single Complaint $facet aggregation: status counts, top categories, active SLA,
+    // resolved 30d SLA, and current-month daily heatmap
     Complaint.aggregate([
-      { $match: { status: { $in: ['open', 'in_progress'] } } },
       {
         $facet: {
-          aging: [
+          byStatus: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
+          byCategory: [
+            { $group: { _id: '$category', count: { $sum: 1 } } },
+            { $sort: { count: -1 } },
+            { $limit: 6 },
+          ],
+          activeAging: [
+            { $match: { status: { $in: ['open', 'in_progress'] } } },
             {
               $group: {
                 _id: null,
@@ -270,67 +248,173 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
               },
             },
           ],
-          priority: [
+          activePriority: [
+            { $match: { status: { $in: ['open', 'in_progress'] } } },
+            { $group: { _id: '$priority', count: { $sum: 1 } } },
+          ],
+          resolvedSla: [
+            {
+              $match: {
+                status: 'resolved',
+                createdAt: { $gte: thirtyDaysAgo },
+              },
+            },
+            {
+              $project: {
+                resolutionHours: {
+                  $divide: [
+                    { $subtract: [{ $ifNull: ['$resolvedAt', '$updatedAt'] }, '$createdAt'] },
+                    1000 * 60 * 60,
+                  ],
+                },
+              },
+            },
             {
               $group: {
-                _id: '$priority',
+                _id: null,
+                totalResolved: { $sum: 1 },
+                avgResolutionHours: { $avg: '$resolutionHours' },
+                resolvedWithin48h: {
+                  $sum: { $cond: [{ $lte: ['$resolutionHours', 48] }, 1, 0] },
+                },
+              },
+            },
+          ],
+          dailyHeatmap: [
+            {
+              $match: {
+                createdAt: {
+                  $gte: currentMonthStart,
+                  $lte: currentMonthEnd,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: {
+                  $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: PG_TIMEZONE },
+                },
                 count: { $sum: 1 },
               },
             },
+            { $sort: { _id: 1 } },
           ],
         },
       },
     ]),
-    Complaint.aggregate([
-      {
-        $match: {
-          status: 'resolved',
-          createdAt: { $gte: thirtyDaysAgo },
-        },
-      },
-      {
-        $project: {
-          resolutionHours: {
-            $divide: [
-              { $subtract: [{ $ifNull: ['$resolvedAt', '$updatedAt'] }, '$createdAt'] },
-              1000 * 60 * 60,
-            ],
-          },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalResolved: { $sum: 1 },
-          avgResolutionHours: { $avg: '$resolutionHours' },
-          resolvedWithin48h: {
-            $sum: { $cond: [{ $lte: ['$resolutionHours', 48] }, 1, 0] },
-          },
-        },
-      },
+    // Single ServiceStatus aggregation: amenityHealth per-type breakdown + overall services totals
+    ServiceStatus.aggregate([
+      { $group: { _id: { serviceType: '$serviceType', status: '$status' }, count: { $sum: 1 } } },
+      { $sort: { '_id.serviceType': 1 } },
     ]),
+    Enquiry.countDocuments({ status: 'new' } as Record<string, unknown>),
+    Enquiry.countDocuments({ status: 'contacted' } as Record<string, unknown>),
+    Enquiry.countDocuments({
+      status: 'new',
+      createdAt: { $gte: sevenDaysAgo },
+    } as Record<string, unknown>),
+    Complaint.find()
+      .sort({ createdAt: -1 } as Record<string, 1 | -1>)
+      .limit(5)
+      .populate({ path: 'tenantId', populate: { path: 'userId' } })
+      .lean(),
+    Enquiry.find()
+      .sort({ createdAt: -1 } as Record<string, 1 | -1>)
+      .limit(5)
+      .lean(),
+    Payment.countDocuments({ status: 'pending_verification' } as Record<string, unknown>),
+    MealFeedback.aggregate([
+      { $match: { date: { $in: last14Days } } },
+      { $group: { _id: { date: '$date', mealType: '$mealType' }, avgRating: { $avg: '$rating' } } },
+      { $sort: { '_id.date': 1 } },
+    ]),
+    Tenant.find({}).select('moveInDate moveOutDate').lean(),
+    ServiceStatus.find({
+      lastUpdatedAt: { $gte: fourteenDaysAgo },
+    })
+      .sort({ lastUpdatedAt: -1 } as Record<string, 1 | -1>)
+      .limit(20)
+      .populate('floor', 'label')
+      .lean(),
   ]);
 
-  const activeFacet = (activeComplaintStats[0] ?? {}) as {
-    aging?: Array<{ under24h: number; between24And48h: number; over48h: number }>;
-    priority?: Array<{ _id: string; count: number }>;
+  const totalRooms = allActiveRooms.length;
+  const totalBeds = allActiveRooms.reduce(
+    (sum: number, r: ActiveRoomDoc) => sum + (r.beds?.length ?? 0),
+    0,
+  );
+  const occupiedBeds = allActiveRooms.reduce(
+    (sum: number, r: ActiveRoomDoc) =>
+      sum + (r.beds?.filter((b: { isOccupied: boolean }) => b.isOccupied).length ?? 0),
+    0,
+  );
+
+  const roomOccupancyMatrix = allActiveRooms.map((r: ActiveRoomDoc) => {
+    const floor = r.floor as unknown as
+      | { _id?: unknown; label?: string; floorNumber?: number }
+      | undefined;
+    const roomBeds = (r.beds ?? []).map(
+      (b: { bedId: string; isOccupied: boolean; tenantId?: unknown }) => ({
+        bedId: b.bedId,
+        isOccupied: b.isOccupied,
+        tenantName: b.tenantId ? tenantNameMap.get(String(b.tenantId)) : undefined,
+      }),
+    );
+    const totalBedsInRoom = roomBeds.length || r.sharingType || 0;
+    const occupiedInRoom = roomBeds.filter((b: { isOccupied: boolean }) => b.isOccupied).length;
+
+    return {
+      _id: String(r._id),
+      roomNumber: r.roomNumber,
+      floorId: floor?._id ? String(floor._id) : undefined,
+      floorLabel: floor?.label ?? 'Unassigned',
+      floorNumber: floor?.floorNumber ?? 99,
+      sharingType: r.sharingType,
+      monthlyRent: r.monthlyRent,
+      totalBeds: totalBedsInRoom,
+      occupiedBeds: occupiedInRoom,
+      beds: roomBeds,
+    };
+  });
+
+  // Unpack consolidated Complaint $facet result
+  const complaintFacet = (complaintAggResult[0] ?? {}) as {
+    byStatus?: Array<{ _id: string; count: number }>;
+    byCategory?: Array<{ _id: string; count: number }>;
+    activeAging?: Array<{ under24h: number; between24And48h: number; over48h: number }>;
+    activePriority?: Array<{ _id: string; count: number }>;
+    resolvedSla?: Array<{
+      totalResolved?: number;
+      avgResolutionHours?: number;
+      resolvedWithin48h?: number;
+    }>;
+    dailyHeatmap?: Array<{ _id: string; count: number }>;
   };
-  const agingRow = activeFacet.aging?.[0];
+
+  // Build complaint status counts map
+  const complaintStatusMap: Record<string, number> = {
+    open: 0,
+    in_progress: 0,
+    resolved: 0,
+    dismissed: 0,
+  };
+  for (const entry of complaintFacet.byStatus ?? []) {
+    complaintStatusMap[entry._id] = entry.count;
+  }
+
+  // Complaint categories distribution
+  const complaintsByCategory = complaintFacet.byCategory ?? [];
+
+  // Complaint SLA & triage metrics (Linear Triage & Incident Command)
+  const agingRow = complaintFacet.activeAging?.[0];
   const priorityMap: Record<string, number> = { urgent: 0, high: 0, medium: 0, low: 0 };
-  if (activeFacet.priority) {
-    for (const p of activeFacet.priority) {
-      if (p._id && priorityMap[p._id] !== undefined) {
-        priorityMap[p._id] = p.count;
-      }
+  for (const p of complaintFacet.activePriority ?? []) {
+    if (p._id && priorityMap[p._id] !== undefined) {
+      priorityMap[p._id] = p.count;
     }
   }
 
-  const resolvedRow = (resolvedComplaintStats[0] ?? {}) as {
-    totalResolved?: number;
-    avgResolutionHours?: number;
-    resolvedWithin48h?: number;
-  };
-
+  const resolvedRow = complaintFacet.resolvedSla?.[0] ?? {};
   let avgResolutionHours: number | null = null;
   let slaComplianceRate = 100;
   if (resolvedRow.totalResolved && resolvedRow.totalResolved > 0) {
@@ -356,12 +440,15 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     slaComplianceRate,
   };
 
-  // Payment funnel
-  const paymentFunnelRaw = (await Invoice.aggregate([
-    { $match: { month: currentMonth } },
-    { $group: { _id: '$status', count: { $sum: 1 }, totalAmount: { $sum: '$totalAmount' } } },
-  ])) as Array<{ _id: string; count: number; totalAmount: number }>;
+  const complaintHeatmap: Record<string, number> = {};
+  for (const entry of complaintFacet.dailyHeatmap ?? []) {
+    complaintHeatmap[entry._id] = entry.count;
+  }
 
+  // Derive paymentFunnel, 6-month expectedMap, and current-month revenueExpected
+  // from the single consolidated Invoice aggregation
+  const billableStatusSet = new Set(BILLABLE_INVOICE_STATUSES);
+  const expectedMap: Record<string, number> = {};
   const paymentFunnel: Record<string, { count: number; totalAmount: number }> = {
     draft: { count: 0, totalAmount: 0 },
     sent: { count: 0, totalAmount: 0 },
@@ -369,23 +456,30 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     paid: { count: 0, totalAmount: 0 },
     overdue: { count: 0, totalAmount: 0 },
   };
-  for (const entry of paymentFunnelRaw) {
-    if (paymentFunnel[entry._id] !== undefined) {
-      paymentFunnel[entry._id] = { count: entry.count, totalAmount: entry.totalAmount };
+  for (const entry of invoiceByMonthAndStatus as Array<{
+    _id: { month: string; status: string };
+    count: number;
+    totalAmount: number;
+  }>) {
+    const { month, status } = entry._id;
+    if (billableStatusSet.has(status)) {
+      expectedMap[month] = (expectedMap[month] ?? 0) + entry.totalAmount;
+    }
+    if (month === currentMonth && paymentFunnel[status] !== undefined) {
+      paymentFunnel[status] = { count: entry.count, totalAmount: entry.totalAmount };
     }
   }
 
-  // Amenity health per-type breakdown
-  const amenityBreakdownRaw = (await ServiceStatus.aggregate([
-    { $group: { _id: { serviceType: '$serviceType', status: '$status' }, count: { $sum: 1 } } },
-    { $sort: { '_id.serviceType': 1 } },
-  ])) as Array<{ _id: { serviceType: string; status: string }; count: number }>;
-
+  // Derive serviceStatusMap and amenityHealth from the single ServiceStatus aggregation
+  const serviceStatusMap: Record<string, number> = { operational: 0, degraded: 0, down: 0 };
   const amenityHealth: Record<
     string,
     { operational: number; degraded: number; down: number; total: number }
   > = {};
-  for (const entry of amenityBreakdownRaw) {
+  for (const entry of amenityBreakdownRaw as Array<{
+    _id: { serviceType: string; status: string };
+    count: number;
+  }>) {
     const type = entry._id.serviceType;
     if (!amenityHealth[type]) {
       amenityHealth[type] = { operational: 0, degraded: 0, down: 0, total: 0 };
@@ -393,40 +487,16 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     const status = entry._id.status as 'operational' | 'degraded' | 'down';
     amenityHealth[type][status] = entry.count;
     amenityHealth[type].total += entry.count;
+    serviceStatusMap[entry._id.status] = (serviceStatusMap[entry._id.status] ?? 0) + entry.count;
   }
 
-  const revenueCollected = (paymentAgg as Array<{ _id: null; total: number }>)[0]?.total ?? 0;
-  const revenueExpected = (invoiceAgg as Array<{ _id: null; total: number }>)[0]?.total ?? 0;
-  const vacancyRate = totalBeds > 0 ? ((totalBeds - occupiedBeds) / totalBeds) * 100 : 0;
-
-  // Revenue history: last 6 months
-  const last6Months: string[] = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    last6Months.push(monthStringInTZ(d));
-  }
-
-  const [revenueHistoryCollected, revenueHistoryExpected] = await Promise.all([
-    Payment.aggregate([
-      { $match: { status: 'paid', month: { $in: last6Months } } },
-      { $group: { _id: '$month', total: { $sum: '$amount' } } },
-      { $sort: { _id: 1 } },
-    ]),
-    Invoice.aggregate([
-      {
-        $match: { month: { $in: last6Months }, status: { $in: BILLABLE_INVOICE_STATUSES } },
-      },
-      { $group: { _id: '$month', total: { $sum: '$totalAmount' } } },
-      { $sort: { _id: 1 } },
-    ]),
-  ]);
-
+  // Derive revenueCollected and revenueHistory from the single Payment aggregation
   const collectedMap = Object.fromEntries(
     (revenueHistoryCollected as Array<{ _id: string; total: number }>).map((r) => [r._id, r.total]),
   );
-  const expectedMap = Object.fromEntries(
-    (revenueHistoryExpected as Array<{ _id: string; total: number }>).map((r) => [r._id, r.total]),
-  );
+  const revenueCollected = collectedMap[currentMonth] ?? 0;
+  const revenueExpected = expectedMap[currentMonth] ?? 0;
+  const vacancyRate = totalBeds > 0 ? ((totalBeds - occupiedBeds) / totalBeds) * 100 : 0;
 
   const revenueHistory = last6Months.map((m) => ({
     month: m,
@@ -435,21 +505,11 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
   }));
 
   // Meal feedback trend: last 14 days
-  const last14Days: string[] = [];
-  for (let i = 13; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - i);
-    last14Days.push(dateStringInTZ(d));
-  }
-
-  const mealTrendRows = (await MealFeedback.aggregate([
-    { $match: { date: { $in: last14Days } } },
-    { $group: { _id: { date: '$date', mealType: '$mealType' }, avgRating: { $avg: '$rating' } } },
-    { $sort: { '_id.date': 1 } },
-  ])) as Array<{ _id: { date: string; mealType: string }; avgRating: number }>;
-
   const mealTrendMap: Record<string, Record<string, number>> = {};
-  for (const row of mealTrendRows) {
+  for (const row of mealTrendRows as Array<{
+    _id: { date: string; mealType: string };
+    avgRating: number;
+  }>) {
     const date = row._id.date;
     if (!mealTrendMap[date]) mealTrendMap[date] = {};
     mealTrendMap[date][row._id.mealType] = Math.round(row.avgRating * 10) / 10;
@@ -462,37 +522,9 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     dinner: mealTrendMap[date]?.dinner ?? 0,
   }));
 
-  // Daily complaint count for current month (heatmap)
-  const currentYear = now.getFullYear();
-  const currentMonthIndex = now.getMonth();
-  const daysInCurrentMonth = new Date(currentYear, currentMonthIndex + 1, 0).getDate();
-  const complaintDailyCounts = (await Complaint.aggregate([
-    {
-      $match: {
-        createdAt: {
-          $gte: new Date(currentYear, currentMonthIndex, 1),
-          $lte: new Date(currentYear, currentMonthIndex, daysInCurrentMonth, 23, 59, 59, 999),
-        },
-      },
-    },
-    {
-      $group: {
-        _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: PG_TIMEZONE } },
-        count: { $sum: 1 },
-      },
-    },
-    { $sort: { _id: 1 } },
-  ])) as Array<{ _id: string; count: number }>;
-
-  const complaintHeatmap: Record<string, number> = {};
-  for (const entry of complaintDailyCounts) {
-    complaintHeatmap[entry._id] = entry.count;
-  }
-
   // Occupancy history: last 6 months occupied vs total beds.
   // Counts only stays overlapping each month so checkouts stop contributing
   // after their moveOutDate instead of forward-filling indefinitely.
-  const tenantsForStatsHistory = await Tenant.find({}).select('moveInDate moveOutDate').lean();
   const occupancyByMonth = new Map<string, number>();
   for (const t of tenantsForStatsHistory) {
     for (const m of last6Months) {
@@ -506,17 +538,6 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     occupied: occupancyByMonth.get(month) ?? 0,
     total: totalBeds,
   }));
-
-  // Service health history: last 14 days of status changes
-  const fourteenDaysAgo = new Date(now);
-  fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
-  const recentServiceChanges = await ServiceStatus.find({
-    lastUpdatedAt: { $gte: fourteenDaysAgo },
-  })
-    .sort({ lastUpdatedAt: -1 } as Record<string, 1 | -1>)
-    .limit(20)
-    .populate('floor', 'label')
-    .lean();
 
   const serviceHistory = recentServiceChanges.map((s) => {
     const doc = s as unknown as Record<string, unknown>;
