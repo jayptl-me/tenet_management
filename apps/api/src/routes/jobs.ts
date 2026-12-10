@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import { env } from '../lib/env.js';
 import { generateMonthlyInvoices, getCurrentMonth } from '../services/invoice.service.js';
@@ -10,10 +11,17 @@ import { logger } from '../lib/logger.js';
 
 const jobs = new Hono();
 
+function isValidCronSecret(provided: string | undefined, expected: string): boolean {
+  if (!provided) return false;
+  const providedDigest = createHash('sha256').update(provided).digest();
+  const expectedDigest = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(providedDigest, expectedDigest);
+}
+
 // Middleware to protect routes with the cron secret
 jobs.use('*', async (c, next) => {
   const secret = c.req.header('x-cron-secret');
-  if (!secret || secret !== env.CRON_SECRET) {
+  if (!isValidCronSecret(secret, env.CRON_SECRET)) {
     return c.json(
       {
         success: false,

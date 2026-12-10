@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config';
 process.env.MONGODB_URI ??= 'mongodb://127.0.0.1:27017/pg-test-unused';
 process.env.JWT_ACCESS_SECRET ??= 'test-access-secret-min-32-characters-long';
 process.env.JWT_REFRESH_SECRET ??= 'test-refresh-secret-min-32-characters-long';
+process.env.CRON_SECRET ??= 'test-cron-secret-min-16-characters';
 process.env.NODE_ENV ??= 'test';
 
 export default defineConfig({
