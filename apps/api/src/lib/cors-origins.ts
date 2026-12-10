@@ -7,10 +7,10 @@ import { env } from './env.js';
  * - Admin web (Next.js)  -> FRONTEND_URL (e.g. http://localhost:3000)
  * - Flutter portal web   -> PORTAL_URL or any localhost/127.0.0.1 in development
  * - Flutter mobile       -> no Origin header on native; CORS only matters for browser
- * - Capacitor (if used)  -> capacitor://localhost
+ * - Capacitor (if used)  -> capacitor://localhost (non-production default; add to CORS_EXTRA_ORIGINS in production)
  *
  * Production: only explicit URLs (FRONTEND_URL, PORTAL_URL, CORS_EXTRA_ORIGINS).
- * Development: those URLs plus any http://localhost:* / http://127.0.0.1:* origin
+ * Development: those URLs plus common local defaults and any http://localhost:* / http://127.0.0.1:* origin
  * so Flutter web random ports work without constant env edits.
  */
 export function resolveCorsOrigin(requestOrigin: string): string | undefined {
@@ -38,13 +38,15 @@ function buildAllowlist(): Set<string> {
     if (o) set.add(o);
   }
 
-  // Common local defaults (dev + tooling)
-  set.add('http://localhost:3000');
-  set.add('http://localhost:5173');
-  set.add('http://localhost:8080');
-  set.add('http://127.0.0.1:3000');
-  set.add('http://127.0.0.1:8080');
-  set.add('capacitor://localhost');
+  // Common local defaults (dev + tooling) -- restricted to non-production environments
+  if (env.NODE_ENV !== 'production') {
+    set.add('http://localhost:3000');
+    set.add('http://localhost:5173');
+    set.add('http://localhost:8080');
+    set.add('http://127.0.0.1:3000');
+    set.add('http://127.0.0.1:8080');
+    set.add('capacitor://localhost');
+  }
 
   return set;
 }
