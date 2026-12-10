@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef, useState, useId, type ReactNode } from 'react';
+import { forwardRef, useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { Eye, EyeOff, X } from 'lucide-react';
 import {
@@ -50,6 +50,19 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     const generatedId = useId();
     const inputId =
       id ?? (label ? label.toLowerCase().replace(/\s+/g, '-') : `input-${generatedId}`);
+    const inputRef = useRef<HTMLInputElement | null>(null);
+    const setRefs = useCallback(
+      (node: HTMLInputElement | null) => {
+        inputRef.current = node;
+        if (typeof ref === 'function') {
+          ref(node);
+        } else if (ref) {
+          ref.current = node;
+        }
+      },
+      [ref],
+    );
+
     const [showPassword, setShowPassword] = useState(false);
     const isPassword = type === 'password';
     const resolvedType = isPassword ? (showPassword ? 'text' : 'password') : type;
@@ -57,15 +70,15 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     const showClear = clearable && !isPassword && hasValue && !props.disabled;
 
     const handleClear = () => {
-      const el = (ref as { current?: HTMLInputElement | null })?.current ?? null;
+      const el = inputRef.current;
       if (el) {
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
         setter?.call(el, '');
         el.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      if (onChange) {
+      } else if (onChange) {
         onChange({ target: { value: '' } } as unknown as React.ChangeEvent<HTMLInputElement>);
       }
+      el?.focus();
     };
 
     return (
@@ -87,14 +100,16 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           )}
 
           <input
-            ref={ref}
+            ref={setRefs}
             id={inputId}
             type={resolvedType}
+            value={value}
+            onChange={onChange}
             className={clsx(
               fieldControlBase,
               error ? fieldControlBorderError : fieldControlBorderOk,
               leftIcon && 'pl-9',
-              (rightIcon || isPassword) && 'pr-9',
+              (rightIcon || isPassword || showClear) && 'pr-9',
               className,
             )}
             aria-invalid={error ? true : undefined}
@@ -109,9 +124,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text-secondary)]"
-              tabIndex={-1}
+              className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text-secondary)] focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring-color)] focus-visible:ring-offset-1 focus-visible:ring-offset-[color:var(--focus-ring-offset-bg)] focus-visible:outline-none"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -121,8 +136,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             <button
               type="button"
               onClick={handleClear}
-              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-0.5 text-[color:var(--color-text-muted)] transition-colors hover:bg-[color:var(--color-surface-100)] hover:text-[color:var(--color-text-primary)]"
-              tabIndex={-1}
+              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-0.5 text-[color:var(--color-text-muted)] transition-colors hover:bg-[color:var(--color-surface-100)] hover:text-[color:var(--color-text-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring-color)] focus-visible:ring-offset-1 focus-visible:ring-offset-[color:var(--focus-ring-offset-bg)] focus-visible:outline-none"
               aria-label="Clear field"
             >
               <X className="h-3.5 w-3.5" />

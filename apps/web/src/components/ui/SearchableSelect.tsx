@@ -73,6 +73,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
   const [isLoading, setIsLoading] = useState(() => !staticOptions && !!endpoint);
   const [fetchError, setFetchError] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [prevStaticOptions, setPrevStaticOptions] = useState<SearchableOption[] | undefined>(
     undefined,
@@ -186,8 +187,10 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
   const handleClear = useCallback(() => {
     onChange('');
     setSearch('');
+    triggerRef.current?.focus();
   }, [onChange]);
 
+  const showClear = clearable && Boolean(value) && !disabled;
   const selectId = `searchable-${label?.toLowerCase().replace(/\s+/g, '-')}`;
 
   return (
@@ -201,6 +204,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
       <div className="relative">
         {/* Trigger button */}
         <button
+          ref={triggerRef}
           type="button"
           id={selectId}
           disabled={disabled}
@@ -225,26 +229,25 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
               Loading...
             </span>
           ) : (
-            <span className="flex-1 truncate">{value ? selectedLabel : placeholder}</span>
+            <span className={clsx('flex-1 truncate', showClear && 'pr-6')}>
+              {value ? selectedLabel : placeholder}
+            </span>
           )}
-          <div className="flex shrink-0 items-center gap-1">
-            {clearable && value && (
-              <span
-                role="button"
-                tabIndex={0}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleClear();
-                }}
-                className="rounded p-0.5 transition-colors hover:bg-[color:var(--color-surface-200)]"
-                aria-label="Clear selection"
-              >
-                <X className="h-3.5 w-3.5" />
-              </span>
-            )}
+          <span className="flex shrink-0 items-center">
             <ChevronDown className={clsx('h-4 w-4 transition-transform', isOpen && 'rotate-180')} />
-          </div>
+          </span>
         </button>
+
+        {showClear && (
+          <button
+            type="button"
+            onClick={handleClear}
+            className="absolute top-1/2 right-9 -translate-y-1/2 rounded p-0.5 text-[color:var(--color-text-muted)] transition-colors hover:bg-[color:var(--color-surface-200)] hover:text-[color:var(--color-text-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring-color)] focus-visible:ring-offset-1 focus-visible:ring-offset-[color:var(--focus-ring-offset-bg)] focus-visible:outline-none"
+            aria-label="Clear selection"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
 
         {/* Dropdown */}
         {isOpen && (

@@ -38,6 +38,8 @@ export interface DataTableProps<T> {
   pagination?: DataTablePagination;
   emptyState?: React.ReactNode;
   onRowClick?: (row: T) => void;
+  /** Optional accessible label for clickable rows and mobile cards. */
+  getRowLabel?: (row: T) => string;
   className?: string;
   animate?: boolean;
   /** When provided, on mobile (<768px) render each row as a card instead of a table */
@@ -52,6 +54,17 @@ export interface DataTableProps<T> {
 }
 
 const PER_PAGE_OPTIONS = [10, 25, 50, 100];
+const INTERACTIVE_DESCENDANT_SELECTOR = 'button, a, input, select, textarea, [role="button"]';
+
+export function isFromNestedInteractive(event: {
+  target: EventTarget | null;
+  currentTarget: EventTarget | null;
+}): boolean {
+  const target = event.target as HTMLElement | null;
+  if (!target || target === event.currentTarget) return false;
+  const interactive = target.closest(INTERACTIVE_DESCENDANT_SELECTOR);
+  return Boolean(interactive && interactive !== event.currentTarget);
+}
 
 // ── Skeleton Row ───────────────────────────────────────
 
@@ -92,6 +105,7 @@ export function DataTable<T>({
   pagination,
   emptyState,
   onRowClick,
+  getRowLabel,
   className,
   animate = true,
   mobileCardRenderer,
@@ -127,6 +141,16 @@ export function DataTable<T>({
   };
 
   const clearSelection = () => onSelectionChange?.(new Set<string>());
+
+  const handleRowKeyDown = (event: React.KeyboardEvent<HTMLElement>, row: T) => {
+    if (!onRowClick || event.defaultPrevented || isFromNestedInteractive(event)) return;
+    if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+      if (event.key === ' ' || event.key === 'Spacebar') {
+        event.preventDefault();
+      }
+      onRowClick(row);
+    }
+  };
 
   const tableContent = (
     <>
@@ -193,11 +217,15 @@ export function DataTable<T>({
             data.map((row) => (
               <div
                 key={keyExtractor(row)}
+                role={onRowClick ? 'button' : undefined}
+                tabIndex={onRowClick ? 0 : undefined}
+                aria-label={onRowClick && getRowLabel ? getRowLabel(row) : undefined}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={onRowClick ? (e) => handleRowKeyDown(e, row) : undefined}
                 className={clsx(
                   'rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] p-4 shadow-[var(--shadow-xs)] transition-all duration-[var(--transition-duration)]',
                   onRowClick &&
-                    'cursor-pointer hover:border-[color:var(--color-brand-200)] hover:shadow-[var(--shadow-sm)] active:scale-[var(--active-press-scale)]',
+                    'cursor-pointer hover:border-[color:var(--color-brand-200)] hover:shadow-[var(--shadow-sm)] focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring-color)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--focus-ring-offset-bg)] focus-visible:outline-none active:scale-[var(--active-press-scale)]',
                 )}
               >
                 {mobileCardRenderer(row)}
@@ -274,13 +302,17 @@ export function DataTable<T>({
                 return (
                   <tr
                     key={rowKey}
+                    tabIndex={onRowClick ? 0 : undefined}
+                    aria-label={onRowClick && getRowLabel ? getRowLabel(row) : undefined}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
+                    onKeyDown={onRowClick ? (e) => handleRowKeyDown(e, row) : undefined}
                     className={clsx(
                       'border-b border-b-[color:var(--border-color)] transition-colors duration-[var(--transition-duration)] last:border-b-0',
                       isSelected
                         ? 'bg-[color:var(--color-brand-50)]'
                         : 'bg-[color:var(--color-card-bg)] hover:bg-[color:var(--color-field-bg-hover)]',
-                      onRowClick && 'cursor-pointer',
+                      onRowClick &&
+                        'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--focus-ring-color)]',
                     )}
                   >
                     {selectable && (
