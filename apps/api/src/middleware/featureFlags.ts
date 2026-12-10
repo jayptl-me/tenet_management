@@ -34,6 +34,11 @@ async function loadFlags(): Promise<Record<FeatureFlagKey, boolean>> {
   return flags;
 }
 
+/** Load cached AppConfig feature flags with defaults. */
+export async function getFeatureFlags(): Promise<Record<FeatureFlagKey, boolean>> {
+  return loadFlags();
+}
+
 /** Invalidate feature-flag cache (call after AppConfig update). */
 export function invalidateFeatureFlagCache(): void {
   cache = null;

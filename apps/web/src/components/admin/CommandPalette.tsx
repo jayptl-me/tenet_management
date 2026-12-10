@@ -36,6 +36,10 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { modalOverlay, modalContent } from '@/lib/animations';
 import { useAppConfigPublic } from '@/hooks/useAppConfig';
+import { useApiQuery } from '@/hooks/useApiQuery';
+import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
+import { ShimmerBlock } from '@/components/ui/Skeleton';
+import type { GlobalSearchResponse, SearchEntityType, SearchResultItem } from '@pg/types';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -461,6 +465,49 @@ function buildCommands(
   ];
 }
 
+// ── Scope Chips & Entity Icons ─────────────────────────
+
+type ScopeFilter = 'all' | SearchEntityType;
+
+interface ScopeOption {
+  value: ScopeFilter;
+  label: string;
+  featureFlag?: string;
+}
+
+const SCOPE_OPTIONS: ScopeOption[] = [
+  { value: 'all', label: 'All' },
+  { value: 'tenant', label: 'Tenants' },
+  { value: 'room', label: 'Rooms' },
+  { value: 'invoice', label: 'Invoices' },
+  { value: 'complaint', label: 'Complaints' },
+  { value: 'payment', label: 'Payments' },
+  { value: 'enquiry', label: 'Enquiries' },
+  { value: 'electricity', label: 'Electricity' },
+  { value: 'asset', label: 'Assets' },
+  { value: 'visitor', label: 'Visitors', featureFlag: 'visitorManagementEnabled' },
+  { value: 'guardian', label: 'Guardians', featureFlag: 'guardianPortalEnabled' },
+];
+
+const ENTITY_ICONS: Record<SearchEntityType, LucideIcon> = {
+  room: BedDouble,
+  tenant: Users,
+  invoice: Receipt,
+  complaint: MessageSquare,
+  payment: CreditCard,
+  enquiry: PhoneCall,
+  electricity: Zap,
+  asset: Package,
+  visitor: DoorOpen,
+  guardian: ShieldCheck,
+};
+
+type SelectableItem =
+  | { kind: 'entity'; id: string; item: SearchResultItem }
+  | { kind: 'command'; id: string; command: CommandAction };
+
+const DEBOUNCE_MS = 200;
+
 // ── Component ──────────────────────────────────────────
 
 interface CommandPaletteProps {
@@ -481,6 +528,8 @@ export function CommandPalette({
   const router = useRouter();
   const { data: appConfig } = useAppConfigPublic();
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [activeScope, setActiveScope] = useState<ScopeFilter>('all');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [prevOpen, setPrevOpen] = useState(open);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -500,6 +549,48 @@ export function CommandPalette({
     };
   }, [appConfig]);
 
+  const visibleScopes = useMemo(() => {
+    return SCOPE_OPTIONS.filter((opt) => {
+      if (!opt.featureFlag) return true;
+      const flagKey = opt.featureFlag as keyof typeof features;
+      return features[flagKey] !== false;
+    });
+  }, [features]);
+
+  const effectiveScope: ScopeFilter = useMemo(() => {
+    if (activeScope === 'all') return 'all';
+    return visibleScopes.some((s) => s.value === activeScope) ? activeScope : 'all';
+  }, [activeScope, visibleScopes]);
+
+  // Debounce query by 200 ms before hitting GET /api/v1/search
+  const trimmedQuery = query.trim();
+  useEffect(() => {
+    if (!open || trimmedQuery.length < 2) return;
+    const timer = setTimeout(() => {
+      setDebouncedQuery(trimmedQuery);
+    }, DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [open, trimmedQuery]);
+
+  const activeDebouncedQuery = trimmedQuery.length >= 2 ? debouncedQuery : '';
+  const shouldSearchLive = open && activeDebouncedQuery.length >= 2;
+  const searchPath = `search?q=${encodeURIComponent(activeDebouncedQuery)}`;
+
+  const {
+    data: searchData,
+    isFetching: isSearchFetching,
+    isError: isSearchError,
+  } = useApiQuery<GlobalSearchResponse>(['global-search', activeDebouncedQuery], searchPath, {
+    enabled: shouldSearchLive,
+    staleTime: 15_000,
+    placeholderData: (prev) => prev,
+  });
+
+  const isLiveLoading =
+    trimmedQuery.length >= 2 &&
+    (activeDebouncedQuery !== trimmedQuery ||
+      (isSearchFetching && searchData?.query !== activeDebouncedQuery));
+
   const commands = useMemo(() => {
     const all = buildCommands(onToggleTheme, onLogout, isDark);
     return all.filter((cmd) => {
@@ -509,23 +600,73 @@ export function CommandPalette({
     });
   }, [onToggleTheme, onLogout, isDark, features]);
 
-  // Filter results — fuzzy-ish
-  const results = useMemo(() => {
-    if (!query.trim()) return commands;
-    const q = query.toLowerCase().trim();
+  // Filter static commands — shown only on 'all' scope
+  const filteredCommands = useMemo(() => {
+    if (effectiveScope !== 'all') return [];
+    if (!trimmedQuery) return commands;
+    const q = trimmedQuery.toLowerCase();
     return commands.filter(
       (cmd) =>
         cmd.label.toLowerCase().includes(q) ||
         cmd.category.toLowerCase().includes(q) ||
         cmd.keywords?.some((k) => k.toLowerCase().includes(q)),
     );
-  }, [query, commands]);
+  }, [effectiveScope, trimmedQuery, commands]);
+
+  // Visible live entity groups filtered by active scope & feature flags
+  const liveGroups = useMemo(() => {
+    if (trimmedQuery.length < 2 || !searchData?.groups) return [];
+    return searchData.groups.filter((group) => {
+      if (effectiveScope !== 'all' && group.type !== effectiveScope) return false;
+      if (group.type === 'visitor' && !features.visitorManagementEnabled) return false;
+      if (group.type === 'guardian' && !features.guardianPortalEnabled) return false;
+      return group.items.length > 0;
+    });
+  }, [trimmedQuery.length, searchData, effectiveScope, features]);
+
+  // Group static commands by category
+  const groupedCommands = useMemo(() => {
+    const groups: Record<string, CommandAction[]> = {};
+    for (const cmd of filteredCommands) {
+      if (!groups[cmd.category]) groups[cmd.category] = [];
+      groups[cmd.category]!.push(cmd);
+    }
+    return groups;
+  }, [filteredCommands]);
+
+  // Unified flat list for keyboard navigation (live entities first, then static commands)
+  const flatItems = useMemo<SelectableItem[]>(() => {
+    const items: SelectableItem[] = [];
+    for (const group of liveGroups) {
+      for (const item of group.items) {
+        items.push({ kind: 'entity', id: `entity:${group.type}:${item.id}`, item });
+      }
+    }
+    for (const [, cmds] of Object.entries(groupedCommands)) {
+      for (const cmd of cmds) {
+        items.push({ kind: 'command', id: `cmd:${cmd.id}`, command: cmd });
+      }
+    }
+    return items;
+  }, [liveGroups, groupedCommands]);
+
+  const flatIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    flatItems.forEach((entry, index) => {
+      map.set(entry.id, index);
+    });
+    return map;
+  }, [flatItems]);
+
+  const safeSelectedIdx = flatItems.length === 0 ? 0 : Math.min(selectedIdx, flatItems.length - 1);
 
   // Reset state when opened (render-time adjustment instead of an effect)
   if (prevOpen !== open) {
     setPrevOpen(open);
     if (open) {
       setQuery('');
+      setDebouncedQuery('');
+      setActiveScope('all');
       setSelectedIdx(0);
     }
   }
@@ -533,9 +674,24 @@ export function CommandPalette({
   // Focus input after animation
   useEffect(() => {
     if (!open) return;
-    const timer = setTimeout(() => inputRef.current?.focus(), 100);
+    const timer = setTimeout(() => inputRef.current?.focus(), 60);
     return () => clearTimeout(timer);
   }, [open]);
+
+  const selectItem = useCallback(
+    (entry: SelectableItem | undefined) => {
+      if (!entry) return;
+      if (entry.kind === 'entity') {
+        router.push(entry.item.href);
+      } else if (entry.command.href) {
+        router.push(entry.command.href);
+      } else if (entry.command.action) {
+        entry.command.action();
+      }
+      onClose();
+    },
+    [router, onClose],
+  );
 
   // Keyboard navigation
   const handleKeyDown = useCallback(
@@ -545,23 +701,19 @@ export function CommandPalette({
       switch (e.key) {
         case 'ArrowDown':
           e.preventDefault();
-          setSelectedIdx((prev) => (prev + 1) % Math.max(results.length, 1));
+          if (flatItems.length > 0) {
+            setSelectedIdx((prev) => (prev + 1) % flatItems.length);
+          }
           break;
         case 'ArrowUp':
           e.preventDefault();
-          setSelectedIdx((prev) => (prev - 1 + results.length) % Math.max(results.length, 1));
+          if (flatItems.length > 0) {
+            setSelectedIdx((prev) => (prev - 1 + flatItems.length) % flatItems.length);
+          }
           break;
         case 'Enter': {
           e.preventDefault();
-          const cmd = results[selectedIdx];
-          if (cmd) {
-            if (cmd.href) {
-              router.push(cmd.href);
-            } else if (cmd.action) {
-              cmd.action();
-            }
-            onClose();
-          }
+          selectItem(flatItems[safeSelectedIdx]);
           break;
         }
         case 'Escape':
@@ -570,7 +722,7 @@ export function CommandPalette({
           break;
       }
     },
-    [open, results, selectedIdx, router, onClose],
+    [open, flatItems, safeSelectedIdx, selectItem, onClose],
   );
 
   useEffect(() => {
@@ -578,51 +730,30 @@ export function CommandPalette({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleKeyDown]);
 
-  // Global Cmd+K listener
+  // Scroll selected option into view
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        if (open) {
-          onClose();
-        } else {
-          // The parent manages opening — but we default here too as backup
-        }
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [open, onClose]);
+    if (!listRef.current || flatItems.length === 0) return;
+    const el = listRef.current.querySelector<HTMLElement>(
+      `[data-option-index="${safeSelectedIdx}"]`,
+    );
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [safeSelectedIdx, flatItems.length]);
 
-  // Scroll selected into view
-  useEffect(() => {
-    if (listRef.current) {
-      const el = listRef.current.children[selectedIdx] as HTMLElement | undefined;
-      el?.scrollIntoView({ block: 'nearest' });
-    }
-  }, [selectedIdx]);
-
-  // Group results by category
-  const groupedResults = useMemo(() => {
-    const groups: Record<string, CommandAction[]> = {};
-    for (const r of results) {
-      if (!groups[r.category]) groups[r.category] = [];
-      groups[r.category].push(r);
-    }
-    return groups;
-  }, [results]);
+  const activeDescendantId = flatItems[safeSelectedIdx]
+    ? `cp-option-${safeSelectedIdx}`
+    : undefined;
 
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[15vh]">
+        <div className="fixed inset-0 z-[100] flex items-start justify-center px-4 pt-[10vh] sm:pt-[12vh]">
           {/* Overlay */}
           <motion.div
             variants={modalOverlay}
             initial="hidden"
             animate="visible"
             exit="hidden"
-            className="absolute inset-0 bg-black/30 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/35 backdrop-blur-sm"
             onClick={onClose}
           />
 
@@ -635,66 +766,228 @@ export function CommandPalette({
             initial="hidden"
             animate="visible"
             exit="hidden"
-            className="relative z-10 mx-4 w-full max-w-lg overflow-hidden rounded-xl border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-modal)]"
+            className="relative z-10 flex w-full max-w-[640px] flex-col overflow-hidden rounded-xl border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-modal)]"
           >
             {/* Search input */}
-            <div className="flex items-center gap-3 border-b border-b-[color:var(--border-color)] px-4 py-3">
-              <Search className="h-4 w-4 flex-shrink-0 text-[color:var(--color-text-muted)]" />
+            <div className="flex items-center gap-3 border-b border-b-[color:var(--border-color)] px-4 py-3.5">
+              <Search
+                aria-hidden="true"
+                className="h-4 w-4 flex-shrink-0 text-[color:var(--color-text-muted)]"
+              />
               <input
                 ref={inputRef}
                 type="text"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls="command-palette-listbox"
+                aria-activedescendant={activeDescendantId}
+                aria-autocomplete="list"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setSelectedIdx(0);
                 }}
-                placeholder="Search pages and actions..."
-                aria-label="Search pages and actions"
+                placeholder="Search rooms, tenants, invoices, or pages..."
+                aria-label="Search rooms, tenants, invoices, or pages"
                 className="flex-1 bg-transparent text-[15px] font-medium text-[color:var(--color-text-primary)] outline-none placeholder:text-[color:var(--color-text-muted)]"
               />
-              <kbd className="hidden h-5 items-center gap-0.5 rounded-md border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1.5 text-[10px] font-semibold text-[color:var(--color-text-muted)] sm:inline-flex">
-                <span className="text-[11px]">⌘</span>K
-              </kbd>
-              <button
-                onClick={onClose}
-                className="rounded-md p-0.5 text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text-secondary)]"
-                aria-label="Close command palette"
-              >
-                <span className="text-xs font-semibold">ESC</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <kbd className="hidden rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-2 py-0.5 text-[11px] font-semibold text-[color:var(--color-text-muted)] sm:inline-flex">
+                  Cmd+K
+                </kbd>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-2 py-0.5 text-[11px] font-semibold text-[color:var(--color-text-muted)] transition-colors hover:bg-[color:var(--color-surface-100)] hover:text-[color:var(--color-text-primary)]"
+                  aria-label="Close command palette"
+                >
+                  ESC
+                </button>
+              </div>
             </div>
 
-            {/* Results */}
-            <div ref={listRef} className="max-h-64 overflow-y-auto p-2">
-              {Object.entries(groupedResults).map(([category, items]) => (
-                <div key={category} className="mb-2 last:mb-0">
-                  <div className="px-3 py-1.5 text-[10px] font-semibold tracking-widest text-[color:var(--color-text-muted)] uppercase">
+            {/* Scope Filter Chips */}
+            <div
+              role="tablist"
+              aria-label="Search scope filters"
+              className="flex items-center gap-2 overflow-x-auto border-b border-b-[color:var(--border-color)] bg-[color:var(--color-card-bg)] px-4 py-2.5"
+            >
+              {visibleScopes.map((scope) => {
+                const isActive = effectiveScope === scope.value;
+                return (
+                  <button
+                    key={scope.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => {
+                      setActiveScope(scope.value);
+                      setSelectedIdx(0);
+                      inputRef.current?.focus();
+                    }}
+                    className={clsx(
+                      'shrink-0 rounded-full border px-2.5 py-1 text-[12px] leading-4 whitespace-nowrap transition-colors duration-[var(--transition-duration)]',
+                      isActive
+                        ? 'border-[color:var(--color-brand-200)] bg-[color:var(--color-brand-50)] font-semibold text-[color:var(--color-brand-700)]'
+                        : 'border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] font-medium text-[color:var(--color-text-secondary)] hover:bg-[color:var(--color-surface-50)] hover:text-[color:var(--color-text-primary)]',
+                    )}
+                  >
+                    {scope.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Scrollable Results List */}
+            <div
+              ref={listRef}
+              id="command-palette-listbox"
+              role="listbox"
+              aria-label="Search results"
+              className="max-h-[400px] divide-y divide-[color:var(--color-surface-100)] overflow-y-auto py-1.5"
+            >
+              {/* Skeleton Loading Rows (no spinners) */}
+              {isLiveLoading && liveGroups.length === 0 && (
+                <div
+                  className="space-y-2 px-3 py-2"
+                  aria-busy="true"
+                  aria-label="Loading search results"
+                >
+                  <ShimmerBlock className="mx-2 h-3 w-20" />
+                  {[0, 1, 2].map((idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between gap-3 rounded-lg px-2 py-2.5"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <ShimmerBlock className="h-5 w-5 flex-shrink-0 rounded-md" />
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <ShimmerBlock className="h-3.5 w-36" />
+                          <ShimmerBlock className="h-3 w-52" />
+                        </div>
+                      </div>
+                      <ShimmerBlock className="h-5 w-14 flex-shrink-0 rounded-full" />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Subtle error notice if live search failed */}
+              {isSearchError && trimmedQuery.length >= 2 && (
+                <div
+                  role="status"
+                  className="px-4 py-2 text-[12px] font-medium text-[color:var(--color-text-muted)]"
+                >
+                  Live record search is temporarily unavailable.
+                </div>
+              )}
+
+              {/* Live Entity Groups */}
+              {liveGroups.map((group) => {
+                const Icon = ENTITY_ICONS[group.type];
+                return (
+                  <div
+                    key={group.type}
+                    className="px-2 py-1.5"
+                    role="group"
+                    aria-label={group.label}
+                  >
+                    <div className="px-2.5 py-1 text-[11px] font-semibold tracking-wider text-[color:var(--color-text-muted)] uppercase">
+                      {group.label}
+                    </div>
+                    {group.items.map((item) => {
+                      const entryKey = `entity:${group.type}:${item.id}`;
+                      const flatIndex = flatIndexMap.get(entryKey) ?? -1;
+                      const isSelected = flatIndex === safeSelectedIdx;
+
+                      return (
+                        <button
+                          key={entryKey}
+                          id={`cp-option-${flatIndex}`}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          data-option-index={flatIndex}
+                          onClick={() => selectItem(flatItems[flatIndex])}
+                          onMouseEnter={() => {
+                            if (flatIndex >= 0) setSelectedIdx(flatIndex);
+                          }}
+                          className={clsx(
+                            'flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 text-left transition-colors duration-[var(--transition-duration)]',
+                            isSelected
+                              ? 'bg-[color:var(--color-brand-50)] text-[color:var(--color-brand-700)]'
+                              : 'text-[color:var(--color-text-primary)] hover:bg-[color:var(--color-surface-50)]',
+                          )}
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <Icon
+                              aria-hidden="true"
+                              className={clsx(
+                                'h-4 w-4 flex-shrink-0',
+                                isSelected
+                                  ? 'text-[color:var(--color-brand-600)]'
+                                  : 'text-[color:var(--color-text-muted)]',
+                              )}
+                            />
+                            <div className="min-w-0">
+                              <div className="truncate text-[14px] font-semibold tabular-nums">
+                                {item.title}
+                              </div>
+                              {item.subtitle && (
+                                <div className="truncate text-[12px] text-[color:var(--color-text-muted)] tabular-nums">
+                                  {item.subtitle}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          {item.status && (
+                            <StatusBadge
+                              variant={statusToVariant(item.status)}
+                              label={item.statusLabel ?? item.status}
+                              size="xs"
+                              className="shrink-0"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+
+              {/* Static Command Groups */}
+              {Object.entries(groupedCommands).map(([category, items]) => (
+                <div key={category} className="px-2 py-1.5" role="group" aria-label={category}>
+                  <div className="px-2.5 py-1 text-[11px] font-semibold tracking-wider text-[color:var(--color-text-muted)] uppercase">
                     {category}
                   </div>
                   {items.map((item) => {
-                    const flatIndex = results.indexOf(item);
-                    const isSelected = flatIndex === selectedIdx;
+                    const entryKey = `cmd:${item.id}`;
+                    const flatIndex = flatIndexMap.get(entryKey) ?? -1;
+                    const isSelected = flatIndex === safeSelectedIdx;
                     const Icon = item.icon;
+
                     return (
                       <button
-                        key={item.id}
-                        onClick={() => {
-                          if (item.href) {
-                            router.push(item.href);
-                          } else if (item.action) {
-                            item.action();
-                          }
-                          onClose();
+                        key={entryKey}
+                        id={`cp-option-${flatIndex}`}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        data-option-index={flatIndex}
+                        onClick={() => selectItem(flatItems[flatIndex])}
+                        onMouseEnter={() => {
+                          if (flatIndex >= 0) setSelectedIdx(flatIndex);
                         }}
-                        onMouseEnter={() => setSelectedIdx(flatIndex)}
                         className={clsx(
-                          'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors duration-[var(--transition-duration)]',
+                          'flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors duration-[var(--transition-duration)]',
                           isSelected
                             ? 'bg-[color:var(--color-brand-50)] text-[color:var(--color-brand-700)]'
                             : 'text-[color:var(--color-text-secondary)] hover:bg-[color:var(--color-surface-50)]',
                         )}
                       >
                         <Icon
+                          aria-hidden="true"
                           className={clsx(
                             'h-4 w-4 flex-shrink-0',
                             isSelected
@@ -702,41 +995,49 @@ export function CommandPalette({
                               : 'text-[color:var(--color-text-muted)]',
                           )}
                         />
-                        <span className="text-[13px] font-medium">{item.label}</span>
+                        <span className="truncate text-[13px] font-medium">{item.label}</span>
                       </button>
                     );
                   })}
                 </div>
               ))}
 
-              {results.length === 0 && (
-                <div className="px-3 py-8 text-center">
+              {/* Empty state */}
+              {!isLiveLoading && flatItems.length === 0 && (
+                <div className="px-4 py-8 text-center">
                   <p className="text-[13px] font-medium text-[color:var(--color-text-muted)]">
-                    No results found
+                    {trimmedQuery.length < 2 && effectiveScope !== 'all'
+                      ? `Type at least 2 characters to search ${visibleScopes.find((s) => s.value === effectiveScope)?.label.toLowerCase() ?? 'records'}`
+                      : 'No results found'}
                   </p>
                 </div>
               )}
             </div>
 
-            {/* Footer */}
-            <div className="flex items-center gap-4 border-t border-t-[color:var(--border-color)] px-4 py-2 text-[10px] font-medium text-[color:var(--color-text-muted)]">
+            {/* Slim Footer Bar */}
+            <div className="flex items-center justify-between border-t border-t-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-4 py-2 text-[11px] font-medium text-[color:var(--color-text-muted)]">
+              <div className="flex items-center gap-4">
+                <span className="flex items-center gap-1">
+                  <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] px-1.5 py-0.5 text-[10px] font-semibold">
+                    ↑
+                  </kbd>
+                  <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] px-1.5 py-0.5 text-[10px] font-semibold">
+                    ↓
+                  </kbd>
+                  <span>Navigate</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] px-1.5 py-0.5 text-[10px] font-semibold">
+                    ↵
+                  </kbd>
+                  <span>Select</span>
+                </span>
+              </div>
               <span className="flex items-center gap-1">
-                <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1 py-0.5">
-                  ↑↓
-                </kbd>
-                Navigate
-              </span>
-              <span className="flex items-center gap-1">
-                <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1 py-0.5">
-                  ↵
-                </kbd>
-                Select
-              </span>
-              <span className="flex items-center gap-1">
-                <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1 py-0.5">
+                <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] px-1.5 py-0.5 text-[10px] font-semibold">
                   ESC
                 </kbd>
-                Close
+                <span>Close</span>
               </span>
             </div>
           </motion.div>

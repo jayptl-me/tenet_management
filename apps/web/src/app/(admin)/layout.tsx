@@ -113,7 +113,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <div className="flex min-h-screen bg-(--color-page-bg)">
       <GlobalLoadingBar />
-      <Sidebar />
+      <Sidebar onOpenSearch={() => setCommandOpen(true)} />
 
       <main className="flex min-w-0 flex-1 flex-col">
         {/* ── Top Bar (Glass morphism) ────────────── */}

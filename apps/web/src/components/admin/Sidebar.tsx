@@ -232,7 +232,11 @@ function BadgePill({ count }: { count: number }) {
 
 // ── Sidebar Component ──────────────────────────────────
 
-export function Sidebar() {
+export interface SidebarProps {
+  onOpenSearch?: () => void;
+}
+
+export function Sidebar({ onOpenSearch }: SidebarProps = {}) {
   const pathname = usePathname();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
@@ -241,7 +245,6 @@ export function Sidebar() {
   const liveBadges = useSidebarBadges();
 
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
     new Set(['overview', 'residents', 'finance', 'facilities']),
   );
@@ -337,9 +340,8 @@ export function Sidebar() {
       .filter(Boolean) as NavItem[];
   }, [pinned, allNavItems]);
 
-  // Filter sections by feature flags and search
+  // Filter sections by feature flags
   const filteredSections = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     const badgeMap: Record<string, number> = {
       '/complaints': liveBadges.openComplaints,
       '/notifications': liveBadges.unreadNotifications,
@@ -354,10 +356,6 @@ export function Sidebar() {
               const flagKey = item.featureFlag as keyof typeof features;
               if (!features[flagKey]) return false;
             }
-            // Search filter
-            if (q) {
-              return item.label.toLowerCase().includes(q) || item.href.toLowerCase().includes(q);
-            }
             return true;
           })
           .map((item) => {
@@ -367,7 +365,20 @@ export function Sidebar() {
         return { ...section, items: filteredItems };
       })
       .filter((section) => section.items.length > 0);
-  }, [searchQuery, features, liveBadges]);
+  }, [features, liveBadges]);
+
+  const handleOpenSearch = useCallback(() => {
+    setMobileOpen(false);
+    if (onOpenSearch) {
+      onOpenSearch();
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }),
+      );
+    }
+  }, [onOpenSearch]);
 
   const handleLogout = async () => {
     try {
@@ -473,26 +484,30 @@ export function Sidebar() {
         </button>
       </div>
 
-      {/* Search — hidden when collapsed */}
+      {/* Global Search Trigger — opens unified Command Palette */}
       {!collapsed && (
         <div className="px-3 pt-3 pb-1">
-          <div className="relative">
-            <Search className="absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[color:var(--color-text-muted)]" />
-            <input
-              type="text"
-              placeholder="Search pages..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] py-1.5 pr-3 pl-8 text-[13px] font-medium text-[color:var(--color-text-primary)] transition-all duration-[var(--transition-duration)] placeholder:text-[color:var(--color-text-muted)] focus:border-[color:var(--color-brand-300)] focus:ring-1 focus:ring-[color:var(--color-brand-300)] focus:outline-none"
-            />
-          </div>
+          <button
+            type="button"
+            onClick={handleOpenSearch}
+            aria-label="Open global search (Cmd+K)"
+            className="flex w-full items-center justify-between rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-2.5 py-1.5 text-[13px] font-medium text-[color:var(--color-text-muted)] transition-all duration-[var(--transition-duration)] hover:border-[color:var(--color-brand-200)] hover:bg-[color:var(--color-card-bg)] hover:text-[color:var(--color-text-secondary)] focus:border-[color:var(--color-brand-300)] focus:ring-1 focus:ring-[color:var(--color-brand-300)] focus:outline-none"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="h-3.5 w-3.5 flex-shrink-0" />
+              <span>Search...</span>
+            </span>
+            <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[color:var(--color-text-muted)]">
+              Cmd+K
+            </kbd>
+          </button>
         </div>
       )}
 
       {/* Nav sections */}
       <div className="flex-1 space-y-3 overflow-y-auto px-2 py-2">
         {/* Pinned section */}
-        {!collapsed && pinnedItems.length > 0 && !searchQuery.trim() && (
+        {!collapsed && pinnedItems.length > 0 && (
           <div>
             <div className="flex items-center justify-between px-2 py-1">
               <span className="text-[11px] font-semibold tracking-widest text-[color:var(--color-text-muted)] uppercase">
@@ -508,17 +523,17 @@ export function Sidebar() {
           </div>
         )}
 
-        {collapsed && pinnedItems.length > 0 && !searchQuery.trim() && (
+        {collapsed && pinnedItems.length > 0 && (
           <div className="space-y-0.5">{pinnedItems.map((item) => renderNavItem(item, false))}</div>
         )}
 
         {filteredSections.map((section) => {
-          const isExpanded = expandedSections.has(section.id) || searchQuery.trim() !== '';
+          const isExpanded = expandedSections.has(section.id);
 
           return (
             <div key={section.id}>
-              {/* Section header — hidden when collapsed or searching */}
-              {!collapsed && !searchQuery.trim() && (
+              {/* Section header — hidden when collapsed */}
+              {!collapsed && (
                 <button
                   onClick={() => toggleSection(section.id)}
                   className={clsx(
@@ -561,15 +576,6 @@ export function Sidebar() {
             </div>
           );
         })}
-
-        {/* No results */}
-        {searchQuery.trim() && filteredSections.length === 0 && (
-          <div className="px-3 py-6 text-center">
-            <p className="text-[13px] font-medium text-[color:var(--color-text-muted)]">
-              No pages matching &ldquo;{searchQuery}&rdquo;
-            </p>
-          </div>
-        )}
       </div>
 
       {/* Footer */}

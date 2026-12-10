@@ -223,3 +223,11 @@ export type {
 
 // ── Health ─────────────────────────────────────────────
 export type { HealthDbStatus, HealthOverallStatus, IHealthResponse } from './health';
+
+// ── Search ─────────────────────────────────────────────
+export type {
+  SearchEntityType,
+  SearchResultItem,
+  SearchResultGroup,
+  GlobalSearchResponse,
+} from './search';
