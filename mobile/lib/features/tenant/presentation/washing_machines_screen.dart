@@ -3,11 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../data/tenant_repository.dart';
 import '../../shared/widgets/portal_widgets.dart';
 
 class TenantWashingMachinesScreen extends ConsumerStatefulWidget {
-  const TenantWashingMachinesScreen({super.key});
+  const TenantWashingMachinesScreen({
+    super.key,
+    this.now,
+  });
+
+  final DateTime Function()? now;
 
   @override
   ConsumerState<TenantWashingMachinesScreen> createState() =>
@@ -16,13 +22,24 @@ class TenantWashingMachinesScreen extends ConsumerStatefulWidget {
 
 class _TenantWashingMachinesScreenState
     extends ConsumerState<TenantWashingMachinesScreen> {
+  static const List<Duration> _retryDelays = [
+    Duration(seconds: 10),
+    Duration(seconds: 20),
+    Duration(seconds: 30),
+  ];
+
   bool _loading = true;
+  bool _inFlight = false;
   String? _error;
   bool _featureDisabled = false;
   List<Map<String, dynamic>> _machines = [];
   Map<String, dynamic>? _floorInfo;
   Timer? _countdownTimer;
+  Timer? _retryTimer;
+  int _retryAttempt = 0;
   String? _myTenantId;
+
+  DateTime _now() => widget.now?.call() ?? DateTime.now();
 
   @override
   void initState() {
@@ -33,23 +50,88 @@ class _TenantWashingMachinesScreenState
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _retryTimer?.cancel();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-      _featureDisabled = false;
+  DateTime? _parseTimerEndsAt(Map<String, dynamic> machine) {
+    final endsAt = machine['timerEndsAt']?.toString();
+    if (endsAt == null || endsAt.isEmpty) return null;
+    return DateTime.tryParse(endsAt);
+  }
+
+  bool _hasExpiredTimer(DateTime now) {
+    return _machines.any((m) {
+      final endTime = _parseTimerEndsAt(m);
+      return endTime != null && !endTime.isAfter(now);
     });
+  }
+
+  void _resetBackoff() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _retryAttempt = 0;
+  }
+
+  void _scheduleRetry() {
+    if (!mounted) return;
+    if (_retryAttempt >= _retryDelays.length) return;
+    _retryTimer?.cancel();
+    final delay = _retryDelays[_retryAttempt];
+    _retryAttempt++;
+    _retryTimer = Timer(delay, () {
+      _retryTimer = null;
+      if (!mounted) return;
+      _load(background: true);
+    });
+  }
+
+  void _syncTimersAfterLoad() {
+    if (!mounted) return;
+    final now = _now();
+    if (_hasExpiredTimer(now)) {
+      _scheduleRetry();
+    } else {
+      _resetBackoff();
+    }
+    _startCountdown();
+  }
+
+  Future<void> _handleRefresh() async {
+    _resetBackoff();
+    await _load(background: false);
+  }
+
+  Future<void> _load({bool background = false}) async {
+    if (_inFlight) return;
+    _inFlight = true;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    if (!background) {
+      _retryAttempt = 0;
+    }
+
+    if (mounted) {
+      setState(() {
+        if (!background && _machines.isEmpty) {
+          _loading = true;
+        }
+        _error = null;
+        _featureDisabled = false;
+      });
+    }
 
     try {
       final repo = ref.read(tenantRepositoryProvider);
 
-      // 1. Store tenantId for ownership comparison
-      final me = await repo.myAuthProfile();
-      if (me != null) {
-        _myTenantId = me['tenantId']?.toString();
+      // 1. Reuse cached tenantId from authProvider; fall back to ensureTenantId once.
+      String? tenantId = ref.read(authProvider).user?.tenantId;
+      if (tenantId == null || tenantId.isEmpty) {
+        tenantId = await ref.read(authProvider.notifier).ensureTenantId();
+      }
+      if (!mounted) return;
+      if (tenantId != null && tenantId.isNotEmpty) {
+        _myTenantId = tenantId;
       }
 
       // 2. Tenant-scoped list (server resolves the caller's floor in one hop).
@@ -71,6 +153,9 @@ class _TenantWashingMachinesScreenState
             _error = 'Could not determine your floor. Contact the PG manager.';
             _loading = false;
           });
+          if (background) {
+            _scheduleRetry();
+          }
           return;
         }
 
@@ -90,7 +175,7 @@ class _TenantWashingMachinesScreenState
           _loading = false;
         });
 
-        _startCountdown();
+        _syncTimersAfterLoad();
         return;
       }
 
@@ -100,46 +185,79 @@ class _TenantWashingMachinesScreenState
         _loading = false;
       });
 
-      _startCountdown();
+      _syncTimersAfterLoad();
     } on ApiException catch (e) {
       if (!mounted) return;
+      if (e.isFeatureDisabled) {
+        _countdownTimer?.cancel();
+        _countdownTimer = null;
+        _resetBackoff();
+      }
       setState(() {
         _featureDisabled = e.isFeatureDisabled;
         _error = e.message;
         _loading = false;
       });
+      if (!e.isFeatureDisabled && background) {
+        _scheduleRetry();
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _error = e.toString().replaceFirst('Exception: ', '');
         _loading = false;
       });
+      if (background) {
+        _scheduleRetry();
+      }
+    } finally {
+      _inFlight = false;
     }
   }
 
   void _startCountdown() {
     _countdownTimer?.cancel();
+    _countdownTimer = null;
+
+    final now = _now();
+    DateTime? earliestFutureEnd;
+    for (final machine in _machines) {
+      final endTime = _parseTimerEndsAt(machine);
+      if (endTime != null && endTime.isAfter(now)) {
+        if (earliestFutureEnd == null || endTime.isBefore(earliestFutureEnd)) {
+          earliestFutureEnd = endTime;
+        }
+      }
+    }
+
+    if (earliestFutureEnd == null) return;
+
+    final nextExpiry = earliestFutureEnd;
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
+      if (!mounted) {
+        _countdownTimer?.cancel();
+        _countdownTimer = null;
+        return;
+      }
       setState(() {});
-      if (_machines.any((m) {
-        final endsAt = m['timerEndsAt']?.toString();
-        if (endsAt == null || endsAt.isEmpty) return false;
-        final endTime = DateTime.tryParse(endsAt);
-        return endTime != null && endTime.isBefore(DateTime.now());
-      })) {
-        _load();
+      if (!nextExpiry.isAfter(_now())) {
+        _countdownTimer?.cancel();
+        _countdownTimer = null;
+        _load(background: true);
       }
     });
   }
 
   Future<void> _claim(String machineId) async {
-    setState(() => _error = null);
+    _resetBackoff();
+    if (mounted) {
+      setState(() => _error = null);
+    }
     try {
       await ref
           .read(tenantRepositoryProvider)
           .claimWashingMachine(machineId);
-      await _load();
+      await _load(background: true);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Machine claimed')),
@@ -155,10 +273,13 @@ class _TenantWashingMachinesScreenState
   }
 
   Future<void> _release(String machineId) async {
-    setState(() => _error = null);
+    _resetBackoff();
+    if (mounted) {
+      setState(() => _error = null);
+    }
     try {
       await ref.read(tenantRepositoryProvider).releaseWashingMachine(machineId);
-      await _load();
+      await _load(background: true);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Machine released')),
@@ -177,7 +298,7 @@ class _TenantWashingMachinesScreenState
     if (timerEndsAt == null || timerEndsAt.isEmpty) return '';
     final end = DateTime.tryParse(timerEndsAt);
     if (end == null) return '';
-    final remaining = end.difference(DateTime.now());
+    final remaining = end.difference(_now());
     if (remaining.isNegative) return 'Time up';
     final hours = remaining.inHours;
     final minutes = remaining.inMinutes.remainder(60);
@@ -254,7 +375,7 @@ class _TenantWashingMachinesScreenState
         ),
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: _handleRefresh,
         child: _loading
             ? const SkeletonList(cardCount: 4, height: 90)
             : _featureDisabled
