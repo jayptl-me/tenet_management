@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../models/models.dart';
 
 class TenantServicesScreen extends ConsumerStatefulWidget {
   const TenantServicesScreen({super.key});
@@ -17,7 +19,7 @@ class TenantServicesScreen extends ConsumerStatefulWidget {
 class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
   bool _loading = true;
   String? _error;
-  List<Map<String, dynamic>> _services = [];
+  List<FacilityService> _services = [];
 
   @override
   void initState() {
@@ -34,7 +36,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
     try {
       final repo = ref.read(tenantRepositoryProvider);
       final me = await repo.myAuthProfile();
-      final tenantId = me?['tenantId']?.toString();
+      final tenantId = me?.tenantId;
       final floorId = await repo.myFloorId(tenantId);
 
       if (!mounted) return;
@@ -54,10 +56,10 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
         _services = services;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -142,11 +144,11 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
               )
             else
               ..._services.map((svc) {
-                final status = svc['status']?.toString() ?? 'operational';
-                final serviceType = svc['serviceType']?.toString() ?? 'Service';
+                final status = svc.status;
+                final serviceType = svc.serviceType;
                 final label = serviceType.replaceAll('_', ' ');
-                final note = svc['note']?.toString();
-                final complaints = (svc['openComplaintCount'] as num?) ?? 0;
+                final note = svc.note;
+                final complaints = svc.openComplaintCount;
                 final color = _statusColor(status);
 
                 return Card(
@@ -183,9 +185,9 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                                       fontSize: 16,
                                     ),
                                   ),
-                                  if (svc['lastUpdatedAt'] != null)
+                                  if (svc.lastUpdatedAt != null)
                                     Text(
-                                      'Updated: ${formatDate(svc['lastUpdatedAt'])}',
+                                      'Updated: ${formatDate(svc.lastUpdatedAt)}',
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: Theme.of(context)
@@ -251,8 +253,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                               ),
                             TextButton.icon(
                               onPressed: () {
-                                final svcType =
-                                    svc['serviceType']?.toString() ?? '';
+                                final svcType = svc.serviceType;
                                 // Map floor service keys to complaint categories
                                 // (water_supply/geyser have no direct category).
                                 const categoryMap = {

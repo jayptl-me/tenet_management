@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tenet_pg_portal/core/models/user.dart';
 import 'package:tenet_pg_portal/features/auth/providers/auth_provider.dart';
 import 'package:tenet_pg_portal/features/tenant/data/tenant_repository.dart';
+import 'package:tenet_pg_portal/features/tenant/models/leave.dart';
 import 'package:tenet_pg_portal/features/tenant/presentation/leaves_screen.dart';
 
 class MockTenantRepository extends Mock implements TenantRepository {}
@@ -71,13 +72,13 @@ void main() {
 
   testWidgets('Renders leave list items with status chips and reason', (tester) async {
     when(() => mockRepo.myLeaves()).thenAnswer((_) async => [
-          {
-            '_id': 'leave-1',
-            'fromDate': '2026-04-10T00:00:00.000Z',
-            'toDate': '2026-04-15T00:00:00.000Z',
-            'reason': 'Family vacation to Goa',
-            'status': 'approved',
-          },
+          const LeaveApplication(
+            id: 'leave-1',
+            fromDate: '2026-04-10T00:00:00.000Z',
+            toDate: '2026-04-15T00:00:00.000Z',
+            reason: 'Family vacation to Goa',
+            status: 'approved',
+          ),
         ]);
 
     await tester.pumpWidget(buildSubject());

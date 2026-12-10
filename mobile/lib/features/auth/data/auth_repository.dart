@@ -79,8 +79,12 @@ class AuthRepository {
 
   Future<void> logout() async {
     try {
-      await _api.postJson('auth/logout', body: {}, parse: (_) => null);
-    } catch (_) {
+      await _api.postJson<void>(
+        'auth/logout',
+        body: const <String, dynamic>{},
+        parse: (_) {},
+      );
+    } on Exception catch (_) {
       // best-effort
     }
     await _storage.clear();

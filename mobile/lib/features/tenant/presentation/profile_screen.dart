@@ -1,17 +1,16 @@
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../models/models.dart';
 
 enum _DocSource { gallery, camera, pdfFile }
 
@@ -36,7 +35,7 @@ class TenantProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
-  Map<String, dynamic>? _profile;
+  TenantProfile? _profile;
   bool _loading = true;
   String? _error;
 
@@ -89,10 +88,10 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         _profile = data;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -115,12 +114,11 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.message), backgroundColor: Colors.red),
       );
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content:
-              Text(e.toString().replaceFirst('Exception: ', '')),
+          content: Text(formatApiError(e)),
           backgroundColor: Colors.red,
         ),
       );
@@ -136,11 +134,11 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       final updated = await ref
           .read(tenantRepositoryProvider)
           .updateMyProfile(
-            emergencyContact: {
-              'name': name,
-              'phone': phone,
-              'relation': relation,
-            },
+            emergencyContact: EmergencyContact(
+              name: name,
+              phone: phone,
+              relation: relation,
+            ),
           );
       if (!mounted) return;
       setState(() => _profile = updated ?? _profile);
@@ -152,11 +150,11 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.message), backgroundColor: Colors.red),
       );
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          content: Text(formatApiError(e)),
           backgroundColor: Colors.red,
         ),
       );
@@ -205,7 +203,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri);
       }
-    } catch (_) {
+    } on Exception catch (_) {
       // Silent: tel links unsupported on this platform (e.g. desktop web).
     }
   }
@@ -408,14 +406,17 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     final source = await _chooseSource(allowPdf: allowPdf);
     if (source == null || !mounted) return;
 
-    String? filePath;
+    late final List<int> bytes;
+    late final String filename;
     try {
       if (source == _DocSource.pdfFile) {
         final result = await FilePicker.pickFile(
           type: FileType.custom,
           allowedExtensions: const ['pdf'],
         );
-        filePath = result?.path;
+        if (result == null) return;
+        bytes = await result.readAsBytes();
+        filename = result.name.isNotEmpty ? result.name : '$finalDocType.pdf';
       } else {
         final picked = await _picker.pickImage(
           source: source == _DocSource.camera
@@ -424,22 +425,22 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
           imageQuality: 80,
           maxWidth: 2048,
         );
-        filePath = picked?.path;
+        if (picked == null) return;
+        bytes = await picked.readAsBytes();
+        filename = picked.name.isNotEmpty ? picked.name : '$finalDocType.jpg';
       }
-    } catch (_) {
+    } on Exception catch (_) {
       _showSnack('Could not access the camera, gallery, or files.',
           isError: true);
       return;
     }
-    if (filePath == null || !mounted) return;
-
-    try {
-      if (File(filePath).lengthSync() > 5 * 1024 * 1024) {
-        _showSnack('File is too large. Maximum size is 5 MB.', isError: true);
-        return;
-      }
-    } catch (_) {
+    if (!mounted) return;
+    if (bytes.isEmpty) {
       _showSnack('Could not read the selected file.', isError: true);
+      return;
+    }
+    if (bytes.length > 5 * 1024 * 1024) {
+      _showSnack('File is too large. Maximum size is 5 MB.', isError: true);
       return;
     }
 
@@ -448,7 +449,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       final url = await ref
           .read(tenantRepositoryProvider)
           .uploadKycDocument(
-            filePath,
+            bytes,
+            filename,
             finalDocType,
             idNumberMasked: maskedId,
             consentGiven: consent,
@@ -457,23 +459,21 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       setState(() {
         _uploadingDoc = null;
         if (_profile != null && url != null) {
-          final docs = Map<String, dynamic>.from(
-              (_profile!['documents'] as Map?) ?? const {});
-          if (finalDocType == 'photo') {
-            docs['photoUrl'] = url;
-          } else {
-            docs['idUrl'] = url;
-            docs['idType'] = finalDocType;
-            if (maskedId != null && maskedId.isNotEmpty) {
-              docs['idNumberMasked'] = maskedId;
-            }
-            if (finalDocType == 'aadhaar') {
-              docs['aadhaarUrl'] = url;
-            }
-          }
-          // Fresh upload requires admin re-verification.
-          docs['isVerified'] = false;
-          _profile = {..._profile!, 'documents': docs};
+          final currentDocs = _profile!.documents;
+          final updatedDocs = finalDocType == 'photo'
+              ? currentDocs.copyWith(photoUrl: url, isVerified: false)
+              : currentDocs.copyWith(
+                  idUrl: url,
+                  idType: finalDocType,
+                  idNumberMasked:
+                      (maskedId != null && maskedId.isNotEmpty)
+                          ? maskedId
+                          : currentDocs.idNumberMasked,
+                  aadhaarUrl:
+                      finalDocType == 'aadhaar' ? url : currentDocs.aadhaarUrl,
+                  isVerified: false,
+                );
+          _profile = _profile!.copyWith(documents: updatedDocs);
         }
       });
       _showSnack(
@@ -485,13 +485,10 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       if (!mounted) return;
       setState(() => _uploadingDoc = null);
       _showSnack(e.message, isError: true);
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() => _uploadingDoc = null);
-      _showSnack(
-        e.toString().replaceFirst('Exception: ', ''),
-        isError: true,
-      );
+      _showSnack(formatApiError(e), isError: true);
     }
   }
 
@@ -527,11 +524,11 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         _changingPassword = false;
         _passwordError = e.message;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
         _changingPassword = false;
-        _passwordError = e.toString().replaceFirst('Exception: ', '');
+        _passwordError = formatApiError(e);
       });
     }
   }
@@ -678,28 +675,24 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     );
   }
 
-  Widget _buildProfileContent(BuildContext context, Map<String, dynamic> p) {
-    final user = p['user'] as Map?;
-    final room = p['room'] as Map?;
-    final floor = room?['floor'] as Map?;
-    final emergency = p['emergencyContact'] as Map?;
-    final docs = p['documents'] as Map?;
+  Widget _buildProfileContent(BuildContext context, TenantProfile p) {
+    final room = p.room;
+    final emergency = p.emergencyContact;
+    final docs = p.documents;
     final cs = Theme.of(context).colorScheme;
 
-    final name = user?['name']?.toString() ?? 'Resident';
-    final phone = user?['phone']?.toString() ?? '';
-    final email = user?['email']?.toString() ?? '';
-    final photoUrl = docs?['photoUrl']?.toString();
-    final hasEmergency =
-        (emergency?['name']?.toString() ?? '').isNotEmpty ||
-            (emergency?['phone']?.toString() ?? '').isNotEmpty;
-    final emergencyPhone = emergency?['phone']?.toString() ?? '';
+    final name = p.userName ?? 'Resident';
+    final phone = p.userPhone ?? '';
+    final email = p.userEmail ?? '';
+    final photoUrl = docs.photoUrl;
+    final hasEmergency = emergency != null && emergency.isPresent;
+    final emergencyPhone = emergency?.phone ?? '';
 
-    final docType = docs?['idType']?.toString() ?? 'aadhaar';
-    final idOnFile = docs?['idUrl'] != null || docs?['aadhaarUrl'] != null;
-    final photoOnFile = docs?['photoUrl'] != null;
-    final kycVerified = docs?['isVerified'] == true;
-    final maskedId = docs?['idNumberMasked']?.toString();
+    final docType = docs.idType ?? 'aadhaar';
+    final idOnFile = docs.idOnFile;
+    final photoOnFile = docs.photoOnFile;
+    final kycVerified = docs.isVerified;
+    final maskedId = docs.idNumberMasked;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -746,7 +739,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                       const SizedBox(height: 4),
                       Text(
                         room != null
-                            ? 'Room ${room['roomNumber'] ?? '--'} · Bed ${p['bedId'] ?? '--'}'
+                            ? 'Room ${room.roomNumber ?? '--'} · Bed ${p.bedId ?? '--'}'
                             : 'Room not assigned',
                         style: TextStyle(
                           fontSize: 13,
@@ -756,7 +749,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                       ),
                       const SizedBox(height: 8),
                       StatusChip(
-                        label: p['isActive'] == true ? 'Active' : 'Inactive',
+                        label: p.isActive ? 'Active' : 'Inactive',
                       ),
                     ],
                   ),
@@ -822,19 +815,19 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _infoRow(context, 'Room',
-                  room?['roomNumber']?.toString() ?? '--'),
-              if (floor != null && floor['label'] != null)
-                _infoRow(context, 'Floor', floor['label'].toString()),
-              _infoRow(context, 'Bed', p['bedId']?.toString() ?? '--'),
-              _infoRow(context, 'Monthly rent',
-                  formatMoney(p['monthlyRent'] as num?)),
-              _infoRow(context, 'Deposit paid',
-                  formatMoney(p['depositPaid'] as num?)),
-              _infoRow(context, 'Move-in date', formatDate(p['moveInDate'])),
-              if (p['moveOutDate'] != null)
-                _infoRow(context, 'Move-out date',
-                    formatDate(p['moveOutDate'])),
+              _infoRow(context, 'Room', room?.roomNumber ?? '--'),
+              if (room?.floorLabel != null)
+                _infoRow(context, 'Floor', room!.floorLabel!),
+              _infoRow(context, 'Bed', p.bedId ?? '--'),
+              _infoRow(context, 'Monthly rent', formatMoney(p.monthlyRent)),
+              _infoRow(context, 'Deposit paid', formatMoney(p.depositPaid)),
+              _infoRow(context, 'Move-in date', formatDate(p.moveInDate)),
+              if (p.moveOutDate != null)
+                _infoRow(
+                  context,
+                  'Move-out date',
+                  formatDate(p.moveOutDate),
+                ),
               if (room != null) ...[
                 const Divider(height: 1),
                 Padding(
@@ -889,7 +882,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                       const Icon(Icons.emergency_outlined, size: 20),
                   title: _label(context, 'Name'),
                   subtitle: Text(
-                    emergency?['name']?.toString() ?? '--',
+                    emergency.name ?? '--',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -920,10 +913,9 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                         icon:
                             const Icon(Icons.edit_outlined, size: 20),
                         onPressed: () => _showEmergencyEditor(
-                          name: emergency?['name']?.toString() ?? '',
+                          name: emergency.name ?? '',
                           phone: emergencyPhone,
-                          relation:
-                              emergency?['relation']?.toString() ?? '',
+                          relation: emergency.relation ?? '',
                         ),
                       ),
                     ],
@@ -938,8 +930,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                       size: 20),
                   title: _label(context, 'Relation'),
                   trailing: Text(
-                    (emergency?['relation']?.toString() ?? '--')
-                        .replaceAll('_', ' '),
+                    (emergency.relation ?? '--').replaceAll('_', ' '),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),

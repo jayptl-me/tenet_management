@@ -1,8 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/models/user.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../shared/models/models.dart';
+import '../../visitor/models/models.dart';
+import '../models/models.dart';
 
 final tenantRepositoryProvider = Provider<TenantRepository>(
   (ref) => TenantRepository(ref.watch(apiClientProvider)),
@@ -12,19 +16,19 @@ class TenantRepository {
   TenantRepository(this._api);
   final ApiClient _api;
 
-  Future<List<Map<String, dynamic>>> myInvoices() async {
-    final data = await _api.getJson('invoices/my', parse: (d) => d);
-    return _asMapList(data);
+  Future<List<Invoice>> myInvoices() async {
+    final data = await _api.getJson<dynamic>('invoices/my', parse: (d) => d);
+    return _asMapList(data).map(Invoice.fromJson).toList();
   }
 
-  Future<List<Map<String, dynamic>>> myPayments() async {
-    final data = await _api.getJson('payments/my', parse: (d) => d);
-    return _asMapList(data);
+  Future<List<Payment>> myPayments() async {
+    final data = await _api.getJson<dynamic>('payments/my', parse: (d) => d);
+    return _asMapList(data).map(Payment.fromJson).toList();
   }
 
-  Future<List<Map<String, dynamic>>> myComplaints() async {
-    final data = await _api.getJson('complaints/my', parse: (d) => d);
-    return _asMapList(data);
+  Future<List<Complaint>> myComplaints() async {
+    final data = await _api.getJson<dynamic>('complaints/my', parse: (d) => d);
+    return _asMapList(data).map(Complaint.fromJson).toList();
   }
 
   Future<void> createComplaint({
@@ -35,7 +39,7 @@ class TenantRepository {
     required String priority,
     List<String>? photos,
   }) async {
-    await _api.postJson(
+    await _api.postJson<void>(
       'complaints',
       body: {
         'roomId': roomId,
@@ -45,7 +49,7 @@ class TenantRepository {
         'priority': priority,
         if (photos != null && photos.isNotEmpty) 'photos': photos,
       },
-      parse: (_) => null,
+      parse: (_) {},
     );
   }
 
@@ -53,10 +57,10 @@ class TenantRepository {
     String complaintId,
     List<String> photos,
   ) async {
-    await _api.postJson(
+    await _api.postJson<void>(
       'complaints/$complaintId/photos',
       body: {'photos': photos},
-      parse: (_) => null,
+      parse: (_) {},
     );
   }
 
@@ -65,7 +69,7 @@ class TenantRepository {
     required String utrNumber,
     String? screenshotUrl,
   }) async {
-    await _api.postJson(
+    await _api.postJson<void>(
       'payments/submit-utr',
       body: {
         'invoiceId': invoiceId,
@@ -73,32 +77,32 @@ class TenantRepository {
         if (screenshotUrl != null && screenshotUrl.trim().isNotEmpty)
           'screenshotUrl': screenshotUrl.trim(),
       },
-      parse: (_) => null,
+      parse: (_) {},
     );
   }
 
   /// UPI QR payload for an invoice (`GET payments/qr-code?invoiceId=`).
-  Future<Map<String, dynamic>?> paymentQrCode(String invoiceId) async {
-    try {
-      final data = await _api.getJson(
-        'payments/qr-code',
-        query: {'invoiceId': invoiceId},
-        parse: (d) => d,
-      );
-      if (data is Map) return Map<String, dynamic>.from(data);
-      return null;
-    } catch (_) {
-      return null;
+  Future<PaymentQr?> paymentQrCode(String invoiceId) async {
+    final data = await _api.getJson<dynamic>(
+      'payments/qr-code',
+      query: {'invoiceId': invoiceId},
+      parse: (d) => d,
+    );
+    if (data is Map) {
+      return PaymentQr.fromJson(Map<String, dynamic>.from(data));
     }
+    return null;
   }
 
   /// Payment receipt details (`GET payments/:id/receipt`).
-  Future<Map<String, dynamic>?> paymentReceipt(String paymentId) async {
-    final data = await _api.getJson(
+  Future<PaymentReceipt?> paymentReceipt(String paymentId) async {
+    final data = await _api.getJson<dynamic>(
       'payments/$paymentId/receipt',
       parse: (d) => d,
     );
-    if (data is Map) return Map<String, dynamic>.from(data);
+    if (data is Map) {
+      return PaymentReceipt.fromJson(Map<String, dynamic>.from(data));
+    }
     return null;
   }
 
@@ -107,20 +111,20 @@ class TenantRepository {
     return _api.getBytes('invoices/$invoiceId/pdf');
   }
 
-  Future<Map<String, dynamic>?> complaintDetail(String complaintId) async {
-    try {
-      final data =
-          await _api.getJson('complaints/$complaintId', parse: (d) => d);
-      if (data is Map) return Map<String, dynamic>.from(data);
-      return null;
-    } catch (_) {
-      return null;
+  Future<Complaint?> complaintDetail(String complaintId) async {
+    final data = await _api.getJson<dynamic>(
+      'complaints/$complaintId',
+      parse: (d) => d,
+    );
+    if (data is Map) {
+      return Complaint.fromJson(Map<String, dynamic>.from(data));
     }
+    return null;
   }
 
-  Future<List<Map<String, dynamic>>> myVisitors() async {
-    final data = await _api.getJson('visitors/my', parse: (d) => d);
-    return _asMapList(data);
+  Future<List<Visitor>> myVisitors() async {
+    final data = await _api.getJson<dynamic>('visitors/my', parse: (d) => d);
+    return _asMapList(data).map(Visitor.fromJson).toList();
   }
 
   Future<void> createVisitor({
@@ -130,7 +134,7 @@ class TenantRepository {
     required String purpose,
     required String expectedArrival,
   }) async {
-    await _api.postJson(
+    await _api.postJson<void>(
       'visitors',
       body: {
         'tenantId': tenantId,
@@ -139,13 +143,13 @@ class TenantRepository {
         'purpose': purpose,
         'expectedArrival': expectedArrival,
       },
-      parse: (_) => null,
+      parse: (_) {},
     );
   }
 
-  Future<List<Map<String, dynamic>>> laundrySlots() async {
-    final data = await _api.getJson('laundry-slots', parse: (d) => d);
-    return _asMapList(data);
+  Future<List<LaundrySlot>> laundrySlots() async {
+    final data = await _api.getJson<dynamic>('laundry-slots', parse: (d) => d);
+    return _asMapList(data).map(LaundrySlot.fromJson).toList();
   }
 
   Future<void> bookLaundry({
@@ -157,7 +161,7 @@ class TenantRepository {
   }) async {
     // Server forces the caller's own tenant for role==tenant; only send an
     // explicit tenantId when provided (admin flows).
-    await _api.postJson(
+    await _api.postJson<void>(
       'laundry-slots',
       body: {
         if (tenantId != null && tenantId.isNotEmpty) 'tenantId': tenantId,
@@ -166,24 +170,26 @@ class TenantRepository {
         if (items != null) 'items': items,
         if (notes != null && notes.isNotEmpty) 'notes': notes,
       },
-      parse: (_) => null,
+      parse: (_) {},
     );
   }
 
   /// Cancel a booked laundry slot (`POST laundry-slots/:id/cancel`).
   Future<void> cancelLaundrySlot(String slotId) async {
-    await _api.postJson(
+    await _api.postJson<void>(
       'laundry-slots/$slotId/cancel',
-      body: {},
-      parse: (_) => null,
+      body: const <String, dynamic>{},
+      parse: (_) {},
     );
   }
 
   /// Today's menu. Returns null when none is published (404). Other errors rethrow.
-  Future<Map<String, dynamic>?> todayMenu() async {
+  Future<DailyMenu?> todayMenu() async {
     try {
-      final data = await _api.getJson('menus/today', parse: (d) => d);
-      if (data is Map) return Map<String, dynamic>.from(data);
+      final data = await _api.getJson<dynamic>('menus/today', parse: (d) => d);
+      if (data is Map) {
+        return DailyMenu.fromJson(Map<String, dynamic>.from(data));
+      }
       return null;
     } on ApiException catch (e) {
       if (e.statusCode == 404) return null;
@@ -192,17 +198,13 @@ class TenantRepository {
   }
 
   /// Weekly menus schedule (`GET menus`).
-  Future<List<Map<String, dynamic>>> weeklyMenus() async {
-    try {
-      final data = await _api.getJson(
-        'menus',
-        query: {'limit': '14'},
-        parse: (d) => d,
-      );
-      return _asMapList(data);
-    } catch (_) {
-      return const [];
-    }
+  Future<List<DailyMenu>> weeklyMenus() async {
+    final data = await _api.getJson<dynamic>(
+      'menus',
+      query: {'limit': '14'},
+      parse: (d) => d,
+    );
+    return _asMapList(data).map(DailyMenu.fromJson).toList();
   }
 
   Future<void> submitMealFeedback({
@@ -212,7 +214,7 @@ class TenantRepository {
     String? comment,
     List<String>? categories,
   }) async {
-    await _api.postJson(
+    await _api.postJson<void>(
       'meals/feedback',
       body: {
         'date': date,
@@ -221,47 +223,50 @@ class TenantRepository {
         if (comment != null) 'comment': comment,
         if (categories != null) 'categories': categories,
       },
-      parse: (_) => null,
+      parse: (_) {},
     );
   }
 
-  Future<List<Map<String, dynamic>>> notices() async {
-    final data = await _api.getJson('notices', parse: (d) => d);
-    return _asMapList(data);
+  Future<List<Notice>> notices() async {
+    final data = await _api.getJson<dynamic>('notices', parse: (d) => d);
+    return _asMapList(data).map(Notice.fromJson).toList();
   }
 
-  Future<Map<String, dynamic>?> tenantProfile(String tenantId) async {
-    try {
-      final data = await _api.getJson('tenants/$tenantId', parse: (d) => d);
-      if (data is Map) return Map<String, dynamic>.from(data);
-      return null;
-    } catch (_) {
-      return null;
+  Future<TenantProfile?> tenantProfile(String tenantId) async {
+    final data =
+        await _api.getJson<dynamic>('tenants/$tenantId', parse: (d) => d);
+    if (data is Map) {
+      return TenantProfile.fromJson(Map<String, dynamic>.from(data));
     }
+    return null;
   }
 
   /// Self-service profile update (`PATCH tenants/me/profile`).
   /// Only phone and emergencyContact are accepted by the API for tenants.
-  Future<Map<String, dynamic>?> updateMyProfile({
+  Future<TenantProfile?> updateMyProfile({
     String? phone,
-    Map<String, String>? emergencyContact,
+    EmergencyContact? emergencyContact,
   }) async {
-    final data = await _api.patchJson(
+    final data = await _api.patchJson<dynamic>(
       'tenants/me/profile',
       body: {
         if (phone != null && phone.isNotEmpty) 'phone': phone,
-        if (emergencyContact != null) 'emergencyContact': emergencyContact,
+        if (emergencyContact != null)
+          'emergencyContact': emergencyContact.toJson(),
       },
       parse: (d) => d,
     );
-    if (data is Map) return Map<String, dynamic>.from(data);
+    if (data is Map) {
+      return TenantProfile.fromJson(Map<String, dynamic>.from(data));
+    }
     return null;
   }
 
   /// Tenant self-service KYC upload (`POST tenants/me/documents`).
   /// [docType] is "aadhaar", "passport", "voter_id", "driving_license", or "photo".
   Future<String?> uploadKycDocument(
-    String filePath,
+    List<int> bytes,
+    String filename,
     String docType, {
     String? idNumberMasked,
     bool? consentGiven,
@@ -275,7 +280,13 @@ class TenantRepository {
     }
     final data = await _api.postMultipart(
       'tenants/me/documents',
-      files: [('file', filePath)],
+      files: [
+        MultipartUploadFile(
+          fieldName: 'file',
+          bytes: bytes,
+          filename: filename,
+        ),
+      ],
       fields: fields,
     );
     if (data is Map) {
@@ -285,27 +296,27 @@ class TenantRepository {
     return null;
   }
 
-  // ── Invoice detail ──────────────────────────────────────
-  Future<Map<String, dynamic>?> invoiceDetail(String invoiceId) async {
-    try {
-      final data = await _api.getJson('invoices/$invoiceId', parse: (d) => d);
-      if (data is Map) return Map<String, dynamic>.from(data);
-      return null;
-    } catch (_) {
-      return null;
+  // -- Invoice detail --------------------------------------
+  Future<Invoice?> invoiceDetail(String invoiceId) async {
+    final data =
+        await _api.getJson<dynamic>('invoices/$invoiceId', parse: (d) => d);
+    if (data is Map) {
+      return Invoice.fromJson(Map<String, dynamic>.from(data));
     }
+    return null;
   }
 
-  // ── Meal feedback history ───────────────────────────────
-  Future<List<Map<String, dynamic>>> myMealFeedback() async {
-    final data = await _api.getJson('meals/feedback/my', parse: (d) => d);
-    return _asMapList(data);
+  // -- Meal feedback history -------------------------------
+  Future<List<MealFeedback>> myMealFeedback() async {
+    final data =
+        await _api.getJson<dynamic>('meals/feedback/my', parse: (d) => d);
+    return _asMapList(data).map(MealFeedback.fromJson).toList();
   }
 
-  // ── Leaves ──────────────────────────────────────────────
-  Future<List<Map<String, dynamic>>> myLeaves() async {
-    final data = await _api.getJson('leaves/my', parse: (d) => d);
-    return _asMapList(data);
+  // -- Leaves ----------------------------------------------
+  Future<List<LeaveApplication>> myLeaves() async {
+    final data = await _api.getJson<dynamic>('leaves/my', parse: (d) => d);
+    return _asMapList(data).map(LeaveApplication.fromJson).toList();
   }
 
   Future<void> createLeave({
@@ -314,7 +325,7 @@ class TenantRepository {
     required String toDate,
     required String reason,
   }) async {
-    await _api.postJson(
+    await _api.postJson<void>(
       'leaves',
       body: {
         'tenantId': tenantId,
@@ -322,27 +333,27 @@ class TenantRepository {
         'toDate': toDate,
         'reason': reason,
       },
-      parse: (_) => null,
+      parse: (_) {},
     );
   }
 
   /// Withdraw a pending leave (`POST leaves/:id/cancel`).
   Future<void> cancelLeave(String leaveId) async {
-    await _api.postJson(
+    await _api.postJson<void>(
       'leaves/$leaveId/cancel',
-      body: {},
-      parse: (_) => null,
+      body: const <String, dynamic>{},
+      parse: (_) {},
     );
   }
 
-  // ── Attendance ──────────────────────────────────────────
-  Future<List<Map<String, dynamic>>> myAttendance({
+  // -- Attendance ------------------------------------------
+  Future<List<AttendanceRecord>> myAttendance({
     String? fromDate,
     String? toDate,
     String? status,
     int limit = 100,
   }) async {
-    final data = await _api.getJson(
+    final data = await _api.getJson<dynamic>(
       'attendance/my',
       query: {
         'limit': limit,
@@ -352,46 +363,55 @@ class TenantRepository {
       },
       parse: (d) => d,
     );
-    return _asMapList(data);
+    return _asMapList(data).map(AttendanceRecord.fromJson).toList();
   }
 
-  Future<Map<String, dynamic>> attendanceSummary({
+  Future<AttendanceSummary> attendanceSummary({
     required String fromDate,
     required String toDate,
   }) async {
-    final data = await _api.getJson(
+    final data = await _api.getJson<dynamic>(
       'attendance/summary',
       query: {'fromDate': fromDate, 'toDate': toDate},
       parse: (d) => d,
     );
-    if (data is Map) return Map<String, dynamic>.from(data);
-    return const {};
+    if (data is Map) {
+      return AttendanceSummary.fromJson(Map<String, dynamic>.from(data));
+    }
+    return const AttendanceSummary();
   }
 
-  Future<Map<String, dynamic>?> checkIn(String tenantId) async {
-    final data = await _api.postJson(
+  Future<AttendanceRecord?> checkIn(String tenantId) async {
+    final data = await _api.postJson<dynamic>(
       'attendance/check-in',
       body: {'tenantId': tenantId, 'method': 'app'},
       parse: (d) => d,
     );
-    if (data is Map) return Map<String, dynamic>.from(data);
+    if (data is Map) {
+      return AttendanceRecord.fromJson(Map<String, dynamic>.from(data));
+    }
     return null;
   }
 
-  Future<Map<String, dynamic>?> checkOut(String tenantId) async {
-    final data = await _api.postJson(
+  Future<AttendanceRecord?> checkOut(String tenantId) async {
+    final data = await _api.postJson<dynamic>(
       'attendance/check-out',
       body: {'tenantId': tenantId},
       parse: (d) => d,
     );
-    if (data is Map) return Map<String, dynamic>.from(data);
+    if (data is Map) {
+      return AttendanceRecord.fromJson(Map<String, dynamic>.from(data));
+    }
     return null;
   }
 
-  // ── Notifications ───────────────────────────────────────
+  // -- Notifications ---------------------------------------
   /// Unread count from `GET notifications/unread-count`.
   Future<int> unreadNotificationCount() async {
-    final data = await _api.getJson('notifications/unread-count', parse: (d) => d);
+    final data = await _api.getJson<dynamic>(
+      'notifications/unread-count',
+      parse: (d) => d,
+    );
     if (data is Map) {
       final count = data['count'];
       if (count is int) return count;
@@ -401,197 +421,174 @@ class TenantRepository {
   }
 
   /// Portal history (includes read). API derives [isRead] from unreadBy.
-  Future<List<Map<String, dynamic>>> myNotifications({String? userId}) async {
-    final data = await _api.getJson('notifications', parse: (d) => d);
+  Future<List<NotificationItem>> myNotifications({String? userId}) async {
+    final data = await _api.getJson<dynamic>('notifications', parse: (d) => d);
     return _asMapList(data)
-        .map((n) => _withNotificationReadState(n, userId))
+        .map((n) => NotificationItem.fromJson(n, userId: userId))
         .toList();
   }
 
   Future<void> markNotificationRead(String notificationId) async {
-    await _api.patchJson(
+    await _api.patchJson<void>(
       'notifications/$notificationId/read',
-      body: {},
-      parse: (_) => null,
+      body: const <String, dynamic>{},
+      parse: (_) {},
     );
   }
 
   Future<void> markAllNotificationsRead() async {
-    await _api.patchJson(
+    await _api.patchJson<void>(
       'notifications/read-all',
-      body: {},
-      parse: (_) => null,
+      body: const <String, dynamic>{},
+      parse: (_) {},
     );
   }
 
-  /// F2: derive isRead from unreadBy membership when API omits the field.
-  Map<String, dynamic> _withNotificationReadState(
-    Map<String, dynamic> n,
-    String? userId,
-  ) {
-    final out = Map<String, dynamic>.from(n);
-    if (out['isRead'] is bool) return out;
-    if (userId == null || userId.isEmpty) {
-      out['isRead'] = false;
-      return out;
-    }
-    final unreadBy = out['unreadBy'];
-    final unreadIds = <String>[];
-    if (unreadBy is List) {
-      for (final id in unreadBy) {
-        unreadIds.add(id.toString());
-      }
-    }
-    out['isRead'] = !unreadIds.contains(userId);
-    return out;
-  }
-
-  // ── Washing Machines ────────────────────────────────────
+  // -- Washing Machines ------------------------------------
   /// Fetch all machines on a floor with status/user info.
-  Future<Map<String, dynamic>?> floorWashingMachines(String floorId) async {
-    final data = await _api.getJson(
+  Future<FloorWashingMachines?> floorWashingMachines(String floorId) async {
+    final data = await _api.getJson<dynamic>(
       'washing-machines/floor/$floorId',
       parse: (d) => d,
     );
-    if (data is Map) return Map<String, dynamic>.from(data);
+    if (data is Map) {
+      return FloorWashingMachines.fromJson(Map<String, dynamic>.from(data));
+    }
     return null;
   }
 
   /// Tenant-scoped machine list. The API auto-scopes to the caller's floor,
   /// so this is a single round trip (no auth/me -> tenant -> room hops).
-  Future<List<Map<String, dynamic>>> myWashingMachines() async {
-    final data = await _api.getJson(
+  Future<List<WashingMachine>> myWashingMachines() async {
+    final data = await _api.getJson<dynamic>(
       'washing-machines',
       parse: (d) => d,
     );
     if (data is Map && data['data'] is List) {
-      return _asMapList(data['data']);
+      return _asMapList(data['data']).map(WashingMachine.fromJson).toList();
     }
-    return _asMapList(data);
+    return _asMapList(data).map(WashingMachine.fromJson).toList();
   }
 
   /// Claim a washing machine (sets timer).
-  Future<void> claimWashingMachine(String machineId, {int? timerDuration}) async {
-    await _api.postJson(
+  Future<void> claimWashingMachine(
+    String machineId, {
+    int? timerDuration,
+  }) async {
+    await _api.postJson<void>(
       'washing-machines/$machineId/claim',
       body: {
         if (timerDuration != null) 'timerDuration': timerDuration,
       },
-      parse: (_) => null,
+      parse: (_) {},
     );
   }
 
   /// Release a claimed washing machine.
   Future<void> releaseWashingMachine(String machineId) async {
-    await _api.postJson(
+    await _api.postJson<void>(
       'washing-machines/$machineId/release',
-      body: {},
-      parse: (_) => null,
+      body: const <String, dynamic>{},
+      parse: (_) {},
     );
   }
 
   // -- Facility / Services Health --------------------------
   /// Fetch health of services/amenities (Wi-Fi, water, lift, etc.) on a floor.
-  /// API returns { services: [...], totalRooms } — unwrap the list.
-  Future<List<Map<String, dynamic>>> floorServices(String floorId) async {
-    final data = await _api.getJson(
+  /// API returns { services: [...], totalRooms } -- unwrap the list.
+  Future<List<FacilityService>> floorServices(String floorId) async {
+    final data = await _api.getJson<dynamic>(
       'services/floor/$floorId/with-complaints',
       parse: (d) => d,
     );
     if (data is Map && data['services'] is List) {
-      return _asMapList(data['services']);
+      return _asMapList(data['services']).map(FacilityService.fromJson).toList();
     }
-    return _asMapList(data);
+    return _asMapList(data).map(FacilityService.fromJson).toList();
   }
 
   // -- Electricity Submeter Readings -----------------------
   /// Fetch room submeter readings and tenant share calculation.
-  Future<Map<String, dynamic>?> myElectricityReadings({String? month}) async {
-    try {
-      final data = await _api.getJson(
-        'electricity/my',
-        query: {if (month != null && month.isNotEmpty) 'month': month},
-        parse: (d) => d,
+  Future<ElectricityReadingsResponse?> myElectricityReadings({
+    String? month,
+  }) async {
+    final data = await _api.getJson<dynamic>(
+      'electricity/my',
+      query: {if (month != null && month.isNotEmpty) 'month': month},
+      parse: (d) => d,
+    );
+    if (data is Map) {
+      return ElectricityReadingsResponse.fromJson(
+        Map<String, dynamic>.from(data),
       );
-      if (data is Map) return Map<String, dynamic>.from(data);
-      return null;
-    } catch (_) {
-      return null;
     }
+    return null;
   }
 
-  /// Raw auth/me response (for tenantId resolution).
-  Future<Map<String, dynamic>?> myAuthProfile() async {
-    try {
-      final data = await _api.getJson('auth/me', parse: (d) => d);
-      if (data is Map) return Map<String, dynamic>.from(data);
-      return null;
-    } catch (_) {
-      return null;
+  /// Current authenticated user profile from `GET auth/me`.
+  Future<AppUser?> myAuthProfile() async {
+    final data = await _api.getJson<dynamic>('auth/me', parse: (d) => d);
+    if (data is Map) {
+      return AppUser.fromJson(Map<String, dynamic>.from(data));
     }
+    return null;
   }
 
   /// Resolve the tenant's floor ID from their profile -> room.
   /// Accepts tenantId to avoid redundant API calls when already known.
   Future<String?> myFloorId([String? tenantId]) async {
-    try {
-      final tid = tenantId;
-      if (tid == null || tid.isEmpty) {
-        final me = await myAuthProfile();
-        if (me == null) return null;
-        final t = me['tenantId']?.toString();
-        if (t == null || t.isEmpty) return null;
-        return await myFloorId(t);
-      }
-      final profile = await _api.getJson('tenants/$tid', parse: (d) => d);
-      if (profile is! Map) return null;
-      final roomId = profile['roomId']?.toString();
-      if (roomId == null || roomId.isEmpty) return null;
-      final room = await _api.getJson('rooms/$roomId', parse: (d) => d);
-      if (room is! Map) return null;
-      return room['floorId']?.toString();
-    } catch (_) {
-      return null;
+    final tid = tenantId;
+    if (tid == null || tid.isEmpty) {
+      final me = await myAuthProfile();
+      if (me == null) return null;
+      final t = me.tenantId;
+      if (t == null || t.isEmpty) return null;
+      return myFloorId(t);
     }
+    final profile =
+        await _api.getJson<dynamic>('tenants/$tid', parse: (d) => d);
+    if (profile is! Map) return null;
+    final roomId = profile['roomId']?.toString();
+    if (roomId == null || roomId.isEmpty) return null;
+    final room = await _api.getJson<dynamic>('rooms/$roomId', parse: (d) => d);
+    if (room is! Map) return null;
+    return room['floorId']?.toString();
   }
 
   /// Fetch complete room details (beds, roommates, room amenities, photos) for the tenant.
-  Future<Map<String, dynamic>?> myRoomDetails([String? tenantId]) async {
-    try {
-      String? tid = tenantId;
-      if (tid == null || tid.isEmpty) {
-        final me = await myAuthProfile();
-        tid = me?['tenantId']?.toString();
-      }
-      if (tid == null || tid.isEmpty) return null;
-      final profile = await _api.getJson('tenants/$tid', parse: (d) => d);
-      if (profile is! Map) return null;
-      final roomData = profile['room'];
-      String? roomId;
-      if (roomData is Map && roomData['_id'] != null) {
-        roomId = roomData['_id'].toString();
-      } else if (profile['roomId'] != null) {
-        roomId = profile['roomId'].toString();
-      }
-      if (roomId == null || roomId.isEmpty) return null;
-      final room = await _api.getJson('rooms/$roomId', parse: (d) => d);
-      if (room is! Map) return null;
-      final result = Map<String, dynamic>.from(room);
-      result['myBedId'] = profile['bedId']?.toString();
-      result['myMoveInDate'] = profile['moveInDate'];
-      result['myMonthlyRent'] = profile['monthlyRent'];
-      result['myDepositPaid'] = profile['depositPaid'];
-      result['myTenantId'] = tid;
-      return result;
-    } catch (_) {
-      return null;
+  Future<RoomDetails?> myRoomDetails([String? tenantId]) async {
+    String? tid = tenantId;
+    if (tid == null || tid.isEmpty) {
+      final me = await myAuthProfile();
+      tid = me?.tenantId;
     }
+    if (tid == null || tid.isEmpty) return null;
+    final profile =
+        await _api.getJson<dynamic>('tenants/$tid', parse: (d) => d);
+    if (profile is! Map) return null;
+    final roomData = profile['room'];
+    String? roomId;
+    if (roomData is Map && roomData['_id'] != null) {
+      roomId = roomData['_id'].toString();
+    } else if (profile['roomId'] != null) {
+      roomId = profile['roomId'].toString();
+    }
+    if (roomId == null || roomId.isEmpty) return null;
+    final room = await _api.getJson<dynamic>('rooms/$roomId', parse: (d) => d);
+    if (room is! Map) return null;
+    final result = Map<String, dynamic>.from(room);
+    result['myBedId'] = profile['bedId']?.toString();
+    result['myMoveInDate'] = profile['moveInDate'];
+    result['myMonthlyRent'] = profile['monthlyRent'];
+    result['myDepositPaid'] = profile['depositPaid'];
+    result['myTenantId'] = tid;
+    return RoomDetails.fromJson(result);
   }
 
   List<Map<String, dynamic>> _asMapList(dynamic data) {
     if (data is List) {
       return data
-          .whereType<Map>()
+          .whereType<Map<dynamic, dynamic>>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
     }

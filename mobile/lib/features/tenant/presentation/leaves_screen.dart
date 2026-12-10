@@ -1,11 +1,12 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../models/leave.dart';
 
 class TenantLeavesScreen extends ConsumerStatefulWidget {
   const TenantLeavesScreen({super.key});
@@ -16,7 +17,7 @@ class TenantLeavesScreen extends ConsumerStatefulWidget {
 }
 
 class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
-  List<Map<String, dynamic>> _leaves = [];
+  List<LeaveApplication> _leaves = [];
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
@@ -47,10 +48,10 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
         _error = e.message;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -84,10 +85,10 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
         const SnackBar(content: Text('Leave cancelled')),
       );
       await _load();
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
       });
     }
   }
@@ -99,7 +100,7 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
       setState(() => _error = 'Tenant profile not linked. Contact admin.');
       return;
     }
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => _LeaveCreateSheet(
@@ -134,21 +135,18 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
                         const EmptyState(message: 'No leave applications')
                       else
                         ..._leaves.map((l) {
-                          final status = l['status']?.toString() ?? '--';
-                          final id = (l['_id'] ?? l['id'])?.toString() ?? '';
-                          final pending = status == 'pending';
                           return ListCard(
                             title:
-                                '${formatDate(l['fromDate'] ?? l['startDate'])} - ${formatDate(l['toDate'] ?? l['endDate'])}',
-                            subtitle: l['reason']?.toString() ?? '',
+                                '${formatDate(l.fromDate)} - ${formatDate(l.toDate)}',
+                            subtitle: l.reason,
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                StatusChip(label: status),
-                                if (pending && id.isNotEmpty) ...[
+                                StatusChip(label: l.status),
+                                if (l.isPending && l.id.isNotEmpty) ...[
                                   const SizedBox(width: 4),
                                   TextButton(
-                                    onPressed: () => _cancelLeave(id),
+                                    onPressed: () => _cancelLeave(l.id),
                                     child: const Text('Cancel'),
                                   ),
                                 ],
@@ -214,8 +212,8 @@ class _LeaveCreateSheetState extends ConsumerState<_LeaveCreateSheet> {
             reason: _reason.text.trim(),
           );
       widget.onCreated();
-    } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } on Exception catch (e) {
+      setState(() => _error = formatApiError(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }

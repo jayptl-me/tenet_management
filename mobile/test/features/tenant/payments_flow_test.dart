@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tenet_pg_portal/core/models/user.dart';
 import 'package:tenet_pg_portal/features/auth/providers/auth_provider.dart';
+import 'package:tenet_pg_portal/features/shared/widgets/portal_widgets.dart';
 import 'package:tenet_pg_portal/features/tenant/data/tenant_repository.dart';
+import 'package:tenet_pg_portal/features/tenant/models/invoice.dart';
 import 'package:tenet_pg_portal/features/tenant/presentation/invoices_screen.dart';
 
 class MockTenantRepository extends Mock implements TenantRepository {}
@@ -71,19 +73,19 @@ void main() {
 
   testWidgets('TenantInvoicesScreen renders invoice item cards with amounts and status', (tester) async {
     when(() => mockRepo.myInvoices()).thenAnswer((_) async => [
-          {
-            '_id': 'inv-101',
-            'invoiceNumber': 'INV-2026-001',
-            'month': '2026-05',
-            'totalAmount': 9500,
-            'status': 'paid',
-          },
+          const Invoice(
+            id: 'inv-101',
+            invoiceNumber: 'INV-2026-001',
+            month: '2026-05',
+            totalAmount: 9500,
+            status: 'paid',
+          ),
         ]);
 
     await tester.pumpWidget(buildSubject());
     await tester.pumpAndSettle();
 
     expect(find.text('INV-2026-001'), findsOneWidget);
-    expect(find.text('paid'), findsOneWidget);
+    expect(find.widgetWithText(StatusChip, 'paid'), findsOneWidget);
   });
 }

@@ -39,8 +39,8 @@ void main() {
 
       final ward = await repository.ward();
       expect(ward, isNotNull);
-      expect(ward!['name'], 'Student Ward');
-      expect(ward['roomNumber'], '102');
+      expect(ward!.wardName, 'Student Ward');
+      expect(ward.roomNumber, '102');
     });
 
     test('wardAttendance fetches attendance history of ward', () async {
@@ -66,8 +66,8 @@ void main() {
 
       final history = await repository.wardAttendance();
       expect(history.length, 2);
-      expect(history.first['id'], 'att-1');
-      expect(history.first['status'], 'present');
+      expect(history.first.id, 'att-1');
+      expect(history.first.status, 'present');
     });
 
     test('notices fetches targeted notice feed for guardian', () async {
@@ -88,7 +88,7 @@ void main() {
 
       final notices = await repository.notices();
       expect(notices.length, 1);
-      expect(notices.first['title'], 'PG Annual General Meeting');
+      expect(notices.first.title, 'PG Annual General Meeting');
     });
   });
 }

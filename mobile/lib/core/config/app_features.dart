@@ -64,15 +64,15 @@ class AppFeaturesNotifier extends StateNotifier<AsyncValue<AppFeatures>> {
   Future<void> load() async {
     state = const AsyncValue.loading();
     try {
-      final data = await _api.getJson('app-config', parse: (d) => d);
-      if (data is Map) {
+      final data = await _api.getJson<dynamic>('app-config', parse: (d) => d);
+      if (data is Map<dynamic, dynamic>) {
         state = AsyncValue.data(
           AppFeatures.fromJson(Map<String, dynamic>.from(data)),
         );
       } else {
         state = const AsyncValue.data(AppFeatures());
       }
-    } catch (e, st) {
+    } on Exception catch (e, st) {
       // On failure keep permissive defaults so core nav still works;
       // individual screens still handle FEATURE_DISABLED 403.
       state = AsyncValue.data(const AppFeatures());

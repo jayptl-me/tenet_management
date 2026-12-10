@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'visitor_home_screen.dart';
+import '../data/visitor_repository.dart';
 
 class VisitorRegisterScreen extends ConsumerStatefulWidget {
   const VisitorRegisterScreen({super.key});
@@ -62,12 +62,12 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
             purpose: _purpose.text.trim().isEmpty ? 'visit' : _purpose.text.trim(),
             expectedArrival: _expected.toUtc().toIso8601String(),
           );
-      final id = created['_id']?.toString();
+      final id = created.id;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Visitor registered')),
       );
-      if (id != null) {
+      if (id.isNotEmpty) {
         context.go('/visitor/status?id=$id');
       } else {
         context.go('/visitor');
@@ -78,8 +78,8 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
             ? 'Visitor management is not enabled. Contact your PG manager.'
             : e.message;
       });
-    } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } on Exception catch (e) {
+      setState(() => _error = formatApiError(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }

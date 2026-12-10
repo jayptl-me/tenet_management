@@ -1,11 +1,13 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../../core/theme/app_theme.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/network/open_bytes.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../models/models.dart';
 
 class TenantElectricityScreen extends ConsumerStatefulWidget {
   const TenantElectricityScreen({super.key});
@@ -20,7 +22,7 @@ class _TenantElectricityScreenState
   bool _loading = true;
   String? _error;
   String? _roomNumber;
-  List<Map<String, dynamic>> _readings = [];
+  List<ElectricityReading> _readings = [];
   int _selectedIndex = 0;
 
   @override
@@ -47,24 +49,16 @@ class _TenantElectricityScreenState
         return;
       }
 
-      final rawReadings = data['readings'];
-      final parsed = <Map<String, dynamic>>[];
-      if (rawReadings is List) {
-        for (final r in rawReadings) {
-          if (r is Map) parsed.add(Map<String, dynamic>.from(r));
-        }
-      }
-
       setState(() {
-        _roomNumber = data['roomNumber']?.toString();
-        _readings = parsed;
+        _roomNumber = data.roomNumber;
+        _readings = data.readings;
         _selectedIndex = 0;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -151,7 +145,7 @@ class _TenantElectricityScreenState
                     separatorBuilder: (_, __) => const SizedBox(width: 8),
                     itemBuilder: (context, i) {
                       final item = _readings[i];
-                      final month = item['month']?.toString() ?? '--';
+                      final month = item.month ?? '--';
                       final isSelected = i == _selectedIndex;
                       return ChoiceChip(
                         label: Text(month),
@@ -178,15 +172,14 @@ class _TenantElectricityScreenState
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              selectedReading['month']?.toString() ?? 'Bill',
+                              selectedReading.month ?? 'Bill',
                               style: Theme.of(context)
                                   .textTheme
                                   .titleMedium
                                   ?.copyWith(fontWeight: FontWeight.w800),
                             ),
                             StatusChip(
-                              label: selectedReading['status']?.toString() ??
-                                  'finalized',
+                              label: selectedReading.status,
                             ),
                           ],
                         ),
@@ -214,8 +207,7 @@ class _TenantElectricityScreenState
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                formatMoney(
-                                    selectedReading['tenantShare'] as num?),
+                                formatMoney(selectedReading.tenantShare),
                                 style: TextStyle(
                                   fontSize: 28,
                                   fontWeight: FontWeight.w900,
@@ -224,7 +216,7 @@ class _TenantElectricityScreenState
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${selectedReading['occupantCount'] ?? 1} occupant(s) sharing ${formatMoney(selectedReading['roomTotalAmount'] as num?)} total',
+                                '${selectedReading.occupantCount} occupant(s) sharing ${formatMoney(selectedReading.roomTotalAmount)} total',
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: cs.onSurfaceVariant,
@@ -242,7 +234,7 @@ class _TenantElectricityScreenState
                               child: _metricTile(
                                 context,
                                 'Previous reading',
-                                '${selectedReading['previousReading'] ?? '--'} kWh',
+                                '${selectedReading.previousReading ?? '--'} kWh',
                                 Icons.history,
                               ),
                             ),
@@ -251,7 +243,7 @@ class _TenantElectricityScreenState
                               child: _metricTile(
                                 context,
                                 'Current reading',
-                                '${selectedReading['currentReading'] ?? '--'} kWh',
+                                '${selectedReading.currentReading ?? '--'} kWh',
                                 Icons.speed,
                               ),
                             ),
@@ -264,7 +256,7 @@ class _TenantElectricityScreenState
                               child: _metricTile(
                                 context,
                                 'Units consumed',
-                                '${selectedReading['unitsConsumed'] ?? '--'} units',
+                                '${selectedReading.unitsConsumed ?? '--'} units',
                                 Icons.energy_savings_leaf_outlined,
                               ),
                             ),
@@ -273,8 +265,7 @@ class _TenantElectricityScreenState
                               child: _metricTile(
                                 context,
                                 'Rate per unit',
-                                formatMoney(
-                                    selectedReading['ratePerUnit'] as num?),
+                                formatMoney(selectedReading.ratePerUnit),
                                 Icons.currency_rupee,
                               ),
                             ),
@@ -291,8 +282,7 @@ class _TenantElectricityScreenState
                   ),
                 ),
                 const SizedBox(height: 20),
-                if ((((selectedReading['variance'] as num?)?.abs()) ?? 0) >
-                    0.5) ...[
+                if ((selectedReading.variance?.abs() ?? 0) > 0.5) ...[
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
@@ -312,14 +302,14 @@ class _TenantElectricityScreenState
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Room readings total ${formatMoney(selectedReading['computedRoomTotal'] as num? ?? selectedReading['roomTotalAmount'] as num?)} vs bill total. Variance: ${formatMoney(selectedReading['variance'] as num?)}.',
+                            'Room readings total ${formatMoney(selectedReading.computedRoomTotal ?? selectedReading.roomTotalAmount)} vs bill total. Variance: ${formatMoney(selectedReading.variance)}.',
                             style: const TextStyle(fontSize: 13, height: 1.4),
                           ),
-                          if ('${selectedReading['varianceReason'] ?? ''}'
+                          if ((selectedReading.varianceReason ?? '')
                               .isNotEmpty) ...[
                             const SizedBox(height: 6),
                             Text(
-                              selectedReading['varianceReason'].toString(),
+                              selectedReading.varianceReason!,
                               style: const TextStyle(
                                 fontSize: 13,
                                 color: AppTheme.muted,
@@ -333,11 +323,9 @@ class _TenantElectricityScreenState
                   ),
                   const SizedBox(height: 12),
                 ],
-                if ('${selectedReading['billImageUrl'] ?? ''}'
-                    .isNotEmpty) ...[
+                if ((selectedReading.billImageUrl ?? '').isNotEmpty) ...[
                   Builder(builder: (context) {
-                    final proofUrl =
-                        selectedReading['billImageUrl'].toString();
+                    final proofUrl = selectedReading.billImageUrl!;
                     final isPdf =
                         proofUrl.toLowerCase().contains('.pdf');
                     return Card(
@@ -411,25 +399,25 @@ class _TenantElectricityScreenState
                       onTap: () => setState(() => _selectedIndex = idx),
                       leading: const Icon(Icons.calendar_today_outlined),
                       title: Text(
-                        r['month']?.toString() ?? '--',
+                        r.month ?? '--',
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(
-                        '${r['unitsConsumed'] ?? '--'} units · Rate: ${formatMoney(r['ratePerUnit'] as num?)}',
+                        '${r.unitsConsumed ?? '--'} units · Rate: ${formatMoney(r.ratePerUnit)}',
                       ),
                       trailing: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            formatMoney(r['tenantShare'] as num?),
+                            formatMoney(r.tenantShare),
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
                               color: cs.primary,
                             ),
                           ),
                           Text(
-                            r['status']?.toString() ?? '',
+                            r.status,
                             style: const TextStyle(
                               fontSize: 11,
                               color: AppTheme.muted,

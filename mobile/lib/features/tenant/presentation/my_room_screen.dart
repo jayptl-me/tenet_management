@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../models/models.dart';
 
 class TenantMyRoomScreen extends ConsumerStatefulWidget {
   const TenantMyRoomScreen({super.key});
@@ -14,7 +16,7 @@ class TenantMyRoomScreen extends ConsumerStatefulWidget {
 }
 
 class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
-  Map<String, dynamic>? _room;
+  RoomDetails? _room;
   bool _loading = true;
   String? _error;
 
@@ -44,10 +46,10 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
           _loading = false;
         });
       }
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -80,7 +82,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
   }
 
   void _openReportIssueModal(BuildContext context, {String? category}) {
-    final roomId = _room?['_id']?.toString() ?? _room?['id']?.toString();
+    final roomId = _room?.id;
     final messenger = ScaffoldMessenger.of(context);
     showModalBottomSheet<bool>(
       context: context,
@@ -144,20 +146,19 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
     );
   }
 
-  Widget _buildContent(BuildContext context, Map<String, dynamic> room) {
+  Widget _buildContent(BuildContext context, RoomDetails room) {
     final colorScheme = Theme.of(context).colorScheme;
-    final roomNumber = room['roomNumber']?.toString() ?? '--';
-    final sharingType = room['sharingType'] ?? 2;
-    final floor = room['floor'] as Map?;
-    final floorLabel = floor?['label']?.toString() ?? 'Floor';
-    final myBedId = room['myBedId']?.toString() ?? 'A';
-    final beds = (room['beds'] as List?)?.whereType<Map>().toList() ?? [];
-    final amenities = (room['roomAmenities'] as List?)?.whereType<Map>().toList() ?? [];
-    final photos = (room['photos'] as List?)?.whereType<String>().toList() ?? [];
-    final occupiedCount = beds.where((b) => b['isOccupied'] == true).length;
-    final myRent = room['myMonthlyRent'] as num?;
-    final myDeposit = room['myDepositPaid'] as num?;
-    final myMoveIn = room['myMoveInDate'];
+    final roomNumber = room.roomNumber ?? '--';
+    final sharingType = room.sharingType;
+    final floorLabel = room.floorLabel ?? 'Floor';
+    final myBedId = room.myBedId ?? 'A';
+    final beds = room.beds;
+    final amenities = room.roomAmenities;
+    final photos = room.photos;
+    final occupiedCount = room.occupiedCount;
+    final myRent = room.myMonthlyRent;
+    final myDeposit = room.myDepositPaid;
+    final myMoveIn = room.myMoveInDate;
 
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -287,10 +288,10 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
           itemCount: beds.length,
           itemBuilder: (context, index) {
             final b = beds[index];
-            final bedId = b['bedId']?.toString() ?? '${index + 1}';
-            final isOccupied = b['isOccupied'] == true;
+            final bedId = b.bedId.isNotEmpty ? b.bedId : '${index + 1}';
+            final isOccupied = b.isOccupied;
             final isMyBed = bedId == myBedId;
-            final tenantName = b['tenantName']?.toString();
+            final tenantName = b.tenantName;
 
             return Container(
               decoration: BoxDecoration(
@@ -449,10 +450,10 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
         Card(
           child: Column(
             children: beds.map((b) {
-              final bedId = b['bedId']?.toString() ?? '--';
-              final isOccupied = b['isOccupied'] == true;
+              final bedId = b.bedId.isNotEmpty ? b.bedId : '--';
+              final isOccupied = b.isOccupied;
               final isMyBed = bedId == myBedId;
-              final tenantName = b['tenantName']?.toString();
+              final tenantName = b.tenantName;
 
               return ListTile(
                 leading: CircleAvatar(
@@ -553,8 +554,8 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
               padding: const EdgeInsets.all(12),
               child: Column(
                 children: amenities.map((a) {
-                  final key = a['amenityKey']?.toString() ?? 'other';
-                  final status = a['status']?.toString() ?? 'operational';
+                  final key = a.amenityKey;
+                  final status = a.status;
                   final icon = _amenityIcon(key);
 
                   return Padding(

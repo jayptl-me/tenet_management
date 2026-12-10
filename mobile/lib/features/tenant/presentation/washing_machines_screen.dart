@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_exception.dart';
-import '../data/tenant_repository.dart';
 import '../../shared/widgets/portal_widgets.dart';
+import '../data/tenant_repository.dart';
+import '../models/models.dart';
 
 class TenantWashingMachinesScreen extends ConsumerStatefulWidget {
   const TenantWashingMachinesScreen({super.key});
@@ -19,8 +20,8 @@ class _TenantWashingMachinesScreenState
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
-  List<Map<String, dynamic>> _machines = [];
-  Map<String, dynamic>? _floorInfo;
+  List<WashingMachine> _machines = [];
+  FloorInfo? _floorInfo;
   Timer? _countdownTimer;
   String? _myTenantId;
 
@@ -49,15 +50,15 @@ class _TenantWashingMachinesScreenState
       // 1. Store tenantId for ownership comparison
       final me = await repo.myAuthProfile();
       if (me != null) {
-        _myTenantId = me['tenantId']?.toString();
+        _myTenantId = me.tenantId;
       }
 
       // 2. Tenant-scoped list (server resolves the caller's floor in one hop).
       // Falls back to the floor route when the direct list is unavailable.
-      List<Map<String, dynamic>> machines = [];
+      List<WashingMachine> machines = [];
       try {
         machines = await repo.myWashingMachines();
-      } catch (_) {
+      } on Exception catch (_) {
         machines = [];
       }
       if (!mounted) return;
@@ -79,14 +80,8 @@ class _TenantWashingMachinesScreenState
         if (!mounted) return;
 
         setState(() {
-          _floorInfo = data?['floor'] as Map<String, dynamic>?;
-          final rawMachines = data?['machines'];
-          if (rawMachines is List) {
-            _machines = rawMachines
-                .whereType<Map>()
-                .map((e) => Map<String, dynamic>.from(e))
-                .toList();
-          }
+          _floorInfo = data?.floor;
+          _machines = data?.machines ?? [];
           _loading = false;
         });
 
@@ -108,10 +103,10 @@ class _TenantWashingMachinesScreenState
         _error = e.message;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -123,7 +118,7 @@ class _TenantWashingMachinesScreenState
       if (!mounted) return;
       setState(() {});
       if (_machines.any((m) {
-        final endsAt = m['timerEndsAt']?.toString();
+        final endsAt = m.timerEndsAt;
         if (endsAt == null || endsAt.isEmpty) return false;
         final endTime = DateTime.tryParse(endsAt);
         return endTime != null && endTime.isBefore(DateTime.now());
@@ -148,9 +143,9 @@ class _TenantWashingMachinesScreenState
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _error = e.message);
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = formatApiError(e));
     }
   }
 
@@ -167,9 +162,9 @@ class _TenantWashingMachinesScreenState
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _error = e.message);
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = formatApiError(e));
     }
   }
 
@@ -188,10 +183,9 @@ class _TenantWashingMachinesScreenState
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
-  bool _isClaimedByCurrentTenant(Map<String, dynamic>? currentUser) {
+  bool _isClaimedByCurrentTenant(WashingMachineUser? currentUser) {
     if (currentUser == null || _myTenantId == null) return false;
-    final claimedUserId = currentUser['id']?.toString();
-    return claimedUserId == _myTenantId;
+    return currentUser.id == _myTenantId;
   }
 
   Color _statusDotColor(String status) {
@@ -242,8 +236,7 @@ class _TenantWashingMachinesScreenState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final floorName = _floorInfo?['label']?.toString() ??
-        'Floor ${_floorInfo?['floorNumber'] ?? ''}';
+    final floorName = _floorInfo?.displayName ?? 'Floor ';
 
     return Scaffold(
       appBar: AppBar(
@@ -289,14 +282,13 @@ class _TenantWashingMachinesScreenState
   Widget _buildMachineCard(
     BuildContext context,
     ThemeData theme,
-    Map<String, dynamic> machine,
+    WashingMachine machine,
   ) {
-    final status = machine['status']?.toString() ?? 'available';
-    final label = machine['label']?.toString() ??
-        'Machine ${machine['machineNumber'] ?? ''}';
-    final machineNumber = machine['machineNumber'];
-    final currentUser = machine['currentUser'] as Map<String, dynamic>?;
-    final timerEndsAt = machine['timerEndsAt']?.toString();
+    final status = machine.status;
+    final label = machine.displayLabel;
+    final machineNumber = machine.machineNumber;
+    final currentUser = machine.currentUser;
+    final timerEndsAt = machine.timerEndsAt;
     final remaining = _remainingTime(timerEndsAt);
     final isTimerActive = remaining.isNotEmpty && remaining != 'Time up';
     final isClaimedByMe = _isClaimedByCurrentTenant(currentUser);
@@ -408,7 +400,7 @@ class _TenantWashingMachinesScreenState
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            '${currentUser['name'] ?? 'Someone'} (Room ${currentUser['room'] ?? '?'})',
+                            '${currentUser.name ?? 'Someone'} (Room ${currentUser.room ?? '?'})',
                             style: theme.textTheme.bodySmall,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -425,8 +417,7 @@ class _TenantWashingMachinesScreenState
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: () =>
-                        _claim(machine['_id']?.toString() ?? ''),
+                    onPressed: () => _claim(machine.id),
                     icon: const Icon(Icons.play_arrow, size: 18),
                     label: const Text('Claim'),
                     style: FilledButton.styleFrom(
@@ -439,8 +430,7 @@ class _TenantWashingMachinesScreenState
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: () =>
-                        _release(machine['_id']?.toString() ?? ''),
+                    onPressed: () => _release(machine.id),
                     icon: const Icon(Icons.stop, size: 18),
                     label: const Text('Release'),
                     style: OutlinedButton.styleFrom(

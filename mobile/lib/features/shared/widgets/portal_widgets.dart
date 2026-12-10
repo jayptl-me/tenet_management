@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -337,7 +337,7 @@ String formatDate(dynamic value) {
   try {
     final d = value is DateTime ? value : DateTime.parse(value.toString());
     return DateFormat('dd MMM yyyy').format(d);
-  } catch (_) {
+  } on FormatException {
     return value.toString();
   }
 }
@@ -357,7 +357,7 @@ String formatTime(dynamic value) {
     }
     final d = value is DateTime ? value : DateTime.parse(str).toLocal();
     return DateFormat('hh:mm a').format(d);
-  } catch (_) {
+  } on FormatException {
     return value.toString();
   }
 }

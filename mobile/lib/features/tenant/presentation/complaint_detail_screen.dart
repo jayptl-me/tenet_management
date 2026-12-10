@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../models/complaint.dart';
 
 class TenantComplaintDetailScreen extends ConsumerStatefulWidget {
   const TenantComplaintDetailScreen({super.key, required this.complaintId});
@@ -17,7 +19,7 @@ class TenantComplaintDetailScreen extends ConsumerStatefulWidget {
 
 class _TenantComplaintDetailScreenState
     extends ConsumerState<TenantComplaintDetailScreen> {
-  Map<String, dynamic>? _complaint;
+  Complaint? _complaint;
   bool _loading = true;
   String? _error;
 
@@ -44,10 +46,10 @@ class _TenantComplaintDetailScreenState
           _error = 'Complaint not found.';
         }
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -123,10 +125,10 @@ class _TenantComplaintDetailScreenState
         const SnackBar(content: Text('Photo attached successfully')),
       );
       await _load();
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        SnackBar(content: Text(formatApiError(e))),
       );
     }
   }
@@ -153,24 +155,9 @@ class _TenantComplaintDetailScreenState
     );
   }
 
-  Widget _buildContent(BuildContext context, Map<String, dynamic> c) {
-    final room = c['room'];
-    final tenant = c['tenant'];
-    String? roomNumber;
-    if (room is Map) {
-      roomNumber = room['roomNumber']?.toString();
-    } else if (tenant is Map) {
-      final tr = tenant['room'];
-      if (tr is Map) roomNumber = tr['roomNumber']?.toString();
-    }
-    final photos = <String>[];
-    final rawPhotos = c['photos'];
-    if (rawPhotos is List) {
-      for (final p in rawPhotos) {
-        final s = p?.toString() ?? '';
-        if (s.isNotEmpty) photos.add(s);
-      }
-    }
+  Widget _buildContent(BuildContext context, Complaint c) {
+    final roomNumber = c.roomNumber;
+    final photos = c.photos;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -185,24 +172,23 @@ class _TenantComplaintDetailScreenState
                   children: [
                     Expanded(
                       child: Text(
-                        c['title']?.toString() ?? 'Complaint',
+                        c.title,
                         style: Theme.of(context)
                             .textTheme
                             .titleLarge
                             ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                     ),
-                    StatusChip(label: c['status']?.toString() ?? '--'),
+                    StatusChip(label: c.status),
                   ],
                 ),
                 const SizedBox(height: 12),
-                _kv(context, 'Category',
-                    (c['category']?.toString() ?? '--').replaceAll('_', ' ')),
-                _kv(context, 'Priority', c['priority']?.toString() ?? '--'),
+                _kv(context, 'Category', c.category.replaceAll('_', ' ')),
+                _kv(context, 'Priority', c.priority),
                 if (roomNumber != null) _kv(context, 'Room', roomNumber),
-                _kv(context, 'Created', formatDate(c['createdAt'])),
-                if (c['updatedAt'] != null)
-                  _kv(context, 'Updated', formatDate(c['updatedAt'])),
+                _kv(context, 'Created', formatDate(c.createdAt)),
+                if (c.updatedAt != null)
+                  _kv(context, 'Updated', formatDate(c.updatedAt)),
               ],
             ),
           ),
@@ -220,7 +206,7 @@ class _TenantComplaintDetailScreenState
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              c['description']?.toString() ?? '--',
+              c.description ?? '--',
               style: const TextStyle(height: 1.4),
             ),
           ),
@@ -236,8 +222,8 @@ class _TenantComplaintDetailScreenState
                   .titleMedium
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
-            if (c['status'] != 'resolved' &&
-                c['status'] != 'dismissed' &&
+            if (c.status != 'resolved' &&
+                c.status != 'dismissed' &&
                 photos.length < 5)
               TextButton.icon(
                 onPressed: () => _showAddPhotoDialog(photos.length),
@@ -261,7 +247,7 @@ class _TenantComplaintDetailScreenState
                       style: TextStyle(color: AppTheme.muted),
                     ),
                   ),
-                  if (c['status'] != 'resolved' && c['status'] != 'dismissed')
+                  if (c.status != 'resolved' && c.status != 'dismissed')
                     OutlinedButton.icon(
                       onPressed: () => _showAddPhotoDialog(0),
                       icon: const Icon(Icons.add, size: 16),
@@ -299,8 +285,7 @@ class _TenantComplaintDetailScreenState
               },
             ),
           ),
-        if (c['adminNotes'] != null &&
-            c['adminNotes'].toString().trim().isNotEmpty) ...[
+        if (c.adminNotes != null && c.adminNotes!.trim().isNotEmpty) ...[
           const SizedBox(height: 16),
           Text(
             'Admin notes',
@@ -313,13 +298,13 @@ class _TenantComplaintDetailScreenState
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Text(c['adminNotes'].toString()),
+              child: Text(c.adminNotes!),
             ),
           ),
         ],
-        if (c['resolvedAt'] != null) ...[
+        if (c.resolvedAt != null) ...[
           const SizedBox(height: 16),
-          _kv(context, 'Resolved', formatDate(c['resolvedAt'])),
+          _kv(context, 'Resolved', formatDate(c.resolvedAt)),
         ],
       ],
     );

@@ -9,6 +9,18 @@ import 'api_exception.dart';
 
 typedef TokenRefresher = Future<String?> Function();
 
+class MultipartUploadFile {
+  const MultipartUploadFile({
+    required this.fieldName,
+    required this.bytes,
+    required this.filename,
+  });
+
+  final String fieldName;
+  final List<int> bytes;
+  final String filename;
+}
+
 class ApiClient {
   ApiClient({
     required TokenStorage storage,
@@ -39,11 +51,11 @@ class ApiClient {
               if (newToken != null && newToken.isNotEmpty) {
                 final req = error.requestOptions;
                 req.headers['Authorization'] = 'Bearer $newToken';
-                final clone = await _dio.fetch(req);
+                final clone = await _dio.fetch<dynamic>(req);
                 return handler.resolve(clone);
               }
-            } catch (_) {
-              // fall through
+            } on Exception catch (refreshError) {
+              debugPrint('Token refresh failed: $refreshError');
             }
           }
           handler.next(error);
@@ -74,7 +86,7 @@ class ApiClient {
     required T Function(dynamic data) parse,
   }) async {
     try {
-      final res = await _dio.get(_normalizePath(path), queryParameters: query);
+      final res = await _dio.get<dynamic>(_normalizePath(path), queryParameters: query);
       return parse(_unwrap(res.data));
     } on DioException catch (e) {
       throw _mapError(e);
@@ -87,7 +99,7 @@ class ApiClient {
     required T Function(dynamic data) parse,
   }) async {
     try {
-      final res = await _dio.post(_normalizePath(path), data: body);
+      final res = await _dio.post<dynamic>(_normalizePath(path), data: body);
       return parse(_unwrap(res.data));
     } on DioException catch (e) {
       throw _mapError(e);
@@ -100,7 +112,7 @@ class ApiClient {
     required T Function(dynamic data) parse,
   }) async {
     try {
-      final res = await _dio.put(_normalizePath(path), data: body);
+      final res = await _dio.put<dynamic>(_normalizePath(path), data: body);
       return parse(_unwrap(res.data));
     } on DioException catch (e) {
       throw _mapError(e);
@@ -113,7 +125,7 @@ class ApiClient {
     required T Function(dynamic data) parse,
   }) async {
     try {
-      final res = await _dio.patch(_normalizePath(path), data: body);
+      final res = await _dio.patch<dynamic>(_normalizePath(path), data: body);
       return parse(_unwrap(res.data));
     } on DioException catch (e) {
       throw _mapError(e);
@@ -122,28 +134,32 @@ class ApiClient {
 
   Future<void> delete(String path) async {
     try {
-      await _dio.delete(_normalizePath(path));
+      await _dio.delete<dynamic>(_normalizePath(path));
     } on DioException catch (e) {
       throw _mapError(e);
     }
   }
 
   /// Authenticated multipart upload (e.g. KYC documents).
-  /// [files] entries are (fieldName, filePath) pairs read from disk.
+  /// [files] entries carry in-memory bytes and original filename so uploads work
+  /// identically on Flutter Web, iOS, and Android.
   Future<dynamic> postMultipart(
     String path, {
-    required List<(String, String)> files,
+    required List<MultipartUploadFile> files,
     Map<String, String>? fields,
   }) async {
     try {
       final formData = FormData();
-      for (final (name, filePath) in files) {
+      for (final file in files) {
         formData.files.add(
-          MapEntry(name, await MultipartFile.fromFile(filePath)),
+          MapEntry(
+            file.fieldName,
+            MultipartFile.fromBytes(file.bytes, filename: file.filename),
+          ),
         );
       }
       fields?.forEach((key, value) => formData.fields.add(MapEntry(key, value)));
-      final res = await _dio.post(_normalizePath(path), data: formData);
+      final res = await _dio.post<dynamic>(_normalizePath(path), data: formData);
       return _unwrap(res.data);
     } on DioException catch (e) {
       throw _mapError(e);
@@ -180,16 +196,16 @@ class ApiClient {
     if (raw is List<int>) {
       try {
         final decoded = jsonDecode(utf8.decode(raw));
-        if (decoded is Map && decoded['error'] is Map) {
-          final err = decoded['error'] as Map;
+        if (decoded is Map<dynamic, dynamic> && decoded['error'] is Map<dynamic, dynamic>) {
+          final err = decoded['error'] as Map<dynamic, dynamic>;
           return ApiException(
             message: err['message']?.toString() ?? 'Request failed',
             code: err['code']?.toString(),
             statusCode: e.response?.statusCode,
           );
         }
-      } catch (_) {
-        // fall through
+      } on FormatException catch (decodeError) {
+        debugPrint('Failed to decode binary error payload: $decodeError');
       }
     }
     return _mapError(e);
@@ -199,7 +215,7 @@ class ApiClient {
     if (body is Map<String, dynamic>) {
       if (body['success'] == false) {
         final err = body['error'];
-        if (err is Map) {
+        if (err is Map<dynamic, dynamic>) {
           throw ApiException(
             message: err['message']?.toString() ?? 'Request failed',
             code: err['code']?.toString(),
@@ -214,8 +230,8 @@ class ApiClient {
 
   ApiException _mapError(DioException e) {
     final data = e.response?.data;
-    if (data is Map && data['error'] is Map) {
-      final err = data['error'] as Map;
+    if (data is Map<dynamic, dynamic> && data['error'] is Map<dynamic, dynamic>) {
+      final err = data['error'] as Map<dynamic, dynamic>;
       return ApiException(
         message: err['message']?.toString() ?? e.message ?? 'Network error',
         code: err['code']?.toString(),

@@ -1,13 +1,14 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../models/models.dart';
 
 class TenantNotificationsScreen extends ConsumerStatefulWidget {
   const TenantNotificationsScreen({super.key});
@@ -19,7 +20,7 @@ class TenantNotificationsScreen extends ConsumerStatefulWidget {
 
 class _TenantNotificationsScreenState
     extends ConsumerState<TenantNotificationsScreen> {
-  List<Map<String, dynamic>> _notifications = [];
+  List<NotificationItem> _notifications = [];
   bool _loading = true;
   String? _error;
 
@@ -27,12 +28,6 @@ class _TenantNotificationsScreenState
   void initState() {
     super.initState();
     Future.microtask(_load);
-  }
-
-  String? _notificationId(Map<String, dynamic> n) {
-    final raw = n['id'] ?? n['_id'];
-    final id = raw?.toString() ?? '';
-    return id.isEmpty ? null : id;
   }
 
   Future<void> _load() async {
@@ -56,10 +51,10 @@ class _TenantNotificationsScreenState
         _error = e.message;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -73,13 +68,13 @@ class _TenantNotificationsScreenState
       if (!mounted) return;
       setState(() {
         _notifications = _notifications.map((n) {
-          if (_notificationId(n) == id) {
-            return {...n, 'isRead': true};
+          if (n.id == id) {
+            return n.copyWith(isRead: true);
           }
           return n;
         }).toList();
       });
-    } catch (_) {
+    } on Exception catch (_) {
       // best-effort
     }
   }
@@ -90,23 +85,23 @@ class _TenantNotificationsScreenState
       if (!mounted) return;
       setState(() {
         _notifications =
-            _notifications.map((n) => {...n, 'isRead': true}).toList();
+            _notifications.map((n) => n.copyWith(isRead: true)).toList();
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('All notifications marked as read')),
       );
-    } catch (_) {
+    } on Exception catch (_) {
       // best-effort
     }
   }
 
-  void _showNotificationDialog(Map<String, dynamic> n) {
-    final title = n['title']?.toString() ?? 'Notification';
-    final body = n['body']?.toString() ?? '';
-    final isEmergency = n['type'] == 'emergency';
-    final dateStr = formatDate(n['createdAt'] ?? n['sentAt']);
+  void _showNotificationDialog(NotificationItem n) {
+    final title = n.title ?? 'Notification';
+    final body = n.body ?? '';
+    final isEmergency = n.isEmergency;
+    final dateStr = formatDate(n.timestamp);
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(
@@ -164,20 +159,16 @@ class _TenantNotificationsScreenState
     );
   }
 
-  Future<void> _handleTap(Map<String, dynamic> n) async {
-    final id = _notificationId(n);
-    if (id != null && n['isRead'] != true) {
-      await _markRead(id);
+  Future<void> _handleTap(NotificationItem n) async {
+    if (n.id.isNotEmpty && !n.isRead) {
+      await _markRead(n.id);
     }
 
     if (!mounted) return;
 
-    final type = n['type']?.toString();
-    final rawData = n['data'];
-    final data = rawData is Map ? Map<String, dynamic>.from(rawData) : null;
-
-    final invoiceId = data?['invoiceId']?.toString();
-    final complaintId = data?['complaintId']?.toString();
+    final type = n.type;
+    final invoiceId = n.invoiceId;
+    final complaintId = n.complaintId;
 
     if (type == 'emergency') {
       _showNotificationDialog(n);
@@ -207,7 +198,7 @@ class _TenantNotificationsScreenState
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final hasUnread = _notifications.any((n) => n['isRead'] != true);
+    final hasUnread = _notifications.any((n) => !n.isRead);
 
     return Scaffold(
       appBar: AppBar(
@@ -237,8 +228,8 @@ class _TenantNotificationsScreenState
                         icon: Icons.notifications_none)
                   else
                     ..._notifications.map((n) {
-                      final isRead = n['isRead'] == true;
-                      final isEmergency = n['type'] == 'emergency';
+                      final isRead = n.isRead;
+                      final isEmergency = n.isEmergency;
 
                       return Card(
                         margin: const EdgeInsets.only(bottom: 10),
@@ -289,7 +280,7 @@ class _TenantNotificationsScreenState
                               ],
                               Expanded(
                                 child: Text(
-                                  n['title']?.toString() ?? '--',
+                                  n.title ?? '--',
                                   style: TextStyle(
                                     fontWeight: isRead
                                         ? FontWeight.w600
@@ -303,18 +294,18 @@ class _TenantNotificationsScreenState
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (n['body'] != null)
+                              if (n.body != null)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
                                   child: Text(
-                                    n['body'].toString(),
+                                    n.body!,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                               const SizedBox(height: 4),
                               Text(
-                                formatDate(n['createdAt'] ?? n['sentAt']),
+                                formatDate(n.timestamp),
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: cs.onSurfaceVariant,

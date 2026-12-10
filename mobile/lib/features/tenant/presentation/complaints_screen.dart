@@ -1,11 +1,13 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../models/complaint.dart';
 
 class TenantComplaintsScreen extends ConsumerStatefulWidget {
   const TenantComplaintsScreen({super.key, this.initialCategory});
@@ -19,7 +21,7 @@ class TenantComplaintsScreen extends ConsumerStatefulWidget {
 class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen> {
   bool _loading = true;
   String? _error;
-  List<Map<String, dynamic>> _rows = [];
+  List<Complaint> _rows = [];
   String? _roomId;
   String _activeFilter = 'all';
 
@@ -35,13 +37,8 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
     if (tenantId != null && tenantId.isNotEmpty) {
       try {
         final profile = await repo.tenantProfile(tenantId);
-        final room = profile?['room'];
-        if (room is Map && room['_id'] != null) {
-          _roomId = room['_id'].toString();
-        } else if (profile?['roomId'] != null) {
-          _roomId = profile!['roomId'].toString();
-        }
-      } catch (_) {
+        _roomId = profile?.resolvedRoomId;
+      } on Exception {
         // Best-effort room lookup
       }
     }
@@ -65,10 +62,10 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
         _rows = rows;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -96,19 +93,18 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
     });
   }
 
-  List<Map<String, dynamic>> get _filteredRows {
+  List<Complaint> get _filteredRows {
     if (_activeFilter == 'all') return _rows;
     if (_activeFilter == 'open') {
-      return _rows.where((c) {
-        final s = c['status']?.toString();
-        return s == 'open' || s == 'in_progress';
-      }).toList();
+      return _rows
+          .where((c) => c.status == 'open' || c.status == 'in_progress')
+          .toList();
     }
     if (_activeFilter == 'resolved') {
-      return _rows.where((c) => c['status']?.toString() == 'resolved').toList();
+      return _rows.where((c) => c.status == 'resolved').toList();
     }
     if (_activeFilter == 'dismissed') {
-      return _rows.where((c) => c['status']?.toString() == 'dismissed').toList();
+      return _rows.where((c) => c.status == 'dismissed').toList();
     }
     return _rows;
   }
@@ -152,17 +148,17 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
                   const SizedBox(width: 8),
                   _buildFilterChip(
                     'open',
-                    'Active (${_rows.where((c) => c['status'] == 'open' || c['status'] == 'in_progress').length})',
+                    'Active (${_rows.where((c) => c.status == 'open' || c.status == 'in_progress').length})',
                   ),
                   const SizedBox(width: 8),
                   _buildFilterChip(
                     'resolved',
-                    'Resolved (${_rows.where((c) => c['status'] == 'resolved').length})',
+                    'Resolved (${_rows.where((c) => c.status == 'resolved').length})',
                   ),
                   const SizedBox(width: 8),
                   _buildFilterChip(
                     'dismissed',
-                    'Dismissed (${_rows.where((c) => c['status'] == 'dismissed').length})',
+                    'Dismissed (${_rows.where((c) => c.status == 'dismissed').length})',
                   ),
                 ],
               ),
@@ -212,20 +208,16 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
               )
             else
               ...filtered.map((c) {
-                final id = c['_id']?.toString() ?? c['id']?.toString() ?? '';
-                final cat = c['category']?.toString() ?? 'other';
-                final priority = c['priority']?.toString() ?? 'medium';
-                final status = c['status']?.toString() ?? 'open';
-                final createdAt = c['createdAt'];
-
                 return _ComplaintCard(
-                  id: id,
-                  title: c['title']?.toString() ?? 'Complaint',
-                  category: cat,
-                  priority: priority,
-                  status: status,
-                  createdAt: createdAt,
-                  onTap: id.isEmpty ? null : () => context.go('/tenant/complaints/$id'),
+                  id: c.id,
+                  title: c.title,
+                  category: c.category,
+                  priority: c.priority,
+                  status: c.status,
+                  createdAt: c.createdAt,
+                  onTap: c.id.isEmpty
+                      ? null
+                      : () => context.go('/tenant/complaints/${c.id}'),
                 );
               }),
             const SizedBox(height: 72), // Padding for FAB
@@ -521,10 +513,10 @@ class _RaiseComplaintBottomSheetState
           );
       if (!mounted) return;
       Navigator.of(context).pop(true);
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _sheetError = e.toString().replaceFirst('Exception: ', '');
+        _sheetError = formatApiError(e);
         _submitting = false;
       });
     }

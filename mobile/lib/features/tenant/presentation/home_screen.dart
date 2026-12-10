@@ -1,13 +1,13 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/app_features.dart';
+import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/tenant_repository.dart';
-
-export '../data/tenant_repository.dart' show tenantRepositoryProvider;
+import '../models/models.dart';
 
 class TenantHomeScreen extends ConsumerStatefulWidget {
   const TenantHomeScreen({super.key});
@@ -19,10 +19,10 @@ class TenantHomeScreen extends ConsumerStatefulWidget {
 class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
   bool _loading = true;
   String? _error;
-  List<Map<String, dynamic>> _invoices = [];
-  List<Map<String, dynamic>> _complaints = [];
+  List<Invoice> _invoices = [];
+  List<Complaint> _complaints = [];
   int _unreadCount = 0;
-  Map<String, dynamic>? _profile;
+  TenantProfile? _profile;
 
   @override
   void initState() {
@@ -38,32 +38,33 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
     try {
       final repo = ref.read(tenantRepositoryProvider);
       final tenantId = await ref.read(authProvider.notifier).ensureTenantId();
-      Future<Map<String, dynamic>?> profileFuture;
+      Future<TenantProfile?> profileFuture;
       if (tenantId != null && tenantId.isNotEmpty) {
-        profileFuture = repo.tenantProfile(tenantId).catchError((_) => null);
+        profileFuture = repo
+            .tenantProfile(tenantId)
+            .catchError((Object _) => null);
       } else {
-        profileFuture = Future.value(null);
+        profileFuture = Future<TenantProfile?>.value(null);
       }
 
-      final results = await Future.wait([
+      final results = await Future.wait<Object?>([
         repo.myInvoices(),
         repo.myComplaints(),
-        repo.unreadNotificationCount().catchError((_) => 0),
+        repo.unreadNotificationCount().catchError((Object _) => 0),
         profileFuture,
       ]);
       if (!mounted) return;
       setState(() {
-        _invoices = (results[0] as List<Map<String, dynamic>>).take(5).toList();
-        _complaints =
-            (results[1] as List<Map<String, dynamic>>).take(5).toList();
+        _invoices = (results[0] as List<Invoice>).take(5).toList();
+        _complaints = (results[1] as List<Complaint>).take(5).toList();
         _unreadCount = results[2] as int;
-        _profile = results[3] as Map<String, dynamic>?;
+        _profile = results[3] as TenantProfile?;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -128,7 +129,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                     ],
                   ),
                 ),
-                if (_profile != null && _profile!['room'] != null) ...[
+                if (_profile != null && _profile!.room != null) ...[
                   const SizedBox(width: 8),
                   InkWell(
                     borderRadius: BorderRadius.circular(20),
@@ -155,7 +156,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            'Room ${(_profile!['room'] as Map?)?['roomNumber'] ?? '--'} · Bed ${_profile!['bedId'] ?? '--'}',
+                            'Room ${_profile!.room?.roomNumber ?? '--'} · Bed ${_profile!.bedId ?? '--'}',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -264,16 +265,13 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
               const EmptyState(message: 'No invoices yet')
             else
               ..._invoices.map((inv) {
-                final id =
-                    inv['_id']?.toString() ?? inv['id']?.toString() ?? '';
+                final id = inv.id;
                 return ListCard(
-                  title: inv['invoiceNumber']?.toString() ??
-                      inv['_id']?.toString() ??
-                      'Invoice',
+                  title: inv.invoiceNumber,
                   subtitle:
-                      '${inv['month'] ?? ''} · ${formatMoney(inv['totalAmount'] as num?)}',
+                      '${inv.month} - ${formatMoney(inv.totalAmount)}',
                   trailing:
-                      StatusChip(label: inv['status']?.toString() ?? '--'),
+                      StatusChip(label: inv.status.isEmpty ? '--' : inv.status),
                   onTap: id.isEmpty
                       ? () => context.go('/tenant/invoices')
                       : () => context.go('/tenant/invoices/$id'),
@@ -304,11 +302,11 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
               const EmptyState(message: 'No complaints')
             else
               ..._complaints.map((c) {
-                final id = c['_id']?.toString() ?? c['id']?.toString() ?? '';
+                final id = c.id;
                 return ListCard(
-                  title: c['title']?.toString() ?? 'Complaint',
+                  title: c.title,
                   trailing:
-                      StatusChip(label: c['status']?.toString() ?? '--'),
+                      StatusChip(label: c.status.isEmpty ? '--' : c.status),
                   onTap: id.isEmpty
                       ? () => context.go('/tenant/complaints')
                       : () => context.go('/tenant/complaints/$id'),

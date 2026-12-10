@@ -1,11 +1,12 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../shared/models/models.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'ward_screen.dart';
+import '../data/guardian_repository.dart';
 
 class GuardianAttendanceScreen extends ConsumerStatefulWidget {
   const GuardianAttendanceScreen({super.key});
@@ -20,7 +21,7 @@ class _GuardianAttendanceScreenState
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
-  List<Map<String, dynamic>> _rows = [];
+  List<AttendanceRecord> _rows = [];
   String? _statusFilter;
   DateTime? _fromDate;
   DateTime? _toDate;
@@ -36,15 +37,15 @@ class _GuardianAttendanceScreenState
     'not_returned',
   ];
 
-  List<Map<String, dynamic>> get _filtered {
+  List<AttendanceRecord> get _filtered {
     if (_statusFilter == null || _statusFilter!.isEmpty) return _rows;
-    return _rows.where((r) => r['status']?.toString() == _statusFilter).toList();
+    return _rows.where((r) => r.status == _statusFilter).toList();
   }
 
-  Map<String, List<Map<String, dynamic>>> get _groupedByMonth {
-    final map = <String, List<Map<String, dynamic>>>{};
+  Map<String, List<AttendanceRecord>> get _groupedByMonth {
+    final map = <String, List<AttendanceRecord>>{};
     for (final r in _filtered) {
-      final d = r['date']?.toString() ?? '';
+      final d = r.date;
       final key = d.length >= 7 ? d.substring(0, 7) : 'unknown';
       map.putIfAbsent(key, () => []).add(r);
     }
@@ -61,7 +62,9 @@ class _GuardianAttendanceScreenState
         'July', 'August', 'September', 'October', 'November', 'December'
       ];
       return '${months[dt.month - 1]} ${dt.year}';
-    } catch (_) {
+    } on FormatException catch (_) {
+      return key;
+    } on RangeError catch (_) {
       return key;
     }
   }
@@ -96,10 +99,10 @@ class _GuardianAttendanceScreenState
         _error = e.message;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -251,11 +254,11 @@ class _GuardianAttendanceScreenState
                               ),
                               ...entry.value.map((r) {
                                 return ListCard(
-                                  title: formatDate(r['date']),
+                                  title: formatDate(r.date),
                                   subtitle:
-                                      'In: ${formatTime(r['checkInTime'] ?? r['checkIn'])} · Out: ${formatTime(r['checkOutTime'] ?? r['checkOut'])}',
+                                      'In: ${formatTime(r.checkIn)} - Out: ${formatTime(r.checkOut)}',
                                   trailing: StatusChip(
-                                    label: r['status']?.toString() ?? '--',
+                                    label: r.status.isEmpty ? '--' : r.status,
                                   ),
                                 );
                               }),

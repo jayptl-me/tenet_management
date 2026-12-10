@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/network/api_exception.dart';
+import '../../shared/models/attendance.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
 
 class TenantAttendanceScreen extends ConsumerStatefulWidget {
   const TenantAttendanceScreen({super.key});
@@ -16,7 +17,7 @@ class TenantAttendanceScreen extends ConsumerStatefulWidget {
 
 class _TenantAttendanceScreenState
     extends ConsumerState<TenantAttendanceScreen> {
-  List<Map<String, dynamic>> _records = [];
+  List<AttendanceRecord> _records = [];
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
@@ -31,15 +32,15 @@ class _TenantAttendanceScreenState
     'not_returned',
   ];
 
-  List<Map<String, dynamic>> get _filtered {
+  List<AttendanceRecord> get _filtered {
     if (_statusFilter == null || _statusFilter!.isEmpty) return _records;
-    return _records.where((r) => r['status']?.toString() == _statusFilter).toList();
+    return _records.where((r) => r.status == _statusFilter).toList();
   }
 
-  Map<String, List<Map<String, dynamic>>> get _groupedByMonth {
-    final map = <String, List<Map<String, dynamic>>>{};
+  Map<String, List<AttendanceRecord>> get _groupedByMonth {
+    final map = <String, List<AttendanceRecord>>{};
     for (final r in _filtered) {
-      final d = r['date']?.toString() ?? '';
+      final d = r.date;
       final key = d.length >= 7 ? d.substring(0, 7) : 'unknown';
       map.putIfAbsent(key, () => []).add(r);
     }
@@ -56,7 +57,9 @@ class _TenantAttendanceScreenState
         'July', 'August', 'September', 'October', 'November', 'December'
       ];
       return '${months[dt.month - 1]} ${dt.year}';
-    } catch (_) {
+    } on FormatException {
+      return key;
+    } on RangeError {
       return key;
     }
   }
@@ -88,31 +91,28 @@ class _TenantAttendanceScreenState
         _error = e.message;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
   }
 
-  void _updateTodayStatus(List<Map<String, dynamic>> rows) {
+  void _updateTodayStatus(List<AttendanceRecord> rows) {
     final today = DateTime.now();
     final todayStr =
         '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
-    final todayRecord = rows.where((r) {
-      final d = r['date']?.toString() ?? '';
-      return d.startsWith(todayStr);
-    }).toList();
+    final todayRecord = rows.where((r) => r.date.startsWith(todayStr)).toList();
     if (todayRecord.isEmpty) {
       _todayStatus = null;
-    } else if (todayRecord[0]['checkOut'] != null) {
+    } else if (todayRecord[0].checkOut != null) {
       _todayStatus = 'checked_out';
-    } else if (todayRecord[0]['checkIn'] != null) {
+    } else if (todayRecord[0].checkIn != null) {
       _todayStatus = 'checked_in';
     } else {
-      _todayStatus = todayRecord[0]['status']?.toString();
+      _todayStatus = todayRecord[0].status;
     }
   }
 
@@ -151,11 +151,10 @@ class _TenantAttendanceScreenState
           SnackBar(content: Text(e.message)),
         );
       }
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        SnackBar(content: Text(formatApiError(e))),
       );
     } finally {
       if (mounted) setState(() => _actionLoading = false);
@@ -182,11 +181,10 @@ class _TenantAttendanceScreenState
           SnackBar(content: Text(e.message)),
         );
       }
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        SnackBar(content: Text(formatApiError(e))),
       );
     } finally {
       if (mounted) setState(() => _actionLoading = false);
@@ -303,11 +301,10 @@ class _TenantAttendanceScreenState
                                         ?.copyWith(fontWeight: FontWeight.w800)),
                               ),
                               ...entry.value.map((r) => ListCard(
-                                    title: formatDate(r['date']),
+                                    title: formatDate(r.date),
                                     subtitle:
-                                        'In: ${r['checkIn'] != null ? formatTime(r['checkIn']) : '--'} · Out: ${r['checkOut'] != null ? formatTime(r['checkOut']) : '--'}',
-                                    trailing: StatusChip(
-                                        label: r['status']?.toString() ?? '--'),
+                                        'In: ${r.checkIn != null ? formatTime(r.checkIn) : '--'} - Out: ${r.checkOut != null ? formatTime(r.checkOut) : '--'}',
+                                    trailing: StatusChip(label: r.status),
                                   )),
                             ]),
                     ],

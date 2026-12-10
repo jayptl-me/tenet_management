@@ -16,3 +16,16 @@ class ApiException implements Exception {
   @override
   String toString() => message;
 }
+
+/// Converts an [ApiException] or generic error into a clean user-facing message.
+String formatApiError(Object error) {
+  if (error is ApiException) {
+    return error.message;
+  }
+  const prefix = 'Exception: ';
+  var raw = error.toString().trim();
+  if (raw.startsWith(prefix)) {
+    raw = raw.substring(prefix.length).trim();
+  }
+  return raw.isEmpty ? 'Something went wrong.' : raw;
+}

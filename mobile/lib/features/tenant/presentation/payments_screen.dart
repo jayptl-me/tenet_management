@@ -1,13 +1,16 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/network/open_bytes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../models/invoice.dart';
+import '../models/payment.dart';
 
 class TenantPaymentsScreen extends ConsumerStatefulWidget {
   const TenantPaymentsScreen({super.key, this.invoiceId});
@@ -23,14 +26,14 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
   bool _loading = true;
   String? _error;
   String? _success;
-  List<Map<String, dynamic>> _payments = [];
-  List<Map<String, dynamic>> _invoices = [];
+  List<Payment> _payments = [];
+  List<Invoice> _invoices = [];
   String? _invoiceId;
   final _utr = TextEditingController();
   final _screenshot = TextEditingController();
   bool _submitting = false;
 
-  Map<String, dynamic>? _qr;
+  PaymentQr? _qr;
   bool _qrLoading = false;
   String? _qrError;
 
@@ -53,7 +56,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
       _invoiceId = next;
       Future.microtask(() async {
         if (!mounted) return;
-        if (_invoices.any((i) => i['_id']?.toString() == next)) {
+        if (_invoices.any((i) => i.id == next)) {
           await _onInvoiceChanged(next);
         } else {
           await _load();
@@ -76,23 +79,23 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     });
     try {
       final repo = ref.read(tenantRepositoryProvider);
-      final results = await Future.wait<List<Map<String, dynamic>>>([
-        repo.myPayments(),
-        repo.myInvoices(),
-      ]);
+      final paymentsFuture = repo.myPayments();
+      final invoicesFuture = repo.myInvoices();
+      final payments = await paymentsFuture;
+      final invoices = await invoicesFuture;
       if (!mounted) return;
-      final open = results[1]
-          .where((i) => i['status'] != 'paid' && i['status'] != 'cancelled')
+      final open = invoices
+          .where((i) => i.status != 'paid' && i.status != 'cancelled')
           .toList();
       final preferred = _invoiceId;
       final preferredExists = preferred != null &&
           preferred.isNotEmpty &&
-          open.any((i) => i['_id']?.toString() == preferred);
+          open.any((i) => i.id == preferred);
       final nextInvoiceId = preferredExists
           ? preferred
-          : (open.isNotEmpty ? open.first['_id']?.toString() : null);
+          : (open.isNotEmpty ? open.first.id : null);
       setState(() {
-        _payments = results[0];
+        _payments = payments;
         _invoices = open;
         _invoiceId = nextInvoiceId;
         _loading = false;
@@ -105,10 +108,10 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
           _qrError = null;
         });
       }
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -131,10 +134,10 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
           _qrError = 'UPI QR unavailable for this invoice.';
         }
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _qrError = e.toString().replaceFirst('Exception: ', '');
+        _qrError = formatApiError(e);
         _qrLoading = false;
       });
     }
@@ -173,8 +176,8 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
       _screenshot.clear();
       setState(() => _success = 'UTR submitted for verification.');
       await _load();
-    } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } on Exception catch (e) {
+      setState(() => _error = formatApiError(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -186,13 +189,13 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
       final comma = dataUrl.indexOf(',');
       final b64 = comma >= 0 ? dataUrl.substring(comma + 1) : dataUrl;
       return base64Decode(b64);
-    } catch (_) {
+    } on FormatException {
       return null;
     }
   }
 
   Future<void> _openUpiDeepLink() async {
-    final link = _qr?['upiDeepLink']?.toString();
+    final link = _qr?.upiDeepLink;
     if (link == null || link.isEmpty) return;
     final ok = await launchExternalUri(link);
     if (!mounted) return;
@@ -206,7 +209,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
   }
 
   Future<void> _copyUpiId() async {
-    final upi = _qr?['upiId']?.toString();
+    final upi = _qr?.upiId;
     if (upi == null || upi.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: upi));
     if (!mounted) return;
@@ -217,7 +220,7 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final qrBytes = _decodeQrImage(_qr?['qrDataUrl']?.toString());
+    final qrBytes = _decodeQrImage(_qr?.qrDataUrl);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Payments')),
@@ -270,30 +273,20 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                         'pay-invoice-$_invoiceId-${_invoices.length}',
                       ),
                       initialValue: _invoiceId != null &&
-                              _invoices.any(
-                                (i) => i['_id']?.toString() == _invoiceId,
-                              )
+                              _invoices.any((i) => i.id == _invoiceId)
                           ? _invoiceId
                           : null,
                       decoration: const InputDecoration(labelText: 'Invoice'),
-                      items: _invoices
-                          .map(
-                            (i) {
-                              final total =
-                                  (i['totalAmount'] as num?)?.toDouble() ?? 0;
-                              final paid =
-                                  (i['paidAmount'] as num?)?.toDouble() ?? 0;
-                              final due = total - paid;
-                              return DropdownMenuItem(
-                                value: i['_id']?.toString(),
-                                child: Text(
-                                  '${i['invoiceNumber'] ?? i['_id']} · ${formatMoney(due > 0 ? due : 0)} due',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              );
-                            },
-                          )
-                          .toList(),
+                      items: _invoices.map((i) {
+                        final due = i.totalAmount - i.paidAmount;
+                        return DropdownMenuItem(
+                          value: i.id,
+                          child: Text(
+                            '${i.invoiceNumber} - ${formatMoney(due > 0 ? due : 0)} due',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
                       onChanged: (v) => _onInvoiceChanged(v),
                     ),
                     const SizedBox(height: 16),
@@ -334,12 +327,12 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                           ),
                         ),
                       const SizedBox(height: 12),
-                      _kv('Amount', formatMoney(_qr!['amount'] as num?)),
-                      _kv('Payee', _qr!['payeeName']?.toString() ?? '--'),
-                      _kv('UPI ID', _qr!['upiId']?.toString() ?? '--'),
+                      _kv('Amount', formatMoney(_qr!.amount)),
+                      _kv('Payee', _qr!.payeeName ?? '--'),
+                      _kv('UPI ID', _qr!.upiId ?? '--'),
                       _kv(
                         'Invoice',
-                        _qr!['invoiceNumber']?.toString() ?? '--',
+                        _qr!.invoiceNumber ?? '--',
                       ),
                       const SizedBox(height: 12),
                       Row(
@@ -416,9 +409,9 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
             else
               ..._payments.map(
                 (p) => ListCard(
-                  title: formatMoney(p['amount'] as num?),
-                  subtitle: (p['method']?.toString() ?? '--').replaceAll('_', ' '),
-                  trailing: StatusChip(label: p['status']?.toString() ?? '--'),
+                  title: formatMoney(p.amount),
+                  subtitle: p.method.replaceAll('_', ' '),
+                  trailing: StatusChip(label: p.status),
                   onTap: () => _showPaymentDetails(p),
                 ),
               ),
@@ -428,22 +421,18 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     );
   }
 
-  Future<void> _showPaymentDetails(Map<String, dynamic> p) async {
-    final paymentId = p['_id']?.toString() ?? p['id']?.toString() ?? '';
-    final amount = p['amount'] as num?;
-    final method = (p['method']?.toString() ?? '--').replaceAll('_', ' ');
-    final type = (p['type']?.toString() ?? '--').replaceAll('_', ' ');
-    final status = p['status']?.toString() ?? '--';
-    final utr = p['utrNumber']?.toString();
-    final date = formatDate(p['paidAt'] ?? p['createdAt']);
-    final notes = p['notes']?.toString();
-    final invoiceId = p['invoiceId'] is Map
-        ? (p['invoiceId'] as Map)['invoiceNumber']?.toString() ??
-            (p['invoiceId'] as Map)['_id']?.toString()
-        : p['invoiceNumber']?.toString() ?? p['invoiceId']?.toString();
+  Future<void> _showPaymentDetails(Payment p) async {
+    final paymentId = p.id;
+    final amount = p.amount;
+    final method = p.method.replaceAll('_', ' ');
+    final type = p.type.replaceAll('_', ' ');
+    final status = p.status;
+    final utr = p.utrNumber;
+    final date = formatDate(p.paidAt ?? p.createdAt);
+    final notes = p.notes;
+    final invoiceId = p.invoiceReference;
 
-    final canViewReceipt =
-        status == 'paid' || status == 'approved' || status == 'completed';
+    final canViewReceipt = p.canViewReceipt;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -561,13 +550,13 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
       barrierDismissible: false,
       builder: (ctx) => const Center(child: CircularProgressIndicator()),
     );
-    Map<String, dynamic>? receipt;
+    PaymentReceipt? receipt;
     String? receiptError;
     try {
       receipt =
           await ref.read(tenantRepositoryProvider).paymentReceipt(paymentId);
-    } catch (e) {
-      receiptError = e.toString().replaceFirst('Exception: ', '');
+    } on Exception catch (e) {
+      receiptError = formatApiError(e);
     } finally {
       if (mounted) Navigator.pop(context);
     }
@@ -580,18 +569,12 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
       return;
     }
 
-    final amount = receipt['amount'] as num?;
-    final method =
-        (receipt['method']?.toString() ?? '--').replaceAll('_', ' ');
-    final date = formatDate(receipt['paidAt'] ?? receipt['createdAt']);
-    final utr = receipt['utrNumber']?.toString();
-    final tenant =
-        receipt['tenantId'] is Map ? receipt['tenantId'] as Map : null;
-    final tenantUser =
-        tenant?['userId'] is Map ? tenant!['userId'] as Map : null;
-    final tenantName = tenantUser?['name']?.toString() ?? 'Tenant';
-    final room = tenant?['roomId'] is Map ? tenant!['roomId'] as Map : null;
-    final roomNumber = room?['roomNumber']?.toString();
+    final amount = receipt.amount;
+    final method = receipt.method.replaceAll('_', ' ');
+    final date = formatDate(receipt.paidAt ?? receipt.createdAt);
+    final utr = receipt.utrNumber;
+    final tenantName = receipt.tenantName;
+    final roomNumber = receipt.roomNumber;
 
     await showModalBottomSheet<void>(
       context: context,

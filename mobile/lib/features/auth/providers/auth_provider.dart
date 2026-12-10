@@ -41,7 +41,7 @@ class DioRefreshHelper {
         AuthTokens(accessToken: access, refreshToken: nextRefresh),
       );
       return access.isEmpty ? null : access;
-    } catch (_) {
+    } on Exception catch (_) {
       return null;
     }
   }
@@ -100,11 +100,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
       try {
         final user = await _repo.me();
         state = AuthState(user: user, isLoading: false);
-      } catch (_) {
+      } on Exception catch (_) {
         await _repo.logout();
         state = const AuthState(isLoading: false);
       }
-    } catch (_) {
+    } on Exception catch (_) {
       state = const AuthState(isLoading: false);
     }
   }
@@ -117,8 +117,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } on ApiException catch (e) {
       state = AuthState(isLoading: false, error: e.message);
       rethrow;
-    } catch (e) {
-      final msg = e.toString().replaceFirst('Exception: ', '');
+    } on Exception catch (e) {
+      final msg = formatApiError(e);
       state = AuthState(isLoading: false, error: msg);
       rethrow;
     }
@@ -131,7 +131,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final user = await _repo.me();
       if (!mounted) return;
       state = state.copyWith(user: user, isLoading: false, clearError: true);
-    } catch (_) {
+    } on Exception catch (_) {
       // Keep existing state on refresh failure
     }
   }

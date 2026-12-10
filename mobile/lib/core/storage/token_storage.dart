@@ -36,8 +36,13 @@ class TokenStorage {
     final raw = await _read(_kUser);
     if (raw == null || raw.isEmpty) return null;
     try {
-      return AppUser.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-    } catch (_) {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<dynamic, dynamic>) {
+        return AppUser.fromJson(Map<String, dynamic>.from(decoded));
+      }
+      return null;
+    } on FormatException catch (e) {
+      debugPrint('Failed to parse cached user JSON: $e');
       return null;
     }
   }

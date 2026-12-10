@@ -1,16 +1,12 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/visitor_repository.dart';
-
-final visitorRepositoryProvider = Provider(
-  (ref) => VisitorRepository(ref.watch(apiClientProvider)),
-);
+import '../models/models.dart';
 
 class VisitorHomeScreen extends ConsumerStatefulWidget {
   const VisitorHomeScreen({super.key});
@@ -23,7 +19,7 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
-  List<Map<String, dynamic>> _rows = [];
+  List<Visitor> _rows = [];
 
   @override
   void initState() {
@@ -51,19 +47,13 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
         _error = e.message;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
-  }
-
-  String _name(Map<String, dynamic> v) {
-    return v['visitorName']?.toString() ??
-        v['name']?.toString() ??
-        'Visitor';
   }
 
   @override
@@ -106,11 +96,11 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
             const EmptyState(message: 'No visitors yet. Register one from the next tab.')
           else
             ..._rows.map((v) {
-              final id = v['_id']?.toString() ?? '';
+              final id = v.id;
               return ListCard(
-                title: _name(v),
-                subtitle: v['purpose']?.toString() ?? v['visitorPhone']?.toString(),
-                trailing: StatusChip(label: v['status']?.toString() ?? '--'),
+                title: v.displayName,
+                subtitle: v.purpose ?? v.visitorPhone,
+                trailing: StatusChip(label: v.status.isEmpty ? '--' : v.status),
                 onTap: id.isEmpty
                     ? null
                     : () => context.go('/visitor/status?id=$id'),

@@ -41,8 +41,8 @@ void main() {
 
       final complaints = await repository.myComplaints();
       expect(complaints.length, 1);
-      expect(complaints.first['title'], 'Leaky faucet');
-      expect(complaints.first['category'], 'plumbing');
+      expect(complaints.first.title, 'Leaky faucet');
+      expect(complaints.first.category, 'plumbing');
     });
 
     test('createComplaint posts valid complaint payload', () async {
@@ -106,15 +106,15 @@ void main() {
 
       final leaves = await repository.myLeaves();
       expect(leaves.length, 1);
-      expect(leaves.first['status'], 'approved');
-      expect(leaves.first['reason'], 'Visiting hometown for festival');
+      expect(leaves.first.status, 'approved');
+      expect(leaves.first.reason, 'Visiting hometown for festival');
     });
 
     test('cancelLeave posts cancellation request for pending leave', () async {
       dioAdapter.onPost(
         '/leaves/leave-1/cancel',
         (server) => server.reply(200, {'success': true, 'data': {'status': 'cancelled'}}),
-        data: {},
+        data: <String, dynamic>{},
       );
 
       await expectLater(repository.cancelLeave('leave-1'), completes);
@@ -155,10 +155,10 @@ void main() {
 
       final receipt = await repository.paymentReceipt('pay-100');
       expect(receipt, isNotNull);
-      expect(receipt!['_id'], 'pay-100');
-      expect(receipt['amount'], 8500);
-      expect(receipt['method'], 'upi');
-      expect(receipt['status'], 'paid');
+      expect(receipt!.id, 'pay-100');
+      expect(receipt.amount, 8500);
+      expect(receipt.method, 'upi');
+      expect(receipt.status, 'paid');
     });
   });
 
@@ -189,10 +189,10 @@ void main() {
 
       final data = await repository.myElectricityReadings();
       expect(data, isNotNull);
-      expect(data!['roomNumber'], '101');
-      final readings = data['readings'] as List;
+      expect(data!.roomNumber, '101');
+      final readings = data.readings;
       expect(readings.length, 1);
-      expect(readings.first['tenantShare'], 750);
+      expect(readings.first.tenantShare, 750);
     });
   });
 
@@ -219,8 +219,9 @@ void main() {
 
       final menus = await repository.weeklyMenus();
       expect(menus.length, 1);
-      expect(menus.first['dayOfWeek'], 'Monday');
-      expect(menus.first['specialItem'], 'Gulab Jamun');
+      expect(menus.first.dayOfWeek, 'Monday');
+      expect(menus.first.specialItem, 'Gulab Jamun');
+      expect(menus.first.breakfast, ['Poha', 'Tea']);
     });
   });
 
@@ -257,7 +258,7 @@ void main() {
               'title': 'Maintenance update',
               'body': 'Water pipeline repair complete',
               'type': 'service_update',
-              'unreadBy': [],
+              'unreadBy': <String>[],
               'isRead': true,
             }
           ],
@@ -266,17 +267,17 @@ void main() {
 
       final list = await repository.myNotifications(userId: 'user-123');
       expect(list.length, 2);
-      expect(list[0]['id'], 'notif-1');
-      expect(list[0]['isRead'], false);
-      expect(list[1]['id'], 'notif-2');
-      expect(list[1]['isRead'], true);
+      expect(list[0].id, 'notif-1');
+      expect(list[0].isRead, false);
+      expect(list[1].id, 'notif-2');
+      expect(list[1].isRead, true);
     });
 
     test('markNotificationRead sends PATCH to read endpoint', () async {
       dioAdapter.onPatch(
         '/notifications/notif-1/read',
         (server) => server.reply(200, {'success': true}),
-        data: {},
+        data: <String, dynamic>{},
       );
 
       await expectLater(repository.markNotificationRead('notif-1'), completes);
@@ -286,7 +287,7 @@ void main() {
       dioAdapter.onPatch(
         '/notifications/read-all',
         (server) => server.reply(200, {'success': true}),
-        data: {},
+        data: <String, dynamic>{},
       );
 
       await expectLater(repository.markAllNotificationsRead(), completes);

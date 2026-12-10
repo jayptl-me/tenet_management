@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
@@ -32,8 +32,9 @@ class AppTheme {
       scaffoldBackgroundColor: surface,
     );
 
+    final interFontFamily = GoogleFonts.inter().fontFamily;
     return base.copyWith(
-      textTheme: GoogleFonts.interTextTheme(base.textTheme),
+      textTheme: base.textTheme.apply(fontFamily: interFontFamily),
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,

@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/user.dart';
 import '../../../core/config/env.dart';
@@ -44,7 +44,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       } else if (user?.role == AppRole.guardian) {
         context.go('/guardian');
       }
-    } catch (_) {
+    } on Exception {
       // error surface via provider
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -174,12 +174,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     sending = false;
                                     localError = e.message;
                                   });
-                                } catch (e) {
+                                } on Exception catch (e) {
                                   setSheetState(() {
                                     sending = false;
-                                    localError = e
-                                        .toString()
-                                        .replaceFirst('Exception: ', '');
+                                    localError = formatApiError(e);
                                   });
                                 }
                               },

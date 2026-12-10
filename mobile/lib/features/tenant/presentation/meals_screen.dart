@@ -1,11 +1,12 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../models/meal.dart';
 
 class TenantMealsScreen extends ConsumerStatefulWidget {
   const TenantMealsScreen({super.key});
@@ -15,8 +16,8 @@ class TenantMealsScreen extends ConsumerStatefulWidget {
 }
 
 class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
-  Map<String, dynamic>? _menu;
-  List<Map<String, dynamic>> _weeklyMenus = [];
+  DailyMenu? _menu;
+  List<DailyMenu> _weeklyMenus = [];
   int _selectedDayOffset = 0; // 0 = Today, 1 = Tomorrow, ..., 6
   bool _loading = true;
   String? _error;
@@ -25,7 +26,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   int _rating = 4;
   final _comment = TextEditingController();
   final Set<String> _selectedCategories = {'taste'};
-  List<Map<String, dynamic>> _feedbackHistory = [];
+  List<MealFeedback> _feedbackHistory = [];
 
   @override
   void initState() {
@@ -45,15 +46,15 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   String get _selectedDateStr =>
       DateFormat('yyyy-MM-dd').format(_selectedDate);
 
-  Map<String, dynamic>? get _activeMenu {
+  DailyMenu? get _activeMenu {
     if (_selectedDayOffset == 0 && _menu != null) {
       return _menu;
     }
-    final match = _weeklyMenus.firstWhere(
-      (m) => m['date']?.toString().startsWith(_selectedDateStr) == true,
-      orElse: () => const {},
-    );
-    if (match.isNotEmpty) return match;
+    for (final m in _weeklyMenus) {
+      if (m.date.startsWith(_selectedDateStr)) {
+        return m;
+      }
+    }
     return _selectedDayOffset == 0 ? _menu : null;
   }
 
@@ -65,14 +66,15 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
     });
     try {
       final repo = ref.read(tenantRepositoryProvider);
-      final results = await Future.wait([
-        repo.todayMenu().catchError((_) => null),
-        repo.weeklyMenus().catchError((_) => <Map<String, dynamic>>[]),
-      ]);
+      final todayFuture = repo.todayMenu().catchError((Object _) => null);
+      final weeklyFuture =
+          repo.weeklyMenus().catchError((Object _) => <DailyMenu>[]);
+      final menu = await todayFuture;
+      final weekly = await weeklyFuture;
       if (!mounted) return;
       setState(() {
-        _menu = results[0] as Map<String, dynamic>?;
-        _weeklyMenus = results[1] as List<Map<String, dynamic>>;
+        _menu = menu;
+        _weeklyMenus = weekly;
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -81,10 +83,10 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
         _error = e.message;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -121,7 +123,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
       if (e.isFeatureDisabled && mounted) {
         setState(() => _featureDisabled = true);
       }
-    } catch (_) {
+    } on Exception {
       // best-effort
     }
   }
@@ -148,15 +150,14 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
       } else {
         setState(() => _error = e.message);
       }
-    } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } on Exception catch (e) {
+      setState(() => _error = formatApiError(e));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final activeMenu = _activeMenu;
-    final meals = activeMenu?['meals'] as Map?;
 
     return Scaffold(
       appBar: AppBar(
@@ -239,7 +240,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
             const SizedBox(height: 12),
             if (_loading)
               const SkeletonList(cardCount: 3, height: 95)
-            else if (meals == null)
+            else if (activeMenu == null)
               EmptyState(
                 message: _selectedDayOffset == 0
                     ? 'No menu published for today'
@@ -248,14 +249,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
               )
             else
               ...['breakfast', 'lunch', 'snacks', 'dinner'].map((slot) {
-                final slotData = meals[slot];
-                // API shape: meals.<slot> is a List of {name, description?, category?}.
-                final List<String> itemsList = slotData is List
-                    ? slotData
-                        .map((e) => e is Map ? (e['name']?.toString() ?? '') : e.toString())
-                        .where((e) => e.trim().isNotEmpty)
-                        .toList()
-                    : <String>[];
+                final itemsList = activeMenu.itemsForSlot(slot);
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
@@ -436,14 +430,17 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                   const EmptyState(message: 'No feedback submitted yet')
                 else
                   ..._feedbackHistory.map((f) {
-                    final mealType = f['mealType']?.toString() ?? '--';
-                    final mealTitle =
-                        mealType == '--' ? mealType : _mealLabel(mealType);
+                    final mealTitle = f.mealType == '--'
+                        ? f.mealType
+                        : _mealLabel(f.mealType);
+                    final commentSuffix =
+                        f.comment != null && f.comment!.isNotEmpty
+                            ? ' - ${f.comment}'
+                            : '';
                     return ListCard(
-                      title: '${f['date']?.toString() ?? '--'} - $mealTitle',
-                      subtitle:
-                          'Rating: ${f['rating']}/5${f['comment'] != null && f['comment'].toString().isNotEmpty ? ' - ${f['comment']}' : ''}',
-                      trailing: StatusChip(label: '${f['rating']}/5'),
+                      title: '${f.date} - $mealTitle',
+                      subtitle: 'Rating: ${f.rating}/5$commentSuffix',
+                      trailing: StatusChip(label: '${f.rating}/5'),
                     );
                   }),
               ],

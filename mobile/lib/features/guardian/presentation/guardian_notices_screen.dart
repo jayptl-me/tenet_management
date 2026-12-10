@@ -1,13 +1,14 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../shared/models/models.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'ward_screen.dart';
+import '../data/guardian_repository.dart';
 
 class GuardianNoticesScreen extends ConsumerStatefulWidget {
   const GuardianNoticesScreen({super.key});
@@ -21,7 +22,7 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
-  List<Map<String, dynamic>> _rows = [];
+  List<Notice> _rows = [];
 
   @override
   void initState() {
@@ -49,23 +50,21 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
         _error = e.message;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
   }
 
-  void _showNoticeDetail(BuildContext context, Map<String, dynamic> notice) {
-    final title = notice['title']?.toString() ?? 'Notice';
-    final body = notice['content']?.toString() ??
-        notice['body']?.toString() ??
-        'No content provided.';
-    final date = notice['createdAt'] != null
-        ? formatDate(notice['createdAt'])
-        : null;
+  void _showNoticeDetail(BuildContext context, Notice notice) {
+    final title = notice.title;
+    final body = notice.content.isNotEmpty
+        ? notice.content
+        : 'No content provided.';
+    final date = notice.createdAt != null ? formatDate(notice.createdAt) : null;
 
     showDialog<void>(
       context: context,
@@ -183,13 +182,13 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
                       else
                         ..._rows.map(
                           (n) => ListCard(
-                            title: n['title']?.toString() ?? 'Notice',
-                            subtitle: n['content']?.toString() ??
-                                n['body']?.toString(),
+                            title: n.title,
+                            subtitle:
+                                n.content.isNotEmpty ? n.content : null,
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (n['pinned'] == true)
+                                if (n.pinned)
                                   const Padding(
                                     padding: EdgeInsets.only(right: 4),
                                     child: StatusChip(label: 'Pinned'),

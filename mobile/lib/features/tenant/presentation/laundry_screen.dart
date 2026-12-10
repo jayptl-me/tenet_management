@@ -1,11 +1,12 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../models/models.dart';
 
 class TenantLaundryScreen extends ConsumerStatefulWidget {
   const TenantLaundryScreen({super.key});
@@ -18,7 +19,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
-  List<Map<String, dynamic>> _slots = [];
+  List<LaundrySlot> _slots = [];
   DateTime _date = DateTime.now().add(const Duration(days: 1));
   TimeOfDay _time = const TimeOfDay(hour: 10, minute: 0);
   int _items = 5;
@@ -58,10 +59,10 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
         _error = e.message;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -103,8 +104,8 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
       } else {
         setState(() => _error = e.message);
       }
-    } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } on Exception catch (e) {
+      setState(() => _error = formatApiError(e));
     } finally {
       if (mounted) setState(() => _booking = false);
     }
@@ -145,10 +146,10 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
           SnackBar(content: Text(e.message)),
         );
       }
-    } catch (e) {
+    } on Exception catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(content: Text(formatApiError(e))),
         );
       }
     } finally {
@@ -268,22 +269,19 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                         const EmptyState(message: 'No laundry slots')
                       else
                         ..._slots.map((s) {
-                          final status = s['status']?.toString() ?? '--';
+                          final status = s.status.isEmpty ? '--' : s.status;
                           final canCancel =
                               status == 'booked' || status == 'confirmed';
-                          final slotId = s['_id']?.toString() ??
-                              s['id']?.toString() ??
-                              '';
+                          final slotId = s.id;
                           final isCancelling = _cancellingId == slotId;
 
                           return ListCard(
                             title:
-                                '${s['slotDate'] ?? ''} · ${s['slotTime'] ?? ''}',
+                                '${s.slotDate ?? ''} · ${s.slotTime ?? ''}',
                             subtitle: [
-                              if (s['items'] != null)
-                                '${s['items']} item${s['items'] == 1 ? '' : 's'}',
-                              if ((s['notes']?.toString() ?? '').isNotEmpty)
-                                s['notes'].toString(),
+                              if (s.items != null)
+                                '${s.items} item${s.items == 1 ? '' : 's'}',
+                              if ((s.notes ?? '').isNotEmpty) s.notes!,
                             ].join(' · '),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,

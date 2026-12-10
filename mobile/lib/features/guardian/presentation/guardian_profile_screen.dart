@@ -1,12 +1,13 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'ward_screen.dart';
+import '../data/guardian_repository.dart';
+import '../models/models.dart';
 
 class GuardianProfileScreen extends ConsumerStatefulWidget {
   const GuardianProfileScreen({super.key});
@@ -17,7 +18,7 @@ class GuardianProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
-  Map<String, dynamic>? _wardData;
+  WardOverview? _wardData;
   bool _loading = true;
   String? _error;
 
@@ -63,10 +64,10 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
         _error = e.message;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -103,11 +104,11 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
         _changingPassword = false;
         _passwordError = e.message;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
         _changingPassword = false;
-        _passwordError = e.toString().replaceFirst('Exception: ', '');
+        _passwordError = formatApiError(e);
       });
     }
   }
@@ -141,17 +142,14 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final authUser = ref.watch(authProvider).user;
-    final guardianName = _wardData?['name']?.toString() ?? authUser?.name ?? 'Guardian';
-    final guardianEmail = _wardData?['email']?.toString() ?? authUser?.email ?? '';
-    final guardianPhone = _wardData?['phone']?.toString() ?? '';
-    final relation = _wardData?['relation']?.toString() ?? '';
-    final isEmergency = _wardData?['isEmergencyContact'] == true;
+    final guardianName = _wardData?.guardianName ?? authUser?.name ?? 'Guardian';
+    final guardianEmail = _wardData?.guardianEmail ?? authUser?.email ?? '';
+    final guardianPhone = _wardData?.guardianPhone ?? '';
+    final relation = _wardData?.relation ?? '';
+    final isEmergency = _wardData?.isEmergencyContact ?? false;
 
-    final tenant = _wardData?['tenant'] as Map?;
-    final tenantUser = tenant?['user'] as Map?;
-    final tenantName = tenantUser?['name']?.toString() ?? 'Ward';
-    final room = tenant?['room'] as Map?;
-    final roomNumber = room?['roomNumber']?.toString() ?? '--';
+    final tenantName = _wardData?.wardName ?? 'Ward';
+    final roomNumber = _wardData?.roomNumber ?? '--';
 
     return Scaffold(
       appBar: AppBar(

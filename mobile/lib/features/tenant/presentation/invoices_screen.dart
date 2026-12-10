@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../models/invoice.dart';
 
 class TenantInvoicesScreen extends ConsumerStatefulWidget {
   const TenantInvoicesScreen({super.key});
@@ -15,7 +17,7 @@ class TenantInvoicesScreen extends ConsumerStatefulWidget {
 class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
   bool _loading = true;
   String? _error;
-  List<Map<String, dynamic>> _rows = [];
+  List<Invoice> _rows = [];
   String _statusFilter = '';
 
   @override
@@ -36,29 +38,20 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
         _rows = rows;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
-  }
-
-  double _remaining(Map<String, dynamic> inv) {
-    final total = (inv['totalAmount'] as num?)?.toDouble() ?? 0;
-    final paid = (inv['paidAmount'] as num?)?.toDouble() ?? 0;
-    final balance = (inv['balance'] as num?)?.toDouble();
-    return balance ?? (total - paid);
   }
 
   @override
   Widget build(BuildContext context) {
     final visible = _statusFilter.isEmpty
         ? _rows
-        : _rows
-            .where((inv) => inv['status']?.toString() == _statusFilter)
-            .toList();
+        : _rows.where((inv) => inv.status == _statusFilter).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Invoices')),
       body: RefreshIndicator(
@@ -97,24 +90,24 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
               const SkeletonList(count: 5)
             else if (visible.isEmpty)
               const EmptyState(message: 'No invoices found')
-                  else
-                    ...visible.map(
-                      (inv) {
-                        final id = inv['_id']?.toString() ?? inv['id']?.toString() ?? '';
-                        final due = _remaining(inv);
-                        return ListCard(
-                          title: inv['invoiceNumber']?.toString() ?? 'Invoice',
-                          subtitle:
-                              '${inv['month'] ?? ''} · ${formatMoney(inv['totalAmount'] as num?)}${due > 0.001 ? ' · due ${formatMoney(due)}' : ' · settled'}',
-                          trailing: StatusChip(label: inv['status']?.toString() ?? '--'),
-                          onTap: id.isNotEmpty
-                              ? () => context.go('/tenant/invoices/$id')
-                              : null,
-                        );
-                      },
-                    ),
-                ],
+            else
+              ...visible.map(
+                (inv) {
+                  final id = inv.id;
+                  final due = inv.remainingDue;
+                  return ListCard(
+                    title: inv.invoiceNumber,
+                    subtitle:
+                        '${inv.month} - ${formatMoney(inv.totalAmount)}${due > 0.001 ? ' - due ${formatMoney(due)}' : ' - settled'}',
+                    trailing: StatusChip(label: inv.status),
+                    onTap: id.isNotEmpty
+                        ? () => context.go('/tenant/invoices/$id')
+                        : null,
+                  );
+                },
               ),
+          ],
+        ),
       ),
     );
   }

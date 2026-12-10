@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/api_exception.dart';
@@ -8,10 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/guardian_repository.dart';
-
-final guardianRepositoryProvider = Provider(
-  (ref) => GuardianRepository(ref.watch(apiClientProvider)),
-);
+import '../models/models.dart';
 
 class GuardianWardScreen extends ConsumerStatefulWidget {
   const GuardianWardScreen({super.key});
@@ -24,7 +21,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
-  Map<String, dynamic>? _ward;
+  WardOverview? _ward;
 
   @override
   void initState() {
@@ -53,10 +50,10 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
         _error = e.isFeatureDisabled || e.statusCode == 404 ? null : e.message;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = formatApiError(e);
         _loading = false;
       });
     }
@@ -69,7 +66,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri);
       }
-    } catch (_) {
+    } on Exception catch (_) {
       // Silent: tel links unsupported on this platform (e.g. desktop web).
     }
   }
@@ -78,22 +75,18 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
     final cs = Theme.of(context).colorScheme;
-    final tenant = _ward?['tenant'] as Map?;
-    final tenantUser = tenant?['user'] as Map?;
-    final room = tenant?['room'] as Map?;
-    final floor = room?['floor'] as Map?;
 
-    final wardName = tenantUser?['name']?.toString() ?? 'Ward';
-    final wardPhone = tenantUser?['phone']?.toString() ?? '';
-    final roomNumber = room?['roomNumber']?.toString() ?? 'N/A';
-    final bedId = tenant?['bedId']?.toString() ?? '--';
-    final floorLabel = floor?['label']?.toString();
-    final moveIn = tenant?['moveInDate'];
+    final wardName = _ward?.wardName ?? 'Ward';
+    final wardPhone = _ward?.wardPhone ?? '';
+    final roomNumber = _ward?.roomNumber ?? 'N/A';
+    final bedId = _ward?.bedId ?? '--';
+    final floorLabel = _ward?.floorLabel;
+    final moveIn = _ward?.moveInDate;
 
-    final dues = _ward?['duesSummary'] as Map?;
-    final isClear = dues?['isClear'] == true;
-    final totalDue = (dues?['totalDue'] as num?) ?? 0;
-    final unpaidCount = (dues?['unpaidCount'] as num?) ?? 0;
+    final dues = _ward?.duesSummary;
+    final isClear = dues?.isClear ?? false;
+    final totalDue = dues?.totalDue ?? 0;
+    final unpaidCount = dues?.unpaidCount ?? 0;
 
     return Scaffold(
       appBar: AppBar(
@@ -196,7 +189,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                                   ),
                                 ),
                                 StatusChip(
-                                  label: (tenant?['isActive'] == true)
+                                  label: (_ward?.isActive ?? false)
                                       ? 'active'
                                       : 'inactive',
                                 ),
@@ -251,10 +244,10 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                               'Open invoices',
                               '$unpaidCount invoice${unpaidCount == 1 ? '' : 's'}',
                             ),
-                            if (dues?['latestMonth'] != null)
+                            if (dues?.latestMonth != null)
                               _row(
                                 'Oldest open cycle',
-                                dues!['latestMonth'].toString(),
+                                dues!.latestMonth!,
                               ),
                             if (!isClear) ...[
                               const SizedBox(height: 12),
@@ -339,14 +332,11 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                             const SizedBox(height: 8),
                             _row(
                               'Relation',
-                              (_ward?['relation']?.toString() ?? '--')
-                                  .replaceAll('_', ' '),
+                              (_ward?.relation ?? '--').replaceAll('_', ' '),
                             ),
                             _row(
                               'Guardian phone',
-                              _ward?['phone']?.toString() ??
-                                  user?.phone ??
-                                  '--',
+                              _ward?.guardianPhone ?? user?.phone ?? '--',
                             ),
                           ],
                         ),
