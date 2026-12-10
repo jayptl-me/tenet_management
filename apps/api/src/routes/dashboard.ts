@@ -27,20 +27,63 @@ function monthBounds(monthStr: string): { start: Date; end: Date } {
   };
 }
 
-function isTenantActiveInMonth(
-  moveIn: Date | string | null | undefined,
-  moveOut: Date | string | null | undefined,
-  month: string,
-): boolean {
-  if (moveIn == null || moveIn === '') return false;
-  const inDate = new Date(String(moveIn));
-  if (Number.isNaN(inDate.getTime())) return false;
-  const { start, end } = monthBounds(month);
-  if (inDate > end) return false;
-  if (moveOut == null || moveOut === '') return true;
-  const outDate = new Date(String(moveOut));
-  if (Number.isNaN(outDate.getTime())) return true;
-  return outDate >= start;
+function toTimestampMs(value: Date | string | null | undefined): number | null {
+  if (value == null || value === '') return null;
+  const ms = value instanceof Date ? value.getTime() : new Date(String(value)).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+export async function computeOccupancyHistory(
+  last6Months: string[],
+  totalBeds: number,
+): Promise<Array<{ month: string; occupied: number; total: number }>> {
+  if (last6Months.length === 0) return [];
+
+  const buckets = last6Months.map((month) => {
+    const { start, end } = monthBounds(month);
+    return {
+      month,
+      start,
+      end,
+      startMs: start.getTime(),
+      endMs: end.getTime(),
+    };
+  });
+
+  let windowStart = buckets[0]!.start;
+  let windowEnd = buckets[0]!.end;
+  for (let i = 1; i < buckets.length; i++) {
+    const bucket = buckets[i]!;
+    if (bucket.startMs < windowStart.getTime()) windowStart = bucket.start;
+    if (bucket.endMs > windowEnd.getTime()) windowEnd = bucket.end;
+  }
+
+  const tenants = await Tenant.find({
+    moveInDate: { $lte: windowEnd },
+    $or: [{ moveOutDate: null }, { moveOutDate: { $gte: windowStart } }],
+  })
+    .select('moveInDate moveOutDate')
+    .lean();
+
+  const counts = Array.from<number>({ length: buckets.length }).fill(0);
+  for (const tenant of tenants) {
+    const inMs = toTimestampMs(tenant.moveInDate);
+    if (inMs === null) continue;
+    const outMs = toTimestampMs(tenant.moveOutDate);
+
+    for (let i = 0; i < buckets.length; i++) {
+      const bucket = buckets[i]!;
+      if (inMs <= bucket.endMs && (outMs === null || outMs >= bucket.startMs)) {
+        counts[i] = (counts[i] ?? 0) + 1;
+      }
+    }
+  }
+
+  return buckets.map((bucket, idx) => ({
+    month: bucket.month,
+    occupied: counts[idx] ?? 0,
+    total: totalBeds,
+  }));
 }
 
 // Invoice statuses that represent real billed demand. Drafts are working
@@ -71,21 +114,7 @@ dashboard.get('/occupancy-history', authGuard, adminOnly, async (c) => {
   }>;
   const totalBeds = allRooms.reduce((sum, r) => sum + (r.beds?.length ?? 0), 0);
 
-  const tenantsForHistory = await Tenant.find({}).select('moveInDate moveOutDate').lean();
-  const occupancyByMonth = new Map<string, number>();
-  for (const t of tenantsForHistory) {
-    for (const m of last6Months) {
-      if (isTenantActiveInMonth(t.moveInDate, t.moveOutDate, m)) {
-        occupancyByMonth.set(m, (occupancyByMonth.get(m) ?? 0) + 1);
-      }
-    }
-  }
-
-  const history = last6Months.map((month) => ({
-    month,
-    occupied: occupancyByMonth.get(month) ?? 0,
-    total: totalBeds,
-  }));
+  const history = await computeOccupancyHistory(last6Months, totalBeds);
 
   return c.json({ success: true, data: history });
 });
@@ -492,20 +521,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
   // Occupancy history: last 6 months occupied vs total beds.
   // Counts only stays overlapping each month so checkouts stop contributing
   // after their moveOutDate instead of forward-filling indefinitely.
-  const tenantsForStatsHistory = await Tenant.find({}).select('moveInDate moveOutDate').lean();
-  const occupancyByMonth = new Map<string, number>();
-  for (const t of tenantsForStatsHistory) {
-    for (const m of last6Months) {
-      if (isTenantActiveInMonth(t.moveInDate, t.moveOutDate, m)) {
-        occupancyByMonth.set(m, (occupancyByMonth.get(m) ?? 0) + 1);
-      }
-    }
-  }
-  const occupancyHistory = last6Months.map((month) => ({
-    month,
-    occupied: occupancyByMonth.get(month) ?? 0,
-    total: totalBeds,
-  }));
+  const occupancyHistory = await computeOccupancyHistory(last6Months, totalBeds);
 
   // Service health history: last 14 days of status changes
   const fourteenDaysAgo = new Date(now);
