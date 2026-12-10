@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const envSchema = z.object({
+export const envSchema = z.object({
   PORT: z.coerce.number().default(8000),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
@@ -44,6 +44,12 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /**
+   * Number of trusted reverse-proxy hops in front of the API.
+   * 0 (default): ignore X-Forwarded-For / X-Real-IP and use the socket peer IP.
+   * N > 0: extract client IP from the Nth hop from the right in X-Forwarded-For.
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
   /**
    * IANA timezone for resident-facing business dates (attendance day,
    * today's menu, check-in window). Defaults to India Standard Time.
