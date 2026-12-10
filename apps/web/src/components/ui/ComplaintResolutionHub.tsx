@@ -250,7 +250,7 @@ export function ComplaintResolutionHub({
             className="group flex flex-col justify-between p-3 text-left transition-colors duration-[var(--transition-duration)] hover:bg-[color:var(--color-success-500)]/10"
           >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--color-success-600)]">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--badge-success-text)]">
                 <CheckCircle2 className="h-3.5 w-3.5 text-[color:var(--color-success-500)]" />
                 <span>&lt; 24h</span>
               </div>
@@ -275,7 +275,7 @@ export function ComplaintResolutionHub({
             )}
           >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--color-warning-600)]">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--badge-warning-text)]">
                 <Clock className="h-3.5 w-3.5 text-[color:var(--color-warning-500)]" />
                 <span>24 - 48h</span>
               </div>
@@ -307,7 +307,7 @@ export function ComplaintResolutionHub({
             )}
           >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--color-danger-600)]">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--color-danger-text)]">
                 <AlertTriangle
                   className={clsx(
                     'h-3.5 w-3.5 text-[color:var(--color-danger-500)]',
@@ -343,16 +343,16 @@ export function ComplaintResolutionHub({
             </span>
             <div className="flex items-center gap-3 font-mono text-[10px] font-bold">
               {priority.urgent > 0 && (
-                <span className="flex items-center gap-1 text-[color:var(--color-danger-600)]">
+                <span className="flex items-center gap-1 text-[color:var(--color-danger-text)]">
                   <Flame className="h-3 w-3" />
                   {priority.urgent} Urgent
                 </span>
               )}
               {priority.high > 0 && (
-                <span className="text-[color:var(--color-warning-600)]">{priority.high} High</span>
+                <span className="text-[color:var(--badge-warning-text)]">{priority.high} High</span>
               )}
               {priority.medium > 0 && (
-                <span className="text-[color:var(--color-brand-600)]">{priority.medium} Med</span>
+                <span className="text-[color:var(--color-brand-text)]">{priority.medium} Med</span>
               )}
               {priority.low > 0 && (
                 <span className="text-[color:var(--color-text-secondary)]">{priority.low} Low</span>

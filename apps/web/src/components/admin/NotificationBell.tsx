@@ -94,7 +94,7 @@ export function NotificationBell() {
       >
         <Bell className="h-5 w-5 text-[color:var(--color-surface-700)]" />
         {unreadCount > 0 && (
-          <span className="absolute -top-2 -right-2 flex h-5 min-w-[20px] items-center justify-center rounded-[var(--radius-full)] border-[length:var(--bw-default)] border-[color:var(--border-color)] bg-[color:var(--color-danger-500)] px-1 font-mono text-[10px] font-bold text-[color:var(--color-on-danger)]">
+          <span className="absolute -top-2 -right-2 flex h-5 min-w-[20px] items-center justify-center rounded-[var(--radius-full)] border-[length:var(--bw-default)] border-[color:var(--border-color)] bg-[color:var(--color-danger-solid)] px-1 font-mono text-[10px] font-bold text-[color:var(--color-on-danger-solid)]">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
@@ -110,7 +110,7 @@ export function NotificationBell() {
             <Link
               href="/notifications?tab=history"
               onClick={() => setIsOpen(false)}
-              className="text-xs font-semibold text-[color:var(--color-brand-600)] transition-colors duration-[var(--transition-duration)] hover:underline"
+              className="text-xs font-semibold text-[color:var(--color-brand-text)] transition-colors duration-[var(--transition-duration)] hover:underline"
             >
               History
             </Link>
@@ -195,7 +195,7 @@ export function NotificationBell() {
             <Link
               href="/notifications"
               onClick={() => setIsOpen(false)}
-              className="block rounded-md px-3 py-2 text-center text-xs font-semibold text-[color:var(--color-brand-600)] transition-colors duration-[var(--transition-duration)] hover:bg-[color:var(--color-brand-50)]"
+              className="block rounded-md px-3 py-2 text-center text-xs font-semibold text-[color:var(--color-brand-text)] transition-colors duration-[var(--transition-duration)] hover:bg-[color:var(--color-brand-50)]"
             >
               Compose & Manage Broadcasts
             </Link>

@@ -27,11 +27,11 @@ const focusRing =
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary: [
-    'bg-[color:var(--color-brand-500)] text-[color:var(--color-on-brand)]',
-    'border border-[color:var(--color-brand-600)]',
+    'bg-[color:var(--color-brand-solid)] text-[color:var(--color-on-brand-solid)]',
+    'border border-[color:var(--color-brand-solid-hover)]',
     'shadow-[var(--shadow-button)]',
-    'hover:bg-[color:var(--color-brand-600)] hover:shadow-[var(--shadow-md)]',
-    'active:bg-[color:var(--color-brand-700)] active:scale-[0.98]',
+    'hover:bg-[color:var(--color-brand-solid-hover)] hover:shadow-[var(--shadow-md)]',
+    'active:bg-[color:var(--color-brand-solid-hover)] active:scale-[0.98]',
     focusRing,
   ].join(' '),
   secondary: [
@@ -43,11 +43,11 @@ const variantStyles: Record<ButtonVariant, string> = {
     focusRing,
   ].join(' '),
   danger: [
-    'bg-[color:var(--color-danger-500)] text-[color:var(--color-on-danger)]',
-    'border border-[color:var(--color-danger-600)]',
+    'bg-[color:var(--color-danger-solid)] text-[color:var(--color-on-danger-solid)]',
+    'border border-[color:var(--color-danger-solid-hover)]',
     'shadow-[var(--shadow-button)]',
-    'hover:bg-[color:var(--color-danger-600)] hover:shadow-[var(--shadow-md)]',
-    'active:bg-[color:var(--color-danger-700)] active:scale-[0.98]',
+    'hover:bg-[color:var(--color-danger-solid-hover)] hover:shadow-[var(--shadow-md)]',
+    'active:bg-[color:var(--color-danger-solid-hover)] active:scale-[0.98]',
     'focus-visible:ring-2 focus-visible:ring-[color:var(--color-danger-400)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--focus-ring-offset-bg)]',
   ].join(' '),
   ghost: [

@@ -181,7 +181,7 @@
   /* -- Cross-cutting tokens -------------------------------- */
   --color-text-primary: var(--color-surface-900);
   --color-text-secondary: var(--color-surface-600);
-  --color-text-muted: var(--color-surface-500);
+  --color-text-muted: #66605b;
   --color-text-inverted: var(--color-surface-50);
 
   /* -- Solid fills (text-bearing surfaces - guaranteed AA ink) -- */
@@ -200,6 +200,8 @@
   --color-info-solid: #2563eb;
   --color-info-solid-hover: #1d4ed8;
   --color-on-info-solid: #ffffff;
+  --color-brand-text: #92400e;
+  --color-danger-text: #b91c1c;
 
   /* -- Vivid on-fill ink (solid fills, primary buttons) -- */
   --color-on-brand: #ffffff;
@@ -476,6 +478,8 @@
   --color-info-solid: #2563eb;
   --color-info-solid-hover: #1d4ed8;
   --color-on-info-solid: #ffffff;
+  --color-brand-text: #fbbf24;
+  --color-danger-text: #fca5a5;
 
   /* -- Vivid on-fill ink (solid fills, primary buttons) -- */
   --color-on-brand: #ffffff;

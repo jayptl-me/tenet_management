@@ -52,21 +52,21 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="flex min-h-[400px] items-center justify-center p-6">
           <div className="w-full max-w-md rounded-[var(--radius-xl)] border-[length:var(--bw-default)] border-[color:var(--color-danger-300)] bg-[color:var(--color-danger-50)] p-8 text-center shadow-[var(--shadow-card)]">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border-[length:var(--bw-default)] border-[color:var(--color-danger-300)] bg-[color:var(--color-danger-100)]">
-              <AlertTriangle className="h-8 w-8 text-[color:var(--color-danger-600)]" />
+              <AlertTriangle className="h-8 w-8 text-[color:var(--color-danger-text)]" />
             </div>
-            <h2 className="font-display mb-2 text-xl font-bold text-[color:var(--color-danger-800)]">
+            <h2 className="font-display mb-2 text-xl font-bold text-[color:var(--color-danger-text)]">
               Something went wrong
             </h2>
-            <p className="font-body mb-6 text-sm leading-relaxed text-[color:var(--color-danger-600)]">
+            <p className="font-body mb-6 text-sm leading-relaxed text-[color:var(--color-danger-text)]">
               An unexpected error occurred while rendering this section. You can try refreshing the
               page, or go back to the dashboard.
             </p>
             {process.env.NODE_ENV === 'development' && this.state.error && (
               <details className="mb-6 text-left">
-                <summary className="cursor-pointer font-mono text-xs text-[color:var(--color-danger-500)]">
+                <summary className="cursor-pointer font-mono text-xs text-[color:var(--color-danger-text)]">
                   Error details (dev only)
                 </summary>
-                <pre className="mt-2 max-h-40 overflow-auto rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-[color:var(--color-danger-200)] bg-[color:var(--color-danger-50)] p-3 font-mono text-[11px] leading-relaxed text-[color:var(--color-danger-700)]">
+                <pre className="mt-2 max-h-40 overflow-auto rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-[color:var(--color-danger-200)] bg-[color:var(--color-danger-50)] p-3 font-mono text-[11px] leading-relaxed text-[color:var(--color-danger-text)]">
                   {this.state.error.message}
                   {'\n\n'}
                   {this.state.error.stack}
@@ -83,7 +83,7 @@ export class ErrorBoundary extends Component<Props, State> {
               </button>
               <Link
                 href="/dashboard"
-                className="font-display inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-[color:var(--border-color)] bg-[color:var(--color-brand-500)] px-5 py-2.5 text-sm font-bold text-[color:var(--color-on-brand)] transition-all duration-[var(--transition-duration)] ease-[var(--transition-easing)] hover:translate-[var(--hover-lift)] active:scale-[var(--active-press-scale)]"
+                className="font-display inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-[color:var(--color-brand-solid-hover)] bg-[color:var(--color-brand-solid)] px-5 py-2.5 text-sm font-bold text-[color:var(--color-on-brand-solid)] transition-all duration-[var(--transition-duration)] ease-[var(--transition-easing)] hover:translate-[var(--hover-lift)] hover:bg-[color:var(--color-brand-solid-hover)] active:scale-[var(--active-press-scale)]"
               >
                 <Home className="h-4 w-4" />
                 Go to Dashboard
@@ -108,18 +108,18 @@ export function PageErrorFallback({ reset }: { error: Error; reset: () => void }
     <div className="flex min-h-[60vh] items-center justify-center p-6">
       <div className="w-full max-w-md rounded-[var(--radius-xl)] border-[length:var(--bw-default)] border-[color:var(--color-danger-300)] bg-[color:var(--color-card-bg)] p-8 text-center shadow-[var(--shadow-card)]">
         <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border-[length:var(--bw-default)] border-[color:var(--color-danger-300)] bg-[color:var(--color-danger-100)]">
-          <AlertTriangle className="h-8 w-8 text-[color:var(--color-danger-600)]" />
+          <AlertTriangle className="h-8 w-8 text-[color:var(--color-danger-text)]" />
         </div>
         <h2 className="font-display mb-2 text-xl font-bold text-[color:var(--color-surface-900)]">
           Page Error
         </h2>
-        <p className="font-body mb-6 text-sm leading-relaxed text-[color:var(--color-surface-500)]">
+        <p className="font-body mb-6 text-sm leading-relaxed text-[color:var(--color-text-muted)]">
           This page encountered an error and could not load. Other sections of the admin panel are
           still working.
         </p>
         <button
           onClick={reset}
-          className="font-display inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-[color:var(--border-color)] bg-[color:var(--color-brand-500)] px-5 py-2.5 text-sm font-bold text-[color:var(--color-on-brand)] transition-all duration-[var(--transition-duration)] ease-[var(--transition-easing)]"
+          className="font-display inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] border-[length:var(--bw-default)] border-[color:var(--color-brand-solid-hover)] bg-[color:var(--color-brand-solid)] px-5 py-2.5 text-sm font-bold text-[color:var(--color-on-brand-solid)] transition-all duration-[var(--transition-duration)] ease-[var(--transition-easing)] hover:bg-[color:var(--color-brand-solid-hover)]"
         >
           <RefreshCw className="h-4 w-4" />
           Try Again

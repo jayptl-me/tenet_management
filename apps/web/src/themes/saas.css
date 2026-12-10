@@ -191,9 +191,9 @@
 
   /* ── Cross-cutting tokens ─────────────────────────────── */
   --color-text-primary: var(--color-surface-900);
-  /* Secondary ≈ 5.5:1 on card; muted ≈ 4.6:1 (AA body) — not surface-400 */
+  /* Secondary >= 5.5:1; muted >= 4.5:1 on card, page, and surface-100 sidebar */
   --color-text-secondary: var(--color-surface-600);
-  --color-text-muted: var(--color-surface-500);
+  --color-text-muted: #62626b;
   --color-text-inverted: var(--color-surface-50);
 
   /* ── Solid fills (text-bearing surfaces — guaranteed AA ink) ── */
@@ -203,6 +203,8 @@
   --color-danger-solid: #dc2626;
   --color-danger-solid-hover: #b91c1c;
   --color-on-danger-solid: #ffffff;
+  --color-brand-text: #4338ca;
+  --color-danger-text: #b91c1c;
   --color-success-solid: #047857;
   --color-success-solid-hover: #065f46;
   --color-on-success-solid: #ffffff;
@@ -212,6 +214,8 @@
   --color-info-solid: #2563eb;
   --color-info-solid-hover: #1d4ed8;
   --color-on-info-solid: #ffffff;
+  --color-brand-text: #4338ca;
+  --color-danger-text: #b91c1c;
 
   /* ── Vivid on-fill ink (charts & icons on the 500 fills) ── */
   --color-on-brand: #ffffff;
@@ -506,6 +510,8 @@
   --color-danger-solid: #dc2626;
   --color-danger-solid-hover: #7f1d1d;
   --color-on-danger-solid: #ffffff;
+  --color-brand-text: #a5b4fc;
+  --color-danger-text: #fca5a5;
   --color-success-solid: #03582f;
   --color-success-solid-hover: #022c22;
   --color-on-success-solid: #ffffff;
@@ -515,6 +521,8 @@
   --color-info-solid: #1d4ed8;
   --color-info-solid-hover: #1e3a8a;
   --color-on-info-solid: #ffffff;
+  --color-brand-text: #a5b4fc;
+  --color-danger-text: #fca5a5;
 
   /* ── Vivid on-fill ink (charts & icons on the 500 fills) ── */
   --color-on-brand: #ffffff;

@@ -29,7 +29,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         root.setAttribute('data-theme', settings.preset);
         root.setAttribute('data-mode', settings.mode);
         if (settings.brandColor) {
-          root.style.setProperty('--color-brand-500', settings.brandColor);
+          applyColorScaleToDOM(settings.brandColor, root);
         }
         prevThemeRef.current = `${settings.preset}-${settings.mode}-${settings.brandColor ?? ''}`;
       }

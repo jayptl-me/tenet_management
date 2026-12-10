@@ -31,17 +31,17 @@ export function ErrorState({ title, description, errorCode, onRetry, className }
     >
       <div className="flex items-start gap-4">
         <div className="mt-0.5 flex-shrink-0">
-          <AlertTriangle className="h-6 w-6 text-[color:var(--color-danger-500)]" />
+          <AlertTriangle className="h-6 w-6 text-[color:var(--color-danger-text)]" />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-base font-bold text-[color:var(--color-danger-700)]">{title}</h3>
+          <h3 className="text-base font-bold text-[color:var(--color-danger-text)]">{title}</h3>
           {description && (
-            <p className="mt-1.5 text-sm leading-relaxed text-[color:var(--color-danger-600)]">
+            <p className="mt-1.5 text-sm leading-relaxed text-[color:var(--color-danger-text)]">
               {description}
             </p>
           )}
           {errorCode && (
-            <p className="mt-2 font-mono text-[11px] font-medium tracking-wider text-[color:var(--color-danger-400)] uppercase">
+            <p className="mt-2 font-mono text-[11px] font-medium tracking-wider text-[color:var(--color-danger-text)] uppercase">
               {errorCode}
             </p>
           )}

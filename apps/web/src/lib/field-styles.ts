@@ -43,7 +43,7 @@ export const fieldLabelClass = 'text-[13px] font-semibold text-[color:var(--colo
 
 export const fieldHintClass = 'text-[11px] font-medium text-[color:var(--color-text-secondary)]';
 
-export const fieldErrorClass = 'text-[12px] font-medium text-[color:var(--color-danger-600)]';
+export const fieldErrorClass = 'text-[12px] font-medium text-[color:var(--color-danger-text)]';
 
 export const fieldHelperClass = 'text-[12px] font-medium text-[color:var(--color-text-secondary)]';
 

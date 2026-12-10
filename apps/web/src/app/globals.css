@@ -255,11 +255,21 @@
   --space-stack-gap: var(--space-3);
 
   /* ── Cross-cutting tokens ──────────────────────────────── */
-  /* Text roles — muted uses surface-500 for WCAG AA body contrast */
+  /* Text roles — muted calibrated for >= 4.5:1 WCAG AA contrast on card-bg */
   --color-text-primary: var(--color-surface-900);
   --color-text-secondary: var(--color-surface-600);
-  --color-text-muted: var(--color-surface-500);
+  --color-text-muted: #62626b;
   --color-text-inverted: var(--color-surface-50);
+
+  /* ── Solid fills (text-bearing surfaces — guaranteed AA ink) ── */
+  --color-brand-solid: #4f46e5;
+  --color-brand-solid-hover: #4338ca;
+  --color-on-brand-solid: #ffffff;
+  --color-danger-solid: #dc2626;
+  --color-danger-solid-hover: #b91c1c;
+  --color-on-danger-solid: #ffffff;
+  --color-brand-text: #4338ca;
+  --color-danger-text: #b91c1c;
 
   /* ── On-fill semantic ink ───────────────────────────────── */
   --color-on-brand: #ffffff;
@@ -434,6 +444,16 @@
   --color-field-bg-hover: var(--color-surface-200);
   --color-field-border: var(--border-color);
   --color-field-border-hover: var(--color-surface-300);
+
+  /* ── Solid fills & semantic text (dark fallback) ────────── */
+  --color-brand-solid: #4f46e5;
+  --color-brand-solid-hover: #4338ca;
+  --color-on-brand-solid: #ffffff;
+  --color-danger-solid: #dc2626;
+  --color-danger-solid-hover: #7f1d1d;
+  --color-on-danger-solid: #ffffff;
+  --color-brand-text: #a5b4fc;
+  --color-danger-text: #fca5a5;
 
   /* ── On-fill semantic ink (dark fallback) ───────────────── */
   --color-on-brand: #ffffff;

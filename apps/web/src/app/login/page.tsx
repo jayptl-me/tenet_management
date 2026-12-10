@@ -182,15 +182,15 @@ export default function AdminLoginPage() {
               className="mb-6 rounded-xl border border-(--color-danger-200) bg-(--color-danger-50) p-4"
             >
               <div className="flex items-start gap-2.5">
-                <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-(--color-danger-500)" />
+                <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-(--color-danger-text)" />
                 <div>
-                  <p className="text-13 leading-snug font-semibold text-(--color-danger-700)">
+                  <p className="text-13 leading-snug font-semibold text-(--color-danger-text)">
                     {error}
                   </p>
                   {error.includes('Flutter') ||
                   error.includes('Tenant') ||
                   error.includes('Guardian') ? (
-                    <p className="text-2xs mt-1.5 font-medium text-(--color-danger-600)">
+                    <p className="text-2xs mt-1.5 font-medium text-(--color-danger-text)">
                       Use the Flutter app under /mobile (web or mobile) for resident portals.
                     </p>
                   ) : null}
@@ -251,7 +251,7 @@ export default function AdminLoginPage() {
                   setForgotEmail('');
                   setForgotOpen(true);
                 }}
-                className="text-2xs font-semibold text-(--color-brand-600) underline-offset-2 transition-colors hover:text-(--color-brand-700) hover:underline"
+                className="text-2xs font-semibold text-(--color-brand-text) underline-offset-2 transition-colors hover:underline"
               >
                 Forgot password?
               </button>
@@ -391,8 +391,8 @@ export default function AdminLoginPage() {
                   </p>
 
                   {forgotError && (
-                    <div className="flex items-start gap-2 rounded-xl border border-(--color-danger-200) bg-(--color-danger-50) p-3 text-xs text-(--color-danger-700)">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-(--color-danger-500)" />
+                    <div className="flex items-start gap-2 rounded-xl border border-(--color-danger-200) bg-(--color-danger-50) p-3 text-xs text-(--color-danger-text)">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-(--color-danger-text)" />
                       <span>{forgotError}</span>
                     </div>
                   )}

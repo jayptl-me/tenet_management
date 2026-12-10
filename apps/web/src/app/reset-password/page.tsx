@@ -93,7 +93,7 @@ function ResetPasswordForm() {
         </div>
 
         {!token ? (
-          <div className="flex items-center gap-2 rounded-lg bg-(--color-danger-50) p-3 text-sm text-(--color-danger-700)">
+          <div className="flex items-center gap-2 rounded-lg bg-(--color-danger-50) p-3 text-sm text-(--color-danger-text)">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>Invalid or missing reset token. Please request a new password reset.</span>
           </div>
@@ -117,7 +117,7 @@ function ResetPasswordForm() {
             />
 
             {errorMsg && (
-              <div className="flex items-center gap-2 rounded-lg bg-(--color-danger-50) p-3 text-sm text-(--color-danger-700)">
+              <div className="flex items-center gap-2 rounded-lg bg-(--color-danger-50) p-3 text-sm text-(--color-danger-text)">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>{errorMsg}</span>
               </div>
@@ -130,7 +130,7 @@ function ResetPasswordForm() {
         )}
 
         <p className="text-center text-xs text-(--color-text-muted)">
-          <Link href="/login" className="text-(--color-brand-500) hover:underline">
+          <Link href="/login" className="text-(--color-brand-text) hover:underline">
             Back to login
           </Link>
         </p>

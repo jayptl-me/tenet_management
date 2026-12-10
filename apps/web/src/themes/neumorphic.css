@@ -206,6 +206,8 @@
   --color-info-solid: #3a5fcc;
   --color-info-solid-hover: #2c49b0;
   --color-on-info-solid: #ffffff;
+  --color-brand-text: #374199;
+  --color-danger-text: #ab1f3f;
 
   /* ── Vivid on-fill ink (charts & icons on the 500 fills) ── */
   --color-on-brand: #ffffff;
@@ -497,6 +499,8 @@
   --color-info-solid: #3a5fcc;
   --color-info-solid-hover: #2c49b0;
   --color-on-info-solid: #ffffff;
+  --color-brand-text: #9ba2ff;
+  --color-danger-text: #f5a3b3;
 
   /* ── Vivid on-fill ink (charts & icons on the 500 fills) ── */
   --color-on-brand: #1e1f28;
