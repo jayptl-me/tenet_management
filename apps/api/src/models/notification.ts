@@ -51,6 +51,7 @@ const notificationSchema = new Schema<INotificationDocument>(
         'emergency',
         'meal_feedback',
         'kyc_uploaded',
+        'attendance_anomaly',
       ],
       required: [true, 'Notification type is required'],
     },

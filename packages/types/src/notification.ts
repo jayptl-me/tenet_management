@@ -8,7 +8,8 @@ export type INotificationType =
   | 'welcome'
   | 'emergency'
   | 'meal_feedback'
-  | 'kyc_uploaded';
+  | 'kyc_uploaded'
+  | 'attendance_anomaly';
 
 export interface INotification {
   id: string;

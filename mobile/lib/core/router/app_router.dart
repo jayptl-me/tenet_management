@@ -9,6 +9,7 @@ import '../../features/guardian/presentation/guardian_shell.dart';
 import '../../features/guardian/presentation/ward_attendance_screen.dart';
 import '../../features/guardian/presentation/ward_screen.dart';
 import '../../features/guardian/presentation/guardian_notices_screen.dart';
+import '../../features/guardian/presentation/guardian_notifications_screen.dart';
 import '../../features/guardian/presentation/guardian_profile_screen.dart';
 import '../../features/tenant/presentation/complaint_detail_screen.dart';
 import '../../features/tenant/presentation/complaints_screen.dart';
@@ -249,6 +250,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/guardian/profile',
         builder: (_, __) => const GuardianProfileScreen(),
+      ),
+      GoRoute(
+        path: '/guardian/notifications',
+        builder: (_, __) => const GuardianNotificationsScreen(),
       ),
 
       // ── Visitor portal (tenant-owned) ───────────────────

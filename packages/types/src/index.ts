@@ -223,3 +223,11 @@ export type {
 
 // ── Health ─────────────────────────────────────────────
 export type { HealthDbStatus, HealthOverallStatus, IHealthResponse } from './health';
+
+// ── Portal Alerts ──────────────────────────────────────
+export type {
+  PortalAlertSeverity,
+  PortalAlertCategory,
+  IPortalAlert,
+  IPortalAlertsSummary,
+} from './portal';

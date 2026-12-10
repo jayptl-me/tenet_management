@@ -90,5 +90,64 @@ void main() {
       expect(notices.length, 1);
       expect(notices.first['title'], 'PG Annual General Meeting');
     });
+
+    test('unreadNotificationCount parses unread count', () async {
+      dioAdapter.onGet(
+        '/notifications/unread-count',
+        (server) => server.reply(200, {
+          'success': true,
+          'data': {'count': 4},
+        }),
+      );
+
+      final count = await repository.unreadNotificationCount();
+      expect(count, 4);
+    });
+
+    test('myNotifications fetches and derives read state', () async {
+      dioAdapter.onGet(
+        '/notifications',
+        (server) => server.reply(200, {
+          'success': true,
+          'data': [
+            {
+              'id': 'notif-1',
+              'title': 'Emergency Alert',
+              'body': 'Water tank maintenance',
+              'type': 'emergency',
+              'unreadBy': ['guardian-1'],
+            },
+            {
+              'id': 'notif-2',
+              'title': 'Old Notice',
+              'body': 'Already read',
+              'type': 'announcement',
+              'unreadBy': [],
+            },
+          ],
+        }),
+      );
+
+      final rows = await repository.myNotifications(userId: 'guardian-1');
+      expect(rows.length, 2);
+      expect(rows[0]['isRead'], false);
+      expect(rows[1]['isRead'], true);
+    });
+
+    test('markNotificationRead and markAllNotificationsRead call patch endpoints', () async {
+      dioAdapter.onPatch(
+        '/notifications/notif-1/read',
+        (server) => server.reply(200, {'success': true}),
+        data: const {},
+      );
+      dioAdapter.onPatch(
+        '/notifications/read-all',
+        (server) => server.reply(200, {'success': true}),
+        data: const {},
+      );
+
+      await repository.markNotificationRead('notif-1');
+      await repository.markAllNotificationsRead();
+    });
   });
 }

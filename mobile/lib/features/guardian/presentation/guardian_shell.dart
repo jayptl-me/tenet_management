@@ -72,6 +72,14 @@ class GuardianShell extends ConsumerWidget {
                 },
               ),
               ListTile(
+                leading: const Icon(Icons.notifications_outlined),
+                title: const Text('Notifications'),
+                onTap: () {
+                  Navigator.pop(context);
+                  context.push('/guardian/notifications');
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.person_outline),
                 title: const Text('My Profile'),
                 onTap: () {

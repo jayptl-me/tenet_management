@@ -4,6 +4,8 @@ import { Notification, type INotificationDocument } from '../models/notification
 import { User, type IUserDocument } from '../models/user.js';
 import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
+import { Guardian } from '../models/guardian.js';
+import { AppConfig } from '../models/appConfig.js';
 import { publishToNtfy, buildClickUrl } from '../lib/ntfy.js';
 import { broadcast } from '../lib/eventBus.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
@@ -16,6 +18,7 @@ const NotifModel = Notification as any;
 const UserModel = User as any;
 const TenantModel = Tenant as any;
 const RoomModel = Room as any;
+const GuardianModel = Guardian as any;
 
 interface CreateNotificationOptions extends INotificationCreate {
   senderId?: string;
@@ -34,22 +37,71 @@ export type ListNotificationOptions = {
 };
 
 /**
+ * Resolve linked active guardian user records for a set of tenant user IDs.
+ * Respects AppConfig.features.guardianPortalEnabled (defaults to true).
+ */
+async function resolveGuardianUsersForTenantUserIds(
+  tenantUserIds: mongoose.Types.ObjectId[],
+): Promise<IUserDocument[]> {
+  if (tenantUserIds.length === 0) return [];
+  const config = await AppConfig.findOne().select('features').lean();
+  const guardianPortalEnabled =
+    (config as { features?: { guardianPortalEnabled?: boolean } } | null)?.features
+      ?.guardianPortalEnabled ?? true;
+  if (!guardianPortalEnabled) return [];
+
+  const tenants = await TenantModel.find({
+    userId: { $in: tenantUserIds },
+    isActive: true,
+  })
+    .select('_id')
+    .exec();
+  const tenantIds = tenants.map((t: any) => t._id);
+  if (tenantIds.length === 0) return [];
+
+  const guardians = await GuardianModel.find({
+    tenantId: { $in: tenantIds },
+    isActive: true,
+  })
+    .select('userId')
+    .exec();
+  const guardianUserIds = guardians.map((g: any) => g.userId);
+  if (guardianUserIds.length === 0) return [];
+
+  return UserModel.find({
+    _id: { $in: guardianUserIds },
+    isActive: true,
+    role: 'guardian',
+  })
+    .select('_id +ntfyTopic')
+    .exec();
+}
+
+/**
  * Resolve target user IDs based on targetType and targetIds.
  * F3: targetType `all` is residents only (active users with role tenant).
+ * For `emergency` and `attendance_anomaly` notifications, also fans out to
+ * linked active guardians when `guardianPortalEnabled` is enabled.
  */
 async function resolveTargetUsers(
   targetType: string,
   targetIds: string[],
+  type?: INotificationType,
 ): Promise<IUserDocument[]> {
+  let primaryUsers: IUserDocument[] = [];
   switch (targetType) {
     case 'all': {
       // Product intent: broadcast announcements to residents, not admins/guardians.
-      return UserModel.find({ isActive: true, role: 'tenant' }).select('_id +ntfyTopic').exec();
-    }
-    case 'individual': {
-      return UserModel.find({ _id: { $in: targetIds }, isActive: true })
+      primaryUsers = await UserModel.find({ isActive: true, role: 'tenant' })
         .select('_id +ntfyTopic')
         .exec();
+      break;
+    }
+    case 'individual': {
+      primaryUsers = await UserModel.find({ _id: { $in: targetIds }, isActive: true })
+        .select('_id +ntfyTopic')
+        .exec();
+      break;
     }
     case 'floor': {
       const rooms = await RoomModel.find({ floorId: { $in: targetIds } })
@@ -60,22 +112,105 @@ async function resolveTargetUsers(
         .select('userId')
         .exec();
       const userIds = tenants.map((t: any) => t.userId);
-      return UserModel.find({ _id: { $in: userIds }, isActive: true })
+      primaryUsers = await UserModel.find({ _id: { $in: userIds }, isActive: true })
         .select('_id +ntfyTopic')
         .exec();
+      break;
     }
     case 'room': {
       const tenants = await TenantModel.find({ roomId: { $in: targetIds }, isActive: true })
         .select('userId')
         .exec();
       const userIds = tenants.map((t: any) => t.userId);
-      return UserModel.find({ _id: { $in: userIds }, isActive: true })
+      primaryUsers = await UserModel.find({ _id: { $in: userIds }, isActive: true })
+        .select('_id +ntfyTopic')
+        .exec();
+      break;
+    }
+    default:
+      primaryUsers = [];
+  }
+
+  const shouldFanOutGuardians = type === 'emergency' || type === 'attendance_anomaly';
+  if (!shouldFanOutGuardians) {
+    return primaryUsers;
+  }
+
+  let guardianUsers: IUserDocument[] = [];
+  if (targetType === 'all') {
+    const config = await AppConfig.findOne().select('features').lean();
+    const guardianPortalEnabled =
+      (config as { features?: { guardianPortalEnabled?: boolean } } | null)?.features
+        ?.guardianPortalEnabled ?? true;
+    if (guardianPortalEnabled) {
+      guardianUsers = await UserModel.find({ isActive: true, role: 'guardian' })
         .select('_id +ntfyTopic')
         .exec();
     }
-    default:
-      return [];
+  } else {
+    const primaryIds = primaryUsers.map((u) => u._id as mongoose.Types.ObjectId);
+    guardianUsers = await resolveGuardianUsersForTenantUserIds(primaryIds);
   }
+
+  if (guardianUsers.length === 0) {
+    return primaryUsers;
+  }
+
+  const deduped = new Map<string, IUserDocument>();
+  for (const u of [...primaryUsers, ...guardianUsers]) {
+    deduped.set(String(u._id), u);
+  }
+  return Array.from(deduped.values());
+}
+
+/**
+ * Notify active linked guardians when a ward has an attendance anomaly
+ * (e.g. marked absent or not_returned).
+ */
+export async function notifyGuardiansOfAttendanceAnomaly(options: {
+  tenantId: string;
+  date: string;
+  status: 'absent' | 'not_returned';
+  notes?: string;
+  wardName?: string;
+}): Promise<INotificationDocument | null> {
+  const config = await AppConfig.findOne().select('features').lean();
+  const features = (config as { features?: Record<string, boolean> } | null)?.features;
+  const guardianPortalEnabled = features?.guardianPortalEnabled ?? true;
+  if (!guardianPortalEnabled) return null;
+
+  const guardians = await GuardianModel.find({
+    tenantId: options.tenantId,
+    isActive: true,
+  })
+    .select('userId')
+    .exec();
+
+  const guardianUserIds = guardians.map((g: any) => String(g.userId)).filter(Boolean);
+  if (guardianUserIds.length === 0) return null;
+
+  const wardLabel = options.wardName?.trim() || 'Your ward';
+  const statusLabel = options.status === 'not_returned' ? 'not returned' : 'absent';
+  const title =
+    options.status === 'not_returned'
+      ? `Ward Not Returned (${options.date})`
+      : `Ward Marked Absent (${options.date})`;
+  const notesSuffix = options.notes?.trim() ? ` Note: ${options.notes.trim()}` : '';
+  const body = `${wardLabel} was marked ${statusLabel} on ${options.date}.${notesSuffix}`;
+
+  return createNotification({
+    targetType: 'individual',
+    targetIds: guardianUserIds,
+    title,
+    body,
+    type: 'attendance_anomaly',
+    data: {
+      tenantId: options.tenantId,
+      date: options.date,
+      status: options.status,
+    },
+    sendPush: true,
+  });
 }
 
 /**
@@ -86,7 +221,7 @@ export async function createNotification(
 ): Promise<INotificationDocument> {
   const { targetType, targetIds = [], title, body, type, data = {}, sendPush = true } = options;
 
-  const targetUsers = await resolveTargetUsers(targetType, targetIds);
+  const targetUsers = await resolveTargetUsers(targetType, targetIds, type);
   const recipientIds = targetUsers.map((u) => u._id);
 
   const doc = await NotifModel.create({

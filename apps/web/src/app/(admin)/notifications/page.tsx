@@ -77,6 +77,7 @@ const typeIconsMap: Record<INotificationType, React.ReactNode> = {
   welcome: <Waves className="h-4 w-4" />,
   meal_feedback: <Utensils className="h-4 w-4" />,
   kyc_uploaded: <FileCheck className="h-4 w-4" />,
+  attendance_anomaly: <AlertTriangle className="h-4 w-4 text-(--color-warning-500)" />,
 };
 
 const typeOptions: { value: INotificationType; label: string }[] = [

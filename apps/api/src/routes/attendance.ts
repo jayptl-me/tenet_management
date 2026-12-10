@@ -11,6 +11,8 @@ import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../l
 import { requireFeature } from '../middleware/featureFlags.js';
 import { todayInTZ, currentHourInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { notifyGuardiansOfAttendanceAnomaly } from '../services/notification.service.js';
+import { logger } from '../lib/logger.js';
 import type mongoose from 'mongoose';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
@@ -268,6 +270,23 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
         method: body.method,
       },
     });
+
+    if (body.status === 'absent' || body.status === 'not_returned') {
+      const tenantUser = await User.findById(
+        (tenant as unknown as { userId?: unknown }).userId,
+      )
+        .select('name')
+        .lean();
+      notifyGuardiansOfAttendanceAnomaly({
+        tenantId: body.tenantId,
+        date: body.date,
+        status: body.status,
+        notes: body.notes,
+        wardName: (tenantUser as { name?: string } | null)?.name,
+      }).catch((err) => {
+        logger.error({ err, tenantId: body.tenantId }, 'Failed to notify guardians of attendance anomaly');
+      });
+    }
 
     return c.json(
       { success: true, data: mapRecord(record as unknown as Record<string, unknown>) },
@@ -660,6 +679,7 @@ attendance.put(
     const existing = await AttendanceRecord.findById(id);
     if (!existing) return notFound(c, 'Attendance record');
 
+    const previousStatus = existing.status;
     const dateStr = body.date ?? existing.date;
     if (body.date !== undefined) existing.date = body.date;
     if (body.status !== undefined) existing.status = body.status;
@@ -677,6 +697,26 @@ attendance.put(
     }
 
     await existing.save();
+
+    if (
+      body.status &&
+      body.status !== previousStatus &&
+      (body.status === 'absent' || body.status === 'not_returned')
+    ) {
+      const tenantDoc = await Tenant.findById(existing.tenantId)
+        .populate('userId', 'name')
+        .lean();
+      const wardUser = (tenantDoc as { userId?: { name?: string } } | null)?.userId;
+      notifyGuardiansOfAttendanceAnomaly({
+        tenantId: existing.tenantId.toString(),
+        date: dateStr,
+        status: body.status,
+        notes: existing.notes,
+        wardName: wardUser?.name,
+      }).catch((err) => {
+        logger.error({ err, tenantId: existing.tenantId.toString() }, 'Failed to notify guardians of attendance anomaly');
+      });
+    }
 
     const authUser = c.get('user');
     writeAuditLog({

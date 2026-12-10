@@ -6,6 +6,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../shared/providers/portal_alert_stream_provider.dart';
+import '../../shared/widgets/portal_alert_banners.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/guardian_repository.dart';
 
@@ -39,7 +41,11 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
       _featureDisabled = false;
     });
     try {
-      final ward = await ref.read(guardianRepositoryProvider).ward();
+      final results = await Future.wait([
+        ref.read(guardianRepositoryProvider).ward(),
+        ref.read(portalAlertStreamProvider.notifier).refresh(),
+      ]);
+      final ward = results[0] as Map<String, dynamic>?;
       if (!mounted) return;
       setState(() {
         _ward = ward;
@@ -77,6 +83,8 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
+    final alertState = ref.watch(portalAlertStreamProvider);
+    final unreadCount = alertState.unreadCount;
     final cs = Theme.of(context).colorScheme;
     final tenant = _ward?['tenant'] as Map?;
     final tenantUser = tenant?['user'] as Map?;
@@ -99,18 +107,35 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
       appBar: AppBar(
         title: const Text('Ward overview'),
         actions: [
+          LiveConnectionChip(status: alertState.status),
+          IconButton(
+            tooltip: 'Notifications',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => context.push('/guardian/notifications'),
+            icon: Badge(
+              isLabelVisible: unreadCount > 0,
+              label: Text(
+                unreadCount > 99 ? '99+' : '$unreadCount',
+                style: const TextStyle(fontSize: 10),
+              ),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+          ),
           IconButton(
             tooltip: 'My Profile',
+            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.person_outline),
             onPressed: () => context.push('/guardian/profile'),
           ),
           IconButton(
             onPressed: _load,
+            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
           ),
           IconButton(
             tooltip: 'Sign out',
+            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.logout),
             onPressed: () => _confirmSignOut(context),
           ),
@@ -140,7 +165,11 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  if (_error != null) ErrorBanner(message: _error!),
+                  if (_error != null) ...[
+                    ErrorBanner(message: _error!),
+                    const SizedBox(height: 12),
+                  ],
+                  const PortalAlertBannerStack(),
                   if (_loading)
                     const SkeletonList(cardCount: 3, height: 110)
                   else if (_ward == null)

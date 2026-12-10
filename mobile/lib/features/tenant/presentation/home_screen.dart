@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/config/app_features.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../shared/providers/portal_alert_stream_provider.dart';
+import '../../shared/widgets/portal_alert_banners.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/tenant_repository.dart';
 
@@ -21,7 +23,6 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
   String? _error;
   List<Map<String, dynamic>> _invoices = [];
   List<Map<String, dynamic>> _complaints = [];
-  int _unreadCount = 0;
   Map<String, dynamic>? _profile;
 
   @override
@@ -48,16 +49,15 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
       final results = await Future.wait([
         repo.myInvoices(),
         repo.myComplaints(),
-        repo.unreadNotificationCount().catchError((_) => 0),
         profileFuture,
+        ref.read(portalAlertStreamProvider.notifier).refresh(),
       ]);
       if (!mounted) return;
       setState(() {
         _invoices = (results[0] as List<Map<String, dynamic>>).take(5).toList();
         _complaints =
             (results[1] as List<Map<String, dynamic>>).take(5).toList();
-        _unreadCount = results[2] as int;
-        _profile = results[3] as Map<String, dynamic>?;
+        _profile = results[2] as Map<String, dynamic>?;
         _loading = false;
       });
     } catch (e) {
@@ -74,18 +74,21 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
     final user = ref.watch(authProvider).user;
     final features =
         ref.watch(appFeaturesProvider).valueOrNull ?? const AppFeatures();
+    final alertState = ref.watch(portalAlertStreamProvider);
+    final unreadCount = alertState.unreadCount;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Home'),
         actions: [
+          LiveConnectionChip(status: alertState.status),
           IconButton(
             tooltip: 'Notifications',
             onPressed: () => context.go('/tenant/notifications'),
             icon: Badge(
-              isLabelVisible: _unreadCount > 0,
+              isLabelVisible: unreadCount > 0,
               label: Text(
-                _unreadCount > 99 ? '99+' : '$_unreadCount',
+                unreadCount > 99 ? '99+' : '$unreadCount',
                 style: const TextStyle(fontSize: 10),
               ),
               child: const Icon(Icons.notifications_outlined),
@@ -174,6 +177,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
               ErrorBanner(message: _error!),
               const SizedBox(height: 12),
             ],
+            const PortalAlertBannerStack(),
             Wrap(
               spacing: 8,
               runSpacing: 8,

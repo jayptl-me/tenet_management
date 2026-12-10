@@ -82,6 +82,7 @@ const createSchema = z.object({
     'emergency',
     'meal_feedback',
     'kyc_uploaded',
+    'attendance_anomaly',
   ]),
   data: z.record(z.string(), z.string()).optional().default({}),
   sendPush: z.boolean().optional().default(true),
@@ -174,6 +175,8 @@ const updateSchema = z.strictObject({
       'welcome',
       'emergency',
       'meal_feedback',
+      'kyc_uploaded',
+      'attendance_anomaly',
     ])
     .optional(),
   targetType: z.enum(['all', 'individual', 'room', 'floor']).optional(),
