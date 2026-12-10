@@ -42,6 +42,11 @@ import { getPgUpiConfig } from '../lib/upi.js';
 import { logger } from '../lib/logger.js';
 import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import { getInvoiceBalance } from '../services/payment-status.service.js';
+import {
+  isTrustedCloudinaryDocumentUrl,
+  isTrustedMediaUrl,
+  optionalTrustedMediaUrlSchema,
+} from '../lib/urlValidation.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -122,8 +127,8 @@ const createTenantSchema = z.strictObject({
   monthlyRent: z.number().min(1000).max(50000),
   depositPaid: z.number().min(0).optional(),
   emergencyContact: emergencyContactSchema.optional(),
-  aadhaarUrl: z.string().url().optional(),
-  photoUrl: z.string().url().optional(),
+  aadhaarUrl: optionalTrustedMediaUrlSchema,
+  photoUrl: optionalTrustedMediaUrlSchema,
   enquiryId: z.string().optional(),
   verificationProfile: verificationProfileSchema.optional(),
 });
@@ -1234,18 +1239,21 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
   if (!tenant) return notFound(c, 'Tenant');
 
   if (docType === 'photo') {
-    const photoUrl = tenant.documents?.photoUrl;
-    if (!photoUrl) {
+    const rawPhotoUrl = tenant.documents?.photoUrl?.trim();
+    if (!rawPhotoUrl) {
       return notFound(c, 'Profile photo');
     }
+    if (!isTrustedMediaUrl(rawPhotoUrl)) {
+      return badRequest(c, 'Stored profile photo URL is not from a trusted host');
+    }
     if (c.req.query('redirect') === 'true') {
-      return c.redirect(photoUrl);
+      return c.redirect(rawPhotoUrl);
     }
     return c.json({
       success: true,
       data: {
         docType: 'photo',
-        url: photoUrl,
+        url: rawPhotoUrl,
         isVerified: tenant.documents?.isVerified ?? false,
       },
     });
@@ -1253,7 +1261,7 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
 
   // Identity document (aadhaar, passport, voter_id, driving_license, or general 'id')
   const publicId = tenant.documents?.idPublicId || tenant.documents?.aadhaarPublicId;
-  const rawUrl = tenant.documents?.idUrl || tenant.documents?.aadhaarUrl;
+  const rawUrl = (tenant.documents?.idUrl || tenant.documents?.aadhaarUrl)?.trim();
   if (!publicId && !rawUrl) {
     return notFound(c, 'Identity document');
   }
@@ -1279,6 +1287,13 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
       },
       500,
     );
+  }
+
+  const isValidDocumentUrl = publicId
+    ? isTrustedCloudinaryDocumentUrl(signedUrl)
+    : isTrustedMediaUrl(signedUrl);
+  if (!isValidDocumentUrl) {
+    return badRequest(c, 'Stored document URL is not from a trusted host');
   }
 
   if (c.req.query('redirect') === 'true') {
@@ -1339,10 +1354,11 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
   const upiConfig = await getPgUpiConfig();
 
   // If photo is stored in authenticated mode, generate a temporary signed URL
-  let photoUrl = t.documents?.photoUrl;
+  let photoUrl = t.documents?.photoUrl?.trim();
   if (t.documents?.photoPublicId && !photoUrl) {
     photoUrl = generatePrivateDocumentUrl(t.documents.photoPublicId, 'jpg', 3600);
   }
+  const safePhotoUrl = photoUrl && isTrustedMediaUrl(photoUrl) ? photoUrl : undefined;
 
   const pdfProps = {
     tenant: {
@@ -1358,7 +1374,7 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
       moveInDate: t.moveInDate ? new Date(t.moveInDate).toISOString() : new Date().toISOString(),
       monthlyRent: t.monthlyRent || 0,
       depositPaid: t.depositPaid || 0,
-      photoUrl: photoUrl || undefined,
+      photoUrl: safePhotoUrl,
     },
     pg: {
       name: upiConfig.upiPayeeName || 'Tenet PG Living',

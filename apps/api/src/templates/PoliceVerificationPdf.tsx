@@ -1,5 +1,6 @@
 import React from 'react';
 import { Document, Page, View, Text, StyleSheet, Image } from '@react-pdf/renderer';
+import { isTrustedMediaUrl } from '../lib/urlValidation.js';
 
 // ── Styles ──────────────────────────────────────────────
 const styles = StyleSheet.create({
@@ -276,7 +277,7 @@ export function PoliceVerificationPdf({
 
           {/* Photo Box */}
           <View style={styles.photoBox}>
-            {tenant.photoUrl ? (
+            {tenant.photoUrl && isTrustedMediaUrl(tenant.photoUrl) ? (
               <Image src={tenant.photoUrl} style={styles.photoImage} />
             ) : (
               <Text style={styles.photoPlaceholderText}>Affix Recent Passport Photo Here</Text>

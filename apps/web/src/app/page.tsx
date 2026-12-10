@@ -30,6 +30,7 @@ import { motion } from 'motion/react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { normalizeInPhone } from '@/lib/phone';
+import { isSafeGoogleMapsEmbedUrl, isSafePublicHttpsUrl } from '@/lib/url-validation';
 import { fadeInUp, staggerContainer, fadeScaleIn } from '@/lib/animations';
 import type { IAppConfigPublic } from '@pg/types';
 
@@ -213,8 +214,24 @@ export default function LandingPage() {
             'Highly recommend! The management is very responsive, and the amenities are well-maintained.',
         },
       ];
-  const mapsEmbedUrl = config?.googleMapsEmbedUrl;
-  const social = config?.socialLinks;
+  const rawMapsEmbedUrl = config?.googleMapsEmbedUrl;
+  const mapsEmbedUrl = isSafeGoogleMapsEmbedUrl(rawMapsEmbedUrl)
+    ? rawMapsEmbedUrl.trim()
+    : undefined;
+  const rawSocial = config?.socialLinks;
+  const social = rawSocial
+    ? {
+        instagram: isSafePublicHttpsUrl(rawSocial.instagram)
+          ? rawSocial.instagram.trim()
+          : undefined,
+        facebook: isSafePublicHttpsUrl(rawSocial.facebook) ? rawSocial.facebook.trim() : undefined,
+        whatsapp: isSafePublicHttpsUrl(rawSocial.whatsapp) ? rawSocial.whatsapp.trim() : undefined,
+        youtube: isSafePublicHttpsUrl(rawSocial.youtube) ? rawSocial.youtube.trim() : undefined,
+      }
+    : undefined;
+  const hasSocialLinks = Boolean(
+    social?.instagram || social?.facebook || social?.whatsapp || social?.youtube,
+  );
   const heroBgUrl = config?.heroImageUrl;
 
   const handleEnquireClick = (sharingType: string) => {
@@ -767,6 +784,8 @@ export default function LandingPage() {
                     title="Google Maps Location"
                     src={mapsEmbedUrl}
                     className="h-full w-full border-none"
+                    sandbox="allow-scripts allow-same-origin"
+                    referrerPolicy="no-referrer"
                     allowFullScreen
                     loading="lazy"
                   />
@@ -893,7 +912,7 @@ export default function LandingPage() {
               &copy; {new Date().getFullYear()} {pgName}. All rights reserved.
             </p>
           </div>
-          {social && (
+          {hasSocialLinks && social && (
             <div className="mt-4 flex justify-center gap-4 border-t border-t-(--color-surface-700) pt-4">
               {social.instagram && (
                 <a

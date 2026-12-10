@@ -5,6 +5,10 @@ import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { AppConfig, DEFAULT_AMENITY_DEFINITIONS } from '../models/appConfig.js';
 import { verifyAccessToken } from '../lib/jwt.js';
+import {
+  optionalGoogleMapsEmbedUrlSchema,
+  optionalPublicHttpsUrlSchema,
+} from '../lib/urlValidation.js';
 import chroma from 'chroma-js';
 
 const appConfig = new Hono();
@@ -44,13 +48,13 @@ const appConfigUpdateSchema = z.object({
   upiPayeeName: z.string().optional(),
   socialLinks: z
     .object({
-      facebook: z.string().optional(),
-      instagram: z.string().optional(),
-      whatsapp: z.string().optional(),
-      youtube: z.string().optional(),
+      facebook: optionalPublicHttpsUrlSchema,
+      instagram: optionalPublicHttpsUrlSchema,
+      whatsapp: optionalPublicHttpsUrlSchema,
+      youtube: optionalPublicHttpsUrlSchema,
     })
     .optional(),
-  googleMapsEmbedUrl: z.string().optional(),
+  googleMapsEmbedUrl: optionalGoogleMapsEmbedUrlSchema,
   amenities: z.array(z.string()).optional(),
   roomPricing: z
     .object({
