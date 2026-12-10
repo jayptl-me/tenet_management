@@ -314,10 +314,10 @@ auth.post(
     user.passwordResetExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
     await user.save();
 
-    const { sent, resetUrl } = await sendPasswordResetEmail(email, resetToken, user.name);
+    const { sent } = await sendPasswordResetEmail(email, resetToken, user.name);
 
     if (!sent) {
-      logger.info({ email, resetUrl }, 'Password reset — email unavailable, URL logged');
+      logger.warn({ email }, 'Password reset email could not be delivered');
     }
 
     return c.json({

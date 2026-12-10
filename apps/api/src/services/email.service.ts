@@ -20,23 +20,26 @@ function getClient(): Resend | null {
 
 /**
  * Send a password reset email with a reset link.
- * Falls back to logging the reset URL when Resend is unavailable.
+ * Logs reset URL only at debug level in development when Resend is unavailable.
  */
 export async function sendPasswordResetEmail(
   email: string,
   resetToken: string,
   name: string,
-): Promise<{ sent: boolean; resetUrl: string }> {
+): Promise<{ sent: boolean }> {
   const resetUrl = `${env.FRONTEND_URL}/reset-password?token=${resetToken}`;
   const client = getClient();
 
   if (!client) {
-    // Fallback: log the reset URL so admin can use it in dev
-    logger.info(
-      { email, resetUrl },
-      'Password reset requested (email not sent — Resend unavailable)',
-    );
-    return { sent: false, resetUrl };
+    if (env.NODE_ENV === 'development') {
+      logger.debug(
+        { email, resetUrl },
+        'Password reset requested (email not sent — Resend unavailable)',
+      );
+    } else {
+      logger.warn({ email }, 'Password reset requested (email not sent — Resend unavailable)');
+    }
+    return { sent: false };
   }
 
   try {
@@ -58,9 +61,20 @@ export async function sendPasswordResetEmail(
     });
 
     logger.info({ email }, 'Password reset email sent');
-    return { sent: true, resetUrl };
+    return { sent: true };
   } catch (err) {
-    logger.error({ err, email }, 'Failed to send password reset email');
-    return { sent: false, resetUrl };
+    const rawMessage = err instanceof Error ? err.message : 'Unknown email delivery error';
+    const safeMessage = rawMessage
+      .replaceAll(resetUrl, '[REDACTED]')
+      .replaceAll(resetToken, '[REDACTED]');
+    logger.error(
+      {
+        email,
+        errorName: err instanceof Error ? err.name : 'Error',
+        errorMessage: safeMessage,
+      },
+      'Failed to send password reset email',
+    );
+    return { sent: false };
   }
 }

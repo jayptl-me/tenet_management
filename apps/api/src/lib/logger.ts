@@ -10,7 +10,19 @@ const logger = pino({
           target: 'pino-pretty',
           options: { colorize: true, translateTime: 'SYS:HH:MM:ss' },
         },
-  redact: ['password', 'passwordHash', 'token', 'secret', 'apiKey', '*.password', '*.secret'],
+  redact: [
+    'password',
+    'passwordHash',
+    'token',
+    'secret',
+    'apiKey',
+    'resetUrl',
+    'resetToken',
+    '*.password',
+    '*.secret',
+    '*.resetUrl',
+    '*.resetToken',
+  ],
 });
 
 export { logger };
