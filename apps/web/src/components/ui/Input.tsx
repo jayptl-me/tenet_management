@@ -3,6 +3,7 @@
 import { forwardRef, useState, useId, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { Eye, EyeOff, X } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 import {
   fieldControlBase,
   fieldControlBorderError,
@@ -94,7 +95,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
               fieldControlBase,
               error ? fieldControlBorderError : fieldControlBorderOk,
               leftIcon && 'pl-9',
-              (rightIcon || isPassword) && 'pr-9',
+              isPassword || showClear ? 'pr-11' : rightIcon && 'pr-9',
               className,
             )}
             aria-invalid={error ? true : undefined}
@@ -106,27 +107,33 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           />
 
           {isPassword && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-compact"
+              animate={false}
               onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text-secondary)]"
+              className="absolute top-1/2 right-1.5 -translate-y-1/2 text-[color:var(--color-text-muted)] hover:text-[color:var(--color-text-secondary)]"
               tabIndex={-1}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
+            </Button>
           )}
 
           {showClear && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-compact"
+              animate={false}
               onClick={handleClear}
-              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-0.5 text-[color:var(--color-text-muted)] transition-colors hover:bg-[color:var(--color-surface-100)] hover:text-[color:var(--color-text-primary)]"
+              className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full text-[color:var(--color-text-muted)] hover:bg-[color:var(--color-surface-100)] hover:text-[color:var(--color-text-primary)]"
               tabIndex={-1}
               aria-label="Clear field"
             >
               <X className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           )}
 
           {rightIcon && !isPassword && !showClear && (

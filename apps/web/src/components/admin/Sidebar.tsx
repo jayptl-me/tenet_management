@@ -42,6 +42,8 @@ import { useAuthStore } from '@/store/auth';
 import { useAppConfigPublic } from '@/hooks/useAppConfig';
 import { useSidebarBadges } from '@/hooks/useSidebarBadges';
 import { motion, AnimatePresence } from 'motion/react';
+import { Button } from '@/components/ui/Button';
+import { focusOutlineVisible } from '@/lib/field-styles';
 import { collapse } from '@/lib/animations';
 
 // ── Types ──────────────────────────────────────────────
@@ -420,24 +422,29 @@ export function Sidebar() {
           {linkContent}
         </Link>
 
-        {/* Pin button — visible on hover when not collapsed */}
+        {/* Pin button — visible on hover or keyboard focus when not collapsed */}
         {!collapsed && showPinButton && (
-          <button
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-compact"
+            animate={false}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
               togglePin(item.href);
             }}
             className={clsx(
-              'absolute right-1 rounded p-0.5 opacity-0 transition-opacity duration-[var(--transition-duration)] group-hover:opacity-100',
+              'absolute right-2 opacity-0 transition-opacity duration-[var(--transition-duration)] group-hover:opacity-100 focus-visible:opacity-100',
               isPinned
                 ? 'text-[color:var(--color-warning-500)]'
                 : 'text-[color:var(--color-text-muted)] hover:text-[color:var(--color-warning-500)]',
             )}
             title={isPinned ? 'Unpin' : 'Pin to top'}
+            aria-label={isPinned ? `Unpin ${item.label}` : `Pin ${item.label} to top`}
           >
             <Star className="h-3.5 w-3.5" fill={isPinned ? 'currentColor' : 'none'} />
-          </button>
+          </Button>
         )}
       </div>
     );
@@ -483,7 +490,10 @@ export function Sidebar() {
               placeholder="Search pages..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] py-1.5 pr-3 pl-8 text-[13px] font-medium text-[color:var(--color-text-primary)] transition-all duration-[var(--transition-duration)] placeholder:text-[color:var(--color-text-muted)] focus:border-[color:var(--color-brand-300)] focus:ring-1 focus:ring-[color:var(--color-brand-300)] focus:outline-none"
+              className={clsx(
+                'w-full rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] py-1.5 pr-3 pl-8 text-[13px] font-medium text-[color:var(--color-text-primary)] transition-all duration-[var(--transition-duration)] placeholder:text-[color:var(--color-text-muted)] focus:border-[color:var(--color-brand-300)]',
+                focusOutlineVisible,
+              )}
             />
           </div>
         </div>

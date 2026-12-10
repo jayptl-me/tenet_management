@@ -25,7 +25,10 @@ import {
   CalendarClock,
   Bell,
 } from 'lucide-react';
+import { clsx } from 'clsx';
 import { motion, AnimatePresence } from 'motion/react';
+import { Button } from '@/components/ui/Button';
+import { focusOutlineVisible } from '@/lib/field-styles';
 import { useAppConfigPublic } from '@/hooks/useAppConfig';
 
 interface CreateAction {
@@ -170,7 +173,7 @@ export function QuickCreate() {
             >
               {/* Search bar */}
               <div className="flex items-center gap-2 border-b border-[color:var(--border-color)] px-4 py-3">
-                <Search className="h-4 w-4 text-[color:var(--color-text-muted)]" />
+                <Search className="h-4 w-4 shrink-0 text-[color:var(--color-text-muted)]" />
                 <input
                   type="text"
                   placeholder="Quick create..."
@@ -178,18 +181,25 @@ export function QuickCreate() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   autoFocus
-                  className="flex-1 bg-transparent text-sm font-medium text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-muted)] focus:outline-none"
+                  className={clsx(
+                    'min-w-0 flex-1 rounded-[var(--radius-sm)] bg-transparent text-sm font-medium text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-muted)]',
+                    focusOutlineVisible,
+                  )}
                 />
-                <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1.5 py-0.5 text-[10px] font-semibold text-[color:var(--color-text-muted)]">
+                <kbd className="shrink-0 rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1.5 py-0.5 text-[10px] font-semibold text-[color:var(--color-text-muted)]">
                   Cmd+N
                 </kbd>
-                <button
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  animate={false}
                   onClick={() => setOpen(false)}
-                  className="text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text-primary)]"
+                  className="shrink-0 text-[color:var(--color-text-muted)] hover:text-[color:var(--color-text-primary)]"
                   aria-label="Close"
                 >
                   <X className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
 
               {/* Action list */}

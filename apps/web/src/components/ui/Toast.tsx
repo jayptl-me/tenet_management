@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle, XCircle, AlertTriangle, Info, X } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 
 type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -107,13 +108,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 >
                   {toast.message}
                 </p>
-                <button
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  animate={false}
                   onClick={() => removeToast(toast.id)}
-                  className={`flex-shrink-0 rounded-[var(--radius-md)] p-0.5 transition-opacity duration-[var(--transition-duration)] hover:opacity-70 ${TEXT_COLORS[toast.type]}`}
+                  className={`-my-2 -mr-2 flex-shrink-0 hover:opacity-70 ${TEXT_COLORS[toast.type]}`}
                   aria-label="Dismiss notification"
                 >
                   <X className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
             ))}
           </div>,

@@ -6,6 +6,10 @@
 
 import { clsx } from 'clsx';
 
+/** Forced-colors-safe CSS outline focus indicator backed by theme tokens. */
+export const focusOutlineVisible =
+  'focus-visible:outline-solid focus-visible:outline-[length:var(--focus-ring-width)] focus-visible:outline-offset-[var(--focus-ring-offset)] focus-visible:outline-[color:var(--focus-ring-color)]';
+
 /** Base interactive control chrome (input, select, textarea). */
 export const fieldControlBase = clsx(
   'w-full min-h-10 rounded-[var(--radius-md)] border bg-[color:var(--color-field-bg)]',
@@ -14,7 +18,7 @@ export const fieldControlBase = clsx(
   'shadow-[var(--shadow-xs)]',
   'transition-[background-color,border-color,box-shadow] duration-[var(--transition-duration)] ease-[var(--transition-easing)]',
   'hover:bg-[color:var(--color-field-bg-hover)] hover:border-[color:var(--color-field-border-hover)]',
-  'focus:outline-none focus:ring-2 focus:ring-[color:var(--focus-ring-color)] focus:ring-offset-0',
+  focusOutlineVisible,
   'focus:bg-[color:var(--color-card-bg)] focus:border-[color:var(--border-color-focus)] focus:shadow-none',
   'disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)] disabled:bg-[color:var(--disabled-bg)] disabled:shadow-none',
 );
@@ -27,7 +31,7 @@ export const fieldControlCompact = clsx(
   'shadow-[var(--shadow-xs)]',
   'transition-[background-color,border-color,box-shadow] duration-[var(--transition-duration)] ease-[var(--transition-easing)]',
   'hover:bg-[color:var(--color-field-bg-hover)] hover:border-[color:var(--color-field-border-hover)]',
-  'focus:outline-none focus:ring-2 focus:ring-[color:var(--focus-ring-color)] focus:ring-offset-0',
+  focusOutlineVisible,
   'focus:bg-[color:var(--color-card-bg)] focus:border-[color:var(--border-color-focus)] focus:shadow-none',
   'disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)] disabled:bg-[color:var(--disabled-bg)] disabled:shadow-none',
 );
@@ -36,7 +40,7 @@ export const fieldControlBorderOk = 'border-[color:var(--color-field-border)]';
 
 export const fieldControlBorderError = clsx(
   'border-[color:var(--border-color-error)]',
-  'focus:ring-[color:var(--color-danger-400)] focus:border-[color:var(--border-color-error)]',
+  'focus-visible:outline-[color:var(--color-danger-400)] focus:border-[color:var(--border-color-error)]',
 );
 
 export const fieldLabelClass = 'text-[13px] font-semibold text-[color:var(--color-text-primary)]';
