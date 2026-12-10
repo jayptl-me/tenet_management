@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
-import { adminOnly } from '../middleware/roles.js';
+import { adminOnly, adminOrTenant } from '../middleware/roles.js';
 import {
   notFound,
   badRequest,
@@ -88,7 +88,7 @@ async function resolveTenantFloorId(userSub: string): Promise<string | null> {
 }
 
 // ── GET /washing-machines ──────────────────────────────
-washingMachines.get('/', authGuard, async (c) => {
+washingMachines.get('/', authGuard, adminOrTenant, async (c) => {
   const filter: Record<string, unknown> = {};
 
   const floorIdQ = c.req.query('floorId');
@@ -149,7 +149,7 @@ washingMachines.get('/', authGuard, async (c) => {
 
 // ── GET /washing-machines/floor/:floorId ───────────────
 // All machines on a floor with current-user info — used by Flutter and admin grid
-washingMachines.get('/floor/:floorId', authGuard, async (c) => {
+washingMachines.get('/floor/:floorId', authGuard, adminOrTenant, async (c) => {
   const floorId = parseId(c.req.param('floorId'));
   if (!floorId) return badRequest(c, 'Invalid floor ID');
 
@@ -196,9 +196,29 @@ washingMachines.get('/floor/:floorId', authGuard, async (c) => {
 });
 
 // ── GET /washing-machines/:id ──────────────────────────
-washingMachines.get('/:id', authGuard, async (c) => {
+washingMachines.get('/:id', authGuard, adminOrTenant, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid machine ID');
+
+  const user = c.get('user');
+
+  // Resolve tenant floor before DB lookup so unassigned tenants cannot probe IDs
+  let tenantFloorId: string | null = null;
+  if (user.role === 'tenant') {
+    tenantFloorId = await resolveTenantFloorId(user.sub);
+    if (!tenantFloorId) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'You can only view washing machines on your floor.',
+          },
+        },
+        403,
+      );
+    }
+  }
 
   const machine = await WashingMachine.findById(id)
     .populate({ path: 'floor', select: 'label floorNumber' })
@@ -211,6 +231,20 @@ washingMachines.get('/:id', authGuard, async (c) => {
     })
     .lean();
   if (!machine) return notFound(c, 'Washing machine');
+
+  // WM-1: Tenant-floor ownership check — tenants may only view machines on their own floor
+  if (user.role === 'tenant' && String(machine.floorId) !== tenantFloorId) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'You can only view washing machines on your floor.',
+        },
+      },
+      403,
+    );
+  }
 
   return c.json({ success: true, data: mapMachine(machine as unknown as Record<string, unknown>) });
 });
