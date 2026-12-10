@@ -1,23 +1,137 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/ban-ts-comment */
 // @ts-nocheck -- seed script uses dynamic array access; checks not needed for dev-only code
-import { connectDatabase, disconnectDatabase } from '../lib/db.js';
-import { User } from '../models/user.js';
-import { Floor } from '../models/floor.js';
-import { Room } from '../models/room.js';
-import { Tenant } from '../models/tenant.js';
-import { Invoice } from '../models/invoice.js';
-import { Payment } from '../models/payment.js';
-import { Complaint } from '../models/complaint.js';
-import { ServiceStatus } from '../models/serviceStatus.js';
-import { MealFeedback } from '../models/mealFeedback.js';
-import { DailyMenu } from '../models/dailyMenu.js';
-import { NoticePost } from '../models/noticePost.js';
-import { AppConfig } from '../models/appConfig.js';
-import { Asset } from '../models/asset.js';
-import { Guardian } from '../models/guardian.js';
-import { LaundrySlot } from '../models/laundrySlot.js';
-import { env } from '../lib/env.js';
-import { logger } from '../lib/logger.js';
+import { parseArgs } from 'node:util';
+
+const USAGE = `Usage: bun run apps/api/src/scripts/seed.ts [options]
+       bun run seed [-- [options]]
+
+Seed the database with the default admin user and AppConfig.
+
+Options:
+  --with-sample-data  Insert sample floors, rooms, tenants, invoices, payments,
+                      complaints, menus, feedback, notices, assets, guardians,
+                      and laundry slots when the database has no sample records
+  -h, --help          Show this help message and exit
+
+Reads:
+  Environment variables via apps/api/src/lib/env.ts (MONGODB_URI, ADMIN_EMAIL,
+  ADMIN_NAME, ADMIN_PHONE, ADMIN_PASSWORD, JWT_*).
+
+Modifies:
+  MongoDB collections: users, appconfigs (always ensures default records);
+  with --with-sample-data also inserts into floors, rooms, servicestatuses,
+  tenants, invoices, payments, complaints, mealfeedbacks, dailymenus,
+  noticeposts, assets, guardians, and laundryslots.`;
+
+interface CliOptions {
+  help: boolean;
+  withSampleData: boolean;
+}
+
+function parseCliArgs(argv: string[]): CliOptions {
+  try {
+    const { values } = parseArgs({
+      args: argv,
+      options: {
+        help: { type: 'boolean', short: 'h', default: false },
+        'with-sample-data': { type: 'boolean', default: false },
+      },
+      strict: true,
+      allowPositionals: false,
+    });
+    return {
+      help: Boolean(values.help),
+      withSampleData: Boolean(values['with-sample-data']),
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`Error: ${message}\n`);
+    console.error(USAGE);
+    process.exit(2);
+  }
+}
+
+let connectDatabase: any;
+let disconnectDatabase: any;
+let User: any;
+let Floor: any;
+let Room: any;
+let Tenant: any;
+let Invoice: any;
+let Payment: any;
+let Complaint: any;
+let ServiceStatus: any;
+let MealFeedback: any;
+let DailyMenu: any;
+let NoticePost: any;
+let AppConfig: any;
+let Asset: any;
+let Guardian: any;
+let LaundrySlot: any;
+let env: any;
+let logger: any;
+
+async function loadRuntimeDependencies(): Promise<void> {
+  const [
+    dbMod,
+    userMod,
+    floorMod,
+    roomMod,
+    tenantMod,
+    invoiceMod,
+    paymentMod,
+    complaintMod,
+    serviceStatusMod,
+    mealFeedbackMod,
+    dailyMenuMod,
+    noticePostMod,
+    appConfigMod,
+    assetMod,
+    guardianMod,
+    laundrySlotMod,
+    envMod,
+    loggerMod,
+  ] = await Promise.all([
+    import('../lib/db.js'),
+    import('../models/user.js'),
+    import('../models/floor.js'),
+    import('../models/room.js'),
+    import('../models/tenant.js'),
+    import('../models/invoice.js'),
+    import('../models/payment.js'),
+    import('../models/complaint.js'),
+    import('../models/serviceStatus.js'),
+    import('../models/mealFeedback.js'),
+    import('../models/dailyMenu.js'),
+    import('../models/noticePost.js'),
+    import('../models/appConfig.js'),
+    import('../models/asset.js'),
+    import('../models/guardian.js'),
+    import('../models/laundrySlot.js'),
+    import('../lib/env.js'),
+    import('../lib/logger.js'),
+  ]);
+
+  connectDatabase = dbMod.connectDatabase;
+  disconnectDatabase = dbMod.disconnectDatabase;
+  User = userMod.User;
+  Floor = floorMod.Floor;
+  Room = roomMod.Room;
+  Tenant = tenantMod.Tenant;
+  Invoice = invoiceMod.Invoice;
+  Payment = paymentMod.Payment;
+  Complaint = complaintMod.Complaint;
+  ServiceStatus = serviceStatusMod.ServiceStatus;
+  MealFeedback = mealFeedbackMod.MealFeedback;
+  DailyMenu = dailyMenuMod.DailyMenu;
+  NoticePost = noticePostMod.NoticePost;
+  AppConfig = appConfigMod.AppConfig;
+  Asset = assetMod.Asset;
+  Guardian = guardianMod.Guardian;
+  LaundrySlot = laundrySlotMod.LaundrySlot;
+  env = envMod.env;
+  logger = loggerMod.logger;
+}
 
 async function seedAdmin(): Promise<string> {
   const existing = await User.findOne({ email: env.ADMIN_EMAIL.toLowerCase() });
@@ -516,6 +630,14 @@ async function seedSampleData(adminId: string): Promise<void> {
 }
 
 async function seed(): Promise<void> {
+  const cli = parseCliArgs(process.argv.slice(2));
+  if (cli.help) {
+    console.log(USAGE);
+    process.exit(0);
+  }
+
+  await loadRuntimeDependencies();
+
   logger.info('Starting database seed...');
 
   await connectDatabase();
@@ -523,8 +645,7 @@ async function seed(): Promise<void> {
   const adminId = await seedAdmin();
   await seedAppConfig();
 
-  const args = Bun.argv.slice(2);
-  if (args.includes('--with-sample-data')) {
+  if (cli.withSampleData) {
     logger.info('Seeding sample data...');
     await seedSampleData(adminId);
   }
@@ -535,6 +656,10 @@ async function seed(): Promise<void> {
 }
 
 seed().catch((err) => {
-  logger.fatal({ err }, 'Seed failed');
+  if (logger) {
+    logger.fatal({ err }, 'Seed failed');
+  } else {
+    console.error('Seed failed:', err);
+  }
   process.exit(1);
 });

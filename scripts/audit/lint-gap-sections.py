@@ -4,6 +4,7 @@ or if the same gap ID appears in both Open and Closed sections.
 """
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -53,7 +54,26 @@ def table_ids(section: str) -> set[str]:
     return ids
 
 
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Lint audit markdown files and fail if Open gaps sections contain "
+            "FIXED/CLOSED/DONE rows or if a gap ID appears in both Open and Closed."
+        ),
+        epilog=(
+            "Reads:\n"
+            "  docs/audit/features/*.md\n"
+            "  docs/audit/LIVE_GAP_INVENTORY.md\n\n"
+            "Modifies:\n"
+            "  None (read-only linter; exits with code 1 when violations are found)."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    return parser.parse_args(argv)
+
+
 def main() -> int:
+    parse_args()
     fails: list[str] = []
     for p in sorted(FEATURES.glob("*.md")):
         t = p.read_text()

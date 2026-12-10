@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import re
 import subprocess
 import sys
@@ -24,7 +25,31 @@ def read(rel: str) -> str:
     return p.read_text() if p.exists() else ""
 
 
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Run the audit markdown pipeline gate: invoke lint-gap-sections.py, "
+            "verify LIVE_GAP_INVENTORY Open P1 has no closed markers, and probe "
+            "API/web source files for expected domain placement."
+        ),
+        epilog=(
+            "Reads:\n"
+            "  docs/audit/LIVE_GAP_INVENTORY.md\n"
+            "  apps/web/src/app/(admin)/{rooms,floors}/new/page.tsx\n"
+            "  apps/api/src/routes/{floors,services,notices,notifications}.ts\n"
+            "  apps/api/src/models/notification.ts\n"
+            "  apps/api/src/services/notification.service.ts\n"
+            "  Spawns scripts/audit/lint-gap-sections.py\n\n"
+            "Modifies:\n"
+            "  Writes spotcheck-diff.md and reconcile-log.txt in the scratch directory."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    return parser.parse_args(argv)
+
+
 def main() -> int:
+    parse_args()
     # 1) lint
     r = subprocess.run(
         [sys.executable, str(ROOT / "scripts/audit/lint-gap-sections.py")],

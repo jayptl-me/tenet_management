@@ -4,6 +4,7 @@ from feature MD Open gaps / Closed sections.
 """
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -78,7 +79,26 @@ def parse_closed_rows(text: str) -> list[tuple[str, str]]:
     return rows
 
 
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Regenerate the Open P1 and Recently closed auto-generated blocks in "
+            "docs/audit/LIVE_GAP_INVENTORY.md from feature audit markdown files."
+        ),
+        epilog=(
+            "Reads:\n"
+            "  docs/audit/features/*.md\n"
+            "  docs/audit/LIVE_GAP_INVENTORY.md\n\n"
+            "Modifies:\n"
+            "  docs/audit/LIVE_GAP_INVENTORY.md"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    return parser.parse_args(argv)
+
+
 def main() -> int:
+    parse_args()
     all_open: list[tuple[str, str, str, str, str]] = []  # id, sev, gap, paths, file
     all_closed: list[tuple[str, str, str]] = []  # claim, status, file
 

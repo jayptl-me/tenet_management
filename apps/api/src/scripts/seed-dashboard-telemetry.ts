@@ -1,23 +1,91 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // @ts-nocheck -- seed script uses dynamic array access and relaxed typings
-import { connectDatabase, disconnectDatabase } from '../lib/db.js';
-import { User } from '../models/user.js';
-import { Floor } from '../models/floor.js';
-import { Room } from '../models/room.js';
-import { Tenant } from '../models/tenant.js';
-import { Invoice } from '../models/invoice.js';
-import { Payment } from '../models/payment.js';
-import { Complaint } from '../models/complaint.js';
-import { ServiceStatus } from '../models/serviceStatus.js';
-import { MealFeedback } from '../models/mealFeedback.js';
-import { DailyMenu } from '../models/dailyMenu.js';
-import { Enquiry } from '../models/enquiry.js';
-import { AppConfig } from '../models/appConfig.js';
-import { reconcileOccupancy } from '../services/occupancy-reconcile.service.js';
-import { env } from '../lib/env.js';
-import { logger } from '../lib/logger.js';
+import { parseArgs } from 'node:util';
+
+const USAGE = `Usage: bun run apps/api/src/scripts/seed-dashboard-telemetry.ts [options]
+       bun run seed:dashboard [-- [options]]
+
+Seed comprehensive dashboard telemetry data anchored to the current date.
+
+Options:
+  -h, --help  Show this help message and exit
+
+Reads:
+  Environment variables via apps/api/src/lib/env.ts (MONGODB_URI, ADMIN_EMAIL,
+  ADMIN_NAME, ADMIN_PHONE, ADMIN_PASSWORD, JWT_*).
+
+Modifies:
+  MongoDB collections:
+  - Ensures admin User, AppConfig, Floor, Room, and active Tenant records exist.
+  - Clears (deleteMany({})) and reseeds 7 telemetry collections:
+    ServiceStatus, Complaint, DailyMenu, MealFeedback, Invoice, Payment, Enquiry.
+  - Reconciles room and bed occupancy via reconcileOccupancy.`;
+
+function parseCliArgs(argv: string[]): { help: boolean } {
+  try {
+    const { values } = parseArgs({
+      args: argv,
+      options: {
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+      strict: true,
+      allowPositionals: false,
+    });
+    return { help: Boolean(values.help) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`Error: ${message}\n`);
+    console.error(USAGE);
+    process.exit(2);
+  }
+}
+
+let logger: any;
 
 async function run(): Promise<void> {
+  const cli = parseCliArgs(process.argv.slice(2));
+  if (cli.help) {
+    console.log(USAGE);
+    process.exit(0);
+  }
+
+  const [
+    { connectDatabase, disconnectDatabase },
+    { User },
+    { Floor },
+    { Room },
+    { Tenant },
+    { Invoice },
+    { Payment },
+    { Complaint },
+    { ServiceStatus },
+    { MealFeedback },
+    { DailyMenu },
+    { Enquiry },
+    { AppConfig },
+    { reconcileOccupancy },
+    { env },
+    loggerMod,
+  ] = await Promise.all([
+    import('../lib/db.js'),
+    import('../models/user.js'),
+    import('../models/floor.js'),
+    import('../models/room.js'),
+    import('../models/tenant.js'),
+    import('../models/invoice.js'),
+    import('../models/payment.js'),
+    import('../models/complaint.js'),
+    import('../models/serviceStatus.js'),
+    import('../models/mealFeedback.js'),
+    import('../models/dailyMenu.js'),
+    import('../models/enquiry.js'),
+    import('../models/appConfig.js'),
+    import('../services/occupancy-reconcile.service.js'),
+    import('../lib/env.js'),
+    import('../lib/logger.js'),
+  ]);
+  logger = loggerMod.logger;
+
   await connectDatabase();
   logger.info('Starting comprehensive dashboard telemetry seed...');
 
@@ -951,6 +1019,10 @@ async function run(): Promise<void> {
 }
 
 run().catch((err) => {
-  logger.error({ err }, 'Dashboard telemetry seed failed');
+  if (logger) {
+    logger.error({ err }, 'Dashboard telemetry seed failed');
+  } else {
+    console.error('Dashboard telemetry seed failed:', err);
+  }
   process.exit(1);
 });

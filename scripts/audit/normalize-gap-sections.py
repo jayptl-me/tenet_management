@@ -4,6 +4,7 @@ in feature MDs. Does not touch product code.
 """
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -77,7 +78,25 @@ def process(text: str) -> tuple[str, int]:
     return text2, moved
 
 
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Move FIXED/CLOSED/DONE table rows from ## Open gaps sections to "
+            "## Closed sections in feature audit markdown files."
+        ),
+        epilog=(
+            "Reads:\n"
+            "  docs/audit/features/*.md\n\n"
+            "Modifies:\n"
+            "  docs/audit/features/*.md (in place when closed rows are moved)."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    return parser.parse_args(argv)
+
+
 def main() -> int:
+    parse_args()
     total = 0
     for p in sorted(FEATURES.glob("*.md")):
         t = p.read_text()

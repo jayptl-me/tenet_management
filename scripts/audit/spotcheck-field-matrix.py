@@ -7,6 +7,7 @@ Writes {SCRATCH}/spotcheck-diff.md.
 """
 from __future__ import annotations
 
+import argparse
 import subprocess
 import sys
 from pathlib import Path
@@ -36,7 +37,29 @@ def read(rel: str) -> str:
     return p.read_text() if p.exists() else ""
 
 
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Run the 3-module field-matrix spot-check (rooms/services, payments, "
+            "complaints) comparing API/web source against audit markdown files, "
+            "then invoke reconcile-open-gaps.py."
+        ),
+        epilog=(
+            "Reads:\n"
+            "  docs/audit/README.md and docs/audit/features/*.md\n"
+            "  apps/web/src/app/(admin)/{rooms,floors,payments,complaints}/...\n"
+            "  apps/api/src/routes/{floors,services,payments,complaints,visitors}.ts\n"
+            "  Spawns scripts/audit/reconcile-open-gaps.py\n\n"
+            "Modifies:\n"
+            "  Writes spotcheck-diff.md in the scratch directory."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    return parser.parse_args(argv)
+
+
 def main() -> int:
+    parse_args()
     lines.append("\n## Module 1: Rooms + Services (domain placement)\n")
     room_new = read("apps/web/src/app/(admin)/rooms/new/page.tsx")
     room_edit = read("apps/web/src/app/(admin)/rooms/[id]/edit/page.tsx")
