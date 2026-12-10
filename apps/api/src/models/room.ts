@@ -66,8 +66,7 @@ const roomAmenitySchema = new Schema<RoomAmenityStatus>(
   { _id: false },
 );
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const roomSchema: any = new Schema(
+const roomSchema = new Schema<IRoomDocument, IRoomModel>(
   {
     roomNumber: {
       type: String,

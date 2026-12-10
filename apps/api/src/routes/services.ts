@@ -37,24 +37,28 @@ async function isValidFloorServiceType(serviceType: string): Promise<boolean> {
 }
 
 // ── Helper: attach complaint counts per service per floor (dynamic, batched) ──
-async function enrichWithComplaintCounts(
-  services_list: Array<{
-    floorId?: { _id: string } | string;
-    serviceType: string;
-    [key: string]: unknown;
-  }>,
-): Promise<Array<Record<string, unknown>>> {
-  if (services_list.length === 0) return services_list;
+interface EnrichableServiceStatus {
+  floorId?: unknown;
+  serviceType: string;
+}
+
+function extractFloorId(f: unknown): string | null {
+  if (typeof f === 'string') return f;
+  if (f && typeof f === 'object' && '_id' in f && (f as { _id?: unknown })._id) {
+    return String((f as { _id: unknown })._id);
+  }
+  return null;
+}
+
+async function enrichWithComplaintCounts<T extends EnrichableServiceStatus>(
+  services_list: T[],
+): Promise<Array<T & { openComplaintCount: number }>> {
+  if (services_list.length === 0) return [];
 
   const serviceToCategory = await getAmenityComplaintMap();
 
   const floorIds = Array.from(
-    new Set(
-      services_list.map((svc) => {
-        const f = svc.floorId;
-        return typeof f === 'object' && f?._id ? String(f._id) : typeof f === 'string' ? f : '';
-      }),
-    ),
+    new Set(services_list.map((svc) => extractFloorId(svc.floorId) ?? '')),
   ).filter((id) => id !== '');
 
   // One query: all rooms on the involved floors, grouped by floor.
@@ -88,9 +92,7 @@ async function enrichWithComplaintCounts(
   }
 
   return services_list.map((svc) => {
-    const f = svc.floorId;
-    const floorId =
-      typeof f === 'object' && f?._id ? String(f._id) : typeof f === 'string' ? f : null;
+    const floorId = extractFloorId(svc.floorId);
     if (!floorId) return { ...svc, openComplaintCount: 0 };
     const categories = serviceToCategory[svc.serviceType] ?? [svc.serviceType];
     const roomIds = roomsByFloor.get(floorId) ?? [];
@@ -159,8 +161,7 @@ services.get('/', authGuard, async (c) => {
     ServiceStatus.countDocuments(safeFilter(filter)),
   ]);
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const enriched = await enrichWithComplaintCounts(data as any[]);
+  const enriched = await enrichWithComplaintCounts(data);
 
   return c.json({
     success: true,
@@ -179,8 +180,7 @@ services.get('/floor/:floorId/with-complaints', authGuard, async (c) => {
     .populate('lastUpdatedBy', 'name email')
     .lean();
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const enriched = await enrichWithComplaintCounts(services_list as any[]);
+  const enriched = await enrichWithComplaintCounts(services_list);
   const totalRooms = await Room.countDocuments(safeFilter({ floorId, isActive: true }));
 
   return c.json({
@@ -374,8 +374,7 @@ services.get('/:id', authGuard, async (c) => {
     .lean();
   if (!service) return notFound(c, 'ServiceStatus');
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const enriched = await enrichWithComplaintCounts([service as any]);
+  const enriched = await enrichWithComplaintCounts([service]);
   return c.json({ success: true, data: enriched[0] });
 });
 
@@ -395,8 +394,7 @@ services.put(
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid service ID');
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const body = c.req.valid('json') as any;
+    const body = c.req.valid('json');
 
     if (body.serviceType) {
       const validType = await isValidFloorServiceType(body.serviceType);

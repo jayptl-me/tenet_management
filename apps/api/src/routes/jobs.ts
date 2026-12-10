@@ -36,13 +36,15 @@ jobs.post('/generate-invoices', async (c) => {
       message: 'Monthly invoice generation complete',
       data: result,
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
+  } catch (err: unknown) {
     logger.error({ err, month }, 'Job generate-invoices failed');
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Invoice generation failed' },
+        error: {
+          code: 'JOB_FAILED',
+          message: err instanceof Error ? err.message : 'Invoice generation failed',
+        },
       },
       500,
     );
@@ -76,13 +78,15 @@ jobs.post('/overdue-check', async (c) => {
         invoicesOverdue: invoiceResult.modifiedCount,
       },
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
+  } catch (err: unknown) {
     logger.error({ err }, 'Job overdue-check failed');
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Overdue check failed' },
+        error: {
+          code: 'JOB_FAILED',
+          message: err instanceof Error ? err.message : 'Overdue check failed',
+        },
       },
       500,
     );
@@ -153,13 +157,15 @@ jobs.post('/send-reminders', async (c) => {
         invoicesMarkedOverdue: invoiceUpdate.modifiedCount,
       },
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
+  } catch (err: unknown) {
     logger.error({ err, month }, 'Job send-reminders failed');
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Payment reminders job failed' },
+        error: {
+          code: 'JOB_FAILED',
+          message: err instanceof Error ? err.message : 'Payment reminders job failed',
+        },
       },
       500,
     );
@@ -193,13 +199,15 @@ jobs.post('/meal-prompts', async (c) => {
         tenantsPromptedCount: activeTenants.length,
       },
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
+  } catch (err: unknown) {
     logger.error({ err }, 'Job meal-prompts failed');
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Meal prompts job failed' },
+        error: {
+          code: 'JOB_FAILED',
+          message: err instanceof Error ? err.message : 'Meal prompts job failed',
+        },
       },
       500,
     );
@@ -234,13 +242,15 @@ jobs.post('/release-washing-machines', async (c) => {
         releasedCount: result.modifiedCount,
       },
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (err: any) {
+  } catch (err: unknown) {
     logger.error({ err }, 'Job release-washing-machines failed');
     return c.json(
       {
         success: false,
-        error: { code: 'JOB_FAILED', message: err.message || 'Washing machine release failed' },
+        error: {
+          code: 'JOB_FAILED',
+          message: err instanceof Error ? err.message : 'Washing machine release failed',
+        },
       },
       500,
     );

@@ -1,4 +1,4 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export interface INotificationDocument extends Document {
   id: string;
@@ -9,8 +9,8 @@ export interface INotificationDocument extends Document {
   type: string;
   data: Map<string, string>;
   /** Permanent recipient set so portal history survives mark-read (F1). */
-  recipientUserIds: Schema.Types.ObjectId[];
-  unreadBy: Schema.Types.ObjectId[];
+  recipientUserIds: Types.ObjectId[];
+  unreadBy: Types.ObjectId[];
   sentAt: Date;
   createdAt: Date;
 }

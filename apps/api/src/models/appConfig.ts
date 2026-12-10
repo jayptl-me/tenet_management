@@ -1,5 +1,16 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
 
+export interface IAmenityDefinition {
+  key: string;
+  label: string;
+  icon: string;
+  category: 'essential' | 'appliance' | 'furnishing' | 'other';
+  showAsStatusLabel: boolean;
+  isPerFloor: boolean;
+  maxPerFloor?: number;
+  applicableComplaintCategories?: string[];
+}
+
 export interface IAppConfigDocument extends Document {
   id: string;
   pgName: string;
@@ -44,16 +55,7 @@ export interface IAppConfigDocument extends Document {
   gstNumber?: string;
   panNumber?: string;
   termsAndConditions?: string;
-  amenityDefinitions: Array<{
-    key: string;
-    label: string;
-    icon: string;
-    category: 'essential' | 'appliance' | 'furnishing' | 'other';
-    showAsStatusLabel: boolean;
-    isPerFloor: boolean;
-    maxPerFloor?: number;
-    applicableComplaintCategories?: string[];
-  }>;
+  amenityDefinitions: IAmenityDefinition[];
   features: {
     attendanceEnabled: boolean;
     laundryEnabled: boolean;
@@ -88,7 +90,7 @@ const testimonialSchema = new Schema(
   { _id: false },
 );
 
-const amenityDefinitionSchema = new Schema(
+const amenityDefinitionSchema = new Schema<IAmenityDefinition>(
   {
     key: {
       type: String,
@@ -132,7 +134,7 @@ const amenityDefinitionSchema = new Schema(
   { _id: false },
 );
 
-export const DEFAULT_AMENITY_DEFINITIONS = [
+export const DEFAULT_AMENITY_DEFINITIONS: IAmenityDefinition[] = [
   {
     key: 'wifi',
     label: 'WiFi',
@@ -296,8 +298,7 @@ const appConfigSchema = new Schema<IAppConfigDocument>(
     amenityDefinitions: {
       type: [amenityDefinitionSchema],
       default: () => [...DEFAULT_AMENITY_DEFINITIONS],
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any,
+    },
     features: {
       attendanceEnabled: { type: Boolean, default: false },
       laundryEnabled: { type: Boolean, default: true },

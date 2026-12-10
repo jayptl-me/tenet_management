@@ -1,8 +1,8 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export interface ILaundrySlotDocument extends Document {
   id: string;
-  tenantId: Schema.Types.ObjectId;
+  tenantId: Types.ObjectId;
   slotDate: string;
   slotTime: string;
   items?: number;

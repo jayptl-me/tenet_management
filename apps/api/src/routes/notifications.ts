@@ -18,6 +18,19 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 
 const notifRoutes = new Hono();
 
+const notificationTypeSchema = z.enum([
+  'payment_reminder',
+  'payment_verified',
+  'complaint_update',
+  'announcement',
+  'service_update',
+  'electricity_bill',
+  'welcome',
+  'emergency',
+  'meal_feedback',
+  'kyc_uploaded',
+]);
+
 notifRoutes.use('*', authGuard);
 
 // ── GET /api/v1/notifications ────────────────────────────
@@ -26,7 +39,12 @@ notifRoutes.use('*', authGuard);
 notifRoutes.get('/', async (c) => {
   const user = c.get('user');
   const { page, limit } = parsePagination(c);
-  const type = c.req.query('type') as string | undefined;
+  const typeParam = c.req.query('type');
+  const parsedType = typeParam ? notificationTypeSchema.safeParse(typeParam) : null;
+  if (typeParam && !parsedType?.success) {
+    return badRequest(c, 'Invalid notification type');
+  }
+  const type = parsedType?.success ? parsedType.data : undefined;
   const unreadOnly = c.req.query('unreadOnly') === 'true';
   const statusParam = c.req.query('status');
   const status =
@@ -35,8 +53,7 @@ notifRoutes.get('/', async (c) => {
       : undefined;
 
   const result = await listNotifications(user.sub, user.role, page, limit, {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    type: type as any,
+    type,
     unreadOnly,
     status,
   });
@@ -71,18 +88,7 @@ const createSchema = z.object({
   targetIds: z.array(z.string()).optional().default([]),
   title: z.string().min(1).max(200),
   body: z.string().min(1).max(2000),
-  type: z.enum([
-    'payment_reminder',
-    'payment_verified',
-    'complaint_update',
-    'announcement',
-    'service_update',
-    'electricity_bill',
-    'welcome',
-    'emergency',
-    'meal_feedback',
-    'kyc_uploaded',
-  ]),
+  type: notificationTypeSchema,
   data: z.record(z.string(), z.string()).optional().default({}),
   sendPush: z.boolean().optional().default(true),
 });

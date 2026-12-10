@@ -239,10 +239,8 @@ laundry.post('/', authGuard, zValidator('json', createSlotSchema), async (c) => 
   }
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const slot: any = await LaundrySlot.create(body as any);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const populated = await LaundrySlot.findById(String((slot as any)._id))
+    const slot = await LaundrySlot.create(body);
+    const populated = await LaundrySlot.findById(String(slot._id))
       .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
       .populate({
         path: 'tenantId',

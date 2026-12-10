@@ -1,9 +1,9 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export interface IGuardianDocument extends Document {
   id: string;
-  userId: Schema.Types.ObjectId;
-  tenantId: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  tenantId: Types.ObjectId;
   name: string;
   phone: string;
   email?: string;

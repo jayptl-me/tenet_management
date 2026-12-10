@@ -770,12 +770,7 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
         await room.save({ session });
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (User as any).findByIdAndUpdate(
-        String(tenant.userId),
-        { isActive: false },
-        { session },
-      );
+      await User.findByIdAndUpdate(String(tenant.userId), { isActive: false }, { session });
 
       // Deactivate guardian portal users so they cannot access after move-out.
       // Guardian docs flip too: /guardians/me/ward filters Guardian.isActive.
@@ -790,8 +785,7 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
           { session },
         );
         if (gUserId) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          await (User as any).findByIdAndUpdate(String(gUserId), { isActive: false }, { session });
+          await User.findByIdAndUpdate(String(gUserId), { isActive: false }, { session });
         }
       }
     });

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import mongoose from 'mongoose';
 import { Notification, type INotificationDocument } from '../models/notification.js';
 import { User, type IUserDocument } from '../models/user.js';
@@ -8,14 +7,8 @@ import { publishToNtfy, buildClickUrl } from '../lib/ntfy.js';
 import { broadcast } from '../lib/eventBus.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { logger } from '../lib/logger.js';
+import { safeFilter } from '../lib/routeUtils.js';
 import type { INotificationType, SSEMessage, INotificationCreate } from '@pg/types';
-
-// Mongoose v9 strict types require casting for filter objects. The room model
-// itself uses `any` typed schemas, so we follow the same pattern.
-const NotifModel = Notification as any;
-const UserModel = User as any;
-const TenantModel = Tenant as any;
-const RoomModel = Room as any;
 
 interface CreateNotificationOptions extends INotificationCreate {
   senderId?: string;
@@ -44,32 +37,34 @@ async function resolveTargetUsers(
   switch (targetType) {
     case 'all': {
       // Product intent: broadcast announcements to residents, not admins/guardians.
-      return UserModel.find({ isActive: true, role: 'tenant' }).select('_id +ntfyTopic').exec();
+      return User.find(safeFilter({ isActive: true, role: 'tenant' }))
+        .select('_id +ntfyTopic')
+        .exec();
     }
     case 'individual': {
-      return UserModel.find({ _id: { $in: targetIds }, isActive: true })
+      return User.find(safeFilter({ _id: { $in: targetIds }, isActive: true }))
         .select('_id +ntfyTopic')
         .exec();
     }
     case 'floor': {
-      const rooms = await RoomModel.find({ floorId: { $in: targetIds } })
+      const rooms = await Room.find(safeFilter({ floorId: { $in: targetIds } }))
         .select('_id')
         .exec();
-      const roomIds = rooms.map((r: any) => r._id);
-      const tenants = await TenantModel.find({ roomId: { $in: roomIds }, isActive: true })
+      const roomIds = rooms.map((r) => r._id);
+      const tenants = await Tenant.find(safeFilter({ roomId: { $in: roomIds }, isActive: true }))
         .select('userId')
         .exec();
-      const userIds = tenants.map((t: any) => t.userId);
-      return UserModel.find({ _id: { $in: userIds }, isActive: true })
+      const userIds = tenants.map((t) => t.userId);
+      return User.find(safeFilter({ _id: { $in: userIds }, isActive: true }))
         .select('_id +ntfyTopic')
         .exec();
     }
     case 'room': {
-      const tenants = await TenantModel.find({ roomId: { $in: targetIds }, isActive: true })
+      const tenants = await Tenant.find(safeFilter({ roomId: { $in: targetIds }, isActive: true }))
         .select('userId')
         .exec();
-      const userIds = tenants.map((t: any) => t.userId);
-      return UserModel.find({ _id: { $in: userIds }, isActive: true })
+      const userIds = tenants.map((t) => t.userId);
+      return User.find(safeFilter({ _id: { $in: userIds }, isActive: true }))
         .select('_id +ntfyTopic')
         .exec();
     }
@@ -89,7 +84,7 @@ export async function createNotification(
   const targetUsers = await resolveTargetUsers(targetType, targetIds);
   const recipientIds = targetUsers.map((u) => u._id);
 
-  const doc = await NotifModel.create({
+  const doc = await Notification.create({
     targetType,
     targetIds,
     title,
@@ -159,9 +154,11 @@ export async function createNotification(
  * Get unread notification count for a specific user.
  */
 export async function getUnreadCount(userId: string): Promise<number> {
-  return NotifModel.countDocuments({
-    unreadBy: new mongoose.Types.ObjectId(userId),
-  });
+  return Notification.countDocuments(
+    safeFilter({
+      unreadBy: new mongoose.Types.ObjectId(userId),
+    }),
+  );
 }
 
 /**
@@ -172,8 +169,8 @@ export async function markAsRead(
   userId: string,
 ): Promise<{ modifiedCount: number }> {
   const objectId = new mongoose.Types.ObjectId(userId);
-  const result = await NotifModel.updateOne(
-    { _id: notificationId, unreadBy: objectId },
+  const result = await Notification.updateOne(
+    safeFilter({ _id: notificationId, unreadBy: objectId }),
     { $pull: { unreadBy: objectId } },
   );
   if (result.modifiedCount > 0) {
@@ -187,10 +184,9 @@ export async function markAsRead(
  */
 export async function markAllAsRead(userId: string): Promise<{ modifiedCount: number }> {
   const objectId = new mongoose.Types.ObjectId(userId);
-  const result = await NotifModel.updateMany(
-    { unreadBy: objectId },
-    { $pull: { unreadBy: objectId } },
-  );
+  const result = await Notification.updateMany(safeFilter({ unreadBy: objectId }), {
+    $pull: { unreadBy: objectId },
+  });
   if (result.modifiedCount > 0) {
     void broadcastBadgesUpdate();
   }
@@ -203,7 +199,7 @@ export async function markAllAsRead(userId: string): Promise<{ modifiedCount: nu
 export async function deleteNotification(
   notificationId: string,
 ): Promise<{ deletedCount: number }> {
-  const result = await NotifModel.deleteOne({ _id: notificationId });
+  const result = await Notification.deleteOne(safeFilter({ _id: notificationId }));
   if (result.deletedCount > 0) {
     void broadcastBadgesUpdate();
   }
@@ -214,12 +210,16 @@ export function serializeNotification(
   doc: INotificationDocument,
   viewerUserId?: string,
 ): Record<string, unknown> {
-  const plain =
-    typeof (doc as any).toJSON === 'function'
-      ? (doc as any).toJSON()
-      : typeof (doc as any).toObject === 'function'
-        ? (doc as any).toObject()
-        : { ...(doc as any) };
+  const raw = doc as unknown as Record<string, unknown> & {
+    toJSON?: () => Record<string, unknown>;
+    toObject?: () => Record<string, unknown>;
+  };
+  const plain: Record<string, unknown> =
+    typeof raw.toJSON === 'function'
+      ? raw.toJSON()
+      : typeof raw.toObject === 'function'
+        ? raw.toObject()
+        : { ...raw };
 
   const unreadBy = Array.isArray(plain.unreadBy)
     ? plain.unreadBy.map((id: unknown) => String(id))
@@ -257,7 +257,7 @@ export async function listNotifications(
   options?: ListNotificationOptions,
 ): Promise<{ notifications: Record<string, unknown>[]; total: number }> {
   const objectId = new mongoose.Types.ObjectId(userId);
-  const filter: Record<string, any> = {};
+  const filter: Record<string, unknown> = {};
 
   const wantUnreadOnly =
     options?.status === 'unread' || (options?.unreadOnly === true && options?.status !== 'all');
@@ -277,16 +277,14 @@ export async function listNotifications(
     filter.type = options.type;
   }
 
-  const total = await NotifModel.countDocuments(filter);
-  const results = await NotifModel.find(filter)
+  const total = await Notification.countDocuments(safeFilter(filter));
+  const results = await Notification.find(safeFilter(filter))
     .sort({ sentAt: -1 })
     .skip((page - 1) * limit)
     .limit(limit)
     .exec();
 
-  const notifications = results.map((doc: INotificationDocument) =>
-    serializeNotification(doc, userId),
-  );
+  const notifications = results.map((doc) => serializeNotification(doc, userId));
 
   return { notifications, total };
 }

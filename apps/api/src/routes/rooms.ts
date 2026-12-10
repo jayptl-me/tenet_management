@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
-import { Room } from '../models/room.js';
+import { Room, type IRoomDocument } from '../models/room.js';
 import { Floor } from '../models/floor.js';
 import { Tenant } from '../models/tenant.js';
 import { reconcileOccupancy } from '../services/occupancy-reconcile.service.js';
@@ -447,18 +447,17 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
         if (body.roomAmenities !== undefined) updateData.roomAmenities = body.roomAmenities;
 
         const previousFloorId = existingRoom.floorId;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        let updated: any = null;
+        const updatedRef: { doc: IRoomDocument | null } = { doc: null };
 
         const session = await mongoose.startSession();
         try {
           await session.withTransaction(async () => {
-            updated = await Room.findOneAndUpdate(
+            const doc = await Room.findOneAndUpdate(
               { _id: id, sharingType: oldSharingType },
               updateData,
               { returnDocument: 'after', runValidators: true, session },
             );
-            if (!updated) {
+            if (!doc) {
               throw Object.assign(
                 new Error(
                   'Room sharing type was changed by another admin. Please reload and try again.',
@@ -466,6 +465,7 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
                 { code: 'CONCURRENT_MODIFICATION' },
               );
             }
+            updatedRef.doc = doc;
 
             // Keep Tenant.bedId in sync when packing moved occupants (e.g. C→A).
             if (remaps.length > 0) {
@@ -480,6 +480,11 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
           });
         } finally {
           await session.endSession();
+        }
+
+        const updated = updatedRef.doc;
+        if (!updated) {
+          return notFound(c, 'Room');
         }
 
         await recomputeFloorTotalRooms(previousFloorId, updated.floorId);

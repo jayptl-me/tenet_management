@@ -1,5 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/ban-ts-comment */
-// @ts-nocheck -- seed script uses dynamic array access; checks not needed for dev-only code
 import { connectDatabase, disconnectDatabase } from '../lib/db.js';
 import { User } from '../models/user.js';
 import { Floor } from '../models/floor.js';
@@ -104,7 +102,7 @@ async function seedSampleData(adminId: string): Promise<void> {
   }
 
   // ── Floors ──────────────────────────────────────────
-  const floors: any[] = await Floor.insertMany([
+  const floors = await Floor.insertMany([
     {
       floorNumber: 0,
       label: 'Ground Floor',
@@ -142,21 +140,22 @@ async function seedSampleData(adminId: string): Promise<void> {
     { f: 2, sharing: 3, rent: 7000 },
   ];
 
-  const roomDocs: any[] = [];
+  const roomDocs = [];
   for (let i = 0; i < roomConfigs.length; i++) {
-    const c = roomConfigs[i];
+    const c = roomConfigs[i]!;
+    const floor = floors[c.f]!;
     const bedIds =
       c.sharing === 2 ? ['A', 'B'] : c.sharing === 3 ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D'];
     roomDocs.push({
       roomNumber: `R${String(i + 1).padStart(2, '0')}`,
-      floorId: floors[c.f]._id,
+      floorId: floor._id,
       sharingType: c.sharing,
       monthlyRent: c.rent,
       isActive: true,
       beds: bedIds.map((bedId: string) => ({ bedId, isOccupied: false, tenantId: null })),
     });
   }
-  const rooms: any[] = await Room.insertMany(roomDocs);
+  const rooms = await Room.insertMany(roomDocs);
   logger.info({ count: rooms.length }, 'Rooms seeded');
 
   // ── Service Status ──────────────────────────────────
@@ -169,7 +168,7 @@ async function seedSampleData(adminId: string): Promise<void> {
     'washing_machine',
     'fridge',
   ];
-  const ssDocs: any[] = [];
+  const ssDocs = [];
   for (const floor of floors) {
     for (const st of serviceTypes) {
       ssDocs.push({
@@ -241,12 +240,13 @@ async function seedSampleData(adminId: string): Promise<void> {
     });
     await user.save();
 
-    const room = rooms[data.roomIdx];
+    const room = rooms[data.roomIdx]!;
+    const bed = room.beds[data.bedIdx]!;
 
     const tenant = new Tenant({
       userId: user._id,
       roomId: room._id,
-      bedId: room.beds[data.bedIdx].bedId,
+      bedId: bed.bedId,
       moveInDate: new Date('2025-06-01'),
       depositPaid: 5000,
       monthlyRent: room.monthlyRent,
@@ -260,8 +260,8 @@ async function seedSampleData(adminId: string): Promise<void> {
     await tenant.save();
 
     // beds.tenantId must reference Tenant, not User
-    room.beds[data.bedIdx].isOccupied = true;
-    room.beds[data.bedIdx].tenantId = tenant._id;
+    bed.isOccupied = true;
+    bed.tenantId = tenant._id as unknown as typeof bed.tenantId;
     await room.save();
 
     // Backfill User.tenantId so Flutter portal can resolve tenantId (P0-F1)
@@ -275,11 +275,11 @@ async function seedSampleData(adminId: string): Promise<void> {
   // ── Invoices ────────────────────────────────────────
   const month = '2026-06';
   const invoiceDueDate = new Date(2026, 5, 5); // 5th of billing month
-  const invoiceDocs: any[] = [];
+  const invoiceDocs = [];
   for (let i = 0; i < tenantPairs.length; i++) {
     invoiceDocs.push({
       invoiceNumber: `INV-202606-${String(i + 1).padStart(3, '0')}`,
-      tenantId: tenantPairs[i].tenantId,
+      tenantId: tenantPairs[i]!.tenantId,
       month,
       lineItems: [{ description: 'Room Rent', amount: 6500 }],
       rentAmount: 6500,
@@ -287,22 +287,22 @@ async function seedSampleData(adminId: string): Promise<void> {
       otherCharges: 0,
       totalAmount: 6500,
       dueDate: invoiceDueDate,
-      status: 'sent',
+      status: 'sent' as const,
     });
   }
-  const invoices: any[] = await Invoice.insertMany(invoiceDocs);
+  const invoices = await Invoice.insertMany(invoiceDocs);
   logger.info({ count: invoices.length }, 'Invoices seeded');
 
   // ── Payments ────────────────────────────────────────
-  const paymentDocs: any[] = [];
+  const paymentDocs = [];
   for (let i = 0; i < Math.min(3, invoices.length); i++) {
     paymentDocs.push({
-      tenantId: tenantPairs[i].tenantId,
-      invoiceId: invoices[i]._id,
+      tenantId: tenantPairs[i]!.tenantId,
+      invoiceId: invoices[i]!._id,
       amount: 6500,
-      type: 'rent',
-      method: 'upi',
-      status: i === 0 ? 'paid' : 'pending',
+      type: 'rent' as const,
+      method: 'upi' as const,
+      status: (i === 0 ? 'paid' : 'pending') as 'paid' | 'pending',
       month,
       dueDate: new Date('2026-06-05'),
       paidAt: i === 0 ? new Date() : null,
@@ -315,8 +315,8 @@ async function seedSampleData(adminId: string): Promise<void> {
   // ── Complaints ──────────────────────────────────────
   await Complaint.insertMany([
     {
-      tenantId: tenantPairs[0].tenantId,
-      roomId: rooms[0]._id,
+      tenantId: tenantPairs[0]!.tenantId,
+      roomId: rooms[0]!._id,
       category: 'wifi',
       title: 'WiFi keeps disconnecting',
       description: 'The WiFi drops every 10 minutes in room R01.',
@@ -324,8 +324,8 @@ async function seedSampleData(adminId: string): Promise<void> {
       status: 'open',
     },
     {
-      tenantId: tenantPairs[1].tenantId,
-      roomId: rooms[1]._id,
+      tenantId: tenantPairs[1]!.tenantId,
+      roomId: rooms[1]!._id,
       category: 'water',
       title: 'No hot water in bathroom',
       description: 'Hot water not available since morning.',
@@ -334,8 +334,8 @@ async function seedSampleData(adminId: string): Promise<void> {
       adminNotes: 'Plumber called, will visit tomorrow.',
     },
     {
-      tenantId: tenantPairs[2].tenantId,
-      roomId: rooms[3]._id,
+      tenantId: tenantPairs[2]!.tenantId,
+      roomId: rooms[3]!._id,
       category: 'cleaning_room',
       title: 'Room not cleaned this week',
       description: 'Housekeeping missed my room twice this week.',
@@ -343,34 +343,34 @@ async function seedSampleData(adminId: string): Promise<void> {
       status: 'resolved',
       resolvedAt: new Date(),
     },
-  ] as any[]);
+  ]);
   logger.info('Complaints seeded');
 
   // ── Meal Feedback ──────────────────────────────────
   const today = new Date().toISOString().slice(0, 10);
   await MealFeedback.insertMany([
     {
-      tenantId: tenantPairs[0].tenantId,
+      tenantId: tenantPairs[0]!.tenantId,
       date: today,
       mealType: 'lunch',
       rating: 4,
       categories: ['taste'],
     },
     {
-      tenantId: tenantPairs[1].tenantId,
+      tenantId: tenantPairs[1]!.tenantId,
       date: today,
       mealType: 'lunch',
       rating: 5,
       categories: ['variety', 'taste'],
     },
     {
-      tenantId: tenantPairs[2].tenantId,
+      tenantId: tenantPairs[2]!.tenantId,
       date: today,
       mealType: 'dinner',
       rating: 3,
       categories: ['quantity'],
     },
-  ] as any[]);
+  ]);
   logger.info('Meal feedback seeded');
 
   // ── Daily Menu ──────────────────────────────────────
@@ -381,7 +381,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       lunch: [{ name: 'Dal Makhani' }, { name: 'Jeera Rice' }, { name: 'Roti' }],
       dinner: [{ name: 'Paneer Butter Masala' }, { name: 'Naan' }, { name: 'Gulab Jamun' }],
     },
-  } as any);
+  });
   logger.info('Daily menu seeded');
 
   // ── Notice Posts ────────────────────────────────────
@@ -402,7 +402,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       authorId: adminId,
       targetType: 'all',
     },
-  ] as any[]);
+  ]);
   logger.info('Notice posts seeded');
 
   // ── Assets ──────────────────────────────────────────
@@ -437,7 +437,7 @@ async function seedSampleData(adminId: string): Promise<void> {
       lowStockThreshold: 2,
       status: 'available',
     },
-  ] as any[]);
+  ]);
   logger.info('Assets seeded');
 
   // ── Guardians ──────────────────────────────────────
@@ -451,12 +451,12 @@ async function seedSampleData(adminId: string): Promise<void> {
   await g1.save();
   await Guardian.create({
     userId: g1._id,
-    tenantId: tenantPairs[0].tenantId,
+    tenantId: tenantPairs[0]!.tenantId,
     name: 'Rajesh Sharma',
     phone: '+919876543301',
     email: 'rajesh.sharma@example.com',
     relation: 'father',
-  } as any);
+  });
 
   const g2 = new User({
     name: 'Sunita Mehta',
@@ -468,12 +468,12 @@ async function seedSampleData(adminId: string): Promise<void> {
   await g2.save();
   await Guardian.create({
     userId: g2._id,
-    tenantId: tenantPairs[1].tenantId,
+    tenantId: tenantPairs[1]!.tenantId,
     name: 'Sunita Mehta',
     phone: '+919876543302',
     email: 'sunita.mehta@example.com',
     relation: 'mother',
-  } as any);
+  });
   logger.info('Guardians seeded');
 
   // ── Laundry Slots ──────────────────────────────────
@@ -482,7 +482,7 @@ async function seedSampleData(adminId: string): Promise<void> {
 
   await LaundrySlot.insertMany([
     {
-      tenantId: tenantPairs[0].tenantId,
+      tenantId: tenantPairs[0]!.tenantId,
       slotDate: todayDate,
       slotTime: '08:00-10:00',
       items: 5,
@@ -490,14 +490,14 @@ async function seedSampleData(adminId: string): Promise<void> {
       notes: 'Regular wash completed',
     },
     {
-      tenantId: tenantPairs[1].tenantId,
+      tenantId: tenantPairs[1]!.tenantId,
       slotDate: todayDate,
       slotTime: '10:00-12:00',
       items: 3,
       status: 'booked',
     },
     {
-      tenantId: tenantPairs[2].tenantId,
+      tenantId: tenantPairs[2]!.tenantId,
       slotDate: tomorrowDate,
       slotTime: '08:00-10:00',
       items: 7,
@@ -505,13 +505,13 @@ async function seedSampleData(adminId: string): Promise<void> {
       notes: 'Includes bedsheets',
     },
     {
-      tenantId: tenantPairs[3].tenantId,
+      tenantId: tenantPairs[3]!.tenantId,
       slotDate: tomorrowDate,
       slotTime: '14:00-16:00',
       items: 4,
       status: 'confirmed',
     },
-  ] as any[]);
+  ]);
   logger.info('Laundry slots seeded');
 }
 
