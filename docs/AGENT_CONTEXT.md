@@ -60,34 +60,47 @@
 
 ## 3. Commands
 
+Use `bun run pg --help` (or `bun run pg <command> --help`) as the canonical command interface across Bun, Flutter, and Python audit workflows. Pass `--dry-run` to preview resolved commands without executing them.
+
 ### API + admin web (Bun)
 
 ```bash
-bun run dev              # API + Next admin
-bun run typecheck
-bun run lint
-bun run test             # API unit tests
-bun run seed:sample
+bun run pg dev                   # API + Next admin (or: dev api | dev web)
+bun run pg build                 # All workspaces (or: build api | build web)
+bun run pg start api             # Start built API server (or: start web)
+bun run pg typecheck
+bun run pg lint
+bun run pg format --check        # Or: bun run pg format
+bun run pg test                  # API + web unit tests (api | web | unit | e2e | watch | all)
+bun run pg seed --sample         # Or: seed | seed dashboard
+bun run pg seo                   # Generate sitemap.xml and robots.txt
+bun run pg clean
 ```
 
 ### Flutter resident portal
 
 ```bash
-bun run mobile:setup
-cd mobile
+bun run pg mobile setup
+bun run pg mobile gen
+bun run pg mobile analyze
 
-# Flutter Web
-flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000/api/v1
+# Run targets (default API_BASE_URL: localhost:8000 for web/ios, 10.0.2.2:8000 for android)
+bun run pg mobile run web
+bun run pg mobile run ios
+bun run pg mobile run android
 
-# iOS
-flutter run -d ios --dart-define=API_BASE_URL=http://localhost:8000/api/v1
+# Build targets (override API_BASE_URL with --api-url)
+bun run pg mobile build web --api-url https://api.example.com/api/v1
+bun run pg mobile build ios --api-url https://api.example.com/api/v1
+bun run pg mobile build apk
+bun run pg mobile build appbundle
+```
 
-# Android emulator (API on host)
-flutter run -d android --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
+### Audit gap pipeline (Python)
 
-flutter analyze
-flutter build web --dart-define=API_BASE_URL=https://api.example.com/api/v1
-flutter build ios --dart-define=API_BASE_URL=https://api.example.com/api/v1
+```bash
+bun run pg audit sync            # Runs normalize -> build -> lint -> reconcile in order
+bun run pg audit spotcheck --out-dir /tmp/pg-audit-spotcheck
 ```
 
 ---

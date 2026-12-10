@@ -7,14 +7,14 @@ Writes {SCRATCH}/spotcheck-diff.md.
 """
 from __future__ import annotations
 
+import argparse
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRATCH = Path(
-    "/var/folders/89/2t3pc79j3h7bz4y9qs_323080000gn/T/grok-goal-9198ad9fa59e/implementer"
-)
+DEFAULT_OUT_DIR = Path(tempfile.gettempdir()) / "pg-audit-spotcheck"
 fails: list[str] = []
 lines: list[str] = [
     "# Spot-check: 3-module field matrix (rooms/services + payments + complaints)\n",
@@ -36,7 +36,22 @@ def read(rel: str) -> str:
     return p.read_text() if p.exists() else ""
 
 
-def main() -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="3-module field-matrix spot-check for audit documentation."
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=DEFAULT_OUT_DIR,
+        help=f"Directory to write spotcheck-diff.md (default: {DEFAULT_OUT_DIR})",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    out_dir: Path = args.out_dir
     lines.append("\n## Module 1: Rooms + Services (domain placement)\n")
     room_new = read("apps/web/src/app/(admin)/rooms/new/page.tsx")
     room_edit = read("apps/web/src/app/(admin)/rooms/[id]/edit/page.tsx")
@@ -174,8 +189,8 @@ def main() -> int:
     )
     lines.append("\n## Pipeline\n```\n" + r.stdout + "```\n")
     out = "\n".join(lines)
-    SCRATCH.mkdir(parents=True, exist_ok=True)
-    (SCRATCH / "spotcheck-diff.md").write_text(out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "spotcheck-diff.md").write_text(out)
     print(out)
     return 0 if not fails and r.returncode == 0 else 1
 

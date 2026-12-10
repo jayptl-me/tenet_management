@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "pg": "bun scripts/pg.ts",
     "dev": "bun run --cwd apps/api dev & bun run --cwd apps/web dev & wait",
     "build": "bun --filter '*' build",
     "lint": "oxlint",
@@ -14,7 +15,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "seed": "bun --filter '@pg/api' seed",
-    "seed:sample": "bun --filter '@pg/api' seed -- --with-sample-data",
+    "seed:sample": "bun scripts/pg.ts seed --sample",
     "seed:dashboard": "bun --filter '@pg/api' seed:dashboard",
     "seo": "bun scripts/generate-seo-files.ts",
     "mobile:setup": "cd mobile && flutter pub get",

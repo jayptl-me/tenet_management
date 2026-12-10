@@ -12,30 +12,33 @@ Role-based **tenant**, **guardian**, and **visitor** portals for the Tenet PG ma
 
 ## Platforms (all supported)
 
-| Target      | Folder     | Run                      | Build                             |
-| ----------- | ---------- | ------------------------ | --------------------------------- |
-| Flutter Web | `web/`     | `flutter run -d chrome`  | `flutter build web`               |
-| iOS         | `ios/`     | `flutter run -d ios`     | `flutter build ios`               |
-| Android     | `android/` | `flutter run -d android` | `flutter build apk` / `appbundle` |
+Run `bun run pg mobile --help` from the monorepo root for all Flutter commands and options (add `--dry-run` to preview the exact Flutter command).
+
+| Target      | Folder     | Run                             | Build                                             |
+| ----------- | ---------- | ------------------------------- | ------------------------------------------------- |
+| Flutter Web | `web/`     | `bun run pg mobile run web`     | `bun run pg mobile build web`                     |
+| iOS         | `ios/`     | `bun run pg mobile run ios`     | `bun run pg mobile build ios`                     |
+| Android     | `android/` | `bun run pg mobile run android` | `bun run pg mobile build apk` / `build appbundle` |
 
 ```bash
-# Web
-flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000/api/v1
+# From monorepo root (sets default API_BASE_URL per target)
+bun run pg mobile run web
+bun run pg mobile run ios
+bun run pg mobile run android
 
-# iOS
-flutter run -d ios --dart-define=API_BASE_URL=http://localhost:8000/api/v1
-
-# Android emulator (host machine API)
-flutter run -d android --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
+# Override API_BASE_URL for any run or build target
+bun run pg mobile build web --api-url https://api.example.com/api/v1
+bun run pg mobile analyze
 ```
 
 ## Setup
 
 ```bash
 # From monorepo root
-bun run mobile:setup
+bun run pg mobile setup
+bun run pg mobile gen
 
-# Or
+# Or directly in mobile/
 cd mobile && flutter pub get
 ```
 

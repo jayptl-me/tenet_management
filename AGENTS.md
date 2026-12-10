@@ -41,21 +41,28 @@ Rules:
 
 ## Build and test commands
 
+Use the unified project CLI (`bun run pg --help` or `bun run pg <command> --help` for full usage and `--dry-run` support). Legacy root `package.json` scripts remain available as compatibility aliases.
+
 ### Bun (API + admin web)
 
-- `bun run dev` -- API + Next admin
-- `bun run build` / `typecheck` / `lint` / `test` / `test:e2e`
-- `bun run seed` / `seed:sample`
-- `bun run format` / `format:check` / `clean` / `seo`
+- `bun run pg dev` (`dev api` / `dev web`) -- API + Next admin
+- `bun run pg build` (`build api` / `build web`) / `start <api|web>`
+- `bun run pg typecheck` / `lint` / `format` / `format --check` / `clean` / `seo`
+- `bun run pg test [unit|api|web|e2e|watch|all]`
+- `bun run pg seed` / `seed --sample` / `seed dashboard`
 
 ### Flutter (resident portal)
 
-- `bun run mobile:setup` -- `flutter pub get` in `mobile/`
-- `bun run mobile:gen` -- codegen if configured
-- Web: `cd mobile && flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000/api/v1`
-- iOS: `cd mobile && flutter run -d ios --dart-define=API_BASE_URL=http://localhost:8000/api/v1`
-- Android emulator: `cd mobile && flutter run -d android --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1`
-- `cd mobile && flutter analyze`
+- `bun run pg mobile setup` -- `flutter pub get` in `mobile/`
+- `bun run pg mobile gen` -- codegen via `dart run build_runner`
+- `bun run pg mobile analyze` -- `flutter analyze` in `mobile/`
+- `bun run pg mobile run <web|ios|android>` (`--api-url <url>` to override `API_BASE_URL`; Android defaults to `http://10.0.2.2:8000/api/v1`)
+- `bun run pg mobile build <web|ios|apk|appbundle>` (`--api-url <url>` optional)
+
+### Audit gap pipeline (Python)
+
+- `bun run pg audit sync` -- runs normalize, build, lint, reconcile in order
+- `bun run pg audit <normalize|build|lint|reconcile|spotcheck>` (`--out-dir <path>` for spotcheck)
 
 ---
 

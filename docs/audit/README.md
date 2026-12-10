@@ -135,7 +135,10 @@ Scaffold under `mobile/` is **not** a missing product. Major depth items (QR, PD
 ### Keep gaps honest
 
 1. Edit feature MD Open gaps / Closed only.
-2. `python3 scripts/audit/normalize-gap-sections.py`
-3. `python3 scripts/audit/build-live-gap-tables.py`
-4. `python3 scripts/audit/lint-gap-sections.py` -- must print TOTAL FAIL: 0
-5. `python3 scripts/audit/reconcile-open-gaps.py` -- must PASS
+2. Run the full 4-step pipeline atomically: `bun run pg audit sync` (stops immediately if any step fails).
+   - Or run individual steps via `bun run pg audit <normalize|build|lint|reconcile|spotcheck>` (see `bun run pg audit --help`).
+   - Underlying sequence:
+     1. `python3 scripts/audit/normalize-gap-sections.py`
+     2. `python3 scripts/audit/build-live-gap-tables.py`
+     3. `python3 scripts/audit/lint-gap-sections.py` -- must print TOTAL FAIL: 0
+     4. `python3 scripts/audit/reconcile-open-gaps.py` -- must PASS
