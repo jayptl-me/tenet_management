@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import { roomWithFloorPopulate, tenantPopulate } from '../lib/populateHelpers.js';
 import { complaintStatusPatch, type ComplaintStatus } from '../lib/complaint-status.js';
 import { Complaint } from '../models/complaint.js';
 import { Room } from '../models/room.js';
@@ -38,22 +39,7 @@ const createComplaintSchema = z.strictObject({
 });
 
 /** Shared host-tenancy populate: tenant identity + room/bed/floor chain. */
-const complaintStayPopulate = [
-  { path: 'tenant', populate: { path: 'userId', select: 'name email phone' } },
-  {
-    path: 'tenant',
-    populate: {
-      path: 'roomId',
-      select: 'roomNumber floor',
-      populate: { path: 'floor', select: 'label floorNumber' },
-    },
-  },
-  {
-    path: 'room',
-    select: 'roomNumber floor',
-    populate: { path: 'floor', select: 'label floorNumber' },
-  },
-];
+const complaintStayPopulate = [tenantPopulate({ path: 'tenant' }), roomWithFloorPopulate('room')];
 
 function floorOf(room: Record<string, unknown> | undefined) {
   const f = room?.floor as Record<string, unknown> | undefined;

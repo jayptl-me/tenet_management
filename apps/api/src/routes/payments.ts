@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import { invoiceSummaryPopulate, tenantPopulate } from '../lib/populateHelpers.js';
 import { Payment } from '../models/payment.js';
 import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
@@ -20,6 +21,9 @@ import {
   updateInvoicePaymentStatus,
   getInvoiceBalance,
 } from '../services/payment-status.service.js';
+
+const paymentTenantPopulate = tenantPopulate();
+const paymentInvoicePopulate = invoiceSummaryPopulate();
 
 /** Default due date: 5th of the invoice billing month. */
 function dueDateForMonth(month: string): Date {
@@ -213,18 +217,8 @@ payments.get('/', authGuard, adminOnly, async (c) => {
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
-      .populate({
-        path: 'tenantId',
-        populate: [
-          { path: 'userId', select: 'name email phone' },
-          {
-            path: 'roomId',
-            select: 'roomNumber floor',
-            populate: { path: 'floor', select: 'label floorNumber' },
-          },
-        ],
-      })
-      .populate('invoiceId')
+      .populate(paymentTenantPopulate)
+      .populate(paymentInvoicePopulate)
       .lean() as unknown,
     paymentCountDocs(filter as Record<string, unknown>),
   ]);
@@ -333,18 +327,8 @@ payments.get('/my', authGuard, tenantOnly, async (c) => {
   const tenant = tenantRaw as Record<string, unknown>;
   const data = await (Payment.find(safeFilter({ tenantId: tenant._id }))
     .sort({ createdAt: -1 } as Record<string, 1 | -1>)
-    .populate({
-      path: 'tenantId',
-      populate: [
-        { path: 'userId', select: 'name email phone' },
-        {
-          path: 'roomId',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      ],
-    })
-    .populate('invoiceId')
+    .populate(paymentTenantPopulate)
+    .populate(paymentInvoicePopulate)
     .lean() as unknown);
 
   return c.json({ success: true, data });
@@ -801,10 +785,17 @@ payments.post(
 );
 
 /** Map lean payment so FE can use tenant.user / invoiceNumber consistently. */
-function mapPayment(doc: Record<string, unknown>) {
+function mapPayment(doc: Record<string, unknown>, options: { keepTenantObject?: boolean } = {}) {
+  const { keepTenantObject = false } = options;
   const tenantRaw = doc.tenantId;
   const tenant =
-    tenantRaw && typeof tenantRaw === 'object' ? (tenantRaw as Record<string, unknown>) : undefined;
+    tenantRaw &&
+    typeof tenantRaw === 'object' &&
+    ('userId' in (tenantRaw as Record<string, unknown>) ||
+      'roomId' in (tenantRaw as Record<string, unknown>))
+      ? (tenantRaw as Record<string, unknown>)
+      : undefined;
+  const tenantIdStr = tenant ? String(tenant._id ?? '') : tenantRaw ? String(tenantRaw) : undefined;
   const userRaw = tenant?.userId;
   const user =
     userRaw && typeof userRaw === 'object' ? (userRaw as Record<string, unknown>) : undefined;
@@ -818,6 +809,7 @@ function mapPayment(doc: Record<string, unknown>) {
 
   return {
     ...doc,
+    ...(keepTenantObject ? {} : { tenantId: tenantIdStr }),
     tenant: tenant
       ? {
           _id: String(tenant._id ?? ''),
@@ -859,23 +851,15 @@ payments.get('/pending-verification', authGuard, adminOnly, async (c) => {
       .sort({ createdAt: -1 } as Record<string, -1>)
       .skip(skip)
       .limit(limit)
-      .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-      .populate({
-        path: 'tenantId',
-        populate: {
-          path: 'roomId',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      })
-      .populate('invoiceId')
+      .populate(paymentTenantPopulate)
+      .populate(paymentInvoicePopulate)
       .lean() as unknown,
     paymentCountDocs(safeFilter({ status: 'pending_verification' })),
   ]);
 
   return c.json({
     success: true,
-    data: (data as Record<string, unknown>[]).map(mapPayment),
+    data: (data as Record<string, unknown>[]).map((doc) => mapPayment(doc)),
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
 });
@@ -886,16 +870,8 @@ payments.get('/:id/receipt', authGuard, async (c) => {
   if (!id) return badRequest(c, 'Invalid payment ID');
 
   const paymentRaw = await (Payment.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
-    .populate('invoiceId')
+    .populate(paymentTenantPopulate)
+    .populate(paymentInvoicePopulate)
     .lean() as unknown);
 
   if (!paymentRaw) return notFound(c, 'Payment');
@@ -951,16 +927,8 @@ payments.get('/:id', authGuard, async (c) => {
   if (!id) return badRequest(c, 'Invalid payment ID');
 
   const paymentRaw = await (Payment.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
-    .populate('invoiceId')
+    .populate(paymentTenantPopulate)
+    .populate(paymentInvoicePopulate)
     .lean() as unknown);
 
   if (!paymentRaw) return notFound(c, 'Payment');
@@ -993,7 +961,7 @@ payments.get('/:id', authGuard, async (c) => {
     return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
   }
 
-  return c.json({ success: true, data: mapPayment(payment) });
+  return c.json({ success: true, data: mapPayment(payment, { keepTenantObject: true }) });
 });
 
 // ── PUT /payments/:id ──────────────────────────────────

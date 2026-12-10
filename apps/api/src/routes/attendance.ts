@@ -8,6 +8,7 @@ import { User } from '../models/user.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
+import { tenantPopulate } from '../lib/populateHelpers.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { todayInTZ, currentHourInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -48,15 +49,27 @@ function today(): string {
   return todayInTZ();
 }
 
+const attendanceTenantPopulate = tenantPopulate({ includeFloor: false });
+const attendanceTodayTenantPopulate = tenantPopulate({ userSelect: 'name', includeFloor: false });
+
 // ── Helper: map lean doc to frontend-friendly shape ─────
 function mapRecord(doc: Record<string, unknown>) {
-  const tenant = doc.tenantId as Record<string, unknown> | undefined;
+  const tenantRaw = doc.tenantId;
+  const tenant =
+    tenantRaw &&
+    typeof tenantRaw === 'object' &&
+    ('userId' in (tenantRaw as Record<string, unknown>) ||
+      'roomId' in (tenantRaw as Record<string, unknown>))
+      ? (tenantRaw as Record<string, unknown>)
+      : undefined;
+  const tenantIdStr = tenant ? String(tenant._id ?? '') : tenantRaw ? String(tenantRaw) : undefined;
   const tenantUser = tenant?.userId as Record<string, unknown> | undefined;
   const room = tenant?.roomId as Record<string, unknown> | undefined;
   const recordedBy = doc.recordedBy as Record<string, unknown> | undefined;
 
   return {
     ...doc,
+    tenantId: tenantIdStr,
     tenant: tenant
       ? {
           _id: String(tenant._id ?? ''),
@@ -220,8 +233,7 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
   await record.save();
 
   const updated = await AttendanceRecord.findById(record._id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate(attendanceTenantPopulate)
     .populate('recordedBy', 'name')
     .lean();
 
@@ -385,8 +397,7 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
       .sort({ date: -1, createdAt: -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
-      .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-      .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+      .populate(attendanceTenantPopulate)
       .populate('recordedBy', 'name')
       .lean(),
     AttendanceRecord.countDocuments(safeFilter(filter)),
@@ -406,8 +417,7 @@ attendance.get('/today', authGuard, adminOnly, async (c) => {
   const date = today();
 
   const records = await AttendanceRecord.find(safeFilter({ date }))
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate(attendanceTodayTenantPopulate)
     .populate('recordedBy', 'name')
     .lean();
 
@@ -566,8 +576,7 @@ attendance.get('/:id', authGuard, async (c) => {
   if (!id) return badRequest(c, 'Invalid attendance ID');
 
   const record = await AttendanceRecord.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate(attendanceTenantPopulate)
     .populate('recordedBy', 'name')
     .lean();
 
@@ -692,8 +701,7 @@ attendance.put(
     });
 
     const populated = await AttendanceRecord.findById(id)
-      .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-      .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+      .populate(attendanceTenantPopulate)
       .populate('recordedBy', 'name')
       .lean();
 

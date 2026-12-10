@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import { tenantPopulate } from '../lib/populateHelpers.js';
 import { LaundrySlot } from '../models/laundrySlot.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 
@@ -30,11 +31,24 @@ const updateSlotSchema = z.strictObject({
   notes: z.string().max(300).optional(),
 });
 
+const laundryTenantPopulate = tenantPopulate({ userSelect: 'name' });
+const laundryDetailTenantPopulate = tenantPopulate({ userSelect: 'name phone' });
+
 /** Map lean slot so FE list/detail can use tenant.user / tenant.room. */
-function mapLaundrySlot(doc: Record<string, unknown>) {
+function mapLaundrySlot(
+  doc: Record<string, unknown>,
+  options: { keepTenantObject?: boolean } = {},
+) {
+  const { keepTenantObject = true } = options;
   const tenantRaw = doc.tenantId;
   const tenant =
-    tenantRaw && typeof tenantRaw === 'object' ? (tenantRaw as Record<string, unknown>) : undefined;
+    tenantRaw &&
+    typeof tenantRaw === 'object' &&
+    ('userId' in (tenantRaw as Record<string, unknown>) ||
+      'roomId' in (tenantRaw as Record<string, unknown>))
+      ? (tenantRaw as Record<string, unknown>)
+      : undefined;
+  const tenantIdStr = tenant ? String(tenant._id ?? '') : tenantRaw ? String(tenantRaw) : undefined;
   const userRaw = tenant?.userId;
   const user =
     userRaw && typeof userRaw === 'object' ? (userRaw as Record<string, unknown>) : undefined;
@@ -45,7 +59,8 @@ function mapLaundrySlot(doc: Record<string, unknown>) {
 
   return {
     ...doc,
-    // Keep populated tenantId for edit forms; also expose flat tenant for list/detail
+    // Keep projected tenantId object for edit forms; normalize to string ID on list responses
+    ...(keepTenantObject ? {} : { tenantId: tenantIdStr }),
     tenant: tenant
       ? {
           _id: String(tenant._id ?? ''),
@@ -100,21 +115,15 @@ laundry.get('/', authGuard, async (c) => {
         .sort({ slotDate: -1, slotTime: -1 })
         .skip(skip)
         .limit(limit)
-        .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-        .populate({
-          path: 'tenantId',
-          populate: {
-            path: 'roomId',
-            select: 'roomNumber floor',
-            populate: { path: 'floor', select: 'label floorNumber' },
-          },
-        })
+        .populate(laundryTenantPopulate)
         .lean(),
       LaundrySlot.countDocuments(tenantFilter),
     ]);
     return c.json({
       success: true,
-      data: (data as unknown as Record<string, unknown>[]).map(mapLaundrySlot),
+      data: (data as unknown as Record<string, unknown>[]).map((doc) =>
+        mapLaundrySlot(doc, { keepTenantObject: false }),
+      ),
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
     });
   }
@@ -151,22 +160,16 @@ laundry.get('/', authGuard, async (c) => {
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
-      .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-      .populate({
-        path: 'tenantId',
-        populate: {
-          path: 'roomId',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      })
+      .populate(laundryTenantPopulate)
       .lean(),
     LaundrySlot.countDocuments(filter),
   ]);
 
   return c.json({
     success: true,
-    data: (data as unknown as Record<string, unknown>[]).map(mapLaundrySlot),
+    data: (data as unknown as Record<string, unknown>[]).map((doc) =>
+      mapLaundrySlot(doc, { keepTenantObject: false }),
+    ),
     meta: {
       total,
       page,
@@ -181,17 +184,7 @@ laundry.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid slot ID');
 
-  const slot = await LaundrySlot.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name phone' } })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
-    .lean();
+  const slot = await LaundrySlot.findById(id).populate(laundryDetailTenantPopulate).lean();
   if (!slot) return notFound(c, 'Laundry slot');
 
   return c.json({
@@ -243,15 +236,7 @@ laundry.post('/', authGuard, zValidator('json', createSlotSchema), async (c) => 
     const slot: any = await LaundrySlot.create(body as any);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const populated = await LaundrySlot.findById(String((slot as any)._id))
-      .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-      .populate({
-        path: 'tenantId',
-        populate: {
-          path: 'roomId',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      })
+      .populate(laundryTenantPopulate)
       .lean();
 
     try {
@@ -376,17 +361,7 @@ laundry.put('/:id', authGuard, adminOnly, zValidator('json', updateSlotSchema), 
     // Non-blocking audit log
   }
 
-  const populated = await LaundrySlot.findById(slot._id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
-    .lean();
+  const populated = await LaundrySlot.findById(slot._id).populate(laundryTenantPopulate).lean();
 
   return c.json({
     success: true,
@@ -469,17 +444,7 @@ laundry.post('/:id/cancel', authGuard, async (c) => {
     // Non-blocking audit log
   }
 
-  const populated = await LaundrySlot.findById(slot._id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
-    .lean();
+  const populated = await LaundrySlot.findById(slot._id).populate(laundryTenantPopulate).lean();
 
   return c.json({
     success: true,

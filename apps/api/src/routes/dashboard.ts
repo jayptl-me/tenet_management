@@ -10,6 +10,7 @@ import { Enquiry } from '../models/enquiry.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
 import { getBadgeCounts } from '../lib/broadcast-badges.js';
+import { tenantIdentityPopulate } from '../lib/populateHelpers.js';
 import { monthStringInTZ, dateStringInTZ, PG_TIMEZONE } from '../lib/dates.js';
 
 const dashboard = new Hono();
@@ -200,7 +201,8 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     Complaint.find()
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .limit(5)
-      .populate({ path: 'tenantId', populate: { path: 'userId' } })
+      .select('_id title status category tenantId createdAt')
+      .populate(tenantIdentityPopulate('tenantId', 'name'))
       .lean(),
     Enquiry.find()
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)

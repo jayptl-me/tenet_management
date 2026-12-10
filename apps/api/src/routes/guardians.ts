@@ -20,6 +20,7 @@ import {
 } from '../lib/routeUtils.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { tenantPopulate } from '../lib/populateHelpers.js';
 import { getInvoiceBalance } from '../services/payment-status.service.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
@@ -56,6 +57,8 @@ const updateGuardianSchema = z.strictObject({
   relation: z.enum(['father', 'mother', 'guardian', 'other']).optional(),
   isActive: z.boolean().optional(),
 });
+
+const guardianTenantPopulate = tenantPopulate({ extraSelect: 'isActive' });
 
 // ── Helper: map lean doc to frontend-friendly shape ─────
 function floorOfRoom(room: Record<string, unknown>) {
@@ -171,20 +174,7 @@ guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchem
 
     // Re-fetch with populates outside transaction
     const guardian = result as { _id: mongoose.Types.ObjectId };
-    const populated = await Guardian.findById(guardian._id)
-      .populate({
-        path: 'tenantId',
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        populate: {
-          path: 'roomId',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      })
-      .lean();
+    const populated = await Guardian.findById(guardian._id).populate(guardianTenantPopulate).lean();
 
     const authUser = c.get('user');
     writeAuditLog({
@@ -260,18 +250,7 @@ guardians.get('/', authGuard, adminOnly, async (c) => {
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
-      .populate({
-        path: 'tenantId',
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        populate: {
-          path: 'roomId',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      })
+      .populate(guardianTenantPopulate)
       .lean(),
     Guardian.countDocuments(safeFilter(filter)),
   ]);
@@ -301,18 +280,7 @@ guardians.get('/me/ward', authGuard, async (c) => {
   }
 
   const guardian = await Guardian.findOne(safeFilter({ userId: authUser.sub, isActive: true }))
-    .populate({
-      path: 'tenantId',
-      populate: { path: 'userId', select: 'name email phone' },
-    })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
+    .populate(guardianTenantPopulate)
     .lean();
 
   if (!guardian) return notFound(c, 'Guardian record');
@@ -436,20 +404,7 @@ guardians.get('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid guardian ID');
 
-  const guardian = await Guardian.findById(id)
-    .populate({
-      path: 'tenantId',
-      populate: { path: 'userId', select: 'name email phone' },
-    })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
-    .lean();
+  const guardian = await Guardian.findById(id).populate(guardianTenantPopulate).lean();
 
   if (!guardian) return notFound(c, 'Guardian');
 
@@ -470,18 +425,7 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
     returnDocument: 'after',
     runValidators: true,
   })
-    .populate({
-      path: 'tenantId',
-      populate: { path: 'userId', select: 'name email phone' },
-    })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
+    .populate(guardianTenantPopulate)
     .lean();
 
   if (!guardian) return notFound(c, 'Guardian');
