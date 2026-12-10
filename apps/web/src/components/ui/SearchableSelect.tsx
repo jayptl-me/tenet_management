@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { clsx } from 'clsx';
 import { Search, ChevronDown, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -49,6 +49,16 @@ function getByPath(obj: unknown, path: string): unknown {
   }, obj);
 }
 
+function isAbortError(err: unknown, signal: AbortSignal): boolean {
+  if (signal.aborted) return true;
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'name' in err &&
+    (err as { name?: unknown }).name === 'AbortError'
+  );
+}
+
 export function SearchableSelect<T extends Record<string, unknown> = Record<string, unknown>>({
   label,
   endpoint,
@@ -69,88 +79,92 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
 }: SearchableSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [options, setOptions] = useState<SearchableOption[]>([]);
+  const [rawItems, setRawItems] = useState<unknown[]>([]);
   const [isLoading, setIsLoading] = useState(() => !staticOptions && !!endpoint);
   const [fetchError, setFetchError] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const [prevStaticOptions, setPrevStaticOptions] = useState<SearchableOption[] | undefined>(
-    undefined,
-  );
-  const fetchInputs: ReadonlyArray<unknown> = [
-    endpoint,
-    valueKey,
-    dataPath,
-    staticOptions,
-    labelKey,
-    sublabelFn,
-  ];
+  const labelKeyRef = useRef(labelKey);
+  const sublabelFnRef = useRef(sublabelFn);
+
+  useEffect(() => {
+    labelKeyRef.current = labelKey;
+    sublabelFnRef.current = sublabelFn;
+  }, [labelKey, sublabelFn]);
+
+  const hasStaticOptions = Boolean(staticOptions);
+  const fetchInputs: ReadonlyArray<unknown> = [endpoint, dataPath, hasStaticOptions];
   const [prevFetchInputs, setPrevFetchInputs] = useState<ReadonlyArray<unknown>>(fetchInputs);
 
-  // Push static options into state and prime the endpoint fetch while
-  // rendering (guarded render-time adjustments instead of synchronous
-  // resets inside the effect).
-  if (prevStaticOptions !== staticOptions) {
-    setPrevStaticOptions(staticOptions);
-    if (staticOptions) setOptions(staticOptions);
-  }
+  // Prime the endpoint fetch while rendering when fetch-defining inputs change
+  // (guarded render-time adjustments instead of synchronous resets inside the effect).
   if (fetchInputs.some((input, index) => input !== prevFetchInputs[index])) {
     setPrevFetchInputs(fetchInputs);
-    if (endpoint && !staticOptions) {
+    if (endpoint && !hasStaticOptions) {
       setIsLoading(true);
       setFetchError('');
+      setRawItems([]);
+    } else {
+      setIsLoading(false);
+      setFetchError('');
+      setRawItems([]);
     }
   }
 
   // Fetch from endpoint if provided, otherwise static options are used as-is
   useEffect(() => {
-    if (staticOptions) return;
-    if (!endpoint) return;
+    if (hasStaticOptions || !endpoint) return;
 
     let cancelled = false;
+    const controller = new AbortController();
 
     api
-      .get(endpoint)
+      .get(endpoint, { signal: controller.signal })
       .json<unknown>()
       .then((res) => {
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
         const raw = getByPath(res, dataPath);
         const items = Array.isArray(raw) ? raw : [];
-
-        const mapped: SearchableOption[] = items
-          .map((item) => {
-            const record = item as T;
-            const rawVal = record[valueKey];
-            let val = '';
-            if (typeof rawVal === 'string' || typeof rawVal === 'number') {
-              val = String(rawVal);
-            } else if (rawVal && typeof rawVal === 'object') {
-              const obj = rawVal as Record<string, unknown>;
-              if (obj._id != null) val = String(obj._id);
-              else if (obj.id != null) val = String(obj.id);
-            }
-            const lbl =
-              typeof labelKey === 'function'
-                ? labelKey(record)
-                : String(record[labelKey] ?? record.name ?? record.roomNumber ?? val);
-            const sub = sublabelFn ? sublabelFn(record) : undefined;
-            return { value: val, label: lbl, sublabel: sub };
-          })
-          .filter((opt) => opt.value !== '');
-
-        setOptions(mapped);
+        setRawItems(items);
         setIsLoading(false);
       })
-      .catch(() => {
-        if (cancelled) return;
+      .catch((err: unknown) => {
+        if (cancelled || isAbortError(err, controller.signal)) return;
         setFetchError('Failed to load options');
         setIsLoading(false);
       });
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [endpoint, valueKey, dataPath, staticOptions, labelKey, sublabelFn]);
+  }, [endpoint, dataPath, hasStaticOptions]);
+
+  // Derive formatted options in memory so formatter identity changes never refetch
+  const options = useMemo<SearchableOption[]>(() => {
+    if (staticOptions) return staticOptions;
+
+    return rawItems
+      .map((item) => {
+        const record = item as T;
+        const rawVal = record[valueKey];
+        let val = '';
+        if (typeof rawVal === 'string' || typeof rawVal === 'number') {
+          val = String(rawVal);
+        } else if (rawVal && typeof rawVal === 'object') {
+          const obj = rawVal as Record<string, unknown>;
+          if (obj._id != null) val = String(obj._id);
+          else if (obj.id != null) val = String(obj.id);
+        }
+        const lbl =
+          typeof labelKey === 'function'
+            ? labelKey(record)
+            : String(record[labelKey] ?? record.name ?? record.roomNumber ?? val);
+        const sub = sublabelFn ? sublabelFn(record) : undefined;
+        return { value: val, label: lbl, sublabel: sub };
+      })
+      .filter((opt) => opt.value !== '');
+  }, [staticOptions, rawItems, valueKey, labelKey, sublabelFn]);
 
   // Filter options based on search
   const filtered = options.filter(
