@@ -9,9 +9,9 @@ import type { ReactNode } from 'react';
 type ErrorBannerVariant = 'error' | 'warning' | 'info';
 
 const iconMap: Record<ErrorBannerVariant, ReactNode> = {
-  error: <XCircle className="h-5 w-5" />,
-  warning: <AlertTriangle className="h-5 w-5" />,
-  info: <AlertCircle className="h-5 w-5" />,
+  error: <XCircle className="h-5 w-5" aria-hidden="true" />,
+  warning: <AlertTriangle className="h-5 w-5" aria-hidden="true" />,
+  info: <AlertCircle className="h-5 w-5" aria-hidden="true" />,
 };
 
 const styles: Record<ErrorBannerVariant, string> = {
@@ -24,6 +24,8 @@ const styles: Record<ErrorBannerVariant, string> = {
 
 export interface ErrorBannerProps {
   message: string;
+  description?: ReactNode;
+  children?: ReactNode;
   variant?: ErrorBannerVariant;
   animate?: boolean;
   className?: string;
@@ -31,22 +33,36 @@ export interface ErrorBannerProps {
 
 export function ErrorBanner({
   message,
+  description,
+  children,
   variant = 'error',
   animate = true,
   className,
 }: ErrorBannerProps) {
   if (!message) return null;
 
+  const hasSecondary = Boolean(description || children);
+  const role = variant === 'info' ? 'status' : 'alert';
+
   const content = (
     <div
+      role={role}
+      aria-atomic="true"
       className={clsx(
-        'flex items-center gap-3 rounded-lg border px-4 py-3 text-sm font-semibold',
+        'flex gap-3 rounded-lg border px-4 py-3 text-sm font-semibold',
+        hasSecondary ? 'items-start' : 'items-center',
         styles[variant],
         className,
       )}
     >
-      <span className="flex-shrink-0">{iconMap[variant]}</span>
-      <p>{message}</p>
+      <span className={clsx('flex-shrink-0', hasSecondary && 'mt-0.5')} aria-hidden="true">
+        {iconMap[variant]}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p>{message}</p>
+        {description && <p className="mt-1 text-xs font-medium opacity-90">{description}</p>}
+        {children}
+      </div>
     </div>
   );
 

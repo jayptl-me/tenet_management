@@ -6,10 +6,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { KeyRound, CheckCircle2, AlertCircle } from 'lucide-react';
+import { KeyRound, CheckCircle2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Input } from '@/components/ui/Input';
 
 const resetSchema = z
@@ -63,11 +64,15 @@ function ResetPasswordForm() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-(--color-page-bg) p-4">
         <motion.div
+          role="status"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           className="w-full max-w-md rounded-2xl border border-(--border-color) bg-(--color-card-bg) p-8 text-center shadow-(--shadow-lg)"
         >
-          <CheckCircle2 className="mx-auto mb-4 h-12 w-12 text-(--color-success-500)" />
+          <CheckCircle2
+            className="mx-auto mb-4 h-12 w-12 text-(--color-success-500)"
+            aria-hidden="true"
+          />
           <h1 className="text-xl font-bold text-(--color-text-primary)">
             Password Reset Successful
           </h1>
@@ -93,10 +98,10 @@ function ResetPasswordForm() {
         </div>
 
         {!token ? (
-          <div className="flex items-center gap-2 rounded-lg bg-(--color-danger-50) p-3 text-sm text-(--color-danger-700)">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>Invalid or missing reset token. Please request a new password reset.</span>
-          </div>
+          <ErrorBanner
+            message="Invalid or missing reset token. Please request a new password reset."
+            animate={false}
+          />
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <Input
@@ -116,12 +121,7 @@ function ResetPasswordForm() {
               {...register('confirmPassword')}
             />
 
-            {errorMsg && (
-              <div className="flex items-center gap-2 rounded-lg bg-(--color-danger-50) p-3 text-sm text-(--color-danger-700)">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
+            {errorMsg && <ErrorBanner message={errorMsg} animate={false} />}
 
             <Button type="submit" loading={status === 'submitting'} className="w-full">
               Reset Password

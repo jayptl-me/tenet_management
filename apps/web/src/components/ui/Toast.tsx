@@ -1,6 +1,14 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle, XCircle, AlertTriangle, Info, X } from 'lucide-react';
 
@@ -30,10 +38,10 @@ export function useToast() {
 }
 
 const ICONS: Record<ToastType, ReactNode> = {
-  success: <CheckCircle className="h-5 w-5" />,
-  error: <XCircle className="h-5 w-5" />,
-  warning: <AlertTriangle className="h-5 w-5" />,
-  info: <Info className="h-5 w-5" />,
+  success: <CheckCircle className="h-5 w-5" aria-hidden="true" />,
+  error: <XCircle className="h-5 w-5" aria-hidden="true" />,
+  warning: <AlertTriangle className="h-5 w-5" aria-hidden="true" />,
+  info: <Info className="h-5 w-5" aria-hidden="true" />,
 };
 
 const BORDER_COLORS: Record<ToastType, string> = {
@@ -90,16 +98,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         createPortal(
           <div
             className="pointer-events-none fixed right-4 bottom-4 z-[100] flex flex-col-reverse gap-2"
-            aria-live="polite"
+            role="region"
             aria-label="Notifications"
           >
             {toasts.map((toast) => (
               <div
                 key={toast.id}
                 className={`animate-fade-in-up pointer-events-auto flex max-w-[420px] items-start gap-3 rounded-[var(--radius-lg)] border-[length:var(--bw-default)] p-4 shadow-[var(--shadow-dropdown)] transition-all duration-[var(--transition-duration)] ease-[var(--transition-easing)] ${BG_COLORS[toast.type]} ${BORDER_COLORS[toast.type]}`}
-                role="alert"
+                role={toast.type === 'error' ? 'alert' : 'status'}
+                aria-atomic="true"
               >
-                <span className={`flex-shrink-0 ${TEXT_COLORS[toast.type]}`}>
+                <span className={`flex-shrink-0 ${TEXT_COLORS[toast.type]}`} aria-hidden="true">
                   {ICONS[toast.type]}
                 </span>
                 <p
@@ -108,11 +117,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   {toast.message}
                 </p>
                 <button
+                  type="button"
                   onClick={() => removeToast(toast.id)}
                   className={`flex-shrink-0 rounded-[var(--radius-md)] p-0.5 transition-opacity duration-[var(--transition-duration)] hover:opacity-70 ${TEXT_COLORS[toast.type]}`}
                   aria-label="Dismiss notification"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             ))}

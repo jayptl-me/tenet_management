@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { clsx } from 'clsx';
 import { Search, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -103,6 +104,10 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   const pages = pagination ? Math.ceil(pagination.total / pagination.perPage) : 0;
   const selection = selectedKeys ?? new Set<string>();
+  const [hasSelectedOnce, setHasSelectedOnce] = useState(selection.size > 0);
+  if (selection.size > 0 && !hasSelectedOnce) {
+    setHasSelectedOnce(true);
+  }
   const pageSelectedCount = data.filter((row) => selection.has(keyExtractor(row))).length;
   const allPageSelected = data.length > 0 && pageSelectedCount === data.length;
   const somePageSelected = pageSelectedCount > 0 && !allPageSelected;
@@ -149,6 +154,17 @@ export function DataTable<T>({
         </div>
       )}
 
+      {/* Persistent live region for row selection announcements */}
+      {selectable && (
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {selection.size > 0
+            ? `${selection.size} selected`
+            : hasSelectedOnce
+              ? 'Selection cleared'
+              : ''}
+        </div>
+      )}
+
       {/* Bulk action bar */}
       {selectable && selection.size > 0 && (
         <div
@@ -156,7 +172,10 @@ export function DataTable<T>({
           role="region"
           aria-label="Bulk actions"
         >
-          <span className="text-[13px] font-bold text-[color:var(--color-brand-800)] tabular-nums">
+          <span
+            aria-hidden="true"
+            className="text-[13px] font-bold text-[color:var(--color-brand-800)] tabular-nums"
+          >
             {selection.size} selected
           </span>
           <div className="flex flex-wrap items-center gap-2">{bulkActions}</div>
@@ -165,7 +184,7 @@ export function DataTable<T>({
             onClick={clearSelection}
             className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-[color:var(--color-brand-700)] hover:underline"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
             Clear selection
           </button>
         </div>

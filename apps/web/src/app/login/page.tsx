@@ -5,19 +5,11 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import {
-  Lock,
-  KeyRound,
-  AlertTriangle,
-  ArrowRight,
-  Building2,
-  Zap,
-  X,
-  CheckCircle2,
-} from 'lucide-react';
+import { Lock, KeyRound, ArrowRight, Building2, Zap, X, CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Input } from '@/components/ui/Input';
 import { useAuthStore } from '@/store/auth';
 import { parseApiError } from '@/lib/errorParser';
@@ -176,27 +168,16 @@ export default function AdminLoginPage() {
 
           {/* Error banner */}
           {error && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              className="mb-6 rounded-xl border border-(--color-danger-200) bg-(--color-danger-50) p-4"
-            >
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-(--color-danger-500)" />
-                <div>
-                  <p className="text-13 leading-snug font-semibold text-(--color-danger-700)">
-                    {error}
-                  </p>
-                  {error.includes('Flutter') ||
-                  error.includes('Tenant') ||
-                  error.includes('Guardian') ? (
-                    <p className="text-2xs mt-1.5 font-medium text-(--color-danger-600)">
-                      Use the Flutter app under /mobile (web or mobile) for resident portals.
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-            </motion.div>
+            <ErrorBanner
+              message={error}
+              description={
+                error.includes('Flutter') || error.includes('Tenant') || error.includes('Guardian')
+                  ? 'Use the Flutter app under /mobile (web or mobile) for resident portals.'
+                  : undefined
+              }
+              animate={false}
+              className="mb-6"
+            />
           )}
 
           {/* Form */}
@@ -362,9 +343,9 @@ export default function AdminLoginPage() {
               </div>
 
               {forgotSuccess ? (
-                <div className="space-y-4 py-2 text-center">
+                <div role="status" className="space-y-4 py-2 text-center">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-(--color-success-100) text-(--color-success-600)">
-                    <CheckCircle2 className="h-6 w-6" />
+                    <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
                   </div>
                   <div>
                     <h3 className="text-sm font-semibold text-(--color-text-primary)">
@@ -390,12 +371,7 @@ export default function AdminLoginPage() {
                     Enter the email address registered with your administrator account.
                   </p>
 
-                  {forgotError && (
-                    <div className="flex items-start gap-2 rounded-xl border border-(--color-danger-200) bg-(--color-danger-50) p-3 text-xs text-(--color-danger-700)">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-(--color-danger-500)" />
-                      <span>{forgotError}</span>
-                    </div>
-                  )}
+                  {forgotError && <ErrorBanner message={forgotError} animate={false} />}
 
                   <Input
                     label="Administrator Email"
