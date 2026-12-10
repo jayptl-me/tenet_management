@@ -6,6 +6,7 @@ import { adminOnly } from '../middleware/roles.js';
 import { publicLimiter } from '../middleware/rateLimiter.js';
 import { notFound, badRequest, parseId, parsePagination } from '../lib/routeUtils.js';
 import { Enquiry } from '../models/enquiry.js';
+import { publishEvent } from '../lib/eventBus.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
@@ -95,6 +96,13 @@ enquiries.post('/', publicLimiter, zValidator('json', createEnquirySchema), asyn
     notes: body.notes ?? '',
   });
 
+  publishEvent('new_enquiry', {
+    enquiryId: String(enquiry._id ?? enquiry.id),
+    name: enquiry.name,
+    phone: enquiry.phone,
+    preferredSharing: enquiry.preferredSharing,
+    source: enquiry.source,
+  });
   void broadcastBadgesUpdate();
 
   const authUser = c.get('user') as { sub?: string; id?: string } | undefined;

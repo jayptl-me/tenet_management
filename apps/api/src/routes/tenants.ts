@@ -26,6 +26,7 @@ import { LaundrySlot } from '../models/laundrySlot.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Enquiry } from '../models/enquiry.js';
+import { publishEvent } from '../lib/eventBus.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
@@ -297,6 +298,13 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
     // Re-fetch lean document AFTER the session ends so JSON response has no
     // circular Mongo session refs (c.json on a session-bound doc throws 500).
     const ids = result as { tenantId: string; userId: string };
+    publishEvent('tenant_checkin', {
+      tenantId: ids.tenantId,
+      userId: ids.userId,
+      roomId: body.roomId,
+      bedId: body.bedId,
+      name: body.name,
+    });
     const populated = await Tenant.findById(ids.tenantId)
       .populate('user')
       .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
@@ -796,6 +804,7 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
       }
     });
 
+    const checkoutDate = new Date();
     // Write audit log for tenant checkout (outside transaction — best-effort)
     try {
       const { writeAuditLog } = await import('../lib/write-audit-log.js');
@@ -806,12 +815,17 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
         resource: 'tenant',
         resourceId: id,
         details: {
-          checkoutDate: new Date(),
+          checkoutDate,
         },
       });
     } catch {
       // Non-fatal
     }
+
+    publishEvent('tenant_checkout', {
+      tenantId: id,
+      checkoutDate: checkoutDate.toISOString(),
+    });
 
     const updatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
     return c.json({ success: true, data: updatedTenant });

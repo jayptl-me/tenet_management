@@ -198,7 +198,8 @@ export type {
 } from './attendance';
 
 // ── SSE ────────────────────────────────────────────────
-export type { SSEEventType, SSEMessage } from './sse';
+export type { SSEEventType, SSEMessage, SidebarBadges } from './sse';
+export { SSE_EVENT_TYPES } from './sse';
 
 // ── Asset ──────────────────────────────────────────────
 export type { AssetCategory, AssetStatus, IAsset, IAssetCreate, IAssetUpdate } from './asset';

@@ -1,6 +1,6 @@
 import ky from 'ky';
 import { useApiLoadingStore } from '@/store/apiLoading';
-import { useAuthStore } from '@/store/auth';
+import { getStoredAccessToken, refreshAccessToken } from '@/lib/token-refresh';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
 
@@ -10,16 +10,7 @@ const rawApi = ky.create({
     beforeRequest: [
       (request) => {
         if (typeof window !== 'undefined') {
-          let token: string | null = null;
-          try {
-            const raw = localStorage.getItem('pg-auth-storage');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              token = parsed?.state?.accessToken ?? null;
-            }
-          } catch {
-            // localStorage not available
-          }
+          const token = getStoredAccessToken();
           if (token) {
             request.headers.set('Authorization', `Bearer ${token}`);
           }
@@ -32,41 +23,12 @@ const rawApi = ky.create({
           // Avoid infinite loop on auth endpoints
           if (_request.url.includes('/auth/')) return response;
 
-          let refreshToken: string | null = null;
-          try {
-            const raw = localStorage.getItem('pg-auth-storage');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              refreshToken = parsed?.state?.refreshToken ?? null;
-            }
-          } catch {
-            // localStorage not available
-          }
-
-          if (refreshToken) {
-            try {
-              const refreshResponse = await ky
-                .post(`${API_BASE_URL}/auth/refresh`, {
-                  json: { refreshToken },
-                })
-                .json<{
-                  success: boolean;
-                  data: { accessToken: string; refreshToken: string };
-                }>();
-
-              const { accessToken, refreshToken: newRefreshToken } = refreshResponse.data;
-
-              // Update Zustand store (also persists to localStorage via middleware)
-              useAuthStore.getState().setTokens(accessToken, newRefreshToken);
-
-              // Retry original request with new token
-              const newRequest = new Request(_request);
-              newRequest.headers.set('Authorization', `Bearer ${accessToken}`);
-              return ky(newRequest);
-            } catch {
-              localStorage.removeItem('pg-auth-storage');
-              window.location.href = '/login';
-            }
+          const newAccessToken = await refreshAccessToken();
+          if (newAccessToken) {
+            // Retry original request with refreshed token
+            const newRequest = new Request(_request);
+            newRequest.headers.set('Authorization', `Bearer ${newAccessToken}`);
+            return ky(newRequest);
           }
         }
         return response;

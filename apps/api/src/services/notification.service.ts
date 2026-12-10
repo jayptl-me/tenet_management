@@ -150,6 +150,12 @@ export async function createNotification(
   };
 
   broadcast(sseMessage);
+  if (type === 'emergency') {
+    broadcast({
+      ...sseMessage,
+      event: 'emergency_alert',
+    });
+  }
   // D2: refresh admin sidebar badges after notification mutations
   void broadcastBadgesUpdate();
   return doc;

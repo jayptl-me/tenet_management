@@ -15,6 +15,7 @@ import { AppConfig } from '../models/appConfig.js';
 import { generateUpiQr, generateTransactionRef, getPgUpiConfig } from '../lib/upi.js';
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { logger } from '../lib/logger.js';
+import { publishEvent } from '../lib/eventBus.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import {
   updateInvoicePaymentStatus,
@@ -524,6 +525,15 @@ payments.post(
       'Offline payment recorded',
     );
 
+    publishEvent('payment_received', {
+      paymentId,
+      invoiceId: body.invoiceId,
+      tenantId: body.tenantId,
+      amount: body.amount,
+      method: body.method,
+      source: 'offline',
+    });
+
     return c.json({ success: true, data: paymentResult }, 201);
   },
 );
@@ -700,10 +710,18 @@ payments.post(
         screenshotUrl: body.screenshotUrl ?? null,
       });
 
-      logger.info(
-        { paymentId: (newPayment as Record<string, unknown>)._id, utr: body.utrNumber },
-        'UTR submitted',
-      );
+      const newPaymentId = String((newPayment as Record<string, unknown>)._id ?? '');
+      logger.info({ paymentId: newPaymentId, utr: body.utrNumber }, 'UTR submitted');
+
+      publishEvent('payment_received', {
+        paymentId: newPaymentId,
+        invoiceId: body.invoiceId,
+        tenantId: String(tenant._id),
+        amount: balance,
+        method: 'upi',
+        utrNumber: body.utrNumber,
+        source: 'utr',
+      });
 
       return c.json({ success: true, data: newPayment }, 201);
     }
@@ -724,6 +742,16 @@ payments.post(
       { paymentId: openRow._id, utr: body.utrNumber },
       'UTR submitted (existing payment updated)',
     );
+
+    publishEvent('payment_received', {
+      paymentId: String(openRow._id),
+      invoiceId: body.invoiceId,
+      tenantId: String(tenant._id),
+      amount: balance,
+      method: 'upi',
+      utrNumber: body.utrNumber,
+      source: 'utr',
+    });
 
     return c.json({ success: true, data: updated });
   },
@@ -794,6 +822,15 @@ payments.post(
         method: 'utr',
         notes: body.notes,
       },
+    });
+
+    publishEvent('payment_verified', {
+      paymentId,
+      invoiceId: String(payment.invoiceId),
+      tenantId: String(payment.tenantId),
+      amount: payment.amount,
+      status: body.status,
+      method: 'utr',
     });
 
     return c.json({ success: true, data: payment });
@@ -1112,6 +1149,15 @@ payments.post(
         approved: body.approved,
         notes: body.notes,
       },
+    });
+
+    publishEvent('payment_verified', {
+      paymentId: id,
+      invoiceId: String(payment.invoiceId),
+      tenantId: String(payment.tenantId),
+      amount: payment.amount,
+      approved: body.approved,
+      status: payment.status,
     });
 
     return c.json({ success: true, data: payment });

@@ -3,13 +3,9 @@ import { Enquiry } from '../models/enquiry.js';
 import { Notification } from '../models/notification.js';
 import { broadcast } from './eventBus.js';
 import { logger } from './logger.js';
-import type { SSEMessage } from '@pg/types';
+import type { SSEMessage, SidebarBadges } from '@pg/types';
 
-export interface SidebarBadges {
-  unreadNotifications: number;
-  openComplaints: number;
-  pendingEnquiries: number;
-}
+export type { SidebarBadges };
 
 /** Recompute admin sidebar badge counts (same shape as GET /dashboard/badges). */
 export async function getBadgeCounts(): Promise<SidebarBadges> {
