@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
-import { adminOnly } from '../middleware/roles.js';
+import { adminOnly, adminOrTenant } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
 import { LaundrySlot } from '../models/laundrySlot.js';
 import { requireFeature } from '../middleware/featureFlags.js';
@@ -72,7 +72,7 @@ function mapLaundrySlot(doc: Record<string, unknown>) {
 }
 
 // ── GET /laundry-slots ──────────────────────────────────
-laundry.get('/', authGuard, async (c) => {
+laundry.get('/', authGuard, adminOrTenant, async (c) => {
   const user = c.get('user');
 
   // Tenants see only their own slots (same shape + meta contract as admin)
@@ -117,6 +117,14 @@ laundry.get('/', authGuard, async (c) => {
       data: (data as unknown as Record<string, unknown>[]).map(mapLaundrySlot),
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
     });
+  } else if (user.role !== 'admin') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Access denied.' },
+      },
+      403,
+    );
   }
 
   // Admins see all — with pagination and filters
@@ -177,10 +185,11 @@ laundry.get('/', authGuard, async (c) => {
 });
 
 // ── GET /laundry-slots/:id ──────────────────────────────
-laundry.get('/:id', authGuard, async (c) => {
+laundry.get('/:id', authGuard, adminOrTenant, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid slot ID');
 
+  const user = c.get('user');
   const slot = await LaundrySlot.findById(id)
     .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name phone' } })
     .populate({
@@ -194,6 +203,35 @@ laundry.get('/:id', authGuard, async (c) => {
     .lean();
   if (!slot) return notFound(c, 'Laundry slot');
 
+  if (user.role === 'tenant') {
+    const { Tenant } = await import('../models/tenant.js');
+    const tenant = await Tenant.findOne(safeFilter({ userId: user.sub })).lean();
+    const slotTenantRaw = (slot as unknown as Record<string, unknown>).tenantId;
+    const slotTenantId =
+      slotTenantRaw && typeof slotTenantRaw === 'object' && '_id' in slotTenantRaw
+        ? String((slotTenantRaw as { _id: unknown })._id)
+        : slotTenantRaw != null
+          ? String(slotTenantRaw)
+          : '';
+    if (!tenant || !slotTenantId || String((tenant as { _id: unknown })._id) !== slotTenantId) {
+      return c.json(
+        {
+          success: false,
+          error: { code: 'FORBIDDEN', message: 'You can only view your own laundry slots.' },
+        },
+        403,
+      );
+    }
+  } else if (user.role !== 'admin') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Access denied.' },
+      },
+      403,
+    );
+  }
+
   return c.json({
     success: true,
     data: mapLaundrySlot(slot as unknown as Record<string, unknown>),
@@ -201,7 +239,7 @@ laundry.get('/:id', authGuard, async (c) => {
 });
 
 // ── POST /laundry-slots ─────────────────────────────────
-laundry.post('/', authGuard, zValidator('json', createSlotSchema), async (c) => {
+laundry.post('/', authGuard, adminOrTenant, zValidator('json', createSlotSchema), async (c) => {
   const body = c.req.valid('json');
   const user = c.get('user');
 
@@ -211,6 +249,14 @@ laundry.post('/', authGuard, zValidator('json', createSlotSchema), async (c) => 
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub })).lean();
     if (!tenant) return badRequest(c, 'No tenant profile found', 'TENANT_REQUIRED');
     body.tenantId = String((tenant as unknown as Record<string, unknown>)._id);
+  } else if (user.role !== 'admin') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Access denied.' },
+      },
+      403,
+    );
   }
 
   const today = new Date().toISOString().slice(0, 10);
