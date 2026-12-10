@@ -1,5 +1,5 @@
 import QRCode from 'qrcode';
-import { AppConfig } from '../models/appConfig.js';
+import { getCachedAppConfig } from './cache.js';
 
 export interface UpiParams {
   upiId: string;
@@ -65,22 +65,28 @@ export function generateTransactionRef(invoiceId: string): string {
 }
 
 /**
- * Fetches the PG's UPI config from AppConfig and generates a payment QR.
- * Caches the AppConfig lookup result per request (not across requests).
+ * Fetches the PG's UPI config from the shared AppConfig TTL cache.
  */
 export async function getPgUpiConfig(): Promise<{
   upiId: string;
   upiPayeeName: string;
 }> {
-  const config = await AppConfig.findOne().lean();
-  if (!config || !config.upiId) {
+  const config = await getCachedAppConfig();
+  const upiId = typeof config?.upiId === 'string' ? config.upiId : '';
+  if (!config || !upiId) {
     return {
       upiId: 'pgowner@upi',
       upiPayeeName: 'PG Management',
     };
   }
+  const upiPayeeName =
+    typeof config.upiPayeeName === 'string' && config.upiPayeeName
+      ? config.upiPayeeName
+      : typeof config.pgName === 'string' && config.pgName
+        ? config.pgName
+        : 'PG Management';
   return {
-    upiId: config.upiId,
-    upiPayeeName: config.upiPayeeName ?? config.pgName ?? 'PG Management',
+    upiId,
+    upiPayeeName,
   };
 }

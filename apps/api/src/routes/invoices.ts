@@ -14,7 +14,7 @@ import { Guardian } from '../models/guardian.js';
 import { User } from '../models/user.js';
 import { Room } from '../models/room.js';
 import { ElectricityBill } from '../models/electricityBill.js';
-import { AppConfig } from '../models/appConfig.js';
+import { getCachedAppConfig, invalidateDashboardOnMutation } from '../lib/cache.js';
 import { generateSingleInvoice, generateMonthlyInvoices } from '../services/invoice.service.js';
 import { getInvoiceBalance } from '../services/payment-status.service.js';
 import { InvoicePdf } from '../templates/InvoicePdf.js';
@@ -30,6 +30,7 @@ const invoiceCountDocs = Invoice.countDocuments.bind(Invoice) as unknown as Coun
 const tenantFindOne = Tenant.findOne.bind(Tenant) as unknown as FindOneFn;
 
 const invoices = new Hono();
+invoices.use('*', invalidateDashboardOnMutation);
 
 // ── Schemas ─────────────────────────────────────────────
 const generateBulkSchema = z.strictObject({
@@ -406,15 +407,28 @@ invoices.get('/:id', authGuard, async (c) => {
     return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
   }
 
-  // All non-cancelled payment rows for history (pending UTR, partial residual, paid).
-  const payments = (await Payment.find(
-    safeFilter({
-      invoiceId: new mongoose.Types.ObjectId(id),
-      status: { $ne: 'cancelled' },
-    }),
-  )
-    .sort({ createdAt: 1 })
-    .lean()) as unknown as Array<Record<string, unknown>>;
+  const tenantInfo = invoice.tenantId as Record<string, unknown> | null;
+  const userInfo = tenantInfo?.userId as Record<string, unknown> | null;
+  const roomInfo = tenantInfo?.roomId as Record<string, unknown> | null;
+  const roomIdStr = roomInfo?._id ? String(roomInfo._id) : null;
+
+  // Fetch non-cancelled payments, cached AppConfig, and electricity bill concurrently.
+  const [paymentsRaw, config, elecBillRaw] = await Promise.all([
+    Payment.find(
+      safeFilter({
+        invoiceId: new mongoose.Types.ObjectId(id),
+        status: { $ne: 'cancelled' },
+      }),
+    )
+      .sort({ createdAt: 1 })
+      .lean(),
+    getCachedAppConfig(),
+    roomIdStr && invoice.month
+      ? ElectricityBill.findOne(safeFilter({ month: invoice.month })).lean()
+      : Promise.resolve(null),
+  ]);
+
+  const payments = paymentsRaw as unknown as Array<Record<string, unknown>>;
 
   const paidAmount = payments
     .filter((p) => p.status === 'paid')
@@ -422,10 +436,7 @@ invoices.get('/:id', authGuard, async (c) => {
   const totalAmount = (invoice.totalAmount as number) ?? 0;
   const balance = totalAmount - paidAmount;
 
-  const upiConfig = await getPgUpiConfig();
-  const tenantInfo = invoice.tenantId as Record<string, unknown> | null;
-  const userInfo = tenantInfo?.userId as Record<string, unknown> | null;
-  const roomInfo = tenantInfo?.roomId as Record<string, unknown> | null;
+  const upiId = typeof config?.upiId === 'string' && config.upiId ? config.upiId : 'pgowner@upi';
 
   const shareText = formatInvoiceShareText({
     tenantName: (userInfo?.name as string) ?? 'Tenant',
@@ -433,12 +444,11 @@ invoices.get('/:id', authGuard, async (c) => {
     month: invoice.month as string,
     totalAmount: invoice.totalAmount as number,
     invoiceNumber: invoice.invoiceNumber as string,
-    upiId: upiConfig.upiId,
+    upiId,
   });
 
   const whatsAppUrl = buildWhatsAppUrl((userInfo?.phone as string) ?? '+910000000000', shareText);
 
-  const config = await AppConfig.findOne().lean();
   const pgBranding = config
     ? {
         pgName: config.pgName,
@@ -453,39 +463,33 @@ invoices.get('/:id', authGuard, async (c) => {
     : null;
 
   let electricityDetails: Record<string, unknown> | null = null;
-  const roomIdStr = roomInfo?._id ? String(roomInfo._id) : null;
-  if (roomIdStr && invoice.month) {
-    const elecBill = (await ElectricityBill.findOne(
-      safeFilter({ month: invoice.month }),
-    ).lean()) as Record<string, unknown> | null;
+  const elecBill = elecBillRaw as Record<string, unknown> | null;
+  if (roomIdStr && elecBill) {
+    const roomEntries = (elecBill.roomEntries as Array<Record<string, unknown>>) ?? [];
+    const entry = roomEntries.find((e) => {
+      const rId =
+        typeof e.roomId === 'object' && e.roomId !== null && '_id' in e.roomId
+          ? String((e.roomId as { _id: unknown })._id)
+          : String(e.roomId ?? '');
+      return rId === roomIdStr;
+    });
 
-    if (elecBill) {
-      const roomEntries = (elecBill.roomEntries as Array<Record<string, unknown>>) ?? [];
-      const entry = roomEntries.find((e) => {
-        const rId =
-          typeof e.roomId === 'object' && e.roomId !== null && '_id' in e.roomId
-            ? String((e.roomId as { _id: unknown })._id)
-            : String(e.roomId ?? '');
-        return rId === roomIdStr;
-      });
-
-      if (entry) {
-        const prev = (entry.previousReading as number) ?? 0;
-        const curr = (entry.currentReading as number) ?? 0;
-        const units = (entry.unitsConsumed as number) ?? Math.max(0, curr - prev);
-        electricityDetails = {
-          billId: String(elecBill._id),
-          month: elecBill.month,
-          billStatus: elecBill.status,
-          previousReading: prev,
-          currentReading: curr,
-          unitsConsumed: units,
-          ratePerUnit: (entry.ratePerUnit as number) ?? 0,
-          roomTotalAmount: (entry.amount as number) ?? 0,
-          tenantShare: (invoice.electricityAmount as number) ?? 0,
-          billImageUrl: elecBill.billImageUrl ?? null,
-        };
-      }
+    if (entry) {
+      const prev = (entry.previousReading as number) ?? 0;
+      const curr = (entry.currentReading as number) ?? 0;
+      const units = (entry.unitsConsumed as number) ?? Math.max(0, curr - prev);
+      electricityDetails = {
+        billId: String(elecBill._id),
+        month: elecBill.month,
+        billStatus: elecBill.status,
+        previousReading: prev,
+        currentReading: curr,
+        unitsConsumed: units,
+        ratePerUnit: (entry.ratePerUnit as number) ?? 0,
+        roomTotalAmount: (entry.amount as number) ?? 0,
+        tenantShare: (invoice.electricityAmount as number) ?? 0,
+        billImageUrl: elecBill.billImageUrl ?? null,
+      };
     }
   }
 

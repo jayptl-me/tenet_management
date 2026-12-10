@@ -16,6 +16,7 @@ import { generateUpiQr, generateTransactionRef, getPgUpiConfig } from '../lib/up
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { logger } from '../lib/logger.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { invalidateDashboardOnMutation } from '../lib/cache.js';
 import {
   updateInvoicePaymentStatus,
   getInvoiceBalance,
@@ -51,6 +52,7 @@ const invoiceFindOne = Invoice.findOne.bind(Invoice) as unknown as FindOneFn;
 const tenantFindOne = Tenant.findOne.bind(Tenant) as unknown as FindOneFn;
 
 const payments = new Hono();
+payments.use('*', invalidateDashboardOnMutation);
 
 /**
  * Payment month summary (collected / expected / pending).

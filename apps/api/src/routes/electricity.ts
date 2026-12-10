@@ -16,6 +16,7 @@ import { generateSingleInvoice } from '../services/invoice.service.js';
 import { createNotification } from '../services/notification.service.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { logger } from '../lib/logger.js';
+import { invalidateDashboardOnMutation } from '../lib/cache.js';
 
 // ── Domain error helpers (real codes so FE errorParser can map them) ──
 function billLockedError(): AppError {
@@ -108,6 +109,7 @@ type CountFn = (filter: Record<string, unknown>) => Promise<number>;
 const billCountDocs = ElectricityBill.countDocuments.bind(ElectricityBill) as unknown as CountFn;
 
 const electricity = new Hono();
+electricity.use('*', invalidateDashboardOnMutation);
 
 // ── Schemas ─────────────────────────────────────────────
 
@@ -234,12 +236,22 @@ electricity.get('/my', authGuard, async (c) => {
   };
   if (month) billFilter.month = month;
 
-  const bills = await ElectricityBill.find(safeFilter(billFilter))
-    .sort({ month: -1 })
-    .limit(month ? 1 : 12)
-    .lean();
-
   const roomObjId = new mongoose.Types.ObjectId(roomId);
+  const [bills, roomTenants] = await Promise.all([
+    ElectricityBill.find(safeFilter(billFilter))
+      .sort({ month: -1 })
+      .limit(month ? 1 : 12)
+      .lean(),
+    Tenant.find(
+      safeFilter({
+        roomId: roomObjId,
+        isActive: true,
+      }),
+    )
+      .select('moveInDate moveOutDate')
+      .lean(),
+  ]);
+
   const tenantRoom = tenant.roomId as { roomNumber?: unknown } | null | undefined;
   const roomNumber =
     typeof tenantRoom === 'object' && tenantRoom !== null && 'roomNumber' in tenantRoom
@@ -255,14 +267,19 @@ electricity.get('/my', authGuard, async (c) => {
       const monthEnd = new Date(`${bill.month}-${String(lastDayOfMonth).padStart(2, '0')}`);
       const monthStart = new Date(`${bill.month}-01`);
 
-      const occupants = await Tenant.countDocuments(
-        safeFilter({
-          roomId: roomObjId,
-          isActive: true,
-          moveInDate: { $lte: monthEnd },
-          $or: [{ moveOutDate: { $gte: monthStart } }, { moveOutDate: null }],
-        }),
-      );
+      let occupants = 0;
+      for (const roomTenant of roomTenants) {
+        const moveIn = roomTenant.moveInDate ? new Date(roomTenant.moveInDate) : null;
+        if (!moveIn || Number.isNaN(moveIn.getTime()) || moveIn > monthEnd) continue;
+        if (roomTenant.moveOutDate == null) {
+          occupants += 1;
+          continue;
+        }
+        const moveOut = new Date(roomTenant.moveOutDate);
+        if (Number.isNaN(moveOut.getTime()) || moveOut >= monthStart) {
+          occupants += 1;
+        }
+      }
 
       const occupantCount = occupants > 0 ? occupants : 1;
       const tenantShare = Math.round(((entry.amount ?? 0) / occupantCount) * 100) / 100;

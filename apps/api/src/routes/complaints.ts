@@ -13,8 +13,10 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { publishEvent } from '../lib/eventBus.js';
 import { createNotification } from '../services/notification.service.js';
+import { invalidateDashboardOnMutation } from '../lib/cache.js';
 
 const complaints = new Hono();
+complaints.use('*', invalidateDashboardOnMutation);
 
 // ── Schemas ─────────────────────────────────────────────
 const photoUrlSchema = z.string().url('Photo must be a valid URL').max(2048, 'Photo URL too long');

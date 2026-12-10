@@ -27,6 +27,7 @@ import { MealFeedback } from '../models/mealFeedback.js';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Enquiry } from '../models/enquiry.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
+import { invalidateDashboardOnMutation } from '../lib/cache.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import {
@@ -152,6 +153,7 @@ const updateTenantSchema = z.strictObject({
 // ── Router ───────────────────────────────────────────────
 
 const router = new Hono();
+router.use('*', invalidateDashboardOnMutation);
 
 /** Admin any tenant; tenant only own profile; all other roles 403. */
 async function assertAdminOrTenantOwner(c: Context, tenantId: string) {
@@ -1935,12 +1937,39 @@ router.get('/:id/activity', authGuard, async (c) => {
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
 
+  const [tenant, payments, complaints, leaves, notifications] = await Promise.all([
+    // 1. Tenant move-in / checkout dates
+    Tenant.findById(id)
+      .select('moveInDate createdAt isActive moveOutDate')
+      .lean(),
+    // 2. Payments made
+    Payment.find(safeFilter({ tenantId: id }))
+      .select('amount type status paidAt createdAt method')
+      .sort({ createdAt: -1 })
+      .lean(),
+    // 3. Complaints filed
+    Complaint.find(safeFilter({ tenantId: id }))
+      .select('title status createdAt')
+      .sort({ createdAt: -1 })
+      .lean(),
+    // 4. Leaves taken
+    LeaveApplication.find(safeFilter({ tenantId: id }))
+      .select('fromDate toDate status createdAt')
+      .sort({ createdAt: -1 })
+      .lean(),
+    // 5. Notifications received (notices/announcements targeted)
+    Notification.find({
+      $or: [{ targetType: 'all' }, { targetIds: id }],
+      type: { $in: ['announcement', 'welcome'] },
+    })
+      .select('title body sentAt type')
+      .sort({ sentAt: -1 })
+      .limit(20)
+      .lean(),
+  ]);
+
   const events: Array<Record<string, unknown>> = [];
 
-  // 1. Tenant move-in event
-  const tenant = await Tenant.findById(id)
-    .select('moveInDate createdAt isActive moveOutDate')
-    .lean();
   if (tenant) {
     events.push({
       id: `movein-${String(tenant._id)}`,
@@ -1959,12 +1988,6 @@ router.get('/:id/activity', authGuard, async (c) => {
     }
   }
 
-  // 2. Payments made
-  const payments = await Payment.find(safeFilter({ tenantId: id }))
-    .select('amount type status paidAt createdAt method')
-    .sort({ createdAt: -1 })
-    .lean();
-
   for (const p of payments) {
     events.push({
       id: `payment-${String(p._id)}`,
@@ -1977,28 +2000,16 @@ router.get('/:id/activity', authGuard, async (c) => {
     });
   }
 
-  // 3. Complaints filed
-  const complaints = await Complaint.find(safeFilter({ tenantId: id }))
-    .select('title status createdAt')
-    .sort({ createdAt: -1 })
-    .lean();
-
-  for (const c of complaints) {
+  for (const comp of complaints) {
     events.push({
-      id: `complaint-${String(c._id)}`,
-      type: c.status === 'resolved' ? 'complaint_resolved' : 'complaint_filed',
-      title: c.title || 'Complaint',
-      subtitle: c.status === 'resolved' ? 'Resolved' : c.status,
-      date: c.createdAt,
-      status: c.status,
+      id: `complaint-${String(comp._id)}`,
+      type: comp.status === 'resolved' ? 'complaint_resolved' : 'complaint_filed',
+      title: comp.title || 'Complaint',
+      subtitle: comp.status === 'resolved' ? 'Resolved' : comp.status,
+      date: comp.createdAt,
+      status: comp.status,
     });
   }
-
-  // 4. Leaves taken (if attendance feature enabled)
-  const leaves = await LeaveApplication.find(safeFilter({ tenantId: id }))
-    .select('fromDate toDate status createdAt')
-    .sort({ createdAt: -1 })
-    .lean();
 
   for (const l of leaves) {
     events.push({
@@ -2010,16 +2021,6 @@ router.get('/:id/activity', authGuard, async (c) => {
       status: l.status,
     });
   }
-
-  // 5. Notifications received (notices/announcements targeted)
-  const notifications = await Notification.find({
-    $or: [{ targetType: 'all' }, { targetIds: id }],
-    type: { $in: ['announcement', 'welcome'] },
-  })
-    .select('title body sentAt type')
-    .sort({ sentAt: -1 })
-    .limit(20)
-    .lean();
 
   for (const n of notifications) {
     events.push({

@@ -9,6 +9,7 @@ import { reconcileOccupancy } from '../services/occupancy-reconcile.service.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { invalidateDashboardOnMutation } from '../lib/cache.js';
 import {
   parsePagination,
   parseId,
@@ -123,6 +124,7 @@ function rebuildBedsForSharingType(
 // ── Router ───────────────────────────────────────────────
 
 const router = new Hono();
+router.use('*', invalidateDashboardOnMutation);
 
 // GET / — paginated list with filters
 router.get('/', authGuard, async (c) => {

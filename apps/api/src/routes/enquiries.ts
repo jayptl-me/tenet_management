@@ -8,8 +8,10 @@ import { notFound, badRequest, parseId, parsePagination } from '../lib/routeUtil
 import { Enquiry } from '../models/enquiry.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { invalidateDashboardOnMutation } from '../lib/cache.js';
 
 const enquiries = new Hono();
+enquiries.use('*', invalidateDashboardOnMutation);
 
 // ── Schemas (aligned with Enquiry model: preferredSharing, optional email) ──
 const preferredSharingEnum = z.enum(['2', '3', '4', 'single']);

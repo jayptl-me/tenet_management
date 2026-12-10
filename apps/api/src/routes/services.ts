@@ -12,6 +12,7 @@ import { Tenant } from '../models/tenant.js';
 import { AppConfig, DEFAULT_AMENITY_DEFINITIONS } from '../models/appConfig.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { broadcast } from '../lib/eventBus.js';
+import { invalidateDashboardOnMutation } from '../lib/cache.js';
 
 // ── Helper: derive complaint categories from AppConfig amenity definitions ──
 async function getAmenityComplaintMap(): Promise<Record<string, string[]>> {
@@ -105,6 +106,7 @@ async function enrichWithComplaintCounts(
 }
 
 const services = new Hono();
+services.use('*', invalidateDashboardOnMutation);
 
 // ── Schema ──────────────────────────────────────────────
 const updateServiceSchema = z.strictObject({

@@ -13,8 +13,10 @@ import { AppConfig } from '../models/appConfig.js';
 import { ServiceStatus } from '../models/serviceStatus.js';
 import { Complaint } from '../models/complaint.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { invalidateDashboardOnMutation } from '../lib/cache.js';
 
 const floors = new Hono();
+floors.use('*', invalidateDashboardOnMutation);
 
 /**
  * Seed ServiceStatus rows for every isPerFloor amenity definition on a floor.

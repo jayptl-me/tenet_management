@@ -11,9 +11,11 @@ import { User } from '../models/user.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { publishEvent } from '../lib/eventBus.js';
+import { invalidateDashboardOnMutation } from '../lib/cache.js';
 
 const meals = new Hono();
 meals.use('*', requireFeature('messFeedbackEnabled'));
+meals.use('*', invalidateDashboardOnMutation);
 
 /**
  * Normalize the two populate shapes (list uses virtual tenant->user/room,

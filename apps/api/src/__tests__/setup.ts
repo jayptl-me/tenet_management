@@ -9,6 +9,7 @@
 import mongoose from 'mongoose';
 import { beforeAll, afterAll, afterEach } from 'vitest';
 import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
+import { clearAllCaches } from '../lib/cache.js';
 
 let memoryReplSet: MongoMemoryReplSet | null = null;
 let memoryServer: MongoMemoryServer | null = null;
@@ -48,6 +49,7 @@ beforeAll(async () => {
 }, 180_000);
 
 afterEach(async () => {
+  clearAllCaches();
   const collections = mongoose.connection.collections;
   if (collections) {
     for (const key of Object.keys(collections)) {

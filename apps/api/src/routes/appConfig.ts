@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
@@ -5,7 +6,21 @@ import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { AppConfig, DEFAULT_AMENITY_DEFINITIONS } from '../models/appConfig.js';
 import { verifyAccessToken } from '../lib/jwt.js';
+import { getCachedAppConfig, invalidateAppConfigCache } from '../lib/cache.js';
 import chroma from 'chroma-js';
+
+function computeEtag(body: string): string {
+  const hash = createHash('sha256').update(body).digest('hex').slice(0, 16);
+  return `"${hash}"`;
+}
+
+function matchesIfNoneMatch(headerValue: string | undefined, etag: string): boolean {
+  if (!headerValue) return false;
+  return headerValue
+    .split(',')
+    .map((part) => part.trim())
+    .some((part) => part === '*' || part === etag || part === `W/${etag}`);
+}
 
 const appConfig = new Hono();
 
@@ -131,21 +146,7 @@ const appConfigUpdateSchema = z.object({
 
 // ── GET /app-config ─────────────────────────────────────
 appConfig.get('/', async (c) => {
-  const config = await AppConfig.findOne().lean();
-
-  if (!config) {
-    return c.json({
-      success: true,
-      data: { pgName: 'PG Management', amenityDefinitions: DEFAULT_AMENITY_DEFINITIONS },
-    });
-  }
-
-  const data = { ...(config as unknown as Record<string, unknown>) };
-
-  const rawDefs = (data.amenityDefinitions as unknown[]) ?? [];
-  if (rawDefs.length === 0) {
-    data.amenityDefinitions = DEFAULT_AMENITY_DEFINITIONS;
-  }
+  const config = await getCachedAppConfig();
 
   // Public callers: hide tax IDs. Admin JWT: return full settings (GST/PAN).
   let isAdmin = false;
@@ -158,12 +159,40 @@ appConfig.get('/', async (c) => {
       isAdmin = false;
     }
   }
-  if (!isAdmin) {
-    delete data.gstNumber;
-    delete data.panNumber;
+
+  let data: Record<string, unknown>;
+  if (!config) {
+    data = { pgName: 'PG Management', amenityDefinitions: DEFAULT_AMENITY_DEFINITIONS };
+  } else {
+    data = { ...config };
+    const rawDefs = (data.amenityDefinitions as unknown[]) ?? [];
+    if (rawDefs.length === 0) {
+      data.amenityDefinitions = DEFAULT_AMENITY_DEFINITIONS;
+    }
+    if (!isAdmin) {
+      delete data.gstNumber;
+      delete data.panNumber;
+    }
   }
 
-  return c.json({ success: true, data });
+  const payload = { success: true, data };
+  const serialized = JSON.stringify(payload);
+  const etag = computeEtag(serialized);
+  const cacheControl = isAdmin
+    ? 'private, max-age=60, must-revalidate'
+    : 'public, max-age=60, must-revalidate';
+
+  c.header('ETag', etag);
+  c.header('Cache-Control', cacheControl);
+  c.header('Vary', 'Authorization');
+
+  if (matchesIfNoneMatch(c.req.header('If-None-Match'), etag)) {
+    return c.body(null, 304);
+  }
+
+  return c.body(serialized, 200, {
+    'Content-Type': 'application/json; charset=UTF-8',
+  });
 });
 
 // ── PUT /app-config ─────────────────────────────────────
@@ -195,7 +224,8 @@ appConfig.put('/', authGuard, adminOnly, zValidator('json', appConfigUpdateSchem
     },
   ).lean();
 
-  // Feature-flag middleware caches flags for 30s — bust on admin update
+  // Bust in-process AppConfig and feature-flag caches on admin update
+  invalidateAppConfigCache();
   const { invalidateFeatureFlagCache } = await import('../middleware/featureFlags.js');
   invalidateFeatureFlagCache();
 
