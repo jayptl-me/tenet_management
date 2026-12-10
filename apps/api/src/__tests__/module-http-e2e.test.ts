@@ -6,77 +6,15 @@
  * + critical lifecycles for every admin domain against actual shipped routes.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Hono } from 'hono';
-import mongoose from 'mongoose';
 import { User } from '../models/user.js';
 import { AppConfig } from '../models/appConfig.js';
 import { signAccessToken } from '../lib/jwt.js';
-import { globalErrorHandler } from '../middleware/errorHandler.js';
-
-import authRoutes from '../routes/auth.js';
-import floorRoutes from '../routes/floors.js';
-import roomRoutes from '../routes/rooms.js';
-import tenantRoutes from '../routes/tenants.js';
-import complaintRoutes from '../routes/complaints.js';
-import serviceRoutes from '../routes/services.js';
-import mealRoutes from '../routes/meals.js';
-import menuRoutes from '../routes/menus.js';
-import noticeRoutes from '../routes/notices.js';
-import visitorRoutes from '../routes/visitors.js';
-import assetRoutes from '../routes/assets.js';
-import attendanceRoutes from '../routes/attendance.js';
-import leaveRoutes from '../routes/leaves.js';
-import guardianRoutes from '../routes/guardians.js';
-import enquiryRoutes from '../routes/enquiries.js';
-import dashboardRoutes from '../routes/dashboard.js';
-import appConfigRoutes from '../routes/appConfig.js';
-import paymentRoutes from '../routes/payments.js';
-import invoiceRoutes from '../routes/invoices.js';
-import electricityRoutes from '../routes/electricity.js';
-import notificationRoutes from '../routes/notifications.js';
-import laundryRoutes from '../routes/laundry.js';
-import auditRoutes from '../routes/audit.js';
+import { todayInTZ } from '../lib/dates.js';
+import { createApp } from '../app.js';
 
 type Json = Record<string, unknown>;
 
-function buildApp() {
-  const app = new Hono();
-  app.onError(globalErrorHandler);
-  const api = new Hono().basePath('/api/v1');
-  api.get('/health', (c) =>
-    c.json({
-      status: 'ok',
-      mongodb: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-    }),
-  );
-  api.route('/auth', authRoutes);
-  api.route('/floors', floorRoutes);
-  api.route('/rooms', roomRoutes);
-  api.route('/tenants', tenantRoutes);
-  api.route('/complaints', complaintRoutes);
-  api.route('/services', serviceRoutes);
-  api.route('/meals', mealRoutes);
-  api.route('/menus', menuRoutes);
-  api.route('/notices', noticeRoutes);
-  api.route('/visitors', visitorRoutes);
-  api.route('/assets', assetRoutes);
-  api.route('/attendance', attendanceRoutes);
-  api.route('/leaves', leaveRoutes);
-  api.route('/guardians', guardianRoutes);
-  api.route('/enquiries', enquiryRoutes);
-  api.route('/dashboard', dashboardRoutes);
-  api.route('/app-config', appConfigRoutes);
-  api.route('/payments', paymentRoutes);
-  api.route('/invoices', invoiceRoutes);
-  api.route('/electricity', electricityRoutes);
-  api.route('/notifications', notificationRoutes);
-  api.route('/laundry-slots', laundryRoutes);
-  api.route('/audit-logs', auditRoutes);
-  app.route('/', api);
-  return app;
-}
-
-const app = buildApp();
+const app = createApp({ enableRateLimiter: false, enableLogger: false });
 const results: Array<{ module: string; step: string; ok: boolean; detail?: string }> = [];
 
 function log(module: string, step: string, ok: boolean, detail?: string) {
@@ -619,7 +557,7 @@ describe('Module HTTP e2e matrix (real routes)', () => {
 
     // ── Menus + Meals ────────────────────────────────────
     {
-      const date = new Date().toISOString().slice(0, 10);
+      const date = todayInTZ();
       const created = await req('POST', '/api/v1/menus', {
         token: adminToken,
         body: {
@@ -650,11 +588,12 @@ describe('Module HTTP e2e matrix (real routes)', () => {
         log('menus', 'list', list.status === 200);
       }
 
+      const feedbackDate = new Date().toISOString().slice(0, 10);
       const meal = await req('POST', '/api/v1/meals', {
         token: adminToken,
         body: {
           tenantId,
-          date,
+          date: feedbackDate,
           mealType: 'lunch',
           rating: 4,
           comment: 'Good meal',

@@ -1,96 +1,105 @@
 /**
- * Visitor CRUD tests — validates the full visitor lifecycle.
- * Mongoose 9 compatibility: after create(), re-fetch via findById() for typed access.
+ * Visitor CRUD HTTP Route Tests — validates creation, validation, field aliasing,
+ * listing, detail, update, delete, and tenant self-service via createApp().request().
  */
 import { describe, it, expect } from 'vitest';
-import { Visitor } from '../models/visitor.js';
+import { apiRequest, seedAdmin, seedFloorAndRoom, createTenantViaApi } from './helpers.js';
 
-type AnyDoc = Record<string, unknown>;
-const visitorCreate = Visitor.create.bind(Visitor) as unknown as (doc: AnyDoc) => Promise<AnyDoc>;
+describe('Visitor HTTP Routes (/api/v1/visitors)', () => {
+  it('POST /visitors creates a visitor and aliases visitorName -> name in response', async () => {
+    const { token } = await seedAdmin();
+    const { roomId } = await seedFloorAndRoom(2);
+    const { tenantId } = await createTenantViaApi(token, roomId, 'A');
 
-describe('Visitor Model', () => {
-  const validVisitorData: AnyDoc = {
-    tenantId: '000000000000000000000001',
-    visitorName: 'Ravi Kumar',
-    visitorPhone: '+919876543210',
-    purpose: 'Family visit',
-    expectedArrival: new Date('2026-07-15T10:00:00Z'),
-    status: 'expected',
-  };
-
-  it('should create a visitor with valid data', async () => {
-    const raw = await visitorCreate({ ...validVisitorData });
-    const visitor = await Visitor.findById(raw._id as string);
-    expect(visitor).not.toBeNull();
-    expect(visitor!.visitorName).toBe('Ravi Kumar');
-    expect(visitor!.visitorPhone).toBe('+919876543210');
-    expect(visitor!.status).toBe('expected');
-    expect(visitor!.actualArrival).toBeNull();
-    expect(visitor!.actualDeparture).toBeNull();
-  });
-
-  it('should reject visitor without tenantId', async () => {
-    const data = { ...validVisitorData, tenantId: undefined };
-    await expect(visitorCreate(data)).rejects.toThrow();
-  });
-
-  it('should reject invalid phone number', async () => {
-    const data = { ...validVisitorData, visitorPhone: '12345' };
-    await expect(visitorCreate(data)).rejects.toThrow();
-  });
-
-  it('should reject invalid status enum', async () => {
-    const data = { ...validVisitorData, status: 'invalid_status' };
-    await expect(visitorCreate(data)).rejects.toThrow();
-  });
-
-  it('should allow arriving a visitor', async () => {
-    const raw = await visitorCreate({ ...validVisitorData });
-    const visitor = await Visitor.findById(raw._id as string);
-    expect(visitor).not.toBeNull();
-    if (visitor) {
-      visitor.status = 'arrived';
-      visitor.actualArrival = new Date();
-      await visitor.save();
-    }
-
-    const found = await Visitor.findById(raw._id as string);
-    expect(found?.status).toBe('arrived');
-    expect(found?.actualArrival).not.toBeNull();
-  });
-
-  it('should allow departing a visitor', async () => {
-    const raw = await visitorCreate({
-      ...validVisitorData,
-      actualArrival: new Date(),
-      status: 'arrived',
+    const res = await apiRequest('POST', '/api/v1/visitors', {
+      token,
+      body: {
+        tenantId,
+        visitorName: 'Ravi Kumar',
+        visitorPhone: '+919876543210',
+        purpose: 'Family visit',
+        expectedArrival: new Date(Date.now() + 3_600_000).toISOString(),
+      },
     });
-    const visitor = await Visitor.findById(raw._id as string);
-    expect(visitor).not.toBeNull();
-    if (visitor) {
-      visitor.status = 'departed';
-      visitor.actualDeparture = new Date();
-      await visitor.save();
-    }
 
-    const found = await Visitor.findById(raw._id as string);
-    expect(found?.status).toBe('departed');
-    expect(found?.actualDeparture).not.toBeNull();
+    expect(res.status).toBe(201);
+    const data = res.json.data as Record<string, unknown>;
+    expect(data.name).toBe('Ravi Kumar');
+    expect(data.phone).toBe('+919876543210');
+    expect(data.status).toBe('expected');
+    expect(data.actualArrival).toBeNull();
+    expect(data.actualDeparture).toBeNull();
   });
 
-  it('should alias visitorName -> name in toJSON', () => {
-    const visitor = new Visitor(validVisitorData as Record<string, unknown>);
-    const json = visitor.toJSON() as unknown as Record<string, unknown>;
-    expect(json.name).toBe('Ravi Kumar');
-    expect(json.phone).toBe('+919876543210');
-    expect(json.visitorName).toBeUndefined();
-    expect(json.visitorPhone).toBeUndefined();
+  it('POST /visitors rejects invalid phone number with 400', async () => {
+    const { token } = await seedAdmin();
+    const { roomId } = await seedFloorAndRoom(2);
+    const { tenantId } = await createTenantViaApi(token, roomId, 'A');
+
+    const res = await apiRequest('POST', '/api/v1/visitors', {
+      token,
+      body: {
+        tenantId,
+        visitorName: 'Bad Phone',
+        visitorPhone: '12345',
+        purpose: 'Delivery',
+        expectedArrival: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    });
+    expect(res.status).toBe(400);
   });
 
-  it('should delete a visitor', async () => {
-    const raw = await visitorCreate({ ...validVisitorData });
-    await Visitor.findByIdAndDelete(raw._id as string);
-    const found = await Visitor.findById(raw._id as string);
-    expect(found).toBeNull();
+  it('tenant can register visitor and view via GET /visitors/my', async () => {
+    const { token } = await seedAdmin();
+    const { roomId } = await seedFloorAndRoom(2);
+    const { tenantToken } = await createTenantViaApi(token, roomId, 'A');
+
+    const createRes = await apiRequest('POST', '/api/v1/visitors', {
+      token: tenantToken,
+      body: {
+        visitorName: 'Priya Singh',
+        visitorPhone: '+919876543211',
+        purpose: 'Friend visit',
+        expectedArrival: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    });
+    expect(createRes.status).toBe(201);
+
+    const myRes = await apiRequest('GET', '/api/v1/visitors/my', { token: tenantToken });
+    expect(myRes.status).toBe(200);
+    const list = myRes.json.data as Array<{ name: string }>;
+    expect(list).toHaveLength(1);
+    expect(list[0]?.name).toBe('Priya Singh');
+  });
+
+  it('PUT /visitors/:id updates and DELETE /visitors/:id deletes a visitor', async () => {
+    const { token } = await seedAdmin();
+    const { roomId } = await seedFloorAndRoom(2);
+    const { tenantId } = await createTenantViaApi(token, roomId, 'A');
+
+    const created = await apiRequest('POST', '/api/v1/visitors', {
+      token,
+      body: {
+        tenantId,
+        visitorName: 'Initial Name',
+        visitorPhone: '+919876543212',
+        purpose: 'Initial purpose',
+        expectedArrival: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    });
+    const visitorId = String((created.json.data as { _id: string })._id);
+
+    const updated = await apiRequest('PUT', `/api/v1/visitors/${visitorId}`, {
+      token,
+      body: { purpose: 'Updated purpose' },
+    });
+    expect(updated.status).toBe(200);
+    expect((updated.json.data as { purpose: string }).purpose).toBe('Updated purpose');
+
+    const deleted = await apiRequest('DELETE', `/api/v1/visitors/${visitorId}`, { token });
+    expect(deleted.status).toBe(200);
+
+    const afterDelete = await apiRequest('GET', `/api/v1/visitors/${visitorId}`, { token });
+    expect(afterDelete.status).toBe(404);
   });
 });

@@ -28,9 +28,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { theme, toggleMode } = useTheme();
 
   const [commandOpen, setCommandOpen] = useState(false);
+  const [authHydrated, setAuthHydrated] = useState(false);
+
+  useEffect(() => {
+    if (!useAuthStore.persist || useAuthStore.persist.hasHydrated()) {
+      setAuthHydrated(true);
+      return;
+    }
+    return useAuthStore.persist.onFinishHydration(() => {
+      setAuthHydrated(true);
+    });
+  }, []);
 
   // Auth guard — admin web shell only (tenant/guardian/visitor live in Flutter)
   useEffect(() => {
+    if (!authHydrated) return;
+
     if (!accessToken) {
       router.replace('/login');
       return;
@@ -81,7 +94,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           }
         });
     }
-  }, [accessToken, user, router, login, logout, refreshToken]);
+  }, [authHydrated, accessToken, user, router, login, logout, refreshToken]);
 
   // Global Cmd+K listener
   useEffect(() => {

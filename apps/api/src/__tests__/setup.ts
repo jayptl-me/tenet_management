@@ -7,8 +7,18 @@
  * Cleans all collections between test suites.
  */
 import mongoose from 'mongoose';
-import { beforeAll, afterAll, afterEach } from 'vitest';
+import { beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
+
+// Prevent any integration test from making outbound HTTP calls to ntfy.sh.
+// Individual service tests can override/inspect this mock via vi.mocked(publishToNtfy).
+vi.mock('../lib/ntfy.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/ntfy.js')>();
+  return {
+    ...actual,
+    publishToNtfy: vi.fn().mockResolvedValue(true),
+  };
+});
 
 let memoryReplSet: MongoMemoryReplSet | null = null;
 let memoryServer: MongoMemoryServer | null = null;

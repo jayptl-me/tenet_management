@@ -391,7 +391,7 @@ auth.put('/password', authGuard, zValidator('json', changePasswordSchema), async
   const authUser = c.get('user');
   const { currentPassword, newPassword } = c.req.valid('json');
 
-  const user = await User.findById(authUser.sub);
+  const user = await User.findById(authUser.sub).select('+passwordHash');
   if (!user) {
     return c.json(
       {

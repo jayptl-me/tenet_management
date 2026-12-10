@@ -5,7 +5,7 @@ test.describe('Admin Tenant Management & Onboarding Flow', () => {
     // Seed authenticated admin state
     await page.addInitScript(() => {
       localStorage.setItem(
-        'auth-storage',
+        'pg-auth-storage',
         JSON.stringify({
           state: {
             user: {
@@ -22,6 +22,23 @@ test.describe('Admin Tenant Management & Onboarding Flow', () => {
           version: 0,
         }),
       );
+    });
+    await page.route('**/app-config', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: {} }),
+      });
+    });
+    await page.route('**/dashboard/badges', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: { unreadNotifications: 0, openComplaints: 0, pendingEnquiries: 0 },
+        }),
+      });
     });
   });
 
@@ -50,8 +67,8 @@ test.describe('Admin Tenant Management & Onboarding Flow', () => {
     });
 
     await page.goto('/tenants');
-    await expect(page.getByText('Amit Verma')).toBeVisible();
-    await expect(page.getByText('Room 101')).toBeVisible();
+    await expect(page.getByRole('table').getByText('Amit Verma')).toBeVisible();
+    await expect(page.getByRole('table').getByText(/1st Floor - 101/i)).toBeVisible();
   });
 
   test('validates required fields on tenant onboarding form', async ({ page }) => {
@@ -64,7 +81,7 @@ test.describe('Admin Tenant Management & Onboarding Flow', () => {
     });
 
     await page.goto('/tenants/new');
-    await page.click('button[type="submit"]');
+    await page.getByRole('button', { name: /Save Tenant/i }).click();
 
     await expect(page.getByText(/Name must be at least 2 characters/i)).toBeVisible();
     await expect(page.getByText(/Invalid email/i)).toBeVisible();

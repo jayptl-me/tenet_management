@@ -14,7 +14,7 @@ import { env } from './env.js';
 let isConnected = false;
 
 export function isDatabaseConnected(): boolean {
-  return isConnected && mongoose.connection.readyState === 1;
+  return mongoose.connection.readyState === 1;
 }
 
 export async function connectDatabase(): Promise<void> {

@@ -111,7 +111,15 @@ const roomSchema: any = new Schema(
       type: [bedSchema],
       validate: {
         validator(beds: IBedSubdoc[]) {
-          return beds.length === (this as unknown as IRoomDocument).sharingType;
+          const self = this as unknown as {
+            sharingType?: number;
+            get?: (path: string) => unknown;
+          };
+          const sharingType =
+            typeof self.sharingType === 'number'
+              ? self.sharingType
+              : (self.get?.('sharingType') as number | undefined);
+          return beds.length === sharingType;
         },
         message: 'Number of beds must equal sharing type',
       },

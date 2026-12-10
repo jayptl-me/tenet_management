@@ -52,6 +52,29 @@ jobs:
           ADMIN_EMAIL: admin@test.com
           ADMIN_PASSWORD: Test1234!
 
+  test-web-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run --filter '@pg/web' test:unit
+
+  test-mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - working-directory: mobile
+        run: flutter pub get
+      - working-directory: mobile
+        run: flutter test
+
   build-web:
     runs-on: ubuntu-latest
     steps:
@@ -81,5 +104,6 @@ jobs:
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
+      - run: bun run --filter '@pg/web' build
       - run: bunx playwright install --with-deps chromium
       - run: bun run test:e2e

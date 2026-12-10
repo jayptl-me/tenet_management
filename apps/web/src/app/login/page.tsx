@@ -177,6 +177,8 @@ export default function AdminLoginPage() {
           {/* Error banner */}
           {error && (
             <motion.div
+              role="alert"
+              data-testid="login-error-banner"
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               className="mb-6 rounded-xl border border-(--color-danger-200) bg-(--color-danger-50) p-4"

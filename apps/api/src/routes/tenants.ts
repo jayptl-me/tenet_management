@@ -540,8 +540,8 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
       for (const field of scalarFields) {
         if (body[field] !== undefined) typedTenant[field] = body[field];
       }
-      // bedId is handled separately below
-      if (body.bedId !== undefined && !changingRoom) typedTenant.bedId = body.bedId;
+      // bedId is handled in the transfer / same-room bed swap blocks below
+      if (body.bedId !== undefined && !changingRoom && !changingBed) typedTenant.bedId = body.bedId;
 
       if (body.moveInDate !== undefined) {
         sessionTenant.moveInDate = new Date(body.moveInDate);
