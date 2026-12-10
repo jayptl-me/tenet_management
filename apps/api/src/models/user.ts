@@ -13,6 +13,7 @@ export interface IUserDocument extends Document {
   role: 'admin' | 'tenant' | 'guardian';
   ntfyTopic: string;
   isActive: boolean;
+  tokenVersion: number;
   profilePhoto?: string;
   tenantId?: string;
   guardianId?: string;
@@ -75,6 +76,10 @@ const userSchema = new Schema<IUserDocument, IUserModel>(
     isActive: {
       type: Boolean,
       default: true,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
     profilePhoto: {
       type: String,
@@ -154,6 +159,7 @@ userSchema.methods.toPublicJSON = function () {
   delete obj.loginAttempts;
   delete obj.lockedUntil;
   delete obj.ntfyTopic;
+  delete obj.tokenVersion;
   return obj;
 };
 

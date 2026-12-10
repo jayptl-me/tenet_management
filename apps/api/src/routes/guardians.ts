@@ -20,6 +20,7 @@ import {
 } from '../lib/routeUtils.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { revokeAllUserTokens } from '../lib/tokenStore.js';
 import { getInvoiceBalance } from '../services/payment-status.service.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
@@ -493,12 +494,20 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
     userId &&
     (body.name || body.phone || body.email !== undefined || body.isActive !== undefined)
   ) {
-    const userUpdate: Record<string, unknown> = {};
-    if (body.name) userUpdate.name = body.name;
-    if (body.phone) userUpdate.phone = body.phone;
-    if (body.email !== undefined) userUpdate.email = body.email;
-    if (body.isActive !== undefined) userUpdate.isActive = body.isActive;
+    const userSet: Record<string, unknown> = {};
+    if (body.name) userSet.name = body.name;
+    if (body.phone) userSet.phone = body.phone;
+    if (body.email !== undefined) userSet.email = body.email;
+    if (body.isActive !== undefined) userSet.isActive = body.isActive;
+
+    const userUpdate: Record<string, unknown> = { $set: userSet };
+    if (body.isActive === false) {
+      userUpdate.$inc = { tokenVersion: 1 };
+    }
     await User.findByIdAndUpdate(userId, userUpdate);
+    if (body.isActive === false) {
+      revokeAllUserTokens(String(userId));
+    }
   }
 
   const authUser = c.get('user');
@@ -532,9 +541,12 @@ guardians.delete('/:id', authGuard, adminOnly, async (c) => {
 
   const userResult = await User.findByIdAndUpdate(
     guardian.userId,
-    { isActive: false },
+    { $set: { isActive: false }, $inc: { tokenVersion: 1 } },
     { returnDocument: 'after' },
   );
+  if (guardian.userId) {
+    revokeAllUserTokens(String(guardian.userId));
+  }
 
   writeAuditLog({
     userId: authUser.sub,

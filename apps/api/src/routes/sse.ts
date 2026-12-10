@@ -1,11 +1,10 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { MiddlewareHandler } from 'hono';
-import { verifyAccessToken } from '../lib/jwt.js';
+import { verifyActiveAccessToken } from '../middleware/auth.js';
 import { subscribe, unsubscribeAll } from '../lib/eventBus.js';
 import { logger } from '../lib/logger.js';
 import { randomUUID } from 'node:crypto';
-import type { AccessTokenPayload } from '../lib/jwt.js';
 
 const sseRoutes = new Hono();
 
@@ -36,23 +35,22 @@ const sseAuthGuard: MiddlewareHandler = async (c, next) => {
     );
   }
 
-  try {
-    const payload: AccessTokenPayload = await verifyAccessToken(token);
-    c.set('user', payload);
-    await next();
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Invalid token';
+  const payload = await verifyActiveAccessToken(token);
+  if (!payload) {
     return c.json(
       {
         success: false,
         error: {
           code: 'UNAUTHORIZED',
-          message: `Invalid or expired token: ${message}`,
+          message: 'Invalid or expired token',
         },
       },
       401,
     );
   }
+
+  c.set('user', payload);
+  await next();
 };
 
 /**

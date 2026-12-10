@@ -40,6 +40,7 @@ import {
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import { getPgUpiConfig } from '../lib/upi.js';
 import { logger } from '../lib/logger.js';
+import { revokeAllUserTokens } from '../lib/tokenStore.js';
 import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import { getInvoiceBalance } from '../services/payment-status.service.js';
 
@@ -748,9 +749,11 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
   }
 
   const session = await mongoose.startSession();
+  const revokedUserIds: string[] = [];
 
   try {
     await session.withTransaction(async () => {
+      revokedUserIds.length = 0;
       const tenant = await Tenant.findById(id).session(session);
       if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
       if (!tenant.isActive) throw new AppError('Already checked out', 400, 'ALREADY_CHECKED_OUT');
@@ -773,9 +776,12 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (User as any).findByIdAndUpdate(
         String(tenant.userId),
-        { isActive: false },
+        { $set: { isActive: false }, $inc: { tokenVersion: 1 } },
         { session },
       );
+      if (tenant.userId) {
+        revokedUserIds.push(String(tenant.userId));
+      }
 
       // Deactivate guardian portal users so they cannot access after move-out.
       // Guardian docs flip too: /guardians/me/ward filters Guardian.isActive.
@@ -791,10 +797,19 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
         );
         if (gUserId) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          await (User as any).findByIdAndUpdate(String(gUserId), { isActive: false }, { session });
+          await (User as any).findByIdAndUpdate(
+            String(gUserId),
+            { $set: { isActive: false }, $inc: { tokenVersion: 1 } },
+            { session },
+          );
+          revokedUserIds.push(String(gUserId));
         }
       }
     });
+
+    for (const uid of revokedUserIds) {
+      revokeAllUserTokens(uid);
+    }
 
     // Write audit log for tenant checkout (outside transaction — best-effort)
     try {
@@ -1457,10 +1472,12 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
   const session = await mongoose.startSession();
+  const deleteRevokedUserIds: string[] = [];
   try {
     const deletedCounts: Record<string, number> = {};
 
     await session.withTransaction(async () => {
+      deleteRevokedUserIds.length = 0;
       const tenant = await Tenant.findById(id).session(session);
       if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
 
@@ -1524,13 +1541,17 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
           const res = await User.findByIdAndUpdate(
             gUid,
             {
-              isActive: false,
-              email: `deleted-guardian:${stamp}:${i}:${String(gUid)}`,
-              phone: `deleted-g:${stamp}${i}${String(gUid).slice(-6)}`,
+              $set: {
+                isActive: false,
+                email: `deleted-guardian:${stamp}:${i}:${String(gUid)}`,
+                phone: `deleted-g:${stamp}${i}${String(gUid).slice(-6)}`,
+              },
+              $inc: { tokenVersion: 1 },
             },
             { session },
           );
           if (res) guardianUsersDeactivated += 1;
+          deleteRevokedUserIds.push(String(gUid));
         }
         deletedCounts.guardianUsers = guardianUsersDeactivated;
       }
@@ -1571,13 +1592,17 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
       const userResult = await User.findByIdAndUpdate(
         tenant.userId,
         {
-          isActive: false,
-          email: `deleted:${Date.now()}:${Date.now()}`,
-          phone: `deleted:${Date.now()}:${Date.now()}`,
+          $set: {
+            isActive: false,
+            email: `deleted:${Date.now()}:${Date.now()}`,
+            phone: `deleted:${Date.now()}:${Date.now()}`,
+          },
+          $inc: { tokenVersion: 1 },
         },
         { session },
       );
       if (userResult) deletedCounts.user = 1;
+      if (tenant.userId) deleteRevokedUserIds.push(String(tenant.userId));
 
       // Remove tenant record
       await Tenant.findByIdAndDelete(id, { session });
@@ -1585,6 +1610,10 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
 
       logger.info({ tenantId: id, deletedCounts }, 'Tenant and children cascade-deleted');
     });
+
+    for (const uid of deleteRevokedUserIds) {
+      revokeAllUserTokens(uid);
+    }
 
     try {
       const { writeAuditLog } = await import('../lib/write-audit-log.js');

@@ -10,6 +10,7 @@ const refreshSecret = new TextEncoder().encode(env.JWT_REFRESH_SECRET);
 export interface AccessTokenPayload extends JWTPayload {
   sub: string;
   role: 'admin' | 'tenant' | 'guardian';
+  tv?: number;
 }
 
 export interface RefreshTokenPayload extends JWTPayload {
@@ -20,7 +21,7 @@ export interface RefreshTokenPayload extends JWTPayload {
 export async function signAccessToken(
   payload: Omit<AccessTokenPayload, 'iat' | 'exp'>,
 ): Promise<string> {
-  return new SignJWT({ ...payload })
+  return new SignJWT({ ...payload, tv: payload.tv ?? 0 })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(ACCESS_TOKEN_EXPIRY)

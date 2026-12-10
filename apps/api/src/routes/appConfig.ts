@@ -1,10 +1,9 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
-import { authGuard } from '../middleware/auth.js';
+import { authGuard, verifyActiveAccessToken } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { AppConfig, DEFAULT_AMENITY_DEFINITIONS } from '../models/appConfig.js';
-import { verifyAccessToken } from '../lib/jwt.js';
 import chroma from 'chroma-js';
 
 const appConfig = new Hono();
@@ -151,12 +150,8 @@ appConfig.get('/', async (c) => {
   let isAdmin = false;
   const authHeader = c.req.header('Authorization');
   if (authHeader?.startsWith('Bearer ')) {
-    try {
-      const payload = await verifyAccessToken(authHeader.slice(7));
-      isAdmin = payload.role === 'admin';
-    } catch {
-      isAdmin = false;
-    }
+    const payload = await verifyActiveAccessToken(authHeader.slice(7));
+    isAdmin = payload?.role === 'admin';
   }
   if (!isAdmin) {
     delete data.gstNumber;
