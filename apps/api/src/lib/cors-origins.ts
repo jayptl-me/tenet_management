@@ -1,4 +1,6 @@
-import { env } from './env.js';
+import { env, type Env } from './env.js';
+
+type CorsEnv = Pick<Env, 'NODE_ENV' | 'FRONTEND_URL' | 'PORTAL_URL' | 'CORS_EXTRA_ORIGINS'>;
 
 /**
  * Resolve allowed CORS origins for the Hono API.
@@ -13,38 +15,43 @@ import { env } from './env.js';
  * Development: those URLs plus any http://localhost:* / http://127.0.0.1:* origin
  * so Flutter web random ports work without constant env edits.
  */
-export function resolveCorsOrigin(requestOrigin: string): string | undefined {
-  const allowlist = buildAllowlist();
+export function resolveCorsOrigin(
+  requestOrigin: string,
+  config: CorsEnv = env,
+): string | undefined {
+  const allowlist = buildAllowlist(config);
 
   if (allowlist.has(requestOrigin)) {
     return requestOrigin;
   }
 
-  if (env.NODE_ENV !== 'production' && isLocalDevOrigin(requestOrigin)) {
+  if (config.NODE_ENV !== 'production' && isLocalDevOrigin(requestOrigin)) {
     return requestOrigin;
   }
 
   return undefined;
 }
 
-function buildAllowlist(): Set<string> {
+function buildAllowlist(config: CorsEnv): Set<string> {
   const set = new Set<string>();
 
-  if (env.FRONTEND_URL) set.add(stripTrailingSlash(env.FRONTEND_URL));
-  if (env.PORTAL_URL) set.add(stripTrailingSlash(env.PORTAL_URL));
+  if (config.FRONTEND_URL) set.add(stripTrailingSlash(config.FRONTEND_URL));
+  if (config.PORTAL_URL) set.add(stripTrailingSlash(config.PORTAL_URL));
 
-  for (const raw of env.CORS_EXTRA_ORIGINS) {
+  for (const raw of config.CORS_EXTRA_ORIGINS) {
     const o = stripTrailingSlash(raw.trim());
     if (o) set.add(o);
   }
 
-  // Common local defaults (dev + tooling)
-  set.add('http://localhost:3000');
-  set.add('http://localhost:5173');
-  set.add('http://localhost:8080');
-  set.add('http://127.0.0.1:3000');
-  set.add('http://127.0.0.1:8080');
-  set.add('capacitor://localhost');
+  // Common local defaults (dev + tooling only; never enabled in production)
+  if (config.NODE_ENV !== 'production') {
+    set.add('http://localhost:3000');
+    set.add('http://localhost:5173');
+    set.add('http://localhost:8080');
+    set.add('http://127.0.0.1:3000');
+    set.add('http://127.0.0.1:8080');
+    set.add('capacitor://localhost');
+  }
 
   return set;
 }

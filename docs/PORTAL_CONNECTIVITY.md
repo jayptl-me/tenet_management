@@ -64,6 +64,8 @@ cd mobile && flutter build ios --dart-define=API_BASE_URL=https://api.example.co
 cd mobile && flutter build apk --dart-define=API_BASE_URL=https://api.example.com/api/v1
 ```
 
+On Render, the `pg-portal` static site in `render.yaml` runs `scripts/build-portal-web.sh` (which caches a pinned Flutter SDK and resolves `API_BASE_URL` from the `pg-api` host via `fromService`), publishes `mobile/build/web`, and configures a `/*` -> `/index.html` SPA rewrite for `go_router`.
+
 ### Admin web (Next.js only)
 
 `NEXT_PUBLIC_API_URL` (see `apps/web/.env.example`) defaults to `http://localhost:8000/api/v1`.

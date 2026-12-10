@@ -16,10 +16,23 @@ import { AppConfig } from '../models/appConfig.js';
 import { Asset } from '../models/asset.js';
 import { Guardian } from '../models/guardian.js';
 import { LaundrySlot } from '../models/laundrySlot.js';
-import { env } from '../lib/env.js';
+import { DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSWORD, env } from '../lib/env.js';
 import { logger } from '../lib/logger.js';
 
 async function seedAdmin(): Promise<string> {
+  if (env.NODE_ENV === 'production') {
+    if (env.ADMIN_EMAIL.toLowerCase() === DEFAULT_ADMIN_EMAIL.toLowerCase()) {
+      throw new Error(
+        'Refusing to seed admin in production: ADMIN_EMAIL must not use the default development value',
+      );
+    }
+    if (env.ADMIN_PASSWORD === DEFAULT_ADMIN_PASSWORD) {
+      throw new Error(
+        'Refusing to seed admin in production: ADMIN_PASSWORD must not use the default development value',
+      );
+    }
+  }
+
   const existing = await User.findOne({ email: env.ADMIN_EMAIL.toLowerCase() });
 
   if (existing) {
