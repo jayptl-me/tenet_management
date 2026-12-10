@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 import { Megaphone, Calendar, Target, MessageCircle, Info, Copy, Pencil, User } from 'lucide-react';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/query';
@@ -101,8 +101,6 @@ export default function NoticeDetailPage() {
   const params = useParams();
   const id = params.id as string;
 
-  const [targetNames, setTargetNames] = useState<Record<string, string>>({});
-
   const {
     data: notice = null,
     isPending: isLoading,
@@ -110,12 +108,13 @@ export default function NoticeDetailPage() {
   } = useApiQuery<NoticeDetail | null>([NOTICE_KEY, id], `notices/${id}`, { enabled: !!id });
 
   // Resolve the loaded notice's target IDs to display labels.
-  useEffect(() => {
-    if (!notice) return;
-    void resolveTargetNames(notice).then((names) => {
-      if (names) setTargetNames(names);
-    });
-  }, [notice]);
+  const { data: targetNames = {} } = useQuery<Record<string, string>>({
+    queryKey: ['notices', 'target-names', notice?._id, notice?.targetType, notice?.targetIds],
+    queryFn: async () => (await resolveTargetNames(notice!)) ?? {},
+    enabled: Boolean(
+      notice && notice.targetType && notice.targetType !== 'all' && (notice.targetIds?.length ?? 0) > 0,
+    ),
+  });
 
   const error = errorMessage(queryError);
 

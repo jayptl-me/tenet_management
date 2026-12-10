@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Image from 'next/image';
 import { useForm, useWatch, Controller } from 'react-hook-form';
@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { AlertTriangle, Hash, Banknote, Link as LinkIcon, Plus, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { findInvalidPhotoLine, parsePhotoUrls } from '@/lib/photo-urls';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -55,10 +56,33 @@ export default function EditRoomPage() {
   const router = useRouter();
   const params = useParams();
   const roomId = params.id as string;
-  const [isLoading, setIsLoading] = useState(true);
   const [submitError, setSubmitError] = useState('');
-  const [roomAmenityDefs, setRoomAmenityDefs] = useState<RoomAmenityDef[]>([]);
-  const [currentOccupancy, setCurrentOccupancy] = useState(0);
+
+  const {
+    data: roomData,
+    isLoading: roomLoading,
+    error: roomError,
+  } = useApiQuery<RoomData>(['rooms', roomId], `rooms/${roomId}`, {
+    enabled: Boolean(roomId),
+  });
+
+  const { data: appConfig, isLoading: configLoading } = useApiQuery<IAppConfig>(
+    ['app-config'],
+    'app-config',
+  );
+
+  const isLoading = roomLoading || configLoading;
+
+  const roomAmenityDefs = useMemo<RoomAmenityDef[]>(
+    () =>
+      (appConfig?.amenityDefinitions ?? [])
+        .filter((d) => !d.isPerFloor)
+        .map((d) => ({ key: d.key, label: d.label, icon: d.icon, category: d.category })),
+    [appConfig],
+  );
+
+  const currentOccupancy =
+    roomData?.beds?.filter((b) => b.isOccupied).length ?? roomData?.occupancyCount ?? 0;
 
   type FormValues = {
     roomNumber: string;
@@ -136,52 +160,35 @@ export default function EditRoomPage() {
     setValue('photoUrls', updated.join('\n'), { shouldValidate: true });
   };
 
+  const hydratedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!roomId) return;
+    if (!roomData || configLoading) return;
+    const key = `${roomId}:${roomAmenityDefs.length}`;
+    if (hydratedRef.current === key) return;
+    hydratedRef.current = key;
 
-    Promise.all([
-      api.get(`rooms/${roomId}`).json<{ success: boolean; data: RoomData }>(),
-      api.get('app-config').json<{ success: boolean; data: IAppConfig }>(),
-    ])
-      .then(([roomRes, configRes]) => {
-        const defs = (configRes.data.amenityDefinitions ?? [])
-          .filter((d) => !d.isPerFloor)
-          .map((d) => ({ key: d.key, label: d.label, icon: d.icon, category: d.category }));
-        setRoomAmenityDefs(defs);
+    setPhotos(roomData.photos ?? []);
 
-        const d = roomRes.data;
-        const occ = d.beds?.filter((b) => b.isOccupied).length ?? d.occupancyCount ?? 0;
-        setCurrentOccupancy(occ);
+    const existingAmenities = roomData.roomAmenities ?? [];
+    const defaults: Record<string, string | number | boolean> = {
+      roomNumber: roomData.roomNumber,
+      floorId: roomData.floor?._id ?? roomData.floorId ?? '',
+      sharingType: roomData.sharingType ?? 2,
+      monthlyRent: roomData.monthlyRent ?? 0,
+      isActive: roomData.isActive ?? true,
+      description: roomData.description ?? '',
+      photoUrls: (roomData.photos ?? []).join('\n'),
+    };
 
-        setPhotos(d.photos ?? []);
+    for (const a of roomAmenityDefs) {
+      const existing = existingAmenities.find(
+        (ea: { amenityKey: string; status: string }) => ea.amenityKey === a.key,
+      );
+      defaults[`amenity_${a.key}`] = existing?.status ?? 'operational';
+    }
 
-        const existingAmenities = d.roomAmenities ?? [];
-
-        const defaults: Record<string, string | number | boolean> = {
-          roomNumber: d.roomNumber,
-          floorId: d.floor?._id ?? d.floorId ?? '',
-          sharingType: d.sharingType ?? 2,
-          monthlyRent: d.monthlyRent ?? 0,
-          isActive: d.isActive ?? true,
-          description: d.description ?? '',
-          photoUrls: (d.photos ?? []).join('\n'),
-        };
-
-        for (const a of defs) {
-          const existing = existingAmenities.find(
-            (ea: { amenityKey: string; status: string }) => ea.amenityKey === a.key,
-          );
-          defaults[`amenity_${a.key}`] = existing?.status ?? 'operational';
-        }
-
-        reset(defaults);
-        setIsLoading(false);
-      })
-      .catch(() => {
-        setSubmitError('Failed to load room data');
-        setIsLoading(false);
-      });
-  }, [roomId, reset]);
+    reset(defaults);
+  }, [roomId, roomData, configLoading, roomAmenityDefs, reset]);
 
   const onSubmit = async (data: FormValues) => {
     setSubmitError('');
@@ -243,7 +250,7 @@ export default function EditRoomPage() {
       title="Edit Room"
       description="Update identity, rent, and amenity health for this room"
       backHref={`/rooms/${roomId}`}
-      error={submitError}
+      error={submitError || (roomError instanceof Error ? roomError.message : '')}
       isLoading={isLoading}
       maxWidth="3xl"
     >

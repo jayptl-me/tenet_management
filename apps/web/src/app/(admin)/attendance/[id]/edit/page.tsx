@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { Clock, UserRound, Hash, ExternalLink, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
@@ -91,10 +92,17 @@ export default function EditAttendancePage() {
   const router = useRouter();
   const params = useParams();
   const id = params.id as string;
-  const [isLoading, setIsLoading] = useState(true);
   const [submitError, setSubmitError] = useState('');
-  const [attendanceData, setAttendanceData] = useState<AttendanceDetail | null>(null);
-  const [originalDate, setOriginalDate] = useState('');
+
+  const {
+    data: attendanceData = null,
+    isLoading,
+    error: fetchError,
+  } = useApiQuery<AttendanceDetail>(['attendance', id], `attendance/${id}`, {
+    enabled: Boolean(id),
+  });
+
+  const originalDate = attendanceData?.date ? String(attendanceData.date).slice(0, 10) : '';
 
   const {
     register,
@@ -114,29 +122,16 @@ export default function EditAttendancePage() {
   const computedHours = computeHoursRange(checkIn, checkOut);
 
   useEffect(() => {
-    if (!id) return;
-    api
-      .get(`attendance/${id}`)
-      .json<{ success: boolean; data: AttendanceDetail }>()
-      .then((res) => {
-        setAttendanceData(res.data);
-        const d = res.data;
-        const ymd = d.date ? String(d.date).slice(0, 10) : '';
-        setOriginalDate(ymd);
-        reset({
-          date: ymd,
-          status: (d.status as FormData['status']) ?? 'present',
-          checkInTime: toTimeInputValue(d.checkInTime ?? d.checkIn),
-          checkOutTime: toTimeInputValue(d.checkOutTime ?? d.checkOut),
-          notes: d.notes ?? '',
-        });
-        setIsLoading(false);
-      })
-      .catch(async (err) => {
-        setSubmitError((await parseApiError(err)).message);
-        setIsLoading(false);
-      });
-  }, [id, reset]);
+    if (!attendanceData) return;
+    const ymd = attendanceData.date ? String(attendanceData.date).slice(0, 10) : '';
+    reset({
+      date: ymd,
+      status: (attendanceData.status as FormData['status']) ?? 'present',
+      checkInTime: toTimeInputValue(attendanceData.checkInTime ?? attendanceData.checkIn),
+      checkOutTime: toTimeInputValue(attendanceData.checkOutTime ?? attendanceData.checkOut),
+      notes: attendanceData.notes ?? '',
+    });
+  }, [attendanceData, reset]);
 
   const tenantIdForCheck =
     attendanceData?.tenant?._id ??
@@ -184,7 +179,7 @@ export default function EditAttendancePage() {
       title="Edit Attendance Record"
       description="Update attendance status, check-in/out times, and notes"
       backHref={id ? `/attendance/${id}` : '/attendance'}
-      error={submitError}
+      error={submitError || (fetchError instanceof Error ? fetchError.message : '')}
       isLoading={isLoading}
       maxWidth="3xl"
     >

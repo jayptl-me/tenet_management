@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { FormPage } from '@/components/ui/FormPage';
@@ -142,15 +143,64 @@ export default function EditFloorPage() {
   const params = useParams();
   const id = params.id as string;
 
-  const [isLoading, setIsLoading] = useState(true);
   const [submitError, setSubmitError] = useState('');
-  const [floor, setFloor] = useState<FloorDetail | null>(null);
-  const [perFloorAmenities, setPerFloorAmenities] = useState<PerFloorAmenity[]>([]);
-  const [existingFloors, setExistingFloors] = useState<ExistingFloor[]>([]);
-  const [rooms, setRooms] = useState<RoomListing[]>([]);
-  const [floorStats, setFloorStats] = useState<FloorStats | null>(null);
-  const [machines, setMachines] = useState<MachineListing[]>([]);
-  const [totalRooms, setTotalRooms] = useState(0);
+
+  const {
+    data: floor = null,
+    isLoading: floorLoading,
+    error: floorError,
+  } = useApiQuery<FloorDetail>(['floors', id], `floors/${id}`, {
+    enabled: Boolean(id),
+  });
+
+  const { data: appConfig, isLoading: configLoading } = useApiQuery<IAppConfig>(
+    ['app-config'],
+    'app-config',
+  );
+
+  const { data: rawFloors = [] } = useApiQuery<Array<ExistingFloor & { _id?: string }>>(
+    ['floors'],
+    'floors',
+  );
+
+  const { data: roomsRes } = useApiQuery<{
+    floor: FloorDetail;
+    rooms: RoomListing[];
+    stats: FloorStats;
+  }>(['floors', id, 'rooms'], `floors/${id}/rooms`, {
+    enabled: Boolean(id),
+  });
+
+  const { data: machines = [] } = useApiQuery<MachineListing[]>(
+    ['washing-machines', 'floor', id],
+    `washing-machines?floorId=${id}`,
+    { enabled: Boolean(id) },
+  );
+
+  const isLoading = floorLoading || configLoading;
+  const totalRooms = floor?.totalRooms ?? 0;
+
+  const perFloorAmenities = useMemo<PerFloorAmenity[]>(
+    () =>
+      (appConfig?.amenityDefinitions ?? [])
+        .filter((d) => d.isPerFloor)
+        .map((d) => ({ key: d.key, label: d.label, maxPerFloor: d.maxPerFloor, icon: d.icon })),
+    [appConfig],
+  );
+
+  const existingFloors = useMemo<ExistingFloor[]>(
+    () =>
+      rawFloors.map((f) => ({
+        id: String(f.id ?? f._id ?? ''),
+        floorNumber: f.floorNumber,
+        label: f.label,
+        totalRooms: f.totalRooms,
+      })),
+    [rawFloors],
+  );
+
+  const rooms = useMemo(() => roomsRes?.rooms ?? [], [roomsRes]);
+  const floorStats = roomsRes?.stats ?? null;
 
   const schema = buildSchema(perFloorAmenities);
 
@@ -169,87 +219,26 @@ export default function EditFloorPage() {
   // memoization; useWatch is the supported reactive replacement.
   const watchedValues = useWatch({ control });
 
-  // Next.js reuses this component across /floors/[id]/edit navigations, so
-  // reset loading + error when the route param changes during render
-  // (react.dev: adjusting state when a prop changes) rather than calling
-  // setState synchronously inside the effect.
-  const [activeId, setActiveId] = useState(id);
-  if (activeId !== id) {
-    setActiveId(id);
-    setIsLoading(true);
-    setSubmitError('');
-  }
-
+  const hydratedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!id) return;
+    if (!floor || configLoading) return;
+    const key = `${id}:${perFloorAmenities.length}`;
+    if (hydratedRef.current === key) return;
+    hydratedRef.current = key;
 
-    Promise.all([
-      api.get(`floors/${id}`).json<{ success: boolean; data: FloorDetail }>(),
-      api.get('app-config').json<{ success: boolean; data: IAppConfig }>(),
-      api
-        .get('floors')
-        .json<{ success: boolean; data: Array<ExistingFloor & { _id?: string }> }>()
-        .catch(() => null),
-      api
-        .get(`floors/${id}/rooms`)
-        .json<{
-          success: boolean;
-          data: { floor: FloorDetail; rooms: RoomListing[]; stats: FloorStats };
-        }>()
-        .catch(() => null),
-      api
-        .get(`washing-machines?floorId=${id}`)
-        .json<{ success: boolean; data: MachineListing[] }>()
-        .catch(() => null),
-    ])
-      .then(([floorRes, configRes, floorsRes, roomsRes, machinesRes]) => {
-        const currentFloor = floorRes.data;
-        setFloor(currentFloor);
-        setTotalRooms(currentFloor.totalRooms ?? 0);
+    const defaults: Record<string, number | string> = {
+      label: floor.label ?? '',
+      floorNumber: floor.floorNumber ?? 0,
+    };
 
-        const defs = (configRes.data.amenityDefinitions ?? [])
-          .filter((d) => d.isPerFloor)
-          .map((d) => ({ key: d.key, label: d.label, maxPerFloor: d.maxPerFloor, icon: d.icon }));
-        setPerFloorAmenities(defs);
+    const amenityCounts = floor.amenityCounts ?? [];
+    for (const a of perFloorAmenities) {
+      const existing = amenityCounts.find((ac) => ac.amenityKey === a.key);
+      defaults[a.key] = existing?.count ?? 0;
+    }
 
-        const rawFloors = floorsRes?.data ?? [];
-        setExistingFloors(
-          rawFloors.map((f) => ({
-            id: String(f.id ?? f._id ?? ''),
-            floorNumber: f.floorNumber,
-            label: f.label,
-            totalRooms: f.totalRooms,
-          })),
-        );
-
-        if (roomsRes?.data) {
-          setRooms(roomsRes.data.rooms ?? []);
-          setFloorStats(roomsRes.data.stats ?? null);
-        }
-
-        if (machinesRes?.data) {
-          setMachines(machinesRes.data ?? []);
-        }
-
-        const defaults: Record<string, number | string> = {
-          label: currentFloor.label ?? '',
-          floorNumber: currentFloor.floorNumber ?? 0,
-        };
-
-        const amenityCounts = currentFloor.amenityCounts ?? [];
-        for (const a of defs) {
-          const existing = amenityCounts.find((ac) => ac.amenityKey === a.key);
-          defaults[a.key] = existing?.count ?? 0;
-        }
-
-        reset(defaults);
-        setIsLoading(false);
-      })
-      .catch(async (err) => {
-        setSubmitError((await parseApiError(err)).message);
-        setIsLoading(false);
-      });
-  }, [id, reset]);
+    reset(defaults);
+  }, [id, floor, configLoading, perFloorAmenities, reset]);
 
   // Live preview & collision calculation
   const watchedLabel = (watchedValues.label as string) ?? '';
@@ -330,7 +319,7 @@ export default function EditFloorPage() {
           : 'Update floor details'
       }
       backHref="/floors"
-      error={submitError}
+      error={submitError || (floorError instanceof Error ? floorError.message : '')}
       isLoading={isLoading}
       maxWidth="5xl"
       actions={

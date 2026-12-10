@@ -3,6 +3,9 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import {
   CalendarDays,
   UserRound,
@@ -16,6 +19,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Textarea';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
@@ -27,6 +31,12 @@ import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { LeaveAttendanceImpact } from '@/components/ui/LeaveAttendanceImpact';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
+
+const reviewLeaveSchema = z.object({
+  adminNotes: z.string().max(500, 'Admin notes must be 500 characters or fewer'),
+});
+
+type ReviewLeaveFormValues = z.infer<typeof reviewLeaveSchema>;
 
 interface LeaveDetail {
   _id: string;
@@ -71,26 +81,35 @@ export default function EditLeavePage() {
   const params = useParams();
   const id = params.id as string;
 
-  const [isLoading, setIsLoading] = useState(true);
   const [submitError, setSubmitError] = useState('');
-  const [leaveData, setLeaveData] = useState<LeaveDetail | null>(null);
   const [actionLoading, setActionLoading] = useState<'approve' | 'reject' | null>(null);
-  const [adminNotes, setAdminNotes] = useState('');
+
+  const {
+    data: leaveData = null,
+    isLoading,
+    error: fetchError,
+  } = useApiQuery<LeaveDetail>(['leaves', id], `leaves/${id}`, {
+    enabled: Boolean(id),
+  });
+
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<ReviewLeaveFormValues>({
+    resolver: zodResolver(reviewLeaveSchema),
+    defaultValues: { adminNotes: '' },
+  });
 
   useEffect(() => {
-    if (!id) return;
-    api
-      .get(`leaves/${id}`)
-      .json<{ success: boolean; data: LeaveDetail }>()
-      .then((res) => {
-        setLeaveData(res.data);
-        setAdminNotes(res.data.adminNotes ?? '');
-      })
-      .catch(async (err) => {
-        setSubmitError((await parseApiError(err)).message);
-      })
-      .finally(() => setIsLoading(false));
-  }, [id]);
+    if (leaveData) {
+      reset({ adminNotes: leaveData.adminNotes ?? '' });
+    }
+  }, [leaveData, reset]);
+
+  const adminNotes = useWatch({ control, name: 'adminNotes' }) ?? '';
 
   const handleApprove = async () => {
     setActionLoading('approve');
@@ -105,13 +124,13 @@ export default function EditLeavePage() {
     }
   };
 
-  const handleReject = async () => {
+  const handleReject = handleSubmit(async (values) => {
     setActionLoading('reject');
     setSubmitError('');
     try {
       await api
         .put(`leaves/${id}/reject`, {
-          json: { adminNotes: adminNotes.trim() || undefined },
+          json: { adminNotes: values.adminNotes.trim() || undefined },
         })
         .json();
       router.push(`/leaves/${id}`);
@@ -120,7 +139,7 @@ export default function EditLeavePage() {
     } finally {
       setActionLoading(null);
     }
-  };
+  });
 
   const tenant = leaveData?.tenant;
   const from = leaveData?.fromDate ?? '';
@@ -131,7 +150,7 @@ export default function EditLeavePage() {
       title="Review Leave"
       description="Approve or reject this leave request"
       backHref={leaveData ? `/leaves/${leaveData._id}` : '/leaves'}
-      error={submitError}
+      error={submitError || (fetchError instanceof Error ? fetchError.message : '')}
       isLoading={isLoading}
       maxWidth="3xl"
     >
@@ -263,8 +282,8 @@ export default function EditLeavePage() {
                     label="Admin notes"
                     rows={3}
                     placeholder="Reason for rejection or any additional notes..."
-                    value={adminNotes}
-                    onChange={(e) => setAdminNotes(e.target.value)}
+                    {...register('adminNotes')}
+                    error={errors.adminNotes?.message}
                     maxLength={500}
                   />
                   <p className="text-2xs mt-1 text-right text-(--color-text-muted)">

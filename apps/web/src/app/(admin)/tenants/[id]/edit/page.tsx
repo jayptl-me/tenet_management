@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { normalizeInPhone, isValidInPhone } from '@/lib/phone';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
@@ -102,12 +103,32 @@ export default function EditTenantPage() {
   const router = useRouter();
   const params = useParams();
   const id = params.id as string;
-  const [isLoading, setIsLoading] = useState(true);
   const [submitError, setSubmitError] = useState('');
-  const [tenantData, setTenantData] = useState<Record<string, unknown> | null>(null);
-  const [isActive, setIsActive] = useState(true);
-  const [currentBedId, setCurrentBedId] = useState('');
-  const [originalRoomId, setOriginalRoomId] = useState('');
+  const [docOverrides, setDocOverrides] = useState<Record<string, unknown>>({});
+
+  const {
+    data: fetchedTenant,
+    isLoading,
+    error: fetchError,
+  } = useApiQuery<Record<string, unknown>>(['tenants', id], `tenants/${id}`, {
+    enabled: Boolean(id),
+  });
+
+  const tenantData: Record<string, unknown> | null = fetchedTenant
+    ? {
+        ...fetchedTenant,
+        documents: {
+          ...(fetchedTenant.documents as Record<string, unknown> | undefined),
+          ...docOverrides,
+        },
+      }
+    : null;
+  const isActive = fetchedTenant ? fetchedTenant.isActive !== false : true;
+  const currentBedId = (fetchedTenant?.bedId as string) ?? '';
+  const originalRoomId =
+    ((fetchedTenant?.room as Record<string, unknown> | undefined)?._id as string) ??
+    (fetchedTenant?.roomId as string) ??
+    '';
 
   const {
     register,
@@ -121,80 +142,67 @@ export default function EditTenantPage() {
   const roomIdWatch = useWatch({ control, name: 'roomId' });
 
   useEffect(() => {
-    if (!id) return;
-    api
-      .get(`tenants/${id}`)
-      .json<{ success: boolean; data: Record<string, unknown> }>()
-      .then((res) => {
-        const d = res.data;
-        setTenantData(d);
-        const user = (d.user ?? {}) as Record<string, unknown>;
-        const room = (d.room ?? {}) as Record<string, unknown>;
-        const ec = (d.emergencyContact ?? {}) as Record<string, string>;
-        const roomId = (room._id as string) ?? (d.roomId as string) ?? '';
-        const bedId = (d.bedId as string) ?? '';
-        const active = d.isActive !== false;
-        setIsActive(active);
-        setCurrentBedId(bedId);
-        setOriginalRoomId(roomId);
-        const vp = (d.verificationProfile ?? {}) as Record<string, unknown>;
-        const perm = (vp.permanentAddress ?? {}) as Record<string, string>;
-        const occ = (vp.occupation ?? {}) as Record<string, string>;
-        const refs = (vp.localReferences ?? []) as Array<Record<string, string>>;
-        const ref1 = refs[0] ?? {};
-        const ref2 = refs[1] ?? {};
+    if (!fetchedTenant) return;
+    const d = fetchedTenant;
+    const user = (d.user ?? {}) as Record<string, unknown>;
+    const room = (d.room ?? {}) as Record<string, unknown>;
+    const ec = (d.emergencyContact ?? {}) as Record<string, string>;
+    const roomId = (room._id as string) ?? (d.roomId as string) ?? '';
+    const bedId = (d.bedId as string) ?? '';
+    const vp = (d.verificationProfile ?? {}) as Record<string, unknown>;
+    const perm = (vp.permanentAddress ?? {}) as Record<string, string>;
+    const occ = (vp.occupation ?? {}) as Record<string, string>;
+    const refs = (vp.localReferences ?? []) as Array<Record<string, string>>;
+    const ref1 = refs[0] ?? {};
+    const ref2 = refs[1] ?? {};
 
-        reset({
-          name: (user.name as string) ?? '',
-          phone: (user.phone as string) ?? '',
-          email: (user.email as string) ?? '',
-          roomId,
-          bedId,
-          monthlyRent: (d.monthlyRent as number) ?? 0,
-          depositPaid: (d.depositPaid as number) ?? 0,
-          moveInDate: (d.moveInDate as string) ? String(d.moveInDate).slice(0, 10) : '',
-          emergencyName: ec.name ?? '',
-          emergencyPhone: (ec.phone as string)?.replace('+91', '') ?? '',
-          emergencyRelation: ec.relation ?? '',
-          fatherOrSpouseName: (vp.fatherOrSpouseName as string) ?? '',
-          dob: (vp.dob as string) ? String(vp.dob).slice(0, 10) : '',
-          gender: ((vp.gender as string) || '') as '' | 'male' | 'female' | 'other',
-          bloodGroup: (vp.bloodGroup as string) ?? '',
-          identificationMark: (vp.identificationMark as string) ?? '',
-          permanentStreet: perm.street ?? '',
-          permanentCity: perm.city ?? '',
-          permanentDistrict: perm.district ?? '',
-          permanentState: perm.state ?? '',
-          permanentPincode: perm.pincode ?? '',
-          permanentPoliceStation: perm.policeStation ?? '',
-          occupationCategory: ((occ.category as string) || '') as
-            '' | 'salaried' | 'student' | 'business' | 'other',
-          organizationName: occ.organizationName ?? '',
-          officeAddress: occ.officeAddress ?? '',
-          officePhone: occ.contactPhone ?? '',
-          stayPurpose: (vp.stayPurpose as string) ?? '',
-          ref1Name: ref1.name ?? '',
-          ref1Phone: (ref1.phone as string)?.replace('+91', '') ?? '',
-          ref1Relation: ref1.relation ?? '',
-          ref1Address: ref1.address ?? '',
-          ref2Name: ref2.name ?? '',
-          ref2Phone: (ref2.phone as string)?.replace('+91', '') ?? '',
-          ref2Relation: ref2.relation ?? '',
-          ref2Address: ref2.address ?? '',
-        });
-        setIsLoading(false);
-      })
-      .catch(() => {
-        setSubmitError('Failed to load tenant');
-        setIsLoading(false);
-      });
-  }, [id, reset]);
+    reset({
+      name: (user.name as string) ?? '',
+      phone: (user.phone as string) ?? '',
+      email: (user.email as string) ?? '',
+      roomId,
+      bedId,
+      monthlyRent: (d.monthlyRent as number) ?? 0,
+      depositPaid: (d.depositPaid as number) ?? 0,
+      moveInDate: (d.moveInDate as string) ? String(d.moveInDate).slice(0, 10) : '',
+      emergencyName: ec.name ?? '',
+      emergencyPhone: (ec.phone as string)?.replace('+91', '') ?? '',
+      emergencyRelation: ec.relation ?? '',
+      fatherOrSpouseName: (vp.fatherOrSpouseName as string) ?? '',
+      dob: (vp.dob as string) ? String(vp.dob).slice(0, 10) : '',
+      gender: ((vp.gender as string) || '') as '' | 'male' | 'female' | 'other',
+      bloodGroup: (vp.bloodGroup as string) ?? '',
+      identificationMark: (vp.identificationMark as string) ?? '',
+      permanentStreet: perm.street ?? '',
+      permanentCity: perm.city ?? '',
+      permanentDistrict: perm.district ?? '',
+      permanentState: perm.state ?? '',
+      permanentPincode: perm.pincode ?? '',
+      permanentPoliceStation: perm.policeStation ?? '',
+      occupationCategory: ((occ.category as string) || '') as
+        | ''
+        | 'salaried'
+        | 'student'
+        | 'business'
+        | 'other',
+      organizationName: occ.organizationName ?? '',
+      officeAddress: occ.officeAddress ?? '',
+      officePhone: occ.contactPhone ?? '',
+      stayPurpose: (vp.stayPurpose as string) ?? '',
+      ref1Name: ref1.name ?? '',
+      ref1Phone: (ref1.phone as string)?.replace('+91', '') ?? '',
+      ref1Relation: ref1.relation ?? '',
+      ref1Address: ref1.address ?? '',
+      ref2Name: ref2.name ?? '',
+      ref2Phone: (ref2.phone as string)?.replace('+91', '') ?? '',
+      ref2Relation: ref2.relation ?? '',
+      ref2Address: ref2.address ?? '',
+    });
+  }, [fetchedTenant, reset]);
 
   const onRoomChange = useCallback(
     async (roomId: string) => {
       setValue('roomId', roomId);
-      const originalRoomId = ((tenantData?.room as { _id?: string } | undefined)?._id ??
-        tenantData?.roomId) as string | undefined;
       const keepBed = roomId === originalRoomId ? currentBedId : '';
       if (!keepBed) setValue('bedId', '');
       try {
@@ -204,7 +212,7 @@ export default function EditTenantPage() {
         /* ignore */
       }
     },
-    [tenantData, currentBedId, setValue],
+    [originalRoomId, currentBedId, setValue],
   );
 
   const onSubmit = async (data: FormData) => {
@@ -312,7 +320,7 @@ export default function EditTenantPage() {
       title="Edit Tenant"
       description="Update contact info, room assignment, rent, and documents"
       backHref={`/tenants/${id}`}
-      error={submitError}
+      error={submitError || (fetchError instanceof Error ? fetchError.message : '')}
       isLoading={isLoading}
       maxWidth="4xl"
     >
@@ -659,20 +667,13 @@ export default function EditTenantPage() {
                 idNumberMasked={(tenantData.documents as Record<string, string>)?.idNumberMasked}
                 isVerified={Boolean((tenantData.documents as Record<string, boolean>)?.isVerified)}
                 onUploaded={({ url, docType, idNumberMasked }) =>
-                  setTenantData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          documents: {
-                            ...(prev.documents as Record<string, unknown>),
-                            idUrl: url,
-                            idType: docType,
-                            idNumberMasked,
-                            isVerified: false,
-                          },
-                        }
-                      : prev,
-                  )
+                  setDocOverrides((prev) => ({
+                    ...prev,
+                    idUrl: url,
+                    idType: docType,
+                    idNumberMasked,
+                    isVerified: false,
+                  }))
                 }
               />
               <DocumentUpload
@@ -681,18 +682,11 @@ export default function EditTenantPage() {
                 currentUrl={(tenantData.documents as Record<string, string>)?.photoUrl}
                 isVerified={Boolean((tenantData.documents as Record<string, boolean>)?.isVerified)}
                 onUploaded={({ url }) =>
-                  setTenantData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          documents: {
-                            ...(prev.documents as Record<string, unknown>),
-                            photoUrl: url,
-                            isVerified: false,
-                          },
-                        }
-                      : prev,
-                  )
+                  setDocOverrides((prev) => ({
+                    ...prev,
+                    photoUrl: url,
+                    isVerified: false,
+                  }))
                 }
               />
             </FormGrid>

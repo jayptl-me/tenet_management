@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
@@ -51,10 +52,46 @@ export default function EditServicePage() {
   const router = useRouter();
   const params = useParams();
   const id = params.id as string;
-  const [isLoading, setIsLoading] = useState(true);
   const [submitError, setSubmitError] = useState('');
-  const [serviceTypeOptions, setServiceTypeOptions] = useState(FALLBACK_SERVICE_TYPES);
-  const [floorView, setFloorView] = useState('');
+
+  type AmenityDef = { key: string; label: string; isPerFloor?: boolean };
+
+  const {
+    data: serviceData,
+    isLoading: serviceLoading,
+    error: serviceError,
+  } = useApiQuery<ServiceLoadShape>(['services', id], `services/${id}`, {
+    enabled: Boolean(id),
+  });
+
+  const { data: appConfig, isLoading: configLoading } = useApiQuery<{
+    amenityDefinitions?: AmenityDef[];
+  }>(['app-config'], 'app-config');
+
+  const isLoading = serviceLoading || configLoading;
+
+  const floorView = useMemo(() => {
+    if (!serviceData) return '';
+    const rawFloor = serviceData.floorId ?? serviceData.floor;
+    return typeof rawFloor === 'object' && rawFloor
+      ? String(rawFloor._id ?? '')
+      : String(rawFloor ?? '');
+  }, [serviceData]);
+
+  const serviceTypeOptions = useMemo(() => {
+    const defs = (appConfig?.amenityDefinitions ?? []).filter(
+      (a: AmenityDef) => a.isPerFloor === true,
+    );
+    if (defs.length === 0) return FALLBACK_SERVICE_TYPES;
+    const opts = defs.map((a: AmenityDef) => ({ value: a.key, label: a.label }));
+    if (
+      serviceData?.serviceType &&
+      !opts.some((o: { value: string }) => o.value === serviceData.serviceType)
+    ) {
+      opts.unshift({ value: serviceData.serviceType, label: serviceData.serviceType });
+    }
+    return opts;
+  }, [appConfig, serviceData]);
 
   const {
     register,
@@ -67,51 +104,13 @@ export default function EditServicePage() {
   });
 
   useEffect(() => {
-    if (!id) return;
-    type AmenityDef = { key: string; label: string; isPerFloor?: boolean };
-    Promise.all([
-      api.get(`services/${id}`).json<{ success: boolean; data: ServiceLoadShape }>(),
-      api
-        .get('app-config')
-        .json<{ success: boolean; data: { amenityDefinitions?: AmenityDef[] } }>()
-        .catch((): { success: boolean; data: { amenityDefinitions?: AmenityDef[] } } => ({
-          success: false,
-          data: { amenityDefinitions: [] },
-        })),
-    ])
-      .then(([svcRes, cfgRes]) => {
-        const d = svcRes.data;
-        const rawFloor = d.floorId ?? d.floor;
-        const floorId =
-          typeof rawFloor === 'object' && rawFloor
-            ? String(rawFloor._id ?? '')
-            : String(rawFloor ?? '');
-        setFloorView(floorId);
-        // Strict isPerFloor === true mirror of the API guard: room-only
-        // amenities (fan/bed/…) are rejected server-side with INVALID_SERVICE_TYPE.
-        const defs = (cfgRes.data.amenityDefinitions ?? []).filter(
-          (a: AmenityDef) => a.isPerFloor === true,
-        );
-        if (defs.length > 0) {
-          const opts = defs.map((a: AmenityDef) => ({ value: a.key, label: a.label }));
-          // Keep current type visible even if removed from defs
-          if (d.serviceType && !opts.some((o: { value: string }) => o.value === d.serviceType)) {
-            opts.unshift({ value: d.serviceType, label: d.serviceType });
-          }
-          setServiceTypeOptions(opts);
-        }
-        reset({
-          serviceType: d.serviceType ?? '',
-          status: (d.status as FormData['status']) ?? 'operational',
-          note: d.note ?? '',
-        });
-        setIsLoading(false);
-      })
-      .catch(async (err) => {
-        setSubmitError((await parseApiError(err)).message);
-        setIsLoading(false);
-      });
-  }, [id, reset]);
+    if (!serviceData) return;
+    reset({
+      serviceType: serviceData.serviceType ?? '',
+      status: (serviceData.status as FormData['status']) ?? 'operational',
+      note: serviceData.note ?? '',
+    });
+  }, [serviceData, reset]);
 
   const onSubmit = async (data: FormData) => {
     setSubmitError('');
@@ -137,7 +136,7 @@ export default function EditServicePage() {
       title="Edit Service Status"
       description="Update floor-level service status and notes"
       backHref="/services"
-      error={submitError}
+      error={submitError || (serviceError instanceof Error ? serviceError.message : '')}
       isLoading={isLoading}
     >
       <FormCard

@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { normalizeInPhone } from '@/lib/phone';
 import { fadeInUp, staggerContainer, fadeScaleIn } from '@/lib/animations';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import type { IAppConfigPublic } from '@pg/types';
 
 const TENANT_APP_URL = process.env.NEXT_PUBLIC_TENANT_APP_URL ?? '';
@@ -156,17 +157,13 @@ export default function LandingPage() {
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [messageText, setMessageText] = useState('');
-  const [config, setConfig] = useState<IAppConfigPublic | null>(null);
   const [scrolled, setScrolled] = useState(false);
 
-  useEffect(() => {
-    fetch(`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1'}/app-config`)
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.success) setConfig(res.data);
-      })
-      .catch(() => {});
-  }, []);
+  const { data: config = null } = useApiQuery<IAppConfigPublic>(
+    ['app-config', 'public'],
+    'app-config',
+    { retry: false },
+  );
 
   // Navbar scroll effect
   useEffect(() => {

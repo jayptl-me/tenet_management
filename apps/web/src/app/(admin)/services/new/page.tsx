@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { WashingMachine } from 'lucide-react';
@@ -9,6 +9,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { toast } from 'sonner';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
@@ -48,33 +49,20 @@ export default function NewServicePage() {
   const router = useRouter();
   const [submitError, setSubmitError] = useState('');
   const [applyToAllFloors, setApplyToAllFloors] = useState(false);
-  const [typeOptions, setTypeOptions] =
-    useState<Array<{ value: string; label: string }>>(DEFAULT_SERVICE_TYPES);
 
-  useEffect(() => {
-    api
-      .get('app-config')
-      .json<{ success: boolean; data: IAppConfig }>()
-      .then((res) => {
-        // Strict isPerFloor === true mirror of the API guard: room-only
-        // amenities are rejected server-side with INVALID_SERVICE_TYPE.
-        const rawDefs = res.data.amenityDefinitions ?? [];
-        const floorDefs = rawDefs.filter((d) => d.isPerFloor === true);
-        if (floorDefs.length > 0) {
-          setTypeOptions(
-            floorDefs.map((d) => ({
-              value: d.key,
-              label: d.label || d.key.replace(/_/g, ' '),
-            })),
-          );
-        } else {
-          setTypeOptions(DEFAULT_SERVICE_TYPES);
-        }
-      })
-      .catch(() => {
-        setTypeOptions(DEFAULT_SERVICE_TYPES);
-      });
-  }, []);
+  const { data: appConfig } = useApiQuery<IAppConfig>(['app-config'], 'app-config');
+
+  const typeOptions = useMemo(() => {
+    const rawDefs = appConfig?.amenityDefinitions ?? [];
+    const floorDefs = rawDefs.filter((d) => d.isPerFloor === true);
+    if (floorDefs.length > 0) {
+      return floorDefs.map((d) => ({
+        value: d.key,
+        label: d.label || d.key.replace(/_/g, ' '),
+      }));
+    }
+    return DEFAULT_SERVICE_TYPES;
+  }, [appConfig]);
 
   const {
     register,

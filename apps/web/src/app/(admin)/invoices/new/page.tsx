@@ -1,7 +1,10 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useForm, useFieldArray, useWatch, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import {
   UserRound,
@@ -30,11 +33,20 @@ import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 import { tenantLabel, tenantSublabel } from '@/lib/resource-select-presets';
 import { clsx } from 'clsx';
 
-interface LineItemInput {
-  id: string;
-  description: string;
-  amount: number;
-}
+const lineItemSchema = z.object({
+  itemKey: z.string().optional(),
+  description: z.string().trim().min(1, 'Description is required'),
+  amount: z.number(),
+});
+
+const createInvoiceSchema = z.object({
+  tenantId: z.string().min(1, 'Please select a target tenant.'),
+  month: z.string().regex(/^\d{4}-\d{2}$/, 'Please provide a valid billing month (YYYY-MM).'),
+  dueDate: z.string().optional(),
+  lineItems: z.array(lineItemSchema).min(1, 'Please add at least one line item to the invoice.'),
+});
+
+type CreateInvoiceFormValues = z.infer<typeof createInvoiceSchema>;
 
 interface PopulatedTenantDetail {
   _id: string;
@@ -112,14 +124,34 @@ function NewInvoiceForm() {
   const searchParams = useSearchParams();
   const prefilledTenantId = searchParams.get('tenantId') ?? '';
 
-  const [tenantId, setTenantId] = useState(prefilledTenantId);
-  const [month, setMonth] = useState(currentMonth());
-  const [dueDate, setDueDate] = useState(defaultDueDate());
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
-  // Line items state
-  const [lineItems, setLineItems] = useState<LineItemInput[]>([]);
+  const {
+    control,
+    register,
+    handleSubmit,
+    setValue,
+    getValues,
+    formState: { errors, isSubmitting },
+  } = useForm<CreateInvoiceFormValues>({
+    resolver: zodResolver(createInvoiceSchema),
+    defaultValues: {
+      tenantId: prefilledTenantId,
+      month: currentMonth(),
+      dueDate: defaultDueDate(),
+      lineItems: [],
+    },
+  });
+
+  const { fields, append, remove, replace } = useFieldArray({
+    control,
+    name: 'lineItems',
+  });
+
+  const tenantId = useWatch({ control, name: 'tenantId' }) ?? '';
+  const month = useWatch({ control, name: 'month' }) ?? '';
+  const dueDate = useWatch({ control, name: 'dueDate' }) ?? '';
+  const lineItems = useWatch({ control, name: 'lineItems' }) ?? [];
 
   // Full tenant details for the selected resident (profile card + rent seed).
   const { data: tenantDetail = null } = useApiQuery<PopulatedTenantDetail>(
@@ -149,40 +181,40 @@ function NewInvoiceForm() {
 
   const elecShare = elecShareData && elecShareData.tenantShare > 0 ? elecShareData : null;
 
-  // Line items follow the selection: cleared when the tenant is cleared, seeded
-  // from the resolved tenant's rent, and relabelled when the billing month
-  // changes. Adjusted during render (state derived from previous renders)
-  // instead of fetch effects.
-  const [lineItemOwner, setLineItemOwner] = useState<{ tenantId: string; month: string } | null>(
-    null,
-  );
-  if (!tenantId) {
-    if (lineItemOwner !== null) {
-      setLineItemOwner(null);
-      setLineItems([]);
+  // Sync line items when tenant or billing month changes.
+  const lineItemOwnerRef = useRef<{ tenantId: string; month: string } | null>(null);
+  useEffect(() => {
+    if (!tenantId) {
+      if (lineItemOwnerRef.current !== null) {
+        lineItemOwnerRef.current = null;
+        replace([]);
+      }
+      return;
     }
-  } else if (tenantDetail && lineItemOwner?.tenantId !== tenantId) {
-    setLineItemOwner({ tenantId, month });
-    // Seed the initial line item from monthlyRent when the tenant provides one.
-    if (tenantDetail.monthlyRent && tenantDetail.monthlyRent > 0) {
-      setLineItems([
-        {
-          id: 'item-rent-initial',
-          description: `Room Rent (${month})`,
-          amount: tenantDetail.monthlyRent,
-        },
-      ]);
+    if (tenantDetail && lineItemOwnerRef.current?.tenantId !== tenantId) {
+      lineItemOwnerRef.current = { tenantId, month };
+      if (tenantDetail.monthlyRent && tenantDetail.monthlyRent > 0) {
+        replace([
+          {
+            itemKey: 'item-rent-initial',
+            description: `Room Rent (${month})`,
+            amount: tenantDetail.monthlyRent,
+          },
+        ]);
+      }
+      return;
     }
-  } else if (lineItemOwner && lineItemOwner.month !== month) {
-    setLineItemOwner({ tenantId, month });
-    setLineItems((prev) =>
-      prev.map((item) =>
-        item.id === 'item-rent-initial'
+    if (lineItemOwnerRef.current && lineItemOwnerRef.current.month !== month) {
+      lineItemOwnerRef.current = { tenantId, month };
+      const current = getValues('lineItems');
+      const updated = current.map((item) =>
+        item.itemKey === 'item-rent-initial'
           ? { ...item, description: `Room Rent (${month})` }
           : item,
-      ),
-    );
-  }
+      );
+      replace(updated);
+    }
+  }, [tenantId, tenantDetail, month, replace, getValues]);
 
   const isElecAdded = lineItems.some((item) =>
     item.description.toLowerCase().includes('electricity'),
@@ -194,14 +226,11 @@ function NewInvoiceForm() {
       toast.info('Electricity charges already added to line items');
       return;
     }
-    setLineItems((prev) => [
-      ...prev,
-      {
-        id: `item-elec-${Date.now()}`,
-        description: `Electricity Charges (${month})`,
-        amount: elecShare.tenantShare,
-      },
-    ]);
+    append({
+      itemKey: `item-elec-${Date.now()}`,
+      description: `Electricity Charges (${month})`,
+      amount: elecShare.tenantShare,
+    });
     toast.success(`Added electricity share of ₹${elecShare.tenantShare.toLocaleString('en-IN')}`);
   };
 
@@ -219,50 +248,23 @@ function NewInvoiceForm() {
   ];
 
   const addLineItem = (desc: string, amount: number = 0) => {
-    setLineItems((prev) => [
-      ...prev,
-      {
-        id: `item-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        description: desc,
-        amount,
-      },
-    ]);
-  };
-
-  const updateLineItem = (id: string, updates: Partial<LineItemInput>) => {
-    setLineItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...updates } : item)));
-  };
-
-  const removeLineItem = (id: string) => {
-    setLineItems((prev) => prev.filter((item) => item.id !== id));
+    append({
+      itemKey: `item-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      description: desc,
+      amount,
+    });
   };
 
   const totalInvoiceAmount = lineItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const onSubmit = handleSubmit(async (values) => {
     setSubmitError('');
-
-    if (!tenantId) {
-      setSubmitError('Please select a target tenant.');
-      return;
-    }
-    if (!month || !/^\d{4}-\d{2}$/.test(month)) {
-      setSubmitError('Please provide a valid billing month (YYYY-MM).');
-      return;
-    }
-    if (lineItems.length === 0) {
-      setSubmitError('Please add at least one line item to the invoice.');
-      return;
-    }
-
-    setIsSubmitting(true);
     try {
       const payload = {
-        tenantId,
-        month,
-        dueDate: dueDate || undefined,
-        lineItems: lineItems.map((item) => ({
+        tenantId: values.tenantId,
+        month: values.month,
+        dueDate: values.dueDate || undefined,
+        lineItems: values.lineItems.map((item) => ({
           description: item.description.trim(),
           amount: Number(item.amount) || 0,
         })),
@@ -281,10 +283,8 @@ function NewInvoiceForm() {
       const parsed = await parseApiError(err);
       setSubmitError(parsed.message || 'Failed to generate invoice.');
       toast.error(parsed.message || 'Failed to generate invoice.');
-    } finally {
-      setIsSubmitting(false);
     }
-  };
+  });
 
   return (
     <div className="space-y-6">
@@ -294,9 +294,9 @@ function NewInvoiceForm() {
         backHref="/invoices"
       />
 
-      <ErrorBanner message={submitError} />
+      <ErrorBanner message={submitError || errors.lineItems?.message || ''} />
 
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={onSubmit}>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Main Column: Target & Line Items */}
           <div className="space-y-6 lg:col-span-2">
@@ -318,16 +318,23 @@ function NewInvoiceForm() {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <ResourceSelect
-                    label="Tenant"
-                    endpoint="tenants?isActive=true"
-                    value={tenantId}
-                    onChange={(val: string) => setTenantId(val)}
-                    placeholder="Select an active tenant..."
-                    valueKey="_id"
-                    labelKey={tenantLabel}
-                    sublabelFn={(item) => tenantSublabel(item as { monthlyRent?: number })}
-                    dataPath="data"
+                  <Controller
+                    name="tenantId"
+                    control={control}
+                    render={({ field }) => (
+                      <ResourceSelect
+                        label="Tenant"
+                        endpoint="tenants?isActive=true"
+                        value={field.value}
+                        onChange={(val: string) => field.onChange(val)}
+                        placeholder="Select an active tenant..."
+                        valueKey="_id"
+                        labelKey={tenantLabel}
+                        sublabelFn={(item) => tenantSublabel(item as { monthlyRent?: number })}
+                        dataPath="data"
+                        error={errors.tenantId?.message}
+                      />
+                    )}
                   />
                 </div>
 
@@ -335,8 +342,8 @@ function NewInvoiceForm() {
                   <Input
                     label="Billing Month"
                     placeholder="YYYY-MM"
-                    value={month}
-                    onChange={(e) => setMonth(e.target.value)}
+                    {...register('month')}
+                    error={errors.month?.message}
                     leftIcon={<CalendarDays className="h-4 w-4" />}
                   />
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -344,7 +351,7 @@ function NewInvoiceForm() {
                       <button
                         key={chip.label}
                         type="button"
-                        onClick={() => setMonth(chip.value)}
+                        onClick={() => setValue('month', chip.value, { shouldValidate: true })}
                         className={clsx(
                           'text-2xs rounded-(--radius-full) border px-2.5 py-1 font-bold transition-colors',
                           month === chip.value
@@ -359,17 +366,23 @@ function NewInvoiceForm() {
                 </div>
 
                 <div>
-                  <DatePicker
-                    label="Payment Due Date"
-                    value={dueDate}
-                    onChange={(val: string) => setDueDate(val)}
+                  <Controller
+                    name="dueDate"
+                    control={control}
+                    render={({ field }) => (
+                      <DatePicker
+                        label="Payment Due Date"
+                        value={field.value ?? ''}
+                        onChange={(val: string) => field.onChange(val)}
+                      />
+                    )}
                   />
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {dueDateChips.map((chip) => (
                       <button
                         key={chip.label}
                         type="button"
-                        onClick={() => setDueDate(chip.value)}
+                        onClick={() => setValue('dueDate', chip.value)}
                         className={clsx(
                           'text-2xs rounded-(--radius-full) border px-2.5 py-1 font-bold transition-colors',
                           dueDate === chip.value
@@ -515,7 +528,7 @@ function NewInvoiceForm() {
 
               {/* Line Items Table/List */}
               <div className="space-y-3">
-                {lineItems.length === 0 ? (
+                {fields.length === 0 ? (
                   <div className="flex flex-col items-center justify-center rounded-(--radius-lg) border border-dashed border-(--border-color) py-8 text-center">
                     <FileText className="h-8 w-8 text-(--color-text-muted)" />
                     <p className="mt-2 text-xs font-semibold text-(--color-text-primary)">
@@ -536,9 +549,9 @@ function NewInvoiceForm() {
                     </Button>
                   </div>
                 ) : (
-                  lineItems.map((item, idx) => (
+                  fields.map((field, idx) => (
                     <div
-                      key={item.id}
+                      key={field.id}
                       className={clsx(
                         surfaceNestedClass,
                         'flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:gap-4',
@@ -551,11 +564,15 @@ function NewInvoiceForm() {
                         <input
                           type="text"
                           aria-label={`Item ${idx + 1} description`}
-                          value={item.description}
-                          onChange={(e) => updateLineItem(item.id, { description: e.target.value })}
+                          {...register(`lineItems.${idx}.description`)}
                           placeholder="Description (e.g. Monthly Room Rent)"
                           className="w-full rounded-(--radius-md) border border-(--border-color) bg-(--color-surface) px-3 py-1.5 text-xs font-medium text-(--color-text-primary) focus:border-(--color-brand-500) focus:outline-none"
                         />
+                        {errors.lineItems?.[idx]?.description?.message && (
+                          <p className="text-2xs mt-1 font-medium text-(--color-danger-600)">
+                            {errors.lineItems[idx]?.description?.message}
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         <div className="relative w-36">
@@ -565,10 +582,9 @@ function NewInvoiceForm() {
                           <input
                             type="number"
                             aria-label={`Item ${idx + 1} amount`}
-                            value={item.amount}
-                            onChange={(e) =>
-                              updateLineItem(item.id, { amount: parseFloat(e.target.value) || 0 })
-                            }
+                            {...register(`lineItems.${idx}.amount`, {
+                              setValueAs: (v) => (v === '' ? 0 : parseFloat(v) || 0),
+                            })}
                             placeholder="0"
                             className="w-full rounded-(--radius-md) border border-(--border-color) bg-(--color-surface) py-1.5 pr-3 pl-7 text-right font-mono text-xs font-bold text-(--color-text-primary) focus:border-(--color-brand-500) focus:outline-none"
                           />
@@ -576,7 +592,7 @@ function NewInvoiceForm() {
                         <button
                           type="button"
                           aria-label={`Delete item ${idx + 1}`}
-                          onClick={() => removeLineItem(item.id)}
+                          onClick={() => remove(idx)}
                           className="flex h-8 w-8 items-center justify-center rounded-(--radius-md) text-(--color-text-muted) transition-colors hover:bg-(--color-danger-50) hover:text-(--color-danger-600)"
                         >
                           <Trash2 className="h-4 w-4" />
