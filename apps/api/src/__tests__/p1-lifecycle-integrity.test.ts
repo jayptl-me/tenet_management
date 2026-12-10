@@ -3,9 +3,13 @@
  * Covers Queue A+B: floor ServiceStatus seed, isPerFloor reject, notice targeting,
  * visitor PUT FSM, tenant delete guardian Users, active bed uniqueness.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { v2 as cloudinary } from 'cloudinary';
 import { Hono } from 'hono';
 import mongoose from 'mongoose';
+import * as storageService from '../services/storage.service.js';
+import * as serviceAvailability from '../lib/serviceAvailability.js';
+import { logger } from '../lib/logger.js';
 import { User } from '../models/user.js';
 import { AppConfig } from '../models/appConfig.js';
 import { Floor } from '../models/floor.js';
@@ -580,5 +584,239 @@ describe('P1 lifecycle integrity (shipped routes)', () => {
       isActive: false,
     });
     expect(inactiveOk).toBeTruthy();
+  });
+
+  describe('DELETE /api/v1/tenants/:id post-commit KYC cleanup', () => {
+    let seq = 0;
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    async function seedTenantWithDocs(documents: Record<string, unknown>) {
+      seq += 1;
+      const stamp = Date.now() + seq * 17;
+      const floor = await floorCreate({
+        floorNumber: 800 + seq,
+        label: `KYC Floor ${stamp}`,
+        totalRooms: 1,
+      });
+      const room = await roomCreate({
+        roomNumber: `K${seq}${String(stamp).slice(-4)}`,
+        floorId: floor._id,
+        sharingType: 2,
+        monthlyRent: 8000,
+        beds: Room.generateBeds(2),
+        isActive: true,
+      });
+      const tUser = await userCreate({
+        name: `KYC Tenant ${seq}`,
+        email: `kyc-t-${stamp}-${seq}@test.com`,
+        phone: `+9188${String(stamp).slice(-8)}`,
+        passwordHash: 'hash',
+        role: 'tenant',
+        isActive: true,
+      });
+      const tenant = await tenantCreate({
+        userId: tUser._id,
+        roomId: room._id,
+        bedId: 'A',
+        moveInDate: new Date(),
+        monthlyRent: 8000,
+        isActive: true,
+        documents,
+      });
+      const roomDoc = await Room.findById(room._id);
+      if (roomDoc) {
+        const bed = roomDoc.beds.find((b) => b.bedId === 'A');
+        if (bed) {
+          bed.isOccupied = true;
+          bed.tenantId = tenant._id as unknown as typeof bed.tenantId;
+          roomDoc.occupancyCount = 1;
+          await roomDoc.save();
+        }
+      }
+      return { floor, room, tUser, tenant };
+    }
+
+    it('commits transaction before calling deleteKycDocument, runs two deletions concurrently, and holds zero external I/O during transaction', async () => {
+      const { token } = await makeAdminToken();
+      const { tenant } = await seedTenantWithDocs({
+        idType: 'aadhaar',
+        idUrl: 'https://res.cloudinary.com/demo/raw/authenticated/id_doc.pdf',
+        idPublicId: 'tenet_pg/tenants/t1/kyc/id_doc',
+        photoUrl: 'https://res.cloudinary.com/demo/image/upload/photo_doc.jpg',
+        photoPublicId: 'tenet_pg/tenants/t1/kyc/photo_doc',
+      });
+
+      const events: string[] = [];
+      let txStartMs = 0;
+      let txEndMs = 0;
+
+      const origStartSession = mongoose.startSession.bind(mongoose);
+      vi.spyOn(mongoose, 'startSession').mockImplementation((async (...args: unknown[]) => {
+        const session = await (
+          origStartSession as (...a: unknown[]) => Promise<mongoose.ClientSession>
+        )(...args);
+        const origWithTx = session.withTransaction.bind(session);
+        session.withTransaction = (async (
+          fn: Parameters<typeof origWithTx>[0],
+          opts?: Parameters<typeof origWithTx>[1],
+        ) => {
+          txStartMs = performance.now();
+          events.push('tx:start');
+          try {
+            return await origWithTx(fn, opts);
+          } finally {
+            txEndMs = performance.now();
+            events.push('tx:end');
+          }
+        }) as typeof session.withTransaction;
+        return session;
+      }) as typeof mongoose.startSession);
+
+      const MOCK_DELAY_MS = 150;
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const callTimestamps: number[] = [];
+      const tenantVisibleAtDeleteStart: boolean[] = [];
+
+      const deleteSpy = vi
+        .spyOn(storageService, 'deleteKycDocument')
+        .mockImplementation(async (publicId) => {
+          callTimestamps.push(performance.now());
+          events.push(`delete:start:${publicId}`);
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          const existing = await Tenant.findById(tenant._id).lean();
+          tenantVisibleAtDeleteStart.push(existing !== null);
+          await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY_MS));
+          inFlight -= 1;
+          events.push(`delete:end:${publicId}`);
+        });
+
+      const del = await jsonReq('DELETE', `/api/v1/tenants/${String(tenant._id)}`, token);
+      expect(del.status).toBe(200);
+      expect((del.body.data as Record<string, unknown>)?.deletedCounts).toBeTruthy();
+
+      const txHoldMs = txEndMs - txStartMs;
+
+      // Both Cloudinary deletions called with exact arguments
+      expect(deleteSpy).toHaveBeenCalledTimes(2);
+      expect(deleteSpy).toHaveBeenCalledWith('tenet_pg/tenants/t1/kyc/id_doc', true, true);
+      expect(deleteSpy).toHaveBeenCalledWith('tenet_pg/tenants/t1/kyc/photo_doc', false, false);
+
+      // Transaction committed BEFORE any deleteKycDocument call began
+      const txEndIndex = events.indexOf('tx:end');
+      const firstDeleteIndex = events.findIndex((e) => e.startsWith('delete:start:'));
+      expect(txEndIndex).toBeGreaterThan(-1);
+      expect(firstDeleteIndex).toBeGreaterThan(txEndIndex);
+      for (const ts of callTimestamps) {
+        expect(ts).toBeGreaterThanOrEqual(txEndMs);
+      }
+      // Tenant record was already committed as deleted when cleanup began
+      expect(tenantVisibleAtDeleteStart).toEqual([false, false]);
+
+      // Both deletions executed concurrently
+      expect(maxInFlight).toBe(2);
+
+      // Transaction hold time did not include external Cloudinary I/O delay
+      expect(txHoldMs).toBeLessThan(MOCK_DELAY_MS);
+    });
+
+    it('skips Cloudinary cleanup on 404 TENANT_NOT_FOUND', async () => {
+      const { token } = await makeAdminToken();
+      const deleteSpy = vi.spyOn(storageService, 'deleteKycDocument').mockResolvedValue();
+
+      const missingId = new mongoose.Types.ObjectId();
+      const del = await jsonReq('DELETE', `/api/v1/tenants/${String(missingId)}`, token);
+      expect(del.status).toBe(404);
+      expect(deleteSpy).not.toHaveBeenCalled();
+    });
+
+    it('skips Cloudinary cleanup and preserves tenant on transaction rollback', async () => {
+      const { token } = await makeAdminToken();
+      const { tenant } = await seedTenantWithDocs({
+        idType: 'aadhaar',
+        idUrl: 'https://res.cloudinary.com/demo/image/authenticated/id_img.jpg',
+        idPublicId: 'tenet_pg/tenants/rollback/kyc/id_img',
+        photoPublicId: 'tenet_pg/tenants/rollback/kyc/photo_img',
+      });
+
+      const deleteSpy = vi.spyOn(storageService, 'deleteKycDocument').mockResolvedValue();
+      vi.spyOn(Tenant, 'findByIdAndDelete').mockRejectedValueOnce(
+        new Error('Simulated transaction failure'),
+      );
+
+      const del = await jsonReq('DELETE', `/api/v1/tenants/${String(tenant._id)}`, token);
+      expect(del.status).toBe(500);
+      expect(deleteSpy).not.toHaveBeenCalled();
+
+      // Transaction rolled back: tenant still exists
+      const stillThere = await Tenant.findById(tenant._id).lean();
+      expect(stillThere).toBeTruthy();
+    });
+
+    it('returns 200 when Cloudinary deletion fails', async () => {
+      const { token } = await makeAdminToken();
+      const { tenant } = await seedTenantWithDocs({
+        aadhaarPublicId: 'tenet_pg/tenants/fail/kyc/aadhaar',
+        photoPublicId: 'tenet_pg/tenants/fail/kyc/photo',
+      });
+
+      const deleteSpy = vi
+        .spyOn(storageService, 'deleteKycDocument')
+        .mockRejectedValue(new Error('Cloudinary 500'));
+
+      const del = await jsonReq('DELETE', `/api/v1/tenants/${String(tenant._id)}`, token);
+      expect(del.status).toBe(200);
+      expect(deleteSpy).toHaveBeenCalledTimes(2);
+      expect(deleteSpy).toHaveBeenCalledWith('tenet_pg/tenants/fail/kyc/aadhaar', false, false);
+      expect(deleteSpy).toHaveBeenCalledWith('tenet_pg/tenants/fail/kyc/photo', false, false);
+
+      const gone = await Tenant.findById(tenant._id).lean();
+      expect(gone).toBeNull();
+    });
+
+    it('returns 200 and logs warning when deleteKycDocument times out', async () => {
+      const { token } = await makeAdminToken();
+      const { tenant } = await seedTenantWithDocs({
+        idType: 'passport',
+        idUrl: 'https://res.cloudinary.com/demo/image/authenticated/passport.jpg',
+        idPublicId: 'tenet_pg/tenants/timeout/kyc/passport',
+        photoPublicId: 'tenet_pg/tenants/timeout/kyc/photo',
+      });
+
+      vi.spyOn(serviceAvailability, 'isServiceAvailable').mockReturnValue(true);
+      const destroySpy = vi
+        .spyOn(cloudinary.uploader, 'destroy')
+        .mockImplementation(() => new Promise(() => {}));
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+
+      const realDelete = storageService.deleteKycDocument;
+      vi.spyOn(storageService, 'deleteKycDocument').mockImplementation(
+        (publicId, isRaw, isPrivate) => realDelete(publicId, isRaw, isPrivate, 50),
+      );
+
+      const start = performance.now();
+      const del = await jsonReq('DELETE', `/api/v1/tenants/${String(tenant._id)}`, token);
+      const elapsed = performance.now() - start;
+
+      expect(del.status).toBe(200);
+      expect(elapsed).toBeLessThan(1000);
+      expect(destroySpy).toHaveBeenCalledTimes(2);
+      expect(destroySpy).toHaveBeenCalledWith(
+        'tenet_pg/tenants/timeout/kyc/passport',
+        expect.objectContaining({
+          type: 'authenticated',
+          resource_type: 'image',
+          timeout: 50,
+        }),
+      );
+      expect(warnSpy).toHaveBeenCalled();
+
+      const gone = await Tenant.findById(tenant._id).lean();
+      expect(gone).toBeNull();
+    });
   });
 });

@@ -1459,25 +1459,36 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
   const session = await mongoose.startSession();
   try {
     const deletedCounts: Record<string, number> = {};
+    const kycTargets: Array<{ publicId: string; isRaw: boolean; isPrivate: boolean }> = [];
 
     await session.withTransaction(async () => {
+      kycTargets.length = 0;
+
       const tenant = await Tenant.findById(id).session(session);
       if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
 
       const tenantIdStr = String(tenant._id);
 
-      // Clean up Cloudinary documents to prevent storage leakage
+      // Capture Cloudinary document targets for post-commit cleanup
       if (tenant.documents?.idPublicId) {
-        await deleteKycDocument(
-          tenant.documents.idPublicId,
-          tenant.documents.idUrl?.endsWith('.pdf') ?? false,
-          true,
-        );
+        kycTargets.push({
+          publicId: tenant.documents.idPublicId,
+          isRaw: tenant.documents.idUrl?.endsWith('.pdf') ?? false,
+          isPrivate: true,
+        });
       } else if (tenant.documents?.aadhaarPublicId) {
-        await deleteKycDocument(tenant.documents.aadhaarPublicId, false, false);
+        kycTargets.push({
+          publicId: tenant.documents.aadhaarPublicId,
+          isRaw: false,
+          isPrivate: false,
+        });
       }
       if (tenant.documents?.photoPublicId) {
-        await deleteKycDocument(tenant.documents.photoPublicId, false, false);
+        kycTargets.push({
+          publicId: tenant.documents.photoPublicId,
+          isRaw: false,
+          isPrivate: false,
+        });
       }
 
       // Cascade-delete all child entities
@@ -1585,6 +1596,15 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
 
       logger.info({ tenantId: id, deletedCounts }, 'Tenant and children cascade-deleted');
     });
+
+    // Clean up Cloudinary documents after commit in parallel to avoid holding DB pool slots
+    if (kycTargets.length > 0) {
+      await Promise.allSettled(
+        kycTargets.map((target) =>
+          deleteKycDocument(target.publicId, target.isRaw, target.isPrivate),
+        ),
+      );
+    }
 
     try {
       const { writeAuditLog } = await import('../lib/write-audit-log.js');

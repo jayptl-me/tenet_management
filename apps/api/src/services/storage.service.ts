@@ -109,6 +109,15 @@ export function generatePrivateDocumentUrl(
   }
 }
 
+const DEFAULT_DELETE_TIMEOUT_MS = 5000;
+
+type DestroyOptions = {
+  resource_type?: 'image' | 'video' | 'raw' | 'auto';
+  type?: 'upload' | 'private' | 'authenticated';
+  invalidate?: boolean;
+  timeout?: number;
+};
+
 /**
  * Permanently delete an authenticated asset from Cloudinary storage upon document replacement
  * or tenant deletion to prevent orphaned data leaks.
@@ -117,16 +126,35 @@ export async function deleteKycDocument(
   publicId?: string,
   isRaw: boolean = false,
   isPrivate: boolean = true,
+  timeoutMs: number = DEFAULT_DELETE_TIMEOUT_MS,
 ): Promise<void> {
   if (!isServiceAvailable('cloudinary') || !publicId) return;
 
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await cloudinary.uploader.destroy(publicId, {
+    const destroyOptions: DestroyOptions = {
       type: isPrivate ? 'authenticated' : 'upload',
       resource_type: isRaw ? 'raw' : 'image',
+      timeout: timeoutMs,
+    };
+
+    const destroyPromise = cloudinary.uploader.destroy(publicId, destroyOptions);
+    // Prevent unhandled rejection if destroy settles with an error after timeout wins the race
+    void destroyPromise.catch(() => {});
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(`Cloudinary delete timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
     });
+
+    await Promise.race([destroyPromise, timeoutPromise]);
     logger.info({ publicId }, 'Cloudinary KYC document deleted successfully');
   } catch (err) {
-    logger.warn({ err, publicId }, 'Failed to delete Cloudinary KYC document');
+    logger.warn({ err, publicId, timeoutMs }, 'Failed to delete Cloudinary KYC document');
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
   }
 }
