@@ -28,18 +28,18 @@ MongoDB is schema-less, but Mongoose enforces schema validation at runtime. To a
 
 ### Phase 1: Local Type Registration
 
-1. Edit the type definition inside [packages/types/src/](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/packages/types/src/).
+1. Edit the type definition inside [packages/types/src/](../../packages/types/src/).
 2. Run type compilation checks.
 
 ### Phase 2: Mongoose Schema Update
 
-1. Modify the Mongoose schema inside [apps/api/src/models/](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/apps/api/src/models/).
+1. Modify the Mongoose schema inside [apps/api/src/models/](../../apps/api/src/models/).
 2. Provide default values for all new properties.
 3. Run `bun --filter '@pg/api' typecheck` to check for model schema compliance.
 
 ### Phase 3: Seeding Update
 
-1. Update [apps/api/src/scripts/seed.ts](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/apps/api/src/scripts/seed.ts) to populate the new properties when generating sample collections.
+1. Update [apps/api/src/scripts/seed.ts](../../apps/api/src/scripts/seed.ts) to populate the new properties when generating sample collections.
 2. Run the seeding tool locally to verify:
    - `bun run seed:sample`
 
@@ -55,7 +55,7 @@ Before declaring schema changes complete:
 
 - Run the local seed command `bun run seed` and verify the process exits with 0.
 - Verify that historical documents load successfully in local test environments.
-- Ensure that the Mongoose models export files inside [apps/api/src/models/index.ts](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/apps/api/src/models/index.ts) are updated.
+- Ensure that the Mongoose models export files inside [apps/api/src/models/index.ts](../../apps/api/src/models/index.ts) are updated.
 - Verify index definitions: Check that no duplicate index configurations exist on the collection.
 
 ## Failure Modes & Anti-Patterns
@@ -66,6 +66,6 @@ Before declaring schema changes complete:
 
 ## Cross-References
 
-- See [automation-loop.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/automation-loop.md) for execution and verification loops.
-- See [code-quality-verification-gates.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/code-quality-verification-gates.md) for build validation.
-- See [codebase-index.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/codebase-index.md) for database model listings.
+- See [automation-loop.md](automation-loop.md) for execution and verification loops.
+- See [code-quality-verification-gates.md](code-quality-verification-gates.md) for build validation.
+- See [codebase-index.md](codebase-index.md) for database model listings.

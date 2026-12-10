@@ -52,7 +52,7 @@ Format the sub-agent invocation with:
 
 - A clear description of the specific task (e.g. "Create React component X in folder Y").
 - The complete Input/Output contracts.
-- A reminder that they must use ASCII characters only and adhere to the guidelines in [automation-loop.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/automation-loop.md).
+- A reminder that they must use ASCII characters only and adhere to the guidelines in [automation-loop.md](automation-loop.md).
 
 ## Phase 4: Integrate
 

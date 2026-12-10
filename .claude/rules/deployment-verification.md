@@ -17,10 +17,10 @@ Follow this checklist prior to pushing changes:
 
 ### Phase 1: Environment Variable Audit
 
-1. Verify that all environment variables used in `apps/api/src/lib/env.ts` are documented in [apps/api/.env.example](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/apps/api/.env.example).
-2. Verify that all public environment variables used in `apps/web/` are documented in [apps/web/.env.example](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/apps/web/.env.example).
-3. If new environment configurations are introduced, check that they are added to the services configuration in [render.yaml](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/render.yaml).
-4. Multi-client CORS: production must set `FRONTEND_URL` (admin) and `PORTAL_URL` (Flutter web) when the portal is hosted. See [docs/PORTAL_CONNECTIVITY.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/docs/PORTAL_CONNECTIVITY.md).
+1. Verify that all environment variables used in `apps/api/src/lib/env.ts` are documented in [apps/api/.env.example](../../apps/api/.env.example).
+2. Verify that all public environment variables used in `apps/web/` are documented in [apps/web/.env.example](../../apps/web/.env.example).
+3. If new environment configurations are introduced, check that they are added to the services configuration in [render.yaml](../../render.yaml).
+4. Multi-client CORS: production must set `FRONTEND_URL` (admin) and `PORTAL_URL` (Flutter web) when the portal is hosted. See [docs/PORTAL_CONNECTIVITY.md](../../docs/PORTAL_CONNECTIVITY.md).
 
 ### Phase 2: Local Production Build Emulation
 
@@ -37,7 +37,7 @@ Verify that both projects compile using production settings:
 
 Ensure that your changes do not break GitHub Actions configurations:
 
-1. Check that [ci.yml](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.github/workflows/ci.yml) commands align with the actual test commands in `package.json`.
+1. Check that [ci.yml](../../.github/workflows/ci.yml) commands align with the actual test commands in `package.json`.
 2. Verify that database tests do not depend on external services other than the local container configuration (`mongo:7` mapped to port 27017).
 
 ### Phase 4: Post-Deployment Smoke Test
@@ -64,6 +64,6 @@ Once changes are deployed:
 
 ## Cross-References
 
-- See [automation-loop.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/automation-loop.md) Phase 4 for verification steps.
-- See [code-quality-verification-gates.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/code-quality-verification-gates.md) for quality gates.
-- See [codebase-index.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/codebase-index.md) for files map.
+- See [automation-loop.md](../../.sixthrules/workflows/automation-loop.md) Phase 4 for verification steps.
+- See [code-quality-verification-gates.md](../../.sixthrules/workflows/code-quality-verification-gates.md) for quality gates.
+- See [codebase-index.md](../../.sixthrules/workflows/codebase-index.md) for files map.

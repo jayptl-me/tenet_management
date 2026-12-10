@@ -10,10 +10,10 @@ Gather complete context before outlining changes.
 
 ### Actions
 
-- Read [codebase-index.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/codebase-index.md) to locate relevant modules.
+- Read [codebase-index.md](codebase-index.md) to locate relevant modules.
 - Read target files fully to identify existing patterns, helpers, and models.
 - Run `bun run typecheck` or view workspace types if imports are involved.
-- Use [adaptive-research-protocol.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/adaptive-research-protocol.md) if error messages or external libraries are involved.
+- Use [adaptive-research-protocol.md](adaptive-research-protocol.md) if error messages or external libraries are involved.
 
 ### Knowledge Summary Output
 
@@ -59,7 +59,7 @@ Modify the codebase safely, one step at a time.
 ### Fix Limits
 
 - Max 3 fix attempts per step.
-- If it fails 3 times, stop. Re-read the file, check imports, check [adaptive-research-protocol.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/adaptive-research-protocol.md), and plan an alternative approach.
+- If it fails 3 times, stop. Re-read the file, check imports, check [adaptive-research-protocol.md](adaptive-research-protocol.md), and plan an alternative approach.
 
 ### Safeguards
 
@@ -92,13 +92,13 @@ Verify that the changes are correct and build cleanly in the workspace.
 
 ### Domain Verification
 
-- For Mongoose schema updates: see [database-schema-protocol.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/database-schema-protocol.md).
-- For Monorepo/dependency changes: see [monorepo-boundaries.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/monorepo-boundaries.md).
+- For Mongoose schema updates: see [database-schema-protocol.md](database-schema-protocol.md).
+- For Monorepo/dependency changes: see [monorepo-boundaries.md](monorepo-boundaries.md).
 
 ## Phase 5: Iterate
 
 - If all verification gates pass and all steps are complete:
-  - Run the final checks in [code-quality-verification-gates.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/code-quality-verification-gates.md).
+  - Run the final checks in [code-quality-verification-gates.md](code-quality-verification-gates.md).
   - Declare completion.
 - If a verification gate fails:
   - Diagnose the issue (check type definitions, CORS parameters, environment variables).
@@ -106,9 +106,9 @@ Verify that the changes are correct and build cleanly in the workspace.
 
 ## Anti-Patterns
 
-| Action                  | Mistake                                                   | Correct Alternative                                                                                                                                                          |
-| ----------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Coding without research | Guessing database fields or routing paths                 | Check [codebase-index.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/codebase-index.md) and Mongoose schemas first |
-| Batching changes        | Modifying 5 files across API and web in one step          | Split into a Types pass, then API pass, then Web pass. Verify each step.                                                                                                     |
-| Skipping lint/build     | Assuming "code looks correct" and committing              | Run `bun run lint` and `bun run build` locally on every loop.                                                                                                                |
-| Neglecting schemas      | Changing API database fields without updating `@pg/types` | Define types in `@pg/types/src/` first, compile/typecheck, then import in API.                                                                                               |
+| Action                  | Mistake                                                   | Correct Alternative                                                            |
+| ----------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Coding without research | Guessing database fields or routing paths                 | Check [codebase-index.md](codebase-index.md) and Mongoose schemas first        |
+| Batching changes        | Modifying 5 files across API and web in one step          | Split into a Types pass, then API pass, then Web pass. Verify each step.       |
+| Skipping lint/build     | Assuming "code looks correct" and committing              | Run `bun run lint` and `bun run build` locally on every loop.                  |
+| Neglecting schemas      | Changing API database fields without updating `@pg/types` | Define types in `@pg/types/src/` first, compile/typecheck, then import in API. |

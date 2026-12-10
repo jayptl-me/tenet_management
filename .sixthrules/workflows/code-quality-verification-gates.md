@@ -40,7 +40,7 @@ Every code change must pass through these quality gates before the agent can req
 
 - Confirm that new components, endpoints, and helpers are reachable in the application flow.
 - Actions:
-  - Check that Hono routes are mounted inside [apps/api/src/index.ts](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/apps/api/src/index.ts).
+  - Check that Hono routes are mounted inside [apps/api/src/index.ts](../../apps/api/src/index.ts).
   - Check that new pages are accessible from navigation sidebars or routers.
   - Check that models are exported in `index.ts` files of models directories.
 
@@ -60,7 +60,7 @@ Every code change must pass through these quality gates before the agent can req
 
 ### Gate 10: Documentation
 
-- Update [codebase-index.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/codebase-index.md) if files are added, deleted, or renamed.
+- Update [codebase-index.md](codebase-index.md) if files are added, deleted, or renamed.
 - Update `.env.example` if new environment configurations are introduced.
 - Write JSDoc comments for complex calculations, helper scripts, and services.
 
@@ -89,5 +89,5 @@ Before submitting any work to the user, the agent must confirm:
 2. For Flutter (`mobile/`) changes: `cd mobile && flutter analyze` exits 0.
 3. Portal boundaries held: admin UI only in `apps/web`; resident UI only in `mobile/` (Flutter Web + iOS + Android).
 4. No emojis introduced in code or docs.
-5. Structural file changes documented in [codebase-index.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/codebase-index.md).
-6. Connectivity/env changes reflected in [docs/PORTAL_CONNECTIVITY.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/docs/PORTAL_CONNECTIVITY.md) and `.env.example` / `render.yaml` when needed.
+5. Structural file changes documented in [codebase-index.md](codebase-index.md).
+6. Connectivity/env changes reflected in [docs/PORTAL_CONNECTIVITY.md](../../docs/PORTAL_CONNECTIVITY.md) and `.env.example` / `render.yaml` when needed.

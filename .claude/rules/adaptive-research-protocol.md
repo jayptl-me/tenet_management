@@ -8,21 +8,21 @@ Always base answers and solutions on concrete codebase patterns, verified docume
 
 Classify the user request into one of the following intent classes to choose the primary source:
 
-| Intent Class              | Primary Source                                                                                                                                                  | Fallback Source                                                                                                                                       |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Code Modification         | Codebase Index + Local files                                                                                                                                    | [monorepo-boundaries.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/monorepo-boundaries.md) |
-| Bug Fix / Error           | Stack traces + Local logs                                                                                                                                       | Web search (exact error message)                                                                                                                      |
-| New Feature               | Existing feature implementations                                                                                                                                | Web search (best practices for libraries)                                                                                                             |
-| Architecture / Dependency | Root package.json / Base configs                                                                                                                                | Web search (framework guidelines)                                                                                                                     |
-| Database / Schema change  | [database-schema-protocol.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/database-schema-protocol.md) | Mongoose documentation                                                                                                                                |
-| Testing / Verification    | `.github/workflows/ci.yml` / scripts                                                                                                                            | Vitest / Playwright docs                                                                                                                              |
-| Unknown / Ambiguous       | Targeted codebase search                                                                                                                                        | Ask user for clarification                                                                                                                            |
+| Intent Class              | Primary Source                                                                         | Fallback Source                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Code Modification         | Codebase Index + Local files                                                           | [monorepo-boundaries.md](../../.sixthrules/workflows/monorepo-boundaries.md) |
+| Bug Fix / Error           | Stack traces + Local logs                                                              | Web search (exact error message)                                             |
+| New Feature               | Existing feature implementations                                                       | Web search (best practices for libraries)                                    |
+| Architecture / Dependency | Root package.json / Base configs                                                       | Web search (framework guidelines)                                            |
+| Database / Schema change  | [database-schema-protocol.md](../../.sixthrules/workflows/database-schema-protocol.md) | Mongoose documentation                                                       |
+| Testing / Verification    | `.github/workflows/ci.yml` / scripts                                                   | Vitest / Playwright docs                                                     |
+| Unknown / Ambiguous       | Targeted codebase search                                                               | Ask user for clarification                                                   |
 
 ## Phase 1: Codebase-First Search
 
 Before using any external tools or performing web searches, complete these steps:
 
-1. Load [codebase-index.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/codebase-index.md) to locate the target directories.
+1. Load [codebase-index.md](../../.sixthrules/workflows/codebase-index.md) to locate the target directories.
 2. Read the files most likely to contain relevant logic (e.g. models when changing properties, routes when changing endpoints).
 3. Use exact text matches (ripgrep / grep_search) to locate similar code patterns already in use (e.g. searching how CORS or authentication middleware is structured).
 4. Identify export dependencies (e.g. checking what modules import from `@pg/types`).
@@ -54,7 +54,7 @@ Use web search only when local resources are insufficient.
 For large, unfamiliar, or isolated directories:
 
 - Delegate investigation to a sub-agent when you need an overview of a sub-project without using up your main context window.
-- The sub-agent must follow the rules in [sub-agent-orchestration.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/sub-agent-orchestration.md).
+- The sub-agent must follow the rules in [sub-agent-orchestration.md](../../.sixthrules/workflows/sub-agent-orchestration.md).
 
 ## Phase 4: Knowledge Synthesis
 

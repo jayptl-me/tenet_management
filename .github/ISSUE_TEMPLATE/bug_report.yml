@@ -1,0 +1,77 @@
+name: Bug Report
+description: Report a bug in the admin web app, Flutter resident portal, or backend API.
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. Please include clear reproduction steps and select the affected portal surface.
+        For security vulnerabilities, do not open a public issue -- follow SECURITY.md instead.
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Affected surface
+      description: Select where the bug occurs.
+      options:
+        - 'Admin panel (apps/web - Next.js, admin role only)'
+        - 'Resident portal (mobile/ - Flutter Web, iOS, or Android)'
+        - 'Backend API (apps/api - Bun + Hono + MongoDB)'
+        - 'Shared types (packages/types)'
+        - 'Documentation or tooling'
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Provide a concise description of the bug.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the exact steps to reproduce the issue.
+      placeholder: |
+        1. Start the API and client
+        2. Log in as ...
+        3. Navigate to ...
+        4. Observe error ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include OS, browser/device, Bun version, MongoDB version, and Flutter version (if applicable).
+      placeholder: |
+        - OS:
+        - Browser / Device:
+        - Bun version:
+        - MongoDB version:
+        - Flutter version (if applicable):
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-submission checks
+      options:
+        - label: I have confirmed this is not a security vulnerability (security issues belong in SECURITY.md).
+          required: true
+        - label: I have checked that the reported behavior aligns with the portal split (apps/web is admin-only; mobile/ is tenant, guardian, and visitor desk).
+          required: true

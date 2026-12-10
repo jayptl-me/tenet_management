@@ -64,14 +64,14 @@ All commands are run using the Bun CLI.
 
 For complete guidelines on execution loops, search protocols, quality gates, and database/monorepo policies, refer to the files under `.sixthrules/workflows/`:
 
-- [master.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/master.md) - Turn router and global state machine.
-- [codebase-index.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/codebase-index.md) - Living map of file paths and domains.
-- [automation-loop.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/automation-loop.md) - Core goal-driven R-P-E-V-I loop guidelines.
-- [adaptive-research-protocol.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/adaptive-research-protocol.md) - Anti-hallucination research protocols.
-- [sub-agent-orchestration.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/sub-agent-orchestration.md) - Sub-agent spawning rules and contract designs.
-- [multi-pass-batch-planning.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/multi-pass-batch-planning.md) - Breaking complex tasks into passes.
-- [code-quality-verification-gates.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/code-quality-verification-gates.md) - Mandatory checks (Type, Lint, Build, Test).
-- [codebase-index-update-protocol.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/codebase-index-update-protocol.md) - How to update codebase-index.md.
-- [monorepo-boundaries.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/monorepo-boundaries.md) - Workspace linkage and boundaries.
-- [database-schema-protocol.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/database-schema-protocol.md) - Mongoose validation safety, indexing, and seeds.
-- [deployment-verification.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/deployment-verification.md) - Render deployment and environment configuration check gates.
+- [master.md](../.sixthrules/workflows/master.md) - Turn router and global state machine.
+- [codebase-index.md](../.sixthrules/workflows/codebase-index.md) - Living map of file paths and domains.
+- [automation-loop.md](../.sixthrules/workflows/automation-loop.md) - Core goal-driven R-P-E-V-I loop guidelines.
+- [adaptive-research-protocol.md](../.sixthrules/workflows/adaptive-research-protocol.md) - Anti-hallucination research protocols.
+- [sub-agent-orchestration.md](../.sixthrules/workflows/sub-agent-orchestration.md) - Sub-agent spawning rules and contract designs.
+- [multi-pass-batch-planning.md](../.sixthrules/workflows/multi-pass-batch-planning.md) - Breaking complex tasks into passes.
+- [code-quality-verification-gates.md](../.sixthrules/workflows/code-quality-verification-gates.md) - Mandatory checks (Type, Lint, Build, Test).
+- [codebase-index-update-protocol.md](../.sixthrules/workflows/codebase-index-update-protocol.md) - How to update codebase-index.md.
+- [monorepo-boundaries.md](../.sixthrules/workflows/monorepo-boundaries.md) - Workspace linkage and boundaries.
+- [database-schema-protocol.md](../.sixthrules/workflows/database-schema-protocol.md) - Mongoose validation safety, indexing, and seeds.
+- [deployment-verification.md](../.sixthrules/workflows/deployment-verification.md) - Render deployment and environment configuration check gates.

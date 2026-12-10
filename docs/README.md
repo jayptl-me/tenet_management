@@ -30,11 +30,12 @@ ASCII only. No emojis. Code is truth; re-verify against the repository before im
 
 ## Other
 
-| Document                                                       | Purpose                                      |
-| -------------------------------------------------------------- | -------------------------------------------- |
-| [THEMING_ARCHITECTURE.md](THEMING_ARCHITECTURE.md)             | Admin theme tokens (Next.js)                 |
-| [TENANT_LIFECYCLE_UX_DESIGN.md](TENANT_LIFECYCLE_UX_DESIGN.md) | UX design notes (may predate Flutter portal) |
-| [CREDENTIALS.md](CREDENTIALS.md)                               | Local seed credentials (if present)          |
+| Document                                                           | Purpose                                                       |
+| ------------------------------------------------------------------ | ------------------------------------------------------------- |
+| [THEMING_ARCHITECTURE.md](THEMING_ARCHITECTURE.md)                 | Admin theme tokens (Next.js)                                  |
+| [TENANT_LIFECYCLE_UX_DESIGN.md](TENANT_LIFECYCLE_UX_DESIGN.md)     | UX design notes (may predate Flutter portal)                  |
+| [../apps/api/.env.example](../apps/api/.env.example)               | Default admin seed env vars (`ADMIN_EMAIL`, `ADMIN_PASSWORD`) |
+| [../apps/api/src/scripts/seed.ts](../apps/api/src/scripts/seed.ts) | Seed script (`bun run seed` and `bun run seed:sample`)        |
 
 ## Workflow engines
 

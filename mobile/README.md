@@ -116,7 +116,7 @@ lib/
 
 ## Seed credentials
 
-Use sample tenants/guardians from `bun run seed:sample` (see `docs/CREDENTIALS.md` if present).
+Run `bun run seed:sample` from the monorepo root to create sample tenant and guardian accounts defined in [`../apps/api/src/scripts/seed.ts`](../apps/api/src/scripts/seed.ts) (admin defaults are configured in [`../apps/api/.env.example`](../apps/api/.env.example)).
 
 ## Notes
 

@@ -6,7 +6,7 @@ The index file is the source of truth for the codebase layout. This protocol def
 
 ## Trigger Events
 
-An update to [codebase-index.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/codebase-index.md) is REQUIRED when:
+An update to [codebase-index.md](../../.sixthrules/workflows/codebase-index.md) is REQUIRED when:
 
 1. A source file or directory is created, deleted, renamed, or relocated.
 2. A new dependency is added, updated, or deleted in any `package.json`.
@@ -16,7 +16,7 @@ An update to [codebase-index.md](file:///Users/jay/Development/Projects/Personal
 ## Update Actions
 
 1. **Modify Layout:** Update the ASCII directory structure representation. Keep it clean and follow standard indentation patterns.
-2. **Modify Table Entries:** Add, remove, or edit rows in the Sub-Project Paths tables. Ensure that all listed file paths are absolute and clickable using `file:///` scheme.
+2. **Modify Table Entries:** Add, remove, or edit rows in the Sub-Project Paths tables. Ensure that all listed file paths use repository-relative Markdown links.
 3. **Cross-Cutting Concerns:** Update the key cross-cutting concerns mapping if code structures or services change locations.
 4. **Database Collection Details:** Document any updates to database entities in the collections list.
 
@@ -32,7 +32,7 @@ To prevent the index from taking up too much of the context window:
 
 At the end of any complex pass:
 
-1. Randomly select 3 file links from [codebase-index.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/codebase-index.md).
+1. Randomly select 3 file links from [codebase-index.md](../../.sixthrules/workflows/codebase-index.md).
 2. Verify that these files exist on the filesystem.
 3. If any path is broken, update the index immediately.
-4. Verify that there are zero emojis in [codebase-index.md](file:///Users/jay/Development/Projects/Personal%20Projects/tenet_pg_management/.sixthrules/workflows/codebase-index.md).
+4. Verify that there are zero emojis in [codebase-index.md](../../.sixthrules/workflows/codebase-index.md).

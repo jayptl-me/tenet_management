@@ -1,0 +1,55 @@
+name: Feature Request
+description: Propose a new feature or enhancement for the admin panel, Flutter resident portal, or API.
+title: '[Feature]: '
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please describe the problem you want to solve and confirm which portal surface the feature belongs to.
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Target surface
+      description: Which surface should this feature live in?
+      options:
+        - 'Admin panel (apps/web - Next.js, admin role only)'
+        - 'Resident portal (mobile/ - Flutter Web, iOS, or Android)'
+        - 'Backend API (apps/api - Bun + Hono + MongoDB)'
+        - 'Shared types (packages/types)'
+        - 'Documentation or developer experience'
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What user workflow or operational gap does this address?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the desired behavior, UI/API changes, or acceptance criteria.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any alternative approaches or workarounds you considered.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: portal_boundary
+    attributes:
+      label: Portal boundary check
+      options:
+        - label: I understand that tenant, guardian, and visitor features belong in mobile/ (Flutter) and not in apps/web (Next.js admin only).
+          required: true

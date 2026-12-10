@@ -2,6 +2,7 @@
   "name": "@pg/web",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "next dev --port 3000 --turbopack",
