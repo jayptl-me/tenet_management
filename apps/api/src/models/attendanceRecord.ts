@@ -1,4 +1,10 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import {
+  ATTENDANCE_METHODS,
+  ATTENDANCE_STATUSES,
+  type AttendanceMethod,
+  type AttendanceStatus,
+} from '@pg/types';
 
 export interface IAttendanceRecordDocument extends Document {
   id: string;
@@ -6,8 +12,8 @@ export interface IAttendanceRecordDocument extends Document {
   date: string;
   checkIn: Date | null;
   checkOut: Date | null;
-  status: string;
-  method: string;
+  status: AttendanceStatus;
+  method: AttendanceMethod;
   recordedBy: Schema.Types.ObjectId | null;
   notes?: string;
   createdAt: Date;
@@ -36,12 +42,12 @@ const attendanceRecordSchema = new Schema<IAttendanceRecordDocument>(
     },
     status: {
       type: String,
-      enum: ['present', 'absent', 'on_leave', 'not_returned'],
+      enum: [...ATTENDANCE_STATUSES],
       required: [true, 'Status is required'],
     },
     method: {
       type: String,
-      enum: ['manual', 'qr', 'app'],
+      enum: [...ATTENDANCE_METHODS],
       required: [true, 'Method is required'],
     },
     recordedBy: {

@@ -18,6 +18,7 @@ import { FormActions } from '@/components/ui/FormActions';
 import { FormSection, FormGrid } from '@/components/ui/FormSection';
 import { TempCredentialsDialog } from '@/components/ui/TempCredentialsDialog';
 import { tenantLabel, tenantSublabel } from '@/lib/resource-select-presets';
+import type { TenantPreview } from '@pg/types';
 
 const schema = z.object({
   tenantId: z.string().min(1, 'Tenant is required'),
@@ -38,13 +39,6 @@ const RELATION_OPTIONS = [
   { value: 'guardian', label: 'Guardian' },
   { value: 'other', label: 'Other' },
 ];
-
-interface TenantPreview {
-  name: string;
-  roomNumber?: string;
-  bedId?: string;
-  floorLabel?: string;
-}
 
 function NewGuardianForm() {
   const router = useRouter();

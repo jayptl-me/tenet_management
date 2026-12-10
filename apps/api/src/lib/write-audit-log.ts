@@ -1,22 +1,9 @@
 import mongoose from 'mongoose';
+import type { IAuditAction } from '@pg/types';
 import { AuditLog } from '../models/auditLog.js';
 import { logger } from './logger.js';
 
-export type AuditAction =
-  | 'create'
-  | 'update'
-  | 'delete'
-  | 'login'
-  | 'logout'
-  | 'payment_verify'
-  | 'complaint_status_change'
-  | 'tenant_checkout'
-  | 'tenant_transfer'
-  | 'settings_change'
-  | 'notification_send'
-  | 'visitor_approve'
-  | 'export'
-  | 'reconcile';
+export type AuditAction = IAuditAction;
 
 export interface WriteAuditLogParams {
   userId: string;

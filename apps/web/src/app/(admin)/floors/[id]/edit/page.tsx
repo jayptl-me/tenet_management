@@ -41,7 +41,12 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { BedMiniGrid, OccupancyBar } from '@/components/ui/BedMiniGrid';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
-import type { IAppConfig } from '@pg/types';
+import type {
+  FloorDetail,
+  FloorDetailStats,
+  FloorRoomListing,
+  IAppConfig,
+} from '@pg/types';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -54,33 +59,8 @@ interface ExistingFloor {
   totalRooms: number;
 }
 
-interface FloorDetail {
-  _id: string;
-  label: string;
-  floorNumber: number;
-  totalRooms: number;
-  amenityCounts?: Array<{ amenityKey: string; count: number }>;
-  createdAt?: string;
-}
-
-interface FloorStats {
-  activeRooms: number;
-  inactiveRooms: number;
-  totalBeds: number;
-  occupiedBeds: number;
-  vacantBeds: number;
-  occupancyPct: number;
-  potentialRent: number;
-}
-
-interface RoomListing {
-  _id: string;
-  roomNumber: string;
-  sharingType: number;
-  monthlyRent: number;
-  isActive: boolean;
-  beds?: Array<{ bedId: string; isOccupied: boolean; tenantName?: string }>;
-}
+type FloorStats = FloorDetailStats;
+type RoomListing = FloorRoomListing;
 
 interface MachineListing {
   _id: string;

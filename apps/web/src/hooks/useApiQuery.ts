@@ -6,12 +6,16 @@ import {
   type UseQueryOptions,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import type { z } from 'zod';
 import { queryData, queryJson, type ApiQueryError } from '@/lib/query';
 
 type ApiQueryOptions<T> = Omit<
   UseQueryOptions<T, ApiQueryError, T, QueryKey>,
   'queryKey' | 'queryFn'
->;
+> & {
+  /** Optional Zod schema to validate and parse the API payload at runtime. */
+  schema?: z.ZodType<T, z.ZodTypeDef, unknown>;
+};
 
 /**
  * Drop-in replacement for the `useEffect` + `isLoading` + `setError` fetch
@@ -34,10 +38,11 @@ export function useApiQuery<T>(
   path: string,
   options?: ApiQueryOptions<T>,
 ): UseQueryResult<T, ApiQueryError> {
+  const { schema, ...queryOptions } = options ?? {};
   return useQuery<T, ApiQueryError>({
     queryKey,
-    queryFn: () => queryData<T>(path),
-    ...options,
+    queryFn: () => queryData<T>(path, undefined, schema),
+    ...queryOptions,
   });
 }
 
@@ -47,9 +52,10 @@ export function useApiBodyQuery<T>(
   path: string,
   options?: ApiQueryOptions<T>,
 ): UseQueryResult<T, ApiQueryError> {
+  const { schema, ...queryOptions } = options ?? {};
   return useQuery<T, ApiQueryError>({
     queryKey,
-    queryFn: () => queryJson<T>(path),
-    ...options,
+    queryFn: () => queryJson<T>(path, undefined, schema),
+    ...queryOptions,
   });
 }

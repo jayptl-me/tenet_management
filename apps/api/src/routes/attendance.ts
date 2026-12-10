@@ -1,6 +1,13 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  ATTENDANCE_METHODS,
+  ATTENDANCE_STATUSES,
+  attendanceCheckInSchema,
+  attendanceCheckOutSchema,
+  attendanceManualCreateSchema,
+  attendanceUpdateSchema,
+} from '@pg/types';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Tenant } from '../models/tenant.js';
 import { Guardian } from '../models/guardian.js';
@@ -16,32 +23,6 @@ import type mongoose from 'mongoose';
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateOneFn = (doc: Record<string, unknown>) => Promise<unknown>;
 const attendanceCreate = AttendanceRecord.create.bind(AttendanceRecord) as unknown as CreateOneFn;
-
-// ── Zod Schemas ──────────────────────────────────────────
-
-const checkInSchema = z.strictObject({
-  tenantId: z.string().min(1, 'Tenant ID is required'),
-  method: z.enum(['manual', 'qr', 'app']).default('app'),
-});
-
-const checkOutSchema = z.strictObject({
-  tenantId: z.string().min(1, 'Tenant ID is required'),
-});
-
-const timeString = z
-  .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm (24-hour)')
-  .optional();
-
-const manualSchema = z.strictObject({
-  tenantId: z.string().min(1, 'Tenant ID is required'),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
-  status: z.enum(['present', 'absent', 'on_leave', 'not_returned']),
-  checkIn: timeString,
-  checkOut: timeString,
-  method: z.enum(['manual', 'qr', 'app']).default('manual'),
-  notes: z.string().max(500).optional(),
-});
 
 // ── Helper: get today's date string in YYYY-MM-DD (PG timezone) ──
 function today(): string {
@@ -83,7 +64,7 @@ const attendance = new Hono();
 attendance.use('*', requireFeature('attendanceEnabled'));
 
 // ── POST /attendance/check-in — tenant self check-in ────
-attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async (c) => {
+attendance.post('/check-in', authGuard, zValidator('json', attendanceCheckInSchema), async (c) => {
   const body = c.req.valid('json');
   const authUser = c.get('user');
 
@@ -167,7 +148,7 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
 });
 
 // ── POST /attendance/check-out — tenant self check-out ──
-attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), async (c) => {
+attendance.post('/check-out', authGuard, zValidator('json', attendanceCheckOutSchema), async (c) => {
   const body = c.req.valid('json');
   const authUser = c.get('user');
 
@@ -229,7 +210,7 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
 });
 
 // ── POST /attendance/manual — admin manual marking ──────
-attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema), async (c) => {
+attendance.post('/manual', authGuard, adminOnly, zValidator('json', attendanceManualCreateSchema), async (c) => {
   const body = c.req.valid('json');
   const authUser = c.get('user');
 
@@ -312,13 +293,13 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
 
   const filter: Record<string, unknown> = {};
   if (status) {
-    if (!['present', 'absent', 'on_leave', 'not_returned'].includes(status)) {
+    if (!(ATTENDANCE_STATUSES as readonly string[]).includes(status)) {
       return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
   if (method) {
-    if (!['manual', 'qr', 'app'].includes(method)) {
+    if (!(ATTENDANCE_METHODS as readonly string[]).includes(method)) {
       return badRequest(c, 'Invalid method filter', 'INVALID_METHOD');
     }
     filter.method = method;
@@ -614,20 +595,6 @@ attendance.get('/:id', authGuard, async (c) => {
   return c.json({ success: true, data: mapRecord(record as unknown as Record<string, unknown>) });
 });
 
-const updateAttendanceSchema = z.strictObject({
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
-  status: z.enum(['present', 'absent', 'on_leave', 'not_returned']).optional(),
-  // FE sends HH:mm; also accept ISO
-  checkInTime: z.string().optional(),
-  checkOutTime: z.string().optional(),
-  checkIn: z.string().optional(),
-  checkOut: z.string().optional(),
-  notes: z.string().max(500).optional(),
-});
-
 function parseTimeOnDate(dateStr: string, timeStr: string): Date | null {
   if (!timeStr) return null;
   // ISO datetime
@@ -651,7 +618,7 @@ attendance.put(
   '/:id',
   authGuard,
   adminOnly,
-  zValidator('json', updateAttendanceSchema),
+  zValidator('json', attendanceUpdateSchema),
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid attendance ID');

@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
-import { FloorCard, type FloorCardServiceSummary } from '@/components/ui/FloorCard';
+import { FloorCard } from '@/components/ui/FloorCard';
 import { OccupancyRing } from '@/components/ui/OccupancyRing';
 import { OccupancyBar } from '@/components/ui/BedMiniGrid';
 import { StatCard } from '@/components/ui/StatCard';
@@ -35,27 +35,13 @@ import type { DataTableColumn } from '@/components/ui/DataTable';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
 import { useRouter } from 'next/navigation';
+import { z } from 'zod';
+import { floorOverviewRowSchema, type FloorOverviewRow } from '@pg/types';
 
 // ── Types ──────────────────────────────────────────────
 
-interface FloorStats {
-  activeRooms: number;
-  totalBeds: number;
-  occupiedBeds: number;
-  vacantBeds: number;
-  occupancyPct: number;
-  potentialRent: number;
-  services: FloorCardServiceSummary;
-}
-
-interface FloorRow {
-  _id: string;
-  label: string;
-  floorNumber: number;
-  totalRooms: number;
-  stats: FloorStats;
-  beds: Array<{ bedId: string; isOccupied: boolean }>;
-}
+type FloorRow = FloorOverviewRow;
+const floorOverviewListSchema = z.array(floorOverviewRowSchema);
 
 type SortKey = 'floor_asc' | 'floor_desc' | 'label' | 'occupancy' | 'rooms';
 
@@ -90,7 +76,7 @@ export default function FloorsPage() {
     data: floors = [],
     isPending: isLoading,
     error: queryError,
-  } = useApiQuery<FloorRow[]>(FLOORS_KEY, 'floors/overview');
+  } = useApiQuery(FLOORS_KEY, 'floors/overview', { schema: floorOverviewListSchema });
 
   const invalidateFloors = useCallback(
     () => queryClient.invalidateQueries({ queryKey: FLOORS_KEY }),

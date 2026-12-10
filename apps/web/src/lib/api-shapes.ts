@@ -3,29 +3,9 @@
  * (tenantId.userId) rather than virtual names (tenant.user).
  */
 
-export interface PopulatedUser {
-  name?: string;
-  email?: string;
-  phone?: string;
-}
+import type { PopulatedRoom, PopulatedTenantRef, PopulatedUser } from '@pg/types';
 
-export interface PopulatedRoom {
-  roomNumber?: string;
-  floorId?: string | { _id?: string; label?: string; floorNumber?: number } | null;
-  floor?: { _id?: string; label?: string; floorNumber?: number } | null;
-  _id?: string;
-  id?: string;
-}
-
-export interface PopulatedTenantRef {
-  _id?: string;
-  id?: string;
-  bedId?: string | null;
-  userId?: PopulatedUser;
-  user?: PopulatedUser;
-  roomId?: PopulatedRoom;
-  room?: PopulatedRoom;
-}
+export type { PopulatedRoom, PopulatedTenantRef, PopulatedUser };
 
 export function tenantDisplayName(tenant: PopulatedTenantRef | string | null | undefined): string {
   if (!tenant || typeof tenant === 'string') return 'N/A';

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import { logExportSchema } from '@pg/types';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { parsePagination, safeFilter } from '../lib/routeUtils.js';
@@ -54,12 +54,6 @@ audit.get('/actions', authGuard, adminOnly, async (_c) => {
 });
 
 // ── POST /audit-logs/log-export — log client-side export action
-const logExportSchema = z.strictObject({
-  resource: z.string().min(1),
-  recordCount: z.number().int().min(0).optional(),
-  format: z.enum(['csv', 'json']).optional(),
-});
-
 audit.post('/log-export', authGuard, adminOnly, zValidator('json', logExportSchema), async (c) => {
   const { resource, recordCount, format } = c.req.valid('json');
   const user = c.get('user');

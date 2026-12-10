@@ -25,6 +25,7 @@ import { FormCard } from '@/components/ui/FormCard';
 import { FormActions } from '@/components/ui/FormActions';
 import { FormSection, FormGrid } from '@/components/ui/FormSection';
 import { tenantLabel } from '@/lib/resource-select-presets';
+import type { TenantPreview } from '@pg/types';
 
 const PURPOSE_OPTIONS = [
   'Family Visit',
@@ -47,15 +48,6 @@ const schema = z.object({
 });
 
 type FormData = z.infer<typeof schema>;
-
-interface TenantPreview {
-  name: string;
-  phone?: string;
-  roomNumber?: string;
-  bedId?: string;
-  floorLabel?: string;
-  isActive?: boolean;
-}
 
 function arrivalSummary(value: string): { label: string; detail: string; isPast: boolean } | null {
   if (!value) return null;

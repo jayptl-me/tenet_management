@@ -36,19 +36,96 @@ export type {
 } from './auth';
 
 // ── Floor ──────────────────────────────────────────────
-export type { AmenityCount, IFloor, IFloorCreate } from './floor';
+export type {
+  AmenityCount,
+  IFloor,
+  IFloorCreate,
+  IFloorUpdate,
+  FloorServiceSummary,
+  FloorOverviewStats,
+  FloorOverviewBed,
+  FloorOverviewRow,
+  FloorDetail,
+  FloorDetailStats,
+  FloorRoomListingBed,
+  FloorRoomListing,
+  FloorRoomsResponse,
+} from './floor';
+export {
+  amenityCountSchema,
+  createFloorSchema,
+  updateFloorSchema,
+  floorServiceSummarySchema,
+  floorOverviewStatsSchema,
+  floorOverviewBedSchema,
+  floorOverviewRowSchema,
+  floorDetailSchema,
+  floorDetailStatsSchema,
+  floorRoomListingBedSchema,
+  floorRoomListingSchema,
+  floorRoomsResponseSchema,
+} from './floor';
 
 // ── Room ───────────────────────────────────────────────
-export type { SharingType, IBed, IRoom, IRoomCreate, IRoomWithOccupants } from './room';
+export type {
+  SharingType,
+  RoomAmenityStatus,
+  IBed,
+  IRoom,
+  IRoomCreate,
+  IRoomWithOccupants,
+} from './room';
 
 // ── Tenant ─────────────────────────────────────────────
 export type {
+  GovIdType,
+  BedId,
+  TenantGender,
+  OccupationCategory,
+  ICreateTenantPayload,
+  IUpdateTenantPayload,
+  IReinstateTenantPayload,
+  ISelfProfileUpdatePayload,
+  PopulatedUser,
+  PopulatedFloorRef,
+  PopulatedRoom,
+  PopulatedTenantRef,
+  TenantPreview,
+  TenantListRow,
+  TenantsListResponse,
   ITenantDocuments,
   IEmergencyContact,
+  ILocalReference,
+  IVerificationProfile,
   ITenant,
   ITenantCreate,
   ITenantCreateResponse,
   ITenantTransfer,
+} from './tenant';
+export {
+  GOV_ID_TYPES,
+  govIdTypeSchema,
+  BED_IDS,
+  bedIdSchema,
+  TENANT_GENDERS,
+  tenantGenderSchema,
+  OCCUPATION_CATEGORIES,
+  occupationCategorySchema,
+  emergencyContactSchema,
+  tenantPermanentAddressSchema,
+  localReferenceSchema,
+  verificationProfileSchema,
+  createTenantSchema,
+  updateTenantSchema,
+  reinstateTenantSchema,
+  selfProfileUpdateSchema,
+  populatedUserSchema,
+  populatedFloorRefSchema,
+  populatedRoomSchema,
+  populatedTenantRefSchema,
+  tenantPreviewSchema,
+  tenantListRowSchema,
+  tenantsListResponseSchema,
 } from './tenant';
 
 // ── Payment ────────────────────────────────────────────
@@ -75,7 +152,13 @@ export type {
 } from './invoice';
 
 // ── Electricity ────────────────────────────────────────
-export type { IElectricityBillStatus, IRoomReading, IElectricityBill } from './electricity';
+export type {
+  IElectricityBillStatus,
+  IRoomReading,
+  IElectricityBill,
+  IElectricityBillCreate,
+  IElectricityBillUpdate,
+} from './electricity';
 
 // ── Complaint ──────────────────────────────────────────
 export type {
@@ -85,6 +168,7 @@ export type {
   IComplaint,
   IComplaintCreate,
   IComplaintStatusUpdate,
+  IComplaintUpdate,
 } from './complaint';
 
 // ── Service ────────────────────────────────────────────
@@ -93,6 +177,7 @@ export type {
   IServiceStatus,
   IServiceStatusDoc,
   IServiceStatusUpdate,
+  IServiceCreate,
 } from './service';
 
 // ── Meal ───────────────────────────────────────────────
@@ -172,16 +257,38 @@ export type {
 export type { NoticeTargetType, INoticePost, INoticePostCreate } from './notice';
 
 // ── Audit ──────────────────────────────────────────────
-export type { IAuditAction, IAuditLog } from './audit';
+export type {
+  IAuditAction,
+  ILogExportRequest,
+  AuditLogUserRef,
+  AuditLogRow,
+  AuditLogsListResponse,
+  IAuditLog,
+} from './audit';
+export {
+  AUDIT_ACTIONS,
+  auditActionSchema,
+  logExportSchema,
+  auditLogUserRefSchema,
+  auditLogRowSchema,
+  auditLogsListResponseSchema,
+} from './audit';
 
 // ── Export ─────────────────────────────────────────────
-export type { IExportFormat, IExportRequest, ExportResource } from './export';
+export type {
+  IExportFormat,
+  IExportRequest,
+  ExportResource,
+  IExportLogPayload,
+} from './export';
 
 // ── Attendance ─────────────────────────────────────────
 export type {
   AttendanceStatus,
   AttendanceMethod,
   LeaveStatus,
+  AttendancePopulatedRow,
+  AttendanceListResponse,
   IAttendanceRecord,
   IAttendanceSummary,
   IAttendanceTodayResponse,
@@ -195,6 +302,22 @@ export type {
   IAttendanceRangeQuery,
   ILeaveApplication,
   ILeaveApplicationCreate,
+} from './attendance';
+export {
+  ATTENDANCE_STATUSES,
+  attendanceStatusSchema,
+  ATTENDANCE_METHODS,
+  attendanceMethodSchema,
+  LEAVE_STATUSES,
+  leaveStatusSchema,
+  attendanceCheckInSchema,
+  attendanceCheckOutSchema,
+  attendanceManualCreateSchema,
+  attendanceUpdateSchema,
+  attendancePopulatedRecordSchema,
+  attendanceListResponseSchema,
+  attendanceDayCountsSchema,
+  attendanceSummaryResponseSchema,
 } from './attendance';
 
 // ── SSE ────────────────────────────────────────────────

@@ -7,7 +7,7 @@ import { clsx } from 'clsx';
 export interface BedMini {
   bedId: string;
   isOccupied: boolean;
-  tenantName?: string;
+  tenantName?: string | null;
 }
 
 export interface BedMiniGridProps {

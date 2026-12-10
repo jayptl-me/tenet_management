@@ -14,15 +14,11 @@ import {
 import { fadeScaleIn } from '@/lib/animations';
 import { TableActions } from '@/components/ui/TableActions';
 import { BedMiniGrid, type BedMini } from '@/components/ui/BedMiniGrid';
+import type { FloorServiceSummary } from '@pg/types';
 
 // ── Types ──────────────────────────────────────────────
 
-export interface FloorCardServiceSummary {
-  operational: number;
-  degraded: number;
-  down: number;
-  openComplaints: number;
-}
+export type FloorCardServiceSummary = FloorServiceSummary;
 
 export interface FloorCardProps {
   label: string;

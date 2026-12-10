@@ -1,9 +1,10 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { AUDIT_ACTIONS, type IAuditAction } from '@pg/types';
 
 export interface IAuditLogDocument extends Document {
   id: string;
   userId: Schema.Types.ObjectId;
-  action: string;
+  action: IAuditAction;
   resource: string;
   resourceId: string;
   details: Record<string, unknown>;
@@ -21,22 +22,7 @@ const auditLogSchema = new Schema<IAuditLogDocument>(
     },
     action: {
       type: String,
-      enum: [
-        'create',
-        'update',
-        'delete',
-        'login',
-        'logout',
-        'payment_verify',
-        'complaint_status_change',
-        'tenant_checkout',
-        'tenant_transfer',
-        'settings_change',
-        'notification_send',
-        'visitor_approve',
-        'export',
-        'reconcile',
-      ],
+      enum: [...AUDIT_ACTIONS],
       required: [true, 'Action is required'],
     },
     resource: {

@@ -26,22 +26,14 @@ import {
 import { AttendanceRangeFilter } from '@/components/ui/AttendanceRangeFilter';
 import { AttendanceDayDetail, type AttendanceDayRecord } from '@/components/ui/AttendanceDayDetail';
 import { useRouter } from 'next/navigation';
-import type { IAttendanceSummaryResponse } from '@pg/types';
+import {
+  attendanceListResponseSchema,
+  attendanceSummaryResponseSchema,
+  type AttendancePopulatedRow,
+} from '@pg/types';
+import { tenantDisplayName, tenantRoomNumber } from '@/lib/api-shapes';
 
-interface AttendanceRow {
-  _id: string;
-  tenant?: { _id?: string; user?: { name: string }; room?: { roomNumber: string } } | null;
-  tenantId?: unknown;
-  date: string;
-  status: string;
-  method?: string;
-  checkInTime?: string;
-  checkOutTime?: string;
-  checkIn?: string;
-  checkOut?: string;
-  notes?: string;
-  createdAt: string;
-}
+type AttendanceRow = AttendancePopulatedRow;
 
 interface TenantOption extends Record<string, unknown> {
   _id: string;
@@ -67,20 +59,12 @@ const METHOD_OPTIONS = [
 
 function tenantNameOf(row: AttendanceRow): string {
   if (row.tenant?.user?.name) return row.tenant.user.name;
-  const raw = row.tenantId as unknown as {
-    userId?: { name?: string };
-    user?: { name?: string };
-  } | null;
-  return raw?.userId?.name ?? raw?.user?.name ?? 'N/A';
+  return tenantDisplayName(row.tenantId);
 }
 
 function roomNumberOf(row: AttendanceRow): string {
   if (row.tenant?.room?.roomNumber) return row.tenant.room.roomNumber;
-  const raw = row.tenantId as unknown as {
-    roomId?: { roomNumber?: string };
-    room?: { roomNumber?: string };
-  } | null;
-  return raw?.roomId?.roomNumber ?? raw?.room?.roomNumber ?? 'N/A';
+  return tenantRoomNumber(row.tenantId);
 }
 
 function formatYmd(value: string): string {
@@ -95,7 +79,7 @@ function formatYmd(value: string): string {
   }
 }
 
-function formatClock(value: string | undefined): string {
+function formatClock(value: string | null | undefined): string {
   if (!value) return '—';
   try {
     return new Date(value).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
@@ -123,12 +107,6 @@ function attendanceSummaryPath(year: number, month: number, tenantId: string): s
 function currentMonth(): { year: number; month: number } {
   const now = new Date();
   return { year: now.getFullYear(), month: now.getMonth() };
-}
-
-interface AttendanceListBody {
-  success: boolean;
-  data: AttendanceRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
 export default function AttendancePage() {
@@ -162,7 +140,7 @@ export default function AttendancePage() {
   if (fromDate) listParams.set('fromDate', fromDate);
   if (toDate) listParams.set('toDate', toDate);
 
-  const listQuery = useApiBodyQuery<AttendanceListBody>(
+  const listQuery = useApiBodyQuery(
     [
       ...ATTENDANCE_LIST_KEY,
       page,
@@ -175,14 +153,15 @@ export default function AttendancePage() {
       toDate,
     ],
     `attendance?${listParams.toString()}`,
-    { enabled: !rangeInvalid },
+    { enabled: !rangeInvalid, schema: attendanceListResponseSchema },
   );
   const records = listQuery.data?.data ?? [];
   const total = listQuery.data?.meta.total ?? 0;
 
-  const summaryQuery = useApiQuery<IAttendanceSummaryResponse>(
+  const summaryQuery = useApiQuery(
     [...ATTENDANCE_SUMMARY_KEY, summaryMonth.year, summaryMonth.month, tenantFilter],
     attendanceSummaryPath(summaryMonth.year, summaryMonth.month, tenantFilter),
+    { schema: attendanceSummaryResponseSchema },
   );
   const calendarDays: AttendanceDayMap = summaryQuery.data?.days ?? {};
   const calendarLoading = summaryQuery.isPending;

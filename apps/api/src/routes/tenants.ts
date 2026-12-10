@@ -1,6 +1,11 @@
 import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { z } from 'zod';
+import {
+  createTenantSchema,
+  reinstateTenantSchema,
+  selfProfileUpdateSchema,
+  updateTenantSchema,
+} from '@pg/types';
 import mongoose, { Schema } from 'mongoose';
 import crypto from 'node:crypto';
 import React from 'react';
@@ -51,103 +56,6 @@ type CreateArrFn = (
 
 const userCreate = User.create.bind(User) as unknown as CreateArrFn;
 const tenantCreate = Tenant.create.bind(Tenant) as unknown as CreateArrFn;
-
-// ── Zod Schemas ──────────────────────────────────────────
-
-const emergencyContactSchema = z.strictObject({
-  name: z.string().trim().min(1).max(100),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number'),
-  relation: z.string().trim().min(1).max(50),
-});
-
-const addressSchema = z.strictObject({
-  street: z.string().trim().max(200).optional(),
-  city: z.string().trim().max(100).optional(),
-  district: z.string().trim().max(100).optional(),
-  state: z.string().trim().max(100).optional(),
-  pincode: z
-    .string()
-    .trim()
-    .regex(/^\d{6}$/, 'Must be a 6-digit Indian PIN code')
-    .optional()
-    .or(z.literal('')),
-  policeStation: z.string().trim().max(100).optional(),
-});
-
-const localReferenceSchema = z.strictObject({
-  name: z.string().trim().max(100).optional(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format')
-    .optional()
-    .or(z.literal('')),
-  relation: z.string().trim().max(50).optional(),
-  address: z.string().trim().max(250).optional(),
-});
-
-const verificationProfileSchema = z.strictObject({
-  fatherOrSpouseName: z.string().trim().max(100).optional(),
-  dob: z.string().optional(),
-  gender: z.enum(['male', 'female', 'other']).optional(),
-  bloodGroup: z.string().trim().max(10).optional(),
-  identificationMark: z.string().trim().max(200).optional(),
-  permanentAddress: addressSchema.optional(),
-  occupation: z
-    .strictObject({
-      category: z.enum(['salaried', 'student', 'business', 'other']).optional(),
-      organizationName: z.string().trim().max(150).optional(),
-      officeAddress: z.string().trim().max(250).optional(),
-      idNumber: z.string().trim().max(100).optional(),
-      contactPhone: z.string().trim().max(20).optional(),
-    })
-    .optional(),
-  localReferences: z.array(localReferenceSchema).max(2).optional(),
-  stayPurpose: z.string().trim().max(200).optional(),
-});
-
-const createTenantSchema = z.strictObject({
-  name: z.string().trim().min(2).max(100),
-  email: z.string().email().max(255).toLowerCase().trim(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format'),
-  roomId: z.string().min(1, 'Room ID is required'),
-  bedId: z.string().min(1, 'Bed ID is required'),
-  moveInDate: z.string().datetime('Must be ISO 8601 date string'),
-  monthlyRent: z.number().min(1000).max(50000),
-  depositPaid: z.number().min(0).optional(),
-  emergencyContact: emergencyContactSchema.optional(),
-  aadhaarUrl: z.string().url().optional(),
-  photoUrl: z.string().url().optional(),
-  enquiryId: z.string().optional(),
-  verificationProfile: verificationProfileSchema.optional(),
-});
-
-const updateTenantSchema = z.strictObject({
-  monthlyRent: z.number().min(1000).max(50000).optional(),
-  depositPaid: z.number().min(0).optional(),
-  bedId: z.enum(['A', 'B', 'C', 'D']).optional(),
-  roomId: z.string().min(1).optional(),
-  moveInDate: z.string().optional(),
-  emergencyContact: emergencyContactSchema.optional(),
-  verificationProfile: verificationProfileSchema.optional(),
-  user: z
-    .strictObject({
-      name: z.string().trim().min(2).max(100).optional(),
-      email: z.string().email().max(255).toLowerCase().trim().optional(),
-      phone: z
-        .string()
-        .trim()
-        .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format')
-        .optional(),
-    })
-    .optional(),
-});
 
 // ── Router ───────────────────────────────────────────────
 
@@ -828,21 +736,13 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
   }
 });
 
-const reinstateSchema = z
-  .object({
-    roomId: z.string().min(1).optional(),
-    bedId: z.enum(['A', 'B', 'C', 'D']).optional(),
-  })
-  .optional()
-  .default({});
-
 // ── POST /:id/reinstate — reinstate a checked-out tenant (admin only)
 // Optional body { roomId, bedId } places on an alternate free bed when original is taken.
 router.post(
   '/:id/reinstate',
   authGuard,
   adminOnly,
-  zValidator('json', reinstateSchema),
+  zValidator('json', reinstateTenantSchema),
   async (c) => {
     const id = parseId(c.req.param('id'));
     if (!id) return badRequest(c, 'Invalid tenant ID');
@@ -1620,16 +1520,7 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
 // Allows an authenticated tenant to update their own emergency contact and
 // phone. Name/email/room/rent stay admin-controlled. Static path registered
 // before /:id routes.
-const selfProfileSchema = z.strictObject({
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format')
-    .optional(),
-  emergencyContact: emergencyContactSchema.optional(),
-});
-
-router.patch('/me/profile', authGuard, zValidator('json', selfProfileSchema), async (c) => {
+router.patch('/me/profile', authGuard, zValidator('json', selfProfileUpdateSchema), async (c) => {
   const user = c.get('user');
   if (user?.role !== 'tenant') {
     return c.json(

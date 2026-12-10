@@ -24,6 +24,7 @@ import { FormCard } from '@/components/ui/FormCard';
 import { FormActions } from '@/components/ui/FormActions';
 import { FormSection, FormGrid } from '@/components/ui/FormSection';
 import { tenantLabel } from '@/lib/resource-select-presets';
+import type { TenantPreview } from '@pg/types';
 
 const REASON_TEMPLATES = [
   'Family Function',
@@ -52,13 +53,6 @@ const schema = z.object({
 });
 
 type FormData = z.infer<typeof schema>;
-
-interface TenantPreview {
-  name: string;
-  roomNumber?: string;
-  bedId?: string;
-  floorLabel?: string;
-}
 
 function inclusiveDays(from: string, to: string): number | null {
   if (!from || !to) return null;

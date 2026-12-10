@@ -1,4 +1,5 @@
 import type { Options as KyOptions } from 'ky';
+import type { z } from 'zod';
 import { api } from './api';
 import { parseApiError } from './errorParser';
 
@@ -35,20 +36,47 @@ function statusOf(error: unknown): number | undefined {
  * doubles the wait before the page can show its error state).
  */
 export function shouldRetry(failureCount: number, error: unknown): boolean {
-  if (error instanceof ApiQueryError && error.status !== undefined && error.status < 500) {
-    return false;
+  if (error instanceof ApiQueryError) {
+    if (error.code === 'INVALID_RESPONSE') return false;
+    if (error.status !== undefined && error.status < 500) return false;
   }
   return failureCount < 1;
+}
+
+/**
+ * Validate a parsed JSON payload against a Zod schema, converting any
+ * mismatch into a display-ready `ApiQueryError`.
+ */
+export function parseApiPayload<T>(
+  data: unknown,
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  path: string,
+): T {
+  const result = schema.safeParse(data);
+  if (!result.success) {
+    const firstIssue = result.error.issues[0];
+    const detail = firstIssue
+      ? `${firstIssue.path.join('.') || 'root'}: ${firstIssue.message}`
+      : 'Unexpected response shape';
+    throw new ApiQueryError(`Invalid response from ${path} (${detail})`, 'INVALID_RESPONSE');
+  }
+  return result.data;
 }
 
 /**
  * GET `path` and convert any failure into an `ApiQueryError` with a message
  * that is safe to show to an operator.
  */
-export async function queryJson<T>(path: string, options?: KyOptions): Promise<T> {
+export async function queryJson<T>(
+  path: string,
+  options?: KyOptions,
+  schema?: z.ZodType<T, z.ZodTypeDef, unknown>,
+): Promise<T> {
   try {
-    return await api.get(path, options).json<T>();
+    const json = await api.get(path, options).json<unknown>();
+    return schema ? parseApiPayload(json, schema, path) : (json as T);
   } catch (error) {
+    if (error instanceof ApiQueryError) throw error;
     const parsed = await parseApiError(error);
     throw new ApiQueryError(parsed.message, parsed.code, statusOf(error));
   }
@@ -58,9 +86,13 @@ export async function queryJson<T>(path: string, options?: KyOptions): Promise<T
  * `queryJson` plus unwrapping of the `{ success, data }` envelope that every
  * API route returns.
  */
-export async function queryData<T>(path: string, options?: KyOptions): Promise<T> {
-  const body = await queryJson<{ success: boolean; data: T }>(path, options);
-  return body.data;
+export async function queryData<T>(
+  path: string,
+  options?: KyOptions,
+  schema?: z.ZodType<T, z.ZodTypeDef, unknown>,
+): Promise<T> {
+  const body = await queryJson<{ success: boolean; data: unknown }>(path, options);
+  return schema ? parseApiPayload(body.data, schema, path) : (body.data as T);
 }
 
 /** Read a query error as a display string; empty string when there is none. */

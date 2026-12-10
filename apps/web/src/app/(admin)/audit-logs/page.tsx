@@ -18,40 +18,13 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import type { DataTableColumn } from '@/components/ui/DataTable';
+import {
+  AUDIT_ACTIONS,
+  auditLogsListResponseSchema,
+  type AuditLogRow,
+} from '@pg/types';
 
-interface AuditLogRow {
-  _id: string;
-  userId?: { _id: string; name: string; email: string; role: string };
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  ip?: string;
-  timestamp: string;
-}
-
-interface AuditLogsListBody {
-  success: boolean;
-  data: AuditLogRow[];
-  meta: { total: number };
-}
-
-const DEFAULT_ACTIONS = [
-  'create',
-  'update',
-  'delete',
-  'login',
-  'logout',
-  'payment_verify',
-  'complaint_status_change',
-  'tenant_checkout',
-  'tenant_transfer',
-  'settings_change',
-  'notification_send',
-  'visitor_approve',
-  'export',
-  'reconcile',
-];
+const DEFAULT_ACTIONS: string[] = [...AUDIT_ACTIONS];
 
 const RESOURCE_OPTIONS = [
   { value: '', label: 'All Resources' },
@@ -143,20 +116,20 @@ export default function AuditLogsPage() {
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);
 
-  const { data: logsBody, isPending: isLoading, error: queryError } =
-    useApiBodyQuery<AuditLogsListBody>(
-      [
-        ...AUDIT_LOGS_LIST_KEY,
-        page,
-        perPage,
-        actionFilter,
-        resourceFilter,
-        userIdFilter,
-        fromDate,
-        toDate,
-      ],
-      `audit-logs?${params.toString()}`,
-    );
+  const { data: logsBody, isPending: isLoading, error: queryError } = useApiBodyQuery(
+    [
+      ...AUDIT_LOGS_LIST_KEY,
+      page,
+      perPage,
+      actionFilter,
+      resourceFilter,
+      userIdFilter,
+      fromDate,
+      toDate,
+    ],
+    `audit-logs?${params.toString()}`,
+    { schema: auditLogsListResponseSchema },
+  );
   const fetchErrorMessage = errorMessage(queryError);
   const logs = logsBody?.data ?? EMPTY_LOGS;
   const total = logsBody?.meta.total ?? 0;

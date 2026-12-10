@@ -20,22 +20,9 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { useRouter } from 'next/navigation';
+import { tenantsListResponseSchema, type TenantListRow } from '@pg/types';
 
-interface TenantRow {
-  _id: string;
-  user?: { name: string; email: string; phone: string; _id: string };
-  room?: { roomNumber: string; floor?: { label?: string; floorNumber?: number } | null };
-  bedId: string;
-  monthlyRent: number;
-  depositPaid: number;
-  isActive: boolean;
-  moveInDate: string;
-  documents?: {
-    aadhaarUrl?: string;
-    photoUrl?: string;
-    isVerified?: boolean;
-  };
-}
+type TenantRow = TenantListRow;
 
 function tenantRoomLabel(t: TenantRow): string {
   const room = t.room?.roomNumber ?? 'N/A';
@@ -53,12 +40,6 @@ function kycStatus(t: TenantRow): { label: string; variant: 'success' | 'warning
 }
 
 const TENANTS_KEY = ['tenants', 'list'] as const;
-
-interface TenantsListBody {
-  success: boolean;
-  data: TenantRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
-}
 
 export default function TenantsPage() {
   const router = useRouter();
@@ -83,9 +64,10 @@ export default function TenantsPage() {
     data,
     isPending: isLoading,
     error: queryError,
-  } = useApiBodyQuery<TenantsListBody>(
+  } = useApiBodyQuery(
     [...TENANTS_KEY, page, perPage, search, statusFilter, floorFilter],
     `tenants?${params.toString()}`,
+    { schema: tenantsListResponseSchema },
   );
 
   const tenants = data?.data ?? [];

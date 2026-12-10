@@ -1,4 +1,13 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import {
+  BED_IDS,
+  GOV_ID_TYPES,
+  OCCUPATION_CATEGORIES,
+  TENANT_GENDERS,
+  type GovIdType,
+  type OccupationCategory,
+  type TenantGender,
+} from '@pg/types';
 
 export interface ITenantDocument extends Document {
   id: string;
@@ -11,7 +20,7 @@ export interface ITenantDocument extends Document {
   monthlyRent: number;
   isActive: boolean;
   documents: {
-    idType?: 'aadhaar' | 'passport' | 'voter_id' | 'driving_license';
+    idType?: GovIdType;
     idNumberMasked?: string;
     idUrl?: string;
     idPublicId?: string;
@@ -33,7 +42,7 @@ export interface ITenantDocument extends Document {
   verificationProfile?: {
     fatherOrSpouseName?: string;
     dob?: Date;
-    gender?: 'male' | 'female' | 'other';
+    gender?: TenantGender;
     bloodGroup?: string;
     identificationMark?: string;
     permanentAddress?: {
@@ -45,7 +54,7 @@ export interface ITenantDocument extends Document {
       policeStation?: string;
     };
     occupation?: {
-      category?: 'salaried' | 'student' | 'business' | 'other';
+      category?: OccupationCategory;
       organizationName?: string;
       officeAddress?: string;
       idNumber?: string;
@@ -79,7 +88,7 @@ const tenantSchema = new Schema<ITenantDocument>(
     bedId: {
       type: String,
       required: [true, 'Bed ID is required'],
-      enum: ['A', 'B', 'C', 'D'],
+      enum: [...BED_IDS],
     },
     moveInDate: {
       type: Date,
@@ -106,7 +115,7 @@ const tenantSchema = new Schema<ITenantDocument>(
     documents: {
       idType: {
         type: String,
-        enum: ['aadhaar', 'passport', 'voter_id', 'driving_license'],
+        enum: [...GOV_ID_TYPES],
       },
       idNumberMasked: { type: String, trim: true },
       idUrl: { type: String },
@@ -134,7 +143,7 @@ const tenantSchema = new Schema<ITenantDocument>(
       dob: { type: Date },
       gender: {
         type: String,
-        enum: ['male', 'female', 'other'],
+        enum: [...TENANT_GENDERS],
       },
       bloodGroup: { type: String, trim: true },
       identificationMark: { type: String, trim: true },
@@ -149,7 +158,7 @@ const tenantSchema = new Schema<ITenantDocument>(
       occupation: {
         category: {
           type: String,
-          enum: ['salaried', 'student', 'business', 'other'],
+          enum: [...OCCUPATION_CATEGORIES],
         },
         organizationName: { type: String, trim: true },
         officeAddress: { type: String, trim: true },

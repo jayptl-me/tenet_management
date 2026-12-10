@@ -27,36 +27,15 @@ import { OccupancyRing } from '@/components/ui/OccupancyRing';
 import { BedMiniGrid, OccupancyBar } from '@/components/ui/BedMiniGrid';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
+import {
+  floorDetailSchema,
+  floorRoomsResponseSchema,
+  type FloorDetail,
+  type FloorDetailStats,
+  type FloorRoomListing,
+} from '@pg/types';
 
 // ── Types ──────────────────────────────────────────────
-
-interface FloorDetail {
-  _id: string;
-  label: string;
-  floorNumber: number;
-  totalRooms: number;
-  amenityCounts?: Array<{ amenityKey: string; count: number }>;
-  createdAt: string;
-}
-
-interface FloorStats {
-  activeRooms: number;
-  inactiveRooms: number;
-  totalBeds: number;
-  occupiedBeds: number;
-  vacantBeds: number;
-  occupancyPct: number;
-  potentialRent: number;
-}
-
-interface RoomListing {
-  _id: string;
-  roomNumber: string;
-  sharingType: number;
-  monthlyRent: number;
-  isActive: boolean;
-  beds?: Array<{ bedId: string; isOccupied: boolean; tenantName?: string }>;
-}
 
 interface MachineListing {
   _id: string;
@@ -88,7 +67,7 @@ const FLOOR_MACHINES_KEY = (id: string) => ['washing-machines', 'by-floor', id] 
 const APP_CONFIG_KEY = ['app-config'] as const;
 // Stable empty fallback: `?? []` would allocate a fresh array on every render
 // while the query is pending, breaking referential stability for useMemo deps.
-const EMPTY_ROOMS: RoomListing[] = [];
+const EMPTY_ROOMS: FloorRoomListing[] = [];
 
 export default function FloorDetailPage() {
   const params = useParams();
@@ -100,16 +79,18 @@ export default function FloorDetailPage() {
     data: floor = null,
     isPending: isLoading,
     error: queryError,
-  } = useApiQuery<FloorDetail>(FLOOR_KEY(id), `floors/${id}`, { enabled: Boolean(id) });
+  } = useApiQuery<FloorDetail>(FLOOR_KEY(id), `floors/${id}`, {
+    enabled: Boolean(id),
+    schema: floorDetailSchema,
+  });
   const queryErrorMessage = errorMessage(queryError);
 
   // Server-aggregated rooms + stats - single source of truth, no client
   // limit truncation. Falls back to zeros while loading; errors stay silent.
-  const { data: roomsData } = useApiQuery<{ rooms: RoomListing[]; stats: FloorStats }>(
-    FLOOR_ROOMS_KEY(id),
-    `floors/${id}/rooms`,
-    { enabled: Boolean(id) },
-  );
+  const { data: roomsData } = useApiQuery(FLOOR_ROOMS_KEY(id), `floors/${id}/rooms`, {
+    enabled: Boolean(id),
+    schema: floorRoomsResponseSchema,
+  });
   const rooms = roomsData?.rooms ?? EMPTY_ROOMS;
   const floorStats = roomsData?.stats ?? null;
 
@@ -126,7 +107,7 @@ export default function FloorDetailPage() {
   const amenityDefs = appConfig?.amenityDefinitions ?? [];
 
   const stats = useMemo(() => {
-    const s: FloorStats = floorStats ?? {
+    const s: FloorDetailStats = floorStats ?? {
       activeRooms: 0,
       inactiveRooms: 0,
       totalBeds: 0,
