@@ -289,12 +289,6 @@ invoices.get('/aging', authGuard, adminOnly, async (c) => {
     .select('totalAmount dueDate status month invoiceNumber tenantId')
     .lean()) as unknown as Array<Record<string, unknown>>;
 
-  const paidAgg = (await Payment.aggregate([
-    { $match: { status: 'paid' } },
-    { $group: { _id: '$invoiceId', total: { $sum: '$amount' } } },
-  ])) as Array<Record<string, unknown>>;
-  const paidMap = new Map(paidAgg.map((r) => [String(r._id), (r.total as number) ?? 0]));
-
   const buckets = {
     current: { count: 0, amount: 0 },
     days1_30: { count: 0, amount: 0 },
@@ -302,6 +296,17 @@ invoices.get('/aging', authGuard, adminOnly, async (c) => {
     days61_90: { count: 0, amount: 0 },
     days90Plus: { count: 0, amount: 0 },
   };
+
+  if (outstanding.length === 0) {
+    return c.json({ success: true, data: { buckets, totalOutstanding: 0 } });
+  }
+
+  const outstandingIds = outstanding.map((inv) => inv._id);
+  const paidAgg = (await Payment.aggregate([
+    { $match: { status: 'paid', invoiceId: { $in: outstandingIds } } },
+    { $group: { _id: '$invoiceId', total: { $sum: '$amount' } } },
+  ])) as Array<Record<string, unknown>>;
+  const paidMap = new Map(paidAgg.map((r) => [String(r._id), (r.total as number) ?? 0]));
 
   const nowMs = Date.now();
   for (const inv of outstanding) {
