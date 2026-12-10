@@ -8,6 +8,7 @@ import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
 import { User } from '../models/user.js';
 import { Tenant } from '../models/tenant.js';
+import { Guardian } from '../models/guardian.js';
 import { AppConfig } from '../models/appConfig.js';
 import { invalidateFeatureFlagCache } from '../middleware/featureFlags.js';
 import { signAccessToken } from '../lib/jwt.js';
@@ -208,6 +209,191 @@ describe('Attendance, Electricity & Notification Functional Flow Tests', () => {
     });
     expect(detailRes.status).toBe(200);
     expect(detailRes.json.success).toBe(true);
+  });
+
+  it('Electricity bill detail authorization: rejects draft for non-admin and filters roomEntries and admin fields', async () => {
+    const { floor, room: roomA, tenant: tenantA, tenantToken, adminToken } = await seedTestTenant();
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const roomB = await Room.create({
+      roomNumber: `RB${suffix.slice(-4)}`,
+      floorId: floor._id,
+      sharingType: 2,
+      monthlyRent: 9000,
+      beds: Room.generateBeds(2),
+    });
+
+    // Guardian linked to active ward in Room A
+    const guardianUser = await User.create({
+      name: 'Guardian Active Ward',
+      email: `guardian-${suffix}@example.com`,
+      phone: `+91955${String(Date.now()).slice(-7)}`,
+      passwordHash: 'dummyhash',
+      role: 'guardian',
+      isActive: true,
+    });
+    await Guardian.create({
+      userId: guardianUser._id,
+      tenantId: tenantA._id,
+      name: 'Guardian Active Ward',
+      phone: `+91955${String(Date.now()).slice(-7)}`,
+      relation: 'father',
+      isActive: true,
+    });
+    const guardianToken = await signAccessToken({
+      sub: String(guardianUser._id),
+      role: 'guardian',
+      email: guardianUser.email,
+    });
+
+    // Guardian linked to an inactive ward in Room A
+    const inactiveWardUser = await User.create({
+      name: 'Inactive Ward',
+      email: `inactive-ward-${suffix}@example.com`,
+      phone: `+91944${String(Date.now()).slice(-7)}`,
+      passwordHash: 'dummyhash',
+      role: 'tenant',
+      isActive: false,
+    });
+    const inactiveWardTenant = await Tenant.create({
+      userId: inactiveWardUser._id,
+      roomId: roomA._id,
+      bedId: 'B',
+      moveInDate: new Date('2026-01-01'),
+      monthlyRent: 8500,
+      isActive: false,
+    });
+    const inactiveGuardianUser = await User.create({
+      name: 'Guardian Inactive Ward',
+      email: `guardian-inactive-${suffix}@example.com`,
+      phone: `+91933${String(Date.now()).slice(-7)}`,
+      passwordHash: 'dummyhash',
+      role: 'guardian',
+      isActive: true,
+    });
+    await Guardian.create({
+      userId: inactiveGuardianUser._id,
+      tenantId: inactiveWardTenant._id,
+      name: 'Guardian Inactive Ward',
+      phone: `+91933${String(Date.now()).slice(-7)}`,
+      relation: 'mother',
+      isActive: true,
+    });
+    const inactiveGuardianToken = await signAccessToken({
+      sub: String(inactiveGuardianUser._id),
+      role: 'guardian',
+      email: inactiveGuardianUser.email,
+    });
+
+    // Admin creates a draft bill covering Room A and Room B with admin notes
+    const createBillRes = await req('POST', '/api/v1/electricity', {
+      token: adminToken,
+      body: {
+        month: '2026-07',
+        totalBillAmount: 2500,
+        varianceReason: 'Common corridor lighting',
+        roomEntries: [
+          {
+            roomId: String(roomA._id),
+            previousReading: 100,
+            currentReading: 200,
+            ratePerUnit: 10,
+          },
+          {
+            roomId: String(roomB._id),
+            previousReading: 300,
+            currentReading: 450,
+            ratePerUnit: 10,
+          },
+        ],
+        notes: 'Internal admin reconciliation note',
+      },
+    });
+    expect(createBillRes.status).toBe(201);
+    const billId = String((createBillRes.json.data as AnyDoc)?._id);
+
+    // 1. Draft bill must be rejected for tenant and guardian
+    const tenantDraftRes = await req('GET', `/api/v1/electricity/${billId}`, {
+      token: tenantToken,
+    });
+    expect(tenantDraftRes.status).toBe(403);
+
+    const guardianDraftRes = await req('GET', `/api/v1/electricity/${billId}`, {
+      token: guardianToken,
+    });
+    expect(guardianDraftRes.status).toBe(403);
+
+    // 2. Admin finalizes the bill
+    const finalizeRes = await req('POST', `/api/v1/electricity/${billId}/finalize`, {
+      token: adminToken,
+      body: {},
+    });
+    expect(finalizeRes.status).toBe(200);
+
+    // 3. Tenant in Room A receives only Room A's entry and allowlisted fields
+    const tenantFinalRes = await req('GET', `/api/v1/electricity/${billId}`, {
+      token: tenantToken,
+    });
+    expect(tenantFinalRes.status).toBe(200);
+    expect(tenantFinalRes.json.success).toBe(true);
+    const tenantBill = tenantFinalRes.json.data as AnyDoc;
+    expect(String(tenantBill._id)).toBe(billId);
+    expect(tenantBill.month).toBe('2026-07');
+    expect(tenantBill.status).toBe('finalized');
+    expect('billImageUrl' in tenantBill).toBe(true);
+    expect('notes' in tenantBill).toBe(false);
+    expect('totalBillAmount' in tenantBill).toBe(false);
+    expect('computedRoomTotal' in tenantBill).toBe(false);
+    expect('variance' in tenantBill).toBe(false);
+    expect('varianceReason' in tenantBill).toBe(false);
+    expect('billImagePublicId' in tenantBill).toBe(false);
+    expect('linkedInvoices' in tenantBill).toBe(false);
+
+    const tenantEntries = tenantBill.roomEntries as Array<AnyDoc>;
+    expect(Array.isArray(tenantEntries)).toBe(true);
+    expect(tenantEntries).toHaveLength(1);
+    const entryRoom = tenantEntries[0]?.roomId as AnyDoc | string;
+    const entryRoomId =
+      typeof entryRoom === 'object' && entryRoom !== null
+        ? String(entryRoom._id)
+        : String(entryRoom);
+    expect(entryRoomId).toBe(String(roomA._id));
+    expect(entryRoomId).not.toBe(String(roomB._id));
+
+    // 4. Guardian of active ward in Room A receives only Room A's entry without admin fields
+    const guardianFinalRes = await req('GET', `/api/v1/electricity/${billId}`, {
+      token: guardianToken,
+    });
+    expect(guardianFinalRes.status).toBe(200);
+    const guardianBill = guardianFinalRes.json.data as AnyDoc;
+    expect('notes' in guardianBill).toBe(false);
+    expect('totalBillAmount' in guardianBill).toBe(false);
+    const guardianEntries = guardianBill.roomEntries as Array<AnyDoc>;
+    expect(guardianEntries).toHaveLength(1);
+    const guardianEntryRoom = guardianEntries[0]?.roomId as AnyDoc | string;
+    const guardianEntryRoomId =
+      typeof guardianEntryRoom === 'object' && guardianEntryRoom !== null
+        ? String(guardianEntryRoom._id)
+        : String(guardianEntryRoom);
+    expect(guardianEntryRoomId).toBe(String(roomA._id));
+
+    // 5. Guardian linked to an inactive ward is rejected with 403
+    const inactiveGuardianRes = await req('GET', `/api/v1/electricity/${billId}`, {
+      token: inactiveGuardianToken,
+    });
+    expect(inactiveGuardianRes.status).toBe(403);
+
+    // 6. Admin still receives all rooms, admin fields, and linkedInvoices
+    const adminFinalRes = await req('GET', `/api/v1/electricity/${billId}`, {
+      token: adminToken,
+    });
+    expect(adminFinalRes.status).toBe(200);
+    const adminBill = adminFinalRes.json.data as AnyDoc;
+    const adminEntries = adminBill.roomEntries as Array<AnyDoc>;
+    expect(adminEntries).toHaveLength(2);
+    expect(adminBill.notes).toBe('Internal admin reconciliation note');
+    expect(adminBill.totalBillAmount).toBe(2500);
+    expect(Array.isArray(adminBill.linkedInvoices)).toBe(true);
   });
 
   it('Notification & Audit log flow: create, deliver to tenant, read/unread status, and audit log tracking', async () => {

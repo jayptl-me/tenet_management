@@ -397,6 +397,21 @@ electricity.get('/:id', authGuard, async (c) => {
 
   const authUser = c.get('user');
   if (authUser.role !== 'admin') {
+    const bill = billRaw as unknown as {
+      _id?: unknown;
+      month?: unknown;
+      status?: unknown;
+      billImageUrl?: unknown;
+      roomEntries?: Array<{ roomId?: { _id?: unknown } | unknown }>;
+    };
+
+    if (bill.status !== 'finalized' && bill.status !== 'distributed') {
+      return c.json(
+        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
+        403,
+      );
+    }
+
     let ownRoomId = '';
     if (authUser.role === 'tenant') {
       const selfTenant = await Tenant.findOne(
@@ -410,26 +425,40 @@ electricity.get('/:id', authGuard, async (c) => {
       ).lean();
       const wardTenantId = (ward as unknown as Record<string, unknown> | null)?.tenantId;
       if (wardTenantId) {
-        const wardTenant = await Tenant.findById(wardTenantId).lean();
+        const wardTenant = await Tenant.findOne(
+          safeFilter({ _id: wardTenantId, isActive: true }),
+        ).lean();
         ownRoomId = String((wardTenant as unknown as Record<string, unknown> | null)?.roomId ?? '');
       }
     }
-    const bill = billRaw as unknown as {
-      roomEntries?: Array<{ roomId?: { _id?: unknown } | unknown }>;
-    };
-    const coversRoom = (bill.roomEntries ?? []).some((e) => {
-      const r = e.roomId as { _id?: unknown } | undefined;
-      const entryRoomId =
-        r && typeof r === 'object' && '_id' in r ? String(r._id) : String(r ?? '');
-      return ownRoomId !== '' && entryRoomId === ownRoomId;
-    });
-    if (!coversRoom) {
+
+    const ownEntry =
+      ownRoomId !== ''
+        ? (bill.roomEntries ?? []).find((e) => {
+            const r = e.roomId as { _id?: unknown } | undefined;
+            const entryRoomId =
+              r && typeof r === 'object' && '_id' in r ? String(r._id) : String(r ?? '');
+            return entryRoomId === ownRoomId;
+          })
+        : undefined;
+
+    if (!ownEntry) {
       return c.json(
         { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
         403,
       );
     }
-    return c.json({ success: true, data: billRaw });
+
+    return c.json({
+      success: true,
+      data: {
+        _id: bill._id,
+        month: bill.month,
+        status: bill.status,
+        billImageUrl: bill.billImageUrl ?? null,
+        roomEntries: [ownEntry],
+      },
+    });
   }
 
   // Admin view: attach linkedInvoices for this bill's rooms and month
