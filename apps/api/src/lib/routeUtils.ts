@@ -60,6 +60,30 @@ export function parseId(id: string): string | null {
   return /^[a-f\d]{24}$/i.test(id) ? id : null;
 }
 
+// ── Safe Regex Helpers ──────────────────────────────────
+export const MAX_SEARCH_LENGTH = 100;
+
+/**
+ * Trim, cap length, and escape all regex metacharacters so user search input
+ * is matched literally and safely in MongoDB `$regex` queries.
+ * Truncation happens before escaping to avoid splitting escape sequences.
+ */
+export function escapeRegex(input: string, maxLength = MAX_SEARCH_LENGTH): string {
+  const limit = Math.max(0, maxLength);
+  return input
+    .trim()
+    .slice(0, limit)
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Build a case-insensitive literal MongoDB `$regex` filter object. */
+export function safeRegexFilter(
+  input: string,
+  maxLength = MAX_SEARCH_LENGTH,
+): { $regex: string; $options: 'i' } {
+  return { $regex: escapeRegex(input, maxLength), $options: 'i' };
+}
+
 // ── Mongoose 9 Filter Helper ────────────────────────────
 /** Cast a plain filter object for use with Mongoose 9 strict-typed queries. */
 export function safeFilter<T extends Record<string, unknown>>(filter: T): Record<string, unknown> {

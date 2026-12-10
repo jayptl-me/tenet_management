@@ -3,7 +3,13 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeRegexFilter,
+} from '../lib/routeUtils.js';
 import { NoticePost } from '../models/noticePost.js';
 import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
@@ -114,14 +120,14 @@ notices.get('/', authGuard, async (c) => {
   if (user.role === 'admin') {
     const pagination = parsePagination(c);
     const targetType = c.req.query('targetType');
-    const search = c.req.query('search');
+    const search = c.req.query('search')?.trim();
 
     const filter: Record<string, unknown> = {};
     if (targetType && ['all', 'floor', 'room', 'individual'].includes(targetType)) {
       filter.targetType = targetType;
     }
     if (search) {
-      filter.title = { $regex: search, $options: 'i' };
+      filter.title = safeRegexFilter(search);
     }
 
     const [data, total] = await Promise.all([

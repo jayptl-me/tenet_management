@@ -16,6 +16,7 @@ import {
   notFound,
   badRequest,
   safeFilter,
+  safeRegexFilter,
   AppError,
 } from '../lib/routeUtils.js';
 import { requireFeature } from '../middleware/featureFlags.js';
@@ -240,12 +241,12 @@ guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchem
 // ── GET /guardians — admin paginated list ───────────────
 guardians.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
-  const search = c.req.query('search');
+  const search = c.req.query('search')?.trim();
   const tenantIdQ = c.req.query('tenantId');
 
   const filter: Record<string, unknown> = {};
   if (search) {
-    filter.name = { $regex: search, $options: 'i' };
+    filter.name = safeRegexFilter(search);
   }
   if (tenantIdQ) {
     const tid = parseId(tenantIdQ);

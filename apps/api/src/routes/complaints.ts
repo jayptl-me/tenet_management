@@ -3,7 +3,14 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  safeRegexFilter,
+} from '../lib/routeUtils.js';
 import { complaintStatusPatch, type ComplaintStatus } from '../lib/complaint-status.js';
 import { Complaint } from '../models/complaint.js';
 import { Room } from '../models/room.js';
@@ -352,12 +359,9 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
   // Search filter (title, description, or tenant user name)
   const search = c.req.query('search')?.trim();
   if (search) {
+    const regex = safeRegexFilter(search);
     const matchingUsers = await User.find({
-      $or: [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } },
-      ],
+      $or: [{ name: regex }, { email: regex }, { phone: regex }],
     })
       .select('_id')
       .lean();
@@ -376,8 +380,8 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
     }
 
     filter.$or = [
-      { title: { $regex: search, $options: 'i' } },
-      { description: { $regex: search, $options: 'i' } },
+      { title: regex },
+      { description: regex },
       ...(matchingTenantIds.length > 0 ? [{ tenantId: { $in: matchingTenantIds } }] : []),
     ];
   }

@@ -16,6 +16,7 @@ import {
   badRequest,
   conflict,
   safeFilter,
+  safeRegexFilter,
 } from '../lib/routeUtils.js';
 
 // ── Zod Schemas ──────────────────────────────────────────
@@ -130,13 +131,13 @@ router.get('/', authGuard, async (c) => {
   const floorId = c.req.query('floorId');
   const sharingType = c.req.query('sharingType');
   const isActive = c.req.query('isActive');
-  const roomNumber = c.req.query('roomNumber');
+  const roomNumber = c.req.query('roomNumber')?.trim();
 
   const filter: Record<string, unknown> = {};
   if (floorId) filter.floorId = floorId;
   if (sharingType) filter.sharingType = Number(sharingType);
   if (isActive !== undefined) filter.isActive = isActive === 'true';
-  if (roomNumber) filter.roomNumber = { $regex: roomNumber, $options: 'i' };
+  if (roomNumber) filter.roomNumber = safeRegexFilter(roomNumber);
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const orderParam = c.req.query('order') ?? 'desc';

@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, parsePagination, conflict } from '../lib/routeUtils.js';
+import { notFound, parsePagination, conflict, safeRegexFilter } from '../lib/routeUtils.js';
 import { DailyMenu } from '../models/dailyMenu.js';
 import { todayInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -87,13 +87,13 @@ menus.get('/', authGuard, async (c) => {
       const d = new Date(parsed);
       const dateStr = d.toISOString().slice(0, 10);
       filter.date = dateStr;
-    } else {
-      const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    } else if (trimmed) {
+      const regex = safeRegexFilter(trimmed);
       filter.$or = [
-        { 'meals.breakfast.name': { $regex: escaped, $options: 'i' } },
-        { 'meals.lunch.name': { $regex: escaped, $options: 'i' } },
-        { 'meals.dinner.name': { $regex: escaped, $options: 'i' } },
-        { 'meals.snacks.name': { $regex: escaped, $options: 'i' } },
+        { 'meals.breakfast.name': regex },
+        { 'meals.lunch.name': regex },
+        { 'meals.dinner.name': regex },
+        { 'meals.snacks.name': regex },
       ];
     }
   }

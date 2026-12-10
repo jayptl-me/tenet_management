@@ -7,7 +7,14 @@ import { Guardian } from '../models/guardian.js';
 import { User } from '../models/user.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
+import {
+  parsePagination,
+  parseId,
+  notFound,
+  badRequest,
+  safeFilter,
+  safeRegexFilter,
+} from '../lib/routeUtils.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { todayInTZ, currentHourInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -337,7 +344,7 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
 
   // Resolve search by tenant name (same pattern as meals feedback / tenants)
   if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
+    const users = await User.find(safeFilter({ name: safeRegexFilter(search) }))
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);

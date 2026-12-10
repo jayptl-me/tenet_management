@@ -36,6 +36,7 @@ import {
   badRequest,
   AppError,
   safeFilter,
+  safeRegexFilter,
 } from '../lib/routeUtils.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import { getPgUpiConfig } from '../lib/upi.js';
@@ -383,7 +384,7 @@ router.get('/', authGuard, adminOnly, async (c) => {
     const f: Record<string, unknown> = { roomId: { $in: roomIds } };
     if (isActive !== undefined) f.isActive = isActive === 'true';
     if (search) {
-      const users = await User.find({ name: { $regex: search, $options: 'i' } })
+      const users = await User.find({ name: safeRegexFilter(search) })
         .select('_id')
         .lean();
       f.userId = { $in: users.map((u) => u._id) };
@@ -400,7 +401,7 @@ router.get('/', authGuard, adminOnly, async (c) => {
       Tenant.countDocuments(safeFilter(f)),
     ]);
   } else if (search) {
-    const users = await User.find({ name: { $regex: search, $options: 'i' } })
+    const users = await User.find({ name: safeRegexFilter(search) })
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);

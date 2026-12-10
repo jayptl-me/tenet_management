@@ -4,7 +4,14 @@ import { z } from 'zod';
 import type { PipelineStage } from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  safeRegexFilter,
+} from '../lib/routeUtils.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
 import { User } from '../models/user.js';
@@ -284,11 +291,11 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
   const rating = c.req.query('rating');
   if (rating) filter.rating = Number(rating);
 
-  const search = c.req.query('search');
+  const search = c.req.query('search')?.trim();
 
   // Resolve search by tenant name (same pattern as tenants route)
   if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
+    const users = await User.find(safeFilter({ name: safeRegexFilter(search) }))
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);

@@ -3,7 +3,14 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  safeRegexFilter,
+} from '../lib/routeUtils.js';
 import { Visitor } from '../models/visitor.js';
 import { Tenant } from '../models/tenant.js';
 import mongoose from 'mongoose';
@@ -148,10 +155,8 @@ visitors.get('/', authGuard, adminOnly, async (c) => {
 
   const search = c.req.query('search')?.trim();
   if (search) {
-    filter.$or = [
-      { visitorName: { $regex: search, $options: 'i' } },
-      { visitorPhone: { $regex: search, $options: 'i' } },
-    ];
+    const regex = safeRegexFilter(search);
+    filter.$or = [{ visitorName: regex }, { visitorPhone: regex }];
   }
 
   const pagination = parsePagination(c);
