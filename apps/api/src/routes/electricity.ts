@@ -15,6 +15,7 @@ import { Payment } from '../models/payment.js';
 import { generateSingleInvoice } from '../services/invoice.service.js';
 import { createNotification } from '../services/notification.service.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { withTransaction } from '../lib/transaction.js';
 import { logger } from '../lib/logger.js';
 
 // ── Domain error helpers (real codes so FE errorParser can map them) ──
@@ -695,77 +696,87 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid bill ID');
 
-  const billRaw = await (ElectricityBill.findById(id).lean() as unknown);
-  if (!billRaw) return notFound(c, 'Electricity bill');
+  const { month, distributed, created, updated, notificationsToSend } = await withTransaction(
+    async (session) => {
+      const billRaw = await (ElectricityBill.findById(id).session(session).lean() as unknown);
+      if (!billRaw) return notFound(c, 'Electricity bill');
 
-  const bill = billRaw as Record<string, unknown>;
-  if (bill.status !== 'finalized') {
-    throw billNotFinalizedError();
-  }
-
-  // Atomic distribute claim: flip finalized -> distributed upfront so a second
-  // concurrent distribute cannot double-charge invoices. If any tenant path
-  // errors, roll the status back to finalized so the retry loop stays available.
-  const claim = await ElectricityBill.findOneAndUpdate(
-    { _id: id, status: 'finalized' },
-    { status: 'distributed' },
-  ).lean();
-  if (!claim) {
-    throw billNotFinalizedError();
-  }
-
-  const roomEntries = (bill.roomEntries as Array<Record<string, unknown>>) ?? [];
-  const month = bill.month as string;
-  let distributed = 0;
-  let created = 0;
-  let updated = 0;
-  let errors = 0;
-
-  for (const entry of roomEntries) {
-    try {
-      const roomIdRaw = entry.roomId;
-      const roomId =
-        typeof roomIdRaw === 'object' && roomIdRaw !== null && '_id' in (roomIdRaw as object)
-          ? String((roomIdRaw as { _id: unknown })._id)
-          : String(roomIdRaw ?? '');
-
-      if (!roomId || !mongoose.Types.ObjectId.isValid(roomId)) {
-        errors++;
-        continue;
+      const bill = billRaw as Record<string, unknown>;
+      if (bill.status !== 'finalized') {
+        throw billNotFinalizedError();
       }
 
-      // ELEC-P1-1: use same date-windowed room occupants as calculateElectricityShare
-      // (not merely isActive today) so distribute and invoice generate stay aligned.
-      const [year, monthNum] = String(month).split('-').map(Number);
-      const lastDayOfMonth = new Date(year!, monthNum!, 0).getDate();
-      const monthEnd = new Date(`${month}-${String(lastDayOfMonth).padStart(2, '0')}`);
-      const monthStart = new Date(`${month}-01`);
-
-      const tenants = await Tenant.find(
-        safeFilter({
-          roomId: new mongoose.Types.ObjectId(roomId),
-          isActive: true,
-          moveInDate: { $lte: monthEnd },
-          $or: [{ moveOutDate: { $gte: monthStart } }, { moveOutDate: null }],
-        }),
+      // Atomic distribute claim inside the transaction: flip finalized -> distributed
+      // so concurrent distribute calls cannot double-charge invoices.
+      const claim = await ElectricityBill.findOneAndUpdate(
+        { _id: id, status: 'finalized' },
+        { status: 'distributed' },
+        { session },
       ).lean();
+      if (!claim) {
+        throw billNotFinalizedError();
+      }
 
-      if (tenants.length === 0) continue;
+      const roomEntries = (bill.roomEntries as Array<Record<string, unknown>>) ?? [];
+      const billMonth = bill.month as string;
+      let distributedCount = 0;
+      let createdCount = 0;
+      let updatedCount = 0;
+      const pendingNotifications: Array<{
+        userId: string;
+        tenantId: string;
+        sharePerTenant: number;
+      }> = [];
 
-      const sharePerTenant =
-        Math.round((((entry.amount as number) ?? 0) / tenants.length) * 100) / 100;
-      const elecLabel = `Electricity Charges — ${month}`;
+      for (const entry of roomEntries) {
+        const roomIdRaw = entry.roomId;
+        const roomId =
+          typeof roomIdRaw === 'object' && roomIdRaw !== null && '_id' in (roomIdRaw as object)
+            ? String((roomIdRaw as { _id: unknown })._id)
+            : String(roomIdRaw ?? '');
 
-      for (const tenant of tenants) {
-        const tenantDoc = tenant as unknown as Record<string, unknown>;
-        const tenantId = String(tenantDoc._id ?? '');
-        try {
+        if (!roomId || !mongoose.Types.ObjectId.isValid(roomId)) {
+          throw new AppError(
+            'Electricity bill contains an invalid room reference',
+            400,
+            'INVALID_ROOM_ID',
+          );
+        }
+
+        // ELEC-P1-1: use same date-windowed room occupants as calculateElectricityShare
+        // (not merely isActive today) so distribute and invoice generate stay aligned.
+        const [year, monthNum] = String(billMonth).split('-').map(Number);
+        const lastDayOfMonth = new Date(year!, monthNum!, 0).getDate();
+        const monthEnd = new Date(`${billMonth}-${String(lastDayOfMonth).padStart(2, '0')}`);
+        const monthStart = new Date(`${billMonth}-01`);
+
+        const tenants = await Tenant.find(
+          safeFilter({
+            roomId: new mongoose.Types.ObjectId(roomId),
+            isActive: true,
+            moveInDate: { $lte: monthEnd },
+            $or: [{ moveOutDate: { $gte: monthStart } }, { moveOutDate: null }],
+          }),
+        )
+          .session(session)
+          .lean();
+
+        if (tenants.length === 0) continue;
+
+        const sharePerTenant =
+          Math.round((((entry.amount as number) ?? 0) / tenants.length) * 100) / 100;
+        const elecLabel = `Electricity Charges — ${billMonth}`;
+
+        for (const tenant of tenants) {
+          const tenantDoc = tenant as unknown as Record<string, unknown>;
+          const tenantId = String(tenantDoc._id ?? '');
+
           const existing = await Invoice.findOne(
             safeFilter({
               tenantId: new mongoose.Types.ObjectId(tenantId),
-              month,
+              month: billMonth,
             }),
-          );
+          ).session(session);
 
           if (existing) {
             // Never rewrite cancelled invoices; skip paid invoices that already include
@@ -782,7 +793,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
               );
 
             if (existing.status === 'paid' && alreadyHasElec) {
-              // Settled and already charged — do not mutate.
+              // Settled and already charged -- do not mutate.
               continue;
             }
 
@@ -796,7 +807,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
             }
             existing.lineItems = items;
             // pre-save recomputes totalAmount
-            await existing.save();
+            await existing.save({ session });
 
             // Re-sync open pending obligation to remaining balance
             const paidAgg = await Payment.aggregate([
@@ -807,7 +818,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
                 },
               },
               { $group: { _id: null, total: { $sum: '$amount' } } },
-            ]);
+            ]).session(session);
             const alreadyPaid = (paidAgg[0]?.total as number) ?? 0;
             const residual = Math.max(0, existing.totalAmount - alreadyPaid);
 
@@ -816,25 +827,23 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
                 invoiceId: existing._id,
                 status: { $in: ['pending', 'pending_verification'] },
               }),
-            );
+            ).session(session);
             if (openPending) {
               openPending.amount = residual;
-              await openPending.save();
+              await openPending.save({ session });
             } else if (residual > 0.01) {
               // Open residual pending for unpaid/partial, or when paid invoice total grew
               // after electricity was added (status will flip to partial below).
-              type CreateFn = (doc: Record<string, unknown>) => Promise<unknown>;
-              const paymentCreate = Payment.create.bind(Payment) as unknown as CreateFn;
-              await paymentCreate({
+              await new Payment({
                 tenantId: existing.tenantId,
                 invoiceId: existing._id,
                 amount: residual,
                 type: 'rent',
                 method: 'upi',
                 status: 'pending',
-                month,
+                month: billMonth,
                 dueDate: existing.dueDate ?? new Date(),
-              });
+              }).save({ session });
             }
 
             // Refresh invoice status from payments
@@ -845,57 +854,59 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
             } else if (existing.status === 'paid' || existing.status === 'partial') {
               existing.status = 'sent';
             }
-            await existing.save();
+            await existing.save({ session });
 
-            updated++;
-            distributed++;
+            updatedCount++;
+            distributedCount++;
 
-            // ELEC-P1-2: Dispatch mobile push notification to resident
             if (tenantDoc.userId) {
-              createNotification({
-                targetType: 'individual',
-                targetIds: [String(tenantDoc.userId)],
-                title: `Electricity Bill -- ${month}`,
-                body: `Your electricity charge of INR ${sharePerTenant.toLocaleString('en-IN')} for ${month} has been added to your monthly invoice.`,
-                type: 'electricity_bill',
-                data: { month, billId: id, amount: String(sharePerTenant) },
-              }).catch((notifErr) => {
-                logger.error({ notifErr, tenantId, month }, 'Electricity notification failed');
+              pendingNotifications.push({
+                userId: String(tenantDoc.userId),
+                tenantId,
+                sharePerTenant,
               });
             }
           } else {
-            await generateSingleInvoice({ tenantId, month });
-            created++;
-            distributed++;
+            await generateSingleInvoice({ tenantId, month: billMonth }, session);
+            createdCount++;
+            distributedCount++;
 
-            // ELEC-P1-2: Dispatch mobile push notification to resident
             if (tenantDoc.userId) {
-              createNotification({
-                targetType: 'individual',
-                targetIds: [String(tenantDoc.userId)],
-                title: `Electricity Bill -- ${month}`,
-                body: `Your electricity charge of INR ${sharePerTenant.toLocaleString('en-IN')} for ${month} has been added to your monthly invoice.`,
-                type: 'electricity_bill',
-                data: { month, billId: id, amount: String(sharePerTenant) },
-              }).catch((notifErr) => {
-                logger.error({ notifErr, tenantId, month }, 'Electricity notification failed');
+              pendingNotifications.push({
+                userId: String(tenantDoc.userId),
+                tenantId,
+                sharePerTenant,
               });
             }
           }
-        } catch (err) {
-          logger.error({ err, tenantId, month }, 'Electricity distribute tenant failed');
-          errors++;
         }
       }
-    } catch (err) {
-      logger.error({ err }, 'Electricity distribute room failed');
-      errors++;
-    }
-  }
 
-  // Roll the claim back when any tenant path failed so admins can retry.
-  if (errors > 0) {
-    await ElectricityBill.findByIdAndUpdate(id, { status: 'finalized' });
+      return {
+        month: billMonth,
+        distributed: distributedCount,
+        created: createdCount,
+        updated: updatedCount,
+        notificationsToSend: pendingNotifications,
+      };
+    },
+  );
+
+  // ELEC-P1-2: Dispatch mobile push notifications to residents only after commit
+  for (const notif of notificationsToSend) {
+    createNotification({
+      targetType: 'individual',
+      targetIds: [notif.userId],
+      title: `Electricity Bill -- ${month}`,
+      body: `Your electricity charge of INR ${notif.sharePerTenant.toLocaleString('en-IN')} for ${month} has been added to your monthly invoice.`,
+      type: 'electricity_bill',
+      data: { month, billId: id, amount: String(notif.sharePerTenant) },
+    }).catch((notifErr) => {
+      logger.error(
+        { notifErr, tenantId: notif.tenantId, month },
+        'Electricity notification failed',
+      );
+    });
   }
 
   const user = c.get('user');
@@ -905,33 +916,30 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
     resource: 'electricity',
     resourceId: id,
     details: {
-      status: errors === 0 ? 'distributed' : 'partially_distributed',
+      status: 'distributed',
       month,
       distributed,
       created,
       updated,
-      errors,
+      errors: 0,
     },
   });
 
   logger.info(
-    { billId: id, month, distributed, created, updated, errors },
+    { billId: id, month, distributed, created, updated, errors: 0 },
     'Electricity bill distributed',
   );
 
   return c.json({
     success: true,
     data: {
-      message:
-        errors > 0
-          ? `Distribution partial. ${distributed} tenant(s): ${updated} invoices updated, ${created} generated, ${errors} errors. Bill left as finalized.`
-          : `Distribution complete. ${distributed} tenant(s): ${updated} invoices updated, ${created} generated.`,
+      message: `Distribution complete. ${distributed} tenant(s): ${updated} invoices updated, ${created} generated.`,
       distributed,
       created,
       updated,
-      errors,
+      errors: 0,
       month,
-      fullyDistributed: errors === 0,
+      fullyDistributed: true,
     },
   });
 });

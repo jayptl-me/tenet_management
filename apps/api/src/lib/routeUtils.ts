@@ -67,18 +67,18 @@ export function safeFilter<T extends Record<string, unknown>>(filter: T): Record
 }
 
 // ── Error Helpers (use new error classes for better UX) ─
-export function notFound(c: Context, resource: string) {
+export function notFound(c: Context, resource: string): never {
   throw new ResourceNotFoundError(resource);
 }
 
-export function badRequest(c: Context, message: string, _code = 'BAD_REQUEST') {
+export function badRequest(c: Context, message: string, _code = 'BAD_REQUEST'): never {
   throw new ValidationError(message);
 }
 
-export function conflict(c: Context, message: string, _code = 'CONFLICT') {
+export function conflict(c: Context, message: string, _code = 'CONFLICT'): never {
   throw new ConflictError(message);
 }
 
-export function featureDisabled(c: Context, feature: string) {
+export function featureDisabled(c: Context, feature: string): never {
   throw new FeatureDisabledError(feature);
 }

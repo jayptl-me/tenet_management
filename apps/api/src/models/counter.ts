@@ -1,4 +1,4 @@
-import { Schema, model, type Model } from 'mongoose';
+import { Schema, model, type ClientSession, type Model } from 'mongoose';
 
 export interface ICounterDocument {
   _id: string;
@@ -13,17 +13,17 @@ const counterSchema = new Schema<ICounterDocument>({
 export const Counter: Model<ICounterDocument> = model<ICounterDocument>('Counter', counterSchema);
 
 /**
- * Atomic increment — returns next sequence as padded invoice number.
+ * Atomic increment -- returns next sequence as padded invoice number.
  * Format: INV-YYYYMM-NNN
  */
-export async function nextInvoiceNumber(month: string): Promise<string> {
+export async function nextInvoiceNumber(month: string, session?: ClientSession): Promise<string> {
   const yearMonth = month.replace('-', '');
   const counterId = `invoice-${yearMonth}`;
 
   const doc = await Counter.findByIdAndUpdate(
     counterId,
     { $inc: { seq: 1 } },
-    { returnDocument: 'after', upsert: true },
+    { returnDocument: 'after', upsert: true, ...(session ? { session } : {}) },
   );
 
   if (!doc) {

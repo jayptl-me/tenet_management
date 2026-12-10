@@ -6,7 +6,15 @@ import ReactPDF from '@react-pdf/renderer';
 import React from 'react';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  AppError,
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+} from '../lib/routeUtils.js';
+import { withTransaction } from '../lib/transaction.js';
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';
@@ -533,129 +541,125 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
   const body = c.req.valid('json');
   const adminId = c.get('user').sub;
 
-  const invoice = await Invoice.findById(id);
-  if (!invoice) return notFound(c, 'Invoice');
+  const updatedMeta = await withTransaction(async (session) => {
+    const invoice = await Invoice.findById(id).session(session);
+    if (!invoice) return notFound(c, 'Invoice');
 
-  const currentStatus = invoice.status;
-  if (currentStatus === 'paid') {
-    return badRequest(c, 'Paid invoices cannot be edited', 'INVOICE_LOCKED');
-  }
-  if (currentStatus === 'cancelled') {
-    if (body.status !== 'draft' && body.status !== 'sent') {
-      return badRequest(
-        c,
-        'Cancelled invoices can only be reopened to draft or sent',
-        'INVALID_STATUS_TRANSITION',
-      );
+    const currentStatus = invoice.status;
+    if (currentStatus === 'paid') {
+      return badRequest(c, 'Paid invoices cannot be edited', 'INVOICE_LOCKED');
     }
-  } else if (
-    currentStatus !== 'draft' &&
-    currentStatus !== 'sent' &&
-    currentStatus !== 'partial' &&
-    currentStatus !== 'overdue'
-  ) {
-    return badRequest(c, `Cannot edit invoice with status "${currentStatus}"`, 'INVOICE_LOCKED');
-  }
+    if (currentStatus === 'cancelled') {
+      if (body.status !== 'draft' && body.status !== 'sent') {
+        return badRequest(
+          c,
+          'Cancelled invoices can only be reopened to draft or sent',
+          'INVALID_STATUS_TRANSITION',
+        );
+      }
+    } else if (
+      currentStatus !== 'draft' &&
+      currentStatus !== 'sent' &&
+      currentStatus !== 'partial' &&
+      currentStatus !== 'overdue'
+    ) {
+      return badRequest(c, `Cannot edit invoice with status "${currentStatus}"`, 'INVOICE_LOCKED');
+    }
 
-  // Cancelling an invoice that still carries a remaining balance would
-  // silently erase dues — collect payment first or adjust amounts instead.
-  if (body.status === 'cancelled' && currentStatus !== 'cancelled') {
-    const remaining = await getInvoiceBalance(id, invoice.totalAmount ?? 0);
-    if (remaining > 0.001) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            code: 'INVOICE_HAS_BALANCE',
-            message: `Cannot cancel: invoice still has ₹${remaining.toLocaleString('en-IN')} outstanding.`,
+    // Cancelling an invoice that still carries a remaining balance would
+    // silently erase dues -- collect payment first or adjust amounts instead.
+    if (body.status === 'cancelled' && currentStatus !== 'cancelled') {
+      const remaining = await getInvoiceBalance(id, invoice.totalAmount ?? 0, session);
+      if (remaining > 0.001) {
+        throw new AppError(
+          `Cannot cancel: invoice still has ₹${remaining.toLocaleString('en-IN')} outstanding.`,
+          409,
+          'INVOICE_HAS_BALANCE',
+        );
+      }
+    }
+
+    // -- Duplicate check: month + tenantId --
+    if (body.month !== undefined || body.tenantId !== undefined) {
+      const checkMonth = body.month ?? invoice.month;
+      const checkTenantId = body.tenantId ?? String(invoice.tenantId);
+      const exists = await Invoice.findOne(
+        safeFilter({
+          tenantId: new mongoose.Types.ObjectId(checkTenantId),
+          month: checkMonth,
+          _id: { $ne: invoice._id },
+        }),
+      ).session(session);
+      if (exists) {
+        throw new AppError(
+          'An invoice already exists for this tenant and month.',
+          409,
+          'DUPLICATE_INVOICE',
+        );
+      }
+    }
+
+    if (body.rentAmount !== undefined) invoice.rentAmount = body.rentAmount;
+    if (body.electricityAmount !== undefined) invoice.electricityAmount = body.electricityAmount;
+    if (body.otherCharges !== undefined) invoice.otherCharges = body.otherCharges;
+    if (body.lineItems !== undefined) invoice.lineItems = body.lineItems;
+    if (body.dueDate !== undefined) invoice.dueDate = new Date(body.dueDate);
+    if (body.status !== undefined) invoice.status = body.status;
+
+    // When amounts change without explicit lineItems, rebuild line items so PDF stays in sync
+    if (
+      body.lineItems === undefined &&
+      (body.rentAmount !== undefined ||
+        body.electricityAmount !== undefined ||
+        body.otherCharges !== undefined)
+    ) {
+      const items: Array<{ description: string; amount: number }> = [
+        { description: 'Monthly Rent', amount: invoice.rentAmount },
+      ];
+      if (invoice.electricityAmount > 0) {
+        items.push({ description: 'Electricity', amount: invoice.electricityAmount });
+      }
+      if (invoice.otherCharges > 0) {
+        items.push({ description: 'Other Charges', amount: invoice.otherCharges });
+      }
+      invoice.lineItems = items;
+    }
+
+    // pre-save recomputes totalAmount
+    await invoice.save({ session });
+
+    // Re-sync pending obligation amount if not paid/cancelled
+    if (invoice.status !== 'paid' && invoice.status !== 'cancelled') {
+      const openPending = await Payment.findOne(
+        safeFilter({
+          invoiceId: invoice._id,
+          status: { $in: ['pending', 'pending_verification'] },
+        }),
+      ).session(session);
+      if (openPending) {
+        const paidSum = await Payment.aggregate([
+          {
+            $match: {
+              invoiceId: invoice._id,
+              status: 'paid',
+            },
           },
-        },
-        409,
-      );
+          { $group: { _id: null, total: { $sum: '$amount' } } },
+        ]).session(session);
+        const alreadyPaid = (paidSum[0]?.total as number) ?? 0;
+        const residual = Math.max(0, invoice.totalAmount - alreadyPaid);
+        openPending.amount = residual;
+        if (invoice.dueDate) openPending.dueDate = invoice.dueDate;
+        await openPending.save({ session });
+      }
     }
-  }
 
-  // ── Duplicate check: month + tenantId ──
-  if (body.month !== undefined || body.tenantId !== undefined) {
-    const checkMonth = body.month ?? invoice.month;
-    const checkTenantId = body.tenantId ?? String(invoice.tenantId);
-    const exists = await Invoice.findOne(
-      safeFilter({
-        tenantId: new mongoose.Types.ObjectId(checkTenantId),
-        month: checkMonth,
-        _id: { $ne: invoice._id },
-      }),
-    );
-    if (exists) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            code: 'DUPLICATE_INVOICE',
-            message: 'An invoice already exists for this tenant and month.',
-          },
-        },
-        409,
-      );
-    }
-  }
+    return {
+      status: invoice.status,
+      totalAmount: invoice.totalAmount,
+    };
+  });
 
-  if (body.rentAmount !== undefined) invoice.rentAmount = body.rentAmount;
-  if (body.electricityAmount !== undefined) invoice.electricityAmount = body.electricityAmount;
-  if (body.otherCharges !== undefined) invoice.otherCharges = body.otherCharges;
-  if (body.lineItems !== undefined) invoice.lineItems = body.lineItems;
-  if (body.dueDate !== undefined) invoice.dueDate = new Date(body.dueDate);
-  if (body.status !== undefined) invoice.status = body.status;
-
-  // When amounts change without explicit lineItems, rebuild line items so PDF stays in sync
-  if (
-    body.lineItems === undefined &&
-    (body.rentAmount !== undefined ||
-      body.electricityAmount !== undefined ||
-      body.otherCharges !== undefined)
-  ) {
-    const items: Array<{ description: string; amount: number }> = [
-      { description: 'Monthly Rent', amount: invoice.rentAmount },
-    ];
-    if (invoice.electricityAmount > 0) {
-      items.push({ description: 'Electricity', amount: invoice.electricityAmount });
-    }
-    if (invoice.otherCharges > 0) {
-      items.push({ description: 'Other Charges', amount: invoice.otherCharges });
-    }
-    invoice.lineItems = items;
-  }
-
-  // pre-save recomputes totalAmount
-  await invoice.save();
-
-  // Re-sync pending obligation amount if not paid/cancelled
-  if (invoice.status !== 'paid' && invoice.status !== 'cancelled') {
-    const openPending = await Payment.findOne(
-      safeFilter({
-        invoiceId: invoice._id,
-        status: { $in: ['pending', 'pending_verification'] },
-      }),
-    );
-    if (openPending) {
-      const paidSum = await Payment.aggregate([
-        {
-          $match: {
-            invoiceId: invoice._id,
-            status: 'paid',
-          },
-        },
-        { $group: { _id: null, total: { $sum: '$amount' } } },
-      ]);
-      const alreadyPaid = (paidSum[0]?.total as number) ?? 0;
-      const residual = Math.max(0, invoice.totalAmount - alreadyPaid);
-      openPending.amount = residual;
-      if (invoice.dueDate) openPending.dueDate = invoice.dueDate;
-      await openPending.save();
-    }
-  }
-
-  const { writeAuditLog } = await import('../lib/write-audit-log.js');
   await writeAuditLog({
     userId: adminId,
     action: 'update',
@@ -663,8 +667,8 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
     resourceId: id,
     details: {
       fields: Object.keys(body),
-      status: invoice.status,
-      totalAmount: invoice.totalAmount,
+      status: updatedMeta.status,
+      totalAmount: updatedMeta.totalAmount,
     },
   });
 
@@ -748,46 +752,40 @@ invoices.delete('/:id', authGuard, adminOnly, async (c) => {
   if (!id) return badRequest(c, 'Invalid invoice ID');
   const user = c.get('user');
 
-  const invoice = await Invoice.findById(id).lean();
-  if (!invoice) return notFound(c, 'Invoice');
+  const invoiceRecord = await withTransaction(async (session) => {
+    const invoice = await Invoice.findById(id).session(session).lean();
+    if (!invoice) return notFound(c, 'Invoice');
 
-  const invoiceRecord = invoice as unknown as Record<string, unknown>;
+    const record = invoice as unknown as Record<string, unknown>;
 
-  // Prevent deletion of paid invoices
-  if (invoiceRecord.status === 'paid') {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'INVOICE_PAID', message: 'Cannot delete paid invoices.' },
-      },
-      422,
+    // Prevent deletion of paid invoices
+    if (record.status === 'paid') {
+      throw new AppError('Cannot delete paid invoices.', 422, 'INVOICE_PAID');
+    }
+
+    // Prevent deletion of invoices with any paid payment records (ledger integrity)
+    const paidPayments = await Payment.countDocuments(
+      safeFilter({ invoiceId: new mongoose.Types.ObjectId(id), status: 'paid' }),
+    ).session(session);
+    if (paidPayments > 0) {
+      throw new AppError(
+        `Cannot delete invoice with ${paidPayments} paid payment(s). Accounting records cannot be purged.`,
+        409,
+        'INVOICE_HAS_PAID_PAYMENTS',
+      );
+    }
+
+    // Delete all linked payments first
+    await Payment.deleteMany(
+      safeFilter({ invoiceId: new mongoose.Types.ObjectId(id) } as Record<string, unknown>),
+      { session },
     );
-  }
+    await Invoice.findByIdAndDelete(id, { session });
 
-  // Prevent deletion of invoices with any paid payment records (ledger integrity)
-  const paidPayments = await Payment.countDocuments(
-    safeFilter({ invoiceId: new mongoose.Types.ObjectId(id), status: 'paid' }),
-  );
-  if (paidPayments > 0) {
-    return c.json(
-      {
-        success: false,
-        error: {
-          code: 'INVOICE_HAS_PAID_PAYMENTS',
-          message: `Cannot delete invoice with ${paidPayments} paid payment(s). Accounting records cannot be purged.`,
-        },
-      },
-      409,
-    );
-  }
+    return record;
+  });
 
-  // Delete all linked payments first
-  await Payment.deleteMany(
-    safeFilter({ invoiceId: new mongoose.Types.ObjectId(id) } as Record<string, unknown>),
-  );
-  await Invoice.findByIdAndDelete(id);
-
-  writeAuditLog({
+  await writeAuditLog({
     userId: user.sub,
     action: 'delete',
     resource: 'invoice',

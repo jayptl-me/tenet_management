@@ -12,6 +12,7 @@ import logger from './logger.js';
 import { env } from './env.js';
 
 let isConnected = false;
+let memoryReplSet: { stop: () => Promise<boolean> } | null = null;
 
 export function isDatabaseConnected(): boolean {
   return isConnected && mongoose.connection.readyState === 1;
@@ -67,14 +68,17 @@ export async function connectDatabase(): Promise<void> {
   }
 
   if (process.env.NODE_ENV === 'development') {
-    logger.warn('Remote Atlas MongoDB unavailable. Starting local MongoMemoryServer fallback...');
+    logger.warn('Remote Atlas MongoDB unavailable. Starting local MongoMemoryReplSet fallback...');
     try {
-      const { MongoMemoryServer } = await import('mongodb-memory-server');
-      const mongod = await MongoMemoryServer.create();
+      const { MongoMemoryReplSet } = await import('mongodb-memory-server');
+      const mongod = await MongoMemoryReplSet.create({
+        replSet: { count: 1, storageEngine: 'wiredTiger' },
+      });
+      memoryReplSet = mongod;
       const uri = mongod.getUri();
       await mongoose.connect(uri);
       isConnected = true;
-      logger.info({ uri }, 'Local MongoMemoryServer connected successfully');
+      logger.info({ uri }, 'Local MongoMemoryReplSet connected successfully');
 
       // Auto-seed admin user and config in memory server
       const { User } = await import('../models/user.js');
@@ -109,7 +113,7 @@ export async function connectDatabase(): Promise<void> {
 
       return;
     } catch (memErr: unknown) {
-      logger.error({ err: memErr }, 'MongoMemoryServer fallback failed');
+      logger.error({ err: memErr }, 'MongoMemoryReplSet fallback failed');
     }
   }
 
@@ -119,6 +123,10 @@ export async function connectDatabase(): Promise<void> {
 export async function disconnectDatabase(): Promise<void> {
   if (!isConnected) return;
   await mongoose.disconnect();
+  if (memoryReplSet) {
+    await memoryReplSet.stop();
+    memoryReplSet = null;
+  }
   isConnected = false;
   logger.info('MongoDB disconnected');
 }

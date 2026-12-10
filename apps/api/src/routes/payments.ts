@@ -4,7 +4,15 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  AppError,
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+} from '../lib/routeUtils.js';
+import { withTransaction } from '../lib/transaction.js';
 import { Payment } from '../models/payment.js';
 import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
@@ -35,26 +43,11 @@ function resolveInvoiceDueDate(invoice: Record<string, unknown>): Date {
   return dueDateForMonth(String(invoice.month ?? ''));
 }
 
-// ── Cast helpers (Mongoose 9) ───────────────────────────
-type CreateFn = (doc: Record<string, unknown>) => Promise<unknown>;
-type FindFn = (filter: Record<string, unknown>) => Promise<unknown[]>;
-type FindOneFn = (filter: Record<string, unknown>) => Promise<unknown>;
-type CountFn = (filter: Record<string, unknown>) => Promise<number>;
-type AggregateFn = (pipeline: unknown[]) => Promise<unknown[]>;
-
-const paymentFind = Payment.find.bind(Payment) as unknown as FindFn;
-const paymentFindOne = Payment.findOne.bind(Payment) as unknown as FindOneFn;
-const paymentCreate = Payment.create.bind(Payment) as unknown as CreateFn;
-const paymentAggregate = Payment.aggregate.bind(Payment) as unknown as AggregateFn;
-const paymentCountDocs = Payment.countDocuments.bind(Payment) as unknown as CountFn;
-const invoiceFindOne = Invoice.findOne.bind(Invoice) as unknown as FindOneFn;
-const tenantFindOne = Tenant.findOne.bind(Tenant) as unknown as FindOneFn;
-
 const payments = new Hono();
 
 /**
  * Payment month summary (collected / expected / pending).
- * Exported so tests drive the same `paymentAggregate` binding as GET /payments/summary.
+ * Exported so tests drive the same `Payment.aggregate` query as GET /payments/summary.
  */
 export async function getPaymentsMonthSummary(currentMonth: string): Promise<{
   month: string;
@@ -63,11 +56,11 @@ export async function getPaymentsMonthSummary(currentMonth: string): Promise<{
   pending: number;
 }> {
   const [paidAgg, expectedAgg] = await Promise.all([
-    paymentAggregate([
+    Payment.aggregate([
       { $match: { status: 'paid', month: currentMonth } },
       { $group: { _id: null, total: { $sum: '$amount' } } },
     ]),
-    paymentAggregate([
+    Payment.aggregate([
       { $match: { month: currentMonth, status: { $ne: 'cancelled' } } },
       { $group: { _id: null, total: { $sum: '$amount' } } },
     ]),
@@ -226,7 +219,7 @@ payments.get('/', authGuard, adminOnly, async (c) => {
       })
       .populate('invoiceId')
       .lean() as unknown,
-    paymentCountDocs(filter as Record<string, unknown>),
+    Payment.countDocuments(filter as Record<string, unknown>),
   ]);
 
   return c.json({
@@ -243,7 +236,7 @@ payments.get('/status-counts', authGuard, adminOnly, async (c) => {
   const match: Record<string, unknown> = {};
   if (month) match.month = month;
 
-  const agg = await paymentAggregate([
+  const agg = await Payment.aggregate([
     ...(Object.keys(match).length > 0 ? [{ $match: match }] : []),
     { $group: { _id: '$status', count: { $sum: 1 } } },
   ]);
@@ -303,11 +296,11 @@ payments.get('/trend', authGuard, adminOnly, async (c) => {
     monthKeys.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   }
 
-  const collectedAgg = (await paymentAggregate([
+  const collectedAgg = (await Payment.aggregate([
     { $match: { status: 'paid', month: { $in: monthKeys } } },
     { $group: { _id: '$month', total: { $sum: '$amount' } } },
   ])) as Array<Record<string, unknown>>;
-  const expectedAgg = (await paymentAggregate([
+  const expectedAgg = (await Payment.aggregate([
     { $match: { month: { $in: monthKeys }, status: { $ne: 'cancelled' } } },
     { $group: { _id: '$month', total: { $sum: '$amount' } } },
   ])) as Array<Record<string, unknown>>;
@@ -327,10 +320,10 @@ payments.get('/trend', authGuard, adminOnly, async (c) => {
 // ── GET /payments/my ────────────────────────────────────
 payments.get('/my', authGuard, tenantOnly, async (c) => {
   const userId = c.get('user').sub;
-  const tenantRaw = await tenantFindOne(safeFilter({ userId }));
+  const tenantRaw = await Tenant.findOne(safeFilter({ userId }));
   if (!tenantRaw) return notFound(c, 'Tenant profile');
 
-  const tenant = tenantRaw as Record<string, unknown>;
+  const tenant = tenantRaw as unknown as Record<string, unknown>;
   const data = await (Payment.find(safeFilter({ tenantId: tenant._id }))
     .sort({ createdAt: -1 } as Record<string, 1 | -1>)
     .populate({
@@ -366,138 +359,147 @@ payments.post(
       return badRequest(c, 'Invalid tenantId or invoiceId');
     }
 
-    const invoiceRaw = await invoiceFindOne(
-      safeFilter({ _id: new mongoose.Types.ObjectId(body.invoiceId) }),
-    );
-    if (!invoiceRaw) return notFound(c, 'Invoice');
-
-    const invoice = invoiceRaw as Record<string, unknown>;
-    const invoiceTenantId = String(invoice.tenantId ?? '');
-
-    if (invoiceTenantId !== body.tenantId) {
-      return badRequest(c, 'tenantId does not match the invoice tenant', 'TENANT_INVOICE_MISMATCH');
-    }
-
-    const invoiceStatus = String(invoice.status ?? '');
-    // draft included: admin may collect cash before formal send
-    const payableStatuses = new Set(['draft', 'sent', 'partial', 'overdue']);
-    if (!payableStatuses.has(invoiceStatus)) {
-      return badRequest(
-        c,
-        `Cannot record offline payment on invoice with status "${invoiceStatus}"`,
-        'INVOICE_NOT_PAYABLE',
-      );
-    }
-
-    const invoiceTotal = (invoice.totalAmount as number) ?? 0;
-    const paidRows = (await paymentFind(
-      safeFilter({
-        invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
-        status: 'paid',
-      }),
-    )) as Array<Record<string, unknown>>;
-    const alreadyPaid = paidRows.reduce((sum, p) => sum + ((p.amount as number) ?? 0), 0);
-    const balance = Math.max(0, invoiceTotal - alreadyPaid);
-
-    if (body.amount > balance + 0.001) {
-      return badRequest(
-        c,
-        `Amount exceeds remaining balance of ₹${balance.toFixed(2)}`,
-        'AMOUNT_EXCEEDS_BALANCE',
-      );
-    }
-
-    const dueDate = resolveInvoiceDueDate(invoice);
     const paidAt = new Date(body.paidAt);
     if (Number.isNaN(paidAt.getTime())) {
       return badRequest(c, 'paidAt must be a valid ISO 8601 datetime', 'INVALID_PAID_AT');
     }
 
-    const openPayments = (await Payment.find(
-      safeFilter({
-        invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
-        status: { $in: ['pending', 'pending_verification'] },
-      }),
-    )
-      .sort({ createdAt: 1 })
-      .exec()) as unknown as Array<{
-      _id: mongoose.Types.ObjectId;
-      amount: number;
-      method: string;
-      type?: string;
-      status: string;
-      paidAt: Date | null;
-      verifiedBy: mongoose.Types.ObjectId | null;
-      notes?: string;
-      dueDate: Date;
-      save: () => Promise<unknown>;
-    }>;
+    const paymentResult = await withTransaction(async (session) => {
+      const invoiceRaw = await Invoice.findOne(
+        safeFilter({ _id: new mongoose.Types.ObjectId(body.invoiceId) }),
+      ).session(session);
+      if (!invoiceRaw) return notFound(c, 'Invoice');
 
-    let paymentResult: unknown;
-    const paymentType = body.type ?? 'rent';
+      const invoice = invoiceRaw as unknown as Record<string, unknown>;
+      const invoiceTenantId = String(invoice.tenantId ?? '');
 
-    if (openPayments.length > 0) {
-      const primary = openPayments[0]!;
-      primary.amount = body.amount;
-      primary.method = body.method;
-      if (body.type !== undefined) primary.type = body.type;
-      primary.status = 'paid';
-      primary.paidAt = paidAt;
-      primary.verifiedBy = new mongoose.Types.ObjectId(adminId);
-      primary.dueDate = dueDate;
-      if (body.notes !== undefined) primary.notes = body.notes;
-      await primary.save();
-      paymentResult = primary;
-
-      for (const extra of openPayments.slice(1)) {
-        extra.status = 'cancelled';
-        await extra.save();
+      if (invoiceTenantId !== body.tenantId) {
+        return badRequest(
+          c,
+          'tenantId does not match the invoice tenant',
+          'TENANT_INVOICE_MISMATCH',
+        );
       }
 
-      const remaining = Math.max(0, balance - body.amount);
-      if (remaining > 0.01) {
-        await paymentCreate({
-          tenantId: new mongoose.Types.ObjectId(body.tenantId),
-          invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
-          amount: remaining,
-          type: (primary.type as string | undefined) ?? paymentType,
-          method: 'upi',
-          status: 'pending',
-          month: invoice.month,
-          dueDate,
-        });
+      const invoiceStatus = String(invoice.status ?? '');
+      // draft included: admin may collect cash before formal send
+      const payableStatuses = new Set(['draft', 'sent', 'partial', 'overdue']);
+      if (!payableStatuses.has(invoiceStatus)) {
+        return badRequest(
+          c,
+          `Cannot record offline payment on invoice with status "${invoiceStatus}"`,
+          'INVOICE_NOT_PAYABLE',
+        );
       }
-    } else {
-      paymentResult = await paymentCreate({
-        tenantId: new mongoose.Types.ObjectId(body.tenantId),
-        invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
-        amount: body.amount,
-        type: paymentType,
-        method: body.method,
-        status: 'paid',
-        month: invoice.month,
-        dueDate,
-        paidAt,
-        verifiedBy: new mongoose.Types.ObjectId(adminId),
-        notes: body.notes,
-      });
 
-      const remaining = Math.max(0, balance - body.amount);
-      if (remaining > 0.01) {
-        await paymentCreate({
+      const invoiceTotal = (invoice.totalAmount as number) ?? 0;
+      const paidRows = (await Payment.find(
+        safeFilter({
+          invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
+          status: 'paid',
+        }),
+      ).session(session)) as unknown as Array<Record<string, unknown>>;
+      const alreadyPaid = paidRows.reduce((sum, p) => sum + ((p.amount as number) ?? 0), 0);
+      const balance = Math.max(0, invoiceTotal - alreadyPaid);
+
+      if (body.amount > balance + 0.001) {
+        return badRequest(
+          c,
+          `Amount exceeds remaining balance of ₹${balance.toFixed(2)}`,
+          'AMOUNT_EXCEEDS_BALANCE',
+        );
+      }
+
+      const dueDate = resolveInvoiceDueDate(invoice);
+
+      const openPayments = (await Payment.find(
+        safeFilter({
+          invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
+          status: { $in: ['pending', 'pending_verification'] },
+        }),
+      )
+        .sort({ createdAt: 1 })
+        .session(session)
+        .exec()) as unknown as Array<{
+        _id: mongoose.Types.ObjectId;
+        amount: number;
+        method: string;
+        type?: string;
+        status: string;
+        paidAt: Date | null;
+        verifiedBy: mongoose.Types.ObjectId | null;
+        notes?: string;
+        dueDate: Date;
+        save: (opts?: { session?: mongoose.ClientSession }) => Promise<unknown>;
+      }>;
+
+      let result: unknown;
+      const paymentType = body.type ?? 'rent';
+
+      if (openPayments.length > 0) {
+        const primary = openPayments[0]!;
+        primary.amount = body.amount;
+        primary.method = body.method;
+        if (body.type !== undefined) primary.type = body.type;
+        primary.status = 'paid';
+        primary.paidAt = paidAt;
+        primary.verifiedBy = new mongoose.Types.ObjectId(adminId);
+        primary.dueDate = dueDate;
+        if (body.notes !== undefined) primary.notes = body.notes;
+        await primary.save({ session });
+        result = primary;
+
+        for (const extra of openPayments.slice(1)) {
+          extra.status = 'cancelled';
+          await extra.save({ session });
+        }
+
+        const remaining = Math.max(0, balance - body.amount);
+        if (remaining > 0.01) {
+          await new Payment({
+            tenantId: new mongoose.Types.ObjectId(body.tenantId),
+            invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
+            amount: remaining,
+            type: (primary.type as string | undefined) ?? paymentType,
+            method: 'upi',
+            status: 'pending',
+            month: String(invoice.month ?? ''),
+            dueDate,
+          }).save({ session });
+        }
+      } else {
+        result = await new Payment({
           tenantId: new mongoose.Types.ObjectId(body.tenantId),
           invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
-          amount: remaining,
+          amount: body.amount,
           type: paymentType,
-          method: 'upi',
-          status: 'pending',
-          month: invoice.month,
+          method: body.method,
+          status: 'paid',
+          month: String(invoice.month ?? ''),
           dueDate,
-        });
-      }
-    }
+          paidAt,
+          verifiedBy: new mongoose.Types.ObjectId(adminId),
+          notes: body.notes,
+        }).save({ session });
 
-    await updateInvoicePaymentStatus(body.invoiceId);
+        const remaining = Math.max(0, balance - body.amount);
+        if (remaining > 0.01) {
+          await new Payment({
+            tenantId: new mongoose.Types.ObjectId(body.tenantId),
+            invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
+            amount: remaining,
+            type: paymentType,
+            method: 'upi',
+            status: 'pending',
+            month: String(invoice.month ?? ''),
+            dueDate,
+          }).save({ session });
+        }
+      }
+
+      await updateInvoicePaymentStatus(body.invoiceId, session);
+      return result;
+    });
 
     const paymentId = String(
       (paymentResult as Record<string, unknown>)?._id ??
@@ -533,19 +535,21 @@ payments.get('/qr-code', authGuard, async (c) => {
   const invoiceId = c.req.query('invoiceId');
   if (!invoiceId) return badRequest(c, 'invoiceId query param required');
 
-  const invoiceRaw = await invoiceFindOne(
+  const invoiceRaw = await Invoice.findOne(
     safeFilter({ _id: new mongoose.Types.ObjectId(invoiceId) }),
   );
   if (!invoiceRaw) return notFound(c, 'Invoice');
 
-  const invoice = invoiceRaw as Record<string, unknown>;
+  const invoice = invoiceRaw as unknown as Record<string, unknown>;
   const user = c.get('user');
 
   // Tenants may only request QR for their own invoices; guardians for their active linked ward
   if (user.role === 'tenant') {
-    const tenantRaw = await tenantFindOne(safeFilter({ userId: user.sub }));
+    const tenantRaw = await Tenant.findOne(safeFilter({ userId: user.sub }));
     if (!tenantRaw) return notFound(c, 'Tenant profile');
-    if (String((tenantRaw as Record<string, unknown>)._id) !== String(invoice.tenantId)) {
+    if (
+      String((tenantRaw as unknown as Record<string, unknown>)._id) !== String(invoice.tenantId)
+    ) {
       return c.json(
         { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
         403,
@@ -634,16 +638,16 @@ payments.post(
     const body = c.req.valid('json');
     const userId = c.get('user').sub;
 
-    const invoiceRaw = await invoiceFindOne(
+    const invoiceRaw = await Invoice.findOne(
       safeFilter({ _id: new mongoose.Types.ObjectId(body.invoiceId) }),
     );
     if (!invoiceRaw) return notFound(c, 'Invoice');
 
-    const invoice = invoiceRaw as Record<string, unknown>;
+    const invoice = invoiceRaw as unknown as Record<string, unknown>;
 
-    const tenantRaw = await tenantFindOne(safeFilter({ userId }));
+    const tenantRaw = await Tenant.findOne(safeFilter({ userId }));
     if (!tenantRaw) return notFound(c, 'Tenant profile');
-    const tenant = tenantRaw as Record<string, unknown>;
+    const tenant = tenantRaw as unknown as Record<string, unknown>;
 
     if (String(invoice.tenantId) !== String(tenant._id)) {
       return c.json(
@@ -664,7 +668,7 @@ payments.post(
       return badRequest(c, 'Invoice has no remaining balance', 'INVOICE_PAID');
     }
 
-    const existingUtr = await paymentFindOne(safeFilter({ utrNumber: body.utrNumber }));
+    const existingUtr = await Payment.findOne(safeFilter({ utrNumber: body.utrNumber }));
     if (existingUtr) {
       return c.json(
         {
@@ -687,23 +691,20 @@ payments.post(
       .lean()) as unknown as Record<string, unknown> | null;
 
     if (!openRow) {
-      const newPayment = await paymentCreate({
+      const newPayment = await new Payment({
         tenantId: tenant._id,
         invoiceId: new mongoose.Types.ObjectId(body.invoiceId),
         amount: balance,
         type: 'rent',
         method: 'upi',
         status: 'pending_verification',
-        month: invoice.month,
-        dueDate: resolveInvoiceDueDate(invoice as unknown as Record<string, unknown>),
+        month: String(invoice.month ?? ''),
+        dueDate: resolveInvoiceDueDate(invoice),
         utrNumber: body.utrNumber,
         screenshotUrl: body.screenshotUrl ?? null,
-      });
+      }).save();
 
-      logger.info(
-        { paymentId: (newPayment as Record<string, unknown>)._id, utr: body.utrNumber },
-        'UTR submitted',
-      );
+      logger.info({ paymentId: newPayment._id, utr: body.utrNumber }, 'UTR submitted');
 
       return c.json({ success: true, data: newPayment }, 201);
     }
@@ -742,43 +743,46 @@ payments.post(
     const body = c.req.valid('json');
     const adminId = c.get('user').sub;
 
-    const setData: Record<string, unknown> = {
-      verifiedBy: new mongoose.Types.ObjectId(adminId),
-    };
+    const payment = await withTransaction(async (session) => {
+      const setData: Record<string, unknown> = {
+        verifiedBy: new mongoose.Types.ObjectId(adminId),
+      };
 
-    if (body.notes) {
-      const existing = (await Payment.findById(paymentId).lean()) as unknown as Record<
-        string,
-        unknown
-      > | null;
-      if (existing) {
-        const existingNotes = (existing.notes as string) ?? '';
-        setData.notes = existingNotes
-          ? `${existingNotes} | Admin: ${body.notes}`
-          : `Admin: ${body.notes}`;
+      if (body.notes) {
+        const existing = (await Payment.findById(paymentId)
+          .session(session)
+          .lean()) as unknown as Record<string, unknown> | null;
+        if (existing) {
+          const existingNotes = (existing.notes as string) ?? '';
+          setData.notes = existingNotes
+            ? `${existingNotes} | Admin: ${body.notes}`
+            : `Admin: ${body.notes}`;
+        }
       }
-    }
 
-    let updateDoc: Record<string, unknown>;
-    if (body.status === 'paid') {
-      setData.status = 'paid';
-      setData.paidAt = new Date();
-      updateDoc = { $set: setData };
-    } else if (body.status === 'rejected') {
-      setData.status = 'pending';
-      // Must $unset: plain undefined is stripped by Mongoose and leaves the old UTR.
-      updateDoc = { $set: setData, $unset: { utrNumber: 1, screenshotUrl: 1 } };
-    } else {
-      updateDoc = { $set: setData };
-    }
+      let updateDoc: Record<string, unknown>;
+      if (body.status === 'paid') {
+        setData.status = 'paid';
+        setData.paidAt = new Date();
+        updateDoc = { $set: setData };
+      } else if (body.status === 'rejected') {
+        setData.status = 'pending';
+        // Must $unset: plain undefined is stripped by Mongoose and leaves the old UTR.
+        updateDoc = { $set: setData, $unset: { utrNumber: 1, screenshotUrl: 1 } };
+      } else {
+        updateDoc = { $set: setData };
+      }
 
-    const paymentRaw = await (Payment.findByIdAndUpdate(paymentId, updateDoc, {
-      returnDocument: 'after',
-    }).lean() as unknown);
-    if (!paymentRaw) return notFound(c, 'Payment');
+      const paymentRaw = await (Payment.findByIdAndUpdate(paymentId, updateDoc, {
+        returnDocument: 'after',
+        session,
+      }).lean() as unknown);
+      if (!paymentRaw) return notFound(c, 'Payment');
 
-    const payment = paymentRaw as Record<string, unknown>;
-    await updateInvoicePaymentStatus(String(payment.invoiceId));
+      const updated = paymentRaw as Record<string, unknown>;
+      await updateInvoicePaymentStatus(String(updated.invoiceId), session);
+      return updated;
+    });
 
     logger.info({ paymentId, status: body.status, adminId }, 'UTR verification processed');
 
@@ -870,7 +874,7 @@ payments.get('/pending-verification', authGuard, adminOnly, async (c) => {
       })
       .populate('invoiceId')
       .lean() as unknown,
-    paymentCountDocs(safeFilter({ status: 'pending_verification' })),
+    Payment.countDocuments(safeFilter({ status: 'pending_verification' })),
   ]);
 
   return c.json({
@@ -1004,23 +1008,6 @@ payments.put('/:id', authGuard, adminOnly, zValidator('json', updatePaymentSchem
   const body = c.req.valid('json');
   if (Object.keys(body).length === 0) return badRequest(c, 'No fields to update');
 
-  const existing = (await Payment.findById(id).lean()) as unknown as Record<string, unknown> | null;
-  if (!existing) return notFound(c, 'Payment');
-
-  // Paid rows are immutable via generic PUT. Use verify/void flows instead.
-  if (existing.status === 'paid') {
-    return c.json(
-      {
-        success: false,
-        error: {
-          code: 'PAYMENT_LOCKED',
-          message: 'Paid payments cannot be edited. Use a dedicated void/adjust flow if needed.',
-        },
-      },
-      422,
-    );
-  }
-
   const updateData: Record<string, unknown> = {};
   if (body.amount !== undefined) updateData.amount = body.amount;
   if (body.method !== undefined) updateData.method = body.method;
@@ -1028,13 +1015,32 @@ payments.put('/:id', authGuard, adminOnly, zValidator('json', updatePaymentSchem
   if (body.status !== undefined) updateData.status = body.status;
   if (body.notes !== undefined) updateData.notes = body.notes;
 
-  const paymentRaw = await (Payment.findByIdAndUpdate(id, updateData, {
-    returnDocument: 'after',
-  }).lean() as unknown);
-  if (!paymentRaw) return notFound(c, 'Payment');
+  const payment = await withTransaction(async (session) => {
+    const existing = (await Payment.findById(id).session(session).lean()) as unknown as Record<
+      string,
+      unknown
+    > | null;
+    if (!existing) return notFound(c, 'Payment');
 
-  const payment = paymentRaw as Record<string, unknown>;
-  await updateInvoicePaymentStatus(String(payment.invoiceId));
+    // Paid rows are immutable via generic PUT. Use verify/void flows instead.
+    if (existing.status === 'paid') {
+      throw new AppError(
+        'Paid payments cannot be edited. Use a dedicated void/adjust flow if needed.',
+        422,
+        'PAYMENT_LOCKED',
+      );
+    }
+
+    const paymentRaw = await (Payment.findByIdAndUpdate(id, updateData, {
+      returnDocument: 'after',
+      session,
+    }).lean() as unknown);
+    if (!paymentRaw) return notFound(c, 'Payment');
+
+    const updated = paymentRaw as Record<string, unknown>;
+    await updateInvoicePaymentStatus(String(updated.invoiceId), session);
+    return updated;
+  });
 
   const user = c.get('user');
   await writeAuditLog({
@@ -1063,41 +1069,45 @@ payments.post(
     const body = c.req.valid('json');
     const adminId = c.get('user').sub;
 
-    const setData: Record<string, unknown> = {
-      verifiedBy: new mongoose.Types.ObjectId(adminId),
-    };
+    const payment = await withTransaction(async (session) => {
+      const setData: Record<string, unknown> = {
+        verifiedBy: new mongoose.Types.ObjectId(adminId),
+      };
 
-    if (body.notes) {
-      const existing = (await Payment.findById(id).lean()) as unknown as Record<
-        string,
-        unknown
-      > | null;
-      if (existing) {
-        const existingNotes = (existing.notes as string) ?? '';
-        setData.notes = existingNotes
-          ? `${existingNotes} | Admin: ${body.notes}`
-          : `Admin: ${body.notes}`;
+      if (body.notes) {
+        const existing = (await Payment.findById(id).session(session).lean()) as unknown as Record<
+          string,
+          unknown
+        > | null;
+        if (existing) {
+          const existingNotes = (existing.notes as string) ?? '';
+          setData.notes = existingNotes
+            ? `${existingNotes} | Admin: ${body.notes}`
+            : `Admin: ${body.notes}`;
+        }
       }
-    }
 
-    let updateDoc: Record<string, unknown>;
-    if (body.approved) {
-      setData.status = 'paid';
-      setData.paidAt = new Date();
-      updateDoc = { $set: setData };
-    } else {
-      setData.status = 'pending';
-      // Must $unset: plain undefined is stripped by Mongoose and leaves the old UTR.
-      updateDoc = { $set: setData, $unset: { utrNumber: 1, screenshotUrl: 1 } };
-    }
+      let updateDoc: Record<string, unknown>;
+      if (body.approved) {
+        setData.status = 'paid';
+        setData.paidAt = new Date();
+        updateDoc = { $set: setData };
+      } else {
+        setData.status = 'pending';
+        // Must $unset: plain undefined is stripped by Mongoose and leaves the old UTR.
+        updateDoc = { $set: setData, $unset: { utrNumber: 1, screenshotUrl: 1 } };
+      }
 
-    const paymentRaw = await (Payment.findByIdAndUpdate(id, updateDoc, {
-      returnDocument: 'after',
-    }).lean() as unknown);
-    if (!paymentRaw) return notFound(c, 'Payment');
+      const paymentRaw = await (Payment.findByIdAndUpdate(id, updateDoc, {
+        returnDocument: 'after',
+        session,
+      }).lean() as unknown);
+      if (!paymentRaw) return notFound(c, 'Payment');
 
-    const payment = paymentRaw as Record<string, unknown>;
-    await updateInvoicePaymentStatus(String(payment.invoiceId));
+      const updated = paymentRaw as Record<string, unknown>;
+      await updateInvoicePaymentStatus(String(updated.invoiceId), session);
+      return updated;
+    });
 
     logger.info({ paymentId: id, approved: body.approved, adminId }, 'Payment verified');
 
@@ -1132,30 +1142,28 @@ payments.post(
     const body = c.req.valid('json');
     const adminId = c.get('user').sub;
 
-    const payment = await Payment.findById(id);
-    if (!payment) return notFound(c, 'Payment');
-    if (payment.status !== 'paid') {
-      return c.json(
-        {
-          success: false,
-          error: {
-            code: 'PAYMENT_NOT_PAID',
-            message: `Only paid payments can be voided (current: ${payment.status}).`,
-          },
-        },
-        422,
-      );
-    }
+    const payment = await withTransaction(async (session) => {
+      const doc = await Payment.findById(id).session(session);
+      if (!doc) return notFound(c, 'Payment');
+      if (doc.status !== 'paid') {
+        throw new AppError(
+          `Only paid payments can be voided (current: ${doc.status}).`,
+          422,
+          'PAYMENT_NOT_PAID',
+        );
+      }
 
-    payment.status = 'cancelled';
-    if (body.notes) {
-      const existingNotes = (payment.notes as string) ?? '';
-      payment.notes = existingNotes
-        ? `${existingNotes} | Void: ${body.notes}`
-        : `Void: ${body.notes}`;
-    }
-    await payment.save();
-    await updateInvoicePaymentStatus(String(payment.invoiceId));
+      doc.status = 'cancelled';
+      if (body.notes) {
+        const existingNotes = (doc.notes as string) ?? '';
+        doc.notes = existingNotes
+          ? `${existingNotes} | Void: ${body.notes}`
+          : `Void: ${body.notes}`;
+      }
+      await doc.save({ session });
+      await updateInvoicePaymentStatus(String(doc.invoiceId), session);
+      return doc;
+    });
 
     await writeAuditLog({
       userId: adminId,
@@ -1174,28 +1182,30 @@ payments.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid payment ID');
 
-  const payment = await Payment.findById(id);
-  if (!payment) return notFound(c, 'Payment');
+  const deletedMeta = await withTransaction(async (session) => {
+    const payment = await Payment.findById(id).session(session);
+    if (!payment) return notFound(c, 'Payment');
 
-  // Check if payment is verified (paid) - only allow delete of unverified payments
-  if (payment.status === 'paid') {
-    return c.json(
-      {
-        success: false,
-        error: {
-          code: 'PAYMENT_VERIFIED',
-          message: 'Cannot delete verified payments. Void the payment instead.',
-        },
-      },
-      422,
-    );
-  }
+    // Check if payment is verified (paid) - only allow delete of unverified payments
+    if (payment.status === 'paid') {
+      throw new AppError(
+        'Cannot delete verified payments. Void the payment instead.',
+        422,
+        'PAYMENT_VERIFIED',
+      );
+    }
 
-  const invoiceId = String(payment.invoiceId);
-  await Payment.findByIdAndDelete(id);
+    const invoiceId = String(payment.invoiceId);
+    await Payment.findByIdAndDelete(id, { session });
 
-  // Update invoice payment status after deletion
-  await updateInvoicePaymentStatus(invoiceId);
+    // Update invoice payment status after deletion
+    await updateInvoicePaymentStatus(invoiceId, session);
+    return {
+      invoiceId,
+      amount: payment.amount,
+      status: payment.status,
+    };
+  });
 
   const user = c.get('user');
   await writeAuditLog({
@@ -1204,9 +1214,9 @@ payments.delete('/:id', authGuard, adminOnly, async (c) => {
     resource: 'payment',
     resourceId: id,
     details: {
-      invoiceId,
-      amount: payment.amount,
-      status: payment.status,
+      invoiceId: deletedMeta.invoiceId,
+      amount: deletedMeta.amount,
+      status: deletedMeta.status,
     },
   });
 

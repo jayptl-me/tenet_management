@@ -1,33 +1,30 @@
-import mongoose from 'mongoose';
+import mongoose, { type ClientSession } from 'mongoose';
 import { Payment } from '../models/payment.js';
 import { Invoice } from '../models/invoice.js';
 import { safeFilter } from '../lib/routeUtils.js';
 import { logger } from '../lib/logger.js';
 
-type FindFn = (filter: Record<string, unknown>) => Promise<unknown[]>;
-type FindOneFn = (filter: Record<string, unknown>) => Promise<unknown>;
-
-const paymentFind = Payment.find.bind(Payment) as unknown as FindFn;
-const invoiceFindOne = Invoice.findOne.bind(Invoice) as unknown as FindOneFn;
-
 /**
  * Recompute invoice.status from non-cancelled payments (paid total vs invoice total).
  * Used by offline record, verify, update, and delete payment handlers.
  */
-export async function updateInvoicePaymentStatus(invoiceId: string): Promise<void> {
-  const paymentsRaw = await paymentFind(
+export async function updateInvoicePaymentStatus(
+  invoiceId: string,
+  session?: ClientSession,
+): Promise<void> {
+  const paymentsRaw = await Payment.find(
     safeFilter({
       invoiceId: new mongoose.Types.ObjectId(invoiceId),
       status: { $ne: 'cancelled' },
     }),
-  );
+  ).session(session ?? null);
 
-  const invoiceRaw = await invoiceFindOne(
+  const invoiceRaw = await Invoice.findOne(
     safeFilter({ _id: new mongoose.Types.ObjectId(invoiceId) }),
-  );
+  ).session(session ?? null);
   if (!invoiceRaw) return;
 
-  const invoice = invoiceRaw as Record<string, unknown>;
+  const invoice = invoiceRaw as unknown as Record<string, unknown>;
   const invoiceTotal = (invoice.totalAmount as number) ?? 0;
 
   const allActive = paymentsRaw as unknown as Array<Record<string, unknown>>;
@@ -49,7 +46,11 @@ export async function updateInvoicePaymentStatus(invoiceId: string): Promise<voi
       keepFirst = false;
       continue;
     }
-    await Payment.findByIdAndUpdate(openId, { status: 'cancelled' });
+    await Payment.findByIdAndUpdate(
+      openId,
+      { status: 'cancelled' },
+      session ? { session } : undefined,
+    );
     logger.info(
       {
         paymentId: openId,
@@ -77,20 +78,28 @@ export async function updateInvoicePaymentStatus(invoiceId: string): Promise<voi
     newStatus = currentStatus === 'overdue' || pastDue ? 'overdue' : 'sent';
   }
 
-  await Invoice.findByIdAndUpdate(invoiceId, { status: newStatus });
+  await Invoice.findByIdAndUpdate(
+    invoiceId,
+    { status: newStatus },
+    session ? { session } : undefined,
+  );
 }
 
 /**
  * Remaining balance on an invoice (total - sum of paid payments).
  * Shared by QR, UTR submit, and offline residual logic.
  */
-export async function getInvoiceBalance(invoiceId: string, invoiceTotal?: number): Promise<number> {
-  const paymentsRaw = await paymentFind(
+export async function getInvoiceBalance(
+  invoiceId: string,
+  invoiceTotal?: number,
+  session?: ClientSession,
+): Promise<number> {
+  const paymentsRaw = await Payment.find(
     safeFilter({
       invoiceId: new mongoose.Types.ObjectId(invoiceId),
       status: 'paid',
     }),
-  );
+  ).session(session ?? null);
   const totalPaid = (paymentsRaw as unknown as Array<Record<string, unknown>>).reduce(
     (sum, p) => sum + ((p.amount as number) ?? 0),
     0,
@@ -98,11 +107,11 @@ export async function getInvoiceBalance(invoiceId: string, invoiceTotal?: number
 
   let total = invoiceTotal;
   if (total === undefined) {
-    const invoiceRaw = await invoiceFindOne(
+    const invoiceRaw = await Invoice.findOne(
       safeFilter({ _id: new mongoose.Types.ObjectId(invoiceId) }),
-    );
+    ).session(session ?? null);
     if (!invoiceRaw) return 0;
-    total = ((invoiceRaw as Record<string, unknown>).totalAmount as number) ?? 0;
+    total = ((invoiceRaw as unknown as Record<string, unknown>).totalAmount as number) ?? 0;
   }
 
   return Math.max(0, Math.round(((total as number) - totalPaid) * 100) / 100);
