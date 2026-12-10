@@ -84,5 +84,7 @@ const enquirySchema = new Schema<IEnquiryDocument>(
 enquirySchema.index({ status: 1 });
 enquirySchema.index({ source: 1 });
 enquirySchema.index({ createdAt: -1 });
+enquirySchema.index({ phone: 1 });
+enquirySchema.index({ name: 'text', phone: 'text', email: 'text' });
 
 export const Enquiry: Model<IEnquiryDocument> = model<IEnquiryDocument>('Enquiry', enquirySchema);

@@ -36,6 +36,7 @@ import sseRoutes from './routes/sse.js';
 import laundryRoutes from './routes/laundry.js';
 import washingMachineRoutes from './routes/washingMachines.js';
 import auditRoutes from './routes/audit.js';
+import searchRoutes from './routes/search.js';
 import { startScheduler, stopScheduler } from './jobs/scheduler.js';
 
 const app = new Hono();
@@ -111,6 +112,7 @@ api.route('/sse', sseRoutes);
 api.route('/laundry-slots', laundryRoutes);
 api.route('/washing-machines', washingMachineRoutes);
 api.route('/audit-logs', auditRoutes);
+api.route('/search', searchRoutes);
 
 app.onError(globalErrorHandler);
 app.route('/', api);

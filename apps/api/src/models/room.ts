@@ -142,6 +142,7 @@ roomSchema.index({ sharingType: 1 });
 roomSchema.index({ isActive: 1 });
 roomSchema.index({ 'beds.isOccupied': 1 });
 roomSchema.index({ 'roomAmenities.amenityKey': 1 });
+roomSchema.index({ roomNumber: 'text', description: 'text' });
 
 // ── Virtual: populate floor info ────────────────────────
 roomSchema.virtual('floor', {

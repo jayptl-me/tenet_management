@@ -39,6 +39,11 @@ export function invalidateFeatureFlagCache(): void {
   cache = null;
 }
 
+/** Return cached AppConfig feature flags with defaults applied. */
+export async function getFeatureFlags(): Promise<Record<FeatureFlagKey, boolean>> {
+  return loadFlags();
+}
+
 /**
  * Require an AppConfig feature flag to be enabled.
  * Returns 403 FEATURE_DISABLED when off.

@@ -116,6 +116,7 @@ paymentSchema.index({ month: 1 });
 paymentSchema.index({ status: 1 });
 paymentSchema.index({ dueDate: 1 });
 paymentSchema.index({ tenantId: 1, month: 1 });
+paymentSchema.index({ utrNumber: 'text', notes: 'text' });
 
 // ── Virtuals ────────────────────────────────────────────
 paymentSchema.virtual('tenant', {

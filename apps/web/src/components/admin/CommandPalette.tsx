@@ -7,6 +7,7 @@ import {
   Search,
   LayoutDashboard,
   Users,
+  User,
   Building2,
   BedDouble,
   CreditCard,
@@ -33,9 +34,19 @@ import {
   LogOut,
   type LucideIcon,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import type {
+  IApiSuccess,
+  ISearchGroup,
+  ISearchResponseData,
+  ISearchResultItem,
+  SearchEntityType,
+} from '@pg/types';
 import { modalOverlay, modalContent } from '@/lib/animations';
+import { api } from '@/lib/api';
 import { useAppConfigPublic } from '@/hooks/useAppConfig';
+import { ShimmerBlock } from '@/components/ui/Skeleton';
+import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -51,6 +62,26 @@ interface CommandAction {
   featureFlag?: string;
 }
 
+type FilterTabId = 'all' | SearchEntityType | 'commands';
+
+interface FilterTab {
+  id: FilterTabId;
+  label: string;
+  featureFlag?: keyof typeof FEATURE_DEFAULTS;
+}
+
+type SelectableItem =
+  | {
+      kind: 'record';
+      key: string;
+      record: ISearchResultItem;
+    }
+  | {
+      kind: 'command';
+      key: string;
+      command: CommandAction;
+    };
+
 // Matches Sidebar FEATURE_DEFAULTS
 const FEATURE_DEFAULTS: Record<string, boolean> = {
   attendanceEnabled: false,
@@ -60,6 +91,36 @@ const FEATURE_DEFAULTS: Record<string, boolean> = {
   guardianPortalEnabled: true,
   noticeBoardEnabled: true,
 };
+
+const FILTER_TABS: FilterTab[] = [
+  { id: 'all', label: 'All' },
+  { id: 'tenants', label: 'Tenants' },
+  { id: 'rooms', label: 'Rooms' },
+  { id: 'invoices', label: 'Invoices' },
+  { id: 'payments', label: 'Payments' },
+  { id: 'complaints', label: 'Complaints' },
+  { id: 'enquiries', label: 'Enquiries' },
+  { id: 'guardians', label: 'Guardians', featureFlag: 'guardianPortalEnabled' },
+  { id: 'commands', label: 'Commands' },
+];
+
+const ENTITY_ICONS: Record<SearchEntityType, LucideIcon> = {
+  tenants: User,
+  rooms: BedDouble,
+  invoices: Receipt,
+  payments: CreditCard,
+  complaints: MessageSquare,
+  enquiries: PhoneCall,
+  guardians: ShieldCheck,
+};
+
+const SEARCH_DEBOUNCE_MS = 200;
+
+function formatBadgeLabel(badge: string): string {
+  return badge
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
 
 // ── Command Data ───────────────────────────────────────
 
@@ -461,6 +522,28 @@ function buildCommands(
   ];
 }
 
+// ── Skeleton Loading Rows ──────────────────────────────
+
+function SearchSkeletonRows() {
+  return (
+    <div className="space-y-1.5 px-1 py-1" role="status" aria-label="Searching records">
+      <ShimmerBlock className="mx-2 my-1 h-3 w-20" />
+      {[0, 1, 2].map((idx) => (
+        <div key={idx} className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <ShimmerBlock className="h-8 w-8 shrink-0 rounded-lg" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <ShimmerBlock className="h-3.5 w-40" />
+              <ShimmerBlock className="h-3 w-56" />
+            </div>
+          </div>
+          <ShimmerBlock className="h-5 w-14 shrink-0 rounded-full" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ── Component ──────────────────────────────────────────
 
 interface CommandPaletteProps {
@@ -479,12 +562,23 @@ export function CommandPalette({
   onLogout,
 }: CommandPaletteProps) {
   const router = useRouter();
+  const prefersReducedMotion = useReducedMotion();
   const { data: appConfig } = useAppConfigPublic();
+
   const [query, setQuery] = useState('');
+  const [activeTab, setActiveTab] = useState<FilterTabId>('all');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [prevOpen, setPrevOpen] = useState(open);
+
+  const [liveState, setLiveState] = useState<{
+    key: string | null;
+    groups: ISearchGroup[];
+    error: string | null;
+  }>({ key: null, groups: [], error: null });
+
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const requestSeqRef = useRef(0);
 
   // Same feature flag resolution as Sidebar
   const features = useMemo(() => {
@@ -500,6 +594,15 @@ export function CommandPalette({
     };
   }, [appConfig]);
 
+  const visibleTabs = useMemo(
+    () =>
+      FILTER_TABS.filter((tab) => {
+        if (!tab.featureFlag) return true;
+        return features[tab.featureFlag as keyof typeof features] !== false;
+      }),
+    [features],
+  );
+
   const commands = useMemo(() => {
     const all = buildCommands(onToggleTheme, onLogout, isDark);
     return all.filter((cmd) => {
@@ -509,33 +612,181 @@ export function CommandPalette({
     });
   }, [onToggleTheme, onLogout, isDark, features]);
 
-  // Filter results — fuzzy-ish
-  const results = useMemo(() => {
-    if (!query.trim()) return commands;
-    const q = query.toLowerCase().trim();
+  const trimmedQuery = query.trim();
+  const hasLiveQuery = trimmedQuery.length >= 2;
+  const searchKey =
+    open && hasLiveQuery && activeTab !== 'commands' ? `${trimmedQuery}::${activeTab}` : null;
+  const isSearching = searchKey !== null && liveState.key !== searchKey;
+  const liveGroups = useMemo(
+    () => (searchKey !== null && liveState.key === searchKey ? liveState.groups : []),
+    [searchKey, liveState],
+  );
+  const searchError = searchKey !== null && liveState.key === searchKey ? liveState.error : null;
+
+  // Filter static commands client-side
+  const filteredCommands = useMemo(() => {
+    if (!trimmedQuery) return commands;
+    const q = trimmedQuery.toLowerCase();
     return commands.filter(
       (cmd) =>
         cmd.label.toLowerCase().includes(q) ||
         cmd.category.toLowerCase().includes(q) ||
         cmd.keywords?.some((k) => k.toLowerCase().includes(q)),
     );
-  }, [query, commands]);
+  }, [trimmedQuery, commands]);
 
   // Reset state when opened (render-time adjustment instead of an effect)
   if (prevOpen !== open) {
     setPrevOpen(open);
     if (open) {
       setQuery('');
+      setActiveTab('all');
       setSelectedIdx(0);
+      setLiveState({ key: null, groups: [], error: null });
     }
   }
 
-  // Focus input after animation
+  // Focus input after open
   useEffect(() => {
     if (!open) return;
-    const timer = setTimeout(() => inputRef.current?.focus(), 100);
+    const delay = prefersReducedMotion ? 0 : 80;
+    const timer = setTimeout(() => inputRef.current?.focus(), delay);
     return () => clearTimeout(timer);
-  }, [open]);
+  }, [open, prefersReducedMotion]);
+
+  // Debounced live search with AbortController
+  useEffect(() => {
+    if (!searchKey) return;
+
+    const seq = ++requestSeqRef.current;
+    const controller = new AbortController();
+
+    const timer = setTimeout(() => {
+      const searchParams: Record<string, string> = {
+        q: trimmedQuery,
+        limit: '5',
+      };
+      if (activeTab !== 'all') {
+        searchParams.types = activeTab;
+      }
+
+      api
+        .get('search', { searchParams, signal: controller.signal })
+        .json<IApiSuccess<ISearchResponseData>>()
+        .then((res) => {
+          if (requestSeqRef.current !== seq) return;
+          setLiveState({
+            key: searchKey,
+            groups: res.data?.groups ?? [],
+            error: null,
+          });
+          setSelectedIdx(0);
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted || requestSeqRef.current !== seq) return;
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          setLiveState({
+            key: searchKey,
+            groups: [],
+            error: 'Could not load live records. Static commands remain available.',
+          });
+        });
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchKey, trimmedQuery, activeTab]);
+
+  // Visible live groups after tab + feature flag filtering
+  const visibleLiveGroups = useMemo(() => {
+    if (!hasLiveQuery || activeTab === 'commands') return [];
+    return liveGroups.filter((group) => {
+      if (group.type === 'guardians' && features.guardianPortalEnabled === false) {
+        return false;
+      }
+      if (activeTab !== 'all' && group.type !== activeTab) {
+        return false;
+      }
+      return group.items.length > 0;
+    });
+  }, [hasLiveQuery, activeTab, liveGroups, features.guardianPortalEnabled]);
+
+  // Whether static commands should be rendered under the active tab
+  const showCommands = activeTab === 'all' || activeTab === 'commands';
+
+  // Group static commands: single "Commands" group during live search in "All" tab,
+  // or by original category when browsing commands directly.
+  const groupedCommands = useMemo(() => {
+    if (!showCommands || filteredCommands.length === 0) return [];
+    if (hasLiveQuery && activeTab === 'all') {
+      return [{ label: 'Commands', items: filteredCommands }];
+    }
+    const map = new Map<string, CommandAction[]>();
+    for (const cmd of filteredCommands) {
+      const list = map.get(cmd.category);
+      if (list) {
+        list.push(cmd);
+      } else {
+        map.set(cmd.category, [cmd]);
+      }
+    }
+    return Array.from(map.entries()).map(([label, items]) => ({ label, items }));
+  }, [showCommands, filteredCommands, hasLiveQuery, activeTab]);
+
+  // Flattened list of all visible selectable items (for unified keyboard navigation)
+  const selectableItems = useMemo<SelectableItem[]>(() => {
+    const items: SelectableItem[] = [];
+    for (const group of visibleLiveGroups) {
+      for (const record of group.items) {
+        items.push({
+          kind: 'record',
+          key: `record:${record.type}:${record.id}`,
+          record,
+        });
+      }
+    }
+    for (const group of groupedCommands) {
+      for (const command of group.items) {
+        items.push({
+          kind: 'command',
+          key: `command:${command.id}`,
+          command,
+        });
+      }
+    }
+    return items;
+  }, [visibleLiveGroups, groupedCommands]);
+
+  // Index lookup map for O(1) index resolution during render
+  const itemIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    selectableItems.forEach((item, index) => {
+      map.set(item.key, index);
+    });
+    return map;
+  }, [selectableItems]);
+
+  const effectiveSelectedIdx =
+    selectableItems.length === 0 ? -1 : Math.min(selectedIdx, selectableItems.length - 1);
+
+  const activeItemId =
+    effectiveSelectedIdx >= 0 ? `cmd-palette-item-${effectiveSelectedIdx}` : undefined;
+
+  const executeItem = useCallback(
+    (item: SelectableItem) => {
+      if (item.kind === 'record') {
+        router.push(item.record.href);
+      } else if (item.command.href) {
+        router.push(item.command.href);
+      } else if (item.command.action) {
+        item.command.action();
+      }
+      onClose();
+    },
+    [router, onClose],
+  );
 
   // Keyboard navigation
   const handleKeyDown = useCallback(
@@ -545,22 +796,22 @@ export function CommandPalette({
       switch (e.key) {
         case 'ArrowDown':
           e.preventDefault();
-          setSelectedIdx((prev) => (prev + 1) % Math.max(results.length, 1));
+          if (selectableItems.length > 0) {
+            setSelectedIdx((prev) => (prev + 1) % selectableItems.length);
+          }
           break;
         case 'ArrowUp':
           e.preventDefault();
-          setSelectedIdx((prev) => (prev - 1 + results.length) % Math.max(results.length, 1));
+          if (selectableItems.length > 0) {
+            setSelectedIdx((prev) => (prev - 1 + selectableItems.length) % selectableItems.length);
+          }
           break;
         case 'Enter': {
-          e.preventDefault();
-          const cmd = results[selectedIdx];
-          if (cmd) {
-            if (cmd.href) {
-              router.push(cmd.href);
-            } else if (cmd.action) {
-              cmd.action();
-            }
-            onClose();
+          const active =
+            effectiveSelectedIdx >= 0 ? selectableItems[effectiveSelectedIdx] : undefined;
+          if (active) {
+            e.preventDefault();
+            executeItem(active);
           }
           break;
         }
@@ -570,7 +821,7 @@ export function CommandPalette({
           break;
       }
     },
-    [open, results, selectedIdx, router, onClose],
+    [open, selectableItems, effectiveSelectedIdx, executeItem, onClose],
   );
 
   useEffect(() => {
@@ -578,166 +829,311 @@ export function CommandPalette({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleKeyDown]);
 
-  // Global Cmd+K listener
+  // Scroll selected item into view
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        if (open) {
-          onClose();
-        } else {
-          // The parent manages opening — but we default here too as backup
-        }
+    if (!listRef.current || effectiveSelectedIdx < 0) return;
+    const el = listRef.current.querySelector<HTMLElement>(
+      `[data-selectable-index="${effectiveSelectedIdx}"]`,
+    );
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [effectiveSelectedIdx]);
+
+  const overlayVariants = prefersReducedMotion
+    ? {
+        hidden: { opacity: 0 },
+        visible: { opacity: 1, transition: { duration: 0.01 } },
+        exit: { opacity: 0, transition: { duration: 0.01 } },
       }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [open, onClose]);
+    : modalOverlay;
 
-  // Scroll selected into view
-  useEffect(() => {
-    if (listRef.current) {
-      const el = listRef.current.children[selectedIdx] as HTMLElement | undefined;
-      el?.scrollIntoView({ block: 'nearest' });
-    }
-  }, [selectedIdx]);
+  const panelVariants = prefersReducedMotion
+    ? {
+        hidden: { opacity: 0 },
+        visible: { opacity: 1, transition: { duration: 0.01 } },
+        exit: { opacity: 0, transition: { duration: 0.01 } },
+      }
+    : modalContent;
 
-  // Group results by category
-  const groupedResults = useMemo(() => {
-    const groups: Record<string, CommandAction[]> = {};
-    for (const r of results) {
-      if (!groups[r.category]) groups[r.category] = [];
-      groups[r.category].push(r);
-    }
-    return groups;
-  }, [results]);
+  const activeTabLabel = visibleTabs.find((t) => t.id === activeTab)?.label ?? 'records';
 
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[15vh]">
-          {/* Overlay */}
+        <div className="fixed inset-0 z-[100] flex items-start justify-center px-4 pt-[12vh]">
+          {/* Backdrop */}
           <motion.div
-            variants={modalOverlay}
+            variants={overlayVariants}
             initial="hidden"
             animate="visible"
             exit="hidden"
-            className="absolute inset-0 bg-black/30 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/35 backdrop-blur-sm"
             onClick={onClose}
           />
 
-          {/* Panel */}
+          {/* Command Palette Modal */}
           <motion.div
             role="dialog"
             aria-modal="true"
             aria-label="Command Palette"
-            variants={modalContent}
+            variants={panelVariants}
             initial="hidden"
             animate="visible"
             exit="hidden"
-            className="relative z-10 mx-4 w-full max-w-lg overflow-hidden rounded-xl border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-modal)]"
+            className="relative z-10 flex w-full max-w-[640px] flex-col overflow-hidden rounded-xl border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-modal)]"
           >
-            {/* Search input */}
-            <div className="flex items-center gap-3 border-b border-b-[color:var(--border-color)] px-4 py-3">
-              <Search className="h-4 w-4 flex-shrink-0 text-[color:var(--color-text-muted)]" />
+            {/* Top Search Bar */}
+            <div className="flex items-center gap-3 border-b border-b-[color:var(--border-color)] px-4 py-3.5">
+              <Search
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-[color:var(--color-text-muted)]"
+              />
               <input
                 ref={inputRef}
                 type="text"
+                role="combobox"
+                aria-expanded={open}
+                aria-controls="command-palette-results"
+                aria-activedescendant={activeItemId}
+                aria-autocomplete="list"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setSelectedIdx(0);
                 }}
-                placeholder="Search pages and actions..."
-                aria-label="Search pages and actions"
+                placeholder="Search rooms, tenants, invoices, or commands..."
+                aria-label="Search rooms, tenants, invoices, or commands"
                 className="flex-1 bg-transparent text-[15px] font-medium text-[color:var(--color-text-primary)] outline-none placeholder:text-[color:var(--color-text-muted)]"
               />
-              <kbd className="hidden h-5 items-center gap-0.5 rounded-md border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1.5 text-[10px] font-semibold text-[color:var(--color-text-muted)] sm:inline-flex">
-                <span className="text-[11px]">⌘</span>K
-              </kbd>
-              <button
-                onClick={onClose}
-                className="rounded-md p-0.5 text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text-secondary)]"
-                aria-label="Close command palette"
-              >
-                <span className="text-xs font-semibold">ESC</span>
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <kbd className="hidden h-6 items-center gap-0.5 rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1.5 text-[11px] font-semibold text-[color:var(--color-text-muted)] sm:inline-flex">
+                  ⌘K
+                </kbd>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex h-6 items-center rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1.5 text-[11px] font-semibold text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text-primary)]"
+                  aria-label="Close command palette"
+                >
+                  ESC
+                </button>
+              </div>
             </div>
 
-            {/* Results */}
-            <div ref={listRef} className="max-h-64 overflow-y-auto p-2">
-              {Object.entries(groupedResults).map(([category, items]) => (
-                <div key={category} className="mb-2 last:mb-0">
-                  <div className="px-3 py-1.5 text-[10px] font-semibold tracking-widest text-[color:var(--color-text-muted)] uppercase">
-                    {category}
+            {/* Category Filter Tabs */}
+            <div
+              role="tablist"
+              aria-label="Filter search results"
+              className="flex flex-wrap items-center gap-1 border-b border-b-[color:var(--border-color)] px-4 py-2"
+            >
+              {visibleTabs.map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setSelectedIdx(0);
+                      inputRef.current?.focus();
+                    }}
+                    className={clsx(
+                      'shrink-0 rounded-full px-2 py-1 text-xs font-medium transition-colors',
+                      isActive
+                        ? 'bg-[color:var(--color-brand-50)] font-semibold text-[color:var(--color-brand-700)]'
+                        : 'text-[color:var(--color-text-muted)] hover:bg-[color:var(--color-surface-50)] hover:text-[color:var(--color-text-primary)]',
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Scrollable Grouped Results List */}
+            <div
+              id="command-palette-results"
+              ref={listRef}
+              role="listbox"
+              aria-label="Search results"
+              className="flex max-h-[380px] flex-col gap-3 overflow-y-auto p-2"
+            >
+              {/* Live Search Skeleton */}
+              {isSearching && <SearchSkeletonRows />}
+
+              {/* Live Search Error Banner */}
+              {searchError && !isSearching && (
+                <div
+                  role="status"
+                  className="mx-1 rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-3 py-2 text-xs text-[color:var(--color-text-muted)]"
+                >
+                  {searchError}
+                </div>
+              )}
+
+              {/* Live Record Groups */}
+              {!isSearching &&
+                visibleLiveGroups.map((group) => {
+                  const Icon = ENTITY_ICONS[group.type];
+                  return (
+                    <div key={group.type} className="flex flex-col gap-0.5">
+                      <div className="px-2.5 py-1 text-[11px] font-semibold tracking-wider text-[color:var(--color-text-muted)] uppercase">
+                        {group.label}
+                      </div>
+                      {group.items.map((record) => {
+                        const key = `record:${record.type}:${record.id}`;
+                        const flatIndex = itemIndexMap.get(key) ?? -1;
+                        const isSelected = flatIndex === effectiveSelectedIdx;
+                        return (
+                          <button
+                            key={key}
+                            id={`cmd-palette-item-${flatIndex}`}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            data-selectable-index={flatIndex}
+                            onClick={() => executeItem({ kind: 'record', key, record })}
+                            onMouseEnter={() => setSelectedIdx(flatIndex)}
+                            className={clsx(
+                              'flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors',
+                              isSelected
+                                ? 'bg-[color:var(--color-brand-50)] text-[color:var(--color-brand-700)]'
+                                : 'text-[color:var(--color-text-primary)] hover:bg-[color:var(--color-surface-50)]',
+                            )}
+                          >
+                            <div className="flex min-w-0 items-center gap-3">
+                              <div
+                                className={clsx(
+                                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+                                  isSelected
+                                    ? 'border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] text-[color:var(--color-brand-600)]'
+                                    : 'bg-[color:var(--color-surface-50)] text-[color:var(--color-text-muted)]',
+                                )}
+                              >
+                                <Icon className="h-4 w-4" aria-hidden="true" />
+                              </div>
+                              <div className="flex min-w-0 flex-col">
+                                <span className="truncate text-[13.5px] font-medium text-[color:var(--color-text-primary)]">
+                                  {record.title}
+                                </span>
+                                {record.subtitle && (
+                                  <span className="truncate text-xs text-[color:var(--color-text-muted)]">
+                                    {record.subtitle}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            {record.badge && (
+                              <StatusBadge
+                                variant={statusToVariant(record.badge)}
+                                label={formatBadgeLabel(record.badge)}
+                                size="xs"
+                                className="shrink-0"
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+
+              {/* Static Command Groups */}
+              {groupedCommands.map((group) => (
+                <div key={group.label} className="flex flex-col gap-0.5">
+                  <div className="px-2.5 py-1 text-[11px] font-semibold tracking-wider text-[color:var(--color-text-muted)] uppercase">
+                    {group.label}
                   </div>
-                  {items.map((item) => {
-                    const flatIndex = results.indexOf(item);
-                    const isSelected = flatIndex === selectedIdx;
-                    const Icon = item.icon;
+                  {group.items.map((cmd) => {
+                    const key = `command:${cmd.id}`;
+                    const flatIndex = itemIndexMap.get(key) ?? -1;
+                    const isSelected = flatIndex === effectiveSelectedIdx;
+                    const Icon = cmd.icon;
                     return (
                       <button
-                        key={item.id}
-                        onClick={() => {
-                          if (item.href) {
-                            router.push(item.href);
-                          } else if (item.action) {
-                            item.action();
-                          }
-                          onClose();
-                        }}
+                        key={key}
+                        id={`cmd-palette-item-${flatIndex}`}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        data-selectable-index={flatIndex}
+                        onClick={() => executeItem({ kind: 'command', key, command: cmd })}
                         onMouseEnter={() => setSelectedIdx(flatIndex)}
                         className={clsx(
-                          'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors duration-[var(--transition-duration)]',
+                          'flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors',
                           isSelected
                             ? 'bg-[color:var(--color-brand-50)] text-[color:var(--color-brand-700)]'
                             : 'text-[color:var(--color-text-secondary)] hover:bg-[color:var(--color-surface-50)]',
                         )}
                       >
-                        <Icon
-                          className={clsx(
-                            'h-4 w-4 flex-shrink-0',
-                            isSelected
-                              ? 'text-[color:var(--color-brand-600)]'
-                              : 'text-[color:var(--color-text-muted)]',
-                          )}
-                        />
-                        <span className="text-[13px] font-medium">{item.label}</span>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            className={clsx(
+                              'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+                              isSelected
+                                ? 'border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] text-[color:var(--color-brand-600)]'
+                                : 'bg-[color:var(--color-surface-50)] text-[color:var(--color-text-muted)]',
+                            )}
+                          >
+                            <Icon className="h-4 w-4" aria-hidden="true" />
+                          </div>
+                          <span className="truncate text-[13.5px] font-medium text-[color:var(--color-text-primary)]">
+                            {cmd.label}
+                          </span>
+                        </div>
+                        <span className="shrink-0 text-[11px] font-medium text-[color:var(--color-text-muted)]">
+                          {cmd.category}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
               ))}
 
-              {results.length === 0 && (
+              {/* Prompt when an entity tab is selected with < 2 chars */}
+              {!isSearching && !hasLiveQuery && activeTab !== 'all' && activeTab !== 'commands' && (
                 <div className="px-3 py-8 text-center">
                   <p className="text-[13px] font-medium text-[color:var(--color-text-muted)]">
-                    No results found
+                    Type at least 2 characters to search {activeTabLabel.toLowerCase()}
                   </p>
                 </div>
               )}
+
+              {/* Empty state */}
+              {!isSearching &&
+                selectableItems.length === 0 &&
+                (hasLiveQuery || activeTab === 'all' || activeTab === 'commands') && (
+                  <div className="px-3 py-8 text-center">
+                    <p className="text-[13px] font-medium text-[color:var(--color-text-muted)]">
+                      No matching {activeTab === 'all' ? 'records or commands' : activeTabLabel.toLowerCase()} found
+                    </p>
+                  </div>
+                )}
             </div>
 
             {/* Footer */}
-            <div className="flex items-center gap-4 border-t border-t-[color:var(--border-color)] px-4 py-2 text-[10px] font-medium text-[color:var(--color-text-muted)]">
-              <span className="flex items-center gap-1">
-                <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1 py-0.5">
-                  ↑↓
-                </kbd>
-                Navigate
-              </span>
-              <span className="flex items-center gap-1">
-                <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1 py-0.5">
-                  ↵
-                </kbd>
-                Select
-              </span>
-              <span className="flex items-center gap-1">
-                <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-1 py-0.5">
-                  ESC
-                </kbd>
-                Close
-              </span>
+            <div className="flex items-center justify-between border-t border-t-[color:var(--border-color)] bg-[color:var(--color-surface-50)] px-4 py-2.5 text-[11px] font-medium text-[color:var(--color-text-muted)]">
+              <div className="flex items-center gap-4">
+                <span className="flex items-center gap-1">
+                  <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] px-1 py-0.5 text-[10px]">
+                    ↑↓
+                  </kbd>
+                  Navigate
+                </span>
+                <span className="flex items-center gap-1">
+                  <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] px-1 py-0.5 text-[10px]">
+                    ↵
+                  </kbd>
+                  Select
+                </span>
+                <span className="flex items-center gap-1">
+                  <kbd className="rounded border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] px-1 py-0.5 text-[10px]">
+                    ESC
+                  </kbd>
+                  Close
+                </span>
+              </div>
             </div>
           </motion.div>
         </div>

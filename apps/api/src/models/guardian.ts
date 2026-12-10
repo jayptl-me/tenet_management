@@ -69,6 +69,7 @@ const guardianSchema = new Schema<IGuardianDocument>(
 
 guardianSchema.index({ tenantId: 1, isActive: 1 });
 guardianSchema.index({ phone: 1 });
+guardianSchema.index({ name: 'text', phone: 'text', email: 'text' });
 
 export const Guardian: Model<IGuardianDocument> = model<IGuardianDocument>(
   'Guardian',

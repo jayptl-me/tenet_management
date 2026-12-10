@@ -110,6 +110,7 @@ invoiceSchema.index({ tenantId: 1 });
 invoiceSchema.index({ month: 1 });
 invoiceSchema.index({ status: 1 });
 invoiceSchema.index({ tenantId: 1, month: 1 }, { unique: true });
+invoiceSchema.index({ invoiceNumber: 'text' });
 
 // ── Virtual ────────────────────────────────────────────
 invoiceSchema.virtual('tenant', {

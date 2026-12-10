@@ -121,6 +121,8 @@ const userSchema = new Schema<IUserDocument, IUserModel>(
 
 userSchema.index({ role: 1 });
 userSchema.index({ isActive: 1 });
+userSchema.index({ name: 1 });
+userSchema.index({ name: 'text', email: 'text', phone: 'text' });
 
 userSchema.pre('save', async function () {
   if (this.isModified('passwordHash')) {
