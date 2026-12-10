@@ -7,12 +7,12 @@
 
 **Program:** approved Gate P plan `docs/plans/2026-09-29-depth-implementation-plan.md` (4 phases), executed with sub-agents, research-verified direction per phase, no assumptions. Decisions DR-1..DR-8 in `pm/DECISIONS.md`.
 
-| Phase | Progress | State                                                                                                          |
-| ----- | -------- | ---------------------------------------------------------------------------------------------------------------- |
-| 1     | 100%     | Done. 6 atomic commits pushed 2026-09-29; CI run `36581880412` all green except e2e (known, fixed in Phase 4).   |
-| 2     | 100%     | Done 2026-09-30. Lint 98 -> 0 warnings; typecheck green; flutter analyze clean; test 79/79 on the box. Committed + pushed (DR-7); CI verified at phase boundary. e2e DEFERRED to Phase 4: the harness itself cannot run yet (job/webServer needs `next build` + API + DB), which is exactly plan D5 -- gate honestly reported, not passed. |
-| 3     | in progress | Step 4.1 audit pipeline DONE and verified (66/66 docs, 33 open / 232 closed rows, lint TOTAL FAIL: 0 with canary proof, reconcile 16/16 PASS, idempotent). Next: CrudFormPage design (worker wrote docs/plans/crud-form-page-design.md -- REVIEW before trusting), then extraction, then rebuild queue 3.2-3.9. |
-| 4     | ~10%    | Facts verified against .github/workflows/ci.yml (all plan 5.2 claims confirmed). Not started: bun.lock commit, bun pin, lint/format split, Flutter CI job, e2e fix, checkout bump, Render checklist (DR-8). |
+| Phase | Progress    | State                                                                                                                                                                                                                                                                                                                                      |
+| ----- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1     | 100%        | Done. 6 atomic commits pushed 2026-09-29; CI run `36581880412` all green except e2e (known, fixed in Phase 4).                                                                                                                                                                                                                             |
+| 2     | 100%        | Done 2026-09-30. Lint 98 -> 0 warnings; typecheck green; flutter analyze clean; test 79/79 on the box. Committed + pushed (DR-7); CI verified at phase boundary. e2e DEFERRED to Phase 4: the harness itself cannot run yet (job/webServer needs `next build` + API + DB), which is exactly plan D5 -- gate honestly reported, not passed. |
+| 3     | in progress | Step 4.1 audit pipeline DONE and verified (66/66 docs, 33 open / 232 closed rows, lint TOTAL FAIL: 0 with canary proof, reconcile 16/16 PASS, idempotent). Next: CrudFormPage design (worker wrote docs/plans/crud-form-page-design.md -- REVIEW before trusting), then extraction, then rebuild queue 3.2-3.9.                            |
+| 4     | ~10%        | Facts verified against .github/workflows/ci.yml (all plan 5.2 claims confirmed). Not started: bun.lock commit, bun pin, lint/format split, Flutter CI job, e2e fix, checkout bump, Render checklist (DR-8).                                                                                                                                |
 
 **Gates measured 2026-09-30 (main thread, real runs):**
 

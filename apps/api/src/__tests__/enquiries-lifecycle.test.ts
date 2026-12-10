@@ -124,7 +124,7 @@ describe('Enquiry Management & Tenant Conversion Lifecycle', () => {
       beds: Room.generateBeds(2),
     });
     const fullRoom = await Room.findById(room._id as string);
-    const bedId = fullRoom!.beds[0].bedId;
+    const bedId = fullRoom!.beds[0]!.bedId;
 
     // 5. Admin converts enquiry to tenant
     const tenantRes = await jsonReq('POST', '/api/v1/tenants', adminToken, {

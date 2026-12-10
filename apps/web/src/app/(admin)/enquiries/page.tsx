@@ -130,21 +130,24 @@ export default function EnquiriesPage() {
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);
 
-  const { data: listBody, isPending: isLoading, error: queryError } =
-    useApiBodyQuery<EnquiriesListBody>(
-      [
-        ...ENQUIRIES_KEY,
-        'list',
-        page,
-        perPage,
-        statusFilter,
-        sourceFilter,
-        debouncedSearch,
-        fromDate,
-        toDate,
-      ],
-      `enquiries?${params.toString()}`,
-    );
+  const {
+    data: listBody,
+    isPending: isLoading,
+    error: queryError,
+  } = useApiBodyQuery<EnquiriesListBody>(
+    [
+      ...ENQUIRIES_KEY,
+      'list',
+      page,
+      perPage,
+      statusFilter,
+      sourceFilter,
+      debouncedSearch,
+      fromDate,
+      toDate,
+    ],
+    `enquiries?${params.toString()}`,
+  );
   const fetchErrorMessage = errorMessage(queryError);
   const enquiries = listBody?.data ?? [];
   const total = listBody?.meta.total ?? 0;

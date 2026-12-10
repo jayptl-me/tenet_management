@@ -34,8 +34,6 @@ mobile/android/app/build/
 .DS_Store
 Thumbs.db
 *.tsbuildinfo
-bun.lock
-bun.lockb
 playwright-report/
 test-results/
 .claude/settings.json

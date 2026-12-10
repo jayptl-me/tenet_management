@@ -141,8 +141,12 @@ const INVOICES_LIST_KEY = (
   search: string,
 ) => [...INVOICES_PREFIX, 'list', page, perPage, status, month, tenantId, search];
 
-const INVOICE_BULK_PREVIEW_KEY = (modalOpen: boolean, month: string) =>
-  [...INVOICES_PREFIX, 'preview-bulk', modalOpen, month];
+const INVOICE_BULK_PREVIEW_KEY = (modalOpen: boolean, month: string) => [
+  ...INVOICES_PREFIX,
+  'preview-bulk',
+  modalOpen,
+  month,
+];
 
 const PAYMENTS_SUMMARY_KEY = (month: string) => [...PAYMENTS_SUMMARY_PREFIX, month];
 
@@ -232,10 +236,7 @@ function InvoicesContent() {
   );
 
   // Pre-flight preview for the bulk generate modal.
-  const {
-    data: bulkPreview = null,
-    isPending: previewLoading,
-  } = useApiQuery<BulkPreviewData>(
+  const { data: bulkPreview = null, isPending: previewLoading } = useApiQuery<BulkPreviewData>(
     INVOICE_BULK_PREVIEW_KEY(bulkGenerateOpen, bulkMonth),
     `invoices/preview-bulk?month=${bulkMonth}`,
     { enabled: bulkGenerateOpen && Boolean(bulkMonth) },

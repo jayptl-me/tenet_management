@@ -19,6 +19,9 @@ import auditRoutes from '../routes/audit.js';
 
 type AnyDoc = Record<string, unknown>;
 
+const roomCreate = Room.create.bind(Room) as unknown as (doc: AnyDoc) => Promise<AnyDoc>;
+const tenantCreate = Tenant.create.bind(Tenant) as unknown as (doc: AnyDoc) => Promise<AnyDoc>;
+
 function buildTestApp() {
   const app = new Hono();
   app.onError(globalErrorHandler);
@@ -75,7 +78,7 @@ async function seedTestTenant() {
     label: `Test Floor ${n}`,
     totalRooms: 1,
   });
-  const room = await Room.create({
+  const room = await roomCreate({
     roomNumber: `R${n.slice(-4)}`,
     floorId: floor._id,
     sharingType: 2,
@@ -90,7 +93,7 @@ async function seedTestTenant() {
     role: 'tenant',
     isActive: true,
   });
-  const tenant = await Tenant.create({
+  const tenant = await tenantCreate({
     userId: user._id,
     roomId: room._id,
     bedId: 'A',

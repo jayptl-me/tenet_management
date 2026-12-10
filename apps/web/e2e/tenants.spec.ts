@@ -2,10 +2,20 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Admin Tenant Management & Onboarding Flow', () => {
   test.beforeEach(async ({ page }) => {
+    // Fallback for background admin layout API calls (badges, config, notifications)
+    // so mocked-token sessions are not redirected to /login by the 401 interceptor.
+    await page.route('**/api/v1/**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: {} }),
+      });
+    });
+
     // Seed authenticated admin state
     await page.addInitScript(() => {
       localStorage.setItem(
-        'auth-storage',
+        'pg-auth-storage',
         JSON.stringify({
           state: {
             user: {
@@ -50,8 +60,8 @@ test.describe('Admin Tenant Management & Onboarding Flow', () => {
     });
 
     await page.goto('/tenants');
-    await expect(page.getByText('Amit Verma')).toBeVisible();
-    await expect(page.getByText('Room 101')).toBeVisible();
+    await expect(page.getByRole('table').getByText('Amit Verma')).toBeVisible();
+    await expect(page.getByRole('table').getByText('1st Floor - 101')).toBeVisible();
   });
 
   test('validates required fields on tenant onboarding form', async ({ page }) => {

@@ -255,7 +255,7 @@ function TenantForm() {
       error={submitError}
       maxWidth="full"
     >
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           {/* ── Left Column: Streamlined Intake Form ───────────── */}
           <div className="space-y-6 lg:col-span-7 xl:col-span-8">

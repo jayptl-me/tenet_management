@@ -6,7 +6,7 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
   });
 
   test('displays login page with required elements', async ({ page }) => {
-    await expect(page.locator('h1')).toContainText('Admin Portal');
+    await expect(page.locator('h1')).toContainText('Admin Login');
     await expect(page.locator('input#email')).toBeVisible();
     await expect(page.locator('input#password')).toBeVisible();
     await expect(page.locator('button[type="submit"]')).toBeVisible();
@@ -22,8 +22,8 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
     await page.fill('input#password', 'WrongPassword123');
     await page.locator('button[type="submit"]').click();
 
-    // Error banner should appear
-    await expect(page.locator('.bg-\\[color\\:var\\(--color-danger-50\\)\\]')).toBeVisible({
+    // Error banner should appear from live API rejection
+    await expect(page.getByText(/email or password you entered is incorrect/i)).toBeVisible({
       timeout: 8000,
     });
   });
@@ -57,7 +57,7 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
 
     await expect(page.getByText(/This login is for administrators only/i)).toBeVisible();
     await expect(
-      page.getByText(/Use the Flutter app under \/mobile for resident portals/i),
+      page.getByText(/Use the Flutter app under \/mobile \(web or mobile\) for resident portals/i),
     ).toBeVisible();
   });
 });

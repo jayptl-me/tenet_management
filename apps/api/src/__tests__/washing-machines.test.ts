@@ -93,7 +93,7 @@ describe('Washing Machines Lifecycle & Real-Time Claims', () => {
     const tenant = await tenantCreate({
       userId: tenantUser._id,
       roomId: fullRoom._id,
-      bedId: fullRoom.beds[0].bedId,
+      bedId: fullRoom.beds[0]!.bedId,
       moveInDate: new Date(),
       status: 'active',
       monthlyRent: 8000,
