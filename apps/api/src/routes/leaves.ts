@@ -192,10 +192,33 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
     );
   }
 
-  // Validate tenant exists and is active
-  const tenant = await Tenant.findById(body.tenantId).lean();
-  if (!tenant) return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
-  if (!(tenant as unknown as Record<string, unknown>).isActive) {
+  // Authorize and resolve tenant before running tenant-scoped or overlap queries
+  let tenant: Record<string, unknown>;
+  if (authUser.role === 'tenant') {
+    const callerTenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
+    if (
+      !callerTenant ||
+      String((callerTenant as unknown as { _id: unknown })._id) !== body.tenantId
+    ) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'You can only create leave applications for yourself.',
+          },
+        },
+        403,
+      );
+    }
+    tenant = callerTenant as unknown as Record<string, unknown>;
+  } else {
+    const targetTenant = await Tenant.findById(body.tenantId).lean();
+    if (!targetTenant) return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+    tenant = targetTenant as unknown as Record<string, unknown>;
+  }
+
+  if (!tenant.isActive) {
     return badRequest(c, 'Tenant is not active', 'TENANT_INACTIVE');
   }
 
@@ -218,25 +241,6 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
       },
       409,
     );
-  }
-
-  // If user is a tenant, they can only create leaves for themselves
-  if (authUser?.role === 'tenant') {
-    const tenantUserId = (
-      tenant as unknown as { userId: { toString: () => string } }
-    ).userId.toString();
-    if (tenantUserId !== authUser.sub) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: 'You can only create leave applications for yourself.',
-          },
-        },
-        403,
-      );
-    }
   }
 
   const leave = await leaveCreate({
@@ -411,7 +415,7 @@ leaves.get('/:id', authGuard, async (c) => {
   } else if (authUser.role === 'guardian') {
     const leaveTenantId = (leave.tenantId as { _id?: unknown })?._id ?? leave.tenantId;
     const guardian = await Guardian.findOne(
-      safeFilter({ userId: authUser.sub, tenantId: leaveTenantId }),
+      safeFilter({ userId: authUser.sub, tenantId: leaveTenantId, isActive: true }),
     ).lean();
     if (!guardian) {
       return c.json(
@@ -436,20 +440,15 @@ leaves.post('/:id/cancel', authGuard, async (c) => {
   if (!id) return badRequest(c, 'Invalid leave ID');
 
   const authUser = c.get('user');
-  const leave = await LeaveApplication.findById(id);
-  if (!leave) return notFound(c, 'Leave application');
-  if (leave.status !== 'pending') {
+  if (authUser.role !== 'tenant' && authUser.role !== 'admin') {
     return c.json(
-      {
-        success: false,
-        error: {
-          code: 'LEAVE_NOT_PENDING',
-          message: `Only pending leaves can be cancelled (current: ${leave.status}).`,
-        },
-      },
-      400,
+      { success: false, error: { code: 'FORBIDDEN', message: 'Not allowed to cancel leaves.' } },
+      403,
     );
   }
+
+  const leave = await LeaveApplication.findById(id);
+  if (!leave) return notFound(c, 'Leave application');
 
   if (authUser.role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
@@ -462,10 +461,18 @@ leaves.post('/:id/cancel', authGuard, async (c) => {
         403,
       );
     }
-  } else if (authUser.role !== 'admin') {
+  }
+
+  if (leave.status !== 'pending') {
     return c.json(
-      { success: false, error: { code: 'FORBIDDEN', message: 'Not allowed to cancel leaves.' } },
-      403,
+      {
+        success: false,
+        error: {
+          code: 'LEAVE_NOT_PENDING',
+          message: `Only pending leaves can be cancelled (current: ${leave.status}).`,
+        },
+      },
+      400,
     );
   }
 
