@@ -11,6 +11,7 @@ export interface INotificationDocument extends Document {
   /** Permanent recipient set so portal history survives mark-read (F1). */
   recipientUserIds: Schema.Types.ObjectId[];
   unreadBy: Schema.Types.ObjectId[];
+  hasUnread: boolean;
   sentAt: Date;
   createdAt: Date;
 }
@@ -69,6 +70,10 @@ const notificationSchema = new Schema<INotificationDocument>(
       ref: 'User',
       default: [],
     },
+    hasUnread: {
+      type: Boolean,
+      default: false,
+    },
     sentAt: {
       type: Date,
       default: Date.now,
@@ -94,6 +99,11 @@ notificationSchema.index({ type: 1 });
 notificationSchema.index({ targetType: 1 });
 notificationSchema.index({ unreadBy: 1 });
 notificationSchema.index({ recipientUserIds: 1 });
+notificationSchema.index({ hasUnread: 1 }, { partialFilterExpression: { hasUnread: true } });
+notificationSchema.index({ sentAt: -1 });
+notificationSchema.index({ type: 1, sentAt: -1 });
+notificationSchema.index({ recipientUserIds: 1, sentAt: -1 });
+notificationSchema.index({ unreadBy: 1, sentAt: -1 });
 
 export const Notification: Model<INotificationDocument> = model<INotificationDocument>(
   'Notification',

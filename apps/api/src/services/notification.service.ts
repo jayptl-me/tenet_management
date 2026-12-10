@@ -99,6 +99,7 @@ export async function createNotification(
     // F1: permanent recipient set for history after mark-read
     recipientUserIds: recipientIds,
     unreadBy: recipientIds,
+    hasUnread: recipientIds.length > 0,
     sentAt: new Date(),
   });
 
@@ -165,6 +166,31 @@ export async function getUnreadCount(userId: string): Promise<number> {
 }
 
 /**
+ * Build an aggregation pipeline update that removes `objectId` from `unreadBy`
+ * and atomically recomputes `hasUnread` in the same write operation.
+ */
+function buildMarkReadPipeline(objectId: mongoose.Types.ObjectId): Record<string, unknown>[] {
+  return [
+    {
+      $set: {
+        unreadBy: {
+          $filter: {
+            input: { $ifNull: ['$unreadBy', []] },
+            as: 'uid',
+            cond: { $ne: ['$$uid', objectId] },
+          },
+        },
+      },
+    },
+    {
+      $set: {
+        hasUnread: { $gt: [{ $size: '$unreadBy' }, 0] },
+      },
+    },
+  ];
+}
+
+/**
  * Mark a notification as read by a specific user.
  */
 export async function markAsRead(
@@ -174,7 +200,8 @@ export async function markAsRead(
   const objectId = new mongoose.Types.ObjectId(userId);
   const result = await NotifModel.updateOne(
     { _id: notificationId, unreadBy: objectId },
-    { $pull: { unreadBy: objectId } },
+    buildMarkReadPipeline(objectId),
+    { updatePipeline: true },
   );
   if (result.modifiedCount > 0) {
     void broadcastBadgesUpdate();
@@ -189,7 +216,8 @@ export async function markAllAsRead(userId: string): Promise<{ modifiedCount: nu
   const objectId = new mongoose.Types.ObjectId(userId);
   const result = await NotifModel.updateMany(
     { unreadBy: objectId },
-    { $pull: { unreadBy: objectId } },
+    buildMarkReadPipeline(objectId),
+    { updatePipeline: true },
   );
   if (result.modifiedCount > 0) {
     void broadcastBadgesUpdate();

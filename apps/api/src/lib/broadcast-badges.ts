@@ -14,7 +14,7 @@ export interface SidebarBadges {
 /** Recompute admin sidebar badge counts (same shape as GET /dashboard/badges). */
 export async function getBadgeCounts(): Promise<SidebarBadges> {
   const [unreadNotifications, openComplaints, pendingEnquiries] = await Promise.all([
-    Notification.countDocuments({ 'unreadBy.0': { $exists: true } } as Record<string, unknown>),
+    Notification.countDocuments({ hasUnread: true } as Record<string, unknown>),
     Complaint.countDocuments({ status: 'open' } as Record<string, unknown>),
     Enquiry.countDocuments({ status: 'new' } as Record<string, unknown>),
   ]);

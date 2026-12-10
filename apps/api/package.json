@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "seed": "bun run src/scripts/seed.ts",
     "seed:dashboard": "bun run src/scripts/seed-dashboard-telemetry.ts",
+    "backfill:notifications": "bun run src/scripts/backfill-notification-has-unread.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {
