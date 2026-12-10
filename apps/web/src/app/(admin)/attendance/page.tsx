@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { Plus, ClipboardCheck, Download, CalendarDays } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -133,9 +134,7 @@ interface AttendanceListBody {
 
 export default function AttendancePage() {
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const { page, perPage, resetPage, getPaginationProps } = useTablePagination();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [methodFilter, setMethodFilter] = useState('');
@@ -143,12 +142,16 @@ export default function AttendancePage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<AttendanceRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [summaryMonth, setSummaryMonth] = useState(currentMonth);
   const [showCalendar, setShowCalendar] = useState(true);
+  const { setDeleteTarget, confirmModalProps } = useDeleteAction<AttendanceRow>({
+    endpoint: (row) => `attendance/${row._id}`,
+    invalidateKeys: [['attendance']],
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
 
   const rangeInvalid = fromDate !== '' && toDate !== '' && fromDate > toDate;
 
@@ -210,20 +213,6 @@ export default function AttendancePage() {
   const dayRecords = dayQuery.data ?? [];
   const dayLoading = dayQuery.isPending;
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`attendance/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      queryClient.invalidateQueries({ queryKey: ['attendance'] });
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   const handleExportCsv = async () => {
     setExporting(true);
     setError('');
@@ -279,8 +268,6 @@ export default function AttendancePage() {
       setExporting(false);
     }
   };
-
-  const resetPage = () => setPage(1);
 
   const columns: DataTableColumn<AttendanceRow>[] = [
     {
@@ -462,16 +449,7 @@ export default function AttendancePage() {
         keyExtractor={(row: AttendanceRow) => row._id}
         isLoading={listQuery.isPending}
         onRowClick={(row) => router.push(`/attendance/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: setPage,
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            resetPage();
-          },
-        }}
+        pagination={getPaginationProps(total)}
         emptyState={
           <EmptyState
             icon={<ClipboardCheck className="h-12 w-12" />}
@@ -512,12 +490,9 @@ export default function AttendancePage() {
         )}
       />
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete Attendance Record"
         message="Are you sure you want to delete this attendance record? This action cannot be undone."
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

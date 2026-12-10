@@ -7,6 +7,8 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -59,15 +61,18 @@ export default function LaundryPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [isExporting, setIsExporting] = useState(false);
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
   const [statusFilter, setStatusFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
   const [tenantFilter, setTenantFilter] = useState('');
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<LaundryRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
+  const { setDeleteTarget, confirmModalProps } = useDeleteAction<LaundryRow>({
+    endpoint: (row) => `laundry-slots/${row._id}`,
+    invalidateKeys: [LAUNDRY_LIST_KEY],
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
 
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -95,21 +100,6 @@ export default function LaundryPage() {
       setError((await parseApiError(err)).message);
     } finally {
       setIsUpdating(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`laundry-slots/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      setError('');
-      await queryClient.invalidateQueries({ queryKey: LAUNDRY_LIST_KEY });
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -343,16 +333,7 @@ export default function LaundryPage() {
         keyExtractor={(row: LaundryRow) => row._id}
         isLoading={isLoading}
         onRowClick={(row) => router.push(`/laundry/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: setPage,
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
+        pagination={getPaginationProps(total)}
         emptyState={
           <EmptyState
             icon={<Shirt className="h-12 w-12" />}
@@ -394,12 +375,9 @@ export default function LaundryPage() {
       />
 
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete Laundry Slot"
         message="Are you sure you want to delete this laundry slot? This action cannot be undone."
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

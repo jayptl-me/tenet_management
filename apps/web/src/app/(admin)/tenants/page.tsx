@@ -1,12 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Users, Download } from 'lucide-react';
-import { api } from '@/lib/api';
-import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable } from '@/components/ui/DataTable';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Button } from '@/components/ui/Button';
@@ -62,15 +61,17 @@ interface TenantsListBody {
 
 export default function TenantsPage() {
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [floorFilter, setFloorFilter] = useState('');
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<TenantRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const { deleteTarget, setDeleteTarget, confirmModalProps } = useDeleteAction<TenantRow>({
+    endpoint: (row) => `tenants/${row._id}`,
+    invalidateKeys: [TENANTS_KEY],
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
 
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -90,21 +91,6 @@ export default function TenantsPage() {
 
   const tenants = data?.data ?? [];
   const total = data?.meta.total ?? 0;
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`tenants/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      queryClient.invalidateQueries({ queryKey: TENANTS_KEY });
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-      setDeleting(false);
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   const handleExportCsv = () => {
     if (tenants.length === 0) return;
@@ -269,16 +255,7 @@ export default function TenantsPage() {
         keyExtractor={(row: TenantRow) => row._id}
         isLoading={isLoading}
         onRowClick={(row) => router.push(`/tenants/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: (p) => setPage(p),
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
+        pagination={getPaginationProps(total)}
         emptyState={
           <EmptyState
             icon={<Users className="h-12 w-12" />}
@@ -315,7 +292,7 @@ export default function TenantsPage() {
       />
 
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete Tenant Permanently"
         message={
           deleteTarget?.user?.name
@@ -323,9 +300,6 @@ export default function TenantsPage() {
             : 'Permanently delete this tenant and ALL associated records (payments, invoices, complaints, visitors, guardians, attendance, leaves)? Their bed is freed and their login is disabled. This cannot be undone.'
         }
         confirmLabel="Delete Permanently"
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

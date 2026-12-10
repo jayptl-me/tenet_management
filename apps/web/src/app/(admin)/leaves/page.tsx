@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { Plus, CalendarClock, Download } from 'lucide-react';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -19,7 +20,6 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TableActions } from '@/components/ui/TableActions';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useRouter } from 'next/navigation';
-import { parseApiError } from '@/lib/errorParser';
 import { tenantLabel } from '@/lib/resource-select-presets';
 
 interface LeaveRow {
@@ -66,18 +66,20 @@ interface LeavesListBody {
 
 export default function LeavesPage() {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const [isExporting, setIsExporting] = useState(false);
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [tenantFilter, setTenantFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<LeaveRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const { setDeleteTarget, confirmModalProps } = useDeleteAction<LeaveRow>({
+    endpoint: (row) => `leaves/${row._id}`,
+    invalidateKeys: [LEAVES_KEY],
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
 
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -99,20 +101,6 @@ export default function LeavesPage() {
 
   const leaves = data?.data ?? [];
   const total = data?.meta.total ?? 0;
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`leaves/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      queryClient.invalidateQueries({ queryKey: LEAVES_KEY });
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   const handleExportCsv = async () => {
     setIsExporting(true);
@@ -326,16 +314,7 @@ export default function LeavesPage() {
         keyExtractor={(row: LeaveRow) => row._id}
         isLoading={isLoading}
         onRowClick={(row) => router.push(`/leaves/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: setPage,
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
+        pagination={getPaginationProps(total)}
         emptyState={
           <EmptyState
             icon={<CalendarClock className="h-12 w-12" />}
@@ -386,12 +365,9 @@ export default function LeavesPage() {
         )}
       />
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete Leave Application"
         message="Are you sure you want to delete this leave application? This action cannot be undone."
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

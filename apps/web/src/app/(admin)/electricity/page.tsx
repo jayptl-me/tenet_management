@@ -2,11 +2,12 @@
 
 import { useState, useMemo } from 'react';
 import { Plus, Zap, Download, IndianRupee, PlugZap, CalendarClock } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { useRouter } from 'next/navigation';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
@@ -53,14 +54,16 @@ const EMPTY_BILLS: ElectricityBillRow[] = [];
 
 export default function ElectricityPage() {
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
   const [statusFilter, setStatusFilter] = useState('');
   const [monthFilter, setMonthFilter] = useState('');
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<ElectricityBillRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const { setDeleteTarget, confirmModalProps } = useDeleteAction<ElectricityBillRow>({
+    endpoint: (row) => `electricity/${row._id}`,
+    invalidateKeys: [ELECTRICITY_LIST_KEY],
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
 
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -76,21 +79,6 @@ export default function ElectricityPage() {
   const fetchErrorMessage = errorMessage(queryError);
   const bills = billsBody?.data ?? EMPTY_BILLS;
   const total = billsBody?.meta.total ?? 0;
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`electricity/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      setError('');
-      await queryClient.invalidateQueries({ queryKey: ELECTRICITY_LIST_KEY });
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   const summary = useMemo(() => {
     let billed = 0;
@@ -294,16 +282,7 @@ export default function ElectricityPage() {
         keyExtractor={(row: ElectricityBillRow) => row._id}
         isLoading={isLoading}
         onRowClick={(row) => router.push(`/electricity/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: setPage,
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
+        pagination={getPaginationProps(total)}
         emptyState={
           <EmptyState
             icon={<Zap className="h-12 w-12" />}
@@ -339,12 +318,9 @@ export default function ElectricityPage() {
       />
 
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete Electricity Bill"
         message="Are you sure you want to delete this electricity bill? This action cannot be undone."
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

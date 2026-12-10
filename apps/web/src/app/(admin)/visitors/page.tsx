@@ -1,12 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { Plus, DoorOpen, Download } from 'lucide-react';
-import { api } from '@/lib/api';
-import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -64,15 +63,17 @@ interface VisitorsListBody {
 
 export default function VisitorsPage() {
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
   const [tenantFilter, setTenantFilter] = useState('');
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<VisitorRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const { deleteTarget, setDeleteTarget, confirmModalProps } = useDeleteAction<VisitorRow>({
+    endpoint: (row) => `visitors/${row._id}`,
+    invalidateKeys: [VISITORS_KEY],
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
 
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -143,20 +144,6 @@ export default function VisitorsPage() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-  };
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`visitors/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      queryClient.invalidateQueries({ queryKey: VISITORS_KEY });
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
-    }
   };
 
   const columns: DataTableColumn<VisitorRow>[] = [
@@ -278,16 +265,7 @@ export default function VisitorsPage() {
         keyExtractor={(row: VisitorRow) => row._id}
         isLoading={isLoading}
         onRowClick={(row) => router.push(`/visitors/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: setPage,
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
+        pagination={getPaginationProps(total)}
         emptyState={
           <EmptyState
             icon={<DoorOpen className="h-12 w-12" />}
@@ -328,12 +306,9 @@ export default function VisitorsPage() {
         )}
       />
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete Visitor"
         message={`Are you sure you want to delete "${deleteTarget?.name}"? This action cannot be undone.`}
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

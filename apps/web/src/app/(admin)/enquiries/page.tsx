@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
   MessageSquareMore,
@@ -14,10 +13,10 @@ import {
   Inbox,
   RotateCcw,
 } from 'lucide-react';
-import { api } from '@/lib/api';
-import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -99,9 +98,7 @@ const ENQUIRIES_STATS_KEY = ['enquiries', 'stats'] as const;
 
 export default function EnquiriesPage() {
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -109,8 +106,12 @@ export default function EnquiriesPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<EnquiryRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const { deleteTarget, setDeleteTarget, confirmModalProps } = useDeleteAction<EnquiryRow>({
+    endpoint: (row) => `enquiries/${row._id}`,
+    invalidateKeys: [ENQUIRIES_KEY],
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
 
   // Debounce search term
   useEffect(() => {
@@ -119,7 +120,7 @@ export default function EnquiriesPage() {
       setPage(1);
     }, 300);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, setPage]);
 
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -151,21 +152,6 @@ export default function EnquiriesPage() {
 
   // Non-critical background stats failure stays silent, like before.
   const { data: stats } = useApiQuery<IEnquiryStats>(ENQUIRIES_STATS_KEY, 'enquiries/stats');
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`enquiries/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      setError('');
-      await queryClient.invalidateQueries({ queryKey: ENQUIRIES_KEY });
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   const hasActiveFilters = Boolean(search || statusFilter || sourceFilter || fromDate || toDate);
 
@@ -395,16 +381,7 @@ export default function EnquiriesPage() {
         keyExtractor={(row: EnquiryRow) => row._id}
         isLoading={isLoading}
         onRowClick={(row) => router.push(`/enquiries/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: setPage,
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
+        pagination={getPaginationProps(total)}
         emptyState={
           <EmptyState
             icon={<MessageSquareMore className="h-12 w-12" />}
@@ -450,12 +427,9 @@ export default function EnquiriesPage() {
       />
 
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete Enquiry"
         message={`Are you sure you want to delete enquiry from "${deleteTarget?.name}"? This action cannot be undone.`}
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { ScrollText, Eye, X, Download, Loader2, Search, RotateCcw } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { modalContent } from '@/lib/animations';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
-import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -109,8 +110,7 @@ const EMPTY_LOGS: AuditLogRow[] = [];
 
 export default function AuditLogsPage() {
   const [isExporting, setIsExporting] = useState(false);
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
   const [actionFilter, setActionFilter] = useState('');
   const [resourceFilter, setResourceFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -119,20 +119,17 @@ export default function AuditLogsPage() {
   const [toDate, setToDate] = useState('');
   const [error, setError] = useState('');
   const [selectedLog, setSelectedLog] = useState<AuditLogRow | null>(null);
-  const [availableActions, setAvailableActions] = useState<string[]>(DEFAULT_ACTIONS);
 
-  useEffect(() => {
-    api
-      .get('audit-logs/actions')
-      .json<{ success: boolean; data: string[] }>()
-      .then((res) => {
-        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-          const merged = Array.from(new Set([...DEFAULT_ACTIONS, ...res.data]));
-          setAvailableActions(merged);
-        }
-      })
-      .catch(() => {});
-  }, []);
+  const { data: remoteActions } = useApiQuery<string[]>(
+    ['audit-logs', 'actions'],
+    'audit-logs/actions',
+  );
+  const availableActions = useMemo(() => {
+    if (Array.isArray(remoteActions) && remoteActions.length > 0) {
+      return Array.from(new Set([...DEFAULT_ACTIONS, ...remoteActions]));
+    }
+    return DEFAULT_ACTIONS;
+  }, [remoteActions]);
 
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -444,16 +441,7 @@ export default function AuditLogsPage() {
         keyExtractor={(row: AuditLogRow) => row._id}
         isLoading={isLoading}
         onRowClick={(row) => setSelectedLog(row)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: setPage,
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
+        pagination={getPaginationProps(total)}
         emptyState={
           <EmptyState
             icon={<ScrollText className="h-12 w-12" />}

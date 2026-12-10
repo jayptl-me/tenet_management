@@ -18,6 +18,8 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -118,8 +120,7 @@ function RoomsContent() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<ViewMode>('table');
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
   const [search, setSearch] = useState('');
   const [sharingFilter, setSharingFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -129,11 +130,15 @@ function RoomsContent() {
   const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityFilter>('');
   // Mutation (delete/reconcile) failures; list failures come from the query.
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<RoomRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [reconcileConfirm, setReconcileConfirm] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [reconcileResult, setReconcileResult] = useState<ReconcileReport | null>(null);
+  const { deleteTarget, setDeleteTarget, confirmModalProps } = useDeleteAction<RoomRow>({
+    endpoint: (row) => `rooms/${row._id}`,
+    invalidateKeys: [ROOMS_LIST_PREFIX],
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
 
   const listParams = new URLSearchParams();
   listParams.set('page', String(page));
@@ -212,20 +217,6 @@ function RoomsContent() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-  };
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`rooms/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      refreshRooms();
-    } catch {
-      setError('Failed to delete room');
-    } finally {
-      setDeleting(false);
-    }
   };
 
   const handleReconcile = async () => {
@@ -595,16 +586,7 @@ function RoomsContent() {
           keyExtractor={(row: RoomRow) => row._id}
           isLoading={isLoading}
           onRowClick={(row) => router.push(`/rooms/${row._id}`)}
-          pagination={{
-            page,
-            perPage,
-            total,
-            onPageChange: (p) => setPage(p),
-            onPerPageChange: (pp) => {
-              setPerPage(pp);
-              setPage(1);
-            },
-          }}
+          pagination={getPaginationProps(total)}
           emptyState={
             <EmptyState
               icon={<DoorOpen className="h-12 w-12" />}
@@ -642,12 +624,9 @@ function RoomsContent() {
       )}
 
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Deactivate Room"
         message={`Deactivate room "${deleteTarget?.roomNumber}"? It will be marked inactive and hidden from new assignments. Active tenants must be moved first.`}
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
 
       <ConfirmModal

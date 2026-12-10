@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useState, Suspense } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   Send,
@@ -23,6 +24,9 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -91,8 +95,17 @@ const typeOptions: { value: INotificationType; label: string }[] = [
   { value: 'meal_feedback', label: 'Meal Feedback' },
 ];
 
+const NOTIFICATIONS_HISTORY_KEY = ['notifications', 'history'] as const;
+
+interface NotificationsHistoryBody {
+  success: boolean;
+  data: INotification[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+}
+
 function NotificationsContent() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState<'compose' | 'history'>(
@@ -114,49 +127,33 @@ function NotificationsContent() {
   const [pickerValue, setPickerValue] = useState('');
 
   // History state
-  const [notifications, setNotifications] = useState<INotification[]>([]);
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(20);
-  const [total, setTotal] = useState(0);
-  const [loadingHistory, setLoadingHistory] = useState(false);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination({
+    defaultPerPage: 20,
+  });
   const [filterType, setFilterType] = useState<INotificationType | ''>('');
   const [filterStatus, setFilterStatus] = useState<'' | 'unread' | 'all'>('');
-  const [deleteTarget, setDeleteTarget] = useState<INotification | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`notifications/${deleteTarget.id}`).json();
-      toast.success('Notification deleted successfully');
-      setDeleteTarget(null);
-      fetchHistory();
-    } catch {
-      toast.error('Failed to delete notification');
-    } finally {
-      setDeleting(false);
-    }
-  };
-  const fetchHistory = useCallback(async () => {
-    setLoadingHistory(true);
-    try {
-      const params: Record<string, string | number> = { page, limit: perPage };
-      if (filterType) params.type = filterType;
-      if (filterStatus) params.status = filterStatus;
-      const res = await api.get('notifications', { searchParams: params }).json<{
-        success: boolean;
-        data: INotification[];
-        meta: { page: number; limit: number; total: number; totalPages: number };
-      }>();
-      setNotifications(res.data);
-      setTotal(res.meta.total);
-    } catch {
-      setNotifications([]);
-    } finally {
-      setLoadingHistory(false);
-    }
-  }, [page, perPage, filterType, filterStatus]);
+  const { deleteTarget, setDeleteTarget, confirmModalProps } = useDeleteAction<INotification>({
+    endpoint: (row) => `notifications/${row.id}`,
+    invalidateKeys: [NOTIFICATIONS_HISTORY_KEY],
+    successMessage: 'Notification deleted successfully',
+  });
+
+  const historyParams = new URLSearchParams();
+  historyParams.set('page', String(page));
+  historyParams.set('limit', String(perPage));
+  if (filterType) historyParams.set('type', filterType);
+  if (filterStatus) historyParams.set('status', filterStatus);
+
+  const { data: historyBody, isPending: loadingHistory } =
+    useApiBodyQuery<NotificationsHistoryBody>(
+      [...NOTIFICATIONS_HISTORY_KEY, page, perPage, filterType, filterStatus],
+      `notifications?${historyParams.toString()}`,
+      { enabled: activeTab === 'history' },
+    );
+
+  const notifications = historyBody?.data ?? [];
+  const total = historyBody?.meta.total ?? 0;
 
   const handleExportCsv = () => {
     if (notifications.length === 0) return;
@@ -201,12 +198,6 @@ function NotificationsContent() {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
-
-  useEffect(() => {
-    if (activeTab === 'history') {
-      fetchHistory();
-    }
-  }, [activeTab, fetchHistory]);
 
   const addTargetId = (id: string) => {
     if (!id) return;
@@ -253,6 +244,7 @@ function NotificationsContent() {
       setForm(emptyForm);
       setPickerValue('');
       toast.success('Notification sent');
+      void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_HISTORY_KEY });
       setTimeout(() => setSendSuccess(false), 3000);
     } catch (err) {
       const parsed = await parseApiError(err);
@@ -671,16 +663,7 @@ function NotificationsContent() {
             data={notifications}
             keyExtractor={(row) => row.id}
             isLoading={loadingHistory}
-            pagination={{
-              page,
-              perPage,
-              total,
-              onPageChange: setPage,
-              onPerPageChange: (pp) => {
-                setPerPage(pp);
-                setPage(1);
-              },
-            }}
+            pagination={getPaginationProps(total)}
             emptyState={
               <EmptyState
                 icon={<Bell className="h-12 w-12" />}
@@ -728,14 +711,11 @@ function NotificationsContent() {
       )}
 
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete Notification"
         message={`Are you sure you want to delete "${deleteTarget?.title}"? This action cannot be undone.`}
         confirmLabel="Delete"
         variant="danger"
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

@@ -2,12 +2,10 @@
 
 import { useState, useCallback, useMemo } from 'react';
 import { Plus, Wrench, Boxes, AlertTriangle, CalendarClock, Archive } from 'lucide-react';
-import { toast } from 'sonner';
-import { useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
-import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -73,18 +71,21 @@ const EMPTY_ASSETS: AssetRow[] = [];
 
 export default function AssetsPage() {
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<AssetRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
   // Alert modes show the dedicated server endpoints (full sets) instead of
   // intersecting IDs with the current page, so counts and pagination are exact.
   const [alertMode, setAlertMode] = useState<'all' | 'low' | 'due'>('all');
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
+  const { deleteTarget, setDeleteTarget, confirmModalProps } = useDeleteAction<AssetRow>({
+    endpoint: (row) => `assets/${row._id}`,
+    invalidateKeys: [ASSETS_KEY],
+    successMessage: 'Asset retired',
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
 
   const matchesFilters = useCallback(
     (row: AssetRow) => {
@@ -143,12 +144,12 @@ export default function AssetsPage() {
   const handleFilterLowStock = useCallback(async () => {
     setAlertMode((mode) => (mode === 'low' ? 'all' : 'low'));
     setPage(1);
-  }, []);
+  }, [setPage]);
 
   const handleFilterServiceDue = useCallback(async () => {
     setAlertMode((mode) => (mode === 'due' ? 'all' : 'due'));
     setPage(1);
-  }, []);
+  }, [setPage]);
 
   const alertRows =
     alertMode === 'low' ? lowStockRows : alertMode === 'due' ? serviceDueRows : null;
@@ -163,24 +164,6 @@ export default function AssetsPage() {
     if (alertMode === 'all') return assets;
     return assets.slice((page - 1) * perPage, page * perPage);
   }, [assets, alertMode, page, perPage]);
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`assets/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      toast.success('Asset retired');
-      setError('');
-      await queryClient.invalidateQueries({ queryKey: ASSETS_KEY });
-    } catch (err) {
-      const message = (await parseApiError(err)).message;
-      setError(message);
-      toast.error(message);
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   const columns: DataTableColumn<AssetRow>[] = [
     {
@@ -362,16 +345,7 @@ export default function AssetsPage() {
         keyExtractor={(row: AssetRow) => row._id}
         isLoading={isLoading}
         onRowClick={(row) => router.push(`/assets/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: setPage,
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
+        pagination={getPaginationProps(total)}
         emptyState={
           <EmptyState
             icon={<Wrench className="h-12 w-12" />}
@@ -425,12 +399,9 @@ export default function AssetsPage() {
         )}
       />
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Retire asset"
         message={`Retire "${deleteTarget?.name}"? The asset will be marked as retired (not permanently deleted).`}
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

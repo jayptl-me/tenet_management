@@ -1,12 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { Plus, ShieldCheck } from 'lucide-react';
-import { api } from '@/lib/api';
-import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -44,13 +43,15 @@ function GuardiansList() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tenantIdFilter = searchParams.get('tenantId') ?? '';
-  const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<GuardianRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const { deleteTarget, setDeleteTarget, confirmModalProps } = useDeleteAction<GuardianRow>({
+    endpoint: (row) => `guardians/${row._id}`,
+    invalidateKeys: [GUARDIANS_KEY],
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
 
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -69,20 +70,6 @@ function GuardiansList() {
 
   const guardians = data?.data ?? [];
   const total = data?.meta.total ?? 0;
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`guardians/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      queryClient.invalidateQueries({ queryKey: GUARDIANS_KEY });
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   const columns: DataTableColumn<GuardianRow>[] = [
     {
@@ -191,16 +178,7 @@ function GuardiansList() {
         keyExtractor={(row: GuardianRow) => row._id}
         isLoading={isLoading}
         onRowClick={(row) => router.push(`/guardians/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: setPage,
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
+        pagination={getPaginationProps(total)}
         emptyState={
           <EmptyState
             icon={<ShieldCheck className="h-12 w-12" />}
@@ -234,12 +212,9 @@ function GuardiansList() {
         )}
       />
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Deactivate Guardian"
         message={`Deactivate guardian "${deleteTarget?.name}"? They will be marked inactive and lose portal access. You can reinstate them later if needed.`}
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

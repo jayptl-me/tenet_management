@@ -7,6 +7,8 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
@@ -146,8 +148,7 @@ function summaryMonths(): { thisMonth: string; prevMonth: string } {
 export default function PaymentsPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
   const [methodFilter, setMethodFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -157,8 +158,6 @@ export default function PaymentsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   // Mutation (delete/export) failures; list failures come from the query.
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<PaymentRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [verifyTarget, setVerifyTarget] = useState<VerifyPaymentTarget | null>(null);
   const [verifying, setVerifying] = useState(false);
   const searchInit = useRef(false);
@@ -174,6 +173,13 @@ export default function PaymentsPage() {
     setError('');
     queryClient.invalidateQueries({ queryKey: PAYMENTS_PREFIX });
   }, [queryClient]);
+
+  const { setDeleteTarget, confirmModalProps } = useDeleteAction<PaymentRow>({
+    endpoint: (row) => `payments/${row._id}`,
+    successMessage: 'Payment deleted',
+    onSuccess: () => refreshAfterMutation(),
+    onError: (msg) => setError(msg),
+  });
 
   const handleVerify = async (approved: boolean, notes: string) => {
     if (!verifyTarget) return;
@@ -258,21 +264,6 @@ export default function PaymentsPage() {
       );
     });
   }, [payments, debouncedSearch]);
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`payments/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      toast.success('Payment deleted');
-      refreshAfterMutation();
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   const handleExportCsv = async () => {
     setError('');
@@ -701,16 +692,7 @@ export default function PaymentsPage() {
           </div>
         }
         onRowClick={(row) => router.push(`/payments/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: setPage,
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
+        pagination={getPaginationProps(total)}
         emptyState={
           <EmptyState
             icon={<Receipt className="h-10 w-10" />}
@@ -792,13 +774,10 @@ export default function PaymentsPage() {
       />
 
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete payment?"
         message="This cannot be undone. Paid payments may be blocked by the API."
         confirmLabel="Delete"
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
 
       <VerifyPaymentModal

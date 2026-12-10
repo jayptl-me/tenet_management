@@ -23,6 +23,8 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
@@ -157,8 +159,7 @@ function InvoicesContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
   const [statusFilter, setStatusFilter] = useState('');
   const [tenantFilter, setTenantFilter] = useState('');
   const [tenantFilterLabel, setTenantFilterLabel] = useState('');
@@ -167,8 +168,6 @@ function InvoicesContent() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   // Mutation (delete/export) failures; list failures come from the query.
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<InvoiceRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
   // Bulk Generate state
   const [bulkMonth, setBulkMonth] = useState('');
@@ -249,22 +248,12 @@ function InvoicesContent() {
     queryClient.invalidateQueries({ queryKey: PAYMENTS_TREND_KEY });
   }, [queryClient]);
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`invoices/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      toast.success('Invoice deleted');
-      refreshAfterMutation();
-    } catch (err) {
-      const parsed = await parseApiError(err);
-      setError(parsed.message || 'Failed to delete invoice');
-      toast.error(parsed.message || 'Failed to delete invoice');
-    } finally {
-      setDeleting(false);
-    }
-  };
+  const { setDeleteTarget, confirmModalProps } = useDeleteAction<InvoiceRow>({
+    endpoint: (row) => `invoices/${row._id}`,
+    successMessage: 'Invoice deleted',
+    onSuccess: () => refreshAfterMutation(),
+    onError: (msg) => setError(msg || 'Failed to delete invoice'),
+  });
 
   const handleBulkMarkSent = async () => {
     const keys = [...selectedKeys];
@@ -725,16 +714,7 @@ function InvoicesContent() {
           </>
         }
         onRowClick={(row) => router.push(`/invoices/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: (p) => setPage(p),
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
+        pagination={getPaginationProps(total)}
         toolbar={
           <div className="flex flex-wrap items-center gap-3">
             <DatePicker
@@ -919,12 +899,9 @@ function InvoicesContent() {
 
       {/* Single delete confirm */}
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete Invoice"
         message="Are you sure you want to delete this invoice? This action cannot be undone."
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

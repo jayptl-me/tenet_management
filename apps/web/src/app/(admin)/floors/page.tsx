@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useMemo, useCallback } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
   Building2,
@@ -13,10 +12,10 @@ import {
   IndianRupee,
   AlertTriangle,
 } from 'lucide-react';
-import { api } from '@/lib/api';
-import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -73,15 +72,17 @@ const SORT_OPTIONS = [
 
 export default function FloorsPage() {
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('floor_asc');
   const [view, setView] = useState<'grid' | 'table'>('grid');
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<FloorRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
+  const { deleteTarget, setDeleteTarget, confirmModalProps } = useDeleteAction<FloorRow>({
+    endpoint: (row) => `floors/${row._id}`,
+    invalidateKeys: [FLOORS_KEY],
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
 
   // Single server-aggregated call: per-floor stats + beds + service health.
   // Replaces the old rooms?limit=500 + services?limit=100 client joins,
@@ -91,11 +92,6 @@ export default function FloorsPage() {
     isPending: isLoading,
     error: queryError,
   } = useApiQuery<FloorRow[]>(FLOORS_KEY, 'floors/overview');
-
-  const invalidateFloors = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: FLOORS_KEY }),
-    [queryClient],
-  );
 
   const statsFor = useCallback((floor: FloorRow) => floor.stats, []);
 
@@ -149,21 +145,6 @@ export default function FloorsPage() {
   }, [floors, search, sortKey, statsFor]);
 
   const pagedFloors = visibleFloors.slice((page - 1) * perPage, page * perPage);
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    setError('');
-    try {
-      await api.delete(`floors/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      invalidateFloors();
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   const viewToggle = (
     <div className="flex items-center rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) p-0.5 shadow-(--shadow-xs)">
@@ -397,16 +378,7 @@ export default function FloorsPage() {
           keyExtractor={(row: FloorRow) => row._id}
           isLoading={isLoading}
           onRowClick={(row) => router.push(`/floors/${row._id}`)}
-          pagination={{
-            page,
-            perPage,
-            total: visibleFloors.length,
-            onPageChange: (p) => setPage(p),
-            onPerPageChange: (pp) => {
-              setPerPage(pp);
-              setPage(1);
-            },
-          }}
+          pagination={getPaginationProps(visibleFloors.length)}
           emptyState={
             <EmptyState
               icon={<Building2 className="h-12 w-12" />}
@@ -442,12 +414,9 @@ export default function FloorsPage() {
       )}
 
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete Floor"
         message={`Are you sure you want to delete "${deleteTarget?.label}"? This action cannot be undone.`}
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

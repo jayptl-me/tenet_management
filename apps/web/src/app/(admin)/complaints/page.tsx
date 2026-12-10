@@ -19,6 +19,8 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { DataTable } from '@/components/ui/DataTable';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Button } from '@/components/ui/Button';
@@ -286,8 +288,9 @@ function ComplaintsContent() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const urlDates = readUrlDates(searchParams);
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(20);
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination({
+    defaultPerPage: 20,
+  });
   const [searchFilter, setSearchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
@@ -298,11 +301,15 @@ function ComplaintsContent() {
   const [isExporting, setIsExporting] = useState(false);
   // Mutation (delete/export/quick-resolve) failures; list failures come from the queries.
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<ComplaintRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [quickResolveTarget, setQuickResolveTarget] = useState<QuickResolveTarget | null>(null);
+  const { deleteTarget, setDeleteTarget, confirmModalProps } = useDeleteAction<ComplaintRow>({
+    endpoint: (row) => `complaints/${row._id}`,
+    invalidateKeys: [COMPLAINTS_KEY],
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
 
   const tableParams = new URLSearchParams();
   tableParams.set('page', String(page));
@@ -473,21 +480,6 @@ function ComplaintsContent() {
       setError((await parseApiError(err)).message);
     } finally {
       setIsExporting(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`complaints/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      setError('');
-      void queryClient.invalidateQueries({ queryKey: COMPLAINTS_KEY });
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -931,16 +923,7 @@ function ComplaintsContent() {
           keyExtractor={(row: ComplaintRow) => row._id}
           isLoading={isLoading}
           onRowClick={(row) => router.push(`/complaints/${row._id}`)}
-          pagination={{
-            page,
-            perPage,
-            total,
-            onPageChange: setPage,
-            onPerPageChange: (pp) => {
-              setPerPage(pp);
-              setPage(1);
-            },
-          }}
+          pagination={getPaginationProps(total)}
           emptyState={
             <EmptyState
               icon={<MessageSquareWarning className="h-12 w-12" />}
@@ -1054,12 +1037,9 @@ function ComplaintsContent() {
       )}
 
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete Complaint"
         message={`Are you sure you want to delete "${deleteTarget?.title}"? This action cannot be undone.`}
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
 
       <QuickResolveModal

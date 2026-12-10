@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
   Wrench,
@@ -24,6 +25,10 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { errorMessage } from '@/lib/query';
+import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useTablePagination } from '@/hooks/useTablePagination';
+import { useDeleteAction } from '@/hooks/useDeleteAction';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { Select } from '@/components/ui/Select';
@@ -78,21 +83,59 @@ interface ServiceSummary {
   down: number;
 }
 
+const SERVICES_LIST_KEY = ['services', 'list'] as const;
+const SERVICES_SUMMARY_KEY = ['services', 'summary'] as const;
+const APP_CONFIG_KEY = ['app-config'] as const;
+
+interface ServicesListBody {
+  success: boolean;
+  data: ServiceStatusRow[];
+  meta: { total: number; page: number; limit: number; totalPages: number };
+}
+
 export default function ServicesPage() {
   const router = useRouter();
-  const [services, setServices] = useState<ServiceStatusRow[]>([]);
-  const [definitions, setDefinitions] = useState<AmenityDefinition[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const queryClient = useQueryClient();
+  const { page, perPage, setPage, getPaginationProps } = useTablePagination();
   const [statusFilter, setStatusFilter] = useState('');
   const [floorFilter, setFloorFilter] = useState('');
   const [error, setError] = useState('');
-  const [summary, setSummary] = useState<ServiceSummary | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<ServiceStatusRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [syncing, setSyncing] = useState(false);
+
+  const { setDeleteTarget, confirmModalProps } = useDeleteAction<ServiceStatusRow>({
+    endpoint: (row) => `services/${row._id}`,
+    invalidateKeys: [SERVICES_LIST_KEY, SERVICES_SUMMARY_KEY],
+    onSuccess: () => setError(''),
+    onError: (msg) => setError(msg),
+  });
+
+  const params = new URLSearchParams();
+  params.set('page', String(page));
+  params.set('limit', String(perPage));
+  if (statusFilter) params.set('status', statusFilter);
+  if (floorFilter) params.set('floorId', floorFilter);
+
+  const {
+    data: servicesBody,
+    isPending: isLoading,
+    error: queryError,
+  } = useApiBodyQuery<ServicesListBody>(
+    [...SERVICES_LIST_KEY, page, perPage, statusFilter, floorFilter],
+    `services?${params.toString()}`,
+  );
+  const services = servicesBody?.data ?? [];
+  const total = servicesBody?.meta.total ?? 0;
+
+  const { data: appConfig } = useApiQuery<{ amenityDefinitions?: AmenityDefinition[] }>(
+    APP_CONFIG_KEY,
+    'app-config',
+  );
+  const definitions = appConfig?.amenityDefinitions ?? [];
+
+  const { data: summary = null } = useApiQuery<ServiceSummary>(
+    SERVICES_SUMMARY_KEY,
+    'services/summary',
+  );
 
   const handleSyncAllFloors = async () => {
     setSyncing(true);
@@ -106,8 +149,10 @@ export default function ServicesPage() {
         toast.success(
           `Floor services synced: ${res.data.rowsCreated} service(s) provisioned across ${res.data.floorsTouched} floor(s).`,
         );
-        fetchServices();
-        fetchSummary();
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: SERVICES_LIST_KEY }),
+          queryClient.invalidateQueries({ queryKey: SERVICES_SUMMARY_KEY }),
+        ]);
       }
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -115,73 +160,6 @@ export default function ServicesPage() {
       setSyncing(false);
     }
   };
-
-  useEffect(() => {
-    api
-      .get('app-config')
-      .json<{ success: boolean; data: { amenityDefinitions?: AmenityDefinition[] } }>()
-      .then((res) => {
-        setDefinitions(res.data?.amenityDefinitions ?? []);
-      })
-      .catch(() => {});
-  }, []);
-
-  const fetchSummary = useCallback(async () => {
-    try {
-      const res = await api
-        .get('services/summary')
-        .json<{ success: boolean; data: ServiceSummary }>();
-      if (res.success) {
-        setSummary(res.data);
-      }
-    } catch {
-      // Summary load failure is non-blocking
-    }
-  }, []);
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.delete(`services/${deleteTarget._id}`).json();
-      setDeleteTarget(null);
-      fetchServices();
-      fetchSummary();
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const fetchServices = useCallback(async () => {
-    setIsLoading(true);
-    setError('');
-    try {
-      const params = new URLSearchParams();
-      params.set('page', String(page));
-      params.set('limit', String(perPage));
-      if (statusFilter) params.set('status', statusFilter);
-      if (floorFilter) params.set('floorId', floorFilter);
-
-      const res = await api.get(`services?${params.toString()}`).json<{
-        success: boolean;
-        data: ServiceStatusRow[];
-        meta: { total: number; page: number; limit: number; totalPages: number };
-      }>();
-      setServices(res.data);
-      setTotal(res.meta.total);
-    } catch (err) {
-      setError((await parseApiError(err)).message);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [page, perPage, statusFilter, floorFilter]);
-
-  useEffect(() => {
-    fetchServices();
-    fetchSummary();
-  }, [fetchServices, fetchSummary]);
 
   const getLabel = (serviceType: string): string => {
     const def = definitions.find((d) => d.key === serviceType);
@@ -329,7 +307,7 @@ export default function ServicesPage() {
         }
       />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner message={errorMessage(queryError) || error} />
 
       {summary && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -408,16 +386,7 @@ export default function ServicesPage() {
         keyExtractor={(row: ServiceStatusRow) => row._id}
         isLoading={isLoading}
         onRowClick={(row) => router.push(`/services/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: (p) => setPage(p),
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
+        pagination={getPaginationProps(total)}
         emptyState={
           <EmptyState
             icon={<Wrench className="h-12 w-12" />}
@@ -466,12 +435,9 @@ export default function ServicesPage() {
       />
 
       <ConfirmModal
-        open={!!deleteTarget}
+        {...confirmModalProps}
         title="Delete Service"
         message="Are you sure you want to delete this service status? This action cannot be undone."
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );
