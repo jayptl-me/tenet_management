@@ -103,13 +103,19 @@ export function Breadcrumbs() {
         className="rounded-md p-1 text-[color:var(--color-text-muted)] transition-colors duration-[var(--transition-duration)] hover:bg-[color:var(--color-surface-100)] hover:text-[color:var(--color-text-secondary)]"
         aria-label="Dashboard"
       >
-        <Home className="h-3.5 w-3.5" />
+        <Home className="h-3.5 w-3.5" aria-hidden="true" />
       </Link>
       {breadcrumbs.map((crumb) => (
         <div key={crumb.href} className="flex items-center gap-1.5">
-          <ChevronRight className="h-3 w-3 text-[color:var(--color-text-muted)]" />
+          <ChevronRight
+            className="h-3 w-3 text-[color:var(--color-text-muted)]"
+            aria-hidden="true"
+          />
           {crumb.isLast ? (
-            <span className="text-[13px] font-semibold text-[color:var(--color-text-primary)]">
+            <span
+              aria-current="page"
+              className="text-[13px] font-semibold text-[color:var(--color-text-primary)]"
+            >
               {crumb.label}
             </span>
           ) : (

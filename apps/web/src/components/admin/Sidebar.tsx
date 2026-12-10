@@ -409,6 +409,8 @@ export function Sidebar() {
       <div key={item.href} className="group relative flex items-center">
         <Link
           href={item.href}
+          aria-current={isActive ? 'page' : undefined}
+          aria-label={collapsed ? item.label : undefined}
           title={collapsed ? item.label : undefined}
           className={clsx(
             'flex flex-1 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-[13px] font-medium transition-all duration-[var(--transition-duration)]',
@@ -420,31 +422,41 @@ export function Sidebar() {
           {linkContent}
         </Link>
 
-        {/* Pin button — visible on hover when not collapsed */}
+        {/* Pin button — visible on hover or keyboard focus when not collapsed */}
         {!collapsed && showPinButton && (
           <button
+            type="button"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
               togglePin(item.href);
             }}
+            aria-label={isPinned ? `Unpin ${item.label}` : `Pin ${item.label} to top`}
+            aria-pressed={isPinned}
             className={clsx(
-              'absolute right-1 rounded p-0.5 opacity-0 transition-opacity duration-[var(--transition-duration)] group-hover:opacity-100',
+              'absolute right-1 rounded p-0.5 opacity-0 transition-opacity duration-[var(--transition-duration)] group-focus-within:opacity-100 group-hover:opacity-100 focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--border-color-focus)]',
               isPinned
                 ? 'text-[color:var(--color-warning-500)]'
                 : 'text-[color:var(--color-text-muted)] hover:text-[color:var(--color-warning-500)]',
             )}
             title={isPinned ? 'Unpin' : 'Pin to top'}
           >
-            <Star className="h-3.5 w-3.5" fill={isPinned ? 'currentColor' : 'none'} />
+            <Star
+              className="h-3.5 w-3.5"
+              fill={isPinned ? 'currentColor' : 'none'}
+              aria-hidden="true"
+            />
           </button>
         )}
       </div>
     );
   };
 
+  const isSettingsActive = pathname === '/settings' || pathname.startsWith('/settings/');
+
   const sidebarContent = (
     <nav
+      aria-label="Admin navigation"
       className={clsx(
         'flex h-full flex-col border-r border-r-[color:var(--border-color)] bg-[color:var(--color-surface-100)] transition-all duration-[var(--transition-duration-slow)]',
         collapsed ? 'w-[var(--sidebar-collapsed-width)]' : 'w-[var(--sidebar-width)]',
@@ -465,11 +477,12 @@ export function Sidebar() {
           )}
         </Link>
         <button
+          type="button"
           className="rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] p-1.5 shadow-[var(--shadow-xs)] transition-all duration-[var(--transition-duration)] hover:bg-[color:var(--color-surface-100)] hover:shadow-[var(--shadow-sm)] active:scale-[var(--active-press-scale)] lg:hidden"
           onClick={() => setMobileOpen(false)}
           aria-label="Close sidebar"
         >
-          <X className="h-4 w-4 text-[color:var(--color-text-secondary)]" />
+          <X className="h-4 w-4 text-[color:var(--color-text-secondary)]" aria-hidden="true" />
         </button>
       </div>
 
@@ -477,9 +490,13 @@ export function Sidebar() {
       {!collapsed && (
         <div className="px-3 pt-3 pb-1">
           <div className="relative">
-            <Search className="absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[color:var(--color-text-muted)]" />
+            <Search
+              className="absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[color:var(--color-text-muted)]"
+              aria-hidden="true"
+            />
             <input
               type="text"
+              aria-label="Search navigation pages"
               placeholder="Search pages..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -520,6 +537,9 @@ export function Sidebar() {
               {/* Section header — hidden when collapsed or searching */}
               {!collapsed && !searchQuery.trim() && (
                 <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  aria-controls={`sidebar-section-${section.id}`}
                   onClick={() => toggleSection(section.id)}
                   className={clsx(
                     'flex w-full items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-widest text-[color:var(--color-text-muted)] uppercase transition-colors duration-[var(--transition-duration)] hover:text-[color:var(--color-text-secondary)]',
@@ -527,6 +547,7 @@ export function Sidebar() {
                 >
                   <span>{section.label}</span>
                   <ChevronDown
+                    aria-hidden="true"
                     className={clsx(
                       'h-3 w-3 transition-transform duration-[var(--transition-duration)]',
                       isExpanded && 'rotate-180',
@@ -540,6 +561,7 @@ export function Sidebar() {
                 <AnimatePresence initial={false}>
                   {isExpanded && (
                     <motion.div
+                      id={`sidebar-section-${section.id}`}
                       initial="hidden"
                       animate="visible"
                       exit="hidden"
@@ -576,12 +598,18 @@ export function Sidebar() {
       <div className="space-y-1 border-t border-t-[color:var(--border-color)] bg-[color:var(--color-surface-100)] px-3 py-3">
         {/* Collapse toggle */}
         <button
+          type="button"
           onClick={toggleCollapsed}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           className="hidden w-full items-center gap-2.5 rounded-lg border border-transparent px-2.5 py-2 text-[13px] font-medium text-[color:var(--color-text-muted)] transition-all duration-[var(--transition-duration)] hover:bg-[color:var(--color-surface-50)] hover:text-[color:var(--color-text-secondary)] lg:flex"
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           <span className="flex h-6 w-6 items-center justify-center rounded-md border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] text-[color:var(--color-text-muted)]">
-            {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+            {collapsed ? (
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            )}
           </span>
           {!collapsed && <span>Collapse</span>}
         </button>
@@ -589,9 +617,11 @@ export function Sidebar() {
         {/* Settings */}
         <Link
           href="/settings"
+          aria-current={isSettingsActive ? 'page' : undefined}
+          aria-label="Settings"
           className={clsx(
             'flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-[13px] font-medium transition-all duration-[var(--transition-duration)]',
-            pathname === '/settings' || pathname.startsWith('/settings/')
+            isSettingsActive
               ? 'border-[color:var(--color-brand-200)] bg-[color:var(--color-brand-50)] text-[color:var(--color-brand-700)] shadow-[var(--shadow-xs)]'
               : 'border-transparent text-[color:var(--color-text-secondary)] hover:border-[color:var(--border-color)] hover:bg-[color:var(--color-surface-50)] hover:text-[color:var(--color-text-primary)] hover:shadow-[var(--shadow-xs)]',
           )}
@@ -600,24 +630,26 @@ export function Sidebar() {
           <span
             className={clsx(
               'flex h-6 w-6 items-center justify-center rounded-md border transition-colors duration-[var(--transition-duration)]',
-              pathname === '/settings' || pathname.startsWith('/settings/')
+              isSettingsActive
                 ? 'border-[color:var(--color-brand-300)] bg-[color:var(--color-brand-500)] text-[color:var(--color-on-brand)]'
                 : 'border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] text-[color:var(--color-text-muted)]',
             )}
           >
-            <Settings className="h-4 w-4" />
+            <Settings className="h-4 w-4" aria-hidden="true" />
           </span>
           {!collapsed && <span>Settings</span>}
         </Link>
 
         {/* Logout */}
         <button
+          type="button"
           onClick={handleLogout}
+          aria-label="Logout"
           className="flex w-full items-center gap-2.5 rounded-lg border border-transparent px-2.5 py-2 text-[13px] font-medium text-[color:var(--color-text-muted)] transition-all duration-[var(--transition-duration)] hover:border-[color:var(--color-danger-200)] hover:bg-[color:var(--color-danger-50)] hover:text-[color:var(--color-danger-700)] hover:shadow-[var(--shadow-xs)]"
           title={collapsed ? 'Logout' : undefined}
         >
           <span className="flex h-6 w-6 items-center justify-center rounded-md border border-[color:var(--border-color)] bg-[color:var(--color-surface-50)] text-[color:var(--color-text-muted)]">
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4" aria-hidden="true" />
           </span>
           {!collapsed && <span>Logout</span>}
         </button>
@@ -641,11 +673,13 @@ export function Sidebar() {
     <>
       {/* Mobile hamburger */}
       <button
+        type="button"
         className="fixed top-3 left-3 z-50 rounded-lg border border-[color:var(--border-color)] bg-[color:var(--color-surface-100)] p-2.5 shadow-[var(--shadow-md)] transition-all duration-[var(--transition-duration)] hover:translate-[var(--hover-lift)] hover:shadow-[var(--shadow-lg)] active:scale-[var(--active-press-scale)] lg:hidden"
         onClick={() => setMobileOpen(true)}
         aria-label="Open sidebar"
+        aria-expanded={mobileOpen}
       >
-        <Menu className="h-5 w-5 text-[color:var(--color-text-secondary)]" />
+        <Menu className="h-5 w-5 text-[color:var(--color-text-secondary)]" aria-hidden="true" />
       </button>
 
       {/* Desktop sidebar */}

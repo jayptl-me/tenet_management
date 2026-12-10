@@ -61,7 +61,11 @@ function ResetPasswordForm() {
 
   if (status === 'success') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-(--color-page-bg) p-4">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex min-h-screen items-center justify-center bg-(--color-page-bg) p-4 focus:outline-none"
+      >
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -73,12 +77,16 @@ function ResetPasswordForm() {
           </h1>
           <p className="mt-2 text-sm text-(--color-text-secondary)">Redirecting you to login...</p>
         </motion.div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-(--color-page-bg) p-4">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="flex min-h-screen items-center justify-center bg-(--color-page-bg) p-4 focus:outline-none"
+    >
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -135,7 +143,7 @@ function ResetPasswordForm() {
           </Link>
         </p>
       </motion.div>
-    </div>
+    </main>
   );
 }
 

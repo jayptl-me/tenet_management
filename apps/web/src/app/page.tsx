@@ -29,6 +29,7 @@ import {
 import { motion } from 'motion/react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { SkipLink } from '@/components/shared/SkipLink';
 import { normalizeInPhone } from '@/lib/phone';
 import { fadeInUp, staggerContainer, fadeScaleIn } from '@/lib/animations';
 import type { IAppConfigPublic } from '@pg/types';
@@ -281,6 +282,7 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-(--color-surface-50) text-(--color-text-primary) transition-colors duration-(--transition-duration)">
+      <SkipLink href="#main-content" />
       {/* ── Nav ──────────────────────────────────── */}
       <header
         className={`sticky top-0 z-50 border-b transition-all duration-(--transition-duration-slow) ${
@@ -300,7 +302,7 @@ export default function LandingPage() {
           </Link>
 
           {/* Desktop nav */}
-          <nav className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
             {['amenities', 'rooms', 'gallery', 'testimonials', 'contact'].map((link) => (
               <a
                 key={link}
@@ -320,9 +322,11 @@ export default function LandingPage() {
 
           {/* Mobile hamburger */}
           <button
+            type="button"
             className="rounded-lg border border-(--border-color) p-2 text-(--color-text-secondary) transition-colors hover:bg-(--color-surface-100) md:hidden"
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label="Toggle menu"
+            aria-expanded={mobileOpen}
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -360,525 +364,532 @@ export default function LandingPage() {
         )}
       </header>
 
-      {/* ── Hero (Theme-aware + Geometric Animated BG) ── */}
-      <section className="relative overflow-hidden border-b border-b-(--color-brand-600) bg-(--color-brand-500)">
-        {/* Animated geometric background */}
-        <HeroBackground />
+      <main id="main-content" tabIndex={-1} className="focus:outline-none">
+        {/* ── Hero (Theme-aware + Geometric Animated BG) ── */}
+        <section className="relative overflow-hidden border-b border-b-(--color-brand-600) bg-(--color-brand-500)">
+          {/* Animated geometric background */}
+          <HeroBackground />
 
-        {/* Optional hero image overlay */}
-        {heroBgUrl && (
-          <div
-            className="absolute inset-0 bg-cover bg-center opacity-15"
-            style={{ backgroundImage: `url(${heroBgUrl})` }}
-          />
-        )}
+          {/* Optional hero image overlay */}
+          {heroBgUrl && (
+            <div
+              className="absolute inset-0 bg-cover bg-center opacity-15"
+              style={{ backgroundImage: `url(${heroBgUrl})` }}
+            />
+          )}
 
-        <div className="relative z-10 mx-auto max-w-3xl px-4 py-20 text-center md:py-32">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.6, ease: 'easeOut' }}
-            className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5"
-          >
-            <span className="h-2 w-2 animate-pulse rounded-full bg-(--color-success-400)" />
-            <span className="text-xs font-semibold text-white/90">Now Open for Bookings</span>
-          </motion.div>
-
-          <motion.h1
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-            className="text-3xl leading-tight font-bold tracking-tight text-white md:text-5xl lg:text-6xl"
-          >
-            {headline}
-          </motion.h1>
-
-          <motion.p
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="text-15 mx-auto mt-4 max-w-xl leading-relaxed text-(--color-brand-100) md:text-base"
-          >
-            {subline}
-          </motion.p>
-
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.35, ease: [0.16, 1, 0.3, 1] }}
-            className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row"
-          >
-            <a href="#contact">
-              <Button variant="secondary" size="lg">
-                Book a Visit
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </a>
-            <a href="#rooms">
-              <Button variant="hero" size="lg">
-                View Rooms & Pricing
-              </Button>
-            </a>
-            {TENANT_APP_URL && (
-              <Button variant="hero" size="lg" onClick={handleTenantApp}>
-                <ExternalLink className="h-4 w-4" />
-                App Login
-              </Button>
-            )}
-          </motion.div>
-
-          {/* Quick Stats */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            className="mx-auto mt-12 grid max-w-md grid-cols-3 gap-4"
-          >
-            {[
-              { val: '99%', label: 'Occupancy' },
-              { val: '4.8', label: 'Avg Rating' },
-              { val: '24x7', label: 'Security' },
-            ].map((s, i) => (
-              <div
-                key={i}
-                className="rounded-xl border border-white/10 bg-white/5 px-2 py-3 backdrop-blur-sm"
-              >
-                <p className="text-xl font-bold text-white tabular-nums">{s.val}</p>
-                <p className="text-3xs font-semibold tracking-wider text-(--color-brand-200) uppercase">
-                  {s.label}
-                </p>
-              </div>
-            ))}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* ── Amenities ─────────────────────────────── */}
-      <Section id="amenities" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
-        <motion.div variants={fadeInUp} className="mb-12 text-center">
-          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
-            Amenities
-          </p>
-          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Everything included</h2>
-          <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
-            Everything you need for a comfortable, stress-free stay at {pgName}.
-          </p>
-        </motion.div>
-
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-          {amenities.map((amenity, i) => (
+          <div className="relative z-10 mx-auto max-w-3xl px-4 py-20 text-center md:py-32">
             <motion.div
-              key={i}
-              variants={fadeInUp}
-              className="group rounded-xl border border-(--border-color) bg-(--color-surface-100) p-5 text-center shadow-(--shadow-sm) transition-all duration-(--transition-duration) hover:-translate-y-0.5 hover:shadow-(--shadow-md)"
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.6, ease: 'easeOut' }}
+              className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5"
             >
-              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-(--border-color) bg-(--color-brand-50) text-(--color-brand-600) shadow-(--shadow-xs) transition-colors duration-(--transition-duration) group-hover:border-(--color-brand-500) group-hover:bg-(--color-brand-500) group-hover:text-white">
-                {getAmenityIcon(amenity)}
-              </div>
-              <h3 className="text-13 font-semibold tracking-tight">{amenity}</h3>
+              <span className="h-2 w-2 animate-pulse rounded-full bg-(--color-success-400)" />
+              <span className="text-xs font-semibold text-white/90">Now Open for Bookings</span>
             </motion.div>
-          ))}
-        </div>
-      </Section>
 
-      {/* ── Room Pricing ──────────────────────────── */}
-      <Section
-        id="rooms"
-        className="border-y border-y-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
-      >
-        <div className="mx-auto max-w-6xl px-4">
-          <motion.div variants={fadeInUp} className="mb-12 text-center">
-            <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
-              Pricing
-            </p>
-            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
-              Transparent, affordable plans
-            </h2>
-            <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
-              Flexible sharing options designed around your budget and comfort.
-            </p>
-          </motion.div>
-
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-            {[2, 3, 4].map((share) => {
-              const price =
-                share === 2
-                  ? roomPricing.sharing2
-                  : share === 3
-                    ? roomPricing.sharing3
-                    : roomPricing.sharing4;
-              const features =
-                share === 2
-                  ? ['Attached Bathroom', 'High-speed WiFi', 'AC / Ventilation']
-                  : share === 3
-                    ? ['Spacious Living Area', 'Attached Bathroom', 'High-speed WiFi']
-                    : ['Budget Friendly', 'High-speed WiFi', 'Locker Facilities'];
-              const isPopular = share === 3;
-
-              return (
-                <motion.div
-                  key={share}
-                  variants={fadeInUp}
-                  className={`relative flex flex-col rounded-xl border bg-(--color-surface-50) p-6 shadow-(--shadow-md) transition-all duration-(--transition-duration) hover:-translate-y-0.5 hover:shadow-(--shadow-lg) ${
-                    isPopular
-                      ? 'border-(--color-brand-500) ring-1 ring-(--color-brand-500)'
-                      : 'border-(--border-color)'
-                  }`}
-                >
-                  {isPopular && (
-                    <span className="text-3xs absolute -top-3 right-6 rounded-full border border-(--color-brand-400) bg-(--color-brand-500) px-3 py-0.5 font-bold tracking-wider text-white uppercase shadow-(--shadow-sm)">
-                      Most Popular
-                    </span>
-                  )}
-
-                  <div>
-                    <h3 className="text-lg font-bold">{share} Sharing</h3>
-                    <p className="text-13 mt-1 leading-relaxed text-(--color-text-muted)">
-                      {share === 2
-                        ? 'Double sharing occupancy'
-                        : share === 3
-                          ? 'Triple sharing occupancy'
-                          : 'Quad sharing occupancy'}
-                    </p>
-
-                    <div className="my-5">
-                      <span className="text-3xl font-bold tabular-nums">₹{price}</span>
-                      <span className="text-13 font-medium text-(--color-text-muted)">
-                        {' '}
-                        / month
-                      </span>
-                    </div>
-
-                    <ul className="mb-6 space-y-2">
-                      {features.map((f, i) => (
-                        <li
-                          key={i}
-                          className="text-13 flex items-center gap-2 font-medium text-(--color-text-secondary)"
-                        >
-                          <Check className="h-4 w-4 flex-shrink-0 text-(--color-success-500)" />
-                          {f}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <Button
-                    variant={isPopular ? 'primary' : 'outline'}
-                    className="mt-auto w-full"
-                    onClick={() => handleEnquireClick(String(share))}
-                  >
-                    Enquire Now
-                  </Button>
-                </motion.div>
-              );
-            })}
-          </div>
-        </div>
-      </Section>
-
-      {/* ── Gallery ──────────────────────────────── */}
-      <Section id="gallery" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
-        <motion.div variants={fadeInUp} className="mb-12 text-center">
-          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
-            Gallery
-          </p>
-          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">See it for yourself</h2>
-          <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
-            Take a virtual tour of our rooms, dining area, and facilities.
-          </p>
-        </motion.div>
-
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            {
-              img: '/images/gallery-suite.jpg',
-              title: 'Premium Double-Sharing Suite',
-              desc: 'Fully ventilated rooms with modern study desks and comfortable beds.',
-            },
-            {
-              img: '/images/gallery-canteen.jpg',
-              title: 'Feedback-Driven Canteen',
-              desc: 'Hygienic dining setup serving home-style meals with daily feedback scoring.',
-            },
-            {
-              img: null,
-              title: 'Quiet Study Area',
-              desc: 'Dedicated space for high-productivity workflow with 24/7 power backup.',
-              bg: 'bg-(--color-brand-400)',
-            },
-          ].map((item, i) => (
-            <motion.div
-              key={i}
-              variants={fadeInUp}
-              className="group overflow-hidden rounded-xl border border-(--border-color) bg-(--color-surface-100) shadow-(--shadow-md) transition-all duration-(--transition-duration) hover:-translate-y-0.5 hover:shadow-(--shadow-lg)"
+            <motion.h1
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+              className="text-3xl leading-tight font-bold tracking-tight text-white md:text-5xl lg:text-6xl"
             >
-              <div className="h-48 overflow-hidden bg-(--color-surface-200)">
-                {item.img ? (
-                  <Image
-                    src={item.img}
-                    alt={item.title}
-                    width={600}
-                    height={480}
-                    unoptimized
-                    className="h-full w-full object-cover transition-transform duration-(--duration-glacial) group-hover:scale-105"
-                  />
-                ) : (
-                  <div
-                    className={`flex h-full w-full items-center justify-center text-white ${item.bg}`}
-                  >
-                    <span className="text-lg font-bold tracking-widest uppercase">
-                      {item.title.split(' ').pop()}
-                    </span>
-                  </div>
-                )}
-              </div>
-              <div className="border-t border-t-(--border-color) p-4">
-                <h3 className="text-15 font-bold text-(--color-text-primary)">{item.title}</h3>
-                <p className="text-13 mt-1 leading-relaxed text-(--color-text-muted)">
-                  {item.desc}
-                </p>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      </Section>
+              {headline}
+            </motion.h1>
 
-      {/* ── About ──────────────────────────────────── */}
-      <Section
-        id="about"
-        className="border-y border-y-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
-      >
-        <div className="mx-auto max-w-6xl px-4">
-          <div className="grid grid-cols-1 items-center gap-12 md:grid-cols-2">
-            <motion.div variants={fadeInUp}>
-              <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
-                About Us
-              </p>
-              <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Why {pgName}?</h2>
-              <p className="text-15 mt-4 leading-relaxed text-(--color-text-secondary)">
-                We provide premium paying guest accommodations designed for working professionals
-                and students who value comfort, convenience, and community. Our properties are
-                strategically located near major business hubs and educational institutions.
-              </p>
-              <p className="text-15 mt-3 leading-relaxed text-(--color-text-secondary)">
-                Every room is fully furnished with modern amenities including high-speed internet,
-                attached bathrooms, and 24/7 power backup. We take pride in our transparent billing
-                and responsive management.
-              </p>
-              <div className="text-13 mt-6 flex items-center gap-6 font-semibold text-(--color-text-muted)">
-                <span className="flex items-center gap-1.5">
-                  <MapPin className="h-4 w-4 text-(--color-brand-500)" />
-                  Prime Location
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Phone className="h-4 w-4 text-(--color-brand-500)" />
-                  24×7 Support
-                </span>
-              </div>
-            </motion.div>
+            <motion.p
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="text-15 mx-auto mt-4 max-w-xl leading-relaxed text-(--color-brand-100) md:text-base"
+            >
+              {subline}
+            </motion.p>
 
             <motion.div
-              variants={fadeScaleIn}
-              className="rounded-xl border border-(--color-brand-400) bg-(--color-brand-500) p-8 text-center text-white shadow-(--shadow-lg)"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.35, ease: [0.16, 1, 0.3, 1] }}
+              className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row"
             >
-              <p className="text-5xl font-bold">500+</p>
-              <p className="text-13 mt-1 font-medium text-(--color-brand-100)">Happy Residents</p>
-              <div className="mt-8 grid grid-cols-2 gap-3">
-                {[
-                  { val: '99%', label: 'Occupancy' },
-                  { val: '4.8', label: 'Avg Rating' },
-                  { val: '24×7', label: 'Security' },
-                  { val: '3', label: 'Meals/Day' },
-                ].map((s, i) => (
-                  <div key={i} className="rounded-lg border border-white/15 bg-white/10 p-3">
-                    <p className="text-2xl font-bold">{s.val}</p>
-                    <p className="text-2xs font-semibold tracking-wider text-(--color-brand-200) uppercase">
-                      {s.label}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </motion.div>
-          </div>
-        </div>
-      </Section>
-
-      {/* ── Testimonials ──────────────────────────── */}
-      <Section id="testimonials" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
-        <motion.div variants={fadeInUp} className="mb-12 text-center">
-          <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
-            Testimonials
-          </p>
-          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Loved by residents</h2>
-          <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
-            Real feedback from working professionals and students at {pgName}.
-          </p>
-        </motion.div>
-
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-          {testimonials.map((t, i) => (
-            <motion.div
-              key={i}
-              variants={fadeInUp}
-              className="flex flex-col rounded-xl border border-(--border-color) bg-(--color-surface-100) p-6 shadow-(--shadow-md) transition-all duration-(--transition-duration) hover:shadow-(--shadow-lg)"
-            >
-              <div className="mb-3 flex gap-0.5 text-(--color-warning-500)">
-                {Array.from({ length: t.rating }).map((_, idx) => (
-                  <Star key={idx} className="h-4 w-4" fill="currentColor" />
-                ))}
-              </div>
-              <p className="text-15 flex-1 leading-relaxed text-(--color-text-secondary) italic">
-                &ldquo;{t.quote}&rdquo;
-              </p>
-              <div className="mt-4 flex items-center justify-between border-t border-t-(--color-surface-200) pt-4">
-                <span className="text-13 font-bold text-(--color-text-primary)">{t.name}</span>
-                {t.occupation && (
-                  <span className="text-12 font-medium text-(--color-text-muted)">
-                    {t.occupation}
-                  </span>
-                )}
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      </Section>
-
-      {/* ── Contact ───────────────────────────────── */}
-      <Section
-        id="contact"
-        className="border-t border-t-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
-      >
-        <div className="mx-auto max-w-6xl px-4">
-          <div className="grid grid-cols-1 gap-12 md:grid-cols-2">
-            <motion.div variants={fadeInUp} className="space-y-6">
-              <div>
-                <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
-                  Contact
-                </p>
-                <h2 className="text-3xl font-bold tracking-tight">Get in touch</h2>
-                <p className="text-15 mt-2 leading-relaxed text-(--color-text-secondary)">
-                  Drop by for a visit! We are centrally located and easy to reach.
-                </p>
-              </div>
-
-              <div className="h-72 overflow-hidden rounded-xl border border-(--border-color) bg-(--color-surface-200) shadow-(--shadow-md)">
-                {mapsEmbedUrl ? (
-                  <iframe
-                    title="Google Maps Location"
-                    src={mapsEmbedUrl}
-                    className="h-full w-full border-none"
-                    allowFullScreen
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center p-8 text-center">
-                    <MapPin className="mb-2 h-8 w-8 text-(--color-brand-500)" />
-                    <span className="text-13 font-semibold text-(--color-text-primary)">
-                      {address.line1}
-                    </span>
-                    <span className="text-12 mt-1 text-(--color-text-muted)">
-                      {address.city}, {address.state} - {address.pincode}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="text-13 flex flex-col gap-2 font-medium text-(--color-text-secondary)">
-                <span className="flex items-center gap-2">
-                  <Phone className="h-4 w-4 text-(--color-brand-500)" />
-                  {phone}
-                </span>
-                <span className="flex items-center gap-2">
-                  <Mail className="h-4 w-4 text-(--color-brand-500)" />
-                  {email}
-                </span>
-              </div>
-            </motion.div>
-
-            <motion.div variants={fadeInUp}>
-              {formSent ? (
-                <div className="rounded-xl border border-(--color-success-200) bg-(--color-success-50) p-8 text-center shadow-(--shadow-md)">
-                  <Check className="mx-auto h-10 w-10 text-(--color-success-500)" />
-                  <h3 className="mt-3 text-lg font-bold text-(--color-success-700)">Thank You!</h3>
-                  <p className="text-13 mt-1 leading-relaxed text-(--color-success-600)">
-                    We have received your enquiry and will get back to you shortly.
-                  </p>
-                </div>
-              ) : (
-                <form
-                  onSubmit={handleEnquiry}
-                  className="space-y-4 rounded-xl border border-(--border-color) bg-(--color-surface-50) p-6 shadow-(--shadow-md)"
-                >
-                  <Input label="Full Name" name="name" placeholder="John Doe" required />
-                  <Input
-                    label="Phone Number"
-                    name="phone"
-                    type="tel"
-                    placeholder="+91 98765 43210"
-                    required
-                  />
-                  <Input
-                    label="Email Address"
-                    name="email"
-                    type="email"
-                    placeholder="john@example.com"
-                  />
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="preferredSharing"
-                      className="text-13 font-semibold text-(--color-text-primary)"
-                    >
-                      Preferred sharing
-                    </label>
-                    <select
-                      id="preferredSharing"
-                      name="preferredSharing"
-                      defaultValue="2"
-                      className="w-full rounded-lg border border-(--border-color) bg-(--color-surface-50) px-3.5 py-2 text-sm font-medium text-(--color-text-primary) focus:border-(--color-brand-500) focus:ring-2 focus:ring-(--color-brand-400) focus:outline-none"
-                    >
-                      <option value="2">2 Sharing</option>
-                      <option value="3">3 Sharing</option>
-                      <option value="4">4 Sharing</option>
-                      <option value="single">Single</option>
-                    </select>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="message"
-                      className="text-13 font-semibold text-(--color-text-primary)"
-                    >
-                      Message
-                    </label>
-                    <textarea
-                      id="message"
-                      name="message"
-                      rows={4}
-                      value={messageText}
-                      onChange={(e) => setMessageText(e.target.value)}
-                      placeholder="Tell us about your requirements..."
-                      className="w-full resize-none rounded-lg border border-(--border-color) bg-(--color-surface-50) px-3.5 py-2 text-sm font-medium text-(--color-text-primary) transition-all duration-(--transition-duration) placeholder:text-(--color-text-muted) focus:border-(--color-brand-500) focus:ring-2 focus:ring-(--color-brand-400) focus:outline-none"
-                    />
-                  </div>
-                  {formError && (
-                    <p className="text-12 font-medium text-(--color-danger-600)">{formError}</p>
-                  )}
-                  <Button type="submit" loading={isSubmitting} size="lg" className="w-full">
-                    <Send className="h-4 w-4" />
-                    Send Enquiry
-                  </Button>
-                </form>
+              <a href="#contact">
+                <Button variant="secondary" size="lg">
+                  Book a Visit
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </a>
+              <a href="#rooms">
+                <Button variant="hero" size="lg">
+                  View Rooms & Pricing
+                </Button>
+              </a>
+              {TENANT_APP_URL && (
+                <Button variant="hero" size="lg" onClick={handleTenantApp}>
+                  <ExternalLink className="h-4 w-4" />
+                  App Login
+                </Button>
               )}
             </motion.div>
+
+            {/* Quick Stats */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
+              className="mx-auto mt-12 grid max-w-md grid-cols-3 gap-4"
+            >
+              {[
+                { val: '99%', label: 'Occupancy' },
+                { val: '4.8', label: 'Avg Rating' },
+                { val: '24x7', label: 'Security' },
+              ].map((s, i) => (
+                <div
+                  key={i}
+                  className="rounded-xl border border-white/10 bg-white/5 px-2 py-3 backdrop-blur-sm"
+                >
+                  <p className="text-xl font-bold text-white tabular-nums">{s.val}</p>
+                  <p className="text-3xs font-semibold tracking-wider text-(--color-brand-200) uppercase">
+                    {s.label}
+                  </p>
+                </div>
+              ))}
+            </motion.div>
           </div>
-        </div>
-      </Section>
+        </section>
+
+        {/* ── Amenities ─────────────────────────────── */}
+        <Section id="amenities" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
+          <motion.div variants={fadeInUp} className="mb-12 text-center">
+            <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+              Amenities
+            </p>
+            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Everything included</h2>
+            <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
+              Everything you need for a comfortable, stress-free stay at {pgName}.
+            </p>
+          </motion.div>
+
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            {amenities.map((amenity, i) => (
+              <motion.div
+                key={i}
+                variants={fadeInUp}
+                className="group rounded-xl border border-(--border-color) bg-(--color-surface-100) p-5 text-center shadow-(--shadow-sm) transition-all duration-(--transition-duration) hover:-translate-y-0.5 hover:shadow-(--shadow-md)"
+              >
+                <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-(--border-color) bg-(--color-brand-50) text-(--color-brand-600) shadow-(--shadow-xs) transition-colors duration-(--transition-duration) group-hover:border-(--color-brand-500) group-hover:bg-(--color-brand-500) group-hover:text-white">
+                  {getAmenityIcon(amenity)}
+                </div>
+                <h3 className="text-13 font-semibold tracking-tight">{amenity}</h3>
+              </motion.div>
+            ))}
+          </div>
+        </Section>
+
+        {/* ── Room Pricing ──────────────────────────── */}
+        <Section
+          id="rooms"
+          className="border-y border-y-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
+        >
+          <div className="mx-auto max-w-6xl px-4">
+            <motion.div variants={fadeInUp} className="mb-12 text-center">
+              <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+                Pricing
+              </p>
+              <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
+                Transparent, affordable plans
+              </h2>
+              <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
+                Flexible sharing options designed around your budget and comfort.
+              </p>
+            </motion.div>
+
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+              {[2, 3, 4].map((share) => {
+                const price =
+                  share === 2
+                    ? roomPricing.sharing2
+                    : share === 3
+                      ? roomPricing.sharing3
+                      : roomPricing.sharing4;
+                const features =
+                  share === 2
+                    ? ['Attached Bathroom', 'High-speed WiFi', 'AC / Ventilation']
+                    : share === 3
+                      ? ['Spacious Living Area', 'Attached Bathroom', 'High-speed WiFi']
+                      : ['Budget Friendly', 'High-speed WiFi', 'Locker Facilities'];
+                const isPopular = share === 3;
+
+                return (
+                  <motion.div
+                    key={share}
+                    variants={fadeInUp}
+                    className={`relative flex flex-col rounded-xl border bg-(--color-surface-50) p-6 shadow-(--shadow-md) transition-all duration-(--transition-duration) hover:-translate-y-0.5 hover:shadow-(--shadow-lg) ${
+                      isPopular
+                        ? 'border-(--color-brand-500) ring-1 ring-(--color-brand-500)'
+                        : 'border-(--border-color)'
+                    }`}
+                  >
+                    {isPopular && (
+                      <span className="text-3xs absolute -top-3 right-6 rounded-full border border-(--color-brand-400) bg-(--color-brand-500) px-3 py-0.5 font-bold tracking-wider text-white uppercase shadow-(--shadow-sm)">
+                        Most Popular
+                      </span>
+                    )}
+
+                    <div>
+                      <h3 className="text-lg font-bold">{share} Sharing</h3>
+                      <p className="text-13 mt-1 leading-relaxed text-(--color-text-muted)">
+                        {share === 2
+                          ? 'Double sharing occupancy'
+                          : share === 3
+                            ? 'Triple sharing occupancy'
+                            : 'Quad sharing occupancy'}
+                      </p>
+
+                      <div className="my-5">
+                        <span className="text-3xl font-bold tabular-nums">₹{price}</span>
+                        <span className="text-13 font-medium text-(--color-text-muted)">
+                          {' '}
+                          / month
+                        </span>
+                      </div>
+
+                      <ul className="mb-6 space-y-2">
+                        {features.map((f, i) => (
+                          <li
+                            key={i}
+                            className="text-13 flex items-center gap-2 font-medium text-(--color-text-secondary)"
+                          >
+                            <Check className="h-4 w-4 flex-shrink-0 text-(--color-success-500)" />
+                            {f}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <Button
+                      variant={isPopular ? 'primary' : 'outline'}
+                      className="mt-auto w-full"
+                      onClick={() => handleEnquireClick(String(share))}
+                    >
+                      Enquire Now
+                    </Button>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </div>
+        </Section>
+
+        {/* ── Gallery ──────────────────────────────── */}
+        <Section id="gallery" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
+          <motion.div variants={fadeInUp} className="mb-12 text-center">
+            <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+              Gallery
+            </p>
+            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">See it for yourself</h2>
+            <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
+              Take a virtual tour of our rooms, dining area, and facilities.
+            </p>
+          </motion.div>
+
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              {
+                img: '/images/gallery-suite.jpg',
+                title: 'Premium Double-Sharing Suite',
+                desc: 'Fully ventilated rooms with modern study desks and comfortable beds.',
+              },
+              {
+                img: '/images/gallery-canteen.jpg',
+                title: 'Feedback-Driven Canteen',
+                desc: 'Hygienic dining setup serving home-style meals with daily feedback scoring.',
+              },
+              {
+                img: null,
+                title: 'Quiet Study Area',
+                desc: 'Dedicated space for high-productivity workflow with 24/7 power backup.',
+                bg: 'bg-(--color-brand-400)',
+              },
+            ].map((item, i) => (
+              <motion.div
+                key={i}
+                variants={fadeInUp}
+                className="group overflow-hidden rounded-xl border border-(--border-color) bg-(--color-surface-100) shadow-(--shadow-md) transition-all duration-(--transition-duration) hover:-translate-y-0.5 hover:shadow-(--shadow-lg)"
+              >
+                <div className="h-48 overflow-hidden bg-(--color-surface-200)">
+                  {item.img ? (
+                    <Image
+                      src={item.img}
+                      alt={item.title}
+                      width={600}
+                      height={480}
+                      unoptimized
+                      className="h-full w-full object-cover transition-transform duration-(--duration-glacial) group-hover:scale-105"
+                    />
+                  ) : (
+                    <div
+                      className={`flex h-full w-full items-center justify-center text-white ${item.bg}`}
+                    >
+                      <span className="text-lg font-bold tracking-widest uppercase">
+                        {item.title.split(' ').pop()}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <div className="border-t border-t-(--border-color) p-4">
+                  <h3 className="text-15 font-bold text-(--color-text-primary)">{item.title}</h3>
+                  <p className="text-13 mt-1 leading-relaxed text-(--color-text-muted)">
+                    {item.desc}
+                  </p>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </Section>
+
+        {/* ── About ──────────────────────────────────── */}
+        <Section
+          id="about"
+          className="border-y border-y-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
+        >
+          <div className="mx-auto max-w-6xl px-4">
+            <div className="grid grid-cols-1 items-center gap-12 md:grid-cols-2">
+              <motion.div variants={fadeInUp}>
+                <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+                  About Us
+                </p>
+                <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Why {pgName}?</h2>
+                <p className="text-15 mt-4 leading-relaxed text-(--color-text-secondary)">
+                  We provide premium paying guest accommodations designed for working professionals
+                  and students who value comfort, convenience, and community. Our properties are
+                  strategically located near major business hubs and educational institutions.
+                </p>
+                <p className="text-15 mt-3 leading-relaxed text-(--color-text-secondary)">
+                  Every room is fully furnished with modern amenities including high-speed internet,
+                  attached bathrooms, and 24/7 power backup. We take pride in our transparent
+                  billing and responsive management.
+                </p>
+                <div className="text-13 mt-6 flex items-center gap-6 font-semibold text-(--color-text-muted)">
+                  <span className="flex items-center gap-1.5">
+                    <MapPin className="h-4 w-4 text-(--color-brand-500)" />
+                    Prime Location
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <Phone className="h-4 w-4 text-(--color-brand-500)" />
+                    24×7 Support
+                  </span>
+                </div>
+              </motion.div>
+
+              <motion.div
+                variants={fadeScaleIn}
+                className="rounded-xl border border-(--color-brand-400) bg-(--color-brand-500) p-8 text-center text-white shadow-(--shadow-lg)"
+              >
+                <p className="text-5xl font-bold">500+</p>
+                <p className="text-13 mt-1 font-medium text-(--color-brand-100)">Happy Residents</p>
+                <div className="mt-8 grid grid-cols-2 gap-3">
+                  {[
+                    { val: '99%', label: 'Occupancy' },
+                    { val: '4.8', label: 'Avg Rating' },
+                    { val: '24×7', label: 'Security' },
+                    { val: '3', label: 'Meals/Day' },
+                  ].map((s, i) => (
+                    <div key={i} className="rounded-lg border border-white/15 bg-white/10 p-3">
+                      <p className="text-2xl font-bold">{s.val}</p>
+                      <p className="text-2xs font-semibold tracking-wider text-(--color-brand-200) uppercase">
+                        {s.label}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            </div>
+          </div>
+        </Section>
+
+        {/* ── Testimonials ──────────────────────────── */}
+        <Section id="testimonials" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
+          <motion.div variants={fadeInUp} className="mb-12 text-center">
+            <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+              Testimonials
+            </p>
+            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Loved by residents</h2>
+            <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
+              Real feedback from working professionals and students at {pgName}.
+            </p>
+          </motion.div>
+
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+            {testimonials.map((t, i) => (
+              <motion.div
+                key={i}
+                variants={fadeInUp}
+                className="flex flex-col rounded-xl border border-(--border-color) bg-(--color-surface-100) p-6 shadow-(--shadow-md) transition-all duration-(--transition-duration) hover:shadow-(--shadow-lg)"
+              >
+                <div className="mb-3 flex gap-0.5 text-(--color-warning-500)">
+                  {Array.from({ length: t.rating }).map((_, idx) => (
+                    <Star key={idx} className="h-4 w-4" fill="currentColor" />
+                  ))}
+                </div>
+                <p className="text-15 flex-1 leading-relaxed text-(--color-text-secondary) italic">
+                  &ldquo;{t.quote}&rdquo;
+                </p>
+                <div className="mt-4 flex items-center justify-between border-t border-t-(--color-surface-200) pt-4">
+                  <span className="text-13 font-bold text-(--color-text-primary)">{t.name}</span>
+                  {t.occupation && (
+                    <span className="text-12 font-medium text-(--color-text-muted)">
+                      {t.occupation}
+                    </span>
+                  )}
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </Section>
+
+        {/* ── Contact ───────────────────────────────── */}
+        <Section
+          id="contact"
+          className="border-t border-t-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
+        >
+          <div className="mx-auto max-w-6xl px-4">
+            <div className="grid grid-cols-1 gap-12 md:grid-cols-2">
+              <motion.div variants={fadeInUp} className="space-y-6">
+                <div>
+                  <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-500) uppercase">
+                    Contact
+                  </p>
+                  <h2 className="text-3xl font-bold tracking-tight">Get in touch</h2>
+                  <p className="text-15 mt-2 leading-relaxed text-(--color-text-secondary)">
+                    Drop by for a visit! We are centrally located and easy to reach.
+                  </p>
+                </div>
+
+                <div className="h-72 overflow-hidden rounded-xl border border-(--border-color) bg-(--color-surface-200) shadow-(--shadow-md)">
+                  {mapsEmbedUrl ? (
+                    <iframe
+                      title="Google Maps Location"
+                      src={mapsEmbedUrl}
+                      className="h-full w-full border-none"
+                      allowFullScreen
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center p-8 text-center">
+                      <MapPin className="mb-2 h-8 w-8 text-(--color-brand-500)" />
+                      <span className="text-13 font-semibold text-(--color-text-primary)">
+                        {address.line1}
+                      </span>
+                      <span className="text-12 mt-1 text-(--color-text-muted)">
+                        {address.city}, {address.state} - {address.pincode}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="text-13 flex flex-col gap-2 font-medium text-(--color-text-secondary)">
+                  <span className="flex items-center gap-2">
+                    <Phone className="h-4 w-4 text-(--color-brand-500)" />
+                    {phone}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <Mail className="h-4 w-4 text-(--color-brand-500)" />
+                    {email}
+                  </span>
+                </div>
+              </motion.div>
+
+              <motion.div variants={fadeInUp}>
+                {formSent ? (
+                  <div className="rounded-xl border border-(--color-success-200) bg-(--color-success-50) p-8 text-center shadow-(--shadow-md)">
+                    <Check className="mx-auto h-10 w-10 text-(--color-success-500)" />
+                    <h3 className="mt-3 text-lg font-bold text-(--color-success-700)">
+                      Thank You!
+                    </h3>
+                    <p className="text-13 mt-1 leading-relaxed text-(--color-success-600)">
+                      We have received your enquiry and will get back to you shortly.
+                    </p>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleEnquiry}
+                    className="space-y-4 rounded-xl border border-(--border-color) bg-(--color-surface-50) p-6 shadow-(--shadow-md)"
+                  >
+                    <Input label="Full Name" name="name" placeholder="John Doe" required />
+                    <Input
+                      label="Phone Number"
+                      name="phone"
+                      type="tel"
+                      placeholder="+91 98765 43210"
+                      required
+                    />
+                    <Input
+                      label="Email Address"
+                      name="email"
+                      type="email"
+                      placeholder="john@example.com"
+                    />
+                    <div className="flex flex-col gap-1.5">
+                      <label
+                        htmlFor="preferredSharing"
+                        className="text-13 font-semibold text-(--color-text-primary)"
+                      >
+                        Preferred sharing
+                      </label>
+                      <select
+                        id="preferredSharing"
+                        name="preferredSharing"
+                        defaultValue="2"
+                        className="w-full rounded-lg border border-(--border-color) bg-(--color-surface-50) px-3.5 py-2 text-sm font-medium text-(--color-text-primary) focus:border-(--color-brand-500) focus:ring-2 focus:ring-(--color-brand-400) focus:outline-none"
+                      >
+                        <option value="2">2 Sharing</option>
+                        <option value="3">3 Sharing</option>
+                        <option value="4">4 Sharing</option>
+                        <option value="single">Single</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label
+                        htmlFor="message"
+                        className="text-13 font-semibold text-(--color-text-primary)"
+                      >
+                        Message
+                      </label>
+                      <textarea
+                        id="message"
+                        name="message"
+                        rows={4}
+                        value={messageText}
+                        onChange={(e) => setMessageText(e.target.value)}
+                        placeholder="Tell us about your requirements..."
+                        className="w-full resize-none rounded-lg border border-(--border-color) bg-(--color-surface-50) px-3.5 py-2 text-sm font-medium text-(--color-text-primary) transition-all duration-(--transition-duration) placeholder:text-(--color-text-muted) focus:border-(--color-brand-500) focus:ring-2 focus:ring-(--color-brand-400) focus:outline-none"
+                      />
+                    </div>
+                    {formError && (
+                      <p className="text-12 font-medium text-(--color-danger-600)">{formError}</p>
+                    )}
+                    <Button type="submit" loading={isSubmitting} size="lg" className="w-full">
+                      <Send className="h-4 w-4" />
+                      Send Enquiry
+                    </Button>
+                  </form>
+                )}
+              </motion.div>
+            </div>
+          </div>
+        </Section>
+      </main>
 
       {/* ── Footer ────────────────────────────────── */}
       <footer className="border-t border-t-(--border-color) bg-(--color-surface-900) text-(--color-surface-400)">
         <div className="mx-auto max-w-6xl px-4 py-8">
           <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
             <span className="text-lg font-bold tracking-tight text-white">{pgName}</span>
-            <nav className="text-13 flex items-center gap-6 font-medium">
+            <nav
+              aria-label="Footer navigation"
+              className="text-13 flex items-center gap-6 font-medium"
+            >
               {['amenities', 'rooms', 'gallery', 'testimonials'].map((link) => (
                 <a
                   key={link}

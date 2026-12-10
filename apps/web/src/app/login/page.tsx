@@ -137,7 +137,11 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-(--color-surface-50) p-4">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="relative flex min-h-screen items-center justify-center bg-(--color-surface-50) p-4 focus:outline-none"
+    >
       {/* Decorative background blobs — theme-aware */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-24 -right-24 h-96 w-96 rounded-full bg-(--color-brand-500) opacity-5 blur-3xl" />
@@ -431,6 +435,6 @@ export default function AdminLoginPage() {
           </div>
         )}
       </AnimatePresence>
-    </div>
+    </main>
   );
 }

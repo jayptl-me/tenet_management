@@ -12,6 +12,7 @@ import { Breadcrumbs } from '@/components/admin/Breadcrumbs';
 import { CommandPalette } from '@/components/admin/CommandPalette';
 import { QuickCreate } from '@/components/admin/QuickCreate';
 import { GlobalLoadingBar } from '@/components/admin/GlobalLoadingBar';
+import { SkipLink } from '@/components/shared/SkipLink';
 import { useTheme } from '@/hooks/useTheme';
 import { motion } from 'motion/react';
 import { pageReveal } from '@/lib/animations';
@@ -112,10 +113,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <div className="flex min-h-screen bg-(--color-page-bg)">
+      <SkipLink href="#main-content" />
       <GlobalLoadingBar />
       <Sidebar />
 
-      <main className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         {/* ── Top Bar (Glass morphism) ────────────── */}
         <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-b-(--border-color) bg-(--glass-bg) px-6 py-3 backdrop-blur-(--glass-blur)">
           <div className="flex items-center gap-3">
@@ -129,10 +131,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <div className="flex items-center gap-2">
             {/* Cmd+K hint */}
             <button
+              type="button"
               onClick={() => setCommandOpen(true)}
               className="text-2xs hidden items-center gap-1.5 rounded-lg border border-(--border-color) bg-(--color-card-bg) px-2.5 py-1.5 font-medium text-(--color-text-muted) shadow-(--shadow-xs) transition-all duration-(--transition-duration) hover:border-(--color-brand-200) hover:text-(--color-text-secondary) hover:shadow-(--shadow-sm) sm:flex"
             >
-              <Search className="h-3 w-3" />
+              <Search className="h-3 w-3" aria-hidden="true" />
               <span>Search</span>
               <kbd className="text-3xs ml-1 rounded border border-(--border-color) bg-(--color-surface-50) px-1 py-0.5 font-semibold">
                 ⌘K
@@ -146,15 +149,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </header>
 
         {/* ── Page Content ────────────────────────── */}
-        <motion.div
-          variants={pageReveal}
-          initial="initial"
-          animate="animate"
-          className="flex-1 p-6"
-        >
-          {children}
-        </motion.div>
-      </main>
+        <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col focus:outline-none">
+          <motion.div
+            variants={pageReveal}
+            initial="initial"
+            animate="animate"
+            className="flex-1 p-6"
+          >
+            {children}
+          </motion.div>
+        </main>
+      </div>
 
       {/* ── Command Palette ──────────────────────── */}
       <CommandPalette

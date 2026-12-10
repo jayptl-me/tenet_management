@@ -28,6 +28,7 @@ export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
   const fetchNotifications = useCallback(async () => {
@@ -54,6 +55,18 @@ export function NotificationBell() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
 
   const handleToggle = () => {
     const opening = !isOpen;
@@ -88,11 +101,16 @@ export function NotificationBell() {
   return (
     <div className="relative" ref={dropdownRef}>
       <button
+        ref={triggerRef}
+        type="button"
         onClick={handleToggle}
         className="relative rounded-[var(--radius-md)] border border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] p-2 transition-all duration-[var(--transition-duration)] ease-[var(--transition-easing)] hover:bg-[color:var(--color-field-bg)] active:scale-[var(--active-press-scale)]"
         aria-label="Notifications"
+        aria-expanded={isOpen}
+        aria-haspopup="dialog"
+        aria-controls="notification-panel"
       >
-        <Bell className="h-5 w-5 text-[color:var(--color-surface-700)]" />
+        <Bell className="h-5 w-5 text-[color:var(--color-surface-700)]" aria-hidden="true" />
         {unreadCount > 0 && (
           <span className="absolute -top-2 -right-2 flex h-5 min-w-[20px] items-center justify-center rounded-[var(--radius-full)] border-[length:var(--bw-default)] border-[color:var(--border-color)] bg-[color:var(--color-danger-500)] px-1 font-mono text-[10px] font-bold text-[color:var(--color-on-danger)]">
             {unreadCount > 99 ? '99+' : unreadCount}
@@ -101,7 +119,12 @@ export function NotificationBell() {
       </button>
 
       {isOpen && (
-        <div className="absolute top-full right-0 z-50 mt-2 w-80 rounded-[var(--radius-xl)] border-[length:var(--bw-strong)] border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-dropdown)]">
+        <div
+          id="notification-panel"
+          role="region"
+          aria-label="Notifications and broadcasts"
+          className="absolute top-full right-0 z-50 mt-2 w-80 rounded-[var(--radius-xl)] border-[length:var(--bw-strong)] border-[color:var(--border-color)] bg-[color:var(--color-card-bg)] shadow-[var(--shadow-dropdown)]"
+        >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-[color:var(--border-color)] p-3">
             <h3 className="font-display text-sm font-bold text-[color:var(--color-text-primary)]">
