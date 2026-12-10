@@ -7,60 +7,12 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import '../data/guardian_repository.dart';
+import '../providers/guardian_providers.dart';
 
-final guardianRepositoryProvider = Provider(
-  (ref) => GuardianRepository(ref.watch(apiClientProvider)),
-);
+export '../data/guardian_repository.dart' show guardianRepositoryProvider;
 
-class GuardianWardScreen extends ConsumerStatefulWidget {
+class GuardianWardScreen extends ConsumerWidget {
   const GuardianWardScreen({super.key});
-
-  @override
-  ConsumerState<GuardianWardScreen> createState() => _GuardianWardScreenState();
-}
-
-class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
-  bool _loading = true;
-  String? _error;
-  bool _featureDisabled = false;
-  Map<String, dynamic>? _ward;
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-      _featureDisabled = false;
-    });
-    try {
-      final ward = await ref.read(guardianRepositoryProvider).ward();
-      if (!mounted) return;
-      setState(() {
-        _ward = ward;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _featureDisabled = e.isFeatureDisabled;
-        _ward = e.statusCode == 404 ? null : _ward;
-        _error = e.isFeatureDisabled || e.statusCode == 404 ? null : e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
-  }
 
   Future<void> _callNumber(String phone) async {
     if (phone.isEmpty) return;
@@ -75,10 +27,24 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).user;
+    final wardAsync = ref.watch(guardianWardProvider);
+    final ward = wardAsync.valueOrNull;
+    final loading = wardAsync.isLoading && !wardAsync.hasValue;
+    final err = wardAsync.error;
+    final featureDisabled = err is ApiException && err.isFeatureDisabled;
+    final errorMsg = err == null || featureDisabled
+        ? null
+        : (err is ApiException
+            ? err.message
+            : err.toString().replaceFirst('Exception: ', ''));
+
+    Future<void> onRefresh() =>
+        ref.read(guardianWardProvider.notifier).refresh();
+
     final cs = Theme.of(context).colorScheme;
-    final tenant = _ward?['tenant'] as Map?;
+    final tenant = ward?['tenant'] as Map?;
     final tenantUser = tenant?['user'] as Map?;
     final room = tenant?['room'] as Map?;
     final floor = room?['floor'] as Map?;
@@ -90,7 +56,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
     final floorLabel = floor?['label']?.toString();
     final moveIn = tenant?['moveInDate'];
 
-    final dues = _ward?['duesSummary'] as Map?;
+    final dues = ward?['duesSummary'] as Map?;
     final isClear = dues?['isClear'] == true;
     final totalDue = (dues?['totalDue'] as num?) ?? 0;
     final unpaidCount = (dues?['unpaidCount'] as num?) ?? 0;
@@ -105,20 +71,20 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
             onPressed: () => context.push('/guardian/profile'),
           ),
           IconButton(
-            onPressed: _load,
+            onPressed: onRefresh,
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
           ),
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
-            onPressed: () => _confirmSignOut(context),
+            onPressed: () => _confirmSignOut(context, ref),
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _featureDisabled && !_loading
+        onRefresh: onRefresh,
+        child: featureDisabled && !loading
             ? ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: const [
@@ -140,10 +106,10 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  if (_error != null) ErrorBanner(message: _error!),
-                  if (_loading)
+                  if (errorMsg != null) ErrorBanner(message: errorMsg),
+                  if (loading)
                     const SkeletonList(cardCount: 3, height: 110)
-                  else if (_ward == null)
+                  else if (ward == null)
                     const EmptyState(message: 'No ward linked to this account')
                   else ...[
                     // ── Ward card ──────────────────────────────
@@ -203,8 +169,8 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                               ],
                             ),
                             const Divider(height: 24),
-                            _row('Floor', floorLabel ?? '--'),
-                            _row('Move-in', formatDate(moveIn)),
+                            _row(context, 'Floor', floorLabel ?? '--'),
+                            _row(context, 'Move-in', formatDate(moveIn)),
                             if (wardPhone.isNotEmpty)
                               Padding(
                                 padding: const EdgeInsets.only(top: 10),
@@ -245,14 +211,16 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                               ],
                             ),
                             const SizedBox(height: 10),
-                            _row('Outstanding balance',
+                            _row(context, 'Outstanding balance',
                                 formatMoney(isClear ? 0 : totalDue)),
                             _row(
+                              context,
                               'Open invoices',
                               '$unpaidCount invoice${unpaidCount == 1 ? '' : 's'}',
                             ),
                             if (dues?['latestMonth'] != null)
                               _row(
+                                context,
                                 'Oldest open cycle',
                                 dues!['latestMonth'].toString(),
                               ),
@@ -338,13 +306,15 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                             ),
                             const SizedBox(height: 8),
                             _row(
+                              context,
                               'Relation',
-                              (_ward?['relation']?.toString() ?? '--')
+                              (ward['relation']?.toString() ?? '--')
                                   .replaceAll('_', ' '),
                             ),
                             _row(
+                              context,
                               'Guardian phone',
-                              _ward?['phone']?.toString() ??
+                              ward['phone']?.toString() ??
                                   user?.phone ??
                                   '--',
                             ),
@@ -366,7 +336,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                         ),
                         subtitle:
                             const Text('Log out of the guardian portal'),
-                        onTap: () => _confirmSignOut(context),
+                        onTap: () => _confirmSignOut(context, ref),
                       ),
                     ),
                   ],
@@ -376,7 +346,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
     );
   }
 
-  Future<void> _confirmSignOut(BuildContext context) async {
+  Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -402,7 +372,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
     }
   }
 
-  Widget _row(String label, String value) {
+  Widget _row(BuildContext context, String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(

@@ -7,7 +7,8 @@ import '../../../core/network/open_bytes.dart';
 import '../../../core/network/open_bytes_web.dart'
     if (dart.library.io) '../../../core/network/open_bytes_web_stub.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../providers/tenant_providers.dart';
 
 class TenantInvoiceDetailScreen extends ConsumerStatefulWidget {
   const TenantInvoiceDetailScreen({super.key, required this.invoiceId});
@@ -21,68 +22,21 @@ class TenantInvoiceDetailScreen extends ConsumerStatefulWidget {
 
 class _TenantInvoiceDetailScreenState
     extends ConsumerState<TenantInvoiceDetailScreen> {
-  Map<String, dynamic>? _invoice;
-  Map<String, dynamic>? _electricityReading;
-  bool _loading = true;
-  String? _error;
   bool _pdfLoading = false;
 
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
+  Future<void> _refresh() async {
+    ref.invalidate(tenantInvoiceDetailProvider(widget.invoiceId));
+    await ref.read(tenantInvoiceDetailProvider(widget.invoiceId).future);
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final data = await ref
-          .read(tenantRepositoryProvider)
-          .invoiceDetail(widget.invoiceId);
-      Map<String, dynamic>? elecReading;
-      final month = data?['month']?.toString();
-      if (month != null && month.isNotEmpty) {
-        try {
-          final elecData = await ref
-              .read(tenantRepositoryProvider)
-              .myElectricityReadings(month: month);
-          final readings = elecData?['readings'];
-          if (readings is List && readings.isNotEmpty && readings.first is Map) {
-            elecReading = Map<String, dynamic>.from(readings.first as Map);
-          }
-        } catch (_) {
-          // best-effort
-        }
-      }
-      if (!mounted) return;
-      setState(() {
-        _invoice = data;
-        _electricityReading = elecReading;
-        _loading = false;
-        if (data == null) {
-          _error = 'Invoice not found.';
-        }
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
-  }
-
-  Future<void> _openPdf() async {
+  Future<void> _openPdf(Map<String, dynamic>? invoice) async {
     setState(() => _pdfLoading = true);
     try {
       final bytes = await ref
           .read(tenantRepositoryProvider)
           .invoicePdfBytes(widget.invoiceId);
       final number =
-          _invoice?['invoiceNumber']?.toString() ?? widget.invoiceId;
+          invoice?['invoiceNumber']?.toString() ?? widget.invoiceId;
       final fileName = 'invoice-$number.pdf';
       if (kIsWeb) {
         openBytesOnWeb(bytes: bytes, fileName: fileName);
@@ -109,13 +63,24 @@ class _TenantInvoiceDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    final detailAsync = ref.watch(tenantInvoiceDetailProvider(widget.invoiceId));
+    final loading = detailAsync.isLoading && !detailAsync.hasValue;
+    final invoice = detailAsync.valueOrNull?.invoice;
+    final electricityReading = detailAsync.valueOrNull?.electricityReading;
+    String? error;
+    if (detailAsync.hasError) {
+      error = detailAsync.error.toString().replaceFirst('Exception: ', '');
+    } else if (detailAsync.hasValue && invoice == null) {
+      error = 'Invoice not found.';
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Invoice'),
         actions: [
           IconButton(
             tooltip: 'Download PDF',
-            onPressed: _loading || _pdfLoading ? null : _openPdf,
+            onPressed: loading || _pdfLoading ? null : () => _openPdf(invoice),
             icon: _pdfLoading
                 ? const SizedBox(
                     width: 20,
@@ -127,19 +92,19 @@ class _TenantInvoiceDetailScreenState
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
+        onRefresh: _refresh,
+        child: loading
             ? const SkeletonList(cardCount: 3, height: 110)
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (_error != null) ...[
-                    ErrorBanner(message: _error!),
+                  if (error != null) ...[
+                    ErrorBanner(message: error),
                     const SizedBox(height: 12),
                   ],
-                  if (_invoice != null) ...[
-                    _buildContent(context, _invoice!),
-                    if (_needsPayment(_invoice!)) ...[
+                  if (invoice != null) ...[
+                    _buildContent(context, invoice, electricityReading),
+                    if (_needsPayment(invoice)) ...[
                       const SizedBox(height: 16),
                       FilledButton.icon(
                         onPressed: () => context.go(
@@ -148,7 +113,7 @@ class _TenantInvoiceDetailScreenState
                         icon: const Icon(Icons.payments_outlined),
                         label: const Text('Pay / Submit UTR'),
                       ),
-                    ] else if (_invoice!['status'] == 'paid') ...[
+                    ] else if (invoice['status'] == 'paid') ...[
                       const SizedBox(height: 16),
                       OutlinedButton.icon(
                         onPressed: () => context.go('/tenant/payments'),
@@ -158,7 +123,7 @@ class _TenantInvoiceDetailScreenState
                     ],
                     const SizedBox(height: 12),
                     FilledButton.tonalIcon(
-                      onPressed: _pdfLoading ? null : _openPdf,
+                      onPressed: _pdfLoading ? null : () => _openPdf(invoice),
                       icon: _pdfLoading
                           ? const SizedBox(
                               width: 18,
@@ -184,7 +149,11 @@ class _TenantInvoiceDetailScreenState
     return balance > 0 || status == 'unpaid' || status == 'partial' || status == 'overdue';
   }
 
-  Widget _buildContent(BuildContext context, Map<String, dynamic> inv) {
+  Widget _buildContent(
+    BuildContext context,
+    Map<String, dynamic> inv,
+    Map<String, dynamic>? electricityReading,
+  ) {
     final lineItems = inv['lineItems'] as List?;
     final payments = inv['payments'] as List?;
     final cs = Theme.of(context).colorScheme;
@@ -307,7 +276,7 @@ class _TenantInvoiceDetailScreenState
             ),
           ),
         ),
-        if (_electricityReading != null) ...[
+        if (electricityReading != null) ...[
           const SizedBox(height: 16),
           _sectionTitle(context, 'Electricity Meter Breakdown'),
           Card(
@@ -321,7 +290,7 @@ class _TenantInvoiceDetailScreenState
                       const Icon(Icons.bolt, color: Colors.amber, size: 20),
                       const SizedBox(width: 8),
                       Text(
-                        'Meter Readings (${_electricityReading!['month'] ?? ''})',
+                        'Meter Readings (${electricityReading['month'] ?? ''})',
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ],
@@ -330,40 +299,40 @@ class _TenantInvoiceDetailScreenState
                   _kv(
                     context,
                     'Previous reading',
-                    '${_electricityReading!['previousReading'] ?? '--'} kWh',
+                    '${electricityReading['previousReading'] ?? '--'} kWh',
                   ),
                   _kv(
                     context,
                     'Current reading',
-                    '${_electricityReading!['currentReading'] ?? '--'} kWh',
+                    '${electricityReading['currentReading'] ?? '--'} kWh',
                   ),
                   _kv(
                     context,
                     'Units consumed',
-                    '${_electricityReading!['unitsConsumed'] ?? '--'} units',
+                    '${electricityReading['unitsConsumed'] ?? '--'} units',
                   ),
                   _kv(
                     context,
                     'Rate per unit',
-                    formatMoney(_electricityReading!['ratePerUnit'] as num?),
+                    formatMoney(electricityReading['ratePerUnit'] as num?),
                   ),
                   _kv(
                     context,
                     'Room total',
-                    formatMoney(_electricityReading!['roomTotalAmount'] as num?),
+                    formatMoney(electricityReading['roomTotalAmount'] as num?),
                   ),
                   _kv(
                     context,
                     'Room occupants',
-                    '${_electricityReading!['occupantCount'] ?? 1}',
+                    '${electricityReading['occupantCount'] ?? 1}',
                   ),
                   const Divider(height: 16),
                   _kv(
                     context,
                     'Your calculated share',
-                    formatMoney(_electricityReading!['tenantShare'] as num?),
+                    formatMoney(electricityReading['tenantShare'] as num?),
                   ),
-                  if (((_electricityReading!['variance'] as num?)?.abs() ??
+                  if (((electricityReading['variance'] as num?)?.abs() ??
                           0) >
                       0.5) ...[
                     const Divider(height: 16),
@@ -371,16 +340,16 @@ class _TenantInvoiceDetailScreenState
                       context,
                       'Bill variance',
                       formatMoney(
-                          _electricityReading!['variance'] as num?),
+                          electricityReading['variance'] as num?),
                     ),
-                    if (((_electricityReading!['varianceReason']
+                    if (((electricityReading['varianceReason']
                                     ?.toString() ??
                                 '')
                             .isNotEmpty))
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                          _electricityReading!['varianceReason'].toString(),
+                          electricityReading['varianceReason'].toString(),
                           style: const TextStyle(
                               fontSize: 12, color: Colors.grey, height: 1.4),
                         ),

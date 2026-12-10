@@ -5,7 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'visitor_home_screen.dart';
+import '../data/visitor_repository.dart';
+import '../providers/visitor_providers.dart';
 
 class VisitorRegisterScreen extends ConsumerStatefulWidget {
   const VisitorRegisterScreen({super.key});
@@ -62,6 +63,7 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
             purpose: _purpose.text.trim().isEmpty ? 'visit' : _purpose.text.trim(),
             expectedArrival: _expected.toUtc().toIso8601String(),
           );
+      ref.invalidate(myVisitorsProvider);
       final id = created['_id']?.toString();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

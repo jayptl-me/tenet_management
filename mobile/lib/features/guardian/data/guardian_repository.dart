@@ -1,4 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/network/api_client.dart';
+import '../../auth/providers/auth_provider.dart';
+
+final guardianRepositoryProvider = Provider<GuardianRepository>(
+  (ref) => GuardianRepository(ref.watch(apiClientProvider)),
+);
 
 class GuardianRepository {
   GuardianRepository(this._api);

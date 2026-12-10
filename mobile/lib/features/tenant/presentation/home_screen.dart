@@ -5,75 +5,44 @@ import 'package:go_router/go_router.dart';
 import '../../../core/config/app_features.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import '../data/tenant_repository.dart';
+import '../providers/tenant_providers.dart';
 
 export '../data/tenant_repository.dart' show tenantRepositoryProvider;
 
-class TenantHomeScreen extends ConsumerStatefulWidget {
+class TenantHomeScreen extends ConsumerWidget {
   const TenantHomeScreen({super.key});
 
-  @override
-  ConsumerState<TenantHomeScreen> createState() => _TenantHomeScreenState();
-}
-
-class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
-  bool _loading = true;
-  String? _error;
-  List<Map<String, dynamic>> _invoices = [];
-  List<Map<String, dynamic>> _complaints = [];
-  int _unreadCount = 0;
-  Map<String, dynamic>? _profile;
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final repo = ref.read(tenantRepositoryProvider);
-      final tenantId = await ref.read(authProvider.notifier).ensureTenantId();
-      Future<Map<String, dynamic>?> profileFuture;
-      if (tenantId != null && tenantId.isNotEmpty) {
-        profileFuture = repo.tenantProfile(tenantId).catchError((_) => null);
-      } else {
-        profileFuture = Future.value(null);
-      }
-
-      final results = await Future.wait([
-        repo.myInvoices(),
-        repo.myComplaints(),
-        repo.unreadNotificationCount().catchError((_) => 0),
-        profileFuture,
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _invoices = (results[0] as List<Map<String, dynamic>>).take(5).toList();
-        _complaints =
-            (results[1] as List<Map<String, dynamic>>).take(5).toList();
-        _unreadCount = results[2] as int;
-        _profile = results[3] as Map<String, dynamic>?;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
+  Future<void> _refresh(WidgetRef ref) async {
+    await Future.wait([
+      ref.read(tenantInvoicesProvider.notifier).refresh(),
+      ref.read(tenantComplaintsProvider.notifier).refresh(),
+      ref.read(tenantUnreadNotificationsCountProvider.notifier).refresh(),
+      ref.read(tenantProfileProvider.notifier).refresh(),
+    ]);
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).user;
     final features =
         ref.watch(appFeaturesProvider).valueOrNull ?? const AppFeatures();
+    final invoicesAsync = ref.watch(tenantInvoicesProvider);
+    final complaintsAsync = ref.watch(tenantComplaintsProvider);
+    final unreadCount =
+        ref.watch(tenantUnreadNotificationsCountProvider).valueOrNull ?? 0;
+    final profile = ref.watch(tenantProfileProvider).valueOrNull;
+
+    final invoices = (invoicesAsync.valueOrNull ?? const []).take(5).toList();
+    final complaints =
+        (complaintsAsync.valueOrNull ?? const []).take(5).toList();
+    final invoicesLoading =
+        invoicesAsync.isLoading && !invoicesAsync.hasValue;
+    final complaintsLoading =
+        complaintsAsync.isLoading && !complaintsAsync.hasValue;
+    final errorObj = invoicesAsync.hasError
+        ? invoicesAsync.error
+        : (complaintsAsync.hasError ? complaintsAsync.error : null);
+    final errorMsg = errorObj?.toString().replaceFirst('Exception: ', '');
 
     return Scaffold(
       appBar: AppBar(
@@ -81,25 +50,25 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
         actions: [
           IconButton(
             tooltip: 'Notifications',
-            onPressed: () => context.go('/tenant/notifications'),
+            onPressed: () => context.push('/tenant/notifications'),
             icon: Badge(
-              isLabelVisible: _unreadCount > 0,
+              isLabelVisible: unreadCount > 0,
               label: Text(
-                _unreadCount > 99 ? '99+' : '$_unreadCount',
+                unreadCount > 99 ? '99+' : '$unreadCount',
                 style: const TextStyle(fontSize: 10),
               ),
               child: const Icon(Icons.notifications_outlined),
             ),
           ),
           IconButton(
-            onPressed: _load,
+            onPressed: () => _refresh(ref),
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _refresh(ref),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -128,11 +97,11 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                     ],
                   ),
                 ),
-                if (_profile != null && _profile!['room'] != null) ...[
+                if (profile != null && profile['room'] != null) ...[
                   const SizedBox(width: 8),
                   InkWell(
                     borderRadius: BorderRadius.circular(20),
-                    onTap: () => context.go('/tenant/room'),
+                    onTap: () => context.push('/tenant/room'),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
@@ -155,7 +124,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            'Room ${(_profile!['room'] as Map?)?['roomNumber'] ?? '--'} · Bed ${_profile!['bedId'] ?? '--'}',
+                            'Room ${(profile['room'] as Map?)?['roomNumber'] ?? '--'} · Bed ${profile['bedId'] ?? '--'}',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -170,8 +139,8 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            if (_error != null) ...[
-              ErrorBanner(message: _error!),
+            if (errorMsg != null) ...[
+              ErrorBanner(message: errorMsg),
               const SizedBox(height: 12),
             ],
             Wrap(
@@ -196,46 +165,46 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                 ActionChip(
                   label: const Text('Complaints',
                       style: TextStyle(fontWeight: FontWeight.w700)),
-                  onPressed: () => context.go('/tenant/complaints'),
+                  onPressed: () => context.push('/tenant/complaints'),
                 ),
                 ActionChip(
                   avatar: const Icon(Icons.room_service_outlined, size: 16),
                   label: const Text('Services',
                       style: TextStyle(fontWeight: FontWeight.w700)),
-                  onPressed: () => context.go('/tenant/services'),
+                  onPressed: () => context.push('/tenant/services'),
                 ),
                 ActionChip(
                   avatar: const Icon(Icons.bolt, size: 16),
                   label: const Text('Electricity',
                       style: TextStyle(fontWeight: FontWeight.w700)),
-                  onPressed: () => context.go('/tenant/electricity'),
+                  onPressed: () => context.push('/tenant/electricity'),
                 ),
                 if (features.attendanceEnabled)
                   ActionChip(
                     avatar: const Icon(Icons.how_to_reg_outlined, size: 16),
                     label: const Text('Attendance',
                         style: TextStyle(fontWeight: FontWeight.w700)),
-                    onPressed: () => context.go('/tenant/attendance'),
+                    onPressed: () => context.push('/tenant/attendance'),
                   ),
                 ActionChip(
                   avatar: const Icon(Icons.restaurant_outlined, size: 16),
                   label: const Text('Meals',
                       style: TextStyle(fontWeight: FontWeight.w700)),
-                  onPressed: () => context.go('/tenant/meals'),
+                  onPressed: () => context.push('/tenant/meals'),
                 ),
                 if (features.noticeBoardEnabled)
                   ActionChip(
                     avatar: const Icon(Icons.campaign_outlined, size: 16),
                     label: const Text('Notices',
                         style: TextStyle(fontWeight: FontWeight.w700)),
-                    onPressed: () => context.go('/tenant/notices'),
+                    onPressed: () => context.push('/tenant/notices'),
                   ),
                 if (features.laundryEnabled)
                   ActionChip(
                     avatar: const Icon(Icons.local_laundry_service_outlined, size: 16),
                     label: const Text('Laundry',
                         style: TextStyle(fontWeight: FontWeight.w700)),
-                    onPressed: () => context.go('/tenant/laundry'),
+                    onPressed: () => context.push('/tenant/laundry'),
                   ),
               ],
             ),
@@ -258,12 +227,12 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
               ],
             ),
             const SizedBox(height: 8),
-            if (_loading)
+            if (invoicesLoading)
               const SkeletonList(count: 3)
-            else if (_invoices.isEmpty)
+            else if (invoices.isEmpty)
               const EmptyState(message: 'No invoices yet')
             else
-              ..._invoices.map((inv) {
+              ...invoices.map((inv) {
                 final id =
                     inv['_id']?.toString() ?? inv['id']?.toString() ?? '';
                 return ListCard(
@@ -276,7 +245,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                       StatusChip(label: inv['status']?.toString() ?? '--'),
                   onTap: id.isEmpty
                       ? () => context.go('/tenant/invoices')
-                      : () => context.go('/tenant/invoices/$id'),
+                      : () => context.push('/tenant/invoices/$id'),
                 );
               }),
             const SizedBox(height: 16),
@@ -292,26 +261,26 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => context.go('/tenant/complaints'),
+                  onPressed: () => context.push('/tenant/complaints'),
                   child: const Text('See all'),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            if (_loading)
+            if (complaintsLoading)
               const SkeletonList(count: 2)
-            else if (_complaints.isEmpty)
+            else if (complaints.isEmpty)
               const EmptyState(message: 'No complaints')
             else
-              ..._complaints.map((c) {
+              ...complaints.map((c) {
                 final id = c['_id']?.toString() ?? c['id']?.toString() ?? '';
                 return ListCard(
                   title: c['title']?.toString() ?? 'Complaint',
                   trailing:
                       StatusChip(label: c['status']?.toString() ?? '--'),
                   onTap: id.isEmpty
-                      ? () => context.go('/tenant/complaints')
-                      : () => context.go('/tenant/complaints/$id'),
+                      ? () => context.push('/tenant/complaints')
+                      : () => context.push('/tenant/complaints/$id'),
                 );
               }),
           ],

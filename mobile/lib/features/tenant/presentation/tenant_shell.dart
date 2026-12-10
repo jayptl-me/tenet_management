@@ -111,7 +111,7 @@ class TenantShell extends ConsumerWidget {
                 title: const Text('My Profile'),
                 onTap: () {
                   Navigator.pop(context);
-                  context.go('/tenant/profile');
+                  context.push('/tenant/profile');
                 },
               ),
               ListTile(
@@ -119,7 +119,7 @@ class TenantShell extends ConsumerWidget {
                 title: const Text('Complaints'),
                 onTap: () {
                   Navigator.pop(context);
-                  context.go('/tenant/complaints');
+                  context.push('/tenant/complaints');
                 },
               ),
               ListTile(
@@ -127,7 +127,7 @@ class TenantShell extends ConsumerWidget {
                 title: const Text('Services & Amenities'),
                 onTap: () {
                   Navigator.pop(context);
-                  context.go('/tenant/services');
+                  context.push('/tenant/services');
                 },
               ),
               ListTile(
@@ -135,7 +135,7 @@ class TenantShell extends ConsumerWidget {
                 title: const Text('Meals & menu'),
                 onTap: () {
                   Navigator.pop(context);
-                  context.go('/tenant/meals');
+                  context.push('/tenant/meals');
                 },
               ),
               if (features.laundryEnabled)
@@ -144,7 +144,7 @@ class TenantShell extends ConsumerWidget {
                   title: const Text('Laundry'),
                   onTap: () {
                     Navigator.pop(context);
-                    context.go('/tenant/laundry');
+                    context.push('/tenant/laundry');
                   },
                 ),
               if (features.laundryEnabled)
@@ -153,7 +153,7 @@ class TenantShell extends ConsumerWidget {
                   title: const Text('Washing Machines'),
                   onTap: () {
                     Navigator.pop(context);
-                    context.go('/tenant/washing-machines');
+                    context.push('/tenant/washing-machines');
                   },
                 ),
               if (features.noticeBoardEnabled)
@@ -162,7 +162,7 @@ class TenantShell extends ConsumerWidget {
                   title: const Text('Notices'),
                   onTap: () {
                     Navigator.pop(context);
-                    context.go('/tenant/notices');
+                    context.push('/tenant/notices');
                   },
                 ),
               if (features.leavesEnabled)
@@ -171,7 +171,7 @@ class TenantShell extends ConsumerWidget {
                   title: const Text('Leave Applications'),
                   onTap: () {
                     Navigator.pop(context);
-                    context.go('/tenant/leaves');
+                    context.push('/tenant/leaves');
                   },
                 ),
               if (features.attendanceEnabled)
@@ -180,7 +180,7 @@ class TenantShell extends ConsumerWidget {
                   title: const Text('Attendance'),
                   onTap: () {
                     Navigator.pop(context);
-                    context.go('/tenant/attendance');
+                    context.push('/tenant/attendance');
                   },
                 ),
               ListTile(
@@ -188,7 +188,7 @@ class TenantShell extends ConsumerWidget {
                 title: const Text('Notifications'),
                 onTap: () {
                   Navigator.pop(context);
-                  context.go('/tenant/notifications');
+                  context.push('/tenant/notifications');
                 },
               ),
               const Spacer(),

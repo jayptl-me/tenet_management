@@ -6,18 +6,12 @@ import '../../auth/providers/auth_provider.dart';
 
 /// Dedicated Visitor portal shell (tenant-authenticated visitor management).
 class VisitorShell extends ConsumerWidget {
-  const VisitorShell({super.key, required this.child});
+  const VisitorShell({super.key, required this.navigationShell});
 
-  final Widget child;
+  final StatefulNavigationShell navigationShell;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final location = GoRouterState.of(context).uri.toString();
-
-    int index = 0;
-    if (location.contains('/visitor/register')) index = 1;
-    if (location.contains('/visitor/status')) index = 2;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Visitor portal'),
@@ -34,19 +28,10 @@ class VisitorShell extends ConsumerWidget {
           },
         ),
       ),
-      body: child,
+      body: navigationShell,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: (i) {
-          switch (i) {
-            case 0:
-              context.go('/visitor');
-            case 1:
-              context.go('/visitor/register');
-            case 2:
-              context.go('/visitor/status');
-          }
-        },
+        selectedIndex: navigationShell.currentIndex,
+        onDestinationSelected: navigationShell.goBranch,
         destinations: const [
           NavigationDestination(icon: Icon(Icons.list_alt), label: 'My visitors'),
           NavigationDestination(icon: Icon(Icons.person_add_alt), label: 'Register'),

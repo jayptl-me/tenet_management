@@ -4,54 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../providers/tenant_providers.dart';
 
-class TenantMyRoomScreen extends ConsumerStatefulWidget {
+class TenantMyRoomScreen extends ConsumerWidget {
   const TenantMyRoomScreen({super.key});
-
-  @override
-  ConsumerState<TenantMyRoomScreen> createState() => _TenantMyRoomScreenState();
-}
-
-class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
-  Map<String, dynamic>? _room;
-  bool _loading = true;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final repo = ref.read(tenantRepositoryProvider);
-      final data = await repo.myRoomDetails();
-      if (!mounted) return;
-      if (data == null) {
-        setState(() {
-          _error = 'Room details not found or not assigned yet.';
-          _loading = false;
-        });
-      } else {
-        setState(() {
-          _room = data;
-          _loading = false;
-        });
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
-  }
 
   IconData _amenityIcon(String key) {
     switch (key.toLowerCase()) {
@@ -79,8 +35,12 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
     }
   }
 
-  void _openReportIssueModal(BuildContext context, {String? category}) {
-    final roomId = _room?['_id']?.toString() ?? _room?['id']?.toString();
+  void _openReportIssueModal(
+    BuildContext context,
+    Map<String, dynamic>? room, {
+    String? category,
+  }) {
+    final roomId = room?['_id']?.toString() ?? room?['id']?.toString();
     final messenger = ScaffoldMessenger.of(context);
     showModalBottomSheet<bool>(
       context: context,
@@ -91,7 +51,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
         initialCategory: category ?? 'other',
       ),
     ).then((submitted) {
-      if (submitted == true && mounted) {
+      if (submitted == true && context.mounted) {
         messenger.showSnackBar(
           const SnackBar(
             content: Text('Issue reported successfully.'),
@@ -103,7 +63,17 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final roomAsync = ref.watch(tenantRoomDetailsProvider);
+    final loading = roomAsync.isLoading && !roomAsync.hasValue;
+    final room = roomAsync.valueOrNull;
+    String? error;
+    if (roomAsync.hasError) {
+      error = roomAsync.error.toString().replaceFirst('Exception: ', '');
+    } else if (roomAsync.hasValue && room == null) {
+      error = 'Room details not found or not assigned yet.';
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Room & Roommates'),
@@ -111,35 +81,38 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
-            onPressed: _load,
+            onPressed: () =>
+                ref.read(tenantRoomDetailsProvider.notifier).refresh(),
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
+        onRefresh: () => ref.read(tenantRoomDetailsProvider.notifier).refresh(),
+        child: loading
             ? const Padding(
                 padding: EdgeInsets.all(16),
                 child: SkeletonList(count: 3),
               )
-            : _error != null
+            : error != null
                 ? ListView(
                     padding: const EdgeInsets.all(24),
                     children: [
-                      ErrorBanner(message: _error!),
+                      ErrorBanner(message: error),
                       const SizedBox(height: 24),
                       Center(
                         child: OutlinedButton.icon(
-                          onPressed: _load,
+                          onPressed: () => ref
+                              .read(tenantRoomDetailsProvider.notifier)
+                              .refresh(),
                           icon: const Icon(Icons.refresh, size: 16),
                           label: const Text('Retry'),
                         ),
                       ),
                     ],
                   )
-                : _room == null
+                : room == null
                     ? const Center(child: Text('No room details available'))
-                    : _buildContent(context, _room!),
+                    : _buildContent(context, room),
       ),
     );
   }
@@ -523,7 +496,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
               ),
             ),
             TextButton.icon(
-              onPressed: () => _openReportIssueModal(context),
+              onPressed: () => _openReportIssueModal(context, room),
               icon: const Icon(Icons.build_outlined, size: 14),
               label: const Text('Report Issue', style: TextStyle(fontSize: 12)),
             ),
@@ -582,7 +555,8 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                         IconButton(
                           icon: const Icon(Icons.chevron_right, size: 18),
                           tooltip: 'Report issue for $key',
-                          onPressed: () => _openReportIssueModal(context, category: key),
+                          onPressed: () =>
+                              _openReportIssueModal(context, room, category: key),
                         ),
                       ],
                     ),
@@ -636,7 +610,7 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
 
         // ── Action: Quick Report Issue Button ──
         FilledButton.icon(
-          onPressed: () => _openReportIssueModal(context),
+          onPressed: () => _openReportIssueModal(context, room),
           icon: const Icon(Icons.report_problem_outlined, size: 18),
           label: const Text('Report Issue in Room'),
         ),
@@ -713,7 +687,7 @@ class _RaiseComplaintModalWrapper extends StatelessWidget {
           FilledButton.icon(
             onPressed: () {
               Navigator.of(context).pop(false);
-              context.go('/tenant/complaints?category=$initialCategory');
+              context.push('/tenant/complaints?category=$initialCategory');
             },
             icon: const Icon(Icons.add_task),
             label: const Text('Open Complaint Form'),

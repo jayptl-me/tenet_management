@@ -4,7 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../providers/tenant_providers.dart';
 
 class TenantAttendanceScreen extends ConsumerStatefulWidget {
   const TenantAttendanceScreen({super.key});
@@ -16,12 +17,8 @@ class TenantAttendanceScreen extends ConsumerStatefulWidget {
 
 class _TenantAttendanceScreenState
     extends ConsumerState<TenantAttendanceScreen> {
-  List<Map<String, dynamic>> _records = [];
-  bool _loading = true;
-  String? _error;
-  bool _featureDisabled = false;
+  bool _actionFeatureDisabled = false;
   bool _actionLoading = false;
-  String? _todayStatus;
   String? _statusFilter;
 
   static const List<String> _statusOptions = [
@@ -31,14 +28,18 @@ class _TenantAttendanceScreenState
     'not_returned',
   ];
 
-  List<Map<String, dynamic>> get _filtered {
-    if (_statusFilter == null || _statusFilter!.isEmpty) return _records;
-    return _records.where((r) => r['status']?.toString() == _statusFilter).toList();
+  List<Map<String, dynamic>> _filterRecords(List<Map<String, dynamic>> records) {
+    if (_statusFilter == null || _statusFilter!.isEmpty) return records;
+    return records
+        .where((r) => r['status']?.toString() == _statusFilter)
+        .toList();
   }
 
-  Map<String, List<Map<String, dynamic>>> get _groupedByMonth {
+  Map<String, List<Map<String, dynamic>>> _groupByMonth(
+    List<Map<String, dynamic>> filtered,
+  ) {
     final map = <String, List<Map<String, dynamic>>>{};
-    for (final r in _filtered) {
+    for (final r in filtered) {
       final d = r['date']?.toString() ?? '';
       final key = d.length >= 7 ? d.substring(0, 7) : 'unknown';
       map.putIfAbsent(key, () => []).add(r);
@@ -61,43 +62,12 @@ class _TenantAttendanceScreenState
     }
   }
 
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
+  Future<void> _refresh() async {
+    setState(() => _actionFeatureDisabled = false);
+    await ref.read(tenantAttendanceProvider.notifier).refresh();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-      _featureDisabled = false;
-    });
-    try {
-      final rows = await ref.read(tenantRepositoryProvider).myAttendance(limit: 100);
-      if (!mounted) return;
-      _updateTodayStatus(rows);
-      setState(() {
-        _records = rows;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _featureDisabled = e.isFeatureDisabled;
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
-  }
-
-  void _updateTodayStatus(List<Map<String, dynamic>> rows) {
+  String? _computeTodayStatus(List<Map<String, dynamic>> rows) {
     final today = DateTime.now();
     final todayStr =
         '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
@@ -106,13 +76,13 @@ class _TenantAttendanceScreenState
       return d.startsWith(todayStr);
     }).toList();
     if (todayRecord.isEmpty) {
-      _todayStatus = null;
+      return null;
     } else if (todayRecord[0]['checkOut'] != null) {
-      _todayStatus = 'checked_out';
+      return 'checked_out';
     } else if (todayRecord[0]['checkIn'] != null) {
-      _todayStatus = 'checked_in';
+      return 'checked_in';
     } else {
-      _todayStatus = todayRecord[0]['status']?.toString();
+      return todayRecord[0]['status']?.toString();
     }
   }
 
@@ -141,11 +111,11 @@ class _TenantAttendanceScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Checked in successfully')),
       );
-      _load();
+      await ref.read(tenantAttendanceProvider.notifier).refresh();
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.isFeatureDisabled) {
-        setState(() => _featureDisabled = true);
+        setState(() => _actionFeatureDisabled = true);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(e.message)),
@@ -172,11 +142,11 @@ class _TenantAttendanceScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Checked out successfully')),
       );
-      _load();
+      await ref.read(tenantAttendanceProvider.notifier).refresh();
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.isFeatureDisabled) {
-        setState(() => _featureDisabled = true);
+        setState(() => _actionFeatureDisabled = true);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(e.message)),
@@ -196,19 +166,34 @@ class _TenantAttendanceScreenState
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final attendanceAsync = ref.watch(tenantAttendanceProvider);
+    final records =
+        attendanceAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final loading = attendanceAsync.isLoading && !attendanceAsync.hasValue;
+    final errObj = attendanceAsync.hasError ? attendanceAsync.error : null;
+    final featureDisabled = _actionFeatureDisabled ||
+        (errObj is ApiException && errObj.isFeatureDisabled);
+    final error = errObj is ApiException
+        ? errObj.message
+        : errObj?.toString().replaceFirst('Exception: ', '');
+
+    final todayStatus = _computeTodayStatus(records);
+    final filtered = _filterRecords(records);
+    final groupedByMonth = _groupByMonth(filtered);
+
     return Scaffold(
       appBar: AppBar(title: const Text('Attendance')),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
+        onRefresh: _refresh,
+        child: loading
             ? const SkeletonList(cardCount: 4, height: 80)
-            : _featureDisabled
+            : featureDisabled
                 ? const FeatureDisabledWidget()
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (_error != null) ...[
-                        ErrorBanner(message: _error!),
+                      if (error != null) ...[
+                        ErrorBanner(message: error),
                         const SizedBox(height: 12),
                       ],
                       // Today's status card
@@ -224,27 +209,27 @@ class _TenantAttendanceScreenState
                                       ?.copyWith(
                                           fontWeight: FontWeight.w800)),
                               const SizedBox(height: 8),
-                              if (_todayStatus == null)
+                              if (todayStatus == null)
                                 const Text('Not checked in yet')
-                              else if (_todayStatus == 'checked_in')
+                              else if (todayStatus == 'checked_in')
                                 Text('Checked in',
                                     style: TextStyle(
                                         color: cs.primary,
                                         fontWeight: FontWeight.w700))
-                              else if (_todayStatus == 'checked_out')
+                              else if (todayStatus == 'checked_out')
                                 Text('Checked out',
                                     style: TextStyle(
                                         color: cs.onSurfaceVariant,
                                         fontWeight: FontWeight.w700))
                               else
-                                Text(_todayStatus ?? '--'),
+                                Text(todayStatus),
                               const SizedBox(height: 12),
                               Row(
                                 children: [
                                   Expanded(
                                     child: FilledButton(
                                       onPressed: _actionLoading ||
-                                              _todayStatus != null
+                                              todayStatus != null
                                           ? null
                                           : _doCheckIn,
                                       child: const Text('Check In'),
@@ -254,7 +239,7 @@ class _TenantAttendanceScreenState
                                   Expanded(
                                     child: FilledButton.tonal(
                                       onPressed: _actionLoading ||
-                                              _todayStatus != 'checked_in'
+                                              todayStatus != 'checked_in'
                                           ? null
                                           : _doCheckOut,
                                       child: const Text('Check Out'),
@@ -290,10 +275,10 @@ class _TenantAttendanceScreenState
                         ],
                       ),
                       const SizedBox(height: 8),
-                      if (_filtered.isEmpty)
+                      if (filtered.isEmpty)
                         const EmptyState(message: 'No attendance records')
                       else
-                        ..._groupedByMonth.entries.expand((entry) => [
+                        ...groupedByMonth.entries.expand((entry) => [
                               Padding(
                                 padding: const EdgeInsets.only(top: 12, bottom: 4),
                                 child: Text(_monthLabel(entry.key),

@@ -1,4 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/network/api_client.dart';
+import '../../auth/providers/auth_provider.dart';
+
+final visitorRepositoryProvider = Provider<VisitorRepository>(
+  (ref) => VisitorRepository(ref.watch(apiClientProvider)),
+);
 
 /// Visitor portal uses tenant-authenticated visitor APIs.
 /// Standalone visitor desk reuses the same endpoints when a tenant is signed in.

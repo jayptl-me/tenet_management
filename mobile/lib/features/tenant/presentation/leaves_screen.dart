@@ -5,7 +5,8 @@ import '../../auth/providers/auth_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../providers/tenant_providers.dart';
 
 class TenantLeavesScreen extends ConsumerStatefulWidget {
   const TenantLeavesScreen({super.key});
@@ -16,44 +17,11 @@ class TenantLeavesScreen extends ConsumerStatefulWidget {
 }
 
 class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
-  List<Map<String, dynamic>> _leaves = [];
-  bool _loading = true;
-  String? _error;
-  bool _featureDisabled = false;
+  String? _actionError;
 
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-      _featureDisabled = false;
-    });
-    try {
-      final rows = await ref.read(tenantRepositoryProvider).myLeaves();
-      if (!mounted) return;
-      setState(() {
-        _leaves = rows;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _featureDisabled = e.isFeatureDisabled;
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
+  Future<void> _refresh() async {
+    setState(() => _actionError = null);
+    await ref.read(tenantLeavesProvider.notifier).refresh();
   }
 
   Future<void> _cancelLeave(String leaveId) async {
@@ -83,11 +51,11 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Leave cancelled')),
       );
-      await _load();
+      await ref.read(tenantLeavesProvider.notifier).refresh();
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _actionError = e.toString().replaceFirst('Exception: ', '');
       });
     }
   }
@@ -96,7 +64,7 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
     final tenantId = await ref.read(authProvider.notifier).ensureTenantId();
     if (!mounted) return;
     if (tenantId == null || tenantId.isEmpty) {
-      setState(() => _error = 'Tenant profile not linked. Contact admin.');
+      setState(() => _actionError = 'Tenant profile not linked. Contact admin.');
       return;
     }
     showModalBottomSheet(
@@ -106,7 +74,7 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
         tenantId: tenantId,
         onCreated: () {
           Navigator.pop(ctx);
-          _load();
+          ref.read(tenantLeavesProvider.notifier).refresh();
         },
       ),
     );
@@ -114,26 +82,36 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final leavesAsync = ref.watch(tenantLeavesProvider);
+    final leaves = leavesAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final loading = leavesAsync.isLoading && !leavesAsync.hasValue;
+    final errObj = leavesAsync.hasError ? leavesAsync.error : null;
+    final featureDisabled = errObj is ApiException && errObj.isFeatureDisabled;
+    final loadError = errObj is ApiException
+        ? errObj.message
+        : errObj?.toString().replaceFirst('Exception: ', '');
+    final error = _actionError ?? loadError;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Leave Applications')),
       floatingActionButton: FloatingActionButton(
-        onPressed: _featureDisabled ? null : _showCreateDialog,
+        onPressed: featureDisabled ? null : _showCreateDialog,
         child: const Icon(Icons.add),
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
+        onRefresh: _refresh,
+        child: loading
             ? const SkeletonList(cardCount: 4, height: 85)
-            : _featureDisabled
+            : featureDisabled
                 ? const FeatureDisabledWidget()
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (_error != null) ErrorBanner(message: _error!),
-                      if (_leaves.isEmpty)
+                      if (error != null) ErrorBanner(message: error),
+                      if (leaves.isEmpty)
                         const EmptyState(message: 'No leave applications')
                       else
-                        ..._leaves.map((l) {
+                        ...leaves.map((l) {
                           final status = l['status']?.toString() ?? '--';
                           final id = (l['_id'] ?? l['id'])?.toString() ?? '';
                           final pending = status == 'pending';

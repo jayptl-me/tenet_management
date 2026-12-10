@@ -6,7 +6,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'ward_screen.dart';
+import '../providers/guardian_providers.dart';
 
 class GuardianProfileScreen extends ConsumerStatefulWidget {
   const GuardianProfileScreen({super.key});
@@ -17,10 +17,6 @@ class GuardianProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
-  Map<String, dynamic>? _wardData;
-  bool _loading = true;
-  String? _error;
-
   final _currentPassword = TextEditingController();
   final _newPassword = TextEditingController();
   final _confirmPassword = TextEditingController();
@@ -32,12 +28,6 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
   String? _passwordError;
 
   @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  @override
   void dispose() {
     _currentPassword.dispose();
     _newPassword.dispose();
@@ -45,32 +35,8 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final data = await ref.read(guardianRepositoryProvider).ward();
-      if (!mounted) return;
-      setState(() {
-        _wardData = data;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
-  }
+  Future<void> _refresh() =>
+      ref.read(guardianWardProvider.notifier).refresh();
 
   Future<void> _changePassword() async {
     if (!_passwordFormKey.currentState!.validate()) return;
@@ -141,13 +107,23 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final authUser = ref.watch(authProvider).user;
-    final guardianName = _wardData?['name']?.toString() ?? authUser?.name ?? 'Guardian';
-    final guardianEmail = _wardData?['email']?.toString() ?? authUser?.email ?? '';
-    final guardianPhone = _wardData?['phone']?.toString() ?? '';
-    final relation = _wardData?['relation']?.toString() ?? '';
-    final isEmergency = _wardData?['isEmergencyContact'] == true;
+    final wardAsync = ref.watch(guardianWardProvider);
+    final wardData = wardAsync.valueOrNull;
+    final loading = wardAsync.isLoading && !wardAsync.hasValue;
+    final err = wardAsync.error;
+    final errorMsg = err == null
+        ? null
+        : (err is ApiException
+            ? err.message
+            : err.toString().replaceFirst('Exception: ', ''));
 
-    final tenant = _wardData?['tenant'] as Map?;
+    final guardianName = wardData?['name']?.toString() ?? authUser?.name ?? 'Guardian';
+    final guardianEmail = wardData?['email']?.toString() ?? authUser?.email ?? '';
+    final guardianPhone = wardData?['phone']?.toString() ?? '';
+    final relation = wardData?['relation']?.toString() ?? '';
+    final isEmergency = wardData?['isEmergencyContact'] == true;
+
+    final tenant = wardData?['tenant'] as Map?;
     final tenantUser = tenant?['user'] as Map?;
     final tenantName = tenantUser?['name']?.toString() ?? 'Ward';
     final room = tenant?['room'] as Map?;
@@ -160,7 +136,7 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh),
-            onPressed: _load,
+            onPressed: _refresh,
           ),
           IconButton(
             tooltip: 'Sign out',
@@ -170,14 +146,14 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
+        onRefresh: _refresh,
+        child: loading
             ? const SkeletonList(cardCount: 3, height: 110)
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (_error != null) ...[
-                    ErrorBanner(message: _error!),
+                  if (errorMsg != null) ...[
+                    ErrorBanner(message: errorMsg),
                     const SizedBox(height: 12),
                   ],
 

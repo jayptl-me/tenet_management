@@ -5,7 +5,8 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../providers/tenant_providers.dart';
 
 class TenantLaundryScreen extends ConsumerStatefulWidget {
   const TenantLaundryScreen({super.key});
@@ -15,10 +16,8 @@ class TenantLaundryScreen extends ConsumerStatefulWidget {
 }
 
 class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
-  bool _loading = true;
-  String? _error;
-  bool _featureDisabled = false;
-  List<Map<String, dynamic>> _slots = [];
+  String? _actionError;
+  bool _actionFeatureDisabled = false;
   DateTime _date = DateTime.now().add(const Duration(days: 1));
   TimeOfDay _time = const TimeOfDay(hour: 10, minute: 0);
   int _items = 5;
@@ -27,55 +26,28 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
   String? _cancellingId;
 
   @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  @override
   void dispose() {
     _notesController.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _refresh() async {
     setState(() {
-      _loading = true;
-      _error = null;
-      _featureDisabled = false;
+      _actionError = null;
+      _actionFeatureDisabled = false;
     });
-    try {
-      final slots = await ref.read(tenantRepositoryProvider).laundrySlots();
-      if (!mounted) return;
-      setState(() {
-        _slots = slots;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _featureDisabled = e.isFeatureDisabled;
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
+    await ref.read(tenantLaundrySlotsProvider.notifier).refresh();
   }
 
   Future<void> _book() async {
     final tenantId = await ref.read(authProvider.notifier).ensureTenantId();
     if (tenantId == null || tenantId.isEmpty) {
-      setState(() => _error = 'Tenant profile not linked to this account.');
+      setState(() => _actionError = 'Tenant profile not linked to this account.');
       return;
     }
     setState(() {
       _booking = true;
-      _error = null;
+      _actionError = null;
     });
     try {
       final date =
@@ -90,7 +62,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
             notes: _notesController.text.trim(),
           );
       _notesController.clear();
-      await _load();
+      await ref.read(tenantLaundrySlotsProvider.notifier).refresh();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Laundry slot booked')),
@@ -99,12 +71,13 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.isFeatureDisabled) {
-        setState(() => _featureDisabled = true);
+        setState(() => _actionFeatureDisabled = true);
       } else {
-        setState(() => _error = e.message);
+        setState(() => _actionError = e.message);
       }
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      if (!mounted) return;
+      setState(() => _actionError = e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _booking = false);
     }
@@ -133,7 +106,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
     setState(() => _cancellingId = slotId);
     try {
       await ref.read(tenantRepositoryProvider).cancelLaundrySlot(slotId);
-      await _load();
+      await ref.read(tenantLaundrySlotsProvider.notifier).refresh();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Laundry slot cancelled')),
@@ -158,13 +131,24 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final slotsAsync = ref.watch(tenantLaundrySlotsProvider);
+    final slots = slotsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final loading = slotsAsync.isLoading && !slotsAsync.hasValue;
+    final errObj = slotsAsync.hasError ? slotsAsync.error : null;
+    final featureDisabled = _actionFeatureDisabled ||
+        (errObj is ApiException && errObj.isFeatureDisabled);
+    final loadError = errObj is ApiException
+        ? errObj.message
+        : errObj?.toString().replaceFirst('Exception: ', '');
+    final error = _actionError ?? loadError;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Laundry')),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
+        onRefresh: _refresh,
+        child: loading
             ? const SkeletonList(cardCount: 4, height: 85)
-            : _featureDisabled
+            : featureDisabled
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     children: const [
@@ -178,7 +162,7 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (_error != null) ErrorBanner(message: _error!),
+                      if (error != null) ErrorBanner(message: error),
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(16),
@@ -264,10 +248,10 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      if (_slots.isEmpty)
+                      if (slots.isEmpty)
                         const EmptyState(message: 'No laundry slots')
                       else
-                        ..._slots.map((s) {
+                        ...slots.map((s) {
                           final status = s['status']?.toString() ?? '--';
                           final canCancel =
                               status == 'booked' || status == 'confirmed';

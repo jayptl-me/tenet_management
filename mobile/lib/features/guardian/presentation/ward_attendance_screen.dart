@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'ward_screen.dart';
+import '../providers/guardian_providers.dart';
 
 class GuardianAttendanceScreen extends ConsumerStatefulWidget {
   const GuardianAttendanceScreen({super.key});
@@ -17,10 +17,6 @@ class GuardianAttendanceScreen extends ConsumerStatefulWidget {
 
 class _GuardianAttendanceScreenState
     extends ConsumerState<GuardianAttendanceScreen> {
-  bool _loading = true;
-  String? _error;
-  bool _featureDisabled = false;
-  List<Map<String, dynamic>> _rows = [];
   String? _statusFilter;
   DateTime? _fromDate;
   DateTime? _toDate;
@@ -36,14 +32,16 @@ class _GuardianAttendanceScreenState
     'not_returned',
   ];
 
-  List<Map<String, dynamic>> get _filtered {
-    if (_statusFilter == null || _statusFilter!.isEmpty) return _rows;
-    return _rows.where((r) => r['status']?.toString() == _statusFilter).toList();
+  List<Map<String, dynamic>> _filterRows(List<Map<String, dynamic>> rows) {
+    if (_statusFilter == null || _statusFilter!.isEmpty) return rows;
+    return rows.where((r) => r['status']?.toString() == _statusFilter).toList();
   }
 
-  Map<String, List<Map<String, dynamic>>> get _groupedByMonth {
+  Map<String, List<Map<String, dynamic>>> _groupByMonth(
+    List<Map<String, dynamic>> filtered,
+  ) {
     final map = <String, List<Map<String, dynamic>>>{};
-    for (final r in _filtered) {
+    for (final r in filtered) {
       final d = r['date']?.toString() ?? '';
       final key = d.length >= 7 ? d.substring(0, 7) : 'unknown';
       map.putIfAbsent(key, () => []).add(r);
@@ -66,43 +64,12 @@ class _GuardianAttendanceScreenState
     }
   }
 
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
+  GuardianAttendanceQuery get _query =>
+      (fromDate: _fmt(_fromDate), toDate: _fmt(_toDate));
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-      _featureDisabled = false;
-    });
-    try {
-      final rows = await ref.read(guardianRepositoryProvider).wardAttendance(
-            limit: 100,
-            fromDate: _fmt(_fromDate),
-            toDate: _fmt(_toDate),
-          );
-      if (!mounted) return;
-      setState(() {
-        _rows = rows;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _featureDisabled = e.isFeatureDisabled;
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
+  Future<void> _refresh() async {
+    ref.invalidate(guardianWardAttendanceProvider(_query));
+    await ref.read(guardianWardAttendanceProvider(_query).future);
   }
 
   Future<void> _confirmSignOut(BuildContext context) async {
@@ -133,12 +100,25 @@ class _GuardianAttendanceScreenState
 
   @override
   Widget build(BuildContext context) {
+    final attendanceAsync = ref.watch(guardianWardAttendanceProvider(_query));
+    final rows = attendanceAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final loading = attendanceAsync.isLoading && !attendanceAsync.hasValue;
+    final err = attendanceAsync.error;
+    final featureDisabled = err is ApiException && err.isFeatureDisabled;
+    final errorMsg = err == null || featureDisabled
+        ? null
+        : (err is ApiException
+            ? err.message
+            : err.toString().replaceFirst('Exception: ', ''));
+    final filtered = _filterRows(rows);
+    final groupedByMonth = _groupByMonth(filtered);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Ward attendance'),
         actions: [
           IconButton(
-            onPressed: _load,
+            onPressed: _refresh,
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
           ),
@@ -150,10 +130,10 @@ class _GuardianAttendanceScreenState
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
+        onRefresh: _refresh,
+        child: loading
             ? const SkeletonList(cardCount: 5, height: 72)
-            : _featureDisabled
+            : featureDisabled
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     children: const [
@@ -167,7 +147,7 @@ class _GuardianAttendanceScreenState
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (_error != null) ErrorBanner(message: _error!),
+                      if (errorMsg != null) ErrorBanner(message: errorMsg),
                       Wrap(
                         spacing: 8,
                         children: [
@@ -198,7 +178,6 @@ class _GuardianAttendanceScreenState
                                 );
                                 if (d == null) return;
                                 setState(() => _fromDate = d);
-                                _load();
                               },
                               icon: const Icon(Icons.date_range, size: 16),
                               label: Text(_fromDate == null
@@ -218,7 +197,6 @@ class _GuardianAttendanceScreenState
                                 );
                                 if (d == null) return;
                                 setState(() => _toDate = d);
-                                _load();
                               },
                               icon: const Icon(Icons.date_range, size: 16),
                               label: Text(
@@ -234,16 +212,15 @@ class _GuardianAttendanceScreenState
                                   _fromDate = null;
                                   _toDate = null;
                                 });
-                                _load();
                               },
                             ),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      if (_filtered.isEmpty)
+                      if (filtered.isEmpty)
                         const EmptyState(message: 'No attendance records')
                       else
-                        ..._groupedByMonth.entries.expand((entry) => [
+                        ...groupedByMonth.entries.expand((entry) => [
                               Padding(
                                 padding: const EdgeInsets.only(top: 12, bottom: 4),
                                 child: Text(_monthLabel(entry.key),

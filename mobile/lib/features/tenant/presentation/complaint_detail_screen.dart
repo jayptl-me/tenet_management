@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../providers/tenant_providers.dart';
 
 class TenantComplaintDetailScreen extends ConsumerStatefulWidget {
   const TenantComplaintDetailScreen({super.key, required this.complaintId});
@@ -17,40 +18,9 @@ class TenantComplaintDetailScreen extends ConsumerStatefulWidget {
 
 class _TenantComplaintDetailScreenState
     extends ConsumerState<TenantComplaintDetailScreen> {
-  Map<String, dynamic>? _complaint;
-  bool _loading = true;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final data = await ref
-          .read(tenantRepositoryProvider)
-          .complaintDetail(widget.complaintId);
-      if (!mounted) return;
-      setState(() {
-        _complaint = data;
-        _loading = false;
-        if (data == null) {
-          _error = 'Complaint not found.';
-        }
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
+  Future<void> _refresh() async {
+    ref.invalidate(tenantComplaintDetailProvider(widget.complaintId));
+    await ref.read(tenantComplaintDetailProvider(widget.complaintId).future);
   }
 
   Future<void> _showAddPhotoDialog(int currentCount) async {
@@ -122,7 +92,8 @@ class _TenantComplaintDetailScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Photo attached successfully')),
       );
-      await _load();
+      ref.invalidate(tenantComplaintsProvider);
+      await _refresh();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -133,20 +104,31 @@ class _TenantComplaintDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    final detailAsync =
+        ref.watch(tenantComplaintDetailProvider(widget.complaintId));
+    final loading = detailAsync.isLoading && !detailAsync.hasValue;
+    final complaint = detailAsync.valueOrNull;
+    String? error;
+    if (detailAsync.hasError) {
+      error = detailAsync.error.toString().replaceFirst('Exception: ', '');
+    } else if (detailAsync.hasValue && complaint == null) {
+      error = 'Complaint not found.';
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Complaint')),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
+        onRefresh: _refresh,
+        child: loading
             ? const SkeletonList(cardCount: 2, height: 140)
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (_error != null) ...[
-                    ErrorBanner(message: _error!),
+                  if (error != null) ...[
+                    ErrorBanner(message: error),
                     const SizedBox(height: 12),
                   ],
-                  if (_complaint != null) _buildContent(context, _complaint!),
+                  if (complaint != null) _buildContent(context, complaint),
                 ],
               ),
       ),

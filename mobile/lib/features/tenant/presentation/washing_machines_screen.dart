@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
-import '../data/tenant_repository.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
+import '../data/tenant_repository.dart';
+import '../providers/tenant_providers.dart';
 
 class TenantWashingMachinesScreen extends ConsumerStatefulWidget {
   const TenantWashingMachinesScreen({super.key});
@@ -16,18 +18,43 @@ class TenantWashingMachinesScreen extends ConsumerStatefulWidget {
 
 class _TenantWashingMachinesScreenState
     extends ConsumerState<TenantWashingMachinesScreen> {
-  bool _loading = true;
-  String? _error;
-  bool _featureDisabled = false;
-  List<Map<String, dynamic>> _machines = [];
-  Map<String, dynamic>? _floorInfo;
+  String? _actionError;
   Timer? _countdownTimer;
-  String? _myTenantId;
+  bool _expiryRefreshInFlight = false;
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(_load);
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final machines =
+          ref.read(tenantWashingMachinesProvider).valueOrNull?.machines ??
+              const <Map<String, dynamic>>[];
+      if (machines.isEmpty) return;
+
+      final hasTimer = machines.any(
+        (m) => (m['timerEndsAt']?.toString() ?? '').isNotEmpty,
+      );
+      if (hasTimer) {
+        setState(() {});
+      }
+
+      final hasExpired = machines.any((m) {
+        final endsAt = m['timerEndsAt']?.toString();
+        if (endsAt == null || endsAt.isEmpty) return false;
+        final endTime = DateTime.tryParse(endsAt);
+        return endTime != null && endTime.isBefore(DateTime.now());
+      });
+      if (hasExpired && !_expiryRefreshInFlight) {
+        _expiryRefreshInFlight = true;
+        ref
+            .read(tenantWashingMachinesProvider.notifier)
+            .refresh()
+            .whenComplete(() {
+          _expiryRefreshInFlight = false;
+        });
+      }
+    });
   }
 
   @override
@@ -36,110 +63,18 @@ class _TenantWashingMachinesScreenState
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-      _featureDisabled = false;
-    });
-
-    try {
-      final repo = ref.read(tenantRepositoryProvider);
-
-      // 1. Store tenantId for ownership comparison
-      final me = await repo.myAuthProfile();
-      if (me != null) {
-        _myTenantId = me['tenantId']?.toString();
-      }
-
-      // 2. Tenant-scoped list (server resolves the caller's floor in one hop).
-      // Falls back to the floor route when the direct list is unavailable.
-      List<Map<String, dynamic>> machines = [];
-      try {
-        machines = await repo.myWashingMachines();
-      } catch (_) {
-        machines = [];
-      }
-      if (!mounted) return;
-      if (machines.isEmpty) {
-        final floorId = _myTenantId != null
-            ? await repo.myFloorId(_myTenantId!)
-            : null;
-        if (!mounted) return;
-        if (floorId == null || floorId.isEmpty) {
-          setState(() {
-            _error = 'Could not determine your floor. Contact the PG manager.';
-            _loading = false;
-          });
-          return;
-        }
-
-        // 3. Fallback: fetch machines for this floor
-        final data = await repo.floorWashingMachines(floorId);
-        if (!mounted) return;
-
-        setState(() {
-          _floorInfo = data?['floor'] as Map<String, dynamic>?;
-          final rawMachines = data?['machines'];
-          if (rawMachines is List) {
-            _machines = rawMachines
-                .whereType<Map>()
-                .map((e) => Map<String, dynamic>.from(e))
-                .toList();
-          }
-          _loading = false;
-        });
-
-        _startCountdown();
-        return;
-      }
-
-      setState(() {
-        _machines = machines;
-        _floorInfo = null;
-        _loading = false;
-      });
-
-      _startCountdown();
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _featureDisabled = e.isFeatureDisabled;
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
-  }
-
-  void _startCountdown() {
-    _countdownTimer?.cancel();
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      setState(() {});
-      if (_machines.any((m) {
-        final endsAt = m['timerEndsAt']?.toString();
-        if (endsAt == null || endsAt.isEmpty) return false;
-        final endTime = DateTime.tryParse(endsAt);
-        return endTime != null && endTime.isBefore(DateTime.now());
-      })) {
-        _load();
-      }
-    });
+  Future<void> _refresh() async {
+    setState(() => _actionError = null);
+    await ref.read(tenantWashingMachinesProvider.notifier).refresh();
   }
 
   Future<void> _claim(String machineId) async {
-    setState(() => _error = null);
+    setState(() => _actionError = null);
     try {
       await ref
           .read(tenantRepositoryProvider)
           .claimWashingMachine(machineId);
-      await _load();
+      await ref.read(tenantWashingMachinesProvider.notifier).refresh();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Machine claimed')),
@@ -147,18 +82,18 @@ class _TenantWashingMachinesScreenState
       }
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.message);
+      setState(() => _actionError = e.message);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _actionError = e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
   Future<void> _release(String machineId) async {
-    setState(() => _error = null);
+    setState(() => _actionError = null);
     try {
       await ref.read(tenantRepositoryProvider).releaseWashingMachine(machineId);
-      await _load();
+      await ref.read(tenantWashingMachinesProvider.notifier).refresh();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Machine released')),
@@ -166,10 +101,10 @@ class _TenantWashingMachinesScreenState
       }
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.message);
+      setState(() => _actionError = e.message);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _actionError = e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
@@ -188,10 +123,13 @@ class _TenantWashingMachinesScreenState
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
-  bool _isClaimedByCurrentTenant(Map<String, dynamic>? currentUser) {
-    if (currentUser == null || _myTenantId == null) return false;
+  bool _isClaimedByCurrentTenant(
+    Map<String, dynamic>? currentUser,
+    String? myTenantId,
+  ) {
+    if (currentUser == null || myTenantId == null) return false;
     final claimedUserId = currentUser['id']?.toString();
-    return claimedUserId == _myTenantId;
+    return claimedUserId == myTenantId;
   }
 
   Color _statusDotColor(String status) {
@@ -242,22 +180,36 @@ class _TenantWashingMachinesScreenState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final floorName = _floorInfo?['label']?.toString() ??
-        'Floor ${_floorInfo?['floorNumber'] ?? ''}';
+    final machinesAsync = ref.watch(tenantWashingMachinesProvider);
+    final myTenantId = ref.watch(authProvider).user?.tenantId;
+
+    final data = machinesAsync.valueOrNull;
+    final machines = data?.machines ?? const <Map<String, dynamic>>[];
+    final floorInfo = data?.floorInfo;
+    final loading = machinesAsync.isLoading && !machinesAsync.hasValue;
+    final errObj = machinesAsync.hasError ? machinesAsync.error : null;
+    final featureDisabled = errObj is ApiException && errObj.isFeatureDisabled;
+    final loadError = errObj is ApiException
+        ? errObj.message
+        : errObj?.toString().replaceFirst('Exception: ', '');
+    final error = _actionError ?? loadError;
+
+    final floorName = floorInfo?['label']?.toString() ??
+        'Floor ${floorInfo?['floorNumber'] ?? ''}';
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _floorInfo != null
+          floorInfo != null
               ? 'Washing Machines · $floorName'
               : 'Washing Machines',
         ),
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
+        onRefresh: _refresh,
+        child: loading
             ? const SkeletonList(cardCount: 4, height: 90)
-            : _featureDisabled
+            : featureDisabled
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     children: const [
@@ -271,14 +223,15 @@ class _TenantWashingMachinesScreenState
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (_error != null) ErrorBanner(message: _error!),
-                      if (_machines.isEmpty)
+                      if (error != null) ErrorBanner(message: error),
+                      if (machines.isEmpty)
                         const EmptyState(
                             message:
                                 'No washing machines on your floor')
                       else
-                        ..._machines.map(
-                          (m) => _buildMachineCard(context, theme, m),
+                        ...machines.map(
+                          (m) =>
+                              _buildMachineCard(context, theme, m, myTenantId),
                         ),
                     ],
                   ),
@@ -290,6 +243,7 @@ class _TenantWashingMachinesScreenState
     BuildContext context,
     ThemeData theme,
     Map<String, dynamic> machine,
+    String? myTenantId,
   ) {
     final status = machine['status']?.toString() ?? 'available';
     final label = machine['label']?.toString() ??
@@ -299,7 +253,7 @@ class _TenantWashingMachinesScreenState
     final timerEndsAt = machine['timerEndsAt']?.toString();
     final remaining = _remainingTime(timerEndsAt);
     final isTimerActive = remaining.isNotEmpty && remaining != 'Time up';
-    final isClaimedByMe = _isClaimedByCurrentTenant(currentUser);
+    final isClaimedByMe = _isClaimedByCurrentTenant(currentUser, myTenantId);
     final dotColor = _statusDotColor(status);
     final bgColor = _statusBgColor(status);
     final labelColor = _statusLabelColor(status);

@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/network/open_bytes.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../providers/tenant_providers.dart';
 
 class TenantElectricityScreen extends ConsumerStatefulWidget {
   const TenantElectricityScreen({super.key});
@@ -17,66 +17,42 @@ class TenantElectricityScreen extends ConsumerStatefulWidget {
 
 class _TenantElectricityScreenState
     extends ConsumerState<TenantElectricityScreen> {
-  bool _loading = true;
-  String? _error;
-  String? _roomNumber;
-  List<Map<String, dynamic>> _readings = [];
   int _selectedIndex = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final repo = ref.read(tenantRepositoryProvider);
-      final data = await repo.myElectricityReadings();
-      if (!mounted) return;
-
-      if (data == null) {
-        setState(() {
-          _error = 'Electricity readings unavailable.';
-          _loading = false;
-        });
-        return;
-      }
-
-      final rawReadings = data['readings'];
-      final parsed = <Map<String, dynamic>>[];
-      if (rawReadings is List) {
-        for (final r in rawReadings) {
-          if (r is Map) parsed.add(Map<String, dynamic>.from(r));
-        }
-      }
-
-      setState(() {
-        _roomNumber = data['roomNumber']?.toString();
-        _readings = parsed;
-        _selectedIndex = 0;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
+  Future<void> _refresh() async {
+    await ref.read(tenantElectricityProvider.notifier).refresh();
+    if (mounted) {
+      setState(() => _selectedIndex = 0);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final selectedReading =
-        _readings.isNotEmpty && _selectedIndex < _readings.length
-            ? _readings[_selectedIndex]
-            : null;
+    final electricityAsync = ref.watch(tenantElectricityProvider);
+    final loading = electricityAsync.isLoading && !electricityAsync.hasValue;
+    final data = electricityAsync.valueOrNull;
+
+    String? error;
+    if (electricityAsync.hasError) {
+      error = electricityAsync.error.toString().replaceFirst('Exception: ', '');
+    } else if (electricityAsync.hasValue && data == null) {
+      error = 'Electricity readings unavailable.';
+    }
+
+    final roomNumber = data?['roomNumber']?.toString();
+    final rawReadings = data?['readings'];
+    final readings = <Map<String, dynamic>>[];
+    if (rawReadings is List) {
+      for (final r in rawReadings) {
+        if (r is Map) readings.add(Map<String, dynamic>.from(r));
+      }
+    }
+
+    final safeIndex = readings.isEmpty
+        ? 0
+        : _selectedIndex.clamp(0, readings.length - 1);
+    final selectedReading = readings.isNotEmpty ? readings[safeIndex] : null;
 
     return Scaffold(
       appBar: AppBar(
@@ -85,12 +61,12 @@ class _TenantElectricityScreenState
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh),
-            onPressed: _load,
+            onPressed: _refresh,
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: _refresh,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -101,8 +77,8 @@ class _TenantElectricityScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _roomNumber != null && _roomNumber!.isNotEmpty
-                          ? 'Room $_roomNumber Submeter'
+                      roomNumber != null && roomNumber.isNotEmpty
+                          ? 'Room $roomNumber Submeter'
                           : 'Room Submeter',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                             fontWeight: FontWeight.w800,
@@ -129,30 +105,30 @@ class _TenantElectricityScreenState
               ],
             ),
             const SizedBox(height: 16),
-            if (_error != null) ...[
-              ErrorBanner(message: _error!),
+            if (error != null) ...[
+              ErrorBanner(message: error),
               const SizedBox(height: 12),
             ],
-            if (_loading)
+            if (loading)
               const SkeletonList(cardCount: 3, height: 120)
-            else if (_readings.isEmpty)
+            else if (readings.isEmpty)
               const EmptyState(
                 message: 'No electricity readings found for your room.',
                 icon: Icons.electric_meter_outlined,
               )
             else ...[
               // Month selector if multiple months available
-              if (_readings.length > 1) ...[
+              if (readings.length > 1) ...[
                 SizedBox(
                   height: 38,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    itemCount: _readings.length,
+                    itemCount: readings.length,
                     separatorBuilder: (_, __) => const SizedBox(width: 8),
                     itemBuilder: (context, i) {
-                      final item = _readings[i];
+                      final item = readings[i];
                       final month = item['month']?.toString() ?? '--';
-                      final isSelected = i == _selectedIndex;
+                      final isSelected = i == safeIndex;
                       return ChoiceChip(
                         label: Text(month),
                         selected: isSelected,
@@ -393,7 +369,7 @@ class _TenantElectricityScreenState
               ],
 
               // History list
-              if (_readings.length > 1) ...[
+              if (readings.length > 1) ...[
                 Text(
                   'Reading History',
                   style: Theme.of(context)
@@ -402,7 +378,7 @@ class _TenantElectricityScreenState
                       ?.copyWith(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 8),
-                ..._readings.asMap().entries.map((entry) {
+                ...readings.asMap().entries.map((entry) {
                   final idx = entry.key;
                   final r = entry.value;
                   return Card(

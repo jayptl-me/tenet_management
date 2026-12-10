@@ -531,24 +531,78 @@ class TenantRepository {
     }
   }
 
-  /// Resolve the tenant's floor ID from their profile -> room.
-  /// Accepts tenantId to avoid redundant API calls when already known.
-  Future<String?> myFloorId([String? tenantId]) async {
-    try {
-      final tid = tenantId;
-      if (tid == null || tid.isEmpty) {
-        final me = await myAuthProfile();
-        if (me == null) return null;
-        final t = me['tenantId']?.toString();
-        if (t == null || t.isEmpty) return null;
-        return await myFloorId(t);
+  /// Extract floor ID directly from a populated tenant profile (`room.floor`).
+  static String? extractFloorId(Map<String, dynamic>? profile) {
+    if (profile == null) return null;
+    final room = profile['room'];
+    if (room is Map) {
+      final floor = room['floor'];
+      if (floor is Map) {
+        final id = (floor['_id'] ?? floor['id'])?.toString();
+        if (id != null && id.isNotEmpty) return id;
+      } else if (floor is String && floor.isNotEmpty) {
+        return floor;
       }
-      final profile = await _api.getJson('tenants/$tid', parse: (d) => d);
-      if (profile is! Map) return null;
-      final roomId = profile['roomId']?.toString();
+      final floorId = room['floorId'];
+      if (floorId is Map) {
+        final id = (floorId['_id'] ?? floorId['id'])?.toString();
+        if (id != null && id.isNotEmpty) return id;
+      } else if (floorId != null && floorId.toString().isNotEmpty) {
+        return floorId.toString();
+      }
+    }
+    final topFloorId = profile['floorId']?.toString();
+    if (topFloorId != null && topFloorId.isNotEmpty) return topFloorId;
+    return null;
+  }
+
+  /// Extract room ID from a tenant profile (`room._id` or `roomId`).
+  static String? extractRoomId(Map<String, dynamic>? profile) {
+    if (profile == null) return null;
+    final roomData = profile['room'];
+    if (roomData is Map) {
+      final id = (roomData['_id'] ?? roomData['id'])?.toString();
+      if (id != null && id.isNotEmpty) return id;
+    }
+    final rawRoomId = profile['roomId'];
+    if (rawRoomId is Map) {
+      final id = (rawRoomId['_id'] ?? rawRoomId['id'])?.toString();
+      if (id != null && id.isNotEmpty) return id;
+    } else if (rawRoomId != null && rawRoomId.toString().isNotEmpty) {
+      return rawRoomId.toString();
+    }
+    return null;
+  }
+
+  /// Resolve the tenant's floor ID from their cached profile or `GET tenants/:id`.
+  /// Reads `room.floor` directly from the populated tenant response without
+  /// calling `auth/me` or `rooms/:roomId` when `room.floor` is populated.
+  Future<String?> myFloorId([
+    String? tenantId,
+    Map<String, dynamic>? cachedProfile,
+  ]) async {
+    try {
+      Map<String, dynamic>? profile = cachedProfile;
+      if (profile == null) {
+        if (tenantId == null || tenantId.isEmpty) return null;
+        profile = await tenantProfile(tenantId);
+      }
+      if (profile == null) return null;
+
+      final directFloorId = extractFloorId(profile);
+      if (directFloorId != null && directFloorId.isNotEmpty) {
+        return directFloorId;
+      }
+
+      // Fallback only if room.floor was not populated in the tenant response.
+      final roomId = extractRoomId(profile);
       if (roomId == null || roomId.isEmpty) return null;
       final room = await _api.getJson('rooms/$roomId', parse: (d) => d);
       if (room is! Map) return null;
+      final floor = room['floor'];
+      if (floor is Map) {
+        return (floor['_id'] ?? floor['id'])?.toString();
+      }
       return room['floorId']?.toString();
     } catch (_) {
       return null;
@@ -556,23 +610,20 @@ class TenantRepository {
   }
 
   /// Fetch complete room details (beds, roommates, room amenities, photos) for the tenant.
-  Future<Map<String, dynamic>?> myRoomDetails([String? tenantId]) async {
+  /// Reuses [cachedProfile] when provided so `GET tenants/:id` is not repeated.
+  Future<Map<String, dynamic>?> myRoomDetails([
+    String? tenantId,
+    Map<String, dynamic>? cachedProfile,
+  ]) async {
     try {
-      String? tid = tenantId;
-      if (tid == null || tid.isEmpty) {
-        final me = await myAuthProfile();
-        tid = me?['tenantId']?.toString();
+      Map<String, dynamic>? profile = cachedProfile;
+      if (profile == null) {
+        if (tenantId == null || tenantId.isEmpty) return null;
+        profile = await tenantProfile(tenantId);
       }
-      if (tid == null || tid.isEmpty) return null;
-      final profile = await _api.getJson('tenants/$tid', parse: (d) => d);
-      if (profile is! Map) return null;
-      final roomData = profile['room'];
-      String? roomId;
-      if (roomData is Map && roomData['_id'] != null) {
-        roomId = roomData['_id'].toString();
-      } else if (profile['roomId'] != null) {
-        roomId = profile['roomId'].toString();
-      }
+      if (profile == null) return null;
+
+      final roomId = extractRoomId(profile);
       if (roomId == null || roomId.isEmpty) return null;
       final room = await _api.getJson('rooms/$roomId', parse: (d) => d);
       if (room is! Map) return null;
@@ -581,7 +632,7 @@ class TenantRepository {
       result['myMoveInDate'] = profile['moveInDate'];
       result['myMonthlyRent'] = profile['monthlyRent'];
       result['myDepositPaid'] = profile['depositPaid'];
-      result['myTenantId'] = tid;
+      result['myTenantId'] = tenantId ?? profile['_id']?.toString();
       return result;
     } catch (_) {
       return null;

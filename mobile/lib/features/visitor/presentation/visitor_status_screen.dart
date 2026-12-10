@@ -5,7 +5,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'visitor_home_screen.dart';
+import '../data/visitor_repository.dart';
+import '../providers/visitor_providers.dart';
 
 class VisitorStatusScreen extends ConsumerStatefulWidget {
   const VisitorStatusScreen({super.key, this.visitorId});
@@ -19,29 +20,30 @@ class VisitorStatusScreen extends ConsumerStatefulWidget {
 
 class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
   final _idController = TextEditingController();
-  Map<String, dynamic>? _visitor;
-  bool _loading = false;
-  String? _error;
+  String? _activeId;
+  String? _actionError;
   bool _actionLoading = false;
 
   @override
   void initState() {
     super.initState();
-    final id = widget.visitorId;
+    final id = widget.visitorId?.trim();
     if (id != null && id.isNotEmpty) {
       _idController.text = id;
-      Future.microtask(() => _load(id));
+      _activeId = id;
     }
   }
 
   @override
   void didUpdateWidget(covariant VisitorStatusScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.visitorId != null &&
-        widget.visitorId!.isNotEmpty &&
-        widget.visitorId != oldWidget.visitorId) {
-      _idController.text = widget.visitorId!;
-      _load(widget.visitorId!);
+    final next = widget.visitorId?.trim();
+    if (next != null && next.isNotEmpty && next != oldWidget.visitorId) {
+      _idController.text = next;
+      setState(() {
+        _activeId = next;
+        _actionError = null;
+      });
     }
   }
 
@@ -51,37 +53,20 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
     super.dispose();
   }
 
-  Future<void> _load(String id) async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final data = await ref.read(visitorRepositoryProvider).getById(id);
-      if (!mounted) return;
-      setState(() {
-        _visitor = data;
-        _loading = false;
-        if (data.isEmpty) {
-          _error = 'Visitor not found.';
-        }
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-        _visitor = null;
-      });
-    }
+  Future<void> _refresh() async {
+    final id = _activeId;
+    if (id == null || id.isEmpty) return;
+    setState(() => _actionError = null);
+    ref.invalidate(visitorDetailProvider(id));
+    await ref.read(visitorDetailProvider(id).future);
   }
 
-  Future<void> _action(String action) async {
-    final id = _visitor?['_id']?.toString() ?? _idController.text.trim();
+  Future<void> _action(String action, Map<String, dynamic>? visitor) async {
+    final id = visitor?['_id']?.toString() ?? _activeId ?? _idController.text.trim();
     if (id.isEmpty) return;
     setState(() {
       _actionLoading = true;
-      _error = null;
+      _actionError = null;
     });
     try {
       final repo = ref.read(visitorRepositoryProvider);
@@ -92,7 +77,9 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
       } else if (action == 'cancel') {
         await repo.cancel(id);
       }
-      await _load(id);
+      ref.invalidate(myVisitorsProvider);
+      ref.invalidate(visitorDetailProvider(id));
+      await ref.read(visitorDetailProvider(id).future);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -108,7 +95,7 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() => _actionError = e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _actionLoading = false);
     }
@@ -117,17 +104,34 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final status = _visitor?['status']?.toString() ?? '';
-    final name = _visitor?['visitorName']?.toString() ??
-        _visitor?['name']?.toString() ??
+    final detailAsync = _activeId != null && _activeId!.isNotEmpty
+        ? ref.watch(visitorDetailProvider(_activeId!))
+        : null;
+    final visitor = detailAsync?.valueOrNull;
+    final loading =
+        detailAsync != null && detailAsync.isLoading && !detailAsync.hasValue;
+    String? error = _actionError;
+    if (error == null && detailAsync != null) {
+      if (detailAsync.hasError) {
+        error = detailAsync.error.toString().replaceFirst('Exception: ', '');
+      } else if (!loading && visitor != null && visitor.isEmpty) {
+        error = 'Visitor not found.';
+      }
+    }
+
+    final status = visitor?['status']?.toString() ?? '';
+    final name = visitor?['visitorName']?.toString() ??
+        visitor?['name']?.toString() ??
         'Visitor';
-    final id = _visitor?['_id']?.toString() ?? widget.visitorId ?? '';
+    final id = visitor?['_id']?.toString() ?? _activeId ?? '';
     final passCode = id.length > 6 ? id.substring(id.length - 6).toUpperCase() : id.toUpperCase();
-    final tenant = _visitor?['tenantId'] is Map ? _visitor!['tenantId'] as Map : null;
+    final tenant = visitor?['tenantId'] is Map ? visitor!['tenantId'] as Map : null;
     final hostName = tenant?['user'] is Map ? tenant!['user']['name']?.toString() : null;
     final hostRoom = tenant?['room'] is Map ? tenant!['room']['roomNumber']?.toString() : null;
 
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Row(
@@ -162,25 +166,29 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
             ),
             const SizedBox(width: 8),
             FilledButton(
-              onPressed: _loading
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: loading
                   ? null
                   : () {
                       final inputId = _idController.text.trim();
                       if (inputId.isEmpty) return;
                       context.go('/visitor/status?id=$inputId');
-                      _load(inputId);
+                      setState(() {
+                        _activeId = inputId;
+                        _actionError = null;
+                      });
                     },
               child: const Text('Load'),
             ),
           ],
         ),
         const SizedBox(height: 16),
-        if (_error != null) ...[
-          ErrorBanner(message: _error!),
+        if (error != null) ...[
+          ErrorBanner(message: error),
           const SizedBox(height: 12),
         ],
-        if (_loading) const SkeletonBlock(height: 240),
-        if (!_loading && _visitor != null && _visitor!.isNotEmpty) ...[
+        if (loading) const SkeletonBlock(height: 240),
+        if (!loading && visitor != null && visitor.isNotEmpty) ...[
           // Digital Gate Pass Card
           Card(
             shape: RoundedRectangleBorder(
@@ -243,7 +251,7 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                             tooltip: 'Copy pass details',
                             onPressed: () {
                               final text =
-                                  'TENET VISITOR PASS\nPass Code: #$passCode\nVisitor: $name\nPhone: ${_visitor?['visitorPhone'] ?? _visitor?['phone'] ?? '--'}\nPurpose: ${_visitor?['purpose'] ?? 'Visit'}\nHost: ${hostName ?? 'Tenant'}${hostRoom != null ? ' (Room $hostRoom)' : ''}\nStatus: ${status.toUpperCase()}';
+                                  'TENET VISITOR PASS\nPass Code: #$passCode\nVisitor: $name\nPhone: ${visitor['visitorPhone'] ?? visitor['phone'] ?? '--'}\nPurpose: ${visitor['purpose'] ?? 'Visit'}\nHost: ${hostName ?? 'Tenant'}${hostRoom != null ? ' (Room $hostRoom)' : ''}\nStatus: ${status.toUpperCase()}';
                               Clipboard.setData(ClipboardData(text: text));
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
@@ -287,8 +295,8 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              _visitor?['visitorPhone']?.toString() ??
-                                  _visitor?['phone']?.toString() ??
+                              visitor['visitorPhone']?.toString() ??
+                                  visitor['phone']?.toString() ??
                                   '—',
                               style: TextStyle(
                                 color: cs.onSurfaceVariant,
@@ -310,12 +318,12 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                     ),
                     child: Column(
                       children: [
-                        _passRow('Purpose', _visitor?['purpose']?.toString() ?? 'Visit'),
-                        _passRow('Expected Arrival', formatDate(_visitor?['expectedArrival'])),
-                        if (_visitor?['actualArrival'] != null)
-                          _passRow('Checked In', formatDate(_visitor?['actualArrival'])),
-                        if (_visitor?['actualDeparture'] != null)
-                          _passRow('Checked Out', formatDate(_visitor?['actualDeparture'])),
+                        _passRow('Purpose', visitor['purpose']?.toString() ?? 'Visit'),
+                        _passRow('Expected Arrival', formatDate(visitor['expectedArrival'])),
+                        if (visitor['actualArrival'] != null)
+                          _passRow('Checked In', formatDate(visitor['actualArrival'])),
+                        if (visitor['actualDeparture'] != null)
+                          _passRow('Checked Out', formatDate(visitor['actualDeparture'])),
                         if (hostName != null || hostRoom != null)
                           _passRow(
                             'Host Resident',
@@ -331,14 +339,14 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                       children: [
                         Expanded(
                           child: FilledButton.icon(
-                            onPressed: _actionLoading ? null : () => _action('arrive'),
+                            onPressed: _actionLoading ? null : () => _action('arrive', visitor),
                             icon: const Icon(Icons.login),
                             label: Text(_actionLoading ? 'Updating...' : 'Mark arrived'),
                           ),
                         ),
                         const SizedBox(width: 10),
                         OutlinedButton.icon(
-                          onPressed: _actionLoading ? null : () => _action('cancel'),
+                          onPressed: _actionLoading ? null : () => _action('cancel', visitor),
                           icon: const Icon(Icons.cancel_outlined),
                           label: const Text('Cancel pass'),
                         ),
@@ -347,7 +355,7 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                   ],
                   if (status == 'arrived')
                     FilledButton.icon(
-                      onPressed: _actionLoading ? null : () => _action('depart'),
+                      onPressed: _actionLoading ? null : () => _action('depart', visitor),
                       icon: const Icon(Icons.logout),
                       label: Text(_actionLoading ? 'Updating...' : 'Mark departed'),
                     ),
@@ -365,6 +373,7 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
           ),
         ],
       ],
+    ),
     );
   }
 

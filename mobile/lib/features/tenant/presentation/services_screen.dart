@@ -4,64 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../providers/tenant_providers.dart';
 
-class TenantServicesScreen extends ConsumerStatefulWidget {
+class TenantServicesScreen extends ConsumerWidget {
   const TenantServicesScreen({super.key});
-
-  @override
-  ConsumerState<TenantServicesScreen> createState() =>
-      _TenantServicesScreenState();
-}
-
-class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
-  bool _loading = true;
-  String? _error;
-  List<Map<String, dynamic>> _services = [];
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-
-    try {
-      final repo = ref.read(tenantRepositoryProvider);
-      final me = await repo.myAuthProfile();
-      final tenantId = me?['tenantId']?.toString();
-      final floorId = await repo.myFloorId(tenantId);
-
-      if (!mounted) return;
-
-      if (floorId == null || floorId.isEmpty) {
-        setState(() {
-          _error = 'Floor information not found. Contact the PG manager.';
-          _loading = false;
-        });
-        return;
-      }
-
-      final services = await repo.floorServices(floorId);
-      if (!mounted) return;
-
-      setState(() {
-        _services = services;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
-  }
 
   Color _statusColor(String status) {
     switch (status) {
@@ -97,20 +43,28 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final servicesAsync = ref.watch(tenantServicesProvider);
+    final services =
+        servicesAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final loading = servicesAsync.isLoading && !servicesAsync.hasValue;
+    final error = servicesAsync.hasError
+        ? servicesAsync.error.toString().replaceFirst('Exception: ', '')
+        : null;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Facility & Services Health'),
         actions: [
           IconButton(
-            onPressed: _load,
+            onPressed: () => ref.read(tenantServicesProvider.notifier).refresh(),
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => ref.read(tenantServicesProvider.notifier).refresh(),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -130,18 +84,18 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            if (_error != null) ...[
-              ErrorBanner(message: _error!),
+            if (error != null) ...[
+              ErrorBanner(message: error),
               const SizedBox(height: 12),
             ],
-            if (_loading)
+            if (loading)
               const SkeletonList(cardCount: 4, height: 80)
-            else if (_services.isEmpty)
+            else if (services.isEmpty)
               const EmptyState(
                 message: 'No service statuses recorded for your floor.',
               )
             else
-              ..._services.map((svc) {
+              ...services.map((svc) {
                 final status = svc['status']?.toString() ?? 'operational';
                 final serviceType = svc['serviceType']?.toString() ?? 'Service';
                 final label = serviceType.replaceAll('_', ' ');
@@ -245,7 +199,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                             if (complaints > 0)
                               TextButton.icon(
                                 onPressed: () =>
-                                    context.go('/tenant/complaints'),
+                                    context.push('/tenant/complaints'),
                                 icon: const Icon(Icons.list_alt, size: 16),
                                 label: const Text('Complaints'),
                               ),
@@ -262,7 +216,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                                 final cat = Uri.encodeComponent(
                                   categoryMap[svcType] ?? svcType,
                                 );
-                                context.go('/tenant/complaints?category=$cat');
+                                context.push('/tenant/complaints?category=$cat');
                               },
                               icon: const Icon(Icons.report_problem_outlined,
                                   size: 16),

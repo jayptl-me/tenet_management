@@ -7,7 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/open_bytes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../providers/tenant_providers.dart';
 
 class TenantPaymentsScreen extends ConsumerStatefulWidget {
   const TenantPaymentsScreen({super.key, this.invoiceId});
@@ -20,28 +21,20 @@ class TenantPaymentsScreen extends ConsumerStatefulWidget {
 }
 
 class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
-  bool _loading = true;
-  String? _error;
+  String? _formError;
   String? _success;
-  List<Map<String, dynamic>> _payments = [];
-  List<Map<String, dynamic>> _invoices = [];
-  String? _invoiceId;
+  String? _selectedInvoiceId;
   final _utr = TextEditingController();
   final _screenshot = TextEditingController();
   bool _submitting = false;
-
-  Map<String, dynamic>? _qr;
-  bool _qrLoading = false;
-  String? _qrError;
 
   @override
   void initState() {
     super.initState();
     final fromQuery = widget.invoiceId?.trim();
     if (fromQuery != null && fromQuery.isNotEmpty) {
-      _invoiceId = fromQuery;
+      _selectedInvoiceId = fromQuery;
     }
-    Future.microtask(_load);
   }
 
   @override
@@ -49,16 +42,11 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     super.didUpdateWidget(oldWidget);
     final next = widget.invoiceId?.trim();
     final prev = oldWidget.invoiceId?.trim();
-    if (next != null && next.isNotEmpty && next != prev && next != _invoiceId) {
-      _invoiceId = next;
-      Future.microtask(() async {
-        if (!mounted) return;
-        if (_invoices.any((i) => i['_id']?.toString() == next)) {
-          await _onInvoiceChanged(next);
-        } else {
-          await _load();
-        }
-      });
+    if (next != null &&
+        next.isNotEmpty &&
+        next != prev &&
+        next != _selectedInvoiceId) {
+      setState(() => _selectedInvoiceId = next);
     }
   }
 
@@ -69,112 +57,44 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final repo = ref.read(tenantRepositoryProvider);
-      final results = await Future.wait<List<Map<String, dynamic>>>([
-        repo.myPayments(),
-        repo.myInvoices(),
-      ]);
-      if (!mounted) return;
-      final open = results[1]
-          .where((i) => i['status'] != 'paid' && i['status'] != 'cancelled')
-          .toList();
-      final preferred = _invoiceId;
-      final preferredExists = preferred != null &&
-          preferred.isNotEmpty &&
-          open.any((i) => i['_id']?.toString() == preferred);
-      final nextInvoiceId = preferredExists
-          ? preferred
-          : (open.isNotEmpty ? open.first['_id']?.toString() : null);
-      setState(() {
-        _payments = results[0];
-        _invoices = open;
-        _invoiceId = nextInvoiceId;
-        _loading = false;
-      });
-      if (nextInvoiceId != null) {
-        await _loadQr(nextInvoiceId);
-      } else {
-        setState(() {
-          _qr = null;
-          _qrError = null;
-        });
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
+  Future<void> _refresh(String? activeInvoiceId) async {
+    await Future.wait([
+      ref.read(tenantPaymentsProvider.notifier).refresh(),
+      ref.read(tenantInvoicesProvider.notifier).refresh(),
+    ]);
+    if (activeInvoiceId != null && activeInvoiceId.isNotEmpty) {
+      ref.invalidate(tenantPaymentQrProvider(activeInvoiceId));
     }
   }
 
-  Future<void> _loadQr(String invoiceId) async {
-    setState(() {
-      _qrLoading = true;
-      _qrError = null;
-      _qr = null;
-    });
-    try {
-      final data =
-          await ref.read(tenantRepositoryProvider).paymentQrCode(invoiceId);
-      if (!mounted) return;
-      setState(() {
-        _qr = data;
-        _qrLoading = false;
-        if (data == null) {
-          _qrError = 'UPI QR unavailable for this invoice.';
-        }
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _qrError = e.toString().replaceFirst('Exception: ', '');
-        _qrLoading = false;
-      });
-    }
-  }
-
-  Future<void> _onInvoiceChanged(String? id) async {
-    setState(() => _invoiceId = id);
-    if (id != null && id.isNotEmpty) {
-      await _loadQr(id);
-    } else {
-      setState(() {
-        _qr = null;
-        _qrError = null;
-      });
-    }
-  }
-
-  Future<void> _submitUtr() async {
-    if (_invoiceId == null || _utr.text.trim().length < 6) {
-      setState(() => _error = 'Select invoice and enter a valid UTR (min 6 chars).');
+  Future<void> _submitUtr(String? activeInvoiceId) async {
+    if (activeInvoiceId == null || _utr.text.trim().length < 6) {
+      setState(
+        () => _formError = 'Select invoice and enter a valid UTR (min 6 chars).',
+      );
       return;
     }
     setState(() {
       _submitting = true;
-      _error = null;
+      _formError = null;
       _success = null;
     });
     try {
       await ref.read(tenantRepositoryProvider).submitUtr(
-            invoiceId: _invoiceId!,
+            invoiceId: activeInvoiceId,
             utrNumber: _utr.text,
             screenshotUrl:
                 _screenshot.text.trim().isEmpty ? null : _screenshot.text.trim(),
           );
       _utr.clear();
       _screenshot.clear();
+      if (!mounted) return;
       setState(() => _success = 'UTR submitted for verification.');
-      await _load();
+      ref.invalidate(tenantInvoiceDetailProvider(activeInvoiceId));
+      await _refresh(activeInvoiceId);
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      if (!mounted) return;
+      setState(() => _formError = e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -191,8 +111,8 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     }
   }
 
-  Future<void> _openUpiDeepLink() async {
-    final link = _qr?['upiDeepLink']?.toString();
+  Future<void> _openUpiDeepLink(Map<String, dynamic>? qr) async {
+    final link = qr?['upiDeepLink']?.toString();
     if (link == null || link.isEmpty) return;
     final ok = await launchExternalUri(link);
     if (!mounted) return;
@@ -205,8 +125,8 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     }
   }
 
-  Future<void> _copyUpiId() async {
-    final upi = _qr?['upiId']?.toString();
+  Future<void> _copyUpiId(Map<String, dynamic>? qr) async {
+    final upi = qr?['upiId']?.toString();
     if (upi == null || upi.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: upi));
     if (!mounted) return;
@@ -217,13 +137,55 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final qrBytes = _decodeQrImage(_qr?['qrDataUrl']?.toString());
+    final paymentsAsync = ref.watch(tenantPaymentsProvider);
+    final invoicesAsync = ref.watch(tenantInvoicesProvider);
+
+    final payments = paymentsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final allInvoices =
+        invoicesAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final openInvoices = allInvoices
+        .where((i) => i['status'] != 'paid' && i['status'] != 'cancelled')
+        .toList();
+
+    final preferred = _selectedInvoiceId;
+    final preferredExists = preferred != null &&
+        preferred.isNotEmpty &&
+        openInvoices.any((i) => i['_id']?.toString() == preferred);
+    final activeInvoiceId = preferredExists
+        ? preferred
+        : (openInvoices.isNotEmpty ? openInvoices.first['_id']?.toString() : null);
+
+    final qrAsync = activeInvoiceId != null
+        ? ref.watch(tenantPaymentQrProvider(activeInvoiceId))
+        : null;
+    final qr = qrAsync?.valueOrNull;
+    final qrLoading = qrAsync != null && qrAsync.isLoading && !qrAsync.hasValue;
+    String? qrError;
+    if (qrAsync != null) {
+      if (qrAsync.hasError) {
+        qrError = qrAsync.error.toString().replaceFirst('Exception: ', '');
+      } else if (qrAsync.hasValue && qr == null) {
+        qrError = 'UPI QR unavailable for this invoice.';
+      }
+    }
+
+    final initialLoading = (paymentsAsync.isLoading && !paymentsAsync.hasValue) &&
+        (invoicesAsync.isLoading && !invoicesAsync.hasValue);
+    final paymentsLoading = paymentsAsync.isLoading && !paymentsAsync.hasValue;
+    final loadError = paymentsAsync.hasError
+        ? paymentsAsync.error.toString().replaceFirst('Exception: ', '')
+        : (invoicesAsync.hasError
+            ? invoicesAsync.error.toString().replaceFirst('Exception: ', '')
+            : null);
+    final error = _formError ?? loadError;
+
+    final qrBytes = _decodeQrImage(qr?['qrDataUrl']?.toString());
 
     return Scaffold(
       appBar: AppBar(title: const Text('Payments')),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading && _invoices.isEmpty && _payments.isEmpty
+        onRefresh: () => _refresh(activeInvoiceId),
+        child: initialLoading && openInvoices.isEmpty && payments.isEmpty
             ? const Padding(
                 padding: EdgeInsets.all(16),
                 child: SkeletonList(cardCount: 3, height: 120),
@@ -231,8 +193,8 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (_error != null) ...[
-                    ErrorBanner(message: _error!),
+                  if (error != null) ...[
+                    ErrorBanner(message: error),
                     const SizedBox(height: 12),
                   ],
             if (_success != null) ...[
@@ -267,16 +229,11 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       key: ValueKey(
-                        'pay-invoice-$_invoiceId-${_invoices.length}',
+                        'pay-invoice-$activeInvoiceId-${openInvoices.length}',
                       ),
-                      initialValue: _invoiceId != null &&
-                              _invoices.any(
-                                (i) => i['_id']?.toString() == _invoiceId,
-                              )
-                          ? _invoiceId
-                          : null,
+                      initialValue: activeInvoiceId,
                       decoration: const InputDecoration(labelText: 'Invoice'),
-                      items: _invoices
+                      items: openInvoices
                           .map(
                             (i) {
                               final total =
@@ -294,24 +251,24 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                             },
                           )
                           .toList(),
-                      onChanged: (v) => _onInvoiceChanged(v),
+                      onChanged: (v) => setState(() => _selectedInvoiceId = v),
                     ),
                     const SizedBox(height: 16),
-                    if (_invoiceId == null)
+                    if (activeInvoiceId == null)
                       const Text(
                         'Select an open invoice to show the UPI QR.',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       )
-                    else if (_qrLoading)
+                    else if (qrLoading)
                       const Center(
                         child: Padding(
                           padding: EdgeInsets.all(16),
                           child: CircularProgressIndicator(),
                         ),
                       )
-                    else if (_qrError != null)
-                      ErrorBanner(message: _qrError!)
-                    else if (_qr != null) ...[
+                    else if (qrError != null)
+                      ErrorBanner(message: qrError)
+                    else if (qr != null) ...[
                       if (qrBytes != null)
                         Center(
                           child: Container(
@@ -334,26 +291,26 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                           ),
                         ),
                       const SizedBox(height: 12),
-                      _kv('Amount', formatMoney(_qr!['amount'] as num?)),
-                      _kv('Payee', _qr!['payeeName']?.toString() ?? '--'),
-                      _kv('UPI ID', _qr!['upiId']?.toString() ?? '--'),
+                      _kv('Amount', formatMoney(qr['amount'] as num?)),
+                      _kv('Payee', qr['payeeName']?.toString() ?? '--'),
+                      _kv('UPI ID', qr['upiId']?.toString() ?? '--'),
                       _kv(
                         'Invoice',
-                        _qr!['invoiceNumber']?.toString() ?? '--',
+                        qr['invoiceNumber']?.toString() ?? '--',
                       ),
                       const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
                             child: FilledButton.tonal(
-                              onPressed: _openUpiDeepLink,
+                              onPressed: () => _openUpiDeepLink(qr),
                               child: const Text('Open UPI app'),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: OutlinedButton(
-                              onPressed: _copyUpiId,
+                              onPressed: () => _copyUpiId(qr),
                               child: const Text('Copy UPI ID'),
                             ),
                           ),
@@ -395,7 +352,8 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                     ),
                     const SizedBox(height: 12),
                     FilledButton(
-                      onPressed: _submitting ? null : _submitUtr,
+                      onPressed:
+                          _submitting ? null : () => _submitUtr(activeInvoiceId),
                       child: _submitting
                           ? const SizedBox(
                               height: 18,
@@ -409,12 +367,12 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            if (_loading)
+            if (paymentsLoading)
               const SkeletonList(cardCount: 2, height: 72)
-            else if (_payments.isEmpty)
+            else if (payments.isEmpty)
               const EmptyState(message: 'No payments yet')
             else
-              ..._payments.map(
+              ...payments.map(
                 (p) => ListCard(
                   title: formatMoney(p['amount'] as num?),
                   subtitle: (p['method']?.toString() ?? '--').replaceAll('_', ' '),

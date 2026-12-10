@@ -4,61 +4,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import '../data/visitor_repository.dart';
+import '../providers/visitor_providers.dart';
 
-final visitorRepositoryProvider = Provider(
-  (ref) => VisitorRepository(ref.watch(apiClientProvider)),
-);
+export '../data/visitor_repository.dart' show visitorRepositoryProvider;
 
-class VisitorHomeScreen extends ConsumerStatefulWidget {
+class VisitorHomeScreen extends ConsumerWidget {
   const VisitorHomeScreen({super.key});
-
-  @override
-  ConsumerState<VisitorHomeScreen> createState() => _VisitorHomeScreenState();
-}
-
-class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
-  bool _loading = true;
-  String? _error;
-  bool _featureDisabled = false;
-  List<Map<String, dynamic>> _rows = [];
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-      _featureDisabled = false;
-    });
-    try {
-      final rows = await ref.read(visitorRepositoryProvider).myVisitors();
-      if (!mounted) return;
-      setState(() {
-        _rows = rows;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _featureDisabled = e.isFeatureDisabled;
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
-  }
 
   String _name(Map<String, dynamic> v) {
     return v['visitorName']?.toString() ??
@@ -67,10 +19,24 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (_featureDisabled && !_loading) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final visitorsAsync = ref.watch(myVisitorsProvider);
+    final rows = visitorsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final initialLoading = visitorsAsync.isLoading && !visitorsAsync.hasValue;
+    final err = visitorsAsync.error;
+    final featureDisabled = err is ApiException && err.isFeatureDisabled;
+    final errorMsg = err == null || featureDisabled
+        ? null
+        : (err is ApiException
+            ? err.message
+            : err.toString().replaceFirst('Exception: ', ''));
+
+    Future<void> onRefresh() =>
+        ref.read(myVisitorsProvider.notifier).refresh();
+
+    if (featureDisabled && !initialLoading) {
       return RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: onRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: const [
@@ -85,7 +51,7 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: onRefresh,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -99,13 +65,13 @@ class _VisitorHomeScreenState extends ConsumerState<VisitorHomeScreen> {
             style: TextStyle(color: AppTheme.muted, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 12),
-          if (_error != null) ErrorBanner(message: _error!),
-          if (_loading)
+          if (errorMsg != null) ErrorBanner(message: errorMsg),
+          if (initialLoading)
             const SkeletonList(cardCount: 4, height: 72)
-          else if (_rows.isEmpty)
+          else if (rows.isEmpty)
             const EmptyState(message: 'No visitors yet. Register one from the next tab.')
           else
-            ..._rows.map((v) {
+            ...rows.map((v) {
               final id = v['_id']?.toString() ?? '';
               return ListCard(
                 title: _name(v),

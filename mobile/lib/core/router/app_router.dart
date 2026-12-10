@@ -252,23 +252,37 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
 
       // ── Visitor portal (tenant-owned) ───────────────────
-      ShellRoute(
-        builder: (context, state, child) => VisitorShell(child: child),
-        routes: [
-          GoRoute(
-            path: '/visitor',
-            builder: (_, __) => const VisitorHomeScreen(),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return VisitorShell(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/visitor',
+                builder: (_, __) => const VisitorHomeScreen(),
+              ),
+            ],
           ),
-          GoRoute(
-            path: '/visitor/register',
-            builder: (_, __) => const VisitorRegisterScreen(),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/visitor/register',
+                builder: (_, __) => const VisitorRegisterScreen(),
+              ),
+            ],
           ),
-          GoRoute(
-            path: '/visitor/status',
-            builder: (context, state) {
-              final id = state.uri.queryParameters['id'];
-              return VisitorStatusScreen(visitorId: id);
-            },
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/visitor/status',
+                builder: (context, state) {
+                  final id = state.uri.queryParameters['id'];
+                  return VisitorStatusScreen(visitorId: id);
+                },
+              ),
+            ],
           ),
         ],
       ),

@@ -7,56 +7,10 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'ward_screen.dart';
+import '../providers/guardian_providers.dart';
 
-class GuardianNoticesScreen extends ConsumerStatefulWidget {
+class GuardianNoticesScreen extends ConsumerWidget {
   const GuardianNoticesScreen({super.key});
-
-  @override
-  ConsumerState<GuardianNoticesScreen> createState() =>
-      _GuardianNoticesScreenState();
-}
-
-class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
-  bool _loading = true;
-  String? _error;
-  bool _featureDisabled = false;
-  List<Map<String, dynamic>> _rows = [];
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-      _featureDisabled = false;
-    });
-    try {
-      final rows = await ref.read(guardianRepositoryProvider).notices();
-      if (!mounted) return;
-      setState(() {
-        _rows = rows;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _featureDisabled = e.isFeatureDisabled;
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
-  }
 
   void _showNoticeDetail(BuildContext context, Map<String, dynamic> notice) {
     final title = notice['title']?.toString() ?? 'Notice';
@@ -115,7 +69,7 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
     );
   }
 
-  Future<void> _confirmSignOut(BuildContext context) async {
+  Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -142,28 +96,42 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final noticesAsync = ref.watch(guardianNoticesProvider);
+    final rows = noticesAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final loading = noticesAsync.isLoading && !noticesAsync.hasValue;
+    final err = noticesAsync.error;
+    final featureDisabled = err is ApiException && err.isFeatureDisabled;
+    final errorMsg = err == null || featureDisabled
+        ? null
+        : (err is ApiException
+            ? err.message
+            : err.toString().replaceFirst('Exception: ', ''));
+
+    Future<void> onRefresh() =>
+        ref.read(guardianNoticesProvider.notifier).refresh();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notices'),
         actions: [
           IconButton(
-            onPressed: _load,
+            onPressed: onRefresh,
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
           ),
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
-            onPressed: () => _confirmSignOut(context),
+            onPressed: () => _confirmSignOut(context, ref),
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
+        onRefresh: onRefresh,
+        child: loading
             ? const SkeletonList(cardCount: 4, height: 80)
-            : _featureDisabled
+            : featureDisabled
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     children: const [
@@ -177,11 +145,11 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (_error != null) ErrorBanner(message: _error!),
-                      if (_rows.isEmpty)
+                      if (errorMsg != null) ErrorBanner(message: errorMsg),
+                      if (rows.isEmpty)
                         const EmptyState(message: 'No notices for your ward')
                       else
-                        ..._rows.map(
+                        ...rows.map(
                           (n) => ListCard(
                             title: n['title']?.toString() ?? 'Notice',
                             subtitle: n['content']?.toString() ??

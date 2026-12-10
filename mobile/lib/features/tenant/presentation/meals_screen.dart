@@ -5,7 +5,8 @@ import 'package:intl/intl.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../providers/tenant_providers.dart';
 
 class TenantMealsScreen extends ConsumerStatefulWidget {
   const TenantMealsScreen({super.key});
@@ -15,23 +16,13 @@ class TenantMealsScreen extends ConsumerStatefulWidget {
 }
 
 class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
-  Map<String, dynamic>? _menu;
-  List<Map<String, dynamic>> _weeklyMenus = [];
   int _selectedDayOffset = 0; // 0 = Today, 1 = Tomorrow, ..., 6
-  bool _loading = true;
-  String? _error;
-  bool _featureDisabled = false;
+  String? _actionError;
+  bool _actionFeatureDisabled = false;
   String _mealType = 'lunch';
   int _rating = 4;
   final _comment = TextEditingController();
   final Set<String> _selectedCategories = {'taste'};
-  List<Map<String, dynamic>> _feedbackHistory = [];
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
 
   @override
   void dispose() {
@@ -45,50 +36,30 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   String get _selectedDateStr =>
       DateFormat('yyyy-MM-dd').format(_selectedDate);
 
-  Map<String, dynamic>? get _activeMenu {
-    if (_selectedDayOffset == 0 && _menu != null) {
-      return _menu;
+  Map<String, dynamic>? _resolveActiveMenu(
+    Map<String, dynamic>? todayMenu,
+    List<Map<String, dynamic>> weeklyMenus,
+  ) {
+    if (_selectedDayOffset == 0 && todayMenu != null) {
+      return todayMenu;
     }
-    final match = _weeklyMenus.firstWhere(
+    final match = weeklyMenus.firstWhere(
       (m) => m['date']?.toString().startsWith(_selectedDateStr) == true,
       orElse: () => const {},
     );
     if (match.isNotEmpty) return match;
-    return _selectedDayOffset == 0 ? _menu : null;
+    return _selectedDayOffset == 0 ? todayMenu : null;
   }
 
-  Future<void> _load() async {
+  Future<void> _refresh() async {
     setState(() {
-      _loading = true;
-      _error = null;
-      _featureDisabled = false;
+      _actionError = null;
+      _actionFeatureDisabled = false;
     });
-    try {
-      final repo = ref.read(tenantRepositoryProvider);
-      final results = await Future.wait([
-        repo.todayMenu().catchError((_) => null),
-        repo.weeklyMenus().catchError((_) => <Map<String, dynamic>>[]),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _menu = results[0] as Map<String, dynamic>?;
-        _weeklyMenus = results[1] as List<Map<String, dynamic>>;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
-    _loadFeedbackHistory();
+    await Future.wait([
+      ref.read(tenantMealsProvider.notifier).refresh(),
+      ref.read(tenantMealFeedbackProvider.notifier).refresh(),
+    ]);
   }
 
   String _mealLabel(String mealType) {
@@ -111,23 +82,9 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
     }
   }
 
-  Future<void> _loadFeedbackHistory() async {
-    try {
-      final rows =
-          await ref.read(tenantRepositoryProvider).myMealFeedback();
-      if (!mounted) return;
-      setState(() => _feedbackHistory = rows);
-    } on ApiException catch (e) {
-      if (e.isFeatureDisabled && mounted) {
-        setState(() => _featureDisabled = true);
-      }
-    } catch (_) {
-      // best-effort
-    }
-  }
-
   Future<void> _submitFeedback() async {
     final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    setState(() => _actionError = null);
     try {
       await ref.read(tenantRepositoryProvider).submitMealFeedback(
             date: date,
@@ -141,22 +98,44 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
         const SnackBar(content: Text('Feedback submitted')),
       );
       _comment.clear();
-      _loadFeedbackHistory();
+      await ref.read(tenantMealFeedbackProvider.notifier).refresh();
     } on ApiException catch (e) {
+      if (!mounted) return;
       if (e.isFeatureDisabled) {
-        setState(() => _featureDisabled = true);
+        setState(() => _actionFeatureDisabled = true);
       } else {
-        setState(() => _error = e.message);
+        setState(() => _actionError = e.message);
       }
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      if (!mounted) return;
+      setState(() => _actionError = e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final activeMenu = _activeMenu;
+    final mealsAsync = ref.watch(tenantMealsProvider);
+    final feedbackAsync = ref.watch(tenantMealFeedbackProvider);
+
+    final bundle = mealsAsync.valueOrNull;
+    final loading = mealsAsync.isLoading && !mealsAsync.hasValue;
+    final activeMenu = _resolveActiveMenu(
+      bundle?.todayMenu,
+      bundle?.weeklyMenus ?? const <Map<String, dynamic>>[],
+    );
     final meals = activeMenu?['meals'] as Map?;
+
+    final feedbackHistory =
+        feedbackAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final feedbackErr = feedbackAsync.hasError ? feedbackAsync.error : null;
+    final featureDisabled = _actionFeatureDisabled ||
+        (feedbackErr is ApiException && feedbackErr.isFeatureDisabled);
+
+    final mealsErrObj = mealsAsync.hasError ? mealsAsync.error : null;
+    final loadError = mealsErrObj is ApiException
+        ? mealsErrObj.message
+        : mealsErrObj?.toString().replaceFirst('Exception: ', '');
+    final error = _actionError ?? loadError;
 
     return Scaffold(
       appBar: AppBar(
@@ -165,17 +144,17 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh),
-            onPressed: _load,
+            onPressed: _refresh,
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: _refresh,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (_error != null) ...[
-              ErrorBanner(message: _error!),
+            if (error != null) ...[
+              ErrorBanner(message: error),
               const SizedBox(height: 12),
             ],
             // 7-day date selector bar
@@ -237,7 +216,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            if (_loading)
+            if (loading)
               const SkeletonList(cardCount: 3, height: 95)
             else if (meals == null)
               EmptyState(
@@ -328,7 +307,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
               }),
             const SizedBox(height: 16),
             if (_selectedDayOffset == 0) ...[
-              if (_featureDisabled)
+              if (featureDisabled)
                 const FeatureDisabledWidget(
                   message: 'Meal feedback is not enabled. Contact your PG manager.',
                 )
@@ -432,10 +411,10 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                       ?.copyWith(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 8),
-                if (_feedbackHistory.isEmpty)
+                if (feedbackHistory.isEmpty)
                   const EmptyState(message: 'No feedback submitted yet')
                 else
-                  ..._feedbackHistory.map((f) {
+                  ...feedbackHistory.map((f) {
                     final mealType = f['mealType']?.toString() ?? '--';
                     final mealTitle =
                         mealType == '--' ? mealType : _mealLabel(mealType);

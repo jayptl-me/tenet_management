@@ -11,7 +11,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../providers/tenant_providers.dart';
 
 enum _DocSource { gallery, camera, pdfFile }
 
@@ -36,10 +37,6 @@ class TenantProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
-  Map<String, dynamic>? _profile;
-  bool _loading = true;
-  String? _error;
-
   final _currentPassword = TextEditingController();
   final _newPassword = TextEditingController();
   final _confirmPassword = TextEditingController();
@@ -54,12 +51,6 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
   String? _uploadingDoc; // 'aadhaar' | 'photo' while an upload is in flight
 
   @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  @override
   void dispose() {
     _currentPassword.dispose();
     _newPassword.dispose();
@@ -67,35 +58,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    final tenantId = await ref.read(authProvider.notifier).ensureTenantId();
-    if (tenantId == null || tenantId.isEmpty) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'Tenant profile not linked. Contact admin.';
-        _loading = false;
-      });
-      return;
-    }
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final data =
-          await ref.read(tenantRepositoryProvider).tenantProfile(tenantId);
-      if (!mounted) return;
-      setState(() {
-        _profile = data;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
+  Future<void> _refresh() async {
+    await ref.read(tenantProfileProvider.notifier).refresh();
   }
 
   // ── Self-service saves ───────────────────────────────────
@@ -106,7 +70,12 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
           .read(tenantRepositoryProvider)
           .updateMyProfile(phone: phone);
       if (!mounted) return;
-      setState(() => _profile = updated ?? _profile);
+      if (updated != null) {
+        ref.read(tenantProfileProvider.notifier).setProfile(updated);
+      } else {
+        await ref.read(tenantProfileProvider.notifier).refresh();
+      }
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Mobile number updated')),
       );
@@ -143,7 +112,12 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
             },
           );
       if (!mounted) return;
-      setState(() => _profile = updated ?? _profile);
+      if (updated != null) {
+        ref.read(tenantProfileProvider.notifier).setProfile(updated);
+      } else {
+        await ref.read(tenantProfileProvider.notifier).refresh();
+      }
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Emergency contact updated')),
       );
@@ -454,28 +428,29 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
             consentGiven: consent,
           );
       if (!mounted) return;
-      setState(() {
-        _uploadingDoc = null;
-        if (_profile != null && url != null) {
-          final docs = Map<String, dynamic>.from(
-              (_profile!['documents'] as Map?) ?? const {});
-          if (finalDocType == 'photo') {
-            docs['photoUrl'] = url;
-          } else {
-            docs['idUrl'] = url;
-            docs['idType'] = finalDocType;
-            if (maskedId != null && maskedId.isNotEmpty) {
-              docs['idNumberMasked'] = maskedId;
-            }
-            if (finalDocType == 'aadhaar') {
-              docs['aadhaarUrl'] = url;
-            }
+      final currentProfile = ref.read(tenantProfileProvider).valueOrNull;
+      setState(() => _uploadingDoc = null);
+      if (currentProfile != null && url != null) {
+        final docs = Map<String, dynamic>.from(
+            (currentProfile['documents'] as Map?) ?? const {});
+        if (finalDocType == 'photo') {
+          docs['photoUrl'] = url;
+        } else {
+          docs['idUrl'] = url;
+          docs['idType'] = finalDocType;
+          if (maskedId != null && maskedId.isNotEmpty) {
+            docs['idNumberMasked'] = maskedId;
           }
-          // Fresh upload requires admin re-verification.
-          docs['isVerified'] = false;
-          _profile = {..._profile!, 'documents': docs};
+          if (finalDocType == 'aadhaar') {
+            docs['aadhaarUrl'] = url;
+          }
         }
-      });
+        // Fresh upload requires admin re-verification.
+        docs['isVerified'] = false;
+        ref
+            .read(tenantProfileProvider.notifier)
+            .setProfile({...currentProfile, 'documents': docs});
+      }
       _showSnack(
         url != null
             ? 'Uploaded. Pending verification by the PG office.'
@@ -538,21 +513,31 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final profileAsync = ref.watch(tenantProfileProvider);
+    final loading = profileAsync.isLoading && !profileAsync.hasValue;
+    final profile = profileAsync.valueOrNull;
+    String? error;
+    if (profileAsync.hasError) {
+      error = profileAsync.error.toString().replaceFirst('Exception: ', '');
+    } else if (profileAsync.hasValue && profile == null) {
+      error = 'Tenant profile not linked. Contact admin.';
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('My Profile')),
       body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
+        onRefresh: _refresh,
+        child: loading
             ? const SkeletonList(cardCount: 4, height: 110)
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (_error != null) ...[
-                    ErrorBanner(message: _error!),
+                  if (error != null) ...[
+                    ErrorBanner(message: error),
                     const SizedBox(height: 12),
                   ],
-                  if (_profile != null)
-                    _buildProfileContent(context, _profile!),
+                  if (profile != null)
+                    _buildProfileContent(context, profile),
                   const SizedBox(height: 16),
                   _buildChangePasswordSection(context),
                 ],

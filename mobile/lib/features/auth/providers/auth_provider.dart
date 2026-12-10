@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/user.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/providers/session_cache.dart';
 import '../../../core/storage/token_storage.dart';
 import '../data/auth_repository.dart';
 
@@ -83,11 +84,14 @@ class AuthState {
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  AuthNotifier(this._repo) : super(const AuthState()) {
+  AuthNotifier(this._repo, {void Function()? onLogout})
+      : _onLogout = onLogout,
+        super(const AuthState()) {
     restore();
   }
 
   final AuthRepository _repo;
+  final void Function()? _onLogout;
 
   Future<void> restore() async {
     state = state.copyWith(isLoading: true, clearError: true);
@@ -148,10 +152,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> logout() async {
     await _repo.logout();
+    _onLogout?.call();
     state = const AuthState(isLoading: false);
   }
 }
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
-  return AuthNotifier(ref.watch(authRepositoryProvider));
+  return AuthNotifier(
+    ref.watch(authRepositoryProvider),
+    onLogout: () => invalidateAllSessionProviders(ref),
+  );
 });

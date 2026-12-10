@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../providers/tenant_providers.dart';
 
 class TenantInvoicesScreen extends ConsumerStatefulWidget {
   const TenantInvoicesScreen({super.key});
@@ -13,37 +13,7 @@ class TenantInvoicesScreen extends ConsumerStatefulWidget {
 }
 
 class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
-  bool _loading = true;
-  String? _error;
-  List<Map<String, dynamic>> _rows = [];
   String _statusFilter = '';
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_load);
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final rows = await ref.read(tenantRepositoryProvider).myInvoices();
-      if (!mounted) return;
-      setState(() {
-        _rows = rows;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
-  }
 
   double _remaining(Map<String, dynamic> inv) {
     final total = (inv['totalAmount'] as num?)?.toDouble() ?? 0;
@@ -54,19 +24,25 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final invoicesAsync = ref.watch(tenantInvoicesProvider);
+    final rows = invoicesAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final loading = invoicesAsync.isLoading && !invoicesAsync.hasValue;
+    final error = invoicesAsync.hasError
+        ? invoicesAsync.error.toString().replaceFirst('Exception: ', '')
+        : null;
     final visible = _statusFilter.isEmpty
-        ? _rows
-        : _rows
+        ? rows
+        : rows
             .where((inv) => inv['status']?.toString() == _statusFilter)
             .toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Invoices')),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => ref.read(tenantInvoicesProvider.notifier).refresh(),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (_error != null) ErrorBanner(message: _error!),
+            if (error != null) ErrorBanner(message: error),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -93,28 +69,28 @@ class _TenantInvoicesScreenState extends ConsumerState<TenantInvoicesScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            if (_loading)
+            if (loading)
               const SkeletonList(count: 5)
             else if (visible.isEmpty)
               const EmptyState(message: 'No invoices found')
-                  else
-                    ...visible.map(
-                      (inv) {
-                        final id = inv['_id']?.toString() ?? inv['id']?.toString() ?? '';
-                        final due = _remaining(inv);
-                        return ListCard(
-                          title: inv['invoiceNumber']?.toString() ?? 'Invoice',
-                          subtitle:
-                              '${inv['month'] ?? ''} · ${formatMoney(inv['totalAmount'] as num?)}${due > 0.001 ? ' · due ${formatMoney(due)}' : ' · settled'}',
-                          trailing: StatusChip(label: inv['status']?.toString() ?? '--'),
-                          onTap: id.isNotEmpty
-                              ? () => context.go('/tenant/invoices/$id')
-                              : null,
-                        );
-                      },
-                    ),
-                ],
+            else
+              ...visible.map(
+                (inv) {
+                  final id = inv['_id']?.toString() ?? inv['id']?.toString() ?? '';
+                  final due = _remaining(inv);
+                  return ListCard(
+                    title: inv['invoiceNumber']?.toString() ?? 'Invoice',
+                    subtitle:
+                        '${inv['month'] ?? ''} · ${formatMoney(inv['totalAmount'] as num?)}${due > 0.001 ? ' · due ${formatMoney(due)}' : ' · settled'}',
+                    trailing: StatusChip(label: inv['status']?.toString() ?? '--'),
+                    onTap: id.isNotEmpty
+                        ? () => context.push('/tenant/invoices/$id')
+                        : null,
+                  );
+                },
               ),
+          ],
+        ),
       ),
     );
   }

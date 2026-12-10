@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
-import 'home_screen.dart';
+import '../data/tenant_repository.dart';
+import '../providers/tenant_providers.dart';
 
 class TenantComplaintsScreen extends ConsumerStatefulWidget {
   const TenantComplaintsScreen({super.key, this.initialCategory});
@@ -17,70 +17,32 @@ class TenantComplaintsScreen extends ConsumerStatefulWidget {
 }
 
 class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen> {
-  bool _loading = true;
-  String? _error;
-  List<Map<String, dynamic>> _rows = [];
-  String? _roomId;
   String _activeFilter = 'all';
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(_bootstrap);
-  }
-
-  Future<void> _bootstrap() async {
-    final tenantId = await ref.read(authProvider.notifier).ensureTenantId();
-    final repo = ref.read(tenantRepositoryProvider);
-    if (tenantId != null && tenantId.isNotEmpty) {
-      try {
-        final profile = await repo.tenantProfile(tenantId);
-        final room = profile?['room'];
-        if (room is Map && room['_id'] != null) {
-          _roomId = room['_id'].toString();
-        } else if (profile?['roomId'] != null) {
-          _roomId = profile!['roomId'].toString();
-        }
-      } catch (_) {
-        // Best-effort room lookup
-      }
-    }
-    await _load();
-
-    // Auto-open sheet if navigated with an initial category
-    if (widget.initialCategory != null && mounted) {
-      _openRaiseComplaintSheet(initialCategory: widget.initialCategory);
+    if (widget.initialCategory != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _openRaiseComplaintSheet(initialCategory: widget.initialCategory);
+      });
     }
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final rows = await ref.read(tenantRepositoryProvider).myComplaints();
-      if (!mounted) return;
-      setState(() {
-        _rows = rows;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _loading = false;
-      });
-    }
+  Future<void> _refresh() async {
+    await ref.read(tenantComplaintsProvider.notifier).refresh();
   }
 
   void _openRaiseComplaintSheet({String? initialCategory}) {
+    final profile = ref.read(tenantProfileProvider).valueOrNull;
+    final roomId = TenantRepository.extractRoomId(profile);
     showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _RaiseComplaintBottomSheet(
-        roomId: _roomId,
+        roomId: roomId,
         initialCategory: initialCategory,
       ),
     ).then((submitted) {
@@ -91,31 +53,40 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
             backgroundColor: AppTheme.brand,
           ),
         );
-        _load();
+        ref.read(tenantComplaintsProvider.notifier).refresh();
       }
     });
   }
 
-  List<Map<String, dynamic>> get _filteredRows {
-    if (_activeFilter == 'all') return _rows;
+  List<Map<String, dynamic>> _filterRows(List<Map<String, dynamic>> rows) {
+    if (_activeFilter == 'all') return rows;
     if (_activeFilter == 'open') {
-      return _rows.where((c) {
+      return rows.where((c) {
         final s = c['status']?.toString();
         return s == 'open' || s == 'in_progress';
       }).toList();
     }
     if (_activeFilter == 'resolved') {
-      return _rows.where((c) => c['status']?.toString() == 'resolved').toList();
+      return rows.where((c) => c['status']?.toString() == 'resolved').toList();
     }
     if (_activeFilter == 'dismissed') {
-      return _rows.where((c) => c['status']?.toString() == 'dismissed').toList();
+      return rows.where((c) => c['status']?.toString() == 'dismissed').toList();
     }
-    return _rows;
+    return rows;
   }
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredRows;
+    final complaintsAsync = ref.watch(tenantComplaintsProvider);
+    // Warm tenantProfileProvider so roomId is ready when raising an issue.
+    ref.watch(tenantProfileProvider);
+
+    final rows = complaintsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final loading = complaintsAsync.isLoading && !complaintsAsync.hasValue;
+    final error = complaintsAsync.hasError
+        ? complaintsAsync.error.toString().replaceFirst('Exception: ', '')
+        : null;
+    final filtered = _filterRows(rows);
 
     return Scaffold(
       appBar: AppBar(
@@ -124,7 +95,7 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
-            onPressed: _load,
+            onPressed: _refresh,
           ),
         ],
       ),
@@ -134,12 +105,12 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
         label: const Text('Raise Issue'),
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: _refresh,
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           children: [
-            if (_error != null) ...[
-              ErrorBanner(message: _error!),
+            if (error != null) ...[
+              ErrorBanner(message: error),
               const SizedBox(height: 12),
             ],
 
@@ -148,28 +119,28 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  _buildFilterChip('all', 'All (${_rows.length})'),
+                  _buildFilterChip('all', 'All (${rows.length})'),
                   const SizedBox(width: 8),
                   _buildFilterChip(
                     'open',
-                    'Active (${_rows.where((c) => c['status'] == 'open' || c['status'] == 'in_progress').length})',
+                    'Active (${rows.where((c) => c['status'] == 'open' || c['status'] == 'in_progress').length})',
                   ),
                   const SizedBox(width: 8),
                   _buildFilterChip(
                     'resolved',
-                    'Resolved (${_rows.where((c) => c['status'] == 'resolved').length})',
+                    'Resolved (${rows.where((c) => c['status'] == 'resolved').length})',
                   ),
                   const SizedBox(width: 8),
                   _buildFilterChip(
                     'dismissed',
-                    'Dismissed (${_rows.where((c) => c['status'] == 'dismissed').length})',
+                    'Dismissed (${rows.where((c) => c['status'] == 'dismissed').length})',
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 14),
 
-            if (_loading)
+            if (loading)
               const SkeletonList(count: 3)
             else if (filtered.isEmpty)
               Padding(
@@ -225,7 +196,7 @@ class _TenantComplaintsScreenState extends ConsumerState<TenantComplaintsScreen>
                   priority: priority,
                   status: status,
                   createdAt: createdAt,
-                  onTap: id.isEmpty ? null : () => context.go('/tenant/complaints/$id'),
+                  onTap: id.isEmpty ? null : () => context.push('/tenant/complaints/$id'),
                 );
               }),
             const SizedBox(height: 72), // Padding for FAB
@@ -498,7 +469,12 @@ class _RaiseComplaintBottomSheetState
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    if (widget.roomId == null || widget.roomId!.isEmpty) {
+    String? resolvedRoomId = widget.roomId;
+    if (resolvedRoomId == null || resolvedRoomId.isEmpty) {
+      final profile = await ref.read(tenantProfileProvider.future).catchError((_) => null);
+      resolvedRoomId = TenantRepository.extractRoomId(profile);
+    }
+    if (resolvedRoomId == null || resolvedRoomId.isEmpty) {
       setState(() {
         _sheetError = 'Room is not linked to your tenant profile. Please contact PG admin.';
       });
@@ -512,7 +488,7 @@ class _RaiseComplaintBottomSheetState
 
     try {
       await ref.read(tenantRepositoryProvider).createComplaint(
-            roomId: widget.roomId!,
+            roomId: resolvedRoomId,
             title: _titleController.text.trim(),
             description: _descController.text.trim(),
             category: _category,
