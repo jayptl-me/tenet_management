@@ -94,7 +94,7 @@ floors.get('/', authGuard, async (c) => {
 // Registered before /:id. Server-side aggregation replaces the client's
 // rooms?limit=500 + services?limit=100 double fetch (both truncate on
 // larger datasets and force the UI to recompute bed math).
-floors.get('/overview', authGuard, async (c) => {
+floors.get('/overview', authGuard, adminOnly, async (c) => {
   const [allFloors, allRooms, serviceRows] = await Promise.all([
     Floor.find().sort({ floorNumber: 1 }).lean(),
     Room.find().select('floorId roomNumber sharingType monthlyRent isActive beds').lean(),
@@ -185,7 +185,7 @@ floors.get('/:id', authGuard, async (c) => {
 // ── GET /floors/:id/rooms — rooms + server-side occupancy aggregates ──
 // Single source of truth for floor stats so the UI never truncates room
 // lists at a client-side fetch limit (beds, occupancy, potential rent exact).
-floors.get('/:id/rooms', authGuard, async (c) => {
+floors.get('/:id/rooms', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid floor ID');
 

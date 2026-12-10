@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { Room } from '../models/room.js';
 import { Floor } from '../models/floor.js';
 import { Tenant } from '../models/tenant.js';
+import { Guardian } from '../models/guardian.js';
 import { reconcileOccupancy } from '../services/occupancy-reconcile.service.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
@@ -124,8 +125,8 @@ function rebuildBedsForSharingType(
 
 const router = new Hono();
 
-// GET / — paginated list with filters
-router.get('/', authGuard, async (c) => {
+// GET / — paginated list with filters (admin only)
+router.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
   const floorId = c.req.query('floorId');
   const sharingType = c.req.query('sharingType');
@@ -248,8 +249,8 @@ router.get('/', authGuard, async (c) => {
   });
 });
 
-// GET /available — rooms with vacant beds
-router.get('/available', authGuard, async (c) => {
+// GET /available — rooms with vacant beds (admin only)
+router.get('/available', authGuard, adminOnly, async (c) => {
   const rooms = await Room.find({
     isActive: true,
     'beds.isOccupied': false,
@@ -291,9 +292,57 @@ router.post('/reconcile-occupancy', authGuard, adminOnly, async (c) => {
 });
 
 // GET /:id — single room with populated bed tenant names
+// Admin: full access. Tenant: own active assigned room only. Guardian: linked active ward's room only.
 router.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid room ID');
+
+  const user = c.get('user');
+  const isAdmin = user?.role === 'admin';
+  let ownTenantId: string | null = null;
+
+  if (!isAdmin) {
+    const userId = user?.sub ? parseId(user.sub) : null;
+    let allowed = false;
+
+    if (userId && user?.role === 'tenant') {
+      const tenant = await Tenant.findOne(safeFilter({ userId, isActive: true }))
+        .select('_id roomId')
+        .lean();
+      if (tenant && String(tenant.roomId) === id) {
+        allowed = true;
+        ownTenantId = String(tenant._id);
+      }
+    } else if (userId && user?.role === 'guardian') {
+      const guardian = await Guardian.findOne(safeFilter({ userId, isActive: true }))
+        .select('tenantId')
+        .lean();
+      if (guardian?.tenantId) {
+        const wardTenant = await Tenant.findOne(
+          safeFilter({ _id: guardian.tenantId, isActive: true }),
+        )
+          .select('_id roomId')
+          .lean();
+        if (wardTenant && String(wardTenant.roomId) === id) {
+          allowed = true;
+          ownTenantId = String(wardTenant._id);
+        }
+      }
+    }
+
+    if (!allowed) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Access denied. You can only view your assigned room.',
+          },
+        },
+        403,
+      );
+    }
+  }
 
   const room = await Room.findById(id).populate('floor').lean();
   if (!room) return notFound(c, 'Room');
@@ -304,6 +353,7 @@ router.get('/:id', authGuard, async (c) => {
       .filter((b: { tenantId?: unknown }) => b.tenantId)
       .map((b: { tenantId: unknown }) => b.tenantId);
 
+    const tenantNameMap = new Map<string, string>();
     if (tenantIds.length > 0) {
       const tenants = await (
         Tenant as unknown as {
@@ -314,7 +364,6 @@ router.get('/:id', authGuard, async (c) => {
         .populate({ path: 'userId', select: 'name' })
         .lean();
 
-      const tenantNameMap = new Map<string, string>();
       for (const t of tenants) {
         const tenantDoc = t as unknown as { _id: string; userId?: { name?: string } | null };
         const tenantId = tenantDoc._id.toString();
@@ -324,14 +373,27 @@ router.get('/:id', authGuard, async (c) => {
             : 'Unknown';
         tenantNameMap.set(tenantId, userName);
       }
+    }
 
+    if (tenantIds.length > 0 || !isAdmin) {
       (room as unknown as Record<string, unknown>).beds = room.beds.map(
         (bed: { tenantId?: unknown; bedId: string; isOccupied: boolean }) => {
           const bedTenantId = bed.tenantId ? bed.tenantId.toString() : null;
-          return {
+          const tenantName = bedTenantId ? (tenantNameMap.get(bedTenantId) ?? null) : null;
+          if (isAdmin) {
+            return {
+              ...bed,
+              tenantName,
+            };
+          }
+          const sanitizedBed: Record<string, unknown> = {
             ...bed,
-            tenantName: bedTenantId ? (tenantNameMap.get(bedTenantId) ?? null) : null,
+            tenantName,
           };
+          if (!ownTenantId || bedTenantId !== ownTenantId) {
+            delete sanitizedBed.tenantId;
+          }
+          return sanitizedBed;
         },
       );
     }
