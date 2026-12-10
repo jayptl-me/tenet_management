@@ -6,13 +6,33 @@
 """
 from __future__ import annotations
 
+import argparse
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 results: list[tuple[str, str, str]] = []
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Pipeline gate for audit MD correctness.")
+    parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="Directory to write audit reports (defaults to AUDIT_OUTPUT_DIR or <tempdir>/tenet-audit).",
+    )
+    return parser.parse_args(argv)
+
+
+def resolve_output_dir(output_dir: str | None) -> Path:
+    raw = output_dir or os.environ.get("AUDIT_OUTPUT_DIR")
+    if raw:
+        return Path(raw).expanduser().resolve()
+    return Path(tempfile.gettempdir()) / "tenet-audit"
 
 
 def ok(gid: str, cond: bool, ev: str) -> None:
@@ -24,7 +44,10 @@ def read(rel: str) -> str:
     return p.read_text() if p.exists() else ""
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    output_dir = resolve_output_dir(args.output_dir)
+
     # 1) lint
     r = subprocess.run(
         [sys.executable, str(ROOT / "scripts/audit/lint-gap-sections.py")],
@@ -94,10 +117,9 @@ def main() -> int:
     lines.append(f"\n**TOTAL:** {len(results)}  **FAIL:** {len(fails)}  **PASS:** {len(results)-len(fails)}\n")
     out = "\n".join(lines)
     print(out)
-    scratch = Path("/var/folders/89/2t3pc79j3h7bz4y9qs_323080000gn/T/grok-goal-9198ad9fa59e/implementer")
-    scratch.mkdir(parents=True, exist_ok=True)
-    (scratch / "spotcheck-diff.md").write_text(out)
-    (scratch / "reconcile-log.txt").write_text(out)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "spotcheck-diff.md").write_text(out)
+    (output_dir / "reconcile-log.txt").write_text(out)
     return 1 if fails else 0
 
 

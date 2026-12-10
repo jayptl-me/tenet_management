@@ -3,23 +3,43 @@
 
 Modules: rooms/services (domain), payments (finance), complaints (ops).
 Compares model/FE fields and feature MD open/closed claims vs source.
-Writes {SCRATCH}/spotcheck-diff.md.
+Writes spotcheck-diff.md to the resolved output directory (--output-dir,
+AUDIT_OUTPUT_DIR, or <tempdir>/tenet-audit).
 """
 from __future__ import annotations
 
+import argparse
+import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRATCH = Path(
-    "/var/folders/89/2t3pc79j3h7bz4y9qs_323080000gn/T/grok-goal-9198ad9fa59e/implementer"
-)
 fails: list[str] = []
 lines: list[str] = [
     "# Spot-check: 3-module field matrix (rooms/services + payments + complaints)\n",
     "**Last verified:** 2026-07-16\n",
 ]
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="3-module field-matrix spot-check for audit verification."
+    )
+    parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="Directory to write audit reports (defaults to AUDIT_OUTPUT_DIR or <tempdir>/tenet-audit).",
+    )
+    return parser.parse_args(argv)
+
+
+def resolve_output_dir(output_dir: str | None) -> Path:
+    raw = output_dir or os.environ.get("AUDIT_OUTPUT_DIR")
+    if raw:
+        return Path(raw).expanduser().resolve()
+    return Path(tempfile.gettempdir()) / "tenet-audit"
 
 
 def ok(name: str, cond: bool, evidence: str = "") -> None:
@@ -36,7 +56,10 @@ def read(rel: str) -> str:
     return p.read_text() if p.exists() else ""
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    output_dir = resolve_output_dir(args.output_dir)
+
     lines.append("\n## Module 1: Rooms + Services (domain placement)\n")
     room_new = read("apps/web/src/app/(admin)/rooms/new/page.tsx")
     room_edit = read("apps/web/src/app/(admin)/rooms/[id]/edit/page.tsx")
@@ -167,15 +190,20 @@ def main() -> int:
 
     lines.append(f"\n**Unresolved contradictions:** {len(fails)}\n")
     r = subprocess.run(
-        [sys.executable, str(ROOT / "scripts/audit/reconcile-open-gaps.py")],
+        [
+            sys.executable,
+            str(ROOT / "scripts/audit/reconcile-open-gaps.py"),
+            "--output-dir",
+            str(output_dir),
+        ],
         cwd=ROOT,
         capture_output=True,
         text=True,
     )
     lines.append("\n## Pipeline\n```\n" + r.stdout + "```\n")
     out = "\n".join(lines)
-    SCRATCH.mkdir(parents=True, exist_ok=True)
-    (SCRATCH / "spotcheck-diff.md").write_text(out)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "spotcheck-diff.md").write_text(out)
     print(out)
     return 0 if not fails and r.returncode == 0 else 1
 
