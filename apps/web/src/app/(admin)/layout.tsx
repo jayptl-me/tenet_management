@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { useAuthStore } from '@/store/auth';
 import { api } from '@/lib/api';
 import { Sidebar } from '@/components/admin/Sidebar';
@@ -12,6 +12,7 @@ import { Breadcrumbs } from '@/components/admin/Breadcrumbs';
 import { CommandPalette } from '@/components/admin/CommandPalette';
 import { QuickCreate } from '@/components/admin/QuickCreate';
 import { GlobalLoadingBar } from '@/components/admin/GlobalLoadingBar';
+import { ErrorBoundary, PageErrorFallback } from '@/components/shared/ErrorBoundary';
 import { useTheme } from '@/hooks/useTheme';
 import { motion } from 'motion/react';
 import { pageReveal } from '@/lib/animations';
@@ -20,6 +21,7 @@ import type { IUser } from '@pg/types';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const user = useAuthStore((s) => s.user);
   const accessToken = useAuthStore((s) => s.accessToken);
   const refreshToken = useAuthStore((s) => s.refreshToken);
@@ -152,7 +154,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           animate="animate"
           className="flex-1 p-6"
         >
-          {children}
+          <ErrorBoundary
+            resetKey={pathname}
+            fallbackRender={({ error, reset }) => (
+              <PageErrorFallback error={error} reset={reset} />
+            )}
+          >
+            {children}
+          </ErrorBoundary>
         </motion.div>
       </main>
 

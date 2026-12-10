@@ -8,6 +8,10 @@ interface Props {
   children: ReactNode;
   /** Optional fallback component — if not provided, uses default error UI */
   fallback?: ReactNode;
+  /** Optional render prop fallback receiving the caught error and a reset handler */
+  fallbackRender?: (props: { error: Error; reset: () => void }) => ReactNode;
+  /** When this key changes (e.g. route pathname), an active error state is automatically cleared */
+  resetKey?: string | number;
   /** Called when an error is caught */
   onError?: (error: Error, errorInfo: ErrorInfo) => void;
 }
@@ -38,12 +42,24 @@ export class ErrorBoundary extends Component<Props, State> {
     }
   }
 
+  componentDidUpdate(prevProps: Props): void {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.handleReset();
+    }
+  }
+
   handleReset = (): void => {
     this.setState({ hasError: false, error: null, errorInfo: null });
   };
 
   render(): ReactNode {
     if (this.state.hasError) {
+      if (this.props.fallbackRender && this.state.error) {
+        return this.props.fallbackRender({
+          error: this.state.error,
+          reset: this.handleReset,
+        });
+      }
       if (this.props.fallback) {
         return this.props.fallback;
       }
