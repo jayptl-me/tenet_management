@@ -130,7 +130,9 @@ api.all('*', (c) =>
 
 // ── Server Start ────────────────────────────────────────
 const server = Bun.serve({
-  fetch: app.fetch,
+  fetch(req, srv) {
+    return app.fetch(req, srv);
+  },
   port: env.PORT,
   idleTimeout: 120,
 });

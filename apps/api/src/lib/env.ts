@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
-const envSchema = z.object({
+export const DEV_CRON_SECRET_PLACEHOLDER = 'dev-cron-secret-change-me-key';
+
+const baseEnvSchema = z.object({
   PORT: z.coerce.number().default(8000),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
@@ -36,10 +38,12 @@ const envSchema = z.object({
   ADMIN_PHONE: z.string().default('+910000000000'),
   CHROMA_CACHE_TTL: z.coerce.number().default(86400),
   UPTIMEROBOT_API_KEY: z.string().optional(),
-  CRON_SECRET: z
-    .string()
-    .min(16, 'CRON_SECRET must be at least 16 characters')
-    .default('dev-cron-secret-change-me-key'),
+  CRON_SECRET: z.string().min(16, 'CRON_SECRET must be at least 16 characters').optional(),
+  /**
+   * Number of trusted reverse-proxy hops in front of the API (e.g. 1 on Render).
+   * 0 means do not trust x-forwarded-for and use the direct socket IP.
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
   RATE_LIMIT_ENABLED_IN_DEV: z
     .enum(['true', 'false'])
     .default('false')
@@ -55,6 +59,29 @@ const envSchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
 });
+
+export const envSchema = baseEnvSchema
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === 'production') {
+      if (!data.CRON_SECRET) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['CRON_SECRET'],
+          message: 'CRON_SECRET is required in production',
+        });
+      } else if (data.CRON_SECRET === DEV_CRON_SECRET_PLACEHOLDER) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['CRON_SECRET'],
+          message: 'CRON_SECRET must not use the development placeholder in production',
+        });
+      }
+    }
+  })
+  .transform((data) => ({
+    ...data,
+    CRON_SECRET: data.CRON_SECRET ?? DEV_CRON_SECRET_PLACEHOLDER,
+  }));
 
 export const env = envSchema.parse(process.env);
 
