@@ -22,6 +22,7 @@ import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { getPgUpiConfig } from '../lib/upi.js';
 import { logger } from '../lib/logger.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 
 // ── Cast helpers ────────────────────────────────────────
 type FindOneFn = (filter: Record<string, unknown>) => Promise<unknown>;
@@ -272,6 +273,7 @@ invoices.post(
       },
     });
 
+    void broadcastBadgesUpdate();
     return c.json({
       success: true,
       data: { month, generated: result.generated, skipped: result.skipped, errors: result.errors },
@@ -370,6 +372,7 @@ invoices.post(
         },
       });
 
+      void broadcastBadgesUpdate();
       return c.json({ success: true, data: invoice }, 201);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to generate invoice';
@@ -678,6 +681,7 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
     })
     .lean();
 
+  void broadcastBadgesUpdate();
   return c.json({ success: true, data: populated });
 });
 
@@ -799,6 +803,7 @@ invoices.delete('/:id', authGuard, adminOnly, async (c) => {
     },
   });
 
+  void broadcastBadgesUpdate();
   return c.json({ success: true, data: { message: 'Invoice deleted' } });
 });
 

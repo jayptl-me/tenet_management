@@ -341,6 +341,11 @@ export function Sidebar() {
   const filteredSections = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const badgeMap: Record<string, number> = {
+      '/payments': liveBadges.pendingVerifications,
+      '/invoices': liveBadges.overdueInvoices,
+      '/tenants': liveBadges.unverifiedKyc + liveBadges.upcomingCheckouts,
+      '/assets': liveBadges.assetAlerts,
+      '/leaves': features.attendanceEnabled ? liveBadges.pendingLeaves : 0,
       '/complaints': liveBadges.openComplaints,
       '/notifications': liveBadges.unreadNotifications,
       '/enquiries': liveBadges.pendingEnquiries,

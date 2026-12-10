@@ -16,6 +16,7 @@ import { generateUpiQr, generateTransactionRef, getPgUpiConfig } from '../lib/up
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { logger } from '../lib/logger.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import {
   updateInvoicePaymentStatus,
   getInvoiceBalance,
@@ -524,6 +525,7 @@ payments.post(
       'Offline payment recorded',
     );
 
+    void broadcastBadgesUpdate();
     return c.json({ success: true, data: paymentResult }, 201);
   },
 );
@@ -705,6 +707,7 @@ payments.post(
         'UTR submitted',
       );
 
+      void broadcastBadgesUpdate();
       return c.json({ success: true, data: newPayment }, 201);
     }
 
@@ -725,6 +728,7 @@ payments.post(
       'UTR submitted (existing payment updated)',
     );
 
+    void broadcastBadgesUpdate();
     return c.json({ success: true, data: updated });
   },
 );
@@ -796,6 +800,7 @@ payments.post(
       },
     });
 
+    void broadcastBadgesUpdate();
     return c.json({ success: true, data: payment });
   },
 );
@@ -1047,6 +1052,7 @@ payments.put('/:id', authGuard, adminOnly, zValidator('json', updatePaymentSchem
 
   logger.info({ paymentId: id, fields: Object.keys(updateData) }, 'Payment updated');
 
+  void broadcastBadgesUpdate();
   return c.json({ success: true, data: payment });
 });
 
@@ -1114,6 +1120,7 @@ payments.post(
       },
     });
 
+    void broadcastBadgesUpdate();
     return c.json({ success: true, data: payment });
   },
 );
@@ -1165,6 +1172,7 @@ payments.post(
       details: { voided: true, invoiceId: String(payment.invoiceId), notes: body.notes },
     });
 
+    void broadcastBadgesUpdate();
     return c.json({ success: true, data: payment });
   },
 );
@@ -1210,6 +1218,7 @@ payments.delete('/:id', authGuard, adminOnly, async (c) => {
     },
   });
 
+  void broadcastBadgesUpdate();
   return c.json({ success: true, data: { message: 'Payment deleted' } });
 });
 

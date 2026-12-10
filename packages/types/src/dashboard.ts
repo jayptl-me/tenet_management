@@ -112,6 +112,33 @@ export interface IComplaintSlaMetrics {
   slaComplianceRate: number;
 }
 
+export interface IOperationalTriageSummary {
+  pendingVerifications: number;
+  overdueInvoices: number;
+  agingComplaints: number;
+  serviceIssues: number;
+  pendingLeaves: number;
+  unverifiedKyc: number;
+  assetAlerts: number;
+  upcomingCheckouts: number;
+  newEnquiries: number;
+  totalAlerts: number;
+  criticalCount: number;
+  reviewCount: number;
+}
+
+export interface ISidebarBadges {
+  unreadNotifications: number;
+  openComplaints: number;
+  pendingEnquiries: number;
+  pendingVerifications?: number;
+  overdueInvoices?: number;
+  pendingLeaves?: number;
+  unverifiedKyc?: number;
+  assetAlerts?: number;
+  upcomingCheckouts?: number;
+}
+
 export interface IDashboardStats {
   occupancy: IDashboardOccupancyStats;
   revenue: IDashboardRevenueStats;
@@ -119,6 +146,8 @@ export interface IDashboardStats {
   complaintSla?: IComplaintSlaMetrics;
   services: IDashboardServiceStats;
   enquiries: IDashboardEnquiryStats;
+  pendingVerifications?: number;
+  triage?: IOperationalTriageSummary;
   recent: IDashboardRecent;
   revenueHistory: IRevenueHistoryPoint[];
   occupancyHistory?: IOccupancyHistoryPoint[];

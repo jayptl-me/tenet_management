@@ -7,6 +7,7 @@ import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
 import { WashingMachine } from '../models/washingMachine.js';
 import { logger } from '../lib/logger.js';
+import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 
 const jobs = new Hono();
 
@@ -31,6 +32,7 @@ jobs.post('/generate-invoices', async (c) => {
   logger.info({ month }, 'Triggered job: generate-invoices');
   try {
     const result = await generateMonthlyInvoices(month);
+    void broadcastBadgesUpdate();
     return c.json({
       success: true,
       message: 'Monthly invoice generation complete',
@@ -68,6 +70,7 @@ jobs.post('/overdue-check', async (c) => {
       'Job overdue-check complete',
     );
 
+    void broadcastBadgesUpdate();
     return c.json({
       success: true,
       message: 'Daily overdue check complete',

@@ -5,6 +5,7 @@ import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { AppConfig, DEFAULT_AMENITY_DEFINITIONS } from '../models/appConfig.js';
 import { verifyAccessToken } from '../lib/jwt.js';
+import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import chroma from 'chroma-js';
 
 const appConfig = new Hono();
@@ -218,6 +219,7 @@ appConfig.put('/', authGuard, adminOnly, zValidator('json', appConfigUpdateSchem
     // Non-fatal
   }
 
+  void broadcastBadgesUpdate();
   return c.json({ success: true, data: config });
 });
 

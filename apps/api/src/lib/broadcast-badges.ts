@@ -1,25 +1,31 @@
 import { Complaint } from '../models/complaint.js';
-import { Enquiry } from '../models/enquiry.js';
 import { Notification } from '../models/notification.js';
+import { getOperationalTriageSummary } from '../services/triage.service.js';
 import { broadcast } from './eventBus.js';
 import { logger } from './logger.js';
-import type { SSEMessage } from '@pg/types';
+import type { ISidebarBadges, SSEMessage } from '@pg/types';
 
-export interface SidebarBadges {
-  unreadNotifications: number;
-  openComplaints: number;
-  pendingEnquiries: number;
-}
+export type SidebarBadges = ISidebarBadges;
 
 /** Recompute admin sidebar badge counts (same shape as GET /dashboard/badges). */
-export async function getBadgeCounts(): Promise<SidebarBadges> {
-  const [unreadNotifications, openComplaints, pendingEnquiries] = await Promise.all([
+export async function getBadgeCounts(): Promise<ISidebarBadges> {
+  const [unreadNotifications, openComplaints, triage] = await Promise.all([
     Notification.countDocuments({ 'unreadBy.0': { $exists: true } } as Record<string, unknown>),
     Complaint.countDocuments({ status: 'open' } as Record<string, unknown>),
-    Enquiry.countDocuments({ status: 'new' } as Record<string, unknown>),
+    getOperationalTriageSummary(),
   ]);
 
-  return { unreadNotifications, openComplaints, pendingEnquiries };
+  return {
+    unreadNotifications,
+    openComplaints,
+    pendingEnquiries: triage.newEnquiries,
+    pendingVerifications: triage.pendingVerifications,
+    overdueInvoices: triage.overdueInvoices,
+    pendingLeaves: triage.pendingLeaves,
+    unverifiedKyc: triage.unverifiedKyc,
+    assetAlerts: triage.assetAlerts,
+    upcomingCheckouts: triage.upcomingCheckouts,
+  };
 }
 
 /**

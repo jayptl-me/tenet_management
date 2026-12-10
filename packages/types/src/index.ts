@@ -155,6 +155,8 @@ export type {
   IDashboardRecent,
   IDashboardStats,
   IComplaintSlaMetrics,
+  IOperationalTriageSummary,
+  ISidebarBadges,
 } from './dashboard';
 
 // ── Visitor ────────────────────────────────────────────

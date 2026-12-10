@@ -10,6 +10,7 @@ import { Enquiry } from '../models/enquiry.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
 import { getBadgeCounts } from '../lib/broadcast-badges.js';
+import { getOperationalTriageSummary } from '../services/triage.service.js';
 import { monthStringInTZ, dateStringInTZ, PG_TIMEZONE } from '../lib/dates.js';
 
 const dashboard = new Hono();
@@ -179,7 +180,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     newThisWeekEnquiries,
     recentComplaints,
     recentEnquiries,
-    pendingVerifications,
+    triage,
   ] = await Promise.all([
     Payment.aggregate([
       { $match: { status: 'paid', month: currentMonth } },
@@ -206,8 +207,9 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .limit(5)
       .lean(),
-    Payment.countDocuments({ status: 'pending_verification' } as Record<string, unknown>),
+    getOperationalTriageSummary(now),
   ]);
+  const pendingVerifications = triage.pendingVerifications;
 
   // Build complaint status counts map
   const complaintStatusMap: Record<string, number> = {
@@ -561,6 +563,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
         newThisWeek: newThisWeekEnquiries,
       },
       pendingVerifications,
+      triage,
       recent: { complaints: recentComplaints, enquiries: recentEnquiries },
       revenueHistory,
       occupancyHistory,

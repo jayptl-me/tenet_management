@@ -8,6 +8,7 @@ import { Asset } from '../models/asset.js';
 import '../models/floor.js';
 import '../models/room.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import mongoose from 'mongoose';
 
 const assets = new Hono();
@@ -186,6 +187,7 @@ assets.post('/', authGuard, adminOnly, zValidator('json', createAssetSchema), as
     },
   });
 
+  void broadcastBadgesUpdate();
   return c.json({ success: true, data: asset }, 201);
 });
 
@@ -230,6 +232,7 @@ assets.put('/:id', authGuard, adminOnly, zValidator('json', updateAssetSchema), 
     },
   });
 
+  void broadcastBadgesUpdate();
   return c.json({ success: true, data: asset });
 });
 
@@ -260,6 +263,7 @@ assets.delete('/:id', authGuard, adminOnly, async (c) => {
     },
   });
 
+  void broadcastBadgesUpdate();
   return c.json({ success: true, data: { message: 'Asset retired' } });
 });
 

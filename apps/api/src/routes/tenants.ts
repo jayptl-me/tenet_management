@@ -290,9 +290,7 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
       result = { tenantId: String(t._id), userId: String(u._id) };
     });
 
-    if (body.enquiryId) {
-      void broadcastBadgesUpdate();
-    }
+    void broadcastBadgesUpdate();
 
     // Re-fetch lean document AFTER the session ends so JSON response has no
     // circular Mongo session refs (c.json on a session-bound doc throws 500).
@@ -667,6 +665,7 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
     }
 
     const populatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
+    void broadcastBadgesUpdate();
     return c.json({ success: true, data: populatedTenant });
   } catch (err: unknown) {
     if (err instanceof AppError) {
@@ -814,6 +813,7 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
     }
 
     const updatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
+    void broadcastBadgesUpdate();
     return c.json({ success: true, data: updatedTenant });
   } catch (err: unknown) {
     if (err instanceof AppError) {
@@ -1108,6 +1108,7 @@ async function handleKycUpload(
       ? generatePrivateDocumentUrl(result.public_id, result.format, 600)
       : result.secure_url;
 
+    void broadcastBadgesUpdate();
     return c.json({
       success: true,
       data: {
@@ -1211,6 +1212,7 @@ router.post('/:id/verify-kyc', authGuard, adminOnly, async (c) => {
     logger.warn({ auditErr }, 'Failed to write audit log for KYC verification');
   }
 
+  void broadcastBadgesUpdate();
   return c.json({
     success: true,
     data: {
@@ -1599,6 +1601,7 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
       // Non-fatal
     }
 
+    void broadcastBadgesUpdate();
     return c.json({
       success: true,
       data: { message: 'Tenant and associated records deleted', deletedCounts },

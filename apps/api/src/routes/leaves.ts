@@ -10,6 +10,7 @@ import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
 import { requireFeature } from '../middleware/featureFlags.js';
+import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 
 /** Inclusive YYYY-MM-DD range as calendar strings (no timezone shift). */
 function eachDateInclusive(fromDate: string, toDate: string): string[] {
@@ -259,6 +260,7 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
     // Non-blocking audit log
   }
 
+  void broadcastBadgesUpdate();
   return c.json({ success: true, data: leave }, 201);
 });
 
@@ -492,6 +494,7 @@ leaves.post('/:id/cancel', authGuard, async (c) => {
     .populate('approvedBy', 'name')
     .lean();
 
+  void broadcastBadgesUpdate();
   return c.json({
     success: true,
     data: mapLeave(updated as unknown as Record<string, unknown>),
@@ -526,6 +529,7 @@ leaves.delete('/:id', authGuard, adminOnly, async (c) => {
     // Non-blocking audit log
   }
 
+  void broadcastBadgesUpdate();
   return c.json({ success: true, data: { message: 'Leave application deleted' } });
 });
 
@@ -594,6 +598,7 @@ leaves.put('/:id/approve', authGuard, adminOnly, async (c) => {
     .populate('approvedBy', 'name')
     .lean();
 
+  void broadcastBadgesUpdate();
   return c.json({ success: true, data: mapLeave(updated as unknown as Record<string, unknown>) });
 });
 
@@ -651,6 +656,7 @@ leaves.put(
       .populate('approvedBy', 'name')
       .lean();
 
+    void broadcastBadgesUpdate();
     return c.json({ success: true, data: mapLeave(updated as unknown as Record<string, unknown>) });
   },
 );

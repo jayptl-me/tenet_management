@@ -30,7 +30,7 @@ import { MealFeedbackLedger } from '@/components/ui/MealFeedbackLedger';
 import { FunnelChart } from '@/components/ui/FunnelChart';
 import { RoomBedHeatmap, type RoomBedMatrixItem } from '@/components/ui/RoomBedHeatmap';
 import { ComplaintResolutionHub } from '@/components/ui/ComplaintResolutionHub';
-import type { IComplaintSlaMetrics } from '@pg/types';
+import type { IComplaintSlaMetrics, IOperationalTriageSummary } from '@pg/types';
 import { HeatmapCalendar } from '@/components/ui/HeatmapCalendar';
 import { Timeline } from '@/components/ui/Timeline';
 import { LineChart } from '@/components/ui/LineChart';
@@ -87,6 +87,7 @@ interface DashboardStats {
   services: { operational: number; degraded: number; down: number };
   enquiries: { pending: number; contacted?: number; newThisWeek?: number };
   pendingVerifications?: number;
+  triage?: IOperationalTriageSummary;
   recent: {
     complaints: Array<{
       _id: string;
@@ -282,7 +283,8 @@ export default function DashboardPage() {
           event === 'tenant_checkout' ||
           event === 'notification_created' ||
           event === 'meal_feedback_submitted' ||
-          event === 'emergency_alert'
+          event === 'emergency_alert' ||
+          event === 'badges-update'
         ) {
           void queryClient.invalidateQueries({ queryKey: DASHBOARD_STATS_KEY });
         }
@@ -330,10 +332,8 @@ export default function DashboardPage() {
     totalBeds > 0 ? Math.round((stats.occupancy.occupiedBeds / totalBeds) * 100) : 0;
   const newEnquiriesThisWeek = stats.enquiries.newThisWeek ?? 0;
 
-  // Aging open complaints (>3 days)
-  const agingOpenComplaints = stats.recent.complaints.filter(
-    (c) => (c.status === 'open' || c.status === 'in_progress') && getDaysAgo(c.createdAt) >= 3,
-  ).length;
+  const agingComplaintsCount =
+    stats.triage?.agingComplaints ?? stats.complaintSla?.aging.over48h ?? 0;
 
   // Revenue chart data
   const revenueChartData = stats.revenueHistory.map((r) => ({
@@ -611,8 +611,9 @@ export default function DashboardPage() {
         {/* Operational Triage Banner */}
         <motion.div variants={fadeScaleIn}>
           <AttentionRequiredBanner
+            triage={stats.triage}
             pendingVerificationsCount={stats.pendingVerifications ?? 0}
-            agingComplaintsCount={agingOpenComplaints}
+            agingComplaintsCount={agingComplaintsCount}
             issuesServicesCount={stats.services.down + stats.services.degraded}
             newEnquiriesCount={stats.enquiries.pending}
             onNavigate={(href) => router.push(href)}
