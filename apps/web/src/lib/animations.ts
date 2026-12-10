@@ -325,17 +325,34 @@ export const bottomSheet: Variants = {
 
 // ── Variants: Skeleton Shimmer ────────────────────────
 
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 export const skeletonShimmer: Variants = {
   initial: {
     backgroundPosition: '200% 0',
   },
-  animate: {
-    backgroundPosition: '-200% 0',
-    transition: {
-      repeat: Infinity,
-      duration: 1.8,
-      ease: 'linear',
-    },
+  animate: (shouldReduceMotion?: boolean) => {
+    const reduced =
+      typeof shouldReduceMotion === 'boolean' ? shouldReduceMotion : prefersReducedMotion();
+    if (reduced) {
+      return {
+        backgroundPosition: '0% 0',
+        transition: { duration: 0 },
+      };
+    }
+    return {
+      backgroundPosition: '-200% 0',
+      transition: {
+        repeat: Infinity,
+        duration: 1.8,
+        ease: 'linear',
+      },
+    };
   },
 };
 

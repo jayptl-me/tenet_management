@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -25,8 +25,10 @@ import {
   ChefHat,
   BookOpen,
   Lock,
+  Pause,
+  Play,
 } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { normalizeInPhone } from '@/lib/phone';
@@ -35,9 +37,26 @@ import type { IAppConfigPublic } from '@pg/types';
 
 const TENANT_APP_URL = process.env.NEXT_PUBLIC_TENANT_APP_URL ?? '';
 
+const emptySubscribe = () => () => {};
+
+function useIsClient() {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+}
+
 // ── Animated Hero Background (Geometric Floating Shapes) ──
 
-function HeroBackground() {
+function HeroBackground({ isPaused }: { isPaused: boolean }) {
+  const prefersReducedMotion = useReducedMotion();
+  const isClient = useIsClient();
+
+  // Safe during SSR/hydration: keep shapes static until client mount so server
+  // and initial client renders match and reduced-motion users never see a flash.
+  const shouldAnimate = isClient && !isPaused && !prefersReducedMotion;
+
   // Static geometry — no runtime random, stable across SSR/hydration
   const shapes = useMemo(
     () => [
@@ -59,6 +78,7 @@ function HeroBackground() {
       viewBox="0 0 100 100"
       preserveAspectRatio="none"
       aria-hidden="true"
+      data-hero-bg-state={shouldAnimate ? 'playing' : 'paused'}
     >
       {shapes.map((s, i) => {
         if ('r' in s) {
@@ -69,15 +89,23 @@ function HeroBackground() {
               cy={s.cy}
               r={s.r}
               fill="white"
-              initial={{ opacity: 0, scale: 0.6 }}
-              animate={{ opacity: s.opacity, scale: [0.9, 1.1, 0.9] }}
-              transition={{
-                duration: 6 + i * 1.2,
-                repeat: Infinity,
-                repeatType: 'reverse',
-                ease: 'easeInOut',
-                delay: s.delay,
-              }}
+              initial={{ opacity: s.opacity, scale: 1 }}
+              animate={
+                shouldAnimate
+                  ? { opacity: s.opacity, scale: [0.9, 1.1, 0.9] }
+                  : { opacity: s.opacity, scale: 1 }
+              }
+              transition={
+                shouldAnimate
+                  ? {
+                      duration: 6 + i * 1.2,
+                      repeat: Infinity,
+                      repeatType: 'reverse',
+                      ease: 'easeInOut',
+                      delay: s.delay,
+                    }
+                  : { duration: prefersReducedMotion ? 0 : 0.2 }
+              }
             />
           );
         }
@@ -90,15 +118,23 @@ function HeroBackground() {
             height={s.h}
             rx={s.rx}
             fill="white"
-            initial={{ opacity: 0, rotate: -10 }}
-            animate={{ opacity: s.opacity, rotate: [0, 8, -4, 0] }}
-            transition={{
-              duration: 8 + i * 1.5,
-              repeat: Infinity,
-              repeatType: 'reverse',
-              ease: 'easeInOut',
-              delay: s.delay,
-            }}
+            initial={{ opacity: s.opacity, rotate: 0 }}
+            animate={
+              shouldAnimate
+                ? { opacity: s.opacity, rotate: [0, 8, -4, 0] }
+                : { opacity: s.opacity, rotate: 0 }
+            }
+            transition={
+              shouldAnimate
+                ? {
+                    duration: 8 + i * 1.5,
+                    repeat: Infinity,
+                    repeatType: 'reverse',
+                    ease: 'easeInOut',
+                    delay: s.delay,
+                  }
+                : { duration: prefersReducedMotion ? 0 : 0.2 }
+            }
           />
         );
       })}
@@ -151,7 +187,10 @@ function getAmenityIcon(label: string) {
 // ── Landing Page ───────────────────────────────────────
 
 export default function LandingPage() {
+  const prefersReducedMotion = useReducedMotion();
+  const isClient = useIsClient();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isHeroPaused, setIsHeroPaused] = useState(false);
   const [formSent, setFormSent] = useState(false);
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -221,7 +260,9 @@ export default function LandingPage() {
     setMessageText(
       `Hi, I am interested in checking availability for a ${sharingType} sharing room.`,
     );
-    document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
+    document
+      .getElementById('contact')
+      ?.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
   };
 
   const handleEnquiry = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -363,7 +404,25 @@ export default function LandingPage() {
       {/* ── Hero (Theme-aware + Geometric Animated BG) ── */}
       <section className="relative overflow-hidden border-b border-b-(--color-brand-600) bg-(--color-brand-500)">
         {/* Animated geometric background */}
-        <HeroBackground />
+        <HeroBackground isPaused={isHeroPaused} />
+
+        {/* Pause/Play background animation control (WCAG 2.2 SC 2.2.2) */}
+        <div className="absolute top-4 right-4 z-20">
+          <button
+            type="button"
+            aria-pressed={isHeroPaused}
+            aria-label={isHeroPaused ? 'Play background animation' : 'Pause background animation'}
+            onClick={() => setIsHeroPaused((prev) => !prev)}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-(--color-brand-500) focus-visible:outline-none"
+          >
+            {isHeroPaused ? (
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{isHeroPaused ? 'Play' : 'Pause'}</span>
+          </button>
+        </div>
 
         {/* Optional hero image overlay */}
         {heroBgUrl && (
@@ -380,7 +439,13 @@ export default function LandingPage() {
             transition={{ duration: 0.6, ease: 'easeOut' }}
             className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5"
           >
-            <span className="h-2 w-2 animate-pulse rounded-full bg-(--color-success-400)" />
+            <span
+              className={
+                isClient && !isHeroPaused && !prefersReducedMotion
+                  ? 'h-2 w-2 animate-pulse rounded-full bg-(--color-success-400)'
+                  : 'h-2 w-2 rounded-full bg-(--color-success-400)'
+              }
+            />
             <span className="text-xs font-semibold text-white/90">Now Open for Bookings</span>
           </motion.div>
 

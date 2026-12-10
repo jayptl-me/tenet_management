@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { useApiLoadingStore } from '@/store/apiLoading';
 
 /**
@@ -12,6 +12,7 @@ import { useApiLoadingStore } from '@/store/apiLoading';
  */
 export function GlobalLoadingBar() {
   const isSlowLoading = useApiLoadingStore((s) => s.isSlowLoading);
+  const prefersReducedMotion = useReducedMotion();
   const [visible, setVisible] = useState(false);
   const [prevSlowLoading, setPrevSlowLoading] = useState(isSlowLoading);
 
@@ -32,19 +33,23 @@ export function GlobalLoadingBar() {
     <AnimatePresence>
       {visible && (
         <motion.div
-          initial={{ opacity: 0, scaleX: 0 }}
-          animate={{ opacity: 1, scaleX: 1 }}
+          initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scaleX: 0 }}
+          animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scaleX: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
+          transition={
+            prefersReducedMotion ? { duration: 0.01 } : { duration: 0.2, ease: 'easeOut' }
+          }
           className="fixed top-0 right-0 left-0 z-[9999] h-[2px] origin-left bg-[color:var(--color-brand-500)]"
           style={{ transformOrigin: 'left center' }}
         >
-          {/* Animated shimmer */}
-          <motion.div
-            className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent"
-            animate={{ x: ['-100%', '100%'] }}
-            transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
-          />
+          {/* Animated shimmer — suppressed under prefers-reduced-motion */}
+          {!prefersReducedMotion && (
+            <motion.div
+              className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent"
+              animate={{ x: ['-100%', '100%'] }}
+              transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+            />
+          )}
         </motion.div>
       )}
     </AnimatePresence>

@@ -636,6 +636,40 @@
   }
 }
 
+/* ── Reduced Motion (WCAG 2.2 C39 / PRODUCT.md) ─────────── */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-duration: 0.01ms;
+    --transition-duration-slow: 0.01ms;
+    --duration-surface: 0.01ms;
+    --animate-fade-in-up: none;
+    --animate-shimmer: none;
+    --animate-slide-in-left: none;
+    --animate-slide-in-right: none;
+  }
+
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  .animate-fade-in-up,
+  .animate-shimmer,
+  .animate-slide-in-left,
+  .animate-slide-in-right,
+  .animate-pulse {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* ── Base ───────────────────────────────────────────────── */
 body {
   font-family: var(--font-body);

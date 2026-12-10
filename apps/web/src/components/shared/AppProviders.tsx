@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { MotionConfig } from 'motion/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { shouldRetry } from '@/lib/query';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -35,13 +36,15 @@ export default function AppProviders({ children }: { children: React.ReactNode }
   );
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ErrorBoundary>
-        <ToastProvider>
-          <ToastListener />
-          {children}
-        </ToastProvider>
-      </ErrorBoundary>
-    </QueryClientProvider>
+    <MotionConfig reducedMotion="user">
+      <QueryClientProvider client={queryClient}>
+        <ErrorBoundary>
+          <ToastProvider>
+            <ToastListener />
+            {children}
+          </ToastProvider>
+        </ErrorBoundary>
+      </QueryClientProvider>
+    </MotionConfig>
   );
 }
