@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -131,10 +132,13 @@ export function AttendanceMonthCalendar({
     return list;
   }, [year, month]);
 
-  const monthLabel = new Date(year, month, 1).toLocaleDateString('en-IN', {
-    month: 'long',
-    year: 'numeric',
-  });
+  const monthLabel = new Date(year, month, 1).toLocaleDateString(
+    getActiveRegionalProfile().locale,
+    {
+      month: 'long',
+      year: 'numeric',
+    },
+  );
 
   const changeMonth = (nextYear: number, nextMonth: number) => {
     setYear(nextYear);
