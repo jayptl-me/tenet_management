@@ -27,7 +27,6 @@ import {
   getInvoiceBalance,
   getInvoicePendingSubmissionAmount,
   getInvoiceSettlement,
-  getInvoiceSettlements,
   reconcileInvoicePayments,
   roundMoney,
 } from '../services/payment-status.service.js';
