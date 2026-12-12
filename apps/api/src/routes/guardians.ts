@@ -17,7 +17,7 @@ import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { getInvoiceBalance } from '../services/payment-status.service.js';
-import { todayInTZ } from '../lib/dates.js';
+import { tenantIsMinor } from '../lib/resident-age.js';
 import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
@@ -98,26 +98,6 @@ function mapGuardian(doc: Record<string, unknown>) {
       : null,
     isEmergencyContact: doc.relation === 'father' || doc.relation === 'mother',
   };
-}
-
-function ageOnDate(dob: Date, on: Date): number {
-  void on;
-  const parts = todayInTZ().split('-').map(Number);
-  const year = parts[0] ?? 0;
-  const month = parts[1] ?? 1;
-  const day = parts[2] ?? 1;
-  let age = year - dob.getUTCFullYear();
-  const monthDelta = month - (dob.getUTCMonth() + 1);
-  if (monthDelta < 0 || (monthDelta === 0 && day < dob.getUTCDate())) age -= 1;
-  return age;
-}
-
-function tenantIsMinor(tenant: Record<string, unknown>): boolean {
-  const profile = tenant.verificationProfile as { dob?: Date | string } | undefined;
-  if (!profile?.dob) return false;
-  const dob = new Date(profile.dob);
-  if (Number.isNaN(dob.getTime())) return false;
-  return ageOnDate(dob, new Date()) < 18;
 }
 
 // ── Router ───────────────────────────────────────────────

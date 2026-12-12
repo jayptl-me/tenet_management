@@ -339,6 +339,30 @@ export async function getInvoiceSettlements(
 }
 
 /**
+ * Adds the server-computed money fields (`paidAmount`, `balance`) to a batch of
+ * invoice rows from a precomputed settlements map.
+ *
+ * `paidAmount` is the REAL settled sum of the paid payment rows, never capped at
+ * the invoice total, so an over-collected invoice reports the overpayment
+ * instead of hiding it. `balance` is `null` when the settlement is missing or
+ * its total is unknown: an unknown balance is OUTSTANDING, never zero.
+ */
+export function withInvoiceMoneyFields(
+  rows: Array<Record<string, unknown>>,
+  settlements: Map<string, InvoiceSettlement>,
+): Array<Record<string, unknown>> {
+  return rows.map((invoice) => {
+    const id = invoice._id ? String(invoice._id) : '';
+    const settlement = settlements.get(id);
+    return {
+      ...invoice,
+      paidAmount: settlement?.paidAmount ?? 0,
+      balance: settlement?.balance ?? null,
+    };
+  });
+}
+
+/**
  * Remaining balance on an invoice (total - settled sum).
  * Shared by QR, UTR submit, and offline residual logic.
  *
