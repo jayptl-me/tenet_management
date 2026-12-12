@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { Suspense, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -150,7 +151,7 @@ function weekDatesOf(monday: string): string[] {
 
 /** "19 Oct" of a date, without the year. */
 function shortDate(dateStr: string): string {
-  return new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-IN', {
+  return new Date(`${dateStr}T00:00:00`).toLocaleDateString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
   });
@@ -158,7 +159,7 @@ function shortDate(dateStr: string): string {
 
 /** "19 Oct 2026" of a date. */
 function longDate(dateStr: string): string {
-  return new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-IN', {
+  return new Date(`${dateStr}T00:00:00`).toLocaleDateString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -167,7 +168,9 @@ function longDate(dateStr: string): string {
 
 /** The weekday of a date, "Monday". */
 function weekdayOf(dateStr: string): string {
-  return new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long' });
+  return new Date(`${dateStr}T00:00:00`).toLocaleDateString(getActiveRegionalProfile().locale, {
+    weekday: 'long',
+  });
 }
 
 // ── The shape of one day in the planner ────────────────────────────────

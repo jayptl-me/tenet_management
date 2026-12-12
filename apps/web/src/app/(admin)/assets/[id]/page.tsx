@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useMemo, useState, type ChangeEvent } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -170,7 +171,7 @@ function dateInput(value?: string | null): string {
 function formatDateTime(dateStr: string | null | undefined): string {
   if (!dateStr) return 'unknown';
   try {
-    return new Date(dateStr).toLocaleString('en-IN', {
+    return new Date(dateStr).toLocaleString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
