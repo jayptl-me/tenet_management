@@ -19,6 +19,7 @@ import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { getInvoiceBalance } from '../services/payment-status.service.js';
 import { tenantIsMinor } from '../lib/resident-age.js';
 import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
+import { buildDuesSummariesForTenants } from './tenants.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -241,6 +242,10 @@ guardians.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
   const search = c.req.query('search');
   const tenantIdQ = c.req.query('tenantId');
+  const includeWardDues = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('wardDues');
 
   const filter: Record<string, unknown> = { archivedAt: null };
   if (search) {
@@ -276,6 +281,30 @@ guardians.get('/', authGuard, adminOnly, async (c) => {
   ]);
 
   const mapped = (data as unknown[]).map((doc) => mapGuardian(doc as Record<string, unknown>));
+
+  if (includeWardDues && mapped.length > 0) {
+    const wardTenantsById = new Map<string, Record<string, unknown>>();
+    for (const doc of data as unknown as Array<Record<string, unknown>>) {
+      const tenantRaw = doc.tenantId;
+      if (tenantRaw && typeof tenantRaw === 'object' && '_id' in tenantRaw) {
+        const tenantObj = tenantRaw as Record<string, unknown>;
+        const tid = String(tenantObj._id ?? '');
+        if (tid && !wardTenantsById.has(tid)) {
+          wardTenantsById.set(tid, tenantObj);
+        }
+      }
+    }
+    const duesByWardId = await buildDuesSummariesForTenants(Array.from(wardTenantsById.values()));
+    const enriched = mapped.map((row) => ({
+      ...row,
+      wardDues: row.tenantId ? (duesByWardId.get(row.tenantId) ?? null) : null,
+    }));
+    return c.json({
+      success: true,
+      data: enriched,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    });
+  }
 
   return c.json({
     success: true,

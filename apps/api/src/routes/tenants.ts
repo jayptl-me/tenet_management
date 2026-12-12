@@ -59,6 +59,7 @@ import {
 } from '@pg/types';
 import { AppError, ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import {
+  MAX_SETTLEMENT_IDS,
   getInvoiceSettlement,
   getInvoiceSettlements,
   withInvoiceMoneyFields,
@@ -430,6 +431,10 @@ router.get('/', authGuard, adminOnly, async (c) => {
   const roomId = c.req.query('roomId');
   const floorId = c.req.query('floorId');
   const search = c.req.query('search');
+  const includeDues = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('dues');
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const order = sortParam.startsWith('-') ? -1 : 1;
@@ -513,7 +518,20 @@ router.get('/', authGuard, adminOnly, async (c) => {
 
   // Every row carries a signed photo link (private photos) or no photo URL at
   // all (legacy public assets awaiting re-upload), never the stored URL.
-  const rows = data.map((row) => redactTenantPhoto(row as Record<string, unknown>));
+  const rows = data
+    .map((row) => redactTenantPhoto(row as Record<string, unknown>))
+    .filter((row): row is Record<string, unknown> => row != null);
+  if (includeDues && rows.length > 0) {
+    const duesById = await buildDuesSummariesForTenants(rows);
+    const enrichedRows = rows.map((row) =>
+      row.isActive ? { ...row, dues: duesById.get(String(row._id)) } : row,
+    );
+    return c.json({
+      success: true,
+      data: enrichedRows,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    });
+  }
   return c.json({
     success: true,
     data: rows,
@@ -2363,33 +2381,34 @@ router.get('/:id/invoices', authGuard, async (c) => {
  * the settled sum per invoice come from the shared money helper, the same
  * helper the invoice list, the payment routes and the checkout guard use.
  */
-async function buildDuesSummary(tenant: Record<string, unknown>) {
-  const tenantId = String(tenant._id ?? '');
+export interface DuesSummary {
+  totalDue: number;
+  unknownBalanceInvoices: number;
+  unpaidInvoices: Array<{
+    _id: unknown;
+    invoiceNumber: unknown;
+    month: unknown;
+    totalAmount: number;
+    paidAmount: number;
+    remaining: number | null;
+    status: unknown;
+    dueDate: unknown;
+  }>;
+  electricityDues: number;
+  depositHeld: number;
+  pendingPayments: number;
+  checkedOut: boolean;
+}
+
+function summarizeTenantDues(
+  tenant: Record<string, unknown>,
+  unpaidRows: Array<Record<string, unknown>>,
+  unpaidSettlements: Map<string, InvoiceSettlement>,
+  pendingPaymentsCount: number,
+): DuesSummary {
   const depositHeld = (tenant.depositPaid as number) ?? 0;
   // A checked-out tenant owes nothing: the stay is closed.
   const checkedOut = !tenant.isActive;
-
-  // Find unpaid/partial/overdue invoices (include electricity for breakdown)
-  let unpaidInvoices: unknown[] = [];
-  if (!checkedOut) {
-    unpaidInvoices = await Invoice.find(
-      safeFilter({ tenantId, status: { $in: ['sent', 'partial', 'overdue'] } }),
-    )
-      .select('invoiceNumber month totalAmount status electricityAmount lineItems dueDate')
-      .lean();
-  }
-
-  // Remaining balance per invoice (after paid payments), not gross totals.
-  // One query for the whole set, not one per invoice.
-  const unpaidRows = unpaidInvoices as unknown as Array<Record<string, unknown>>;
-  const unpaidIds = unpaidRows.map((inv) => String(inv._id));
-  const unpaidTotals: Record<string, number | undefined> = {};
-  for (const inv of unpaidRows) {
-    const rawTotal = inv.totalAmount;
-    unpaidTotals[String(inv._id)] =
-      typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : undefined;
-  }
-  const unpaidSettlements = await getInvoiceSettlements(unpaidIds, unpaidTotals);
 
   const invoiceRows = unpaidRows.map((inv) => {
     const invId = String(inv._id);
@@ -2437,15 +2456,6 @@ async function buildDuesSummary(tenant: Record<string, unknown>) {
   const unknownBalanceInvoices = openWithBalance.filter((r) => r.remaining == null).length;
   const electricityDues = openWithBalance.reduce((sum, r) => sum + r.electricityRemaining, 0);
 
-  let pendingPayments: unknown[] = [];
-  if (!checkedOut) {
-    pendingPayments = await Payment.find(
-      safeFilter({ tenantId, status: { $in: ['pending', 'pending_verification', 'overdue'] } }),
-    )
-      .select('amount type status month')
-      .lean();
-  }
-
   return {
     totalDue: roundMoney(totalDue),
     // Open invoices whose total (and therefore balance) is not known. They
@@ -2463,9 +2473,151 @@ async function buildDuesSummary(tenant: Record<string, unknown>) {
     })),
     electricityDues: roundMoney(electricityDues),
     depositHeld,
-    pendingPayments: pendingPayments.length,
+    pendingPayments: pendingPaymentsCount,
     checkedOut,
   };
+}
+
+export async function buildDuesSummary(tenant: Record<string, unknown>): Promise<DuesSummary> {
+  const tenantId = String(tenant._id ?? '');
+  // A checked-out tenant owes nothing: the stay is closed.
+  const checkedOut = !tenant.isActive;
+
+  // Find unpaid/partial/overdue invoices (include electricity for breakdown)
+  let unpaidInvoices: unknown[] = [];
+  if (!checkedOut) {
+    unpaidInvoices = await Invoice.find(
+      safeFilter({ tenantId, status: { $in: ['sent', 'partial', 'overdue'] } }),
+    )
+      .select('invoiceNumber month totalAmount status electricityAmount lineItems dueDate')
+      .lean();
+  }
+
+  // Remaining balance per invoice (after paid payments), not gross totals.
+  // One query for the whole set, not one per invoice.
+  const unpaidRows = unpaidInvoices as unknown as Array<Record<string, unknown>>;
+  const unpaidIds = unpaidRows.map((inv) => String(inv._id));
+  const unpaidTotals: Record<string, number | undefined> = {};
+  for (const inv of unpaidRows) {
+    const rawTotal = inv.totalAmount;
+    unpaidTotals[String(inv._id)] =
+      typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : undefined;
+  }
+  const unpaidSettlements = await getInvoiceSettlements(unpaidIds, unpaidTotals);
+
+  let pendingPayments: unknown[] = [];
+  if (!checkedOut) {
+    pendingPayments = await Payment.find(
+      safeFilter({ tenantId, status: { $in: ['pending', 'pending_verification', 'overdue'] } }),
+    )
+      .select('amount type status month')
+      .lean();
+  }
+
+  return summarizeTenantDues(tenant, unpaidRows, unpaidSettlements, pendingPayments.length);
+}
+
+/**
+ * Batch form of buildDuesSummary for list endpoints (?include=dues and
+ * ?include=wardDues). Runs one Invoice.find for active tenants, chunks
+ * getInvoiceSettlements in groups of MAX_SETTLEMENT_IDS (500) so invoices past
+ * 500 are never silently reported as unknown, and runs one Payment.aggregate
+ * to count pending payments per tenant.
+ */
+export async function buildDuesSummariesForTenants(
+  tenants: Array<Record<string, unknown>>,
+): Promise<Map<string, DuesSummary>> {
+  const summaries = new Map<string, DuesSummary>();
+  if (tenants.length === 0) return summaries;
+
+  const activeTenants: Array<Record<string, unknown>> = [];
+  for (const tenant of tenants) {
+    const tenantId = String(tenant._id ?? '');
+    if (!tenantId) continue;
+    if (!tenant.isActive) {
+      summaries.set(tenantId, summarizeTenantDues(tenant, [], new Map(), 0));
+    } else {
+      activeTenants.push(tenant);
+    }
+  }
+
+  if (activeTenants.length === 0) return summaries;
+
+  const activeTenantIds = Array.from(
+    new Set(activeTenants.map((tenant) => String(tenant._id ?? '')).filter(Boolean)),
+  );
+  const activeTenantObjectIds = activeTenantIds
+    .filter((id) => mongoose.isValidObjectId(id))
+    .map((id) => new mongoose.Types.ObjectId(id));
+
+  const [unpaidInvoices, pendingAggRows] = await Promise.all([
+    Invoice.find(
+      safeFilter({
+        tenantId: { $in: activeTenantIds },
+        status: { $in: ['sent', 'partial', 'overdue'] },
+      }),
+    )
+      .select('tenantId invoiceNumber month totalAmount status electricityAmount lineItems dueDate')
+      .lean(),
+    activeTenantObjectIds.length > 0
+      ? Payment.aggregate([
+          {
+            $match: {
+              tenantId: { $in: activeTenantObjectIds },
+              status: { $in: ['pending', 'pending_verification', 'overdue'] },
+            },
+          },
+          { $group: { _id: '$tenantId', count: { $sum: 1 } } },
+        ])
+      : Promise.resolve([]),
+  ]);
+
+  const unpaidRows = unpaidInvoices as unknown as Array<Record<string, unknown>>;
+  const unpaidByTenant = new Map<string, Array<Record<string, unknown>>>();
+  const unpaidIds: string[] = [];
+  const unpaidTotals: Record<string, number | undefined> = {};
+
+  for (const inv of unpaidRows) {
+    const tid = String(inv.tenantId ?? '');
+    const invId = String(inv._id);
+    unpaidIds.push(invId);
+    const rawTotal = inv.totalAmount;
+    unpaidTotals[invId] =
+      typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : undefined;
+    const list = unpaidByTenant.get(tid);
+    if (list) list.push(inv);
+    else unpaidByTenant.set(tid, [inv]);
+  }
+
+  // Never silently hit the MAX_SETTLEMENT_IDS cap: chunk into groups of 500.
+  const unpaidSettlements = new Map<string, InvoiceSettlement>();
+  for (let i = 0; i < unpaidIds.length; i += MAX_SETTLEMENT_IDS) {
+    const chunk = unpaidIds.slice(i, i + MAX_SETTLEMENT_IDS);
+    const chunkSettlements = await getInvoiceSettlements(chunk, unpaidTotals);
+    for (const [id, settlement] of chunkSettlements) {
+      unpaidSettlements.set(id, settlement);
+    }
+  }
+
+  const pendingCountByTenant = new Map<string, number>();
+  for (const row of pendingAggRows as Array<{ _id: unknown; count?: number }>) {
+    pendingCountByTenant.set(String(row._id), row.count ?? 0);
+  }
+
+  for (const tenant of activeTenants) {
+    const tenantId = String(tenant._id ?? '');
+    summaries.set(
+      tenantId,
+      summarizeTenantDues(
+        tenant,
+        unpaidByTenant.get(tenantId) ?? [],
+        unpaidSettlements,
+        pendingCountByTenant.get(tenantId) ?? 0,
+      ),
+    );
+  }
+
+  return summaries;
 }
 
 // ── GET /me/dues — the resident's own dues (tenant only) ──
