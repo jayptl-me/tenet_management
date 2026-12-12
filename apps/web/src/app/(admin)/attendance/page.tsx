@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState, Suspense } from 'react';
 import { useQueries, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -209,12 +210,15 @@ function residentWhere(resident: ResidentRow): string {
 
 function formatYmd(value: string): string {
   try {
-    return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', {
-      weekday: 'short',
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
+    return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString(
+      getActiveRegionalProfile().locale,
+      {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      },
+    );
   } catch {
     return value;
   }
@@ -223,7 +227,10 @@ function formatYmd(value: string): string {
 function formatClock(value: string | null | undefined): string {
   if (!value) return '-';
   try {
-    return new Date(value).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    return new Date(value).toLocaleTimeString(getActiveRegionalProfile().locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   } catch {
     return '-';
   }
@@ -1224,7 +1231,7 @@ function AttendanceContent() {
                   options={BULK_STATUS_OPTIONS}
                   value={bulkStatus}
                   onChange={(e) => setBulkStatus(e.target.value)}
-                  className="max-w-[200px]"
+                  className="max-w-50"
                 />
                 <Button
                   variant="outline"

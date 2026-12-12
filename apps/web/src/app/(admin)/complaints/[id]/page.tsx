@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -72,7 +73,7 @@ const COMPLAINTS_PREFIX = ['complaints'] as const;
 function formatDate(d: string | null | undefined): string {
   if (!d) return '—';
   try {
-    return new Date(d).toLocaleDateString('en-IN', {
+    return new Date(d).toLocaleDateString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'long',
       year: 'numeric',
@@ -85,7 +86,7 @@ function formatDate(d: string | null | undefined): string {
 function formatDateTime(d: string | null | undefined): string {
   if (!d) return '—';
   try {
-    return new Date(d).toLocaleString('en-IN');
+    return new Date(d).toLocaleString(getActiveRegionalProfile().locale);
   } catch {
     return d;
   }
