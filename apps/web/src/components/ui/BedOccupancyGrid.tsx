@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
 import { useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -188,8 +189,8 @@ export function BedOccupancyGrid({ rooms, isLoading }: BedOccupancyGridProps) {
                             <ExternalLink className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
                           </Link>
                           <p className="text-xs font-semibold text-(--color-text-muted)">
-                            {room.sharingType} sharing · bed rent ₹
-                            {room.monthlyRent.toLocaleString()}/mo
+                            {room.sharingType} sharing · bed rent {formatCurrency(room.monthlyRent)}
+                            /mo
                           </p>
                         </div>
                         <span

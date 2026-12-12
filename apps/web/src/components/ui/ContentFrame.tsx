@@ -23,8 +23,7 @@ export interface ContentFrameProps {
 const DEFAULT_RAIL_WIDTH = 320;
 
 /**
- * The one band width of the admin app. 7xl (1280px) is the frame the repo
- * already defined in `ResponsiveContainer` (max-w-7xl); the shell gutter
+ * The one band width of the admin app: `max-w-7xl` (1280px). The shell gutter
  * (px-6) matches the top bar so the breadcrumb and the page title line up.
  */
 const BAND_MAX_WIDTH_CLASS = 'max-w-7xl';
