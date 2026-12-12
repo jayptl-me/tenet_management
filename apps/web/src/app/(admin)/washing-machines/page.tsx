@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useMemo, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -164,10 +165,13 @@ function timerState(machine: MachineRow): { label: string; overdue: boolean } {
   const endsAt = new Date(machine.timerEndsAt).getTime();
   if (Number.isNaN(endsAt)) return { label: 'The claim carries no timer', overdue: true };
   const minutes = Math.round((endsAt - Date.now()) / 60000);
-  const clock = new Date(machine.timerEndsAt).toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const clock = new Date(machine.timerEndsAt).toLocaleTimeString(
+    getActiveRegionalProfile().locale,
+    {
+      hour: '2-digit',
+      minute: '2-digit',
+    },
+  );
   if (minutes <= 0) return { label: `The timer ran out (was due at ${clock})`, overdue: true };
   return { label: `Held until ${clock} (${minutes} min left)`, overdue: false };
 }
