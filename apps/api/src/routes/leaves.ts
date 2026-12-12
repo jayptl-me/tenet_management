@@ -8,7 +8,14 @@ import { Guardian } from '../models/guardian.js';
 import { User } from '../models/user.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
+import {
+  parsePagination,
+  parseId,
+  notFound,
+  badRequest,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
@@ -352,8 +359,9 @@ export async function buildLeaveFilter(c: Context): Promise<{
   }
 
   // Resolve search by tenant name (same pattern as meals feedback / tenants)
-  if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    const users = await User.find(safeFilter({ name: searchRegex }))
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);
