@@ -42,7 +42,7 @@ import { chartTokens } from '@/lib/chart-theme';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import type { IComplaintSlaMetrics } from '@pg/types';
 
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 // ── Types ───────────────────────────────────────────────────────────────
 // Every field below is read out of the response of GET /dashboard/stats
 // (apps/api/src/routes/dashboard.ts:536-575). The page declares its own
@@ -157,15 +157,6 @@ function isoDate(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
-}
-
-function formatDate(dateStr: string | null | undefined): string {
-  if (dateStr == null) return 'N/A';
-  try {
-    return new Date(dateStr).toLocaleDateString('en-IN');
-  } catch {
-    return dateStr;
-  }
 }
 
 /** The days between the day a record was raised and today. */
@@ -870,7 +861,7 @@ export default function DashboardPage() {
                   const isActive = isOpen || complaint.status === 'in_progress';
                   const daysAgo = getDaysAgo(complaint.createdAt);
                   const showAge = isActive && daysAgo >= 3;
-                  const who = `${complaint.tenantId?.userId?.name ?? 'Unknown resident'} · ${formatDate(complaint.createdAt)}`;
+                  const who = `${complaint.tenantId?.userId?.name ?? 'Unknown resident'} · ${formatDate(complaint.createdAt, { fallback: 'N/A', invalidFallback: 'raw', localeOptions: null })}`;
 
                   return (
                     <button
@@ -1113,7 +1104,12 @@ export default function DashboardPage() {
                         {enquiry.name}
                       </span>
                       <span className="text-2xs mt-0.5 block font-medium text-(--color-text-muted)">
-                        {enquiry.phone} · {formatDate(enquiry.createdAt)}
+                        {enquiry.phone} ·{' '}
+                        {formatDate(enquiry.createdAt, {
+                          fallback: 'N/A',
+                          invalidFallback: 'raw',
+                          localeOptions: null,
+                        })}
                       </span>
                     </span>
                     <StatusBadge

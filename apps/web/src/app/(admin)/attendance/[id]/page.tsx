@@ -36,6 +36,7 @@ import {
 } from '@/components/ui/AttendanceMonthCalendar';
 import type { IAttendanceSummaryResponse } from '@pg/types';
 
+import { formatDate } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of an API response, never invented:
 //   GET /attendance/:id     apps/api/src/routes/attendance.ts:564-615
@@ -134,20 +135,6 @@ function tenantIdOfRecord(record: AttendanceDetail): string {
   if (typeof raw === 'string') return raw;
   const id = raw?._id ?? raw?.id;
   return id === undefined || id === null ? '' : String(id);
-}
-
-function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return '-';
-  try {
-    return new Date(`${dateStr.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', {
-      weekday: 'long',
-      day: '2-digit',
-      month: 'long',
-      year: 'numeric',
-    });
-  } catch {
-    return dateStr;
-  }
 }
 
 function formatShortDate(dateStr: string | null | undefined): string {
@@ -560,7 +547,17 @@ export default function AttendanceDetailPage() {
                   The day
                 </p>
                 <h2 className="font-display text-xl font-bold tracking-tight text-(--color-text-primary)">
-                  {formatDate(record.date)}
+                  {formatDate(record.date, {
+                    fallback: '-',
+                    invalidFallback: 'raw',
+                    localMidnight: true,
+                    localeOptions: {
+                      weekday: 'long',
+                      day: '2-digit',
+                      month: 'long',
+                      year: 'numeric',
+                    },
+                  })}
                 </h2>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-(--color-text-secondary)">
                   <span className="inline-flex items-center gap-1">

@@ -30,6 +30,7 @@ import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { QuickResolveModal } from '@/components/admin/QuickResolveModal';
 import { toast } from '@/components/ui/Toast';
 
+import { formatDate } from '@/lib/format';
 const complaintUpdateSchema = z.object({
   status: z.enum(['open', 'in_progress', 'resolved', 'dismissed']),
   adminNotes: z.string().max(2000, 'Notes must be under 2000 characters').optional(),
@@ -68,19 +69,6 @@ const STATUS_OPTIONS = [
 // `['complaints']` prefix, so one invalidation re-reads every complaint view.
 const COMPLAINT_KEY = (id: string) => ['complaints', id] as const;
 const COMPLAINTS_PREFIX = ['complaints'] as const;
-
-function formatDate(d: string | null | undefined): string {
-  if (!d) return '—';
-  try {
-    return new Date(d).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'long',
-      year: 'numeric',
-    });
-  } catch {
-    return d;
-  }
-}
 
 function formatDateTime(d: string | null | undefined): string {
   if (!d) return '—';
@@ -212,7 +200,7 @@ export default function ComplaintDetailPage() {
         title={complaint?.title ?? 'Complaint Details'}
         description={
           complaint
-            ? `Reported on ${formatDate(complaint.createdAt)}`
+            ? `Reported on ${formatDate(complaint.createdAt, { invalidFallback: 'raw', localeOptions: { day: '2-digit', month: 'long', year: 'numeric' } })}`
             : 'View complaint information'
         }
         backHref="/complaints"

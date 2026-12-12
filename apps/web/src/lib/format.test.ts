@@ -1,5 +1,11 @@
 import { describe, expect, it, test } from 'bun:test';
-import { formatCurrency, formatDateLabel, formatMonthLabel, humanizeMonthText } from './format';
+import {
+  formatCurrency,
+  formatDate,
+  formatDateLabel,
+  formatMonthLabel,
+  humanizeMonthText,
+} from './format';
 
 describe('formatCurrency', () => {
   it('formats finite numbers with the rupee symbol and en-IN grouping', () => {
@@ -33,6 +39,71 @@ describe('formatCurrency', () => {
     } finally {
       Number.prototype.toLocaleString = original;
     }
+  });
+});
+
+describe('formatDate', () => {
+  it('formats valid ISO strings and Date instances with default en-IN options', () => {
+    const sample = '2026-03-15T12:00:00Z';
+    const expected = new Date(sample).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    expect(formatDate(sample)).toBe(expected);
+    expect(formatDate(new Date(sample))).toBe(expected);
+  });
+
+  it('returns fallback for null, undefined, and empty strings', () => {
+    expect(formatDate(null)).toBe('—');
+    expect(formatDate(undefined)).toBe('—');
+    expect(formatDate('')).toBe('—');
+    expect(formatDate(null, { fallback: 'N/A' })).toBe('N/A');
+    expect(formatDate(undefined, { fallback: '-' })).toBe('-');
+    expect(formatDate('', { fallback: 'unknown' })).toBe('unknown');
+    expect(formatDate(null, { fallback: 'Not reported' })).toBe('Not reported');
+    expect(formatDate(null, { fallback: 'not reported' })).toBe('not reported');
+  });
+
+  it('supports invalidFallback as default fallback, custom string, or raw input', () => {
+    expect(formatDate('not-a-date')).toBe('—');
+    expect(formatDate('not-a-date', { fallback: 'unknown' })).toBe('unknown');
+    expect(formatDate('not-a-date', { fallback: 'N/A', invalidFallback: 'raw' })).toBe(
+      'not-a-date',
+    );
+    expect(formatDate('not-a-date', { fallback: '—', invalidFallback: 'bad' })).toBe('bad');
+  });
+
+  it('supports custom localeOptions and null localeOptions for default locale format', () => {
+    const sample = '2026-03-15T12:00:00Z';
+    expect(
+      formatDate(sample, {
+        fallback: '-',
+        localeOptions: { day: '2-digit', month: 'long', year: 'numeric' },
+      }),
+    ).toBe(
+      new Date(sample).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+      }),
+    );
+    expect(formatDate(sample, { fallback: 'N/A', localeOptions: null })).toBe(
+      new Date(sample).toLocaleDateString('en-IN'),
+    );
+  });
+
+  it('parses date-only strings at local midnight when localMidnight is true', () => {
+    const sample = '2026-03-15T23:30:00Z';
+    const opts: Intl.DateTimeFormatOptions = {
+      weekday: 'long',
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    };
+    expect(formatDate(sample, { fallback: '-', localMidnight: true, localeOptions: opts })).toBe(
+      new Date('2026-03-15T00:00:00').toLocaleDateString('en-IN', opts),
+    );
   });
 });
 

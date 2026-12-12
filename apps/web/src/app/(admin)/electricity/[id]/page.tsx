@@ -34,7 +34,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { clsx } from 'clsx';
-import { formatCurrency, formatMonthLabel } from '@/lib/format';
+import { formatCurrency, formatMonthLabel, formatDate } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -138,13 +138,6 @@ const BILL_KEY = (id: string) => ['electricity', id] as const;
 const ELECTRICITY_PREFIX = ['electricity'] as const;
 
 // ── Helpers ────────────────────────────────────────────────────────────
-
-function formatDate(value?: string): string {
-  if (!value) return 'Not reported';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return 'Not reported';
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-}
 
 function roomNumberOf(entry: RoomEntry): string {
   if (!entry.roomId || typeof entry.roomId === 'string') return 'Not reported';
@@ -535,7 +528,7 @@ export default function ElectricityBillDetailPage() {
     },
     {
       header: 'Due',
-      accessor: (invoice) => formatDate(invoice.dueDate),
+      accessor: (invoice) => formatDate(invoice.dueDate, { fallback: 'Not reported' }),
     },
   ];
 
@@ -666,8 +659,14 @@ export default function ElectricityBillDetailPage() {
                             : 'Not distributed yet'
                       }
                     />
-                    <DetailRow label="Recorded" value={formatDate(bill.createdAt)} />
-                    <DetailRow label="Last change" value={formatDate(bill.updatedAt)} />
+                    <DetailRow
+                      label="Recorded"
+                      value={formatDate(bill.createdAt, { fallback: 'Not reported' })}
+                    />
+                    <DetailRow
+                      label="Last change"
+                      value={formatDate(bill.updatedAt, { fallback: 'Not reported' })}
+                    />
                   </DetailList>
                 </DetailCard>
 
