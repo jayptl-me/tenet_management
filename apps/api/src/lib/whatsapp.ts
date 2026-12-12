@@ -1,4 +1,5 @@
-import { formatHumanDate, formatHumanMonth, formatMoneyINR } from './presentation.js';
+import type { IRegionalProfile } from '@pg/types';
+import { formatHumanDate, formatHumanMonth, formatMoney } from './presentation.js';
 
 /**
  * Zero-dependency WhatsApp share URL builder.
@@ -10,7 +11,7 @@ import { formatHumanDate, formatHumanMonth, formatMoneyINR } from './presentatio
 
 /**
  * Builds a wa.me URL with a pre-filled message.
- * @param phone Indian mobile number in +91XXXXXXXXXX format (or international)
+ * @param phone Mobile number in E.164 international format
  * @param text The message to pre-fill
  * @returns Full wa.me URL
  */
@@ -30,19 +31,31 @@ export function formatInvoiceShareText(params: {
   month: string;
   totalAmount: number;
   invoiceNumber: string;
-  upiId: string;
+  upiId?: string | null;
+  paymentInstructions?: string | null;
+  regional?: Partial<IRegionalProfile> | null;
 }): string {
+  const paymentLine = params.paymentInstructions?.trim()
+    ? params.paymentInstructions.trim()
+    : params.upiId
+      ? `Pay via UPI: ${params.upiId}`
+      : 'Please contact the property office for payment details.';
+
+  const referenceHint = params.upiId
+    ? 'Please submit your UTR reference after payment.'
+    : 'Please submit your payment reference after completing the transfer.';
+
   const lines = [
     `Hello ${params.tenantName},`,
     '',
-    `Your invoice for ${formatHumanMonth(params.month)} is ready:`,
+    `Your invoice for ${formatHumanMonth(params.month, params.regional)} is ready:`,
     `Room: ${params.roomNumber}`,
     `Invoice: ${params.invoiceNumber}`,
-    `Amount Due: ${formatMoneyINR(params.totalAmount)}`,
+    `Amount Due: ${formatMoney(params.totalAmount, params.regional)}`,
     '',
-    `Pay via UPI: ${params.upiId}`,
+    paymentLine,
     '',
-    'Please submit your UTR reference after payment.',
+    referenceHint,
   ];
   return lines.join('\n');
 }
@@ -55,14 +68,22 @@ export function formatPaymentReminderText(params: {
   month: string;
   amount: number;
   dueDate: string;
-  upiId: string;
+  upiId?: string | null;
+  paymentInstructions?: string | null;
+  regional?: Partial<IRegionalProfile> | null;
 }): string {
+  const paymentLine = params.paymentInstructions?.trim()
+    ? params.paymentInstructions.trim()
+    : params.upiId
+      ? `Pay via UPI: ${params.upiId}`
+      : 'Please contact the property office for payment details.';
+
   const lines = [
     `Hello ${params.tenantName},`,
     '',
-    `Reminder: Your payment of ${formatMoneyINR(params.amount)} for ${formatHumanMonth(params.month)} is due by ${formatHumanDate(params.dueDate)}.`,
+    `Reminder: Your payment of ${formatMoney(params.amount, params.regional)} for ${formatHumanMonth(params.month, params.regional)} is due by ${formatHumanDate(params.dueDate, params.regional)}.`,
     '',
-    `Pay via UPI: ${params.upiId}`,
+    paymentLine,
     '',
     'Please ignore if already paid.',
   ];

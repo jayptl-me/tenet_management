@@ -14,7 +14,8 @@ import { nextInvoiceNumber } from '../models/counter.js';
 import { logger } from '../lib/logger.js';
 import { safeFilter } from '../lib/routeUtils.js';
 import { createNotification } from './notification.service.js';
-import { formatHumanDate, formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
+import { formatHumanDate, formatHumanMonth, formatMoney } from '../lib/presentation.js';
+import { getActiveRegionalProfile } from '../lib/regional.js';
 import { invoicePaymentType } from '../lib/money.js';
 import type { IInvoiceLineItemSubdoc } from '../models/invoice.js';
 
@@ -252,13 +253,14 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
   const tenantUserId = tenant.userId;
   if (tenantUserId) {
     try {
+      const regional = await getActiveRegionalProfile();
       const dueDateIso = dueDate.toISOString().slice(0, 10);
-      const dueDateText = formatHumanDate(dueDateIso);
+      const dueDateText = formatHumanDate(dueDateIso, regional);
       await createNotification({
         targetType: 'individual',
         targetIds: [String(tenantUserId)],
         title: 'Invoice issued',
-        body: `Your invoice ${invoiceNumber} for ${formatHumanMonth(month)} of ${formatMoneyINR(invoice.totalAmount)} is ready. Payment is due by ${dueDateText}.`,
+        body: `Your invoice ${invoiceNumber} for ${formatHumanMonth(month, regional)} of ${formatMoney(invoice.totalAmount, regional)} is ready. Payment is due by ${dueDateText}.`,
         type: 'payment_reminder',
         data: {
           invoiceId: String(invoice._id),
