@@ -1,5 +1,6 @@
 import React from 'react';
 import { Document, Page, View, Text, StyleSheet, Image } from '@react-pdf/renderer';
+import { formatCurrencyAmount, resolveRegionalProfile, type IRegionalProfile } from '@pg/types';
 
 // ── Styles ──────────────────────────────────────────────
 const styles = StyleSheet.create({
@@ -233,6 +234,8 @@ export interface PoliceVerificationPdfProps {
   };
   /** Pre-formatted generation date for the signature blocks (computed by the caller). */
   generatedOnLabel: string;
+  /** Active regional profile for currency and local authority labels. */
+  regional?: Partial<IRegionalProfile>;
 }
 
 export function PoliceVerificationPdf({
@@ -242,7 +245,12 @@ export function PoliceVerificationPdf({
   emergencyContact,
   documentInfo,
   generatedOnLabel,
+  regional,
 }: PoliceVerificationPdfProps) {
+  const resolvedRegional = resolveRegionalProfile(regional);
+  const authorityLabel = resolvedRegional.localAuthority.label || 'Local Authority';
+  const statutoryNote =
+    resolvedRegional.localAuthority.statutoryNote || 'Resident Registration & Verification Record';
   const perm = profile?.permanentAddress;
   const occ = profile?.occupation;
   const refs = profile?.localReferences || [];
@@ -265,14 +273,12 @@ export function PoliceVerificationPdf({
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <Text style={styles.title}>Tenant / Resident Verification Intimation Form</Text>
-            <Text style={styles.subTitle}>
-              For Mandatory Police Submission (Under Sec 223 BNS & State Police Tenant Directives)
-            </Text>
+            <Text style={styles.subTitle}>{statutoryNote}</Text>
             <Text style={styles.pgName}>{pg.name || 'Paying Guest Accommodation'}</Text>
             <Text style={styles.pgAddress}>{pg.address || 'Address not specified'}</Text>
             {pg.policeStation ? (
               <Text style={styles.pgAddress}>
-                Local Police Jurisdiction: <Text style={styles.valueBold}>{pg.policeStation}</Text>
+                {authorityLabel}: <Text style={styles.valueBold}>{pg.policeStation}</Text>
               </Text>
             ) : null}
           </View>
@@ -407,11 +413,15 @@ export function PoliceVerificationPdf({
               </View>
               <View style={styles.col4}>
                 <Text style={styles.label}>Monthly Rent</Text>
-                <Text style={styles.value}>Rs {tenant.monthlyRent.toLocaleString('en-IN')}</Text>
+                <Text style={styles.value}>
+                  {formatCurrencyAmount(tenant.monthlyRent, resolvedRegional)}
+                </Text>
               </View>
               <View style={styles.col4}>
                 <Text style={styles.label}>Deposit Paid</Text>
-                <Text style={styles.value}>Rs {tenant.depositPaid.toLocaleString('en-IN')}</Text>
+                <Text style={styles.value}>
+                  {formatCurrencyAmount(tenant.depositPaid, resolvedRegional)}
+                </Text>
               </View>
             </View>
 

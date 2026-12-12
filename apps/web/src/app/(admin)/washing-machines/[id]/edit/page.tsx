@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useParams } from 'next/navigation';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@/lib/zodResolver';
@@ -145,21 +146,27 @@ export default function EditWashingMachinePage() {
                 {machine.claimedAt && (
                   <DetailRow
                     label="Since"
-                    value={new Date(machine.claimedAt).toLocaleString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    value={new Date(machine.claimedAt).toLocaleString(
+                      getActiveRegionalProfile().locale,
+                      {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      },
+                    )}
                   />
                 )}
                 {machine.timerEndsAt && (
                   <DetailRow
                     label="Held until"
-                    value={new Date(machine.timerEndsAt).toLocaleTimeString('en-IN', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    value={new Date(machine.timerEndsAt).toLocaleTimeString(
+                      getActiveRegionalProfile().locale,
+                      {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      },
+                    )}
                   />
                 )}
               </DetailList>
