@@ -21,7 +21,7 @@ import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { normalizeInPhone, isValidInPhone } from '@/lib/phone';
+import { normalizePhone, isValidPhone, getRegionalPhoneError } from '@/lib/phone';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
@@ -47,7 +47,7 @@ const schema = z.object({
   phone: z
     .string()
     .min(10, 'Phone is required')
-    .refine((v) => isValidInPhone(v), 'Must be a valid Indian mobile (+91...)'),
+    .refine((v) => isValidPhone(v), getRegionalPhoneError()),
   email: z.string().email('Invalid email'),
   roomId: z.string().min(1, 'Room is required'),
   bedId: z.string().min(1, 'Bed is required'),
@@ -62,7 +62,7 @@ const schema = z.object({
     .string()
     .optional()
     .or(z.literal(''))
-    .refine((v) => !v || isValidInPhone(v), 'Must be a valid Indian mobile (+91...)'),
+    .refine((v) => !v || isValidPhone(v), getRegionalPhoneError()),
   emergencyRelation: z.string().optional(),
   // Police Verification & Legal Profile
   fatherOrSpouseName: z.string().optional(),
@@ -196,7 +196,7 @@ export default function EditTenantPage() {
       depositPaid: tenantData.depositPaid ?? 0,
       moveInDate: tenantData.moveInDate ? String(tenantData.moveInDate).slice(0, 10) : '',
       emergencyName: ec.name ?? '',
-      emergencyPhone: (ec.phone ?? '').replace('+91', ''),
+      emergencyPhone: ec.phone ?? '',
       emergencyRelation: ec.relation ?? '',
       fatherOrSpouseName: (vp.fatherOrSpouseName as string) ?? '',
       dob: vp.dob ? String(vp.dob).slice(0, 10) : '',
@@ -216,11 +216,11 @@ export default function EditTenantPage() {
       officePhone: occ.contactPhone ?? '',
       stayPurpose: (vp.stayPurpose as string) ?? '',
       ref1Name: ref1.name ?? '',
-      ref1Phone: (ref1.phone ?? '').replace('+91', ''),
+      ref1Phone: ref1.phone ?? '',
       ref1Relation: ref1.relation ?? '',
       ref1Address: ref1.address ?? '',
       ref2Name: ref2.name ?? '',
-      ref2Phone: (ref2.phone ?? '').replace('+91', ''),
+      ref2Phone: ref2.phone ?? '',
       ref2Relation: ref2.relation ?? '',
       ref2Address: ref2.address ?? '',
     });
@@ -266,7 +266,7 @@ export default function EditTenantPage() {
       if (hasRef1) {
         localReferences.push({
           name: data.ref1Name!.trim(),
-          phone: normalizeInPhone(data.ref1Phone!),
+          phone: normalizePhone(data.ref1Phone!),
           relation: data.ref1Relation?.trim() || undefined,
           address: data.ref1Address?.trim() || undefined,
         });
@@ -274,7 +274,7 @@ export default function EditTenantPage() {
       if (hasRef2) {
         localReferences.push({
           name: data.ref2Name!.trim(),
-          phone: normalizeInPhone(data.ref2Phone!),
+          phone: normalizePhone(data.ref2Phone!),
           relation: data.ref2Relation?.trim() || undefined,
           address: data.ref2Address?.trim() || undefined,
         });
@@ -286,11 +286,11 @@ export default function EditTenantPage() {
         moveInDate: data.moveInDate
           ? new Date(`${data.moveInDate}T00:00:00.000Z`).toISOString()
           : undefined,
-        user: { name: data.name, phone: normalizeInPhone(data.phone), email: data.email },
+        user: { name: data.name, phone: normalizePhone(data.phone), email: data.email },
         emergencyContact: hasEmergency
           ? {
               name: data.emergencyName!.trim(),
-              phone: normalizeInPhone(data.emergencyPhone),
+              phone: normalizePhone(data.emergencyPhone),
               relation: data.emergencyRelation!.trim(),
             }
           : undefined,

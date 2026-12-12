@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -289,7 +290,7 @@ function EnquiriesContent() {
     {
       header: 'Date',
       accessor: (row) =>
-        new Date(row.createdAt).toLocaleDateString('en-IN', {
+        new Date(row.createdAt).toLocaleDateString(getActiveRegionalProfile().locale, {
           day: '2-digit',
           month: 'short',
           year: 'numeric',
@@ -482,7 +483,7 @@ function EnquiriesContent() {
               <span className="capitalize">{row.source.replace(/_/g, ' ')}</span>
               <span>{formatPreferredSharing(row.preferredSharing)}</span>
               <span>
-                {new Date(row.createdAt).toLocaleDateString('en-IN', {
+                {new Date(row.createdAt).toLocaleDateString(getActiveRegionalProfile().locale, {
                   day: '2-digit',
                   month: 'short',
                 })}
