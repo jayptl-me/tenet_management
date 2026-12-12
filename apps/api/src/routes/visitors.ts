@@ -639,8 +639,8 @@ visitors.put('/:id', authGuard, adminOnly, zValidator('json', updateVisitorSchem
 
 // ── DELETE /visitors/:id — archive visitor pass ─────────
 visitors.delete('/:id', authGuard, adminOnly, async (c) => {
-  const id = c.req.param('id');
-  if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid visitor ID');
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid visitor ID');
   const user = c.get('user');
   const visitor = await Visitor.findById(id);
   if (!visitor) return notFound(c, 'Visitor');
