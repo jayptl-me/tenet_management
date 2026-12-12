@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { clsx } from 'clsx';
+import { formatCompactCurrency } from '@/lib/format';
 import { chartTooltipClass } from '@/lib/chart-theme';
 import { niceCeiling } from '@/components/ui/LineChart';
 import { Sparkline } from '@/components/ui/Sparkline';
@@ -55,9 +56,7 @@ export function monthValueInk(value: number): string {
 
 export function formatMonthValue(value: number, isCurrency: boolean): string {
   if (!isCurrency) return String(Math.round(value * 100) / 100);
-  if (value >= 1_00_000) return `₹${(value / 1_00_000).toFixed(1)}L`;
-  if (value >= 1_000) return `₹${Math.round(value / 1_000)}K`;
-  return `₹${Math.round(value)}`;
+  return formatCompactCurrency(value);
 }
 
 /**
@@ -99,7 +98,7 @@ export function MonthBarChart({
 
   if (shape === 'flat') {
     return (
-      <div data-chart-shape="flat" className="flex min-h-[200px] flex-col justify-center gap-2">
+      <div data-chart-shape="flat" className="flex min-h-50 flex-col justify-center gap-2">
         <span
           data-zero="true"
           className={clsx('font-display text-3xl font-bold tracking-tight tabular-nums', ZERO_INK)}
@@ -118,10 +117,7 @@ export function MonthBarChart({
     const latest = values[values.length - 1] ?? 0;
     const latestLabel = labels[labels.length - 1] ?? '';
     return (
-      <div
-        data-chart-shape="sparkline"
-        className="flex min-h-[160px] flex-col justify-center gap-3"
-      >
+      <div data-chart-shape="sparkline" className="flex min-h-40 flex-col justify-center gap-3">
         <div className="flex items-baseline gap-3">
           <span
             className={clsx(
@@ -224,7 +220,7 @@ export function MonthBarChart({
               top: 4,
             }}
           >
-            <div className={clsx(chartTooltipClass, 'min-w-[130px] shadow-(--shadow-md)')}>
+            <div className={clsx(chartTooltipClass, 'min-w-33 shadow-(--shadow-md)')}>
               <p className="text-11 mb-1.5 border-b border-(--border-color)/60 pb-1 font-bold text-(--color-text-primary)">
                 {labels[hover]}
               </p>

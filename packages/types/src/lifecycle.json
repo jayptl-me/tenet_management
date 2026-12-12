@@ -15,7 +15,7 @@
         "label": "Pending verification",
         "endpoint": "POST /payments/submit-utr",
         "actor": "tenant",
-        "allowedNext": ["paid", "pending"]
+        "allowedNext": ["paid", "pending", "rejected"]
       },
       {
         "key": "paid",
@@ -35,6 +35,13 @@
         "key": "cancelled",
         "label": "Cancelled",
         "endpoint": "POST /payments/:id/void",
+        "actor": "admin",
+        "allowedNext": []
+      },
+      {
+        "key": "rejected",
+        "label": "Rejected",
+        "endpoint": "POST /payments/:id/verify",
         "actor": "admin",
         "allowedNext": []
       }
@@ -233,19 +240,26 @@
         "label": "Draft",
         "endpoint": "POST /electricity",
         "actor": "admin",
-        "allowedNext": ["finalized"]
+        "allowedNext": ["finalized", "voided"]
       },
       {
         "key": "finalized",
         "label": "Finalized",
         "endpoint": "POST /electricity/:id/finalize",
         "actor": "admin",
-        "allowedNext": ["distributed"]
+        "allowedNext": ["distributed", "voided"]
       },
       {
         "key": "distributed",
         "label": "Distributed",
         "endpoint": "POST /electricity/:id/distribute",
+        "actor": "admin",
+        "allowedNext": ["voided"]
+      },
+      {
+        "key": "voided",
+        "label": "Voided",
+        "endpoint": "POST /electricity/:id/void",
         "actor": "admin",
         "allowedNext": []
       }
