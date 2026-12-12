@@ -58,8 +58,8 @@ import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import {
   getInvoiceSettlement,
   getInvoiceSettlements,
+  withInvoiceMoneyFields,
   roundMoney,
-  type InvoiceSettlement,
 } from '../services/payment-status.service.js';
 import { statementInvoiceRow, statementTotals } from '../services/statement.service.js';
 
@@ -71,36 +71,6 @@ type CreateArrFn = (
 
 const userCreate = User.create.bind(User) as unknown as CreateArrFn;
 const tenantCreate = Tenant.create.bind(Tenant) as unknown as CreateArrFn;
-
-// ── Money helpers ───────────────────────────────────────
-/**
- * Adds the server-computed money fields to a batch of invoice rows in one
- * query.
- *
- * `balance` and `paidAmount` come from the shared money helper, the single
- * source of truth shared with the invoice routes, the payment routes and the
- * checkout guard, so the dues summary and the invoice list can never
- * disagree.
- *
- * `paidAmount` is the REAL settled sum of the paid payment rows, never a
- * number capped at the invoice total, so an over-collected invoice reports
- * the overpayment instead of hiding it. `balance` is null when the invoice
- * total is unknown: an unknown balance is OUTSTANDING, never settled.
- */
-function withInvoiceMoneyFields(
-  rows: Array<Record<string, unknown>>,
-  settlements: Map<string, InvoiceSettlement>,
-): Array<Record<string, unknown>> {
-  return rows.map((invoice) => {
-    const id = invoice._id ? String(invoice._id) : '';
-    const settlement = settlements.get(id);
-    return {
-      ...invoice,
-      paidAmount: settlement?.paidAmount ?? 0,
-      balance: settlement?.balance ?? null,
-    };
-  });
-}
 
 // ── Zod Schemas ──────────────────────────────────────────
 
