@@ -17,9 +17,12 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { CheckboxBox } from '@/components/ui/Checkbox';
 import { surfaceNestedClass } from '@/lib/field-styles';
+import { formatDateLabel } from '@/lib/format';
+import { useRegionalProfile } from '@/lib/regional';
+import { ALL_IDENTITY_DOC_TYPES, getIdentityDocLabel, type IdentityDocType } from '@pg/types';
 import { clsx } from 'clsx';
 
-export type GovIdType = 'aadhaar' | 'passport' | 'voter_id' | 'driving_license';
+export type GovIdType = IdentityDocType;
 
 interface DocumentUploadProps {
   tenantId: string;
@@ -37,13 +40,6 @@ interface DocumentUploadProps {
   isVerified?: boolean;
   onUploaded: (data: { url: string; docType: string; idNumberMasked?: string }) => void;
 }
-
-const ID_OPTIONS: { value: GovIdType; label: string }[] = [
-  { value: 'aadhaar', label: 'Masked Aadhaar Card' },
-  { value: 'passport', label: 'Indian Passport' },
-  { value: 'voter_id', label: 'Voter ID (EPIC)' },
-  { value: 'driving_license', label: 'Driving License' },
-];
 
 const ACCEPTED_TYPES = 'image/jpeg,image/png,image/webp,application/pdf';
 const MAX_SIZE_MB = 5;
@@ -98,9 +94,8 @@ export function uploadBlocked(
 /** A server timestamp as the date an officer can read back to a resident. */
 function formatStamp(iso: string | null | undefined): string | null {
   if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const formatted = formatDateLabel(iso);
+  return formatted === '-' ? null : formatted;
 }
 
 interface ConsentStateResponse {
@@ -143,11 +138,16 @@ export function DocumentUpload({
   isVerified = false,
   onUploaded,
 }: DocumentUploadProps) {
+  const regional = useRegionalProfile();
   const isPhoto = initialDocType === 'photo';
+  const idOptions = regional.allowedIdentityDocTypes.map((value) => ({
+    value,
+    label: getIdentityDocLabel(value),
+  }));
   const initialSelectedType: GovIdType =
-    !isPhoto && ['aadhaar', 'passport', 'voter_id', 'driving_license'].includes(initialDocType)
+    !isPhoto && (ALL_IDENTITY_DOC_TYPES as readonly string[]).includes(initialDocType)
       ? (initialDocType as GovIdType)
-      : 'aadhaar';
+      : regional.defaultIdentityDocType;
 
   const [selectedIdType, setSelectedIdType] = useState<GovIdType>(initialSelectedType);
   const [maskedId, setMaskedId] = useState(initialMaskedId || '');
@@ -234,7 +234,7 @@ export function DocumentUpload({
     }
 
     if (uploadBlocked(isPhoto, consentGiven, noticeState)) {
-      setError('Statutory resident consent is required for Indian compliance');
+      setError('Resident consent is required before uploading identity documents');
       toast.error('Please confirm resident consent');
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
@@ -366,7 +366,7 @@ export function DocumentUpload({
                 label="Document Type"
                 size="compact"
                 value={selectedIdType}
-                options={ID_OPTIONS}
+                options={idOptions}
                 onValueChange={(next) => setSelectedIdType(next as GovIdType)}
               />
             </div>
@@ -426,7 +426,7 @@ export function DocumentUpload({
                 ? 'Consent recorded under the current notice.'
                 : consentStampedAt
                   ? `An earlier consent was recorded on ${consentStampedAt}, under a notice that no longer counts. Tick this with the resident present.`
-                  : 'Tick this with the resident present. The date is stamped by the server.'}
+                  : 'Tick this with the resident present. The office stamps the date when saved.'}
           </p>
         </div>
       )}

@@ -69,12 +69,18 @@ class _GuardianLeavesScreenState extends ConsumerState<GuardianLeavesScreen> {
         child: _loading
             ? const SkeletonList(cardCount: 4, height: 76)
             : _featureDisabled
-                ? const FeatureDisabledWidget()
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: const [
+                      SizedBox(height: 80),
+                      FeatureDisabledWidget(),
+                    ],
+                  )
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
                       if (_error != null) ...[
-                        ErrorBanner(message: _error!),
+                        ErrorBanner(message: _error!, onRetry: _load),
                         const SizedBox(height: 12),
                       ],
                       Card(

@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'open_bytes_io.dart' if (dart.library.html) 'open_bytes_io_stub.dart';
+import 'open_bytes_io.dart'
+    if (dart.library.js_interop) 'open_bytes_io_stub.dart';
 
 /// Save [bytes] under [fileName] and open/download where the platform allows.
 ///
