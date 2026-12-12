@@ -959,6 +959,8 @@ function InvoicesContent() {
                 </div>
               ) : (
                 <LineChart
+                  title="Collection trend"
+                  summary="Collected vs expected, last 6 months"
                   data={trendData}
                   labels={trendLabels}
                   lines={[
