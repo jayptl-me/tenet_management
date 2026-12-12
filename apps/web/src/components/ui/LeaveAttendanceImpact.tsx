@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 import { CalendarDays } from 'lucide-react';
@@ -33,10 +34,13 @@ function eachDateInclusive(fromDate: string, toDate: string): string[] {
 
 function formatShort(dateStr: string): string {
   try {
-    return new Date(`${dateStr}T00:00:00.000Z`).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-    });
+    return new Date(`${dateStr}T00:00:00.000Z`).toLocaleDateString(
+      getActiveRegionalProfile().locale,
+      {
+        day: '2-digit',
+        month: 'short',
+      },
+    );
   } catch {
     return dateStr;
   }
