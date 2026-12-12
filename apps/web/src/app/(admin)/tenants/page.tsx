@@ -2,18 +2,24 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { formatCurrency } from '@/lib/format';
-import { useMemo, useState, Suspense } from 'react';
+import { useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Plus, Users, Download, Search } from 'lucide-react';
+import { Plus, Users, Search } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
@@ -247,9 +253,6 @@ const TENANTS_COUNT_KEY = ['tenants', 'count'] as const;
 const ROOMS_STATS_KEY = ['tenants', 'beds'] as const;
 const FLOORS_KEY = ['floors', 'list'] as const;
 
-/** The page size the API allows (parsePagination clamps the limit to 100). */
-const EXPORT_PAGE_SIZE = 100;
-
 /**
  * Stable empty fallback.
  *
@@ -302,6 +305,7 @@ function TenantsContent() {
   const [deleteTarget, setDeleteTarget] = useState<TenantRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   /**
    * The query parameters of the filtered set.
@@ -442,93 +446,40 @@ function TenantsContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 rows, so the export walks the pages of the
-   * filtered set instead of asking for one big page that silently arrives
-   * truncated. The filters and the search of the view travel with it, and the
-   * operator is told how many rows the office reported and how many the file
-   * carries.
+   * Streams the filtered residents roster as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      const rows: TenantRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = new URLSearchParams(filterParams.toString());
-        if (statusFilter) params.set('isActive', statusFilter);
-        params.set('page', String(exportPage));
-        params.set('limit', String(EXPORT_PAGE_SIZE));
-        const res = await api.get(`tenants?${params.toString()}`).json<TenantsListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        rows.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        exportPage += 1;
-      }
+      const exportParams = new URLSearchParams(filterParams.toString());
+      if (statusFilter) exportParams.set('isActive', statusFilter);
 
-      if (rows.length === 0) {
-        setWriteResult('Nothing to export: the office reports no resident for these filters.');
-        return;
-      }
+      const result = await downloadCsvExport({
+        resource: 'tenants',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const headers = [
-        'Name',
-        'Email',
-        'Phone',
-        'Room',
-        'Bed',
-        'Monthly Rent',
-        'Deposit Paid',
-        'Stay Since',
-        'Stay Ended',
-        'Status',
-        'KYC',
-      ];
-      const escapeCsv = (val: unknown) => {
-        let str = String(val ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) {
-          str = `'${str}`;
-        }
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-      const exportRows = rows.map((t) => [
-        escapeCsv(t.user?.name ?? '—'),
-        escapeCsv(t.user?.email ?? '—'),
-        escapeCsv(t.user?.phone ?? '—'),
-        escapeCsv(t.room?.roomNumber ?? '—'),
-        escapeCsv(t.bedId ?? '—'),
-        escapeCsv(t.monthlyRent),
-        escapeCsv(t.depositPaid),
-        escapeCsv(t.moveInDate ? formatDate(t.moveInDate) : '—'),
-        escapeCsv(t.moveOutDate ? formatDate(t.moveOutDate) : '—'),
-        escapeCsv(t.isActive ? 'In house' : 'Checked out'),
-        escapeCsv(kycState(t).label),
-      ]);
-      const csvContent = [headers.join(','), ...exportRows.map((r) => r.join(','))].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `tenants-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        rows.length < reportedTotal
-          ? `Export written with ${rows.length} of ${reportedTotal} residents: the export stops at the last page the office returns, so the file is short of the whole set.`
-          : `Export written with all ${rows.length} residents the office reports for these filters. The file carries no balance column: the office reports the dues of one resident at a time, and that number stays on the screen.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'residents'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -799,15 +750,13 @@ function TenantsContent() {
             dataPath="data"
             className="w-52"
           />
-          <Button
-            variant="outline"
-            onClick={() => void handleExportCsv()}
-            disabled={exporting || tenants.length === 0}
-            loading={exporting}
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
+          <ExportCsvButton
+            exporting={exporting}
+            onExport={() => void handleExportCsv()}
+            onCancel={handleCancelExport}
+            disabled={tenants.length === 0}
+            size="md"
+          />
           <FilterChips chips={chips} onClearAll={clearAllFilters} />
         </div>
       </PageBand>
