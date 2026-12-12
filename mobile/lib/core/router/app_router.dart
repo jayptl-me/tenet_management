@@ -68,7 +68,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final authed = user != null;
 
       if (!authed) {
-        return loggingIn || splashing ? null : '/login';
+        return loggingIn ? null : '/login';
       }
 
       // Admin not allowed in this app
