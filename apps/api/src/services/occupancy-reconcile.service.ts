@@ -136,6 +136,7 @@ export async function reconcileOccupancy(dryRun: boolean): Promise<ReconcileRepo
   for (const room of rooms) {
     const originalCount = initialBedCounts.get(String(room._id)) ?? room.beds.length;
     let changed = room.beds.length !== originalCount;
+    let roomOccupiedBeds = 0;
 
     if (room.beds.length !== room.sharingType) {
       invalidRooms.push({
@@ -187,13 +188,18 @@ export async function reconcileOccupancy(dryRun: boolean): Promise<ReconcileRepo
           bed.tenantId = keeper._id as unknown as Schema.Types.ObjectId;
         }
       }
+      roomOccupiedBeds += 1;
       occupiedBeds += 1;
+    }
+
+    if (room.occupancyCount !== roomOccupiedBeds) {
+      changed = true;
     }
 
     if (changed) {
       fixedRooms += 1;
       if (!dryRun) {
-        room.occupancyCount = room.beds.filter((b) => b.isOccupied).length;
+        room.occupancyCount = roomOccupiedBeds;
         await room.save();
       }
     }
