@@ -58,20 +58,6 @@ export class ValidationError extends AppError {
   }
 }
 
-export class UnauthorizedError extends AppError {
-  constructor(message = 'Authentication required') {
-    super(message, 401, 'UNAUTHORIZED', undefined, message);
-    this.name = 'UnauthorizedError';
-  }
-}
-
-export class ForbiddenError extends AppError {
-  constructor(message = 'You do not have permission to perform this action') {
-    super(message, 403, 'FORBIDDEN', undefined, message);
-    this.name = 'ForbiddenError';
-  }
-}
-
 export class ConflictError extends AppError {
   constructor(message: string) {
     super(message, 409, 'CONFLICT', undefined, message);
@@ -90,36 +76,6 @@ export class ServiceUnavailableError extends AppError {
       defaultReason,
     );
     this.name = 'ServiceUnavailableError';
-  }
-}
-
-export class FeatureDisabledError extends AppError {
-  constructor(feature: string) {
-    const message = `${feature} is not enabled. Enable it from Settings > Features to access this functionality.`;
-    super(message, 404, 'FEATURE_DISABLED', { feature }, message);
-    this.name = 'FeatureDisabledError';
-  }
-}
-
-export class RateLimitError extends AppError {
-  constructor(retryAfterSeconds: number = 60) {
-    const message = `Too many requests. Please try again in ${retryAfterSeconds} seconds.`;
-    super(message, 429, 'RATE_LIMITED', { retryAfterSeconds }, message);
-    this.name = 'RateLimitError';
-  }
-}
-
-export class DatabaseError extends AppError {
-  constructor(operation: string, originalError?: Error) {
-    const message = `Database operation failed: ${operation}. Our team has been notified.`;
-    super(
-      originalError?.message ?? message,
-      500,
-      'DATABASE_ERROR',
-      { operation },
-      'An unexpected database error occurred. Please try again later.',
-    );
-    this.name = 'DatabaseError';
   }
 }
 

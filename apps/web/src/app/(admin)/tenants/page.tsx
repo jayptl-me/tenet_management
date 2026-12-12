@@ -1,5 +1,7 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { formatCurrency } from '@/lib/format';
 import { useMemo, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -7,7 +9,7 @@ import { Plus, Users, Download, Search } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryData, queryJson } from '@/lib/query';
+import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
@@ -55,6 +57,7 @@ interface TenantRow {
     idReuploadRequired?: boolean;
     isVerified?: boolean;
   };
+  dues?: TenantDues | null;
 }
 
 /**
@@ -110,14 +113,18 @@ interface FloorRow {
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 function formatDate(d: string | null | undefined): string {
   if (!d) return '—';
   const parsed = new Date(d);
   if (Number.isNaN(parsed.getTime())) return '—';
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return parsed.toLocaleDateString(getActiveRegionalProfile().locale, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 function tenantRoomLabel(t: TenantRow): string {
@@ -237,7 +244,6 @@ const COUNT_KEYS = ['', ...STATUS_FILTERS] as const;
 
 const TENANTS_LIST_KEY = ['tenants', 'list'] as const;
 const TENANTS_COUNT_KEY = ['tenants', 'count'] as const;
-const TENANTS_DUES_KEY = ['tenants', 'dues'] as const;
 const ROOMS_STATS_KEY = ['tenants', 'beds'] as const;
 const FLOORS_KEY = ['floors', 'list'] as const;
 
@@ -318,6 +324,7 @@ function TenantsContent() {
   const listParams = new URLSearchParams(filterParams.toString());
   listParams.set('page', String(page));
   listParams.set('limit', String(perPage));
+  listParams.set('include', 'dues');
   if (statusFilter) listParams.set('isActive', statusFilter);
 
   const {
@@ -386,43 +393,23 @@ function TenantsContent() {
     floors?.find((floor) => floor._id === floorFilter)?.label ??
     (floorFilter ? `Floor ${floorFilter.slice(-6)}` : '');
   /**
-   * The dues of every resident in view.
+   * The active residents in view.
    *
-   * The office owns the money: GET /tenants/:id/dues is the same summary the
-   * resident reads on their phone and the same summary the checkout guard
-   * uses. A checked-out resident carries no open invoices, so no request is
-   * made for a closed stay.
+   * Each active row carries the server-computed dues summary returned by
+   * GET /tenants?include=dues, the same money helper the resident reads on
+   * their phone and the checkout guard uses.
    */
   const activeRows = useMemo(() => tenants.filter((row) => row.isActive), [tenants]);
-
-  const duesQueries = useQueries({
-    queries: activeRows.map((row): UseQueryOptions<TenantDues, Error> => ({
-      // The same key and the same shape the resident page uses, so the two
-      // screens share one cache entry instead of overwriting each other.
-      queryKey: [...TENANTS_DUES_KEY, row._id],
-      queryFn: () => queryData<TenantDues>(`tenants/${row._id}/dues`),
-      staleTime: 30_000,
-    })),
-  });
-
-  const duesStateById = new Map<string, { dues: TenantDues | null; loading: boolean }>();
-  activeRows.forEach((row, index) => {
-    const query = duesQueries[index];
-    duesStateById.set(row._id, {
-      dues: query?.data ?? null,
-      loading: query?.isPending ?? false,
-    });
-  });
 
   /**
    * The residents in view who owe money.
    *
    * The count is over the residents of THIS PAGE, because the office reports
-   * the dues of one resident at a time. The band says so, and the count is
-   * never presented as the number for the whole set.
+   * the dues for the rows of the current page. The band says so, and the count
+   * is never presented as the number for the whole set.
    */
   const owingCount = activeRows.filter((row) => {
-    const dues = duesStateById.get(row._id)?.dues;
+    const dues = row.dues;
     if (!dues || typeof dues.totalDue !== 'number') return false;
     if (dues.totalDue > 0) return true;
     return (dues.unpaidInvoices ?? []).some((invoice) => invoice.remaining == null);
@@ -674,10 +661,7 @@ function TenantsContent() {
     },
     {
       header: 'Owes now',
-      accessor: (row) => {
-        const state = duesStateById.get(row._id);
-        return <DuesCell row={row} dues={state?.dues ?? null} loading={state?.loading ?? false} />;
-      },
+      accessor: (row) => <DuesCell row={row} dues={row.dues ?? null} loading={false} />,
     },
     {
       header: 'Rent and deposit',
@@ -889,11 +873,7 @@ function TenantsContent() {
               </span>
               <span>{fmtMoney(row.monthlyRent)}/mo</span>
               <span>
-                <DuesCell
-                  row={row}
-                  dues={duesStateById.get(row._id)?.dues ?? null}
-                  loading={duesStateById.get(row._id)?.loading ?? false}
-                />
+                <DuesCell row={row} dues={row.dues ?? null} loading={false} />
               </span>
             </div>
             <div className="flex items-center gap-2">

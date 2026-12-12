@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/regional_profile.dart';
 import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
@@ -213,8 +213,12 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     String currentDocType,
     IdentityConsentState consentState,
   ) async {
-    String selectedType =
-        currentDocType == 'photo' ? 'aadhaar' : currentDocType;
+    final regional = RegionalProfile.active;
+    final allowedDocs = regional.allowedIdentityDocTypes;
+    String selectedType = currentDocType == 'photo' ||
+            !allowedDocs.contains(currentDocType)
+        ? regional.defaultIdentityDocType
+        : currentDocType;
     final idController = TextEditingController();
     // The box starts empty. A resident consents by ticking it; the office or an
     // earlier session cannot tick it for them, and the upload never starts
@@ -272,24 +276,14 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                   contentPadding:
                       EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'aadhaar',
-                    child: Text('Masked Aadhaar Card'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'passport',
-                    child: Text('Passport'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'voter_id',
-                    child: Text('Voter ID (EPIC)'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'driving_license',
-                    child: Text('Driving License'),
-                  ),
-                ],
+                items: allowedDocs
+                    .map(
+                      (doc) => DropdownMenuItem<String>(
+                        value: doc,
+                        child: Text(RegionalProfile.identityDocLabel(doc)),
+                      ),
+                    )
+                    .toList(),
                 onChanged: (val) {
                   if (val != null) {
                     setModalState(() => selectedType = val);
@@ -335,7 +329,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                 const Padding(
                   padding: EdgeInsets.only(left: 4, top: 2),
                   child: Text(
-                    'You are consenting again under the current notice. The date is recorded on the server and the office can see it.',
+                    'You are consenting again under the current notice. The office records the date and keeps it on file.',
                     style: TextStyle(fontSize: 10, color: Colors.black54),
                   ),
                 ),
@@ -766,7 +760,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         (emergency?['phone']?.toString() ?? '').isNotEmpty;
     final emergencyPhone = emergency?['phone']?.toString() ?? '';
 
-    final docType = docs?['idType']?.toString() ?? 'aadhaar';
+    final docType = docs?['idType']?.toString() ??
+        RegionalProfile.active.defaultIdentityDocType;
     // `idAvailable` means a private identity document can be served by signed
     // link; `idReuploadRequired` means only a legacy URL is stored. Either one
     // means a document is on file (the stored URL itself is never sent).
@@ -1295,9 +1290,7 @@ class _PhoneSheetState extends State<_PhoneSheet> {
   @override
   void initState() {
     super.initState();
-    final digits = widget.currentPhone.replaceAll(RegExp(r'[^0-9]'), '');
-    final ten = digits.length >= 10 ? digits.substring(digits.length - 10) : '';
-    _controller = TextEditingController(text: ten);
+    _controller = TextEditingController(text: widget.currentPhone);
   }
 
   @override
@@ -1308,12 +1301,13 @@ class _PhoneSheetState extends State<_PhoneSheet> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    final digits = _controller.text.replaceAll(RegExp(r'[^0-9]'), '');
-    Navigator.of(context).pop('+91$digits');
+    Navigator.of(context)
+        .pop(RegionalProfile.active.normalizePhone(_controller.text));
   }
 
   @override
   Widget build(BuildContext context) {
+    final regional = RegionalProfile.active;
     return _SheetScaffold(
       title: 'Edit mobile number',
       child: Form(
@@ -1325,22 +1319,14 @@ class _PhoneSheetState extends State<_PhoneSheet> {
               controller: _controller,
               keyboardType: TextInputType.phone,
               autofocus: true,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(10),
-              ],
-              decoration: const InputDecoration(
-                labelText: 'Mobile number (10 digits)',
-                prefixText: '+91 ',
-                prefixIcon: Icon(Icons.phone_outlined),
+              decoration: InputDecoration(
+                labelText: 'Phone number',
+                hintText: regional.phoneHint,
+                prefixIcon: const Icon(Icons.phone_outlined),
               ),
               validator: (v) {
-                final digits = (v ?? '').replaceAll(RegExp(r'[^0-9]'), '');
-                if (digits.length != 10) {
-                  return 'Enter a 10-digit mobile number';
-                }
-                if (!RegExp(r'^[6-9]').hasMatch(digits)) {
-                  return 'Indian mobile numbers start with 6-9';
+                if (v == null || !regional.isValidPhone(v)) {
+                  return regional.phoneErrorMessage;
                 }
                 return null;
               },
@@ -1391,10 +1377,7 @@ class _EmergencySheetState extends State<_EmergencySheet> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.initialName ?? '');
-    final digits =
-        (widget.initialPhone ?? '').replaceAll(RegExp(r'[^0-9]'), '');
-    final ten = digits.length >= 10 ? digits.substring(digits.length - 10) : '';
-    _phoneController = TextEditingController(text: ten);
+    _phoneController = TextEditingController(text: widget.initialPhone ?? '');
     _relation = widget.initialRelation ?? 'father';
   }
 
@@ -1407,16 +1390,16 @@ class _EmergencySheetState extends State<_EmergencySheet> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    final digits = _phoneController.text.replaceAll(RegExp(r'[^0-9]'), '');
     Navigator.of(context).pop(<String, String>{
       'name': _nameController.text.trim(),
-      'phone': '+91$digits',
+      'phone': RegionalProfile.active.normalizePhone(_phoneController.text),
       'relation': _relation,
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final regional = RegionalProfile.active;
     return _SheetScaffold(
       title: 'Emergency contact',
       child: Form(
@@ -1443,22 +1426,14 @@ class _EmergencySheetState extends State<_EmergencySheet> {
             TextFormField(
               controller: _phoneController,
               keyboardType: TextInputType.phone,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(10),
-              ],
-              decoration: const InputDecoration(
-                labelText: 'Mobile number (10 digits)',
-                prefixText: '+91 ',
-                prefixIcon: Icon(Icons.phone_outlined),
+              decoration: InputDecoration(
+                labelText: 'Phone number',
+                hintText: regional.phoneHint,
+                prefixIcon: const Icon(Icons.phone_outlined),
               ),
               validator: (v) {
-                final digits = (v ?? '').replaceAll(RegExp(r'[^0-9]'), '');
-                if (digits.length != 10) {
-                  return 'Enter a 10-digit mobile number';
-                }
-                if (!RegExp(r'^[6-9]').hasMatch(digits)) {
-                  return 'Indian mobile numbers start with 6-9';
+                if (v == null || !regional.isValidPhone(v)) {
+                  return regional.phoneErrorMessage;
                 }
                 return null;
               },

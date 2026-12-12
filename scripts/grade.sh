@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exact-sha grade entry point. Every command is written out in full so the
-# execution environment can inspect what will run. Web commands explicitly
-# remove NODE_ENV because a leaked non-standard value changes the Next runtime.
+# execution environment can inspect what will run. Web package scripts unset
+# NODE_ENV directly so direct bun run invocations behave identically.
 # There is deliberately no retry path: a failed gate is red.
 set -u
 cd "$(dirname "$0")/.."
@@ -11,31 +11,59 @@ code=$?
 echo "INSTALL:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
+bun run --cwd packages/types typecheck
+code=$?
+echo "TYPES_TYPECHECK:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
 bun run --cwd apps/api typecheck
 code=$?
 echo "API_TYPECHECK:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-bun run --cwd apps/api lint
+bun run --cwd apps/web typecheck
 code=$?
-echo "API_LINT:${code}"
+echo "WEB_TYPECHECK:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-(
-  cd apps/api || exit 98
-  bunx prettier --check "src/**/*.ts"
-)
+bun run lint
 code=$?
-echo "API_FORMAT:${code}"
+echo "LINT:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-(
-  export RESEND_API_KEY=re_demo
-  cd apps/api || exit 98
-  bun run test
-)
+bun run format:check
 code=$?
-echo "API_TEST:${code}"
+echo "FORMAT:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+bun run check:type-scale
+code=$?
+echo "TYPE_SCALE:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+bun run check:copy
+code=$?
+echo "PRODUCT_COPY:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+bun run check:archive-actions
+code=$?
+echo "ARCHIVE_ACTIONS:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+bun run check:theme-tokens
+code=$?
+echo "THEME_TOKENS:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+bun run check:contracts
+code=$?
+echo "CONTRACTS:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+bun run check:lifecycle
+code=$?
+echo "LIFECYCLE:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
 bun scripts/audit/check-font-licences.mjs
@@ -43,29 +71,29 @@ code=$?
 echo "FONT_LICENCES:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-env -u NODE_ENV bun run --cwd apps/web typecheck
+bun run check:verify-parity
 code=$?
-echo "WEB_TYPECHECK:${code}"
+echo "VERIFY_PARITY:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-env -u NODE_ENV bun run --cwd apps/web lint
+bun run --cwd apps/api build
 code=$?
-echo "WEB_LINT:${code}"
+echo "API_BUILD:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-env -u NODE_ENV bunx prettier --check .
-code=$?
-echo "WEB_FORMAT:${code}"
-if [ "$code" -ne 0 ]; then exit "$code"; fi
-
-env -u NODE_ENV bun run --cwd apps/web test:unit
-code=$?
-echo "WEB_TEST:${code}"
-if [ "$code" -ne 0 ]; then exit "$code"; fi
-
-env -u NODE_ENV bun run --cwd apps/web build
+bun run --cwd apps/web build
 code=$?
 echo "WEB_BUILD:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+bun run --cwd apps/api test
+code=$?
+echo "API_TEST:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+bun run --cwd apps/web test:unit
+code=$?
+echo "WEB_TEST:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
 (

@@ -10,7 +10,12 @@ import { z } from 'zod';
 import { UserRound, Phone, Mail, Shield, CheckCircle2, Home, BedDouble } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
-import { normalizeInPhone, isValidInPhone } from '@/lib/phone';
+import {
+  normalizePhone,
+  isValidPhone,
+  getRegionalPhonePlaceholder,
+  getRegionalPhoneError,
+} from '@/lib/phone';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Checkbox } from '@/components/ui/Checkbox';
@@ -31,7 +36,7 @@ const schema = z.object({
   phone: z
     .string()
     .min(10, 'Phone is required')
-    .refine((v) => isValidInPhone(v), 'Must be a valid Indian mobile (+91...)'),
+    .refine((v) => isValidPhone(v), getRegionalPhoneError()),
   email: z.string().email('Invalid email').optional().or(z.literal('')),
   relation: z.enum(['father', 'mother', 'guardian', 'other']),
   isActive: z.boolean(),
@@ -119,7 +124,7 @@ export default function EditGuardianPage() {
     // refuses anything it does not know (apps/api/src/routes/guardians.ts:48-58).
     const payload = {
       name: data.name.trim(),
-      phone: normalizeInPhone(data.phone),
+      phone: normalizePhone(data.phone),
       email: data.email || undefined,
       relation: data.relation,
       isActive: data.isActive,
@@ -221,7 +226,7 @@ export default function EditGuardianPage() {
                   />
                   <Input
                     label="Phone"
-                    placeholder="+919876543210"
+                    placeholder={getRegionalPhonePlaceholder()}
                     inputMode="tel"
                     error={errors.phone?.message}
                     leftIcon={<Phone className="h-4 w-4" />}
