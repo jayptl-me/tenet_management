@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 
@@ -76,7 +77,7 @@ export function formatAccessibleDate(ymd: string): string {
   const day = Number(match[3]);
   const date = new Date(year, month - 1, day);
   if (Number.isNaN(date.getTime())) return ymd;
-  return date.toLocaleDateString('en-IN', {
+  return date.toLocaleDateString(getActiveRegionalProfile().locale, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
