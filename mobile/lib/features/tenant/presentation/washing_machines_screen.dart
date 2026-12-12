@@ -10,7 +10,9 @@ import '../../../core/utils/user_error_message.dart';
 import '../../../core/widgets/toast.dart';
 
 class TenantWashingMachinesScreen extends ConsumerStatefulWidget {
-  const TenantWashingMachinesScreen({super.key});
+  const TenantWashingMachinesScreen({super.key, this.now});
+
+  final DateTime Function()? now;
 
   @override
   ConsumerState<TenantWashingMachinesScreen> createState() =>
@@ -25,9 +27,58 @@ class _TenantWashingMachinesScreenState
   List<Map<String, dynamic>> _machines = [];
   Map<String, dynamic>? _floorInfo;
   Timer? _countdownTimer;
+  Future<void>? _inFlightLoad;
+  final Map<String, String> _refreshedExpiredTimers = {};
   String? _myTenantId;
   String? _claimingId;
   String? _releasingId;
+
+  DateTime _now() => (widget.now ?? DateTime.now)();
+
+  String _machineKey(Map<String, dynamic> machine) =>
+      machine['_id']?.toString() ??
+      machine['id']?.toString() ??
+      machine['machineNumber']?.toString() ??
+      '';
+
+  void _pruneRefreshedExpiredTimers(List<Map<String, dynamic>> machines) {
+    final currentEndsById = <String, String>{};
+    for (final m in machines) {
+      final id = _machineKey(m);
+      final endsAt = m['timerEndsAt']?.toString();
+      if (id.isNotEmpty && endsAt != null && endsAt.isNotEmpty) {
+        currentEndsById[id] = endsAt;
+      }
+    }
+    _refreshedExpiredTimers.removeWhere(
+      (id, endsAt) => currentEndsById[id] != endsAt,
+    );
+  }
+
+  bool _hasFutureTimer(DateTime now) {
+    return _machines.any((m) {
+      final endsAt = m['timerEndsAt']?.toString();
+      if (endsAt == null || endsAt.isEmpty) return false;
+      final endTime = DateTime.tryParse(endsAt);
+      return endTime != null && endTime.isAfter(now);
+    });
+  }
+
+  Map<String, String> _unrefreshedExpiredTimers(DateTime now) {
+    final expired = <String, String>{};
+    for (final m in _machines) {
+      final id = _machineKey(m);
+      final endsAt = m['timerEndsAt']?.toString();
+      if (id.isEmpty || endsAt == null || endsAt.isEmpty) continue;
+      final endTime = DateTime.tryParse(endsAt);
+      if (endTime != null &&
+          !endTime.isAfter(now) &&
+          _refreshedExpiredTimers[id] != endsAt) {
+        expired[id] = endsAt;
+      }
+    }
+    return expired;
+  }
 
   @override
   void initState() {
@@ -41,12 +92,32 @@ class _TenantWashingMachinesScreenState
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-      _featureDisabled = false;
-    });
+  Future<void> _load({bool silent = false}) async {
+    if (_inFlightLoad != null) {
+      if (silent) return;
+      await _inFlightLoad;
+      if (!mounted) return;
+    }
+    final future = _performLoad(silent: silent);
+    _inFlightLoad = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_inFlightLoad, future)) {
+        _inFlightLoad = null;
+      }
+    }
+  }
+
+  Future<void> _performLoad({required bool silent}) async {
+    if (!silent) {
+      _refreshedExpiredTimers.clear();
+      setState(() {
+        _loading = true;
+        _error = null;
+        _featureDisabled = false;
+      });
+    }
 
     try {
       final repo = ref.read(tenantRepositoryProvider);
@@ -87,15 +158,20 @@ class _TenantWashingMachinesScreenState
         final data = await repo.floorWashingMachines(floorId);
         if (!mounted) return;
 
-        setState(() {
-          _floorInfo = data?['floor'] as Map<String, dynamic>?;
-          final rawMachines = data?['machines'];
-          if (rawMachines is List) {
-            _machines = rawMachines
+        final rawMachines = data?['machines'];
+        final nextMachines = rawMachines is List
+            ? rawMachines
                 .whereType<Map>()
                 .map((e) => Map<String, dynamic>.from(e))
-                .toList();
-          }
+                .toList()
+            : _machines;
+        _pruneRefreshedExpiredTimers(nextMachines);
+
+        setState(() {
+          _floorInfo = data?['floor'] as Map<String, dynamic>?;
+          _machines = nextMachines;
+          _error = null;
+          _featureDisabled = false;
           _loading = false;
         });
 
@@ -103,9 +179,12 @@ class _TenantWashingMachinesScreenState
         return;
       }
 
+      _pruneRefreshedExpiredTimers(machines);
       setState(() {
         _machines = machines;
         _floorInfo = null;
+        _error = null;
+        _featureDisabled = false;
         _loading = false;
       });
 
@@ -128,16 +207,24 @@ class _TenantWashingMachinesScreenState
 
   void _startCountdown() {
     _countdownTimer?.cancel();
+    _countdownTimer = null;
+    final now = _now();
+    if (!_hasFutureTimer(now) && _unrefreshedExpiredTimers(now).isEmpty) {
+      return;
+    }
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
+      final tickNow = _now();
+      final newlyExpired = _unrefreshedExpiredTimers(tickNow);
+      final hasFuture = _hasFutureTimer(tickNow);
+      if (!hasFuture) {
+        _countdownTimer?.cancel();
+        _countdownTimer = null;
+      }
       setState(() {});
-      if (_machines.any((m) {
-        final endsAt = m['timerEndsAt']?.toString();
-        if (endsAt == null || endsAt.isEmpty) return false;
-        final endTime = DateTime.tryParse(endsAt);
-        return endTime != null && endTime.isBefore(DateTime.now());
-      })) {
-        _load();
+      if (newlyExpired.isNotEmpty) {
+        _refreshedExpiredTimers.addAll(newlyExpired);
+        _load(silent: true);
       }
     });
   }
@@ -384,9 +471,10 @@ class _TenantWashingMachinesScreenState
 
   String _clockTime(String? iso) {
     if (iso == null || iso.isEmpty) return '';
-    final end = DateTime.tryParse(iso)?.toLocal();
-    if (end == null) return '';
-    return '${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}';
+    final parsed = DateTime.tryParse(iso);
+    if (parsed == null) return '';
+    final ist = parsed.toUtc().add(const Duration(hours: 5, minutes: 30));
+    return '${ist.hour.toString().padLeft(2, '0')}:${ist.minute.toString().padLeft(2, '0')}';
   }
 
   String _statusLabel(String status) {
@@ -420,9 +508,12 @@ class _TenantWashingMachinesScreenState
   double? _timerProgress(Map<String, dynamic> machine) {
     final end = DateTime.tryParse(machine['timerEndsAt']?.toString() ?? '');
     if (end == null) return null;
-    final minutes = (machine['timerDuration'] as num?)?.toDouble() ?? 50;
-    final left = end.difference(DateTime.now()).inSeconds.toDouble();
-    return (left / (minutes * 60)).clamp(0.0, 1.0);
+    final minutes = (machine['timerDuration'] as num?)?.toDouble();
+    if (minutes == null || !minutes.isFinite || minutes <= 0) return null;
+    final left = end.difference(_now()).inSeconds.toDouble();
+    final ratio = left / (minutes * 60);
+    if (!ratio.isFinite) return null;
+    return ratio.clamp(0.0, 1.0);
   }
 
   Widget _buildMachineCard(
@@ -587,11 +678,12 @@ class WashingMachinePainter extends CustomPainter {
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round;
     canvas.drawCircle(center, radius + 4, ringPaint);
-    if (progress != null) {
+    final p = progress;
+    if (p != null && p.isFinite) {
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius + 4),
         -1.5708,
-        6.2832 * progress!,
+        6.2832 * p.clamp(0.0, 1.0),
         false,
         stroke,
       );

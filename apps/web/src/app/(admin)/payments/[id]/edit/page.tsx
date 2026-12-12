@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -9,7 +10,7 @@ import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { AlertTriangle, User, Home, Hash, Receipt, Lock, History } from 'lucide-react';
 import { api } from '@/lib/api';
-import { formatMonthLabel } from '@/lib/format';
+import { formatMonthLabel, formatCurrency, getActiveCurrencySymbol } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -91,8 +92,8 @@ const INVOICES_PREFIX = ['invoices'] as const;
 const PAYMENTS_PREFIX = ['payments'] as const;
 
 function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return '₹0';
-  return `₹${n.toLocaleString('en-IN')}`;
+  if (n == null) return formatCurrency(0);
+  return `${formatCurrency(n)}`;
 }
 
 export default function EditPaymentPage() {
@@ -273,7 +274,7 @@ export default function EditPaymentPage() {
                 >
                   <FormGrid>
                     <Input
-                      label="Amount (₹)"
+                      label={`Amount (${getActiveCurrencySymbol()})`}
                       type="number"
                       step="0.01"
                       error={errors.amount?.message}
@@ -414,8 +415,9 @@ export default function EditPaymentPage() {
                   )}
                   {typeof context.amount === 'number' && (
                     <span className="flex items-center gap-2 text-xs font-semibold text-(--color-text-secondary) tabular-nums">
-                      <Hash className="h-3.5 w-3.5 shrink-0" />₹
-                      {context.amount.toLocaleString('en-IN')}
+                      <Hash className="h-3.5 w-3.5 shrink-0" />
+                      {getActiveCurrencySymbol()}
+                      {context.amount.toLocaleString(getActiveRegionalProfile().locale)}
                       {context.method ? ` via ${context.method.replace(/_/g, ' ')}` : ''}
                     </span>
                   )}

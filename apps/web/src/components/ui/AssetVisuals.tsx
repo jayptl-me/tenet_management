@@ -1,3 +1,4 @@
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { clsx } from 'clsx';
 import {
   Armchair,
@@ -120,7 +121,7 @@ interface TimelineNode {
 export function formatShortDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
   try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
+    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
