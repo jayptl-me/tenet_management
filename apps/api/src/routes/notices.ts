@@ -18,6 +18,7 @@ import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { createNotification } from '../services/notification.service.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
+import { resolveTargetsBatch } from '../lib/targetResolver.js';
 
 const notices = new Hono();
 notices.use('*', requireFeature('noticeBoardEnabled'));
@@ -151,9 +152,20 @@ notices.get('/', authGuard, async (c) => {
       NoticePost.countDocuments(filter),
     ]);
 
+    const resolvedByRow = await resolveTargetsBatch(
+      data.map((row) => ({
+        targetType: row.targetType,
+        targetIds: row.targetIds,
+      })),
+    );
+    const enriched = data.map((row, idx) => ({
+      ...row,
+      resolvedTargets: resolvedByRow[idx] ?? [],
+    }));
+
     return c.json({
       success: true,
-      data,
+      data: enriched,
       meta: {
         total,
         page: pagination.page,
@@ -223,6 +235,19 @@ notices.get('/:id', authGuard, async (c) => {
       (notice.targetType === 'room' && ctx.roomId && targetIds.includes(ctx.roomId)) ||
       (notice.targetType === 'individual' && targetIds.includes(ctx.userId));
     if (!isAudience) return notFound(c, 'Notice');
+  }
+
+  if (user.role === 'admin') {
+    const [resolvedTargets] = await resolveTargetsBatch([
+      {
+        targetType: notice.targetType,
+        targetIds: notice.targetIds,
+      },
+    ]);
+    return c.json({
+      success: true,
+      data: { ...notice, resolvedTargets: resolvedTargets ?? [] },
+    });
   }
 
   return c.json({ success: true, data: notice });

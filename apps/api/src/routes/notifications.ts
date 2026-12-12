@@ -16,6 +16,7 @@ import {
 import { Notification } from '../models/notification.js';
 import { parsePagination, parseId, notFound, badRequest } from '../lib/routeUtils.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { resolveNotificationPayload, resolveTargetsBatch } from '../lib/targetResolver.js';
 
 const notifRoutes = new Hono();
 
@@ -226,7 +227,25 @@ notifRoutes.get('/:id', async (c) => {
     }
   }
 
-  return c.json({ success: true, data: serializeNotification(notification, user.sub) });
+  const serialized = serializeNotification(notification, user.sub);
+
+  if (user.role === 'admin') {
+    const [[resolvedTargets], resolvedPayload] = await Promise.all([
+      resolveTargetsBatch([
+        {
+          targetType: notification.targetType,
+          targetIds: notification.targetIds,
+        },
+      ]),
+      resolveNotificationPayload(serialized.data ?? notification.data),
+    ]);
+    serialized.resolvedTargets = resolvedTargets ?? [];
+    if (Object.keys(resolvedPayload).length > 0) {
+      serialized.resolvedPayload = resolvedPayload;
+    }
+  }
+
+  return c.json({ success: true, data: serialized });
 });
 
 // ── PUT /api/v1/notifications/:id ────────────────────────
