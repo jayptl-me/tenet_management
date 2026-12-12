@@ -1,0 +1,8 @@
+branch: stitch/migrate-api-zod-validators-static-guard-jm0-3b94c097-1168-4868-9811-987e589cff90
+head: 40256e44c0c6ad91aad5d5bf1efd595173a7eda4
+base: 5a4967acf77779904298953e6d33b8aa6f321113 (origin/dj/features after token-store landing)
+merge-tree: git merge-tree --write-tree origin/dj/features <head> exit=0 (no conflicts; auth.ts sequential overlap clean)
+proof: cd apps/api && bunx vitest run src/__tests__/payment-zod4-boundary.test.ts src/__tests__/zod4-string-format-guard.test.ts -> Test Files 2 passed (2), Tests 22 passed (22); vitest exit=0
+proof2: cd apps/api && bunx tsc --noEmit -> typecheck exit=0
+visual: NOT RUN - API-only change (zod validators in routes/lib/env + tests), no screen surface; no capture faked.
+verdict: MERGE (slices/tenet_management.md row 19; lead re-verified sequentially at exact head)
