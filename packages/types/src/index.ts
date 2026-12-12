@@ -104,7 +104,6 @@ export type {
   IMealFeedbackCreate,
   IAdminMealFeedbackCreate,
   IMealFeedbackSummaryRow,
-  IMealFeedbackSummary,
 } from './meal';
 
 // ── Menu ───────────────────────────────────────────────

@@ -7,9 +7,10 @@ import {
   portalLoginState,
   portalResult,
 } from './portal-edge-lib.mjs';
+import { resolveAuditConfig } from './config.mjs';
 
 const sizeTag = process.env.PORTAL_CAPTURE_WIDTH === '390' ? 'phone-' : '';
-const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
+const API = resolveAuditConfig().apiBaseUrl;
 
 async function tenantApi(path) {
   const login = await fetch(`${API}/auth/login`, {

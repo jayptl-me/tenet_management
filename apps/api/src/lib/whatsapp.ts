@@ -1,5 +1,5 @@
 import type { IRegionalProfile } from '@pg/types';
-import { formatHumanDate, formatHumanMonth, formatMoney } from './presentation.js';
+import { formatHumanMonth, formatMoney } from './presentation.js';
 
 /**
  * Zero-dependency WhatsApp share URL builder.
@@ -56,68 +56,6 @@ export function formatInvoiceShareText(params: {
     paymentLine,
     '',
     referenceHint,
-  ];
-  return lines.join('\n');
-}
-
-/**
- * Formats a generic payment reminder as WhatsApp share text.
- */
-export function formatPaymentReminderText(params: {
-  tenantName: string;
-  month: string;
-  amount: number;
-  dueDate: string;
-  upiId?: string | null;
-  paymentInstructions?: string | null;
-  regional?: Partial<IRegionalProfile> | null;
-}): string {
-  const paymentLine = params.paymentInstructions?.trim()
-    ? params.paymentInstructions.trim()
-    : params.upiId
-      ? `Pay via UPI: ${params.upiId}`
-      : 'Please contact the property office for payment details.';
-
-  const lines = [
-    `Hello ${params.tenantName},`,
-    '',
-    `Reminder: Your payment of ${formatMoney(params.amount, params.regional)} for ${formatHumanMonth(params.month, params.regional)} is due by ${formatHumanDate(params.dueDate, params.regional)}.`,
-    '',
-    paymentLine,
-    '',
-    'Please ignore if already paid.',
-  ];
-  return lines.join('\n');
-}
-
-/**
- * Formats an announcement or notice as WhatsApp share text.
- */
-export function formatAnnouncementText(params: {
-  title: string;
-  content: string;
-  pgName: string;
-}): string {
-  const lines = [`${params.pgName} - Announcement`, '', `${params.title}`, '', params.content];
-  return lines.join('\n');
-}
-
-/**
- * Formats an emergency alert for WhatsApp sharing.
- */
-export function formatEmergencyAlertText(params: {
-  title: string;
-  message: string;
-  pgName: string;
-}): string {
-  const lines = [
-    `URGENT - ${params.pgName}`,
-    '',
-    `${params.title}`,
-    '',
-    params.message,
-    '',
-    'Please acknowledge this message immediately.',
   ];
   return lines.join('\n');
 }

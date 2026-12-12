@@ -2,14 +2,15 @@
 /* Honest light/dark capture of the real segment error boundary. */
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolveAuditConfig } from './config.mjs';
 
 const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
   '@playwright/test',
 );
-const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3001';
-const SHA = process.env.CAPTURE_SHA;
-if (!SHA) throw new Error('CAPTURE_SHA is required');
-const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-03-error-page';
+const auditConfig = resolveAuditConfig();
+const WEB = auditConfig.webBaseUrl;
+const SHA = auditConfig.captureSha;
+const OUT = auditConfig.captureDir;
 mkdirSync(OUT, { recursive: true });
 writeFileSync(
   `${OUT}/BUILD.txt`,
@@ -18,7 +19,7 @@ writeFileSync(
     `source_sha: ${SHA}`,
     `built_at: ${new Date().toISOString()}`,
     'surface: admin-width web error boundary',
-    `admin_command: exact ${SHA} clean clone, CRASH_CAPTURE=1 bun run start on port 3001`,
+    `admin_command: exact ${SHA} clean clone, CRASH_CAPTURE=1 bun run start on port ${auditConfig.webPort}`,
     'portal_command: not run; tenant surface is not claimed by this batch',
     'screens: batch-error-page',
     '',
