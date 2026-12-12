@@ -7,7 +7,7 @@
     "dev": "env -u NODE_ENV next dev --port 3000 --turbopack",
     "build": "env -u NODE_ENV next build",
     "start": "env -u NODE_ENV next start",
-    "lint": "env -u NODE_ENV oxlint src/",
+    "lint": "env -u NODE_ENV oxlint --deny-warnings src/",
     "typecheck": "env -u NODE_ENV tsc --noEmit",
     "test:unit": "env -u NODE_ENV bun test src/ --isolate && env -u NODE_ENV TZ=America/New_York bun test src/components/ui/date-picker.test.ts",
     "test:e2e": "env -u NODE_ENV playwright test",

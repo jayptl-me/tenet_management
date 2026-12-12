@@ -50,10 +50,6 @@ import type { IComplaintSlaMetrics } from '@pg/types';
 // shape because the shared DTO of packages/types/src/dashboard.ts carries no
 // pendingVerifications and no roomOccupancyMatrix.
 
-interface DashboardStatsToday {
-  today?: string;
-}
-
 interface RevenueHistoryPoint {
   month: string;
   collected: number;

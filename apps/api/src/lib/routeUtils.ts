@@ -16,6 +16,11 @@ export function parseId(id: string): string | null {
   return /^[a-f\d]{24}$/i.test(id) ? id : null;
 }
 
+// ── Safe Regex Escaper ──────────────────────────────────
+export function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 // ── Mongoose 9 Filter Helper ────────────────────────────
 /** Cast a plain filter object for use with Mongoose 9 strict-typed queries. */
 export function safeFilter<T extends Record<string, unknown>>(filter: T): Record<string, unknown> {

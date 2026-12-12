@@ -104,7 +104,7 @@ export function settleInvoiceMoney(
  * land on the same key, and a row that stored its invoice id as a plain hex
  * string lands on the same key as a row that stored an ObjectId.
  */
-function invoiceKey(id: unknown): string {
+export function invoiceKey(id: unknown): string {
   if (id == null) return '';
   const raw = typeof id === 'string' ? id : String(id);
   if (!mongoose.isValidObjectId(raw)) return raw;
@@ -131,6 +131,162 @@ function invoiceIdCandidates(invoiceId: string): Array<mongoose.Types.ObjectId |
   return [oid, oid.toHexString()];
 }
 
+export interface InvoicePaymentSyncInput {
+  totalAmount: number | null | undefined;
+  currentStatus: string | undefined;
+  dueDate: Date | string | null | undefined;
+  /** Non-cancelled payment rows for this invoice. */
+  payments: Array<Record<string, unknown>>;
+}
+
+export interface InvoicePaymentSyncResult {
+  settlement: InvoiceSettlement;
+  nextStatus: string;
+  outstandingBalance: number | null;
+  paymentIdsToCancel: Array<{ paymentId: string; reason: string }>;
+}
+
+/**
+ * Pure in-memory computation of invoice settlement, excess open payment
+ * cancellations, next invoice status, and synced outstandingBalance.
+ * Shared by both single-invoice `updateInvoicePaymentStatus` and batch paths
+ * so their rules never drift.
+ */
+export function computeInvoicePaymentSync(
+  input: InvoicePaymentSyncInput,
+): InvoicePaymentSyncResult {
+  const rawTotal = input.totalAmount;
+  const invoiceTotal = typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : null;
+
+  const allActive = input.payments.filter((p) => p.status !== 'cancelled');
+  // One balance definition, same as every read path: the settled sum of the
+  // paid rows and the balance it leaves behind. The status below is compared
+  // against the SAME rounded paid sum, so a status and a balance can never
+  // disagree.
+  const settlement = settleInvoiceMoney(
+    invoiceTotal,
+    allActive
+      .filter((p) => p.status === 'paid')
+      .reduce((sum, p) => sum + ((p.amount as number) ?? 0), 0),
+  );
+  const { paidAmount: totalPaid, balance } = settlement;
+  // An unknown total leaves the whole amount outstanding.
+  const remainingBalance = balance ?? Number.POSITIVE_INFINITY;
+
+  // Cancel any excess pending / pending_verification / overdue rows beyond the first,
+  // and cancel any open row whose amount exceeds the remaining balance.
+  const openPayments = allActive.filter((p) =>
+    (OPEN_PAYMENT_STATUSES as readonly string[]).includes(String(p.status)),
+  );
+  let keepFirst = true;
+  const paymentIdsToCancel: Array<{ paymentId: string; reason: string }> = [];
+
+  for (const open of openPayments) {
+    const openId = String(open._id ?? '');
+    if (keepFirst && (open.amount as number) <= remainingBalance + 0.001) {
+      keepFirst = false;
+      continue;
+    }
+    paymentIdsToCancel.push({
+      paymentId: openId,
+      reason: keepFirst ? 'amount exceeds balance' : 'duplicate pending row',
+    });
+  }
+
+  const currentStatus = input.currentStatus ?? 'sent';
+  let nextStatus: string;
+
+  if (invoiceTotal != null && invoiceTotal > 0 && totalPaid >= invoiceTotal) {
+    nextStatus = 'paid';
+  } else if (totalPaid > 0) {
+    // Keep partial for overdue partially-paid invoices (do not clobber to overdue).
+    nextStatus = 'partial';
+  } else if (currentStatus === 'cancelled') {
+    nextStatus = 'cancelled';
+  } else if (currentStatus === 'draft') {
+    // Draft is the office's staging state while no money has moved. A payment
+    // already collected is caught by the paid/partial branches above.
+    nextStatus = 'draft';
+  } else {
+    // No paid amount: leave overdue if already overdue, else sent (never sticky paid).
+    const due = input.dueDate ? new Date(input.dueDate) : null;
+    const pastDue = isBusinessDatePastInTZ(due);
+    nextStatus = currentStatus === 'overdue' || pastDue ? 'overdue' : 'sent';
+  }
+
+  const outstandingBalance =
+    balance == null || !Number.isFinite(balance) ? null : roundMoney(balance);
+
+  return {
+    settlement,
+    nextStatus,
+    outstandingBalance,
+    paymentIdsToCancel,
+  };
+}
+
+/**
+ * Batch raw-driver prefetch of all non-cancelled payment rows for a set of
+ * invoice IDs, chunked at `MAX_SETTLEMENT_IDS` (500). Uses `invoiceIdCandidates`
+ * so legacy hex-string `invoiceId` rows stay matched alongside ObjectIds.
+ */
+export async function fetchNonCancelledPaymentsByInvoices(
+  invoiceIds: string[],
+): Promise<Map<string, Array<Record<string, unknown>>>> {
+  const byInvoice = new Map<string, Array<Record<string, unknown>>>();
+  if (invoiceIds.length === 0) return byInvoice;
+
+  const uniqueKeys: string[] = [];
+  const seen = new Set<string>();
+  for (const id of invoiceIds) {
+    const key = invoiceKey(id);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    uniqueKeys.push(key);
+    byInvoice.set(key, []);
+  }
+
+  for (let i = 0; i < uniqueKeys.length; i += MAX_SETTLEMENT_IDS) {
+    const chunk = uniqueKeys.slice(i, i + MAX_SETTLEMENT_IDS);
+    const candidates = chunk.flatMap((id) => invoiceIdCandidates(id));
+    const rows = await paymentFindRaw(
+      safeFilter({
+        invoiceId: { $in: candidates },
+        status: { $ne: 'cancelled' },
+      }),
+    );
+    for (const row of rows) {
+      const key = invoiceKey(row.invoiceId);
+      const list = byInvoice.get(key);
+      if (list) {
+        list.push(row);
+      } else {
+        byInvoice.set(key, [row]);
+      }
+    }
+  }
+
+  return byInvoice;
+}
+
+/**
+ * Find the earliest open obligation row from a prefetched list of payment rows,
+ * using the exact same ordering as `findOpenInvoicePaymentRow`.
+ */
+export function findEarliestOpenPayment(
+  payments: Array<Record<string, unknown>>,
+): Record<string, unknown> | null {
+  const openRows = payments.filter((p) =>
+    (OPEN_PAYMENT_STATUSES as readonly string[]).includes(String(p.status)),
+  );
+  openRows.sort((a, b) => {
+    const at = new Date(String(a.createdAt ?? 0)).getTime();
+    const bt = new Date(String(b.createdAt ?? 0)).getTime();
+    return at - bt;
+  });
+  return openRows[0] ?? null;
+}
+
 /**
  * Recompute invoice.status from non-cancelled payments (paid total vs invoice total).
  * Used by offline record, verify, update, and delete payment handlers.
@@ -150,71 +306,21 @@ export async function updateInvoicePaymentStatus(invoiceId: string): Promise<voi
   if (!invoiceRaw) return;
 
   const invoice = invoiceRaw as Record<string, unknown>;
-  const rawTotal = invoice.totalAmount;
-  const invoiceTotal = typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : null;
+  const { nextStatus, outstandingBalance, paymentIdsToCancel } = computeInvoicePaymentSync({
+    totalAmount: invoice.totalAmount as number | null | undefined,
+    currentStatus: invoice.status as string | undefined,
+    dueDate: invoice.dueDate as Date | string | null | undefined,
+    payments: paymentsRaw,
+  });
 
-  const allActive = paymentsRaw;
-  // One balance definition, same as every read path: the settled sum of the
-  // paid rows and the balance it leaves behind. The status below is compared
-  // against the SAME rounded paid sum, so a status and a balance can never
-  // disagree.
-  const { paidAmount: totalPaid, balance } = settleInvoiceMoney(
-    invoiceTotal,
-    allActive
-      .filter((p) => p.status === 'paid')
-      .reduce((sum, p) => sum + ((p.amount as number) ?? 0), 0),
-  );
-  // An unknown total leaves the whole amount outstanding.
-  const remainingBalance = balance ?? Number.POSITIVE_INFINITY;
-
-  // Cancel any excess pending / pending_verification rows beyond the first,
-  // and cancel any pending row whose amount exceeds the remaining balance.
-  const openPayments = allActive.filter((p) =>
-    (OPEN_PAYMENT_STATUSES as readonly string[]).includes(String(p.status)),
-  );
-  let keepFirst = true;
-
-  for (const open of openPayments) {
-    const openId = String(open._id ?? '');
-    if (keepFirst && (open.amount as number) <= remainingBalance + 0.001) {
-      keepFirst = false;
-      continue;
-    }
-    await Payment.findByIdAndUpdate(openId, { status: 'cancelled' });
-    logger.info(
-      {
-        paymentId: openId,
-        invoiceId,
-        reason: keepFirst ? 'amount exceeds balance' : 'duplicate pending row',
-      },
-      'Cancelled excess pending payment row',
-    );
-  }
-
-  const currentStatus = (invoice.status as string) ?? 'sent';
-  let newStatus: string;
-
-  if (invoiceTotal != null && invoiceTotal > 0 && totalPaid >= invoiceTotal) {
-    newStatus = 'paid';
-  } else if (totalPaid > 0) {
-    // Keep partial for overdue partially-paid invoices (do not clobber to overdue).
-    newStatus = 'partial';
-  } else if (currentStatus === 'cancelled') {
-    newStatus = 'cancelled';
-  } else if (currentStatus === 'draft') {
-    // Draft is the office's staging state while no money has moved. A payment
-    // already collected is caught by the paid/partial branches above.
-    newStatus = 'draft';
-  } else {
-    // No paid amount: leave overdue if already overdue, else sent (never sticky paid).
-    const due = invoice.dueDate ? new Date(invoice.dueDate as string | Date) : null;
-    const pastDue = isBusinessDatePastInTZ(due);
-    newStatus = currentStatus === 'overdue' || pastDue ? 'overdue' : 'sent';
+  for (const { paymentId, reason } of paymentIdsToCancel) {
+    await Payment.findByIdAndUpdate(paymentId, { status: 'cancelled' });
+    logger.info({ paymentId, invoiceId, reason }, 'Cancelled excess pending payment row');
   }
 
   await Invoice.findByIdAndUpdate(invoiceId, {
-    status: newStatus,
-    outstandingBalance: balance == null || !Number.isFinite(balance) ? null : roundMoney(balance),
+    status: nextStatus,
+    outstandingBalance,
   });
 }
 
@@ -336,6 +442,30 @@ export async function getInvoiceSettlements(
   }
 
   return settlements;
+}
+
+/**
+ * Adds the server-computed money fields (`paidAmount`, `balance`) to a batch of
+ * invoice rows from a precomputed settlements map.
+ *
+ * `paidAmount` is the REAL settled sum of the paid payment rows, never capped at
+ * the invoice total, so an over-collected invoice reports the overpayment
+ * instead of hiding it. `balance` is `null` when the settlement is missing or
+ * its total is unknown: an unknown balance is OUTSTANDING, never zero.
+ */
+export function withInvoiceMoneyFields(
+  rows: Array<Record<string, unknown>>,
+  settlements: Map<string, InvoiceSettlement>,
+): Array<Record<string, unknown>> {
+  return rows.map((invoice) => {
+    const id = invoice._id ? String(invoice._id) : '';
+    const settlement = settlements.get(id);
+    return {
+      ...invoice,
+      paidAmount: settlement?.paidAmount ?? 0,
+      balance: settlement?.balance ?? null,
+    };
+  });
 }
 
 /**
