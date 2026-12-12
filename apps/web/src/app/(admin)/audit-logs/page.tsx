@@ -1,15 +1,22 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
-import { ScrollText, Eye, X, Download, Loader2, Search, RotateCcw } from 'lucide-react';
+import { Suspense, useState, useEffect, useRef } from 'react';
+import { ScrollText, Eye, X, Search, RotateCcw } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { modalContent } from '@/lib/animations';
 import { api } from '@/lib/api';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
+import { toast } from '@/components/ui/Toast';
 import { Input } from '@/components/ui/Input';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { Select } from '@/components/ui/Select';
@@ -187,6 +194,7 @@ const EMPTY_LOGS: AuditLogRow[] = [];
 
 function AuditLogsContent() {
   const [isExporting, setIsExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
   const pageState = useUrlState<string>('page', { defaultValue: '1' });
   const perPageState = useUrlState<string>('perPage', { defaultValue: '25' });
   const actionState = useUrlState<string>('action', { defaultValue: '' });
@@ -258,73 +266,46 @@ function AuditLogsContent() {
   const logs = logsBody?.data ?? EMPTY_LOGS;
   const total = logsBody?.meta.total ?? 0;
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setIsExporting(true);
     setError('');
     try {
-      const params = new URLSearchParams();
-      params.set('page', '1');
-      params.set('limit', '1000');
-      if (actionFilter) params.set('action', actionFilter);
-      if (resourceFilter) params.set('resource', resourceFilter);
-      if (searchQuery.trim()) params.set('search', searchQuery.trim());
-      if (fromDate) params.set('fromDate', fromDate);
-      if (toDate) params.set('toDate', toDate);
+      const exportParams = new URLSearchParams();
+      if (actionFilter) exportParams.set('action', actionFilter);
+      if (resourceFilter) exportParams.set('resource', resourceFilter);
+      if (searchQuery.trim()) exportParams.set('search', searchQuery.trim());
+      if (fromDate) exportParams.set('fromDate', fromDate);
+      if (toDate) exportParams.set('toDate', toDate);
 
-      const res = await api.get(`audit-logs?${params.toString()}`).json<{
-        success: boolean;
-        data: AuditLogRow[];
-      }>();
+      const result = await downloadCsvExport({
+        resource: 'audit-logs',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const headers = [
-        'Timestamp',
-        'Action',
-        'Resource',
-        'Resource ID',
-        'User Name',
-        'User Email',
-        'Role',
-        'IP Address',
-        'Details JSON',
-      ];
-      const rows = (res.data || []).map((row) => [
-        new Date(row.timestamp).toISOString(),
-        row.action,
-        row.resource,
-        row.resourceId || '',
-        row.userId?.name || 'System',
-        row.userId?.email || '',
-        row.userId?.role || '',
-        row.ip || '',
-        JSON.stringify(row.details || {}),
-      ]);
-
-      // Formula-injection guard (CWE-1236): prefix =, +, -, @, tab, CR cells.
-      const sanitizeCell = (val: unknown) => {
-        let str = String(val ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-      const csvContent = [
-        headers.join(','),
-        ...rows.map((r) => r.map(sanitizeCell).join(',')),
-      ].join('\n');
-
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      // Best-effort audit log write for the export action
-      api.post('audit-logs/log-export', { json: { resource: 'audit_logs' } }).catch(() => {});
+      const msg = formatExportResultMessage(result, 'audit logs');
+      if (result.rowCount === 0 || result.truncated) {
+        toast.info(msg);
+      } else {
+        toast.success(msg);
+      }
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        toast.info('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setIsExporting(false);
     }
   };
@@ -421,14 +402,11 @@ function AuditLogsContent() {
         title="Audit trail"
         description="Track all admin actions across the system"
         action={
-          <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={isExporting}>
-            {isExporting ? (
-              <Loader2 className="h-4 w-4 animate-spin text-(--color-brand-600)" />
-            ) : (
-              <Download className="h-4 w-4" />
-            )}
-            <span>{isExporting ? 'Exporting...' : 'Export CSV'}</span>
-          </Button>
+          <ExportCsvButton
+            exporting={isExporting}
+            onExport={() => void handleExportCsv()}
+            onCancel={handleCancelExport}
+          />
         }
       />
 
