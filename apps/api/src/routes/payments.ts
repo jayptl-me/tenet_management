@@ -12,6 +12,7 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import { SAFE_TENANT_POPULATE_SELECT } from '../lib/safe-tenant-populate.js';
 import { Payment } from '../models/payment.js';
 import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
@@ -433,6 +434,7 @@ payments.get('/', authGuard, adminOnly, async (c) => {
       .limit(limit)
       .populate({
         path: 'tenantId',
+        select: SAFE_TENANT_POPULATE_SELECT,
         populate: [
           { path: 'userId', select: 'name email phone' },
           {
@@ -528,6 +530,7 @@ payments.get('/my', authGuard, tenantOnly, async (c) => {
     .sort({ createdAt: -1 } as Record<string, 1 | -1>)
     .populate({
       path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
       populate: [
         { path: 'userId', select: 'name email phone' },
         {
@@ -1401,7 +1404,9 @@ payments.post(
 function mapPayment(doc: Record<string, unknown>) {
   const tenantRaw = doc.tenantId;
   const tenant =
-    tenantRaw && typeof tenantRaw === 'object' ? (tenantRaw as Record<string, unknown>) : undefined;
+    tenantRaw && typeof tenantRaw === 'object' && '_id' in (tenantRaw as Record<string, unknown>)
+      ? (tenantRaw as Record<string, unknown>)
+      : undefined;
   const userRaw = tenant?.userId;
   const user =
     userRaw && typeof userRaw === 'object' ? (userRaw as Record<string, unknown>) : undefined;
@@ -1415,6 +1420,7 @@ function mapPayment(doc: Record<string, unknown>) {
 
   return {
     ...doc,
+    tenantId: tenant ? String(tenant._id ?? '') : tenantRaw ? String(tenantRaw) : undefined,
     tenant: tenant
       ? {
           _id: String(tenant._id ?? ''),
@@ -1453,14 +1459,17 @@ payments.get('/:id/receipt', authGuard, async (c) => {
   if (!id) return badRequest(c, 'Invalid payment ID');
 
   const paymentRaw = await (Payment.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
     .populate({
       path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
+      select: SAFE_TENANT_POPULATE_SELECT,
+      populate: [
+        { path: 'userId', select: 'name email phone' },
+        {
+          path: 'roomId',
+          select: 'roomNumber floor',
+          populate: { path: 'floor', select: 'label floorNumber' },
+        },
+      ],
     })
     .populate('invoiceId')
     .populate('voidedBy', 'name')
@@ -1519,14 +1528,17 @@ payments.get('/:id', authGuard, async (c) => {
   if (!id) return badRequest(c, 'Invalid payment ID');
 
   const paymentRaw = await (Payment.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
     .populate({
       path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
+      select: SAFE_TENANT_POPULATE_SELECT,
+      populate: [
+        { path: 'userId', select: 'name email phone' },
+        {
+          path: 'roomId',
+          select: 'roomNumber floor',
+          populate: { path: 'floor', select: 'label floorNumber' },
+        },
+      ],
     })
     .populate('invoiceId')
     .populate('voidedBy', 'name')
