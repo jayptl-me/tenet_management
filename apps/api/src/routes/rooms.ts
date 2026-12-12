@@ -313,6 +313,10 @@ router.get('/', authGuard, adminOnly, async (c) => {
   const sharingType = c.req.query('sharingType');
   const isActive = c.req.query('isActive');
   const roomNumber = c.req.query('roomNumber');
+  const includeOccupantCounts = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('occupantCounts');
 
   const filter: Record<string, unknown> = { archivedAt: null };
   if (floorId) filter.floorId = floorId;
@@ -422,6 +426,30 @@ router.get('/', authGuard, adminOnly, async (c) => {
       tenantNameMap.set(String(doc._id), name);
     }
   }
+  let occupantCountMap: Map<string, number> | null = null;
+  if (includeOccupantCounts) {
+    occupantCountMap = new Map<string, number>();
+    const roomObjIds = (data as unknown as Array<{ _id?: unknown }>)
+      .map((r) => String(r._id ?? ''))
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+    if (roomObjIds.length > 0) {
+      const occupantRows = (await Tenant.aggregate([
+        {
+          $match: {
+            roomId: { $in: roomObjIds },
+            isActive: true,
+            archivedAt: null,
+          },
+        },
+        { $group: { _id: '$roomId', count: { $sum: 1 } } },
+      ])) as Array<{ _id: unknown; count?: number }>;
+      for (const row of occupantRows) {
+        occupantCountMap.set(String(row._id), row.count ?? 0);
+      }
+    }
+  }
+
   const enriched = (data as unknown as Array<Record<string, unknown>>).map((room) => {
     const beds = (room.beds as Array<Record<string, unknown>> | undefined) ?? [];
     return {
@@ -430,6 +458,9 @@ router.get('/', authGuard, adminOnly, async (c) => {
         const tid = bed.tenantId ? String(bed.tenantId) : null;
         return { ...bed, tenantName: tid ? (tenantNameMap.get(tid) ?? null) : null };
       }),
+      ...(occupantCountMap
+        ? { activeOccupantCount: occupantCountMap.get(String(room._id)) ?? 0 }
+        : {}),
     };
   });
 
