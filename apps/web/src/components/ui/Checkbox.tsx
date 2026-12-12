@@ -99,7 +99,7 @@ export const CheckboxBox = forwardRef<HTMLInputElement, CheckboxBoxProps>(
           <span
             aria-hidden="true"
             data-mark="dash"
-            className="pointer-events-none absolute inset-0 m-auto h-[2px] w-2 rounded-[var(--radius-full)] bg-(--color-on-brand)"
+            className="pointer-events-none absolute inset-0 m-auto h-0.5 w-2 rounded-[var(--radius-full)] bg-(--color-on-brand)"
           />
         )}
       </span>
