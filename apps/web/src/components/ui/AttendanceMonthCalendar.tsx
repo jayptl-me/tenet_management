@@ -1,9 +1,15 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { clsx } from 'clsx';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { IAttendanceDayCounts } from '@pg/types';
+import { MonthCalendarGrid, formatAccessibleDate } from './MonthCalendarGrid';
+import {
+  ATTENDANCE_STATUS_META,
+  AttendanceStatusGlyph,
+  type AttendanceStatusKey,
+} from './StatusGlyphs';
 
 export type AttendanceDayMap = Record<string, IAttendanceDayCounts>;
 
@@ -19,7 +25,13 @@ interface AttendanceMonthCalendarProps {
   className?: string;
 }
 
-const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const ATTENDANCE_STATUS_ORDER: AttendanceStatusKey[] = [
+  'present',
+  'absent',
+  'on_leave',
+  'not_returned',
+  'pending_review',
+];
 
 function toLocalYmd(d: Date): string {
   const y = d.getFullYear();
@@ -35,7 +47,7 @@ function monthRange(year: number, month: number): { fromDate: string; toDate: st
   return { fromDate, toDate };
 }
 
-function dominantStatus(counts: IAttendanceDayCounts): string {
+function dominantStatus(counts: IAttendanceDayCounts): AttendanceStatusKey | 'unmarked' {
   if (counts.absent > 0) return 'absent';
   if (counts.not_returned > 0) return 'not_returned';
   if (counts.on_leave > 0) return 'on_leave';
@@ -44,39 +56,86 @@ function dominantStatus(counts: IAttendanceDayCounts): string {
   return 'unmarked';
 }
 
-function dayCellClass(status: string, isSelected: boolean): string {
+function activeStatuses(counts?: IAttendanceDayCounts): AttendanceStatusKey[] {
+  if (!counts) return [];
+  const list: AttendanceStatusKey[] = [];
+  if (counts.present > 0) list.push('present');
+  if (counts.absent > 0) list.push('absent');
+  if (counts.on_leave > 0) list.push('on_leave');
+  if (counts.not_returned > 0) list.push('not_returned');
+  if ((counts.pending_review ?? 0) > 0) list.push('pending_review');
+  return list;
+}
+
+export function buildAttendanceDayLabel(
+  ymd: string,
+  isToday: boolean,
+  counts?: IAttendanceDayCounts,
+): string {
+  const parts: string[] = [formatAccessibleDate(ymd)];
+  if (isToday) parts.push('Today');
+
+  if (!counts || counts.total === 0) {
+    parts.push('no attendance records');
+    return parts.join(', ');
+  }
+
+  const breakdowns: string[] = [];
+  if (counts.present > 0) breakdowns.push(`${counts.present} present`);
+  if (counts.absent > 0) breakdowns.push(`${counts.absent} absent`);
+  if (counts.on_leave > 0) breakdowns.push(`${counts.on_leave} on leave`);
+  if (counts.not_returned > 0) breakdowns.push(`${counts.not_returned} not returned`);
+  if ((counts.pending_review ?? 0) > 0) {
+    breakdowns.push(`${counts.pending_review} pending review`);
+  }
+
+  if (breakdowns.length > 0) {
+    parts.push(...breakdowns);
+  } else {
+    parts.push(`${counts.total} records`);
+  }
+  return parts.join(', ');
+}
+
+function dayCellClass(
+  status: AttendanceStatusKey | 'unmarked',
+  isSelected: boolean,
+  isToday: boolean,
+): string {
   const base =
-    'flex min-h-11 flex-col items-center justify-start rounded-[var(--radius-md)] border px-1 pt-1 pb-1.5 transition-colors';
-  const selected = isSelected ? ' ring-2 ring-(--color-brand-500) ring-offset-1' : '';
+    'flex min-h-12 flex-col items-center justify-between rounded-[var(--radius-md)] border px-1 py-1.5 transition-colors';
+  const selected = isSelected ? 'ring-2 ring-(--color-brand-500) ring-offset-1' : '';
+  if (isToday) {
+    return clsx(
+      base,
+      'border-(--color-brand-500) bg-(--color-card-bg) hover:bg-(--color-field-bg)',
+      selected,
+    );
+  }
   switch (status) {
-    case 'pending_review':
-      return clsx(
-        base,
-        'border-[color:var(--color-warning-300)] bg-[color:var(--color-warning-50)] hover:bg-[color:var(--color-warning-100)]',
-        selected,
-      );
-    case 'present':
-      return clsx(
-        base,
-        'border-(--color-success-300) bg-(--color-success-50) hover:bg-(--color-success-100)',
-        selected,
-      );
     case 'absent':
       return clsx(
         base,
-        'border-(--color-danger-300) bg-(--color-danger-50) hover:bg-(--color-danger-100)',
-        selected,
-      );
-    case 'on_leave':
-      return clsx(
-        base,
-        'border-(--color-brand-300) bg-(--color-brand-50) hover:bg-(--color-brand-100)',
+        'border-(--color-danger-300) bg-(--color-card-bg) hover:bg-(--color-danger-50)',
         selected,
       );
     case 'not_returned':
       return clsx(
         base,
-        'border-(--color-warning-300) bg-(--color-warning-50) hover:bg-(--color-warning-100)',
+        'border-(--color-warning-300) bg-(--color-card-bg) hover:bg-(--color-warning-50)',
+        selected,
+      );
+    case 'on_leave':
+    case 'pending_review':
+      return clsx(
+        base,
+        'border-(--color-brand-300) bg-(--color-card-bg) hover:bg-(--color-brand-50)',
+        selected,
+      );
+    case 'present':
+      return clsx(
+        base,
+        'border-(--color-success-300) bg-(--color-card-bg) hover:bg-(--color-success-50)',
         selected,
       );
     default:
@@ -86,15 +145,6 @@ function dayCellClass(status: string, isSelected: boolean): string {
         selected,
       );
   }
-}
-
-function statusDotClass(status: string): string {
-  if (status === 'present') return 'bg-(--color-success-500)';
-  if (status === 'pending_review') return 'bg-(--color-warning-400)';
-  if (status === 'absent') return 'bg-(--color-danger-500)';
-  if (status === 'on_leave') return 'bg-(--color-brand-500)';
-  if (status === 'not_returned') return 'bg-(--color-warning-500)';
-  return 'bg-(--color-surface-400)';
 }
 
 export function AttendanceMonthCalendar({
@@ -115,21 +165,6 @@ export function AttendanceMonthCalendar({
   const [month, setMonth] = useState(initialMonth ?? now.getMonth());
   const [localTodayYmd] = useState(() => toLocalYmd(new Date()));
   const todayYmd = today ?? localTodayYmd;
-
-  const cells = useMemo(() => {
-    const first = new Date(year, month, 1);
-    let startDow = first.getDay();
-    startDow = startDow === 0 ? 6 : startDow - 1;
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const list: Array<{ ymd: string; day: number; inMonth: boolean }> = [];
-    for (let i = 0; i < startDow; i++) list.push({ ymd: '', day: -1, inMonth: false });
-    for (let d = 1; d <= daysInMonth; d++) {
-      const ymd = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      list.push({ ymd, day: d, inMonth: true });
-    }
-    while (list.length % 7 !== 0) list.push({ ymd: '', day: -1, inMonth: false });
-    return list;
-  }, [year, month]);
 
   const monthLabel = new Date(year, month, 1).toLocaleDateString('en-IN', {
     month: 'long',
@@ -179,7 +214,7 @@ export function AttendanceMonthCalendar({
             aria-label="Previous month"
             className="rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-card-bg) p-1.5 text-(--color-text-secondary) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -194,97 +229,71 @@ export function AttendanceMonthCalendar({
             aria-label="Next month"
             className="rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-card-bg) p-1.5 text-(--color-text-secondary) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1" role="grid" aria-label="Attendance days">
-        {DAY_NAMES.map((d) => (
-          <p
-            key={d}
-            className="text-10 pb-1 text-center font-bold tracking-wider text-(--color-text-muted) uppercase"
-          >
-            {d}
-          </p>
-        ))}
-        {cells.map((cell, idx) => {
-          if (!cell.inMonth) {
-            return (
-              <div
-                key={`empty-${idx}`}
-                className="min-h-11 rounded-[var(--radius-md)] border border-transparent bg-transparent"
-              />
-            );
-          }
-          const counts = days[cell.ymd];
+      <MonthCalendarGrid
+        year={year}
+        month={month}
+        ariaLabel={`Attendance days for ${monthLabel}`}
+        todayYmd={todayYmd}
+        selectedDay={selectedDay}
+        onSelectDay={(ymd) => onSelectDay?.(selectedDay === ymd ? null : ymd)}
+        getDayAriaLabel={({ ymd, isToday }) => buildAttendanceDayLabel(ymd, isToday, days[ymd])}
+        getDayButtonClassName={({ ymd, isSelected, isToday }) => {
+          const counts = days[ymd];
           const status = counts ? dominantStatus(counts) : 'unmarked';
-          const isToday = cell.ymd === todayYmd;
-          const isSelected = selectedDay === cell.ymd;
-          const dots: string[] = [];
-          if (counts) {
-            if ((counts.pending_review ?? 0) > 0) dots.push('pending_review');
-            if (counts.present > 0) dots.push('present');
-            if (counts.absent > 0) dots.push('absent');
-            if (counts.on_leave > 0) dots.push('on_leave');
-            if (counts.not_returned > 0) dots.push('not_returned');
-          }
+          return dayCellClass(status, isSelected, isToday);
+        }}
+        renderDayContent={({ ymd, day, isToday }) => {
+          const counts = days[ymd];
+          const statuses = activeStatuses(counts);
           return (
-            <button
-              key={cell.ymd}
-              type="button"
-              role="gridcell"
-              aria-selected={isSelected}
-              aria-label={`${cell.ymd}${counts ? `, ${counts.total} records` : ', no records'}`}
-              onClick={() => onSelectDay?.(isSelected ? null : cell.ymd)}
-              className={dayCellClass(status, isSelected)}
-            >
+            <>
               <span
                 className={clsx(
-                  'text-11 flex h-5 w-5 items-center justify-center rounded-full font-bold',
+                  'text-11 flex h-5 w-5 items-center justify-center rounded-full font-mono font-bold tabular-nums',
                   isToday
                     ? 'bg-(--color-brand-solid) text-(--color-on-brand-solid)'
                     : 'text-(--color-text-primary)',
                 )}
               >
-                {cell.day}
+                {day}
               </span>
-              {dots.length > 0 && (
-                <span className="mt-1 flex items-center gap-0.5" aria-hidden>
-                  {dots.slice(0, 3).map((s) => (
-                    <span key={s} className={clsx('h-1.5 w-1.5 rounded-full', statusDotClass(s))} />
+              {statuses.length > 0 && (
+                <span
+                  className="mt-1 flex flex-wrap items-center justify-center gap-0.5"
+                  aria-hidden="true"
+                >
+                  {statuses.slice(0, 2).map((s) => (
+                    <AttendanceStatusGlyph key={s} status={s} className="h-3 w-3" />
                   ))}
-                  {counts && counts.total > 1 && (
-                    <span className="text-10 font-bold text-(--color-text-muted)">
+                  {counts && counts.total > 0 && (
+                    <span className="text-10 font-mono font-semibold text-(--color-text-muted) tabular-nums">
                       {counts.total}
                     </span>
                   )}
                 </span>
               )}
-            </button>
+            </>
           );
-        })}
-      </div>
+        }}
+      />
 
-      <div className="text-10 mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 font-semibold text-(--color-text-muted)">
+      <div className="text-10 mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--border-color) pt-2.5 font-semibold text-(--color-text-muted)">
+        {ATTENDANCE_STATUS_ORDER.map((status) => (
+          <span key={status} className="inline-flex items-center gap-1">
+            <AttendanceStatusGlyph status={status} className="h-3.5 w-3.5" />
+            {ATTENDANCE_STATUS_META[status].label}
+          </span>
+        ))}
         <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-(--color-success-500)" />
-          Present
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-(--color-danger-500)" />
-          Absent
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-(--color-brand-500)" />
-          On leave
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-(--color-warning-500)" />
-          Not returned
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-(--color-brand-500)" />
+          <span
+            aria-hidden="true"
+            className="inline-block h-3 w-3 rounded-full bg-(--color-brand-solid)"
+          />
           Today
         </span>
       </div>
