@@ -17,7 +17,12 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
-import { normalizeInPhone, isValidInPhone } from '@/lib/phone';
+import {
+  normalizePhone,
+  isValidPhone,
+  getRegionalPhonePlaceholder,
+  getRegionalPhoneError,
+} from '@/lib/phone';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
@@ -41,7 +46,7 @@ const schema = z.object({
   phone: z
     .string()
     .min(10, 'Phone is required')
-    .refine((v) => isValidInPhone(v), 'Must be a valid Indian mobile (+91...)'),
+    .refine((v) => isValidPhone(v), getRegionalPhoneError()),
   email: z.string().email('Email is required for guardian login'),
   relation: z.enum(['father', 'mother', 'guardian', 'other']),
 });
@@ -112,7 +117,7 @@ function NewGuardianForm() {
     const payload = {
       tenantId: data.tenantId,
       name: data.name.trim(),
-      phone: normalizeInPhone(data.phone),
+      phone: normalizePhone(data.phone),
       email: data.email.trim().toLowerCase(),
       relation: data.relation,
     };
@@ -223,7 +228,7 @@ function NewGuardianForm() {
                   />
                   <Input
                     label="Phone"
-                    placeholder="+919876543210"
+                    placeholder={getRegionalPhonePlaceholder()}
                     inputMode="tel"
                     error={err.phone?.message}
                     leftIcon={<Phone className="h-4 w-4" />}

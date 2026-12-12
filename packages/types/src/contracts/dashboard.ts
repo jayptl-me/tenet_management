@@ -153,7 +153,7 @@ export const DASHBOARD_CONTRACT: ModuleContract = {
       action: 'Read the meal feedback',
       operatorBelieves: 'the meal panel shows what the residents thought of the food',
       serverCommits:
-        'GET /dashboard/stats returns the average rating per meal for each of the last 14 days (apps/api/src/routes/dashboard.ts:437-463), and the panel draws those series and the mean of the days the residents rated. It does not render the shared meal ledger (apps/web/src/components/ui/MealFeedbackLedger.tsx), because that component writes a sentiment share, a week on week delta, a fallback score and three aspect tags that the server never sends (:35-42, :110-126, :142, :157).',
+        'GET /dashboard/stats returns the average rating per meal for each of the last 14 days (apps/api/src/routes/dashboard.ts:437-463), and the panel renders only those server-returned meal ratings and the mean of the days the residents rated, without fabricating sentiment shares, week-on-week deltas, fallback scores, or aspect tags that the server never sends.',
       mismatchSurfacedAt:
         'the meal panel shows only the series the server sent and names the window it covers',
       provenance: {
