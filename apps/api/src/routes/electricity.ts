@@ -320,6 +320,10 @@ electricity.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit, sort, order, skip } = parsePagination(c);
   const month = c.req.query('month');
   const status = c.req.query('status');
+  const includeLinkedInvoices = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('linkedInvoices');
 
   const filter: Record<string, unknown> = { archivedAt: null };
   if (month) filter.month = month;
@@ -339,9 +343,93 @@ electricity.get('/', authGuard, adminOnly, async (c) => {
     billCountDocs(safeFilter(filter)),
   ]);
 
+  const projected = await projectElectricityBillsForCaller(c.get('user'), data as unknown[]);
+
+  if (includeLinkedInvoices && projected.length > 0) {
+    const distributedBills = projected.filter((bill) => bill.status === 'distributed');
+    const distributedBillObjIds = distributedBills
+      .map((bill) => String(bill._id ?? ''))
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+
+    const roomNumberById = new Map<string, string>();
+    for (const bill of distributedBills) {
+      const entries = (bill.roomEntries as Array<Record<string, unknown>> | undefined) ?? [];
+      for (const entry of entries) {
+        const room = entry.roomId;
+        if (room && typeof room === 'object' && '_id' in room) {
+          const r = room as { _id?: unknown; roomNumber?: string };
+          if (r._id && r.roomNumber) {
+            roomNumberById.set(String(r._id), r.roomNumber);
+          }
+        }
+      }
+    }
+
+    const linkedByBillId = new Map<string, Array<Record<string, unknown>>>();
+    if (distributedBillObjIds.length > 0) {
+      const invoices = (await Invoice.find(
+        safeFilter({ electricityBillId: { $in: distributedBillObjIds } }),
+      )
+        .select(
+          '_id invoiceNumber tenantId electricityBillId electricityAmount totalAmount status dueDate',
+        )
+        .lean()) as unknown as Array<Record<string, unknown>>;
+
+      const tenantIds = Array.from(
+        new Set(invoices.map((inv) => String(inv.tenantId ?? '')).filter(Boolean)),
+      );
+      const tenantMap = new Map<string, Record<string, unknown>>();
+      if (tenantIds.length > 0) {
+        const tenants = (await Tenant.find(safeFilter({ _id: { $in: tenantIds } }))
+          .select('_id userId roomId')
+          .populate('userId', 'name phone')
+          .lean()) as unknown as Array<Record<string, unknown>>;
+        for (const t of tenants) {
+          tenantMap.set(String(t._id), t);
+        }
+      }
+
+      for (const inv of invoices) {
+        const billId = String(inv.electricityBillId ?? '');
+        if (!billId) continue;
+        const t = tenantMap.get(String(inv.tenantId));
+        const user = t?.userId as { name?: string; phone?: string } | undefined;
+        const tenantRoomId = t?.roomId ? String(t.roomId) : '';
+        const item = {
+          _id: String(inv._id),
+          invoiceNumber: inv.invoiceNumber,
+          tenantId: String(inv.tenantId),
+          tenantName: user?.name ?? 'Unknown',
+          tenantPhone: user?.phone ?? '',
+          roomNumber: roomNumberById.get(tenantRoomId) ?? '',
+          electricityAmount: inv.electricityAmount ?? 0,
+          totalAmount: inv.totalAmount ?? 0,
+          status: inv.status,
+          dueDate: inv.dueDate ? new Date(inv.dueDate as string | Date).toISOString() : undefined,
+        };
+        const list = linkedByBillId.get(billId);
+        if (list) list.push(item);
+        else linkedByBillId.set(billId, [item]);
+      }
+    }
+
+    const enriched = projected.map((bill) =>
+      bill.status === 'distributed'
+        ? { ...bill, linkedInvoices: linkedByBillId.get(String(bill._id)) ?? [] }
+        : bill,
+    );
+
+    return c.json({
+      success: true,
+      data: enriched,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    });
+  }
+
   return c.json({
     success: true,
-    data: await projectElectricityBillsForCaller(c.get('user'), data as unknown[]),
+    data: projected,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   });
 });
