@@ -1,6 +1,7 @@
 /**
  * Shared ResourceSelect label helpers so tenant/floor/room pickers never show bare IDs.
  */
+import { formatCurrency } from '@/lib/format';
 
 export function tenantLabel(item: {
   user?: { name?: string };
@@ -14,7 +15,7 @@ export function tenantLabel(item: {
 }
 
 export function tenantSublabel(item: { monthlyRent?: number }): string {
-  return item.monthlyRent != null ? `₹${item.monthlyRent}/mo` : '';
+  return item.monthlyRent != null ? `${formatCurrency(item.monthlyRent)}/mo` : '';
 }
 
 export function floorLabel(item: { label?: string; floorNumber?: number }): string {
@@ -36,6 +37,6 @@ export function roomLabel(item: {
 export function roomSublabel(item: { monthlyRent?: number; floor?: { label?: string } }): string {
   const parts: string[] = [];
   if (item.floor?.label) parts.push(item.floor.label);
-  if (item.monthlyRent != null) parts.push(`₹${item.monthlyRent}/mo`);
+  if (item.monthlyRent != null) parts.push(`${formatCurrency(item.monthlyRent)}/mo`);
   return parts.join(' · ');
 }

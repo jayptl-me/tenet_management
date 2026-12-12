@@ -181,6 +181,7 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
     data: {
       accessToken,
       refreshToken: newRefreshToken,
+      user: user.toPublicJSON(),
     },
   });
 });
