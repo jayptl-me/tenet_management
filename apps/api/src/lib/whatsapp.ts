@@ -1,4 +1,4 @@
-import { formatHumanDate, formatHumanMonth, formatMoneyINR } from './presentation.js';
+import { formatHumanMonth, formatMoneyINR } from './presentation.js';
 
 /**
  * Zero-dependency WhatsApp share URL builder.
@@ -43,60 +43,6 @@ export function formatInvoiceShareText(params: {
     `Pay via UPI: ${params.upiId}`,
     '',
     'Please submit your UTR reference after payment.',
-  ];
-  return lines.join('\n');
-}
-
-/**
- * Formats a generic payment reminder as WhatsApp share text.
- */
-export function formatPaymentReminderText(params: {
-  tenantName: string;
-  month: string;
-  amount: number;
-  dueDate: string;
-  upiId: string;
-}): string {
-  const lines = [
-    `Hello ${params.tenantName},`,
-    '',
-    `Reminder: Your payment of ${formatMoneyINR(params.amount)} for ${formatHumanMonth(params.month)} is due by ${formatHumanDate(params.dueDate)}.`,
-    '',
-    `Pay via UPI: ${params.upiId}`,
-    '',
-    'Please ignore if already paid.',
-  ];
-  return lines.join('\n');
-}
-
-/**
- * Formats an announcement or notice as WhatsApp share text.
- */
-export function formatAnnouncementText(params: {
-  title: string;
-  content: string;
-  pgName: string;
-}): string {
-  const lines = [`${params.pgName} - Announcement`, '', `${params.title}`, '', params.content];
-  return lines.join('\n');
-}
-
-/**
- * Formats an emergency alert for WhatsApp sharing.
- */
-export function formatEmergencyAlertText(params: {
-  title: string;
-  message: string;
-  pgName: string;
-}): string {
-  const lines = [
-    `URGENT - ${params.pgName}`,
-    '',
-    `${params.title}`,
-    '',
-    params.message,
-    '',
-    'Please acknowledge this message immediately.',
   ];
   return lines.join('\n');
 }
