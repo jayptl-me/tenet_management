@@ -44,10 +44,6 @@ function isTenantActiveInMonth(
   return outDate >= start;
 }
 
-// Invoice statuses that represent real billed demand. Drafts are working
-// copies and cancelled invoices are void, so both stay out of expected.
-const BILLABLE_INVOICE_STATUSES = ['sent', 'partial', 'paid', 'overdue'];
-
 // ── GET /dashboard/badges ────────────────────────────────
 // Shape shared with SSE event `badges-update` (broadcast-badges.ts)
 dashboard.get('/badges', authGuard, adminOnly, async (c) => {

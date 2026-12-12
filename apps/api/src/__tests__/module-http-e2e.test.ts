@@ -577,12 +577,13 @@ describe('Module HTTP e2e matrix (real routes)', () => {
         });
         const floorServices = ((floorList.json.data as Json | undefined)?.services as Json[]) ?? [];
         const wifi = floorServices.find((row) => row.serviceType === 'wifi');
+        const wifiCategories = wifi?.complaintCategories;
         log(
           'services',
           'resident complaint category truth',
           floorList.status === 200 &&
-            Array.isArray(wifi?.complaintCategories) &&
-            (wifi?.complaintCategories as unknown[]).includes('wifi'),
+            Array.isArray(wifiCategories) &&
+            wifiCategories.includes('wifi'),
           `status=${floorList.status}`,
         );
       }
