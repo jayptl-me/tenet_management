@@ -41,41 +41,6 @@ class _TenantAttendanceScreenState
         .toList();
   }
 
-  Map<String, List<Map<String, dynamic>>> get _groupedByMonth {
-    final map = <String, List<Map<String, dynamic>>>{};
-    for (final r in _filtered) {
-      final d = r['date']?.toString() ?? '';
-      final key = d.length >= 7 ? d.substring(0, 7) : 'unknown';
-      map.putIfAbsent(key, () => []).add(r);
-    }
-    final sortedKeys = map.keys.toList()..sort((a, b) => b.compareTo(a));
-    return {for (final k in sortedKeys) k: map[k]!};
-  }
-
-  String _monthLabel(String key) {
-    try {
-      final parts = key.split('-');
-      final dt = DateTime(int.parse(parts[0]), int.parse(parts[1]));
-      const months = [
-        'January',
-        'February',
-        'March',
-        'April',
-        'May',
-        'June',
-        'July',
-        'August',
-        'September',
-        'October',
-        'November',
-        'December'
-      ];
-      return '${months[dt.month - 1]} ${dt.year}';
-    } catch (_) {
-      return key;
-    }
-  }
-
   @override
   void initState() {
     super.initState();
@@ -464,17 +429,19 @@ class _TenantAttendanceScreenState
                               : () => setState(() => _statusFilter = null),
                         )
                       else
-                        ..._groupedByMonth.entries.expand((entry) => [
-                              Padding(
-                                padding:
-                                    const EdgeInsets.only(top: 12, bottom: 4),
-                                child: Text(_monthLabel(entry.key),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(
-                                            fontWeight: FontWeight.w800)),
-                              ),
+                        ...groupAttendanceByMonth(_filtered)
+                            .entries
+                            .expand((entry) => [
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                        top: 12, bottom: 4),
+                                    child: Text(formatMonthLabel(entry.key),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall
+                                            ?.copyWith(
+                                                fontWeight: FontWeight.w800)),
+                                  ),
                               ...entry.value.map((r) {
                                 final times = attendanceDisplayTimes(r);
                                 final nextDay = attendanceCheckoutIsNextDay(r)

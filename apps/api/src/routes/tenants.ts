@@ -4,7 +4,7 @@ import { z } from 'zod';
 import mongoose, { Schema } from 'mongoose';
 import crypto from 'node:crypto';
 import React from 'react';
-import ReactPDF from '@react-pdf/renderer';
+import ReactPDF, { renderToBuffer } from '@react-pdf/renderer';
 import { StatementPdf } from '../templates/StatementPdf.js';
 import { PoliceVerificationPdf } from '../templates/PoliceVerificationPdf.js';
 import {
@@ -31,6 +31,8 @@ import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { logger } from '../lib/logger.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
+import { statementDownloadLimiter } from '../middleware/rateLimiter.js';
+import { verifyStatementToken } from '../lib/jwt.js';
 import {
   parsePagination,
   parseId,
@@ -55,6 +57,18 @@ import {
 } from '../lib/tenant-documents.js';
 import { isOwnImageUrl } from '../lib/evidence-url.js';
 import { getPgUpiConfig } from '../lib/upi.js';
+import { AppConfig } from '../models/appConfig.js';
+import {
+  getActiveRegionalProfile,
+  validateRegionalPhone,
+  validateRegionalPostalCode,
+} from '../lib/regional.js';
+import {
+  ALL_IDENTITY_DOC_TYPES,
+  formatRegionalDate,
+  resolveRegionalProfile,
+  type IdentityDocType,
+} from '@pg/types';
 import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import {
   getInvoiceSettlement,
@@ -63,6 +77,13 @@ import {
   type InvoiceSettlement,
 } from '../services/payment-status.service.js';
 import { statementInvoiceRow, statementTotals } from '../services/statement.service.js';
+import {
+  dispatchCheckoutAlert,
+  dispatchReinstatementAlert,
+  dispatchStatementLinkResend,
+  dispatchStayUpdatedAlert,
+  resolveRequestOrigin,
+} from '../services/tenant-lifecycle-alerts.service.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -107,10 +128,7 @@ function withInvoiceMoneyFields(
 
 const emergencyContactSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number'),
+  phone: z.string().trim().min(7, 'Invalid phone number').max(20, 'Invalid phone number'),
   relation: z.string().trim().min(1).max(50),
 });
 
@@ -119,23 +137,13 @@ const addressSchema = z.strictObject({
   city: z.string().trim().max(100).optional(),
   district: z.string().trim().max(100).optional(),
   state: z.string().trim().max(100).optional(),
-  pincode: z
-    .string()
-    .trim()
-    .regex(/^\d{6}$/, 'Must be a 6-digit Indian PIN code')
-    .optional()
-    .or(z.literal('')),
+  pincode: z.string().trim().max(20).optional().or(z.literal('')),
   policeStation: z.string().trim().max(100).optional(),
 });
 
 const localReferenceSchema = z.strictObject({
   name: z.string().trim().max(100).optional(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format')
-    .optional()
-    .or(z.literal('')),
+  phone: z.string().trim().max(20).optional().or(z.literal('')),
   relation: z.string().trim().max(50).optional(),
   address: z.string().trim().max(250).optional(),
 });
@@ -163,14 +171,11 @@ const verificationProfileSchema = z.strictObject({
 const createTenantSchema = z.strictObject({
   name: z.string().trim().min(2).max(100),
   email: z.email().max(255).toLowerCase().trim(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format'),
+  phone: z.string().trim().min(7, 'Invalid phone number').max(20, 'Invalid phone number'),
   roomId: z.string().min(1, 'Room ID is required'),
   bedId: z.string().min(1, 'Bed ID is required'),
   moveInDate: z.iso.datetime('Must be ISO 8601 date string'),
-  monthlyRent: z.number().min(1000).max(50000),
+  monthlyRent: z.number().min(1).max(500000),
   depositPaid: z.number().min(0).optional(),
   emergencyContact: emergencyContactSchema.optional(),
   // No `aadhaarUrl` or `photoUrl` here on purpose. A tenant created with an
@@ -183,7 +188,7 @@ const createTenantSchema = z.strictObject({
 });
 
 const updateTenantSchema = z.strictObject({
-  monthlyRent: z.number().min(1000).max(50000).optional(),
+  monthlyRent: z.number().min(1).max(500000).optional(),
   depositPaid: z.number().min(0).optional(),
   bedId: z.enum(['A', 'B', 'C', 'D']).optional(),
   roomId: z.string().min(1).optional(),
@@ -197,7 +202,8 @@ const updateTenantSchema = z.strictObject({
       phone: z
         .string()
         .trim()
-        .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format')
+        .min(7, 'Invalid phone number')
+        .max(20, 'Invalid phone number')
         .optional(),
     })
     .optional(),
@@ -207,24 +213,82 @@ const updateTenantSchema = z.strictObject({
 
 const router = new Hono();
 
-/** Admin any tenant; tenant only own profile; all other roles 403. */
-async function assertAdminOrTenantOwner(c: Context, tenantId: string) {
+/**
+ * Admin any tenant; tenant only own profile; optionally active linked guardian
+ * (used for ward statement PDF access); all other roles 403.
+ */
+async function assertAdminOrTenantOwner(
+  c: Context,
+  tenantId: string,
+  options?: { allowLinkedGuardian?: boolean },
+) {
   const user = c.get('user');
   if (user?.role === 'admin') return null;
-  if (user?.role !== 'tenant') {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+  if (user?.role === 'tenant') {
+    const tenant = await Tenant.findById(tenantId).select('userId').lean();
+    if (!tenant) return notFound(c, 'Tenant');
+    if (String(tenant.userId) !== user.sub) {
+      return c.json(
+        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
+        403,
+      );
+    }
+    return null;
   }
-  const tenant = await Tenant.findById(tenantId).select('userId').lean();
-  if (!tenant) return notFound(c, 'Tenant');
-  if (String(tenant.userId) !== user.sub) {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+  if (user?.role === 'guardian' && options?.allowLinkedGuardian) {
+    const [linkedGuardian, activeUser] = await Promise.all([
+      Guardian.findOne(
+        safeFilter({
+          userId: user.sub,
+          tenantId,
+          isActive: true,
+          archivedAt: null,
+        }),
+      )
+        .select('_id')
+        .lean(),
+      User.findOne(safeFilter({ _id: user.sub, isActive: true }))
+        .select('_id')
+        .lean(),
+    ]);
+    if (!linkedGuardian || !activeUser) {
+      return c.json(
+        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
+        403,
+      );
+    }
+    return null;
   }
-  return null;
+  return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
 }
 
 // ── POST / — create tenant with full transaction (admin only)
 router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), async (c) => {
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+
+  body.phone = validateRegionalPhone(body.phone, regional, 'phone');
+  if (body.emergencyContact?.phone) {
+    body.emergencyContact.phone = validateRegionalPhone(
+      body.emergencyContact.phone,
+      regional,
+      'emergencyContact.phone',
+    );
+  }
+  if (body.verificationProfile?.permanentAddress?.pincode) {
+    validateRegionalPostalCode(
+      body.verificationProfile.permanentAddress.pincode,
+      regional,
+      'permanentAddress.pincode',
+    );
+  }
+  if (body.verificationProfile?.localReferences) {
+    for (const ref of body.verificationProfile.localReferences) {
+      if (ref.phone && ref.phone.trim()) {
+        ref.phone = validateRegionalPhone(ref.phone, regional, 'localReferences.phone');
+      }
+    }
+  }
 
   // Pre-check duplicate email/phone for friendly errors
   const [emailExists, phoneExists] = await Promise.all([
@@ -495,6 +559,46 @@ router.get('/', authGuard, adminOnly, async (c) => {
   });
 });
 
+// ── GET /statement.pdf — Public signed Statement of Account download (no Bearer token) ──
+router.get('/statement.pdf', statementDownloadLimiter, async (c) => {
+  const token = c.req.query('token')?.trim();
+  if (!token) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'INVALID_STATEMENT_TOKEN',
+          message: 'Missing or invalid statement download token.',
+        },
+      },
+      401,
+    );
+  }
+
+  let tenantId: string | null = null;
+  try {
+    const payload = await verifyStatementToken(token);
+    tenantId = parseId(payload.tenantId);
+  } catch {
+    tenantId = null;
+  }
+
+  if (!tenantId) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'INVALID_STATEMENT_TOKEN',
+          message: 'Invalid or expired statement download token.',
+        },
+      },
+      401,
+    );
+  }
+
+  return renderTenantStatementPdf(c, tenantId, { includeDrafts: false });
+});
+
 // ── GET /:id — single tenant (admin or self)
 router.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
@@ -523,6 +627,31 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+  if (body.user?.phone) {
+    body.user.phone = validateRegionalPhone(body.user.phone, regional, 'user.phone');
+  }
+  if (body.emergencyContact?.phone) {
+    body.emergencyContact.phone = validateRegionalPhone(
+      body.emergencyContact.phone,
+      regional,
+      'emergencyContact.phone',
+    );
+  }
+  if (body.verificationProfile?.permanentAddress?.pincode) {
+    validateRegionalPostalCode(
+      body.verificationProfile.permanentAddress.pincode,
+      regional,
+      'permanentAddress.pincode',
+    );
+  }
+  if (body.verificationProfile?.localReferences) {
+    for (const ref of body.verificationProfile.localReferences) {
+      if (ref.phone && ref.phone.trim()) {
+        ref.phone = validateRegionalPhone(ref.phone, regional, 'localReferences.phone');
+      }
+    }
+  }
   const adminId = c.get('user').sub;
 
   const tenant = await Tenant.findById(id);
@@ -530,8 +659,17 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
 
   const oldRoomId = String(tenant.roomId);
   const oldBedId = tenant.bedId;
-  const changingRoom = body.roomId && body.roomId !== String(tenant.roomId);
-  const changingBed = body.bedId && body.bedId !== tenant.bedId;
+  const oldMonthlyRent = tenant.monthlyRent;
+  const residentUserId = String(tenant.userId);
+  const changingRoom = Boolean(body.roomId && body.roomId !== String(tenant.roomId));
+  const changingBed = Boolean(body.bedId && body.bedId !== tenant.bedId);
+  const changingRent = body.monthlyRent !== undefined && body.monthlyRent !== oldMonthlyRent;
+  const oldRoomDoc =
+    changingRoom || changingBed
+      ? ((await Room.findById(oldRoomId).select('roomNumber').lean()) as {
+          roomNumber?: string;
+        } | null)
+      : null;
 
   // Inactive tenants must not occupy beds via transfer. Use reinstate (and optional
   // reassignment) instead of PUT room/bed mutations.
@@ -696,8 +834,8 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
       await sessionTenant.save({ session });
     });
 
-    // Write audit log for room/bed transfers (outside transaction — best-effort)
-    if (oldRoomId !== (body.roomId ?? oldRoomId) || oldBedId !== (body.bedId ?? oldBedId)) {
+    // Write audit log for room/bed transfers and monthly rent edits (outside transaction — best-effort)
+    if (changingRoom || changingBed) {
       try {
         const { writeAuditLog } = await import('../lib/write-audit-log.js');
         await writeAuditLog({
@@ -706,8 +844,8 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
           resource: 'tenant',
           resourceId: id,
           details: {
-            roomTransfer: oldRoomId !== (body.roomId ?? oldRoomId),
-            bedSwap: oldBedId !== (body.bedId ?? oldBedId),
+            roomTransfer: changingRoom,
+            bedSwap: changingBed,
             fromRoomId: oldRoomId,
             toRoomId: body.roomId ?? oldRoomId,
             fromBedId: oldBedId,
@@ -719,7 +857,44 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
       }
     }
 
+    if (changingRent) {
+      try {
+        const { writeAuditLog } = await import('../lib/write-audit-log.js');
+        await writeAuditLog({
+          userId: adminId,
+          action: 'update',
+          resource: 'tenant',
+          resourceId: id,
+          details: {
+            rentChange: true,
+            fromMonthlyRent: oldMonthlyRent,
+            toMonthlyRent: body.monthlyRent,
+          },
+        });
+      } catch {
+        // Non-fatal
+      }
+    }
+
     const populatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
+
+    if (changingRoom || changingBed || changingRent) {
+      const updatedRoom = (populatedTenant as { room?: { roomNumber?: string } } | null)?.room;
+      await dispatchStayUpdatedAlert({
+        tenantId: id,
+        residentUserId,
+        roomChanged: changingRoom,
+        bedChanged: changingBed,
+        rentChanged: changingRent,
+        fromRoomLabel: oldRoomDoc?.roomNumber,
+        toRoomLabel: updatedRoom?.roomNumber,
+        fromBedId: oldBedId,
+        toBedId: body.bedId ?? oldBedId,
+        fromMonthlyRent: oldMonthlyRent,
+        toMonthlyRent: body.monthlyRent,
+      });
+    }
+
     // Every tenant payload goes through the same redaction as GET /:id: this handler
     // used to return the stored `documents.photoUrl` (the legacy public URL) and the
     // document URLs verbatim.
@@ -816,6 +991,10 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
   }
 
   const session = await mongoose.startSession();
+  let checkoutResidentUserId = '';
+  let checkoutRoomNumber: string | undefined;
+  let checkoutDate: Date = new Date();
+  let activeGuardianUserIds: string[] = [];
 
   try {
     await session.withTransaction(async () => {
@@ -823,12 +1002,15 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
       if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
       if (!tenant.isActive) throw new AppError('Already checked out', 400, 'ALREADY_CHECKED_OUT');
 
-      tenant.moveOutDate = new Date();
+      checkoutResidentUserId = String(tenant.userId);
+      checkoutDate = new Date();
+      tenant.moveOutDate = checkoutDate;
       tenant.isActive = false;
       await tenant.save({ session });
 
       const room = await Room.findById(tenant.roomId).session(session);
       if (room) {
+        checkoutRoomNumber = room.roomNumber;
         const bed = room.beds.find((b) => b.bedId === tenant.bedId);
         if (bed) {
           bed.isOccupied = false;
@@ -850,13 +1032,19 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
       const guardians = await Guardian.find(safeFilter({ tenantId: id }))
         .session(session)
         .lean();
+      activeGuardianUserIds = [];
       for (const g of guardians) {
-        const gUserId = (g as { userId?: unknown }).userId;
-        await Guardian.findByIdAndUpdate(
-          (g as { _id?: unknown })._id as string,
-          { isActive: false },
-          { session },
-        );
+        const gDoc = g as {
+          _id?: unknown;
+          userId?: unknown;
+          isActive?: boolean;
+          archivedAt?: unknown;
+        };
+        const gUserId = gDoc.userId;
+        if (gDoc.isActive !== false && !gDoc.archivedAt && gUserId) {
+          activeGuardianUserIds.push(String(gUserId));
+        }
+        await Guardian.findByIdAndUpdate(gDoc._id as string, { isActive: false }, { session });
         if (gUserId) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           await (User as any).findByIdAndUpdate(String(gUserId), { isActive: false }, { session });
@@ -874,11 +1062,27 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
         resource: 'tenant',
         resourceId: id,
         details: {
-          checkoutDate: new Date(),
+          checkoutDate,
         },
       });
     } catch {
       // Non-fatal
+    }
+
+    if (checkoutResidentUserId) {
+      const origin = resolveRequestOrigin(
+        c.req.url,
+        c.req.header('x-forwarded-proto'),
+        c.req.header('x-forwarded-host'),
+      );
+      await dispatchCheckoutAlert({
+        tenantId: id,
+        residentUserId: checkoutResidentUserId,
+        activeGuardianUserIds,
+        roomLabel: checkoutRoomNumber ? `Room ${checkoutRoomNumber}` : undefined,
+        moveOutDate: checkoutDate,
+        origin,
+      });
     }
 
     const updatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
@@ -1004,6 +1208,25 @@ router.post(
         // Non-fatal
       }
 
+      if (updatedTenant) {
+        const reinstated = updatedTenant as unknown as {
+          userId?: unknown;
+          bedId?: string;
+          room?: { roomNumber?: string } | null;
+        };
+        const residentUserId = reinstated.userId ? String(reinstated.userId) : '';
+        if (residentUserId) {
+          await dispatchReinstatementAlert({
+            tenantId: id,
+            residentUserId,
+            roomLabel: reinstated.room?.roomNumber
+              ? `Room ${reinstated.room.roomNumber}`
+              : 'Assigned room',
+            bedId: reinstated.bedId ?? 'A',
+          });
+        }
+      }
+
       return c.json({ success: true, data: redactTenantPhoto(updatedTenant) });
     } catch (err: unknown) {
       console.error('REINSTATE_ERROR:', err);
@@ -1045,14 +1268,14 @@ async function handleKycUpload(
   const tenantId = String(tenant._id);
 
   try {
+    const regional = await getActiveRegionalProfile();
     const body = await c.req.parseBody();
-    const docType = (body?.docType as string) || 'aadhaar';
+    const docType = (body?.docType as string) || regional.defaultIdentityDocType;
 
-    const ALLOWED_DOC_TYPES = ['aadhaar', 'passport', 'voter_id', 'driving_license', 'photo'];
-    if (!ALLOWED_DOC_TYPES.includes(docType)) {
-      throw new ValidationError(
-        'docType must be "aadhaar", "passport", "voter_id", "driving_license", or "photo"',
-      );
+    const allowedDocTypes: string[] = [...regional.allowedIdentityDocTypes, 'photo'];
+    if (!allowedDocTypes.includes(docType)) {
+      const formattedList = allowedDocTypes.map((t) => `"${t}"`).join(', ');
+      throw new ValidationError(`docType must be one of: ${formattedList}`);
     }
 
     const file = body?.file as File | undefined;
@@ -1145,7 +1368,7 @@ async function handleKycUpload(
       // this unit removes or a raw private URL that does not open.
       docs.photoUrl = undefined;
     } else {
-      docs.idType = docType as 'aadhaar' | 'passport' | 'voter_id' | 'driving_license';
+      docs.idType = docType as IdentityDocType;
       docs.idUrl = result.secure_url;
       docs.idPublicId = result.public_id;
       if (idNumberMasked) {
@@ -1500,7 +1723,7 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
   const docType = c.req.param('docType');
   // Only the named slots exist. Without this, any unknown segment fell through to
   // the identity-document branch and returned a working signed link.
-  const DOC_TYPES = ['aadhaar', 'passport', 'voter_id', 'driving_license', 'id', 'photo'];
+  const DOC_TYPES: string[] = [...ALL_IDENTITY_DOC_TYPES, 'id', 'photo'];
   if (!DOC_TYPES.includes(docType)) return notFound(c, 'Identity document');
 
   const tenant = await Tenant.findById(id);
@@ -1607,10 +1830,11 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
     return c.redirect(signedUrl);
   }
 
+  const regionalForDoc = await getActiveRegionalProfile();
   return c.json({
     success: true,
     data: {
-      docType: tenant.documents?.idType || 'aadhaar',
+      docType: tenant.documents?.idType || regionalForDoc.defaultIdentityDocType,
       url: signedUrl,
       expiresInSeconds: 600,
       idNumberMasked: tenant.documents?.idNumberMasked,
@@ -1661,7 +1885,20 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
   const tenantUser = t.userId;
   const tenantRoom = t.roomId;
 
-  const upiConfig = await getPgUpiConfig();
+  const appConfigDoc = await AppConfig.findOne().lean();
+  const regional = resolveRegionalProfile(appConfigDoc?.regional);
+  const pgAddress = appConfigDoc?.address
+    ? [
+        appConfigDoc.address.line1,
+        appConfigDoc.address.line2,
+        appConfigDoc.address.city,
+        appConfigDoc.address.state,
+        appConfigDoc.address.pincode,
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : '';
+  const pgName = appConfigDoc?.pgName || 'PG Management';
 
   // A private photo is signed for this one-hour document; a legacy public photo
   // is left out rather than embedding a public URL in a generated PDF.
@@ -1675,7 +1912,8 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
       : undefined;
 
   const pdfProps = {
-    generatedOnLabel: new Date().toLocaleDateString('en-IN'),
+    generatedOnLabel: formatRegionalDate(new Date(), regional),
+    regional,
     tenant: {
       name: tenantUser?.name || 'Resident',
       phone: tenantUser?.phone || '',
@@ -1692,12 +1930,12 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
       photoUrl: photoUrl && isOwnImageUrl(photoUrl) ? photoUrl : undefined,
     },
     pg: {
-      name: upiConfig.upiPayeeName || 'Tenet PG Living',
-      address: '12th Main Road, Indiranagar, Bengaluru, Karnataka - 560038',
-      phone: '+919876543210',
-      email: 'admin@tenetpg.com',
-      ownerName: upiConfig.upiPayeeName || 'Property Manager',
-      policeStation: 'Indiranagar Police Station',
+      name: pgName,
+      address: pgAddress,
+      phone: appConfigDoc?.phone || '',
+      email: appConfigDoc?.email || '',
+      ownerName: appConfigDoc?.upiPayeeName || pgName,
+      policeStation: regional.localAuthority.authorityName || undefined,
     },
     profile: t.verificationProfile
       ? {
@@ -2031,7 +2269,8 @@ const selfProfileSchema = z.strictObject({
   phone: z
     .string()
     .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format')
+    .min(7, 'Invalid phone number')
+    .max(20, 'Invalid phone number')
     .optional(),
   emergencyContact: emergencyContactSchema.optional(),
 });
@@ -2049,6 +2288,17 @@ router.patch('/me/profile', authGuard, zValidator('json', selfProfileSchema), as
   }
 
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+  if (body.phone) {
+    body.phone = validateRegionalPhone(body.phone, regional, 'phone');
+  }
+  if (body.emergencyContact?.phone) {
+    body.emergencyContact.phone = validateRegionalPhone(
+      body.emergencyContact.phone,
+      regional,
+      'emergencyContact.phone',
+    );
+  }
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
   if (!tenant) return notFound(c, 'Tenant profile');
 
@@ -2281,14 +2531,12 @@ router.get('/:id/dues', authGuard, adminOnly, async (c) => {
   return c.json({ success: true, data });
 });
 
-// ── GET /:id/statement.pdf — Statement of Account (admin or tenant self) ──
-router.get('/:id/statement.pdf', authGuard, async (c) => {
-  const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
-
-  const denied = await assertAdminOrTenantOwner(c, id);
-  if (denied) return denied;
-
+// ── Shared Statement of Account PDF renderer ──
+async function renderTenantStatementPdf(
+  c: Context,
+  id: string,
+  options: { includeDrafts: boolean },
+) {
   const tenant = await Tenant.findById(id)
     .populate({ path: 'userId', select: 'name email phone' })
     .populate({
@@ -2301,15 +2549,14 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
 
   const tenantIdStr = String((tenant as { _id: unknown })._id);
 
-  const user = c.get('user');
-  const invoiceFilter =
-    user?.role === 'admin' ? { tenantId: id } : { tenantId: id, status: { $ne: 'draft' } };
+  const invoiceFilter = options.includeDrafts
+    ? { tenantId: id }
+    : { tenantId: id, status: { $ne: 'draft' } };
   const visibleInvoices = await Invoice.find(safeFilter(invoiceFilter)).select('_id').lean();
   const visibleInvoiceIds = visibleInvoices.map((invoice) => invoice._id);
-  const paymentFilter =
-    user?.role === 'admin'
-      ? { tenantId: id }
-      : { tenantId: id, invoiceId: { $in: visibleInvoiceIds } };
+  const paymentFilter = options.includeDrafts
+    ? { tenantId: id }
+    : { tenantId: id, invoiceId: { $in: visibleInvoiceIds } };
 
   const [invoices, payments, upiConfig] = await Promise.all([
     Invoice.find(safeFilter(invoiceFilter))
@@ -2384,11 +2631,7 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
   };
 
   try {
-    const pdfBuffer = await (
-      ReactPDF as never as {
-        renderToBuffer: (el: unknown) => Promise<Buffer>;
-      }
-    ).renderToBuffer(
+    const pdfBuffer = await (renderToBuffer as unknown as (el: unknown) => Promise<Buffer>)(
       React.createElement(StatementPdf as never, { statement, appConfig: upiConfig }),
     );
 
@@ -2410,6 +2653,63 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
       500,
     );
   }
+}
+
+// ── GET /:id/statement.pdf — Statement of Account (admin, tenant self, or active linked guardian) ──
+router.get('/:id/statement.pdf', authGuard, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid tenant ID');
+
+  const denied = await assertAdminOrTenantOwner(c, id, { allowLinkedGuardian: true });
+  if (denied) return denied;
+
+  const user = c.get('user');
+  return renderTenantStatementPdf(c, id, { includeDrafts: user?.role === 'admin' });
+});
+
+// ── POST /:id/statement-link — Regenerate and email a 30-day signed statement link (admin only) ──
+router.post('/:id/statement-link', authGuard, adminOnly, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid tenant ID');
+
+  const tenant = (await Tenant.findById(id).select('userId isActive').lean()) as {
+    userId?: unknown;
+    isActive?: boolean;
+  } | null;
+  if (!tenant) return notFound(c, 'Tenant');
+
+  const origin = resolveRequestOrigin(
+    c.req.url,
+    c.req.header('x-forwarded-proto'),
+    c.req.header('x-forwarded-host'),
+  );
+
+  const result = await dispatchStatementLinkResend({
+    tenantId: id,
+    residentUserId: String(tenant.userId ?? ''),
+    tenantIsActive: tenant.isActive === true,
+    origin,
+  });
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: c.get('user').sub,
+      action: 'export',
+      resource: 'tenant',
+      resourceId: id,
+      details: {
+        statementLinkIssued: true,
+        expiresInDays: result.expiresInDays,
+        recipientsSent: result.recipientsSent,
+        recipientsFallback: result.recipientsFallback,
+      },
+    });
+  } catch {
+    // Non-fatal
+  }
+
+  return c.json({ success: true, data: result });
 });
 
 // ── GET /:id/activity — aggregated tenant activity timeline

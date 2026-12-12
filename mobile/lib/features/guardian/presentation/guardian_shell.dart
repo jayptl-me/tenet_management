@@ -32,13 +32,19 @@ class GuardianShell extends ConsumerWidget {
         selectedIcon: Icon(Icons.event_busy),
         label: 'Leaves',
       ),
-      const NavigationDestination(
-        icon: Icon(Icons.campaign_outlined),
-        selectedIcon: Icon(Icons.campaign),
-        label: 'Notices',
-      ),
+      if (features.noticeBoardEnabled)
+        const NavigationDestination(
+          icon: Icon(Icons.campaign_outlined),
+          selectedIcon: Icon(Icons.campaign),
+          label: 'Notices',
+        ),
     ];
-    final branchMap = features.attendanceEnabled ? const [0, 1, 2, 3] : const [0, 2, 3];
+    final branchMap = <int>[
+      0,
+      if (features.attendanceEnabled) 1,
+      2,
+      if (features.noticeBoardEnabled) 3,
+    ];
     var selectedIndex = branchMap.indexOf(navigationShell.currentIndex);
     if (selectedIndex < 0) {
       selectedIndex = 0;
@@ -137,14 +143,15 @@ class GuardianShell extends ConsumerWidget {
                       navigationShell.goBranch(2);
                     },
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.campaign_outlined),
-                    title: const Text('Notices'),
-                    onTap: () {
-                      Navigator.pop(context);
-                      navigationShell.goBranch(3);
-                    },
-                  ),
+                  if (features.noticeBoardEnabled)
+                    ListTile(
+                      leading: const Icon(Icons.campaign_outlined),
+                      title: const Text('Notices'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        navigationShell.goBranch(3);
+                      },
+                    ),
                   ListTile(
                     leading: const Icon(Icons.person_outline),
                     title: const Text('My Profile'),
