@@ -1,5 +1,7 @@
-// Public-copy rules: docs/public-claims.md
 'use client';
+// Public-copy rules: docs/public-claims.md
+
+import { formatCurrency } from '@/lib/format';
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
@@ -31,7 +33,12 @@ import { motion } from 'motion/react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { normalizeInPhone } from '@/lib/phone';
+import {
+  normalizePhone,
+  getRegionalPhonePlaceholder,
+  isValidPhone,
+  getRegionalPhoneError,
+} from '@/lib/phone';
 import { fadeInUp, staggerContainer, fadeScaleIn } from '@/lib/animations';
 import type { IAppConfigPublic } from '@pg/types';
 
@@ -184,7 +191,7 @@ export default function LandingPage() {
   const subline =
     config?.landingHeroSubline ||
     'Safe, comfortable, and well-managed paying guest accommodations with transparent billing, real-time updates, and zero hassle.';
-  const phone = config?.phone || '+91 98765 43210';
+  const phone = config?.phone || getRegionalPhonePlaceholder();
   const email = config?.email || 'hello@pgmanagement.local';
   const address = config?.address || {
     line1: '123 Main Road',
@@ -224,10 +231,10 @@ export default function LandingPage() {
     const message = (form.elements.namedItem('message') as HTMLTextAreaElement).value;
     const sharingEl = form.elements.namedItem('preferredSharing') as HTMLSelectElement | null;
     const preferredSharing = (sharingEl?.value || '2') as '2' | '3' | '4' | 'single';
-    const phone = normalizeInPhone(phoneRaw);
+    const phone = normalizePhone(phoneRaw);
 
-    if (!/^\+91[6-9]\d{9}$/.test(phone)) {
-      setFormError('Please enter a valid 10-digit Indian mobile number.');
+    if (!isValidPhone(phone)) {
+      setFormError(getRegionalPhoneError());
       setIsSubmitting(false);
       return;
     }
@@ -539,7 +546,9 @@ export default function LandingPage() {
                     </p>
 
                     <div className="my-5">
-                      <span className="text-3xl font-bold tabular-nums">₹{price}</span>
+                      <span className="text-3xl font-bold tabular-nums">
+                        {formatCurrency(price)}
+                      </span>
                       <span className="text-13 font-medium text-(--color-text-muted)">
                         {' '}
                         / month
@@ -809,7 +818,7 @@ export default function LandingPage() {
                     label="Phone Number"
                     name="phone"
                     type="tel"
-                    placeholder="+91 98765 43210"
+                    placeholder={getRegionalPhonePlaceholder()}
                     required
                   />
                   <Input

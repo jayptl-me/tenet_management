@@ -1,4 +1,5 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { ALL_IDENTITY_DOC_TYPES, type IdentityDocType } from '@pg/types';
 
 export interface ITenantDocument extends Document {
   id: string;
@@ -14,7 +15,7 @@ export interface ITenantDocument extends Document {
   archivedBy?: Schema.Types.ObjectId | null;
   archiveReason?: string;
   documents: {
-    idType?: 'aadhaar' | 'passport' | 'voter_id' | 'driving_license';
+    idType?: IdentityDocType;
     idNumberMasked?: string;
     idUrl?: string;
     idPublicId?: string;
@@ -118,7 +119,7 @@ const tenantSchema = new Schema<ITenantDocument>(
     monthlyRent: {
       type: Number,
       required: [true, 'Monthly rent is required'],
-      min: [1000, 'Rent must be at least ₹1,000'],
+      min: [1000, 'Minimum monthly rent is 1,000'],
     },
     isActive: {
       type: Boolean,
@@ -130,7 +131,7 @@ const tenantSchema = new Schema<ITenantDocument>(
     documents: {
       idType: {
         type: String,
-        enum: ['aadhaar', 'passport', 'voter_id', 'driving_license'],
+        enum: [...ALL_IDENTITY_DOC_TYPES],
       },
       idNumberMasked: { type: String, trim: true },
       idUrl: { type: String },
@@ -177,7 +178,7 @@ const tenantSchema = new Schema<ITenantDocument>(
       name: { type: String, trim: true },
       phone: {
         type: String,
-        match: [/^\+91[6-9]\d{9}$/, 'Invalid Indian phone number'],
+        match: [/^\+[1-9]\d{6,14}$/, 'Invalid phone number (must be E.164 format)'],
       },
       relation: { type: String, trim: true },
     },

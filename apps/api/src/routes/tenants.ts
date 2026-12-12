@@ -54,6 +54,18 @@ import {
 } from '../lib/tenant-documents.js';
 import { isOwnImageUrl } from '../lib/evidence-url.js';
 import { getPgUpiConfig } from '../lib/upi.js';
+import { AppConfig } from '../models/appConfig.js';
+import {
+  getActiveRegionalProfile,
+  validateRegionalPhone,
+  validateRegionalPostalCode,
+} from '../lib/regional.js';
+import {
+  ALL_IDENTITY_DOC_TYPES,
+  formatRegionalDate,
+  resolveRegionalProfile,
+  type IdentityDocType,
+} from '@pg/types';
 import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import {
   getInvoiceSettlement,
@@ -106,10 +118,7 @@ function withInvoiceMoneyFields(
 
 const emergencyContactSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number'),
+  phone: z.string().trim().min(7, 'Invalid phone number').max(20, 'Invalid phone number'),
   relation: z.string().trim().min(1).max(50),
 });
 
@@ -118,23 +127,13 @@ const addressSchema = z.strictObject({
   city: z.string().trim().max(100).optional(),
   district: z.string().trim().max(100).optional(),
   state: z.string().trim().max(100).optional(),
-  pincode: z
-    .string()
-    .trim()
-    .regex(/^\d{6}$/, 'Must be a 6-digit Indian PIN code')
-    .optional()
-    .or(z.literal('')),
+  pincode: z.string().trim().max(20).optional().or(z.literal('')),
   policeStation: z.string().trim().max(100).optional(),
 });
 
 const localReferenceSchema = z.strictObject({
   name: z.string().trim().max(100).optional(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format')
-    .optional()
-    .or(z.literal('')),
+  phone: z.string().trim().max(20).optional().or(z.literal('')),
   relation: z.string().trim().max(50).optional(),
   address: z.string().trim().max(250).optional(),
 });
@@ -162,14 +161,11 @@ const verificationProfileSchema = z.strictObject({
 const createTenantSchema = z.strictObject({
   name: z.string().trim().min(2).max(100),
   email: z.email().max(255).toLowerCase().trim(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format'),
+  phone: z.string().trim().min(7, 'Invalid phone number').max(20, 'Invalid phone number'),
   roomId: z.string().min(1, 'Room ID is required'),
   bedId: z.string().min(1, 'Bed ID is required'),
   moveInDate: z.iso.datetime('Must be ISO 8601 date string'),
-  monthlyRent: z.number().min(1000).max(50000),
+  monthlyRent: z.number().min(1).max(500000),
   depositPaid: z.number().min(0).optional(),
   emergencyContact: emergencyContactSchema.optional(),
   // No `aadhaarUrl` or `photoUrl` here on purpose. A tenant created with an
@@ -182,7 +178,7 @@ const createTenantSchema = z.strictObject({
 });
 
 const updateTenantSchema = z.strictObject({
-  monthlyRent: z.number().min(1000).max(50000).optional(),
+  monthlyRent: z.number().min(1).max(500000).optional(),
   depositPaid: z.number().min(0).optional(),
   bedId: z.enum(['A', 'B', 'C', 'D']).optional(),
   roomId: z.string().min(1).optional(),
@@ -196,7 +192,8 @@ const updateTenantSchema = z.strictObject({
       phone: z
         .string()
         .trim()
-        .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format')
+        .min(7, 'Invalid phone number')
+        .max(20, 'Invalid phone number')
         .optional(),
     })
     .optional(),
@@ -224,6 +221,30 @@ async function assertAdminOrTenantOwner(c: Context, tenantId: string) {
 // ── POST / — create tenant with full transaction (admin only)
 router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), async (c) => {
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+
+  body.phone = validateRegionalPhone(body.phone, regional, 'phone');
+  if (body.emergencyContact?.phone) {
+    body.emergencyContact.phone = validateRegionalPhone(
+      body.emergencyContact.phone,
+      regional,
+      'emergencyContact.phone',
+    );
+  }
+  if (body.verificationProfile?.permanentAddress?.pincode) {
+    validateRegionalPostalCode(
+      body.verificationProfile.permanentAddress.pincode,
+      regional,
+      'permanentAddress.pincode',
+    );
+  }
+  if (body.verificationProfile?.localReferences) {
+    for (const ref of body.verificationProfile.localReferences) {
+      if (ref.phone && ref.phone.trim()) {
+        ref.phone = validateRegionalPhone(ref.phone, regional, 'localReferences.phone');
+      }
+    }
+  }
 
   // Pre-check duplicate email/phone for friendly errors
   const [emailExists, phoneExists] = await Promise.all([
@@ -526,6 +547,31 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
   if (!id) return badRequest(c, 'Invalid tenant ID');
 
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+  if (body.user?.phone) {
+    body.user.phone = validateRegionalPhone(body.user.phone, regional, 'user.phone');
+  }
+  if (body.emergencyContact?.phone) {
+    body.emergencyContact.phone = validateRegionalPhone(
+      body.emergencyContact.phone,
+      regional,
+      'emergencyContact.phone',
+    );
+  }
+  if (body.verificationProfile?.permanentAddress?.pincode) {
+    validateRegionalPostalCode(
+      body.verificationProfile.permanentAddress.pincode,
+      regional,
+      'permanentAddress.pincode',
+    );
+  }
+  if (body.verificationProfile?.localReferences) {
+    for (const ref of body.verificationProfile.localReferences) {
+      if (ref.phone && ref.phone.trim()) {
+        ref.phone = validateRegionalPhone(ref.phone, regional, 'localReferences.phone');
+      }
+    }
+  }
   const adminId = c.get('user').sub;
 
   const tenant = await Tenant.findById(id);
@@ -1048,14 +1094,14 @@ async function handleKycUpload(
   const tenantId = String(tenant._id);
 
   try {
+    const regional = await getActiveRegionalProfile();
     const body = await c.req.parseBody();
-    const docType = (body?.docType as string) || 'aadhaar';
+    const docType = (body?.docType as string) || regional.defaultIdentityDocType;
 
-    const ALLOWED_DOC_TYPES = ['aadhaar', 'passport', 'voter_id', 'driving_license', 'photo'];
-    if (!ALLOWED_DOC_TYPES.includes(docType)) {
-      throw new ValidationError(
-        'docType must be "aadhaar", "passport", "voter_id", "driving_license", or "photo"',
-      );
+    const allowedDocTypes: string[] = [...regional.allowedIdentityDocTypes, 'photo'];
+    if (!allowedDocTypes.includes(docType)) {
+      const formattedList = allowedDocTypes.map((t) => `"${t}"`).join(', ');
+      throw new ValidationError(`docType must be one of: ${formattedList}`);
     }
 
     const file = body?.file as File | undefined;
@@ -1148,7 +1194,7 @@ async function handleKycUpload(
       // this unit removes or a raw private URL that does not open.
       docs.photoUrl = undefined;
     } else {
-      docs.idType = docType as 'aadhaar' | 'passport' | 'voter_id' | 'driving_license';
+      docs.idType = docType as IdentityDocType;
       docs.idUrl = result.secure_url;
       docs.idPublicId = result.public_id;
       if (idNumberMasked) {
@@ -1503,7 +1549,7 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
   const docType = c.req.param('docType');
   // Only the named slots exist. Without this, any unknown segment fell through to
   // the identity-document branch and returned a working signed link.
-  const DOC_TYPES = ['aadhaar', 'passport', 'voter_id', 'driving_license', 'id', 'photo'];
+  const DOC_TYPES: string[] = [...ALL_IDENTITY_DOC_TYPES, 'id', 'photo'];
   if (!DOC_TYPES.includes(docType)) return notFound(c, 'Identity document');
 
   const tenant = await Tenant.findById(id);
@@ -1610,10 +1656,11 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
     return c.redirect(signedUrl);
   }
 
+  const regionalForDoc = await getActiveRegionalProfile();
   return c.json({
     success: true,
     data: {
-      docType: tenant.documents?.idType || 'aadhaar',
+      docType: tenant.documents?.idType || regionalForDoc.defaultIdentityDocType,
       url: signedUrl,
       expiresInSeconds: 600,
       idNumberMasked: tenant.documents?.idNumberMasked,
@@ -1664,7 +1711,20 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
   const tenantUser = t.userId;
   const tenantRoom = t.roomId;
 
-  const upiConfig = await getPgUpiConfig();
+  const appConfigDoc = await AppConfig.findOne().lean();
+  const regional = resolveRegionalProfile(appConfigDoc?.regional);
+  const pgAddress = appConfigDoc?.address
+    ? [
+        appConfigDoc.address.line1,
+        appConfigDoc.address.line2,
+        appConfigDoc.address.city,
+        appConfigDoc.address.state,
+        appConfigDoc.address.pincode,
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : '';
+  const pgName = appConfigDoc?.pgName || 'PG Management';
 
   // A private photo is signed for this one-hour document; a legacy public photo
   // is left out rather than embedding a public URL in a generated PDF.
@@ -1678,7 +1738,8 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
       : undefined;
 
   const pdfProps = {
-    generatedOnLabel: new Date().toLocaleDateString('en-IN'),
+    generatedOnLabel: formatRegionalDate(new Date(), regional),
+    regional,
     tenant: {
       name: tenantUser?.name || 'Resident',
       phone: tenantUser?.phone || '',
@@ -1695,12 +1756,12 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
       photoUrl: photoUrl && isOwnImageUrl(photoUrl) ? photoUrl : undefined,
     },
     pg: {
-      name: upiConfig.upiPayeeName || 'Tenet PG Living',
-      address: '12th Main Road, Indiranagar, Bengaluru, Karnataka - 560038',
-      phone: '+919876543210',
-      email: 'admin@tenetpg.com',
-      ownerName: upiConfig.upiPayeeName || 'Property Manager',
-      policeStation: 'Indiranagar Police Station',
+      name: pgName,
+      address: pgAddress,
+      phone: appConfigDoc?.phone || '',
+      email: appConfigDoc?.email || '',
+      ownerName: appConfigDoc?.upiPayeeName || pgName,
+      policeStation: regional.localAuthority.authorityName || undefined,
     },
     profile: t.verificationProfile
       ? {
@@ -2034,7 +2095,8 @@ const selfProfileSchema = z.strictObject({
   phone: z
     .string()
     .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format')
+    .min(7, 'Invalid phone number')
+    .max(20, 'Invalid phone number')
     .optional(),
   emergencyContact: emergencyContactSchema.optional(),
 });
@@ -2052,6 +2114,17 @@ router.patch('/me/profile', authGuard, zValidator('json', selfProfileSchema), as
   }
 
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+  if (body.phone) {
+    body.phone = validateRegionalPhone(body.phone, regional, 'phone');
+  }
+  if (body.emergencyContact?.phone) {
+    body.emergencyContact.phone = validateRegionalPhone(
+      body.emergencyContact.phone,
+      regional,
+      'emergencyContact.phone',
+    );
+  }
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
   if (!tenant) return notFound(c, 'Tenant profile');
 

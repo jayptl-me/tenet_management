@@ -1,5 +1,7 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { clsx } from 'clsx';
 import { Button } from '@/components/ui/Button';
 import { surfaceCardClass } from '@/lib/field-styles';
@@ -86,15 +88,6 @@ export interface PaymentReceiptContent {
   footerNote: string;
 }
 
-function formatCurrency(amount: number | null | undefined): string {
-  if (amount == null) return '₹0';
-  try {
-    return '₹' + amount.toLocaleString('en-IN');
-  } catch {
-    return '₹' + amount;
-  }
-}
-
 function formatMethod(method: string): string {
   return method.replace(/_/g, ' ');
 }
@@ -110,7 +103,7 @@ function formatStatusLabel(status: string): string {
 function formatDateTime(dateStr: string | null | undefined): string {
   if (!dateStr) return 'N/A';
   try {
-    return new Date(dateStr).toLocaleString('en-IN', {
+    return new Date(dateStr).toLocaleString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
