@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState } from 'react';
 import { BadgeCheck, Copy, Printer, Check } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -38,7 +39,7 @@ export function visitorPassCode(id: string): string {
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—';
   try {
-    return new Date(value).toLocaleString('en-IN', {
+    return new Date(value).toLocaleString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'short',
       hour: '2-digit',

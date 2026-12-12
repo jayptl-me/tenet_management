@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
 import { useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -580,7 +581,7 @@ export default function EditFloorPage() {
                 <span>Floor rent /mo:</span>
                 <span className="font-semibold text-(--color-text-primary)">
                   {stats
-                    ? `₹${stats.potentialRent.toLocaleString('en-IN')} · ${stats.rentBedCount ?? stats.totalBeds} bed rents`
+                    ? `${formatCurrency(stats.potentialRent)} · ${stats.rentBedCount ?? stats.totalBeds} bed rents`
                     : 'not reported'}
                 </span>
               </div>
