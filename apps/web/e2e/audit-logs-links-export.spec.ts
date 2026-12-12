@@ -208,14 +208,14 @@ test('renders record links, resourceId filter chip, unmasked details, and captur
   }
 });
 
-test('paginates CSV export at limit=100, logs recordCount, and warns on truncation', async ({
+test('streams CSV export via /exports/audit-logs with filters and notifies on row-cap truncation', async ({
   page,
 }) => {
-  const exportPagesRequested: Array<{ page: string | null; limit: string | null }> = [];
-  let loggedExportBody: Record<string, unknown> | null = null;
+  const exportRequests: URL[] = [];
+  let legacyLogExportCalls = 0;
 
   await page.route('**://localhost:8000/api/v1/audit-logs/log-export', async (route) => {
-    loggedExportBody = route.request().postDataJSON() as Record<string, unknown>;
+    legacyLogExportCalls += 1;
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -224,41 +224,6 @@ test('paginates CSV export at limit=100, logs recordCount, and warns on truncati
   });
 
   await page.route('**://localhost:8000/api/v1/audit-logs?*', async (route) => {
-    const url = new URL(route.request().url());
-    const limit = url.searchParams.get('limit');
-    const pageNum = Number(url.searchParams.get('page') ?? '1');
-
-    if (limit === '100') {
-      exportPagesRequested.push({ page: String(pageNum), limit });
-      // Simulate 250 rows across 3 pages, while meta.total reports 300 (50 remaining -> truncation warning)
-      const count = pageNum < 3 ? 100 : 50;
-      const batch = Array.from({ length: count }, (_, idx) => ({
-        _id: `export-${pageNum}-${idx}`,
-        userId: {
-          _id: 'admin-001',
-          name: 'Super Admin',
-          email: 'admin@sunrisepg.in',
-          role: 'admin',
-        },
-        action: 'update',
-        resource: 'tenant',
-        resourceId: TENANT_ID,
-        details: { idx },
-        ip: '10.0.0.12',
-        timestamp: '2026-12-10T10:30:00.000Z',
-      }));
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          data: batch,
-          meta: { total: 300, page: pageNum, limit: 100, totalPages: 3 },
-        }),
-      });
-      return;
-    }
-
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -270,25 +235,49 @@ test('paginates CSV export at limit=100, logs recordCount, and warns on truncati
     });
   });
 
+  await page.route('**://localhost:8000/api/v1/exports/audit-logs?*', async (route) => {
+    exportRequests.push(new URL(route.request().url()));
+    const csvBody = [
+      'Timestamp,Action,Resource,Resource ID,User Name,User Email,Role,IP Address,Details JSON',
+      `2026-12-10T10:30:00.000Z,update,tenant,${TENANT_ID},Super Admin,admin@sunrisepg.in,admin,10.0.0.12,"{}"`,
+    ].join('\r\n');
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/csv; charset=utf-8',
+      headers: {
+        'Content-Disposition': 'attachment; filename="audit-logs_2026-12-10.csv"',
+        'X-Export-Row-Count': '250',
+        'X-Export-Truncated': 'true',
+        'X-Export-Limit': '250',
+        'Access-Control-Expose-Headers':
+          'Content-Disposition, X-Export-Row-Count, X-Export-Truncated, X-Export-Limit',
+      },
+      body: `\uFEFF${csvBody}\r\n`,
+    });
+  });
+
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/audit-logs', { waitUntil: 'domcontentloaded' });
+  await page.goto(`/audit-logs?resource=floor&resourceId=${FLOOR_ID}`, {
+    waitUntil: 'domcontentloaded',
+  });
   await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export CSV' }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/^audit-logs-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(download.suggestedFilename()).toBe('audit-logs_2026-12-10.csv');
 
-  expect(exportPagesRequested).toEqual([
-    { page: '1', limit: '100' },
-    { page: '2', limit: '100' },
-    { page: '3', limit: '100' },
-  ]);
+  expect(exportRequests).toHaveLength(1);
+  expect(exportRequests[0]?.searchParams.get('profile')).toBe('summary');
+  expect(exportRequests[0]?.searchParams.get('resource')).toBe('floor');
+  expect(exportRequests[0]?.searchParams.get('resourceId')).toBe(FLOOR_ID);
+  expect(exportRequests[0]?.searchParams.has('page')).toBe(false);
+  expect(exportRequests[0]?.searchParams.has('limit')).toBe(false);
 
-  await expect(page.getByText(/Exported 250 of 300 matching audit rows/)).toBeVisible();
-  expect(loggedExportBody).toEqual({
-    resource: 'audit_logs',
-    recordCount: 250,
-    format: 'csv',
-  });
+  await expect(
+    page.getByText(
+      /Exported 250 audit logs \(capped at the 250-row limit\)\. Narrow the filters to export the remaining rows\./,
+    ),
+  ).toBeVisible();
+  expect(legacyLogExportCalls).toBe(0);
 });
