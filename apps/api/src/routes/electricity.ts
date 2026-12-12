@@ -283,7 +283,7 @@ const roomReadingSchema = z.strictObject({
 const createBillSchema = z.strictObject({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Month must be YYYY-MM format'),
   totalBillAmount: z.number().min(0, 'Total bill amount cannot be negative'),
-  billImageUrl: z.string().url().optional(),
+  billImageUrl: z.url().optional(),
   varianceReason: z.string().trim().max(500).optional(),
   roomEntries: z.array(roomReadingSchema).min(1, 'At least one room entry is required'),
   notes: z.string().max(500).optional(),

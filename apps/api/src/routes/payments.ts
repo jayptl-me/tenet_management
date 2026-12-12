@@ -275,7 +275,7 @@ export const offlinePaymentSchema = z.strictObject({
     .multipleOf(0.01, 'Amount can have at most two decimal places'),
   method: z.enum(['cash', 'bank_transfer', 'other', 'upi']),
   type: z.enum(['rent', 'electricity', 'deposit', 'laundry', 'other']).optional(),
-  paidAt: z.string().datetime('Must be ISO 8601 date string'),
+  paidAt: z.iso.datetime('Must be ISO 8601 date string'),
   notes: z.string().max(500).optional(),
   /**
    * The balance the operator was SHOWN when they typed the amount, as the
