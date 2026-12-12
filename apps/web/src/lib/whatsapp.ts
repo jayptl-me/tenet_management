@@ -6,15 +6,3 @@ export function generateWhatsAppUrl(phone: string, text: string): string {
 export function copyToClipboard(text: string): Promise<void> {
   return navigator.clipboard.writeText(text);
 }
-
-/**
- * Opens WhatsApp with a pre-filled message, or copies the text if WhatsApp is unavailable.
- */
-export async function shareViaWhatsApp(phone: string, text: string): Promise<void> {
-  const url = generateWhatsAppUrl(phone, text);
-  try {
-    window.open(url, '_blank', 'noopener,noreferrer');
-  } catch {
-    await copyToClipboard(text);
-  }
-}
