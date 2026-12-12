@@ -25,6 +25,7 @@ import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { todayInTZ } from '../lib/dates.js';
 import { buildDuesSummary } from './tenants.js';
+import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -40,10 +41,7 @@ const guardianCreate = Guardian.create.bind(Guardian) as unknown as CreateArrFn;
 const createGuardianSchema = z.strictObject({
   tenantId: z.string().min(1, 'Tenant ID is required'),
   name: z.string().trim().min(1, 'Name is required').max(100),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number'),
+  phone: z.string().trim().min(7, 'Invalid phone number').max(20, 'Invalid phone number'),
   /** Required so the guardian User can log in and reset password. */
   email: z.email().max(255).toLowerCase().trim(),
   relation: z.enum(['father', 'mother', 'guardian', 'other']),
@@ -54,7 +52,8 @@ const updateGuardianSchema = z.strictObject({
   phone: z
     .string()
     .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number')
+    .min(7, 'Invalid phone number')
+    .max(20, 'Invalid phone number')
     .optional(),
   email: z.email().max(255).toLowerCase().trim().optional(),
   relation: z.enum(['father', 'mother', 'guardian', 'other']).optional(),
@@ -136,6 +135,8 @@ guardians.use('/me/*', requireFeature('guardianPortalEnabled'));
 // ── POST /guardians — create guardian (admin only) ──────
 guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchema), async (c) => {
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+  body.phone = validateRegionalPhone(body.phone, regional, 'phone');
   // Plain temporary password — User pre-save hashes passwordHash field
   const temporaryPassword = crypto.randomBytes(4).toString('hex') + 'A1!';
   const session = await mongoose.startSession();
@@ -600,6 +601,10 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
   if (!id) return badRequest(c, 'Invalid guardian ID');
 
   const body = c.req.valid('json');
+  if (body.phone !== undefined) {
+    const regional = await getActiveRegionalProfile();
+    body.phone = validateRegionalPhone(body.phone, regional, 'phone');
+  }
   const previous = (await Guardian.findById(id).select('isActive').lean()) as {
     isActive?: boolean;
   } | null;

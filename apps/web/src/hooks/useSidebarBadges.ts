@@ -20,16 +20,27 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/a
 
 export function useSidebarBadges(): SidebarBadges {
   const [badges, setBadges] = useState<SidebarBadges>(empty);
+  const hasAccessToken = useAuthStore((s) => Boolean(s.accessToken));
   const accessToken = useAuthStore((s) => s.accessToken);
 
   useEffect(() => {
-    // Initial fetch
+    if (!hasAccessToken) return;
+
+    let cancelled = false;
     api
       .get('dashboard/badges')
       .json<{ success: boolean; data: SidebarBadges }>()
-      .then((res) => setBadges(res.data))
+      .then((res) => {
+        if (!cancelled) setBadges(res.data);
+      })
       .catch(() => {});
 
+    return () => {
+      cancelled = true;
+    };
+  }, [hasAccessToken]);
+
+  useEffect(() => {
     // SSE for live updates — needs auth token as query param (EventSource doesn't support custom headers)
     if (!accessToken) return;
     const url = `${API_BASE_URL.replace(/\/api\/v1\/?$/, '')}/api/v1/sse/admin?token=${encodeURIComponent(accessToken)}`;
@@ -55,5 +66,5 @@ export function useSidebarBadges(): SidebarBadges {
     return () => eventSource.close();
   }, [accessToken]);
 
-  return badges;
+  return hasAccessToken ? badges : empty;
 }
