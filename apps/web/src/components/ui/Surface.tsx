@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import { fadeScaleIn } from '@/lib/animations';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 
-export type SurfaceVariant = 'card' | 'nested' | 'ghost' | 'glass';
+export type SurfaceVariant = 'card' | 'nested' | 'ghost';
 
 export interface SurfaceProps {
   children: React.ReactNode;
@@ -16,12 +16,10 @@ export interface SurfaceProps {
   padding?: 'none' | 'sm' | 'md' | 'lg';
 }
 
-// Deprecated: glass maps to ghost internally so existing callers keep working.
 const variantStyles: Record<SurfaceVariant, string> = {
   card: surfaceCardClass,
   nested: surfaceNestedClass,
   ghost: 'rounded-[var(--radius-xl)] bg-transparent',
-  glass: 'rounded-[var(--radius-xl)] bg-transparent',
 };
 
 const paddingStyles: Record<NonNullable<SurfaceProps['padding']>, string> = {

@@ -8,8 +8,7 @@ import { transitions } from '@/lib/motion-timing';
 
 // ── Types ──────────────────────────────────────────────
 
-type ButtonVariant =
-  'primary' | 'secondary' | 'danger' | 'ghost' | 'outline' | 'glass' | 'hero' | 'muted';
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'outline' | 'hero' | 'muted';
 type ButtonSize = 'xs' | 'sm' | 'md' | 'lg' | 'icon';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -58,14 +57,6 @@ const variantStyles: Record<ButtonVariant, string> = {
     focusRing,
   ].join(' '),
   outline: [
-    'bg-(--color-card-bg) text-(--color-text-primary)',
-    'border border-(--border-color)',
-    'hover:bg-(--color-field-bg) hover:border-(--color-brand-400)',
-    'active:bg-(--color-field-bg-hover) active:scale-[0.98]',
-    focusRing,
-  ].join(' '),
-  // Deprecated: glass maps to outline internally so existing callers keep working.
-  glass: [
     'bg-(--color-card-bg) text-(--color-text-primary)',
     'border border-(--border-color)',
     'hover:bg-(--color-field-bg) hover:border-(--color-brand-400)',
