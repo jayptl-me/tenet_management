@@ -243,10 +243,6 @@ export function buildGuardianFilter(c: Context): {
 } {
   const search = c.req.query('search');
   const tenantIdQ = c.req.query('tenantId');
-  const includeWardDues = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('wardDues');
 
   const filter: Record<string, unknown> = { archivedAt: null };
   if (search) {
@@ -265,6 +261,10 @@ export function buildGuardianFilter(c: Context): {
 guardians.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
   const { filter } = buildGuardianFilter(c);
+  const includeWardDues = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('wardDues');
 
   const skip = (page - 1) * limit;
 

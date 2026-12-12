@@ -314,10 +314,6 @@ export function buildRoomFilter(c: Context): {
   const sharingType = c.req.query('sharingType');
   const isActive = c.req.query('isActive');
   const roomNumber = c.req.query('roomNumber');
-  const includeOccupantCounts = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('occupantCounts');
 
   const filter: Record<string, unknown> = { archivedAt: null };
   if (floorId) filter.floorId = floorId;
@@ -332,6 +328,10 @@ export function buildRoomFilter(c: Context): {
 router.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
   const { filter } = buildRoomFilter(c);
+  const includeOccupantCounts = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('occupantCounts');
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const orderParam = c.req.query('order') ?? 'desc';
