@@ -1,0 +1,8 @@
+branch: stitch/guard-local-cors-defaults-jm0-a8dafe54-b0bd-4309-ac14-9b8d77f17097
+head: 00c65e699b687ba1749a34d700a6c1859b3a593c
+base: 764cd2b422d1f7dc84f7e0e2b0691ada1f395377 (origin/dj/features after dashboard landing)
+merge-tree: git merge-tree --write-tree origin/dj/features <head> exit=0 (no conflicts)
+proof: cd apps/api && bunx vitest run src/__tests__/cors-origins.test.ts -> Test Files 1 passed (1), Tests 5 passed (5); vitest exit=0
+proof2: cd apps/api && bunx tsc --noEmit -> typecheck exit=0
+visual: NOT RUN - API-only change (apps/api/src/lib/cors-origins.ts + test), no screen surface; no capture faked.
+verdict: MERGE (slices/tenet_management.md row 18; lead re-verified at exact head)
