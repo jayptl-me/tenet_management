@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
@@ -162,23 +162,25 @@ async function notifyAssetOutOfService(asset: {
   }
 }
 
-// ── GET /assets ─────────────────────────────────────────
-assets.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit, skip } = parsePagination(c);
+export function buildAssetFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const category = c.req.query('category');
   const status = c.req.query('status');
   const search = c.req.query('search');
+  const view = c.req.query('view');
 
   const filter: Record<string, unknown> = { archivedAt: null };
   if (category) {
     if (!['furniture', 'appliance', 'electronics', 'cleaning', 'other'].includes(category)) {
-      return badRequest(c, 'Invalid category filter', 'INVALID_CATEGORY');
+      badRequest(c, 'Invalid category filter', 'INVALID_CATEGORY');
     }
     filter.category = category;
   }
   if (status) {
     if (!['available', 'in_use', 'under_maintenance', 'damaged', 'retired'].includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
@@ -186,6 +188,24 @@ assets.get('/', authGuard, adminOnly, async (c) => {
   if (searchRegex) {
     filter.$or = [{ name: searchRegex }, { location: searchRegex }, { notes: searchRegex }];
   }
+  if (view === 'low') {
+    filter.lowStockThreshold = { $gt: 0 };
+    filter.$expr = { $lte: ['$quantity', '$lowStockThreshold'] };
+  } else if (view === 'service' || view === 'due') {
+    const thirtyDaysFromNow = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    filter.nextServiceDate = { $ne: null, $lte: thirtyDaysFromNow };
+    if (!status) {
+      filter.status = { $ne: 'retired' };
+    }
+  }
+
+  return { filter };
+}
+
+// ── GET /assets ─────────────────────────────────────────
+assets.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit, skip } = parsePagination(c);
+  const { filter } = buildAssetFilter(c);
 
   const [data, total] = await Promise.all([
     Asset.find(filter)

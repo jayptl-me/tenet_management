@@ -1,13 +1,15 @@
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { resolveAuditConfig } from './config.mjs';
 
 const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
   '@playwright/test',
 );
-export const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
-export const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
-export const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
+const auditConfig = resolveAuditConfig();
+export const API = auditConfig.apiBaseUrl;
+export const WEB = auditConfig.webBaseUrl;
+export const OUT = auditConfig.captureDir;
 export const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
 export const adminPassword = process.env.ADMIN_PASSWORD ?? 'Admin@123456';
 mkdirSync(OUT, { recursive: true });
