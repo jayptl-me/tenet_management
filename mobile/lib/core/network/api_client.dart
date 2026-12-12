@@ -134,6 +134,25 @@ class ApiClient {
     }
   }
 
+  Future<T> getJsonWithMeta<T>(
+    String path, {
+    Map<String, dynamic>? query,
+    required T Function(dynamic data, Map<String, dynamic> meta) parse,
+  }) async {
+    try {
+      final res = await _dio.get(_normalizePath(path), queryParameters: query);
+      final body = res.data;
+      final unwrapped = _unwrap(body);
+      final rawMeta = body is Map ? body['meta'] : null;
+      final meta = rawMeta is Map
+          ? Map<String, dynamic>.from(rawMeta)
+          : const <String, dynamic>{};
+      return parse(unwrapped, meta);
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
   Future<T> postJson<T>(
     String path, {
     Object? body,

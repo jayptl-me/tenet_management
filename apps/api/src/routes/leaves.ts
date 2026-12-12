@@ -181,7 +181,9 @@ interface LeaveDecisionNotice {
 
 async function notifyLeaveDecision(notice: LeaveDecisionNotice): Promise<void> {
   try {
-    const tenantRaw = await Tenant.findById(notice.tenantId).select('userId').lean();
+    const tenantRaw = await Tenant.findById(notice.tenantId)
+      .select('userId verificationProfile privacy')
+      .lean();
     const userId = (tenantRaw as { userId?: unknown } | null)?.userId;
     if (!tenantRaw || !userId) {
       logger.warn(
@@ -194,6 +196,12 @@ async function notifyLeaveDecision(notice: LeaveDecisionNotice): Promise<void> {
     const reason = notice.decisionReason?.trim();
     const fromDate = formatHumanDate(notice.fromDate);
     const toDate = formatHumanDate(notice.toDate);
+    const title =
+      notice.outcome === 'approved'
+        ? 'Leave approved'
+        : notice.outcome === 'rejected'
+          ? 'Leave rejected'
+          : 'Leave cancelled';
     const body =
       notice.outcome === 'approved'
         ? `Your leave from ${fromDate} to ${toDate} (${notice.leaveReason}) was approved.` +
@@ -207,16 +215,57 @@ async function notifyLeaveDecision(notice: LeaveDecisionNotice): Promise<void> {
     await createNotification({
       targetType: 'individual',
       targetIds: [String(userId)],
-      title:
-        notice.outcome === 'approved'
-          ? 'Leave approved'
-          : notice.outcome === 'rejected'
-            ? 'Leave rejected'
-            : 'Leave cancelled',
+      title,
       body,
       type: 'service_update',
       data: { leaveId: notice.leaveId, status: notice.outcome },
     });
+
+    // Notify active linked guardians according to ward age and leave-sharing consent.
+    // Never include private adminNotes or hidden leave reasons in guardian notifications.
+    try {
+      const sharingLevel = guardianLeaveSharingLevel(
+        tenantRaw as unknown as Record<string, unknown>,
+      );
+      if (sharingLevel === 'full' || sharingLevel === 'dates_status') {
+        const activeGuardians = await Guardian.find(
+          safeFilter({ tenantId: notice.tenantId, isActive: true }),
+        )
+          .select('userId')
+          .lean();
+        const guardianUserIds = (activeGuardians as Array<{ userId?: unknown }>)
+          .map((g) => (g.userId ? String(g.userId) : ''))
+          .filter(Boolean);
+
+        if (guardianUserIds.length > 0) {
+          const reasonPart =
+            sharingLevel === 'full' && notice.leaveReason.trim().length > 0
+              ? ` (${notice.leaveReason.trim()})`
+              : '';
+          const guardianBody =
+            notice.outcome === 'approved'
+              ? `Your ward's leave from ${fromDate} to ${toDate}${reasonPart} was approved.`
+              : notice.outcome === 'rejected'
+                ? `Your ward's leave from ${fromDate} to ${toDate}${reasonPart} was rejected.`
+                : `Your ward's leave from ${fromDate} to ${toDate}${reasonPart} was cancelled` +
+                  (notice.cancelledByOffice ? ' by the PG office.' : '.');
+
+          await createNotification({
+            targetType: 'individual',
+            targetIds: guardianUserIds,
+            title: `Ward ${title.toLowerCase()}`,
+            body: guardianBody,
+            type: 'service_update',
+            data: { leaveId: notice.leaveId, status: notice.outcome, sharingLevel },
+          });
+        }
+      }
+    } catch (guardianErr) {
+      logger.error(
+        { err: guardianErr, leaveId: notice.leaveId },
+        'Failed to notify guardian of leave decision',
+      );
+    }
   } catch (err) {
     logger.error({ err, leaveId: notice.leaveId }, 'Failed to notify tenant of leave decision');
   }

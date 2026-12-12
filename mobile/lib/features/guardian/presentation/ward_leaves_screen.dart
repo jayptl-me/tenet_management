@@ -19,6 +19,8 @@ class _GuardianLeavesScreenState extends ConsumerState<GuardianLeavesScreen> {
   String? _error;
   bool _featureDisabled = false;
   List<Map<String, dynamic>> _rows = [];
+  String? _sharingLevel;
+  String? _metaMessage;
 
   @override
   void initState() {
@@ -33,10 +35,12 @@ class _GuardianLeavesScreenState extends ConsumerState<GuardianLeavesScreen> {
       _featureDisabled = false;
     });
     try {
-      final rows = await ref.read(guardianRepositoryProvider).wardLeaves();
+      final result = await ref.read(guardianRepositoryProvider).wardLeaves();
       if (!mounted) return;
       setState(() {
-        _rows = rows;
+        _rows = result.rows;
+        _sharingLevel = result.sharingLevel;
+        _metaMessage = result.message;
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -57,6 +61,12 @@ class _GuardianLeavesScreenState extends ConsumerState<GuardianLeavesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isConsentHidden = _sharingLevel == 'hidden';
+    final hiddenMessage =
+        (_metaMessage != null && _metaMessage!.trim().isNotEmpty)
+            ? _metaMessage!.trim()
+            : 'The resident has chosen not to share leave details.';
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Ward leaves'),
@@ -94,10 +104,16 @@ class _GuardianLeavesScreenState extends ConsumerState<GuardianLeavesScreen> {
                       ),
                       const SizedBox(height: 12),
                       if (_rows.isEmpty && _error == null)
-                        const EmptyState(
-                          message:
-                              'No shared leave applications. Adult residents can choose whether leave details are visible here.',
-                        )
+                        isConsentHidden
+                            ? EmptyState(
+                                icon: Icons.lock_outline,
+                                message: hiddenMessage,
+                              )
+                            : const EmptyState(
+                                icon: Icons.event_note_outlined,
+                                message:
+                                    'No leave applications found for your ward.',
+                              )
                       else
                         ..._rows.map(
                           (leave) => ListCard(

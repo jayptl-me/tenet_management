@@ -6,7 +6,6 @@ import crypto from 'node:crypto';
 import { Guardian } from '../models/guardian.js';
 import { User } from '../models/user.js';
 import { Tenant } from '../models/tenant.js';
-import { Invoice } from '../models/invoice.js';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { LeaveApplication } from '../models/leaveApplication.js';
 import { authGuard } from '../middleware/auth.js';
@@ -22,8 +21,10 @@ import {
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
-import { getInvoiceBalance } from '../services/payment-status.service.js';
+import { createNotification } from '../services/notification.service.js';
+import { logger } from '../lib/logger.js';
 import { todayInTZ } from '../lib/dates.js';
+import { buildDuesSummary } from './tenants.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -223,11 +224,51 @@ guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchem
       },
     });
 
+    const mappedCreated = mapGuardian(populated as unknown as Record<string, unknown>);
+    const wardUserId = mappedCreated.tenant?.user?._id;
+    const wardName = String(mappedCreated.tenant?.user?.name ?? 'your ward');
+
+    if (userId) {
+      try {
+        await createNotification({
+          targetType: 'individual',
+          targetIds: [String(userId)],
+          title: 'Guardian access enabled',
+          body: `Your guardian account for ${wardName} is active. Use the temporary password from the PG office to sign in.`,
+          type: 'welcome',
+          data: { guardianId: String(guardian._id), tenantId: body.tenantId },
+        });
+      } catch (notifErr) {
+        logger.error(
+          { err: notifErr, guardianId: String(guardian._id) },
+          'Failed to notify guardian on creation',
+        );
+      }
+    }
+
+    if (wardUserId) {
+      try {
+        await createNotification({
+          targetType: 'individual',
+          targetIds: [wardUserId],
+          title: 'Guardian contact added',
+          body: `${body.name} (${body.relation}) was added as your guardian contact.`,
+          type: 'service_update',
+          data: { guardianId: String(guardian._id), tenantId: body.tenantId },
+        });
+      } catch (notifErr) {
+        logger.error(
+          { err: notifErr, guardianId: String(guardian._id) },
+          'Failed to notify resident on guardian creation',
+        );
+      }
+    }
+
     return c.json(
       {
         success: true,
         data: {
-          ...mapGuardian(populated as unknown as Record<string, unknown>),
+          ...mappedCreated,
           // One-time credential for admin to share — never stored as plain text after create
           temporaryPassword,
           userId: userId ? String(userId) : undefined,
@@ -349,44 +390,29 @@ guardians.get('/me/ward', authGuard, async (c) => {
     unpaidCount: 0,
     isClear: true,
     latestMonth: null as string | null,
+    unknownBalanceInvoices: 0,
+    electricityDues: 0,
+    pendingPayments: 0,
+    checkedOut: false,
   };
 
-  if (tenantId) {
-    // Remaining balance per invoice (after verified payments), mirroring the
-    // checkout gate in tenants.ts so guardians see accurate dues.
-    const unpaidInvoices = (await Invoice.find(
-      safeFilter({
-        tenantId,
-        status: { $in: ['sent', 'partial', 'overdue'] },
-      }),
-    )
-      .select('totalAmount month')
-      .lean()) as unknown as Array<{
-      _id: unknown;
-      totalAmount?: number;
-      month?: string;
-    }>;
+  if (tenantRecord && tenantId) {
+    const summary = await buildDuesSummary(tenantRecord);
+    const openMonths = summary.unpaidInvoices
+      .map((inv) => (typeof inv.month === 'string' ? inv.month : null))
+      .filter((m): m is string => Boolean(m))
+      .sort();
 
-    if (unpaidInvoices.length > 0) {
-      let totalDue = 0;
-      for (const inv of unpaidInvoices) {
-        // An unknown invoice total means the amount is still outstanding, never
-        // settled: a null balance counts as due rather than being read as zero.
-        const remaining = await getInvoiceBalance(
-          String(inv._id),
-          typeof inv.totalAmount === 'number' ? inv.totalAmount : undefined,
-        );
-        if (remaining == null || remaining > 0.001) {
-          totalDue += remaining ?? (typeof inv.totalAmount === 'number' ? inv.totalAmount : 0);
-        }
-      }
-      duesSummary = {
-        totalDue: Math.round(totalDue * 100) / 100,
-        unpaidCount: unpaidInvoices.length,
-        isClear: totalDue <= 0.001,
-        latestMonth: unpaidInvoices[0]?.month ?? null,
-      };
-    }
+    duesSummary = {
+      totalDue: summary.totalDue,
+      unpaidCount: summary.unpaidInvoices.length,
+      isClear: summary.totalDue <= 0.001 && summary.unknownBalanceInvoices === 0,
+      latestMonth: openMonths[0] ?? null,
+      unknownBalanceInvoices: summary.unknownBalanceInvoices,
+      electricityDues: summary.electricityDues,
+      pendingPayments: summary.pendingPayments,
+      checkedOut: summary.checkedOut,
+    };
   }
 
   const mapped = mapGuardian(guardian as unknown as Record<string, unknown>);
@@ -574,6 +600,10 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
   if (!id) return badRequest(c, 'Invalid guardian ID');
 
   const body = c.req.valid('json');
+  const previous = (await Guardian.findById(id).select('isActive').lean()) as {
+    isActive?: boolean;
+  } | null;
+  if (!previous) return notFound(c, 'Guardian');
 
   const guardian = await Guardian.findByIdAndUpdate(id, body, {
     returnDocument: 'after',
@@ -596,8 +626,16 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
   if (!guardian) return notFound(c, 'Guardian');
 
   // Keep linked User identity + active flag in sync
-  const g = guardian as unknown as { userId?: unknown };
+  const g = guardian as unknown as { userId?: unknown; name?: string };
   const userId = g.userId;
+  const mappedUpdated = mapGuardian(guardian as unknown as Record<string, unknown>);
+  const wardUserId = mappedUpdated.tenant?.user?._id;
+  const wardName = String(mappedUpdated.tenant?.user?.name ?? 'your ward');
+  const guardianName = String(g.name ?? 'Guardian');
+
+  const wasDeactivated = body.isActive === false && previous.isActive !== false;
+  const wasReactivated = body.isActive === true && previous.isActive === false;
+
   if (
     userId &&
     (body.name || body.phone || body.email !== undefined || body.isActive !== undefined)
@@ -621,9 +659,65 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
     },
   });
 
+  const guardianTitle = wasDeactivated
+    ? 'Guardian access deactivated'
+    : wasReactivated
+      ? 'Guardian access reactivated'
+      : 'Guardian contact updated';
+  const guardianBody = wasDeactivated
+    ? `Your guardian access for ${wardName} has been deactivated by the PG office.`
+    : wasReactivated
+      ? `Your guardian access for ${wardName} has been reactivated.`
+      : `Your guardian contact details for ${wardName} were updated by the PG office.`;
+
+  const residentTitle = wasDeactivated
+    ? 'Guardian contact deactivated'
+    : wasReactivated
+      ? 'Guardian contact reactivated'
+      : 'Guardian contact updated';
+  const residentBody = wasDeactivated
+    ? `${guardianName} was deactivated as your guardian contact.`
+    : wasReactivated
+      ? `${guardianName} was reactivated as your guardian contact.`
+      : `Contact details for your guardian ${guardianName} were updated.`;
+
+  if (userId) {
+    try {
+      await createNotification({
+        targetType: 'individual',
+        targetIds: [String(userId)],
+        includeInactive: true,
+        title: guardianTitle,
+        body: guardianBody,
+        type: 'service_update',
+        data: { guardianId: id, tenantId: mappedUpdated.tenantId },
+      });
+    } catch (notifErr) {
+      logger.error({ err: notifErr, guardianId: id }, 'Failed to notify guardian on update');
+    }
+  }
+
+  if (wardUserId) {
+    try {
+      await createNotification({
+        targetType: 'individual',
+        targetIds: [wardUserId],
+        title: residentTitle,
+        body: residentBody,
+        type: 'service_update',
+        data: { guardianId: id, tenantId: mappedUpdated.tenantId },
+      });
+    } catch (notifErr) {
+      logger.error(
+        { err: notifErr, guardianId: id },
+        'Failed to notify resident on guardian update',
+      );
+    }
+  }
+
   return c.json({
     success: true,
-    data: mapGuardian(guardian as unknown as Record<string, unknown>),
+    data: mappedUpdated,
   });
 });
 
@@ -635,6 +729,55 @@ guardians.delete('/:id', authGuard, adminOnly, async (c) => {
 
   const guardian = await Guardian.findById(id);
   if (!guardian) return notFound(c, 'Guardian');
+
+  const wardTenant = (await Tenant.findById(guardian.tenantId)
+    .select('userId')
+    .populate({ path: 'userId', select: 'name' })
+    .lean()) as { userId?: { _id?: unknown; name?: string } | unknown } | null;
+  const wardUser =
+    wardTenant?.userId && typeof wardTenant.userId === 'object'
+      ? (wardTenant.userId as { _id?: unknown; name?: string })
+      : null;
+  const wardUserId = wardUser?._id
+    ? String(wardUser._id)
+    : wardTenant?.userId
+      ? String(wardTenant.userId)
+      : null;
+  const wardName = wardUser?.name ?? 'your ward';
+
+  if (guardian.userId) {
+    try {
+      await createNotification({
+        targetType: 'individual',
+        targetIds: [String(guardian.userId)],
+        includeInactive: true,
+        title: 'Guardian access deactivated',
+        body: `Your guardian access for ${wardName} has been deactivated by the PG office.`,
+        type: 'service_update',
+        data: { guardianId: id, tenantId: guardian.tenantId.toString() },
+      });
+    } catch (notifErr) {
+      logger.error({ err: notifErr, guardianId: id }, 'Failed to notify guardian on deactivation');
+    }
+  }
+
+  if (wardUserId) {
+    try {
+      await createNotification({
+        targetType: 'individual',
+        targetIds: [wardUserId],
+        title: 'Guardian contact deactivated',
+        body: `${guardian.name} was deactivated as your guardian contact.`,
+        type: 'service_update',
+        data: { guardianId: id, tenantId: guardian.tenantId.toString() },
+      });
+    } catch (notifErr) {
+      logger.error(
+        { err: notifErr, guardianId: id },
+        'Failed to notify resident on guardian deactivation',
+      );
+    }
+  }
 
   guardian.isActive = false;
   await guardian.save();
