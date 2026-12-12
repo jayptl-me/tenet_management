@@ -19,7 +19,7 @@ const TenantModel = Tenant as any;
 const RoomModel = Room as any;
 const GuardianModel = Guardian as any;
 
-interface CreateNotificationOptions extends INotificationCreate {
+export interface CreateNotificationOptions extends INotificationCreate {
   senderId?: string;
   /**
    * Opt-in for individual targets only: allow delivery to accounts that were
@@ -27,6 +27,8 @@ interface CreateNotificationOptions extends INotificationCreate {
    */
   includeInactive?: boolean;
 }
+
+const NOTIFICATION_BATCH_CHUNK = 500;
 
 export type ListNotificationOptions = {
   type?: INotificationType;
@@ -252,6 +254,174 @@ export async function createNotification(
   // D2: refresh admin sidebar badges after notification mutations
   void broadcastBadgesUpdate();
   return doc;
+}
+
+/**
+ * Batch-create notifications in bulk: resolves all unique individual recipient
+ * users in one chunked query, inserts notification rows with insertMany,
+ * dispatches ntfy pushes and SSE events per item, and refreshes admin sidebar
+ * badges once at the end.
+ */
+export async function createNotificationsBatch(
+  items: CreateNotificationOptions[],
+): Promise<INotificationDocument[]> {
+  if (items.length === 0) return [];
+
+  // Resolve all unique individual recipient users in chunked queries.
+  const individualUserIdSet = new Set<string>();
+  for (const item of items) {
+    if (item.targetType === 'individual') {
+      for (const rawId of item.targetIds ?? []) {
+        const trimmed = String(rawId ?? '').trim();
+        if (trimmed && mongoose.isValidObjectId(trimmed)) {
+          individualUserIdSet.add(trimmed);
+        }
+      }
+    }
+  }
+
+  const userById = new Map<string, IUserDocument>();
+  const uniqueUserIds = Array.from(individualUserIdSet);
+  for (let i = 0; i < uniqueUserIds.length; i += NOTIFICATION_BATCH_CHUNK) {
+    const chunk = uniqueUserIds.slice(i, i + NOTIFICATION_BATCH_CHUNK);
+    const users: IUserDocument[] = await UserModel.find({
+      _id: { $in: chunk },
+      isActive: true,
+    })
+      .select('_id +ntfyTopic')
+      .exec();
+    for (const user of users) {
+      userById.set(String(user._id), user);
+    }
+  }
+
+  const now = new Date();
+  const resolvedEntries: Array<{
+    options: CreateNotificationOptions;
+    targetUsers: IUserDocument[];
+    recipientIds: unknown[];
+    docPayload: Record<string, unknown>;
+  }> = [];
+
+  for (const options of items) {
+    const { targetType, targetIds = [], title, body, type, data = {} } = options;
+    let targetUsers: IUserDocument[];
+
+    if (targetType === 'individual') {
+      const seen = new Set<string>();
+      targetUsers = [];
+      for (const rawId of targetIds) {
+        const key = String(rawId ?? '').trim();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const user = userById.get(key);
+        if (user) targetUsers.push(user);
+      }
+    } else {
+      targetUsers = await resolveTargetUsers(targetType, targetIds);
+    }
+
+    const recipientIds = targetUsers.map((u) => u._id);
+    resolvedEntries.push({
+      options,
+      targetUsers,
+      recipientIds,
+      docPayload: {
+        targetType,
+        targetIds,
+        title,
+        body,
+        type,
+        data: new Map(Object.entries(data)),
+        recipientUserIds: recipientIds,
+        unreadBy: recipientIds,
+        sentAt: now,
+      },
+    });
+  }
+
+  const insertedDocs: INotificationDocument[] = [];
+  for (let i = 0; i < resolvedEntries.length; i += NOTIFICATION_BATCH_CHUNK) {
+    const chunkPayloads = resolvedEntries
+      .slice(i, i + NOTIFICATION_BATCH_CHUNK)
+      .map((entry) => entry.docPayload);
+    const docs: INotificationDocument[] = await NotifModel.insertMany(chunkPayloads);
+    insertedDocs.push(...docs);
+  }
+
+  logger.info(
+    { count: insertedDocs.length, uniqueRecipients: userById.size },
+    'Notifications batch created',
+  );
+
+  const clickUrl = buildClickUrl('/notifications');
+  const broadcastTimestamp = new Date().toISOString();
+
+  for (let i = 0; i < insertedDocs.length; i++) {
+    const doc = insertedDocs[i];
+    const entry = resolvedEntries[i];
+    if (!doc || !entry) continue;
+
+    const {
+      targetType,
+      targetIds = [],
+      title,
+      body,
+      type,
+      data = {},
+      sendPush = true,
+    } = entry.options;
+
+    if (sendPush) {
+      for (const user of entry.targetUsers) {
+        const topic = user.ntfyTopic;
+        if (topic) {
+          void publishToNtfy({
+            topic,
+            title,
+            message: body,
+            priority: type === 'emergency' ? 5 : 3,
+            click: clickUrl,
+            tags:
+              type === 'emergency'
+                ? 'rotating_light'
+                : type === 'payment_verified'
+                  ? 'white_check_mark'
+                  : 'bell',
+          }).catch((err) => {
+            logger.error({ err, userId: String(user._id) }, 'ntfy push failed');
+          });
+        }
+      }
+    }
+
+    const sseMessage: SSEMessage = {
+      event: 'notification_created',
+      data: {
+        id: String(doc._id),
+        targetType,
+        targetIds,
+        title,
+        body,
+        type,
+        data,
+        recipientUserIds: entry.recipientIds.map(String),
+        unreadBy: entry.recipientIds.map(String),
+        sentAt: doc.sentAt.toISOString(),
+        createdAt: doc.createdAt.toISOString(),
+      },
+      timestamp: broadcastTimestamp,
+    };
+
+    broadcast(sseMessage);
+  }
+
+  // Refresh admin sidebar badges once for the entire batch.
+  if (insertedDocs.length > 0) {
+    void broadcastBadgesUpdate();
+  }
+
+  return insertedDocs;
 }
 
 /**

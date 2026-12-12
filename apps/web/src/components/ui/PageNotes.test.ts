@@ -8,20 +8,19 @@
  * no `open` attribute.
  */
 import { describe, expect, it } from 'bun:test';
-import { createElement } from 'react';
+import { createElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PageNotes } from './PageNotes';
 
 const html = renderToStaticMarkup(
-  createElement(PageNotes, {
-    summary: 'The search matches the resident name only.',
-    // children go in the props object, not as varargs: `children` is a required prop on PageNotes,
-    // and React's createElement overload type-checks the props object against it.
-    children: [
-      createElement('p', { key: 'a' }, 'A second line nobody needs on the first read.'),
-      createElement('p', { key: 'b' }, 'And a third.'),
-    ],
-  }),
+  createElement(
+    PageNotes,
+    {
+      summary: 'The search matches the resident name only.',
+    } as ComponentProps<typeof PageNotes>,
+    createElement('p', { key: 'a' }, 'A second line nobody needs on the first read.'),
+    createElement('p', { key: 'b' }, 'And a third.'),
+  ),
 );
 
 describe('PageNotes', () => {
