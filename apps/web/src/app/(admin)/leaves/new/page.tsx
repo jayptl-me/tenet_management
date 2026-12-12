@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm, Controller, useWatch } from 'react-hook-form';
@@ -70,7 +71,7 @@ interface TenantStay {
 
 function fmtMoney(value: number | undefined): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '-';
-  return `₹${value.toLocaleString('en-IN')}`;
+  return `${formatCurrency(value)}`;
 }
 
 /** The days of the window, counted the way the office counts them. */
