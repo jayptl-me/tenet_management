@@ -1,4 +1,5 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
+import mongoose from 'mongoose';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
@@ -17,6 +18,23 @@ import { parsePagination, parseId, notFound, badRequest } from '../lib/routeUtil
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
 const notifRoutes = new Hono();
+
+export function buildNotificationFilter(
+  c: Context,
+  adminUserId: string,
+): { filter: Record<string, unknown>; empty?: boolean } {
+  const type = c.req.query('type');
+  const unreadOnly = c.req.query('unreadOnly') === 'true';
+  const statusParam = c.req.query('status');
+  const wantUnreadOnly = statusParam === 'unread' || (unreadOnly && statusParam !== 'all');
+
+  const filter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
+  if (type) filter.type = type;
+  if (wantUnreadOnly && mongoose.Types.ObjectId.isValid(adminUserId)) {
+    filter.unreadBy = new mongoose.Types.ObjectId(adminUserId);
+  }
+  return { filter };
+}
 
 notifRoutes.use('*', authGuard);
 

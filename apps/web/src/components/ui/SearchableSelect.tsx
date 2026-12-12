@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, useId, useRef, useCallback, type KeyboardEvent } from 'react';
+import { useState, useEffect, useRef, useCallback, type KeyboardEvent } from 'react';
 import { clsx } from 'clsx';
 import { Search, ChevronDown, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { composeDescribedBy, useFieldA11y } from '@/lib/field-a11y';
 import {
   fieldControlBase,
   fieldControlBorderError,
@@ -121,9 +122,15 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  // A stable base id, used when the control has no label to slug. Two unlabelled
-  // selects on one page must not share the ids the panel's ARIA points at.
-  const autoId = useId();
+  // A readable prefix plus `useId`: two same-labelled selects on one page must not share the ids
+  // the panel's ARIA points at.
+  const {
+    fieldId: selectId,
+    labelId,
+    errorId,
+    helperId,
+  } = useFieldA11y({ label, prefix: 'searchable' });
+  const describedBy = composeDescribedBy(error && errorId, !error && helperText && helperId);
   const [prevStaticOptions, setPrevStaticOptions] = useState<SearchableOption[] | undefined>(
     undefined,
   );
@@ -254,9 +261,6 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
   const selectedOption = options.find((opt) => opt.value === value);
   const selectedLabel = selectedOption?.label ?? '';
 
-  // A readable prefix plus `useId`: two same-labelled selects on one page must not share the ids
-  // the panel's ARIA points at.
-  const selectId = `searchable-${label ? `${label.toLowerCase().replace(/\s+/g, '-')}-` : ''}${autoId}`;
   const listboxId = `${selectId}-listbox`;
   const optionId = (index: number) => `${listboxId}-option-${index}`;
 
@@ -365,7 +369,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
       onKeyDown={handleKeyDown}
     >
       {label && (
-        <label id={`${selectId}-label`} htmlFor={selectId} className={fieldLabelClass}>
+        <label id={labelId} htmlFor={selectId} className={fieldLabelClass}>
           {label}
         </label>
       )}
@@ -389,8 +393,9 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
           )}
           aria-haspopup="listbox"
           aria-expanded={isOpen && !isClosing}
-          aria-labelledby={label ? `${selectId}-label` : undefined}
-          aria-describedby={error ? `${selectId}-error` : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-labelledby={label ? labelId : undefined}
+          aria-describedby={describedBy}
         >
           {isLoading ? (
             <span className="flex items-center gap-2 text-(--color-text-muted)">
@@ -454,7 +459,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
                 aria-controls={listboxId}
                 aria-autocomplete="list"
                 aria-activedescendant={filtered[activeIndex] ? optionId(activeIndex) : undefined}
-                aria-labelledby={label ? `${selectId}-label` : undefined}
+                aria-labelledby={label ? labelId : undefined}
                 aria-label={label ? undefined : placeholder}
                 className="w-full border-0 bg-transparent py-2.5 pr-3 pl-9 text-sm text-(--color-text-primary) placeholder:text-(--color-text-muted) focus:outline-none"
               />
@@ -506,12 +511,12 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
       </div>
 
       {error && (
-        <p id={`${selectId}-error`} className={fieldErrorClass} role="alert">
+        <p id={errorId} className={fieldErrorClass} role="alert">
           {error}
         </p>
       )}
       {helperText && !error && (
-        <p id={`${selectId}-helper`} className={fieldHelperClass}>
+        <p id={helperId} className={fieldHelperClass}>
           {helperText}
         </p>
       )}

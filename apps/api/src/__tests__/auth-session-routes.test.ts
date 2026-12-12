@@ -66,23 +66,27 @@ function postJson(path: string, body: Record<string, unknown>, accessToken?: str
 }
 
 describe('Auth session routes', () => {
-  afterEach(() => {
+  afterEach(async () => {
     for (const userId of trackedUserIds) {
-      revokeAllUserTokens(userId);
+      await revokeAllUserTokens(userId);
     }
     trackedUserIds.clear();
   });
 
   describe('POST /auth/refresh', () => {
     it('rotates a valid refresh token and rejects reuse of the old token', async () => {
-      const { userId } = await createTestUser();
-      const jti = createRefreshToken(userId);
+      const { user, userId } = await createTestUser();
+      const jti = await createRefreshToken(userId);
       const refreshToken = await signRefreshToken({ sub: userId, jti });
 
       const res = await postJson('/refresh', { refreshToken });
       const body = (await res.json()) as {
         success: boolean;
-        data?: { accessToken: string; refreshToken: string };
+        data?: {
+          accessToken: string;
+          refreshToken: string;
+          user?: Record<string, unknown>;
+        };
       };
 
       expect(res.status).toBe(200);
@@ -90,7 +94,14 @@ describe('Auth session routes', () => {
       expect(body.data?.accessToken).toBeTruthy();
       expect(body.data?.refreshToken).toBeTruthy();
       expect(body.data?.refreshToken).not.toBe(refreshToken);
-      expect(getTokenStoreStats()).toEqual({ totalTokens: 1, totalUsers: 1 });
+      expect(body.data?.user?.id).toBe(userId);
+      expect(body.data?.user?.email).toBe(user.email);
+      expect(body.data?.user?.role).toBe(user.role);
+      expect(body.data?.user?.passwordHash).toBeUndefined();
+      expect(body.data?.user?.loginAttempts).toBeUndefined();
+      expect(body.data?.user?.lockedUntil).toBeUndefined();
+      expect(body.data?.user?.ntfyTopic).toBeUndefined();
+      expect(await getTokenStoreStats()).toEqual({ totalTokens: 1, totalUsers: 1 });
 
       // Reusing the old refresh token revokes all user sessions
       const reuseRes = await postJson('/refresh', { refreshToken });
@@ -102,7 +113,7 @@ describe('Auth session routes', () => {
       expect(reuseRes.status).toBe(401);
       expect(reuseBody.success).toBe(false);
       expect(reuseBody.error?.code).toBe('TOKEN_REUSE_DETECTED');
-      expect(getTokenStoreStats()).toEqual({ totalTokens: 0, totalUsers: 0 });
+      expect(await getTokenStoreStats()).toEqual({ totalTokens: 0, totalUsers: 0 });
     });
 
     it('rejects an invalid refresh JWT with 401 INVALID_TOKEN', async () => {
@@ -119,7 +130,7 @@ describe('Auth session routes', () => {
 
     it('rejects a deactivated user with 401 USER_NOT_FOUND and leaves zero tokens stored', async () => {
       const { user, userId } = await createTestUser({ isActive: true });
-      const jti = createRefreshToken(userId);
+      const jti = await createRefreshToken(userId);
       const refreshToken = await signRefreshToken({ sub: userId, jti });
 
       // Deactivate user after token was issued
@@ -135,12 +146,12 @@ describe('Auth session routes', () => {
       expect(res.status).toBe(401);
       expect(body.success).toBe(false);
       expect(body.error?.code).toBe('USER_NOT_FOUND');
-      expect(getTokenStoreStats()).toEqual({ totalTokens: 0, totalUsers: 0 });
+      expect(await getTokenStoreStats()).toEqual({ totalTokens: 0, totalUsers: 0 });
     });
 
     it('rejects a deleted user with 401 USER_NOT_FOUND and leaves zero tokens stored', async () => {
       const { userId } = await createTestUser({ isActive: true });
-      const jti = createRefreshToken(userId);
+      const jti = await createRefreshToken(userId);
       const refreshToken = await signRefreshToken({ sub: userId, jti });
 
       await User.findByIdAndDelete(userId);
@@ -154,18 +165,18 @@ describe('Auth session routes', () => {
       expect(res.status).toBe(401);
       expect(body.success).toBe(false);
       expect(body.error?.code).toBe('USER_NOT_FOUND');
-      expect(getTokenStoreStats()).toEqual({ totalTokens: 0, totalUsers: 0 });
+      expect(await getTokenStoreStats()).toEqual({ totalTokens: 0, totalUsers: 0 });
     });
   });
 
   describe('POST /auth/logout', () => {
     it('revokes all refresh tokens for the authenticated user', async () => {
       const { userId } = await createTestUser();
-      const jti = createRefreshToken(userId);
+      const jti = await createRefreshToken(userId);
       const refreshToken = await signRefreshToken({ sub: userId, jti });
       const accessToken = await signAccessToken({ sub: userId, role: 'tenant' });
 
-      expect(getTokenStoreStats()).toEqual({ totalTokens: 1, totalUsers: 1 });
+      expect(await getTokenStoreStats()).toEqual({ totalTokens: 1, totalUsers: 1 });
 
       const res = await app.request('/api/v1/auth/logout', {
         method: 'POST',
@@ -179,7 +190,7 @@ describe('Auth session routes', () => {
       expect(res.status).toBe(200);
       expect(body.success).toBe(true);
       expect(body.data?.message).toBe('Logged out successfully.');
-      expect(getTokenStoreStats()).toEqual({ totalTokens: 0, totalUsers: 0 });
+      expect(await getTokenStoreStats()).toEqual({ totalTokens: 0, totalUsers: 0 });
 
       // Old refresh token can no longer be used
       const refreshRes = await postJson('/refresh', { refreshToken });
@@ -320,7 +331,7 @@ describe('Auth session routes', () => {
         resetToken: rawToken,
         resetTokenExpires: new Date(Date.now() + 60 * 60 * 1000),
       });
-      createRefreshToken(userId);
+      await createRefreshToken(userId);
 
       // Confirm user is initially locked out
       const lockedLoginRes = await postJson('/login', {
@@ -342,7 +353,7 @@ describe('Auth session routes', () => {
       expect(resetRes.status).toBe(200);
       expect(resetBody.success).toBe(true);
       // Prior refresh tokens must be revoked
-      expect(getTokenStoreStats()).toEqual({ totalTokens: 0, totalUsers: 0 });
+      expect(await getTokenStoreStats()).toEqual({ totalTokens: 0, totalUsers: 0 });
 
       // User can now log in immediately with the new password without 423 ACCOUNT_LOCKED
       const loginRes = await postJson('/login', {
@@ -358,6 +369,34 @@ describe('Auth session routes', () => {
       expect(loginBody.success).toBe(true);
       expect(loginBody.data?.accessToken).toBeTruthy();
       expect(loginBody.data?.refreshToken).toBeTruthy();
+    });
+  });
+
+  describe('PUT /auth/password', () => {
+    it('revokes all stored refresh tokens for the user on password change', async () => {
+      const { userId, password } = await createTestUser();
+      const jti = await createRefreshToken(userId);
+      const refreshToken = await signRefreshToken({ sub: userId, jti });
+      const accessToken = await signAccessToken({ sub: userId, role: 'tenant' });
+
+      expect(await getTokenStoreStats()).toEqual({ totalTokens: 1, totalUsers: 1 });
+
+      const changeRes = await app.request('/api/v1/auth/password', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          currentPassword: password,
+          newPassword: 'UpdatedPassword123!',
+        }),
+      });
+      expect(changeRes.status).toBe(200);
+      expect(await getTokenStoreStats()).toEqual({ totalTokens: 0, totalUsers: 0 });
+
+      const refreshRes = await postJson('/refresh', { refreshToken });
+      expect(refreshRes.status).toBe(401);
     });
   });
 });

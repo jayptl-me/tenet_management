@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -17,13 +17,16 @@ import {
   notFound,
   badRequest,
   safeFilter,
-  AppError,
+  buildSearchRegex,
 } from '../lib/routeUtils.js';
+import { AppError } from '../lib/errors.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { getInvoiceBalance } from '../services/payment-status.service.js';
-import { todayInTZ } from '../lib/dates.js';
+import { tenantIsMinor } from '../lib/resident-age.js';
+import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
+import { buildDuesSummariesForTenants } from './tenants.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -39,10 +42,7 @@ const guardianCreate = Guardian.create.bind(Guardian) as unknown as CreateArrFn;
 const createGuardianSchema = z.strictObject({
   tenantId: z.string().min(1, 'Tenant ID is required'),
   name: z.string().trim().min(1, 'Name is required').max(100),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number'),
+  phone: z.string().trim().min(7, 'Invalid phone number').max(20, 'Invalid phone number'),
   /** Required so the guardian User can log in and reset password. */
   email: z.email().max(255).toLowerCase().trim(),
   relation: z.enum(['father', 'mother', 'guardian', 'other']),
@@ -53,7 +53,8 @@ const updateGuardianSchema = z.strictObject({
   phone: z
     .string()
     .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number')
+    .min(7, 'Invalid phone number')
+    .max(20, 'Invalid phone number')
     .optional(),
   email: z.email().max(255).toLowerCase().trim().optional(),
   relation: z.enum(['father', 'mother', 'guardian', 'other']).optional(),
@@ -68,7 +69,7 @@ function floorOfRoom(room: Record<string, unknown>) {
     : null;
 }
 
-function mapGuardian(doc: Record<string, unknown>) {
+export function mapGuardian(doc: Record<string, unknown>) {
   const tenantRaw = doc.tenantId;
   const tenant =
     tenantRaw && typeof tenantRaw === 'object' ? (tenantRaw as Record<string, unknown>) : undefined;
@@ -107,26 +108,6 @@ function mapGuardian(doc: Record<string, unknown>) {
   };
 }
 
-function ageOnDate(dob: Date, on: Date): number {
-  void on;
-  const parts = todayInTZ().split('-').map(Number);
-  const year = parts[0] ?? 0;
-  const month = parts[1] ?? 1;
-  const day = parts[2] ?? 1;
-  let age = year - dob.getUTCFullYear();
-  const monthDelta = month - (dob.getUTCMonth() + 1);
-  if (monthDelta < 0 || (monthDelta === 0 && day < dob.getUTCDate())) age -= 1;
-  return age;
-}
-
-function tenantIsMinor(tenant: Record<string, unknown>): boolean {
-  const profile = tenant.verificationProfile as { dob?: Date | string } | undefined;
-  if (!profile?.dob) return false;
-  const dob = new Date(profile.dob);
-  if (Number.isNaN(dob.getTime())) return false;
-  return ageOnDate(dob, new Date()) < 18;
-}
-
 // ── Router ───────────────────────────────────────────────
 
 const guardians = new Hono();
@@ -135,6 +116,8 @@ guardians.use('/me/*', requireFeature('guardianPortalEnabled'));
 // ── POST /guardians — create guardian (admin only) ──────
 guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchema), async (c) => {
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+  body.phone = validateRegionalPhone(body.phone, regional, 'phone');
   // Plain temporary password — User pre-save hashes passwordHash field
   const temporaryPassword = crypto.randomBytes(4).toString('hex') + 'A1!';
   const session = await mongoose.startSession();
@@ -261,21 +244,35 @@ guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchem
   }
 });
 
-// ── GET /guardians — admin paginated list ───────────────
-guardians.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export function buildGuardianFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const search = c.req.query('search');
   const tenantIdQ = c.req.query('tenantId');
 
   const filter: Record<string, unknown> = { archivedAt: null };
-  if (search) {
-    filter.name = { $regex: search, $options: 'i' };
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    filter.name = searchRegex;
   }
   if (tenantIdQ) {
     const tid = parseId(tenantIdQ);
-    if (!tid) return badRequest(c, 'Invalid tenantId');
+    if (!tid) badRequest(c, 'Invalid tenantId');
     filter.tenantId = tid;
   }
+
+  return { filter };
+}
+
+// ── GET /guardians — admin paginated list ───────────────
+guardians.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter } = buildGuardianFilter(c);
+  const includeWardDues = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('wardDues');
 
   const skip = (page - 1) * limit;
 
@@ -301,6 +298,30 @@ guardians.get('/', authGuard, adminOnly, async (c) => {
   ]);
 
   const mapped = (data as unknown[]).map((doc) => mapGuardian(doc as Record<string, unknown>));
+
+  if (includeWardDues && mapped.length > 0) {
+    const wardTenantsById = new Map<string, Record<string, unknown>>();
+    for (const doc of data as unknown as Array<Record<string, unknown>>) {
+      const tenantRaw = doc.tenantId;
+      if (tenantRaw && typeof tenantRaw === 'object' && '_id' in tenantRaw) {
+        const tenantObj = tenantRaw as Record<string, unknown>;
+        const tid = String(tenantObj._id ?? '');
+        if (tid && !wardTenantsById.has(tid)) {
+          wardTenantsById.set(tid, tenantObj);
+        }
+      }
+    }
+    const duesByWardId = await buildDuesSummariesForTenants(Array.from(wardTenantsById.values()));
+    const enriched = mapped.map((row) => ({
+      ...row,
+      wardDues: row.tenantId ? (duesByWardId.get(row.tenantId) ?? null) : null,
+    }));
+    return c.json({
+      success: true,
+      data: enriched,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    });
+  }
 
   return c.json({
     success: true,
@@ -574,6 +595,10 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
   if (!id) return badRequest(c, 'Invalid guardian ID');
 
   const body = c.req.valid('json');
+  if (body.phone !== undefined) {
+    const regional = await getActiveRegionalProfile();
+    body.phone = validateRegionalPhone(body.phone, regional, 'phone');
+  }
 
   const guardian = await Guardian.findByIdAndUpdate(id, body, {
     returnDocument: 'after',

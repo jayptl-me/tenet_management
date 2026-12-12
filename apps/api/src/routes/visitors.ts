@@ -1,9 +1,16 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { Visitor } from '../models/visitor.js';
 import { Tenant } from '../models/tenant.js';
 import mongoose from 'mongoose';
@@ -12,6 +19,7 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType } from '@pg/types';
+import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
 
 const visitors = new Hono();
 visitors.use('*', requireFeature('visitorManagementEnabled'));
@@ -23,7 +31,7 @@ const createVisitorSchema = z.strictObject({
     .string()
     .min(2, 'Name must be at least 2 characters')
     .max(100, 'Name cannot exceed 100 characters'),
-  visitorPhone: z.string().regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number'),
+  visitorPhone: z.string().trim().min(7, 'Invalid phone number').max(20, 'Invalid phone number'),
   purpose: z.string().min(1, 'Purpose is required').max(200),
   expectedArrival: z.string().min(1, 'Expected arrival is required'),
 });
@@ -33,14 +41,16 @@ const updateVisitorSchema = z.strictObject({
   visitorName: z.string().min(2).max(100).optional(),
   visitorPhone: z
     .string()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number')
+    .trim()
+    .min(7, 'Invalid phone number')
+    .max(20, 'Invalid phone number')
     .optional(),
   purpose: z.string().min(1).max(200).optional(),
   expectedArrival: z.string().optional(),
 });
 
 /** Normalize lean visitor for FE (name aliases + keep raw fields). */
-function mapVisitor(doc: Record<string, unknown>) {
+export function mapVisitor(doc: Record<string, unknown>) {
   return {
     ...doc,
     visitorName: doc.visitorName ?? doc.name,
@@ -101,6 +111,8 @@ async function notifyTenantOfVisitor(
 // ── POST /visitors — admin or tenant ────────────────────
 visitors.post('/', authGuard, zValidator('json', createVisitorSchema), async (c) => {
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+  body.visitorPhone = validateRegionalPhone(body.visitorPhone, regional, 'visitorPhone');
   const user = c.get('user');
   const role = user?.role;
 
@@ -176,7 +188,7 @@ visitors.post('/', authGuard, zValidator('json', createVisitorSchema), async (c)
 // Populates host tenant identity + room/bed/floor context so admin list, CSV
 // export, and detail views render the full tenant -> room -> bed -> tenant
 // chain without per-row fetches. bedId rides on the tenant document itself.
-const visitorTenantPopulate = {
+export const visitorTenantPopulate = {
   path: 'tenant',
   // A tenant document carries the identity-document and photo fields, so a
   // populate without a projection put every visitor row's host KYC handle in the
@@ -192,7 +204,10 @@ const visitorTenantPopulate = {
   ],
 };
 
-visitors.get('/', authGuard, adminOnly, async (c) => {
+export function buildVisitorFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const filter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
 
   const status = c.req.query('status');
@@ -201,13 +216,16 @@ visitors.get('/', authGuard, adminOnly, async (c) => {
   const tenantId = c.req.query('tenantId');
   if (tenantId && mongoose.Types.ObjectId.isValid(tenantId)) filter.tenantId = tenantId;
 
-  const search = c.req.query('search')?.trim();
-  if (search) {
-    filter.$or = [
-      { visitorName: { $regex: search, $options: 'i' } },
-      { visitorPhone: { $regex: search, $options: 'i' } },
-    ];
+  const searchRegex = buildSearchRegex(c.req.query('search'));
+  if (searchRegex) {
+    filter.$or = [{ visitorName: searchRegex }, { visitorPhone: searchRegex }];
   }
+
+  return { filter };
+}
+
+visitors.get('/', authGuard, adminOnly, async (c) => {
+  const { filter } = buildVisitorFilter(c);
 
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
@@ -598,6 +616,10 @@ visitors.put('/:id', authGuard, adminOnly, zValidator('json', updateVisitorSchem
   if (!id) return badRequest(c, 'Invalid visitor ID');
 
   const body = c.req.valid('json');
+  if (body.visitorPhone !== undefined) {
+    const regional = await getActiveRegionalProfile();
+    body.visitorPhone = validateRegionalPhone(body.visitorPhone, regional, 'visitorPhone');
+  }
 
   const updateData: Record<string, unknown> = {};
   if (body.visitorName !== undefined) updateData.visitorName = body.visitorName;
@@ -630,8 +652,8 @@ visitors.put('/:id', authGuard, adminOnly, zValidator('json', updateVisitorSchem
 
 // ── DELETE /visitors/:id — archive visitor pass ─────────
 visitors.delete('/:id', authGuard, adminOnly, async (c) => {
-  const id = c.req.param('id');
-  if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid visitor ID');
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid visitor ID');
   const user = c.get('user');
   const visitor = await Visitor.findById(id);
   if (!visitor) return notFound(c, 'Visitor');

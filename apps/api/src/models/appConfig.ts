@@ -1,4 +1,12 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { standardToJson } from './toJsonTransform.js';
+import {
+  ALL_IDENTITY_DOC_TYPES,
+  DEFAULT_PAYMENT_RAIL,
+  DEFAULT_REGIONAL_PROFILE,
+  type IPaymentRailConfig,
+  type IRegionalProfile,
+} from '@pg/types';
 
 export interface IAppConfigDocument extends Document {
   id: string;
@@ -82,6 +90,8 @@ export interface IAppConfigDocument extends Document {
       mono?: string;
     };
   };
+  regional?: IRegionalProfile;
+  paymentRail?: IPaymentRailConfig;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -245,6 +255,121 @@ export const DEFAULT_AMENITY_DEFINITIONS = [
   },
 ];
 
+const regionalProfileSubSchema = new Schema(
+  {
+    preset: {
+      type: String,
+      enum: ['IN', 'US', 'GB', 'INTL'],
+      default: DEFAULT_REGIONAL_PROFILE.preset,
+    },
+    countryCode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: DEFAULT_REGIONAL_PROFILE.countryCode,
+    },
+    locale: {
+      type: String,
+      trim: true,
+      default: DEFAULT_REGIONAL_PROFILE.locale,
+    },
+    currency: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: DEFAULT_REGIONAL_PROFILE.currency,
+    },
+    callingCode: {
+      type: String,
+      trim: true,
+      default: DEFAULT_REGIONAL_PROFILE.callingCode,
+    },
+    phoneValidationMode: {
+      type: String,
+      enum: ['country', 'e164'],
+      default: DEFAULT_REGIONAL_PROFILE.phoneValidationMode,
+    },
+    postalCodeLabel: {
+      type: String,
+      trim: true,
+      default: DEFAULT_REGIONAL_PROFILE.postalCodeLabel,
+    },
+    postalCodePattern: {
+      type: String,
+      trim: true,
+      default: DEFAULT_REGIONAL_PROFILE.postalCodePattern,
+    },
+    postalCodePlaceholder: {
+      type: String,
+      trim: true,
+      default: DEFAULT_REGIONAL_PROFILE.postalCodePlaceholder,
+    },
+    taxIdLabels: {
+      primary: {
+        type: String,
+        trim: true,
+        default: DEFAULT_REGIONAL_PROFILE.taxIdLabels.primary,
+      },
+      secondary: {
+        type: String,
+        trim: true,
+        default: DEFAULT_REGIONAL_PROFILE.taxIdLabels.secondary,
+      },
+    },
+    allowedIdentityDocTypes: {
+      type: [String],
+      enum: [...ALL_IDENTITY_DOC_TYPES],
+      default: () => [...DEFAULT_REGIONAL_PROFILE.allowedIdentityDocTypes],
+    },
+    defaultIdentityDocType: {
+      type: String,
+      enum: [...ALL_IDENTITY_DOC_TYPES],
+      default: DEFAULT_REGIONAL_PROFILE.defaultIdentityDocType,
+    },
+    localAuthority: {
+      label: {
+        type: String,
+        trim: true,
+        default: DEFAULT_REGIONAL_PROFILE.localAuthority.label,
+      },
+      authorityName: {
+        type: String,
+        trim: true,
+        default: DEFAULT_REGIONAL_PROFILE.localAuthority.authorityName,
+      },
+      statutoryNote: {
+        type: String,
+        trim: true,
+        default: DEFAULT_REGIONAL_PROFILE.localAuthority.statutoryNote,
+      },
+    },
+  },
+  { _id: false },
+);
+
+const paymentRailSubSchema = new Schema(
+  {
+    type: {
+      type: String,
+      enum: ['upi', 'bank_transfer', 'payment_link'],
+      default: DEFAULT_PAYMENT_RAIL.type,
+    },
+    upiEnabled: {
+      type: Boolean,
+      default: DEFAULT_PAYMENT_RAIL.upiEnabled,
+    },
+    bankAccountName: { type: String, trim: true },
+    bankName: { type: String, trim: true },
+    bankAccountNumber: { type: String, trim: true },
+    bankRoutingCode: { type: String, trim: true },
+    bankRoutingLabel: { type: String, trim: true },
+    bankIban: { type: String, trim: true },
+    paymentLinkUrl: { type: String, trim: true },
+    paymentInstructions: { type: String, trim: true, maxlength: 1000 },
+  },
+  { _id: false },
+);
+
 const appConfigSchema = new Schema<IAppConfigDocument>(
   {
     pgName: {
@@ -271,7 +396,7 @@ const appConfigSchema = new Schema<IAppConfigDocument>(
     phone: {
       type: String,
       required: [true, 'Phone is required'],
-      match: [/^\+91[6-9]\d{9}$/, 'Invalid Indian phone number'],
+      match: [/^\+[1-9]\d{6,14}$/, 'Invalid phone number (must be E.164 format)'],
     },
     email: {
       type: String,
@@ -354,18 +479,18 @@ const appConfigSchema = new Schema<IAppConfigDocument>(
       },
       default: { preset: 'clay', mode: 'light' },
     },
+    regional: {
+      type: regionalProfileSubSchema,
+      default: () => ({ ...DEFAULT_REGIONAL_PROFILE }),
+    },
+    paymentRail: {
+      type: paymentRailSubSchema,
+      default: () => ({ ...DEFAULT_PAYMENT_RAIL }),
+    },
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );
