@@ -9,6 +9,7 @@ import { AppConfig } from '../models/appConfig.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
+import { SAFE_TENANT_POPULATE_SELECT } from '../lib/safe-tenant-populate.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -17,14 +18,6 @@ import type mongoose from 'mongoose';
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateOneFn = (doc: Record<string, unknown>) => Promise<unknown>;
 const attendanceCreate = AttendanceRecord.create.bind(AttendanceRecord) as unknown as CreateOneFn;
-
-/**
- * The only tenant fields an attendance row may carry. A populate with no `select`
- * returns the whole tenant document, which includes `documents` (photo and ID
- * handles) and `verificationProfile`, so every attendance list, detail and export
- * shipped a resident's KYC handles to any admin screen that read it.
- */
-const ATTENDANCE_TENANT_SELECT = 'userId roomId bedId moveInDate isActive';
 
 // ── Zod Schemas ──────────────────────────────────────────
 
@@ -218,7 +211,12 @@ function today(): string {
 function mapRecord(doc: Record<string, unknown>) {
   const source = (doc._doc as Record<string, unknown> | undefined) ?? doc;
   const objectId = String(source._id ?? doc._id ?? '');
-  const tenant = source.tenantId as Record<string, unknown> | undefined;
+  const tenantRaw = source.tenantId;
+  const tenant =
+    tenantRaw && typeof tenantRaw === 'object' && '_id' in (tenantRaw as Record<string, unknown>)
+      ? (tenantRaw as Record<string, unknown>)
+      : undefined;
+  const tenantId = tenant ? String(tenant._id ?? '') : tenantRaw ? String(tenantRaw) : undefined;
   const tenantUser = tenant?.userId as Record<string, unknown> | undefined;
   const room = tenant?.roomId as Record<string, unknown> | undefined;
   const recordedBy = source.recordedBy as Record<string, unknown> | undefined;
@@ -230,6 +228,7 @@ function mapRecord(doc: Record<string, unknown>) {
     ...source,
     _id: objectId,
     id: objectId,
+    tenantId,
     verificationStatus: source.verificationStatus ?? 'not_required',
     verifiedAt: source.verifiedAt ?? null,
     verificationNotes: source.verificationNotes ?? '',
@@ -505,8 +504,14 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
   await record.save();
 
   const updated = await AttendanceRecord.findById(record._id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate({
+      path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
+      populate: [
+        { path: 'userId', select: 'name email phone' },
+        { path: 'roomId', select: 'roomNumber' },
+      ],
+    })
     .populate('recordedBy', 'name')
     .lean();
 
@@ -688,13 +693,11 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
       .limit(limit)
       .populate({
         path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'roomId', select: 'roomNumber' },
+        select: SAFE_TENANT_POPULATE_SELECT,
+        populate: [
+          { path: 'userId', select: 'name email phone' },
+          { path: 'roomId', select: 'roomNumber' },
+        ],
       })
       .populate('recordedBy', 'name')
       .lean(),
@@ -717,8 +720,14 @@ attendance.get('/today', authGuard, adminOnly, async (c) => {
   const records = await AttendanceRecord.find(
     safeFilter({ date, isArchived: { $ne: true }, archivedAt: null }),
   )
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate({
+      path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
+      populate: [
+        { path: 'userId', select: 'name' },
+        { path: 'roomId', select: 'roomNumber' },
+      ],
+    })
     .populate('recordedBy', 'name')
     .lean();
 
@@ -910,8 +919,14 @@ attendance.get('/:id', authGuard, async (c) => {
   if (!id) return badRequest(c, 'Invalid attendance ID');
 
   const record = await AttendanceRecord.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate({
+      path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
+      populate: [
+        { path: 'userId', select: 'name email phone' },
+        { path: 'roomId', select: 'roomNumber' },
+      ],
+    })
     .populate('recordedBy', 'name')
     .lean();
 
@@ -1037,13 +1052,11 @@ attendance.post(
     const populated = await AttendanceRecord.findById(id)
       .populate({
         path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'roomId', select: 'roomNumber' },
+        select: SAFE_TENANT_POPULATE_SELECT,
+        populate: [
+          { path: 'userId', select: 'name email phone' },
+          { path: 'roomId', select: 'roomNumber' },
+        ],
       })
       .populate('recordedBy', 'name')
       .populate('verifiedBy', 'name')
@@ -1113,13 +1126,11 @@ attendance.put(
     const populated = await AttendanceRecord.findById(id)
       .populate({
         path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'roomId', select: 'roomNumber' },
+        select: SAFE_TENANT_POPULATE_SELECT,
+        populate: [
+          { path: 'userId', select: 'name email phone' },
+          { path: 'roomId', select: 'roomNumber' },
+        ],
       })
       .populate('recordedBy', 'name')
       .lean();
