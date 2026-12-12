@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency, getActiveCurrencySymbol } from '@/lib/format';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
@@ -89,7 +90,7 @@ function currentMonth(): string {
 }
 
 function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 // ── Component ──────────────────────────────────────────────────────────
@@ -316,7 +317,7 @@ export default function NewElectricityPage() {
                     {...register('month')}
                   />
                   <Input
-                    label="Total bill amount (₹)"
+                    label={`Total bill amount (${getActiveCurrencySymbol()})`}
                     type="number"
                     min={0}
                     step="0.01"
@@ -464,7 +465,7 @@ export default function NewElectricityPage() {
                           {...register(`roomEntries.${idx}.currentReading` as const)}
                         />
                         <Input
-                          label="Rate/unit (₹)"
+                          label={`Rate/unit (${getActiveCurrencySymbol()})`}
                           type="number"
                           step="0.01"
                           inputMode="decimal"
@@ -589,7 +590,7 @@ export default function NewElectricityPage() {
               {addsUp
                 ? 'The readings add up to the utility bill.'
                 : blockedByServer
-                  ? 'The office refuses to save a bill whose readings and total are more than ₹10,000 apart. Correct the readings or the total.'
+                  ? 'The office refuses to save a bill whose readings and total are more than 10,000 apart. Correct the readings or the total.'
                   : 'The readings do not add up to the utility bill. The office saves the bill anyway, but the office cannot finalize it until the reason for the gap is written down in the variance reason.'}
             </p>
           </div>
