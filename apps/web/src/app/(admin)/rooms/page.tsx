@@ -837,6 +837,7 @@ function RoomsContent() {
         >
           {/* Status tab strip. The counts are the rows the tab would show. */}
           <StatusTabs
+            panelId="rooms-list-panel"
             tabs={STATUS_TABS.map((tab) => ({
               key: tab.key,
               label: tab.label,
@@ -919,279 +920,281 @@ function RoomsContent() {
         </PageBand>
       )}
 
-      {reconcileResult && (
-        <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-sm font-bold text-(--color-text-primary)">
-                {reconcileApplied
-                  ? `The bed map was rebuilt - ${reconcileResult.fixedRooms} room${
-                      reconcileResult.fixedRooms === 1 ? '' : 's'
-                    } repaired`
-                  : `The bed map is checked, not written - ${reconcileResult.fixedRooms} room${
-                      reconcileResult.fixedRooms === 1 ? '' : 's'
-                    } would be repaired`}
-              </p>
-              <p className="mt-1 text-xs font-semibold text-(--color-text-secondary)">
-                Scanned {reconcileResult.scannedRooms} rooms · {reconcileResult.scannedTenants}{' '}
-                active residents · {reconcileResult.occupiedBeds} beds taken ·{' '}
-                {reconcileResult.freedBeds} stale beds to free
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label="Dismiss the reconcile report"
-              onClick={() => setReconcileResult(null)}
-              className="rounded-(--radius-md) p-1 text-(--color-text-muted) hover:bg-(--color-field-bg)"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          {!reconcileApplied && (
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void runReconcile(true)}
-                disabled={reconciling}
-                loading={reconciling}
+      <div id="rooms-list-panel" role="tabpanel" className="space-y-4">
+        {reconcileResult && (
+          <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-(--color-text-primary)">
+                  {reconcileApplied
+                    ? `The bed map was rebuilt - ${reconcileResult.fixedRooms} room${
+                        reconcileResult.fixedRooms === 1 ? '' : 's'
+                      } repaired`
+                    : `The bed map is checked, not written - ${reconcileResult.fixedRooms} room${
+                        reconcileResult.fixedRooms === 1 ? '' : 's'
+                      } would be repaired`}
+                </p>
+                <p className="mt-1 text-xs font-semibold text-(--color-text-secondary)">
+                  Scanned {reconcileResult.scannedRooms} rooms · {reconcileResult.scannedTenants}{' '}
+                  active residents · {reconcileResult.occupiedBeds} beds taken ·{' '}
+                  {reconcileResult.freedBeds} stale beds to free
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss the reconcile report"
+                onClick={() => setReconcileResult(null)}
+                className="rounded-(--radius-md) p-1 text-(--color-text-muted) hover:bg-(--color-field-bg)"
               >
-                Rebuild the bed map now
-              </Button>
-              <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The rebuild reads the active resident records and rewrites every bed of every room.
-                A bed whose resident has left is freed, a bed whose resident is missing is taken,
-                and a bed claimed by two residents keeps the one who moved in first. The office
-                writes a reconcile entry in the audit log and tells nobody.
-              </p>
+                <X className="h-4 w-4" />
+              </button>
             </div>
-          )}
 
-          {reconcileResult.conflicts.length > 0 && (
-            <div className="mt-3">
-              <p className="text-xs font-bold text-(--color-danger-700)">
-                Bed conflicts ({reconcileResult.conflicts.length}) — the earliest move-in keeps the
-                bed, the rest are listed for a manual transfer
-              </p>
-              <ul className="mt-1.5 space-y-1.5">
-                {reconcileResult.conflicts.map((cf) => (
-                  <li
-                    key={`${cf.roomId}-${cf.bedId}`}
-                    className="rounded-(--radius-md) border border-(--color-danger-200) bg-(--color-card-bg) px-3 py-2 text-xs"
-                  >
-                    <span className="font-bold text-(--color-text-primary)">
-                      Room {cf.roomNumber} · Bed {cf.bedId}
-                    </span>
-                    <span className="ml-2 text-(--color-text-secondary)">
-                      {cf.tenantNames.join(', ')}
-                    </span>
-                    <span className="ml-2">
-                      {cf.tenantIds
-                        .filter((tid) => tid !== cf.keptTenantId)
-                        .map((tid) => (
-                          <button
-                            key={tid}
-                            type="button"
-                            onClick={() => router.push(`/tenants/${tid}`)}
-                            className="mr-1 font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
-                          >
-                            Move the resident
-                          </button>
-                        ))}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {reconcileResult.orphans.length > 0 && (
-            <div className="mt-3">
-              <p className="text-xs font-bold text-(--color-warning-800)">
-                Residents with no bed ({reconcileResult.orphans.length}) — the room or the bed they
-                point at is gone
-              </p>
-              <ul className="mt-1.5 space-y-1.5">
-                {reconcileResult.orphans.map((o) => (
-                  <li
-                    key={o.tenantId}
-                    className="rounded-(--radius-md) border border-(--color-warning-200) bg-(--color-card-bg) px-3 py-2 text-xs"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => router.push(`/tenants/${o.tenantId}`)}
-                      className="font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
-                    >
-                      {o.tenantName}
-                    </button>
-                    <span className="ml-2 text-(--color-text-secondary)">
-                      Bed {o.bedId} · {o.reason.replace(/_/g, ' ')}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {reconcileResult.invalidRooms.length > 0 && (
-            <div className="mt-3">
-              <p className="text-xs font-bold text-(--color-warning-800)">
-                Rooms whose bed count does not match the sharing type (
-                {reconcileResult.invalidRooms.length})
-              </p>
-              <ul className="mt-1.5 space-y-1.5">
-                {reconcileResult.invalidRooms.map((r) => (
-                  <li
-                    key={r.roomId}
-                    className="rounded-(--radius-md) border border-(--border-color) bg-(--color-card-bg) px-3 py-2 text-xs"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => router.push(`/rooms/${r.roomId}`)}
-                      className="font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
-                    >
-                      Room {r.roomNumber}
-                    </button>
-                    <span className="ml-2 text-(--color-text-secondary)">
-                      {r.bedCount} beds for {r.sharingType} sharing
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
-
-      {accessDenied ? (
-        <div className="py-14">
-          <EmptyState
-            icon={<DoorOpen className="h-10 w-10" />}
-            title="Only an office admin can open the bed map"
-            description="Sign in with an office account. A resident or guardian has no room-ledger work on this page."
-          />
-        </div>
-      ) : viewMode === 'map' ? (
-        <>
-          {total > visibleRooms.length && (
-            <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-secondary)">
-              <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
-              The bed map draws the first {visibleRooms.length} of the {total} rooms the office
-              reports for these filters: the office serves at most 100 rooms in one page. Narrow the
-              set with the floor filter to see it whole.
-            </p>
-          )}
-          <BedOccupancyGrid rooms={visibleRooms.map(toGridRoom)} isLoading={isLoading} />
-        </>
-      ) : (
-        <DataTable
-          columns={columns}
-          data={visibleRooms}
-          keyExtractor={(row: RoomRow) => row._id}
-          isLoading={isLoading}
-          readFailed={Boolean(queryError)}
-          onRetry={queryError ? () => void refetchRooms() : undefined}
-          onRowClick={(row) => router.push(`/rooms/${row._id}`)}
-          pagination={{
-            page,
-            perPage,
-            total,
-            onPageChange: (p) => setPage(p),
-            onPerPageChange: (pp) => {
-              setPerPage(pp);
-              setPage(1);
-            },
-          }}
-          emptyState={
-            // The empty state answers the question the operator asked. An empty
-            // filter is not the same as an empty building; a server failure is
-            // not an empty building either.
-            errorMessage(queryError) ? null : filtersActive || availabilityFilter ? (
-              <EmptyState
-                icon={<DoorOpen className="h-10 w-10" />}
-                title="No room in this view"
-                description="The office reports no room for the filters above."
-                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-              />
-            ) : (
-              <EmptyState
-                icon={<DoorOpen className="h-10 w-10" />}
-                title="No rooms yet"
-                description="Add the first room: the office creates its beds from the sharing type and counts it on its floor."
-                action={{ label: 'Add Room', onClick: () => router.push('/rooms/new') }}
-              />
-            )
-          }
-          mobileCardRenderer={(row) => (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Link
-                  href={`/rooms/${row._id}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+            {!reconcileApplied && (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void runReconcile(true)}
+                  disabled={reconciling}
+                  loading={reconciling}
                 >
-                  Room {row.roomNumber}
-                </Link>
-                <StatusBadge
-                  variant={statusToVariant(row.isActive ? 'active' : 'inactive')}
-                  label={row.isActive ? 'In service' : 'Out of service'}
-                />
+                  Rebuild the bed map now
+                </Button>
+                <p className="text-2xs font-medium text-(--color-text-secondary)">
+                  The rebuild reads the active resident records and rewrites every bed of every
+                  room. A bed whose resident has left is freed, a bed whose resident is missing is
+                  taken, and a bed claimed by two residents keeps the one who moved in first. The
+                  office writes a reconcile entry in the audit log and tells nobody.
+                </p>
               </div>
-              <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
-                <span>{row.floor?.label ?? 'No floor'}</span>
-                <span>{row.sharingType} Sharing</span>
-                <span>bed rent {fmtMoney(row.monthlyRent)}/mo</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <BedMap beds={bedsOf(row)} />
-                <span className="text-2xs text-(--color-text-muted)">
-                  {freeBedsOf(row)} free of {bedsOf(row).length}
-                </span>
-              </div>
-              <div className="flex items-center gap-1 pt-1">
-                <TableActions
-                  onView={() => router.push(`/rooms/${row._id}`)}
-                  onEdit={() => router.push(`/rooms/${row._id}/edit`)}
-                  onDelete={() => setDeleteTarget(row)}
-                />
-              </div>
-            </div>
-          )}
-        />
-      )}
+            )}
 
-      {/* What the columns and the numbers mean. A bed map is read fast, and a
+            {reconcileResult.conflicts.length > 0 && (
+              <div className="mt-3">
+                <p className="text-xs font-bold text-(--color-danger-700)">
+                  Bed conflicts ({reconcileResult.conflicts.length}) — the earliest move-in keeps
+                  the bed, the rest are listed for a manual transfer
+                </p>
+                <ul className="mt-1.5 space-y-1.5">
+                  {reconcileResult.conflicts.map((cf) => (
+                    <li
+                      key={`${cf.roomId}-${cf.bedId}`}
+                      className="rounded-(--radius-md) border border-(--color-danger-200) bg-(--color-card-bg) px-3 py-2 text-xs"
+                    >
+                      <span className="font-bold text-(--color-text-primary)">
+                        Room {cf.roomNumber} · Bed {cf.bedId}
+                      </span>
+                      <span className="ml-2 text-(--color-text-secondary)">
+                        {cf.tenantNames.join(', ')}
+                      </span>
+                      <span className="ml-2">
+                        {cf.tenantIds
+                          .filter((tid) => tid !== cf.keptTenantId)
+                          .map((tid) => (
+                            <button
+                              key={tid}
+                              type="button"
+                              onClick={() => router.push(`/tenants/${tid}`)}
+                              className="mr-1 font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
+                            >
+                              Move the resident
+                            </button>
+                          ))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {reconcileResult.orphans.length > 0 && (
+              <div className="mt-3">
+                <p className="text-xs font-bold text-(--color-warning-800)">
+                  Residents with no bed ({reconcileResult.orphans.length}) — the room or the bed
+                  they point at is gone
+                </p>
+                <ul className="mt-1.5 space-y-1.5">
+                  {reconcileResult.orphans.map((o) => (
+                    <li
+                      key={o.tenantId}
+                      className="rounded-(--radius-md) border border-(--color-warning-200) bg-(--color-card-bg) px-3 py-2 text-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => router.push(`/tenants/${o.tenantId}`)}
+                        className="font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
+                      >
+                        {o.tenantName}
+                      </button>
+                      <span className="ml-2 text-(--color-text-secondary)">
+                        Bed {o.bedId} · {o.reason.replace(/_/g, ' ')}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {reconcileResult.invalidRooms.length > 0 && (
+              <div className="mt-3">
+                <p className="text-xs font-bold text-(--color-warning-800)">
+                  Rooms whose bed count does not match the sharing type (
+                  {reconcileResult.invalidRooms.length})
+                </p>
+                <ul className="mt-1.5 space-y-1.5">
+                  {reconcileResult.invalidRooms.map((r) => (
+                    <li
+                      key={r.roomId}
+                      className="rounded-(--radius-md) border border-(--border-color) bg-(--color-card-bg) px-3 py-2 text-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => router.push(`/rooms/${r.roomId}`)}
+                        className="font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
+                      >
+                        Room {r.roomNumber}
+                      </button>
+                      <span className="ml-2 text-(--color-text-secondary)">
+                        {r.bedCount} beds for {r.sharingType} sharing
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+
+        {accessDenied ? (
+          <div className="py-14">
+            <EmptyState
+              icon={<DoorOpen className="h-10 w-10" />}
+              title="Only an office admin can open the bed map"
+              description="Sign in with an office account. A resident or guardian has no room-ledger work on this page."
+            />
+          </div>
+        ) : viewMode === 'map' ? (
+          <>
+            {total > visibleRooms.length && (
+              <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-secondary)">
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
+                The bed map draws the first {visibleRooms.length} of the {total} rooms the office
+                reports for these filters: the office serves at most 100 rooms in one page. Narrow
+                the set with the floor filter to see it whole.
+              </p>
+            )}
+            <BedOccupancyGrid rooms={visibleRooms.map(toGridRoom)} isLoading={isLoading} />
+          </>
+        ) : (
+          <DataTable
+            columns={columns}
+            data={visibleRooms}
+            keyExtractor={(row: RoomRow) => row._id}
+            isLoading={isLoading}
+            readFailed={Boolean(queryError)}
+            onRetry={queryError ? () => void refetchRooms() : undefined}
+            onRowClick={(row) => router.push(`/rooms/${row._id}`)}
+            pagination={{
+              page,
+              perPage,
+              total,
+              onPageChange: (p) => setPage(p),
+              onPerPageChange: (pp) => {
+                setPerPage(pp);
+                setPage(1);
+              },
+            }}
+            emptyState={
+              // The empty state answers the question the operator asked. An empty
+              // filter is not the same as an empty building; a server failure is
+              // not an empty building either.
+              errorMessage(queryError) ? null : filtersActive || availabilityFilter ? (
+                <EmptyState
+                  icon={<DoorOpen className="h-10 w-10" />}
+                  title="No room in this view"
+                  description="The office reports no room for the filters above."
+                  action={{ label: 'Clear the filters', onClick: clearAllFilters }}
+                />
+              ) : (
+                <EmptyState
+                  icon={<DoorOpen className="h-10 w-10" />}
+                  title="No rooms yet"
+                  description="Add the first room: the office creates its beds from the sharing type and counts it on its floor."
+                  action={{ label: 'Add Room', onClick: () => router.push('/rooms/new') }}
+                />
+              )
+            }
+            mobileCardRenderer={(row) => (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    href={`/rooms/${row._id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                  >
+                    Room {row.roomNumber}
+                  </Link>
+                  <StatusBadge
+                    variant={statusToVariant(row.isActive ? 'active' : 'inactive')}
+                    label={row.isActive ? 'In service' : 'Out of service'}
+                  />
+                </div>
+                <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
+                  <span>{row.floor?.label ?? 'No floor'}</span>
+                  <span>{row.sharingType} Sharing</span>
+                  <span>bed rent {fmtMoney(row.monthlyRent)}/mo</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <BedMap beds={bedsOf(row)} />
+                  <span className="text-2xs text-(--color-text-muted)">
+                    {freeBedsOf(row)} free of {bedsOf(row).length}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 pt-1">
+                  <TableActions
+                    onView={() => router.push(`/rooms/${row._id}`)}
+                    onEdit={() => router.push(`/rooms/${row._id}/edit`)}
+                    onDelete={() => setDeleteTarget(row)}
+                  />
+                </div>
+              </div>
+            )}
+          />
+        )}
+
+        {/* What the columns and the numbers mean. A bed map is read fast, and a
           number nobody can place is a number nobody trusts. */}
-      {!accessDenied && (
-        <PageNotes summary="What a resident owes is raised from the rent on their own record, never from the band total.">
-          <p>
-            Every number in the band is the office&apos;s count over the whole filtered set, not
-            over the page on screen. The filters that carry the set live in the address bar, so this
-            view is a link.
-          </p>
-          <p>
-            <strong className="text-(--color-text-secondary)">Beds</strong> is the shape of the
-            room: one chip per bed, a filled chip for a bed with a resident and a dashed chip for a
-            free one. The room record holds the beds, and the office rebuilds them from the resident
-            records when they drift.
-          </p>
-          <p>
-            <strong className="text-(--color-text-secondary)">In-room services</strong> is the
-            health of this room&apos;s own amenities. The health of the services the floor carries
-            (water, geyser, wifi, lift) is a floor record and lives on the room and floor pages.
-          </p>
-          <p>
-            <strong className="text-(--color-text-secondary)">Bed-rent total /mo</strong> is the
-            full-occupancy sum of each in-service room's standard bed rent multiplied by its beds.
-          </p>
-          <p>
-            <strong className="text-(--color-text-secondary)">Has a free bed</strong> narrows the
-            rooms on this page only: the office cannot filter on a free bed, so the numbers in the
-            band stay over the whole set.
-          </p>
-        </PageNotes>
-      )}
+        {!accessDenied && (
+          <PageNotes summary="What a resident owes is raised from the rent on their own record, never from the band total.">
+            <p>
+              Every number in the band is the office&apos;s count over the whole filtered set, not
+              over the page on screen. The filters that carry the set live in the address bar, so
+              this view is a link.
+            </p>
+            <p>
+              <strong className="text-(--color-text-secondary)">Beds</strong> is the shape of the
+              room: one chip per bed, a filled chip for a bed with a resident and a dashed chip for
+              a free one. The room record holds the beds, and the office rebuilds them from the
+              resident records when they drift.
+            </p>
+            <p>
+              <strong className="text-(--color-text-secondary)">In-room services</strong> is the
+              health of this room&apos;s own amenities. The health of the services the floor carries
+              (water, geyser, wifi, lift) is a floor record and lives on the room and floor pages.
+            </p>
+            <p>
+              <strong className="text-(--color-text-secondary)">Bed-rent total /mo</strong> is the
+              full-occupancy sum of each in-service room's standard bed rent multiplied by its beds.
+            </p>
+            <p>
+              <strong className="text-(--color-text-secondary)">Has a free bed</strong> narrows the
+              rooms on this page only: the office cannot filter on a free bed, so the numbers in the
+              band stay over the whole set.
+            </p>
+          </PageNotes>
+        )}
+      </div>
 
       <ConfirmModal
         open={!!deleteTarget}
