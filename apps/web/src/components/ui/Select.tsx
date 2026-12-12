@@ -1,17 +1,10 @@
 'use client';
 
-import {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useId,
-  useImperativeHandle,
-  useRef,
-  useState,
-} from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { Check, ChevronDown } from 'lucide-react';
 import * as RadixSelect from '@radix-ui/react-select';
+import { composeDescribedBy, useFieldA11y } from '@/lib/field-a11y';
 import {
   fieldControlBase,
   fieldControlCompact,
@@ -72,13 +65,23 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) =>
     onChange,
     onValueChange,
     onBlur,
+    'aria-describedby': ariaDescribedBy,
     ...rest
   } = props;
-  const autoId = useId();
   // `useId` makes the id unique per instance; the label only makes it readable. Sharing one
   // label between two selects on a page used to give them the same id, so the second label
   // drove the first control.
-  const selectId = id ?? `${label ? label.toLowerCase().replace(/\s+/g, '-') : 'select'}-${autoId}`;
+  const {
+    fieldId: selectId,
+    labelId,
+    errorId,
+    helperId,
+  } = useFieldA11y({ id, label, fallback: 'select' });
+  const describedBy = composeDescribedBy(
+    error && errorId,
+    !error && helperText && helperId,
+    ariaDescribedBy,
+  );
   const nativeRef = useRef<HTMLSelectElement>(null);
   useImperativeHandle(ref, () => nativeRef.current as HTMLSelectElement);
 
@@ -164,7 +167,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) =>
     <div className="flex flex-col gap-1.5">
       {label && (
         <div className="flex items-center justify-between gap-2">
-          <label id={`${selectId}-label`} htmlFor={selectId} className={fieldLabelClass}>
+          <label id={labelId} htmlFor={selectId} className={fieldLabelClass}>
             {label}
             {required ? <span className="ml-0.5 text-(--color-danger-600)">*</span> : null}
           </label>
@@ -207,9 +210,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) =>
           id={selectId}
           aria-invalid={error ? true : undefined}
           aria-required={required || undefined}
-          aria-labelledby={
-            label ? `${selectId}-label` : (rest['aria-labelledby'] as string | undefined)
-          }
+          aria-labelledby={label ? labelId : (rest['aria-labelledby'] as string | undefined)}
+          aria-describedby={describedBy}
           aria-label={rest['aria-label'] || (!label ? placeholder || 'Select option' : undefined)}
           className={clsx(
             size === 'compact' ? fieldControlCompact : fieldControlBase,
@@ -275,11 +277,15 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) =>
       </RadixSelect.Root>
 
       {error && (
-        <p className={fieldErrorClass} role="alert">
+        <p id={errorId} className={fieldErrorClass} role="alert">
           {error}
         </p>
       )}
-      {helperText && !error && <p className={fieldHelperClass}>{helperText}</p>}
+      {helperText && !error && (
+        <p id={helperId} className={fieldHelperClass}>
+          {helperText}
+        </p>
+      )}
     </div>
   );
 });
