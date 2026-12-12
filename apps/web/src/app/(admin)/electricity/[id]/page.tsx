@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -435,7 +436,7 @@ export default function ElectricityBillDetailPage() {
     },
     {
       header: 'Rate',
-      accessor: (entry) => `₹${entry.ratePerUnit}`,
+      accessor: (entry) => formatCurrency(entry.ratePerUnit),
     },
     {
       header: 'Room amount',
@@ -810,7 +811,7 @@ export default function ElectricityBillDetailPage() {
               {hasVariance && (
                 <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
                   Reason written by the office: {varianceReason || 'none'}. A bill whose readings
-                  are more than ₹10,000 apart from the total cannot be saved.
+                  are more than 10,000 apart from the total cannot be saved.
                 </p>
               )}
             </DetailCard>
@@ -981,11 +982,14 @@ export default function ElectricityBillDetailPage() {
                       </a>
                       <p className="text-2xs mt-1 font-medium text-(--color-text-muted)">
                         Kept{' '}
-                        {new Date(image.archivedAt).toLocaleDateString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })}{' '}
+                        {new Date(image.archivedAt).toLocaleDateString(
+                          getActiveRegionalProfile().locale,
+                          {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          },
+                        )}{' '}
                         · {image.archiveReason}
                       </p>
                     </div>

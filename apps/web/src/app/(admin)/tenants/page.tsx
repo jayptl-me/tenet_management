@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency, formatDate } from '@/lib/format';
 import { useMemo, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -26,7 +27,6 @@ import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { useRouter } from 'next/navigation';
 
-import { formatCurrency, formatDate } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /tenants                     apps/api/src/routes/tenants.ts:391-483

@@ -33,7 +33,12 @@ import { FormPage } from '@/components/ui/FormPage';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 import { tenantLabel, tenantSublabel } from '@/lib/resource-select-presets';
 import { clsx } from 'clsx';
-import { formatCurrency, formatDateLabel, formatMonthLabel } from '@/lib/format';
+import {
+  formatCurrency,
+  formatDateLabel,
+  formatMonthLabel,
+  getActiveCurrencySymbol,
+} from '@/lib/format';
 
 interface LineItemInput {
   id: string;
@@ -246,7 +251,7 @@ function NewInvoiceForm() {
         type: 'electricity',
       },
     ]);
-    toast.info(`Added electricity share of ₹${elecShare.tenantShare.toLocaleString('en-IN')}`);
+    toast.info(`Added electricity share of ${formatCurrency(elecShare.tenantShare)}`);
   };
 
   const monthChips = [
@@ -553,7 +558,9 @@ function NewInvoiceForm() {
                       )
                     }
                   >
-                    {elecShare ? `+ Electricity (₹${elecShare.tenantShare})` : '+ Electricity'}
+                    {elecShare
+                      ? `+ Electricity (${formatCurrency(elecShare.tenantShare)})`
+                      : '+ Electricity'}
                   </Button>
                   <Button
                     type="button"
@@ -592,7 +599,9 @@ function NewInvoiceForm() {
                     )
                   }
                 >
-                  {elecShare ? `+ Elec (₹${elecShare.tenantShare})` : '+ Electricity'}
+                  {elecShare
+                    ? `+ Elec (${formatCurrency(elecShare.tenantShare)})`
+                    : '+ Electricity'}
                 </Button>
                 <Button
                   type="button"
@@ -611,7 +620,7 @@ function NewInvoiceForm() {
                     <p className="text-xs font-semibold text-(--color-brand-900)">
                       Electricity bill for {formatMonthLabel(month)} is ready:{' '}
                       {elecShare.unitsConsumed} units consumed in Room {elecShare.roomNumber}.
-                      Tenant share is ₹{elecShare.tenantShare.toLocaleString('en-IN')}.
+                      Tenant share is {formatCurrency(elecShare.tenantShare)}.
                     </p>
                   </div>
                   <Button
@@ -701,7 +710,7 @@ function NewInvoiceForm() {
                         </div>
                         <div className="relative w-36">
                           <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-bold text-(--color-text-muted)">
-                            ₹
+                            {getActiveCurrencySymbol()}
                           </span>
                           <input
                             type="number"

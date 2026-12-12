@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -140,10 +141,13 @@ function tenantIdOfRecord(record: AttendanceDetail): string {
 function formatShortDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '-';
   try {
-    return new Date(`${dateStr.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-    });
+    return new Date(`${dateStr.slice(0, 10)}T00:00:00`).toLocaleDateString(
+      getActiveRegionalProfile().locale,
+      {
+        day: '2-digit',
+        month: 'short',
+      },
+    );
   } catch {
     return dateStr;
   }
@@ -152,7 +156,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
 function formatTime(dateStr: string | null | undefined): string {
   if (!dateStr) return '-';
   try {
-    return new Date(dateStr).toLocaleTimeString('en-IN', {
+    return new Date(dateStr).toLocaleTimeString(getActiveRegionalProfile().locale, {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',

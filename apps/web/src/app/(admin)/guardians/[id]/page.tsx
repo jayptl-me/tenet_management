@@ -1,5 +1,7 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -37,7 +39,6 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
 
-import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /guardians/:id          apps/api/src/routes/guardians.ts:442-467
@@ -115,7 +116,10 @@ function formatBillingMonth(month: string | undefined): string {
   const match = /^(\d{4})-(\d{2})$/.exec(month);
   if (!match) return month;
   const date = new Date(Number(match[1]), Number(match[2]) - 1, 1);
-  return date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  return date.toLocaleDateString(getActiveRegionalProfile().locale, {
+    month: 'long',
+    year: 'numeric',
+  });
 }
 
 /**

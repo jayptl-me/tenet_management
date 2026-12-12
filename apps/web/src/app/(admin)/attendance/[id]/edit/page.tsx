@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -111,7 +112,10 @@ function computeHoursRange(checkIn?: string, checkOut?: string): string {
 function formatClock(value: string | null | undefined): string {
   if (!value) return '-';
   try {
-    return new Date(value).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    return new Date(value).toLocaleTimeString(getActiveRegionalProfile().locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   } catch {
     return '-';
   }

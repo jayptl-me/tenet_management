@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
 import { useCallback, useMemo, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -40,7 +41,6 @@ import { StatusTabs } from '@/components/ui/StatusTabs';
 import { BedOccupancyGrid, type RoomGridItem } from '@/components/ui/BedOccupancyGrid';
 import { floorLabel } from '@/lib/resource-select-presets';
 
-import { formatCurrency } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /rooms              apps/api/src/routes/rooms.ts:214-335

@@ -1,4 +1,5 @@
-import { describe, expect, it, test } from 'bun:test';
+import { afterEach, describe, expect, it, test } from 'bun:test';
+import { REGIONAL_PRESETS } from '@pg/types';
 import {
   formatCurrency,
   formatDate,
@@ -7,13 +8,25 @@ import {
   formatMonthLabel,
   humanizeMonthText,
 } from './format';
+import { resetRegionalStoreForTests, setActiveRegionalProfile } from './regional';
+
+afterEach(() => {
+  resetRegionalStoreForTests();
+});
 
 describe('formatCurrency', () => {
-  it('formats finite numbers with the rupee symbol and en-IN grouping', () => {
+  it('formats finite numbers with the active regional currency and grouping', () => {
     expect(formatCurrency(0)).toBe('₹0');
     expect(formatCurrency(500)).toBe('₹500');
     expect(formatCurrency(125000)).toBe('₹1,25,000');
-    expect(formatCurrency(-4500)).toBe('₹-4,500');
+    expect(formatCurrency(-4500)).toBe('-₹4,500');
+  });
+
+  it('respects active regional profiles and explicit profile overrides', () => {
+    setActiveRegionalProfile(REGIONAL_PRESETS.US);
+    expect(formatCurrency(12500)).toBe('$12,500');
+    expect(formatCurrency(null)).toBe('$0');
+    expect(formatCurrency(950.5, { profile: REGIONAL_PRESETS.GB })).toBe('£950.50');
   });
 
   it('returns the default ₹0 fallback for null, undefined, and non-finite inputs', () => {
@@ -28,18 +41,6 @@ describe('formatCurrency', () => {
     expect(formatCurrency(null, { fallback: 'not reported' })).toBe('not reported');
     expect(formatCurrency(undefined, { fallback: '-' })).toBe('-');
     expect(formatCurrency(Number.NaN, { fallback: '-' })).toBe('-');
-  });
-
-  it('falls back to plain rupee string if toLocaleString throws', () => {
-    const original = Number.prototype.toLocaleString;
-    Number.prototype.toLocaleString = () => {
-      throw new RangeError('unsupported locale');
-    };
-    try {
-      expect(formatCurrency(12500)).toBe('₹12500');
-    } finally {
-      Number.prototype.toLocaleString = original;
-    }
   });
 });
 
