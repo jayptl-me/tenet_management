@@ -38,7 +38,6 @@ import {
   parseId,
   notFound,
   badRequest,
-  AppError,
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
@@ -69,7 +68,7 @@ import {
   resolveRegionalProfile,
   type IdentityDocType,
 } from '@pg/types';
-import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
+import { AppError, ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import {
   getInvoiceSettlement,
   getInvoiceSettlements,
