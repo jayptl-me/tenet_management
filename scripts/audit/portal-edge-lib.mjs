@@ -1,11 +1,14 @@
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { resolveAuditConfig } from './config.mjs';
+import { captureClippedScreenshot } from './image-crop.mjs';
 export const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
   '@playwright/test',
 );
-export const PORTAL = process.env.PORTAL_BASE_URL ?? 'http://localhost:8080';
-export const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
+const auditConfig = resolveAuditConfig();
+export const PORTAL = auditConfig.portalBaseUrl;
+export const OUT = auditConfig.captureDir;
 export const PORTAL_VIEWPORT_WIDTH = Number(process.env.PORTAL_CAPTURE_WIDTH ?? 900);
 mkdirSync(OUT, { recursive: true });
 
@@ -129,17 +132,7 @@ export async function capturePortal(page, name, mode) {
   const fixture = FIXTURE_COPY.exec(rendered);
   if (fixture) throw new Error(`${name}-${mode} renders proof fixture data: ${fixture[0]}`);
   const file = `${OUT}/${name}-${mode}.png`;
-  await page.screenshot({ path: file, fullPage: true });
-  const dimensions = execSync(`identify -format '%w %h' "${file}"`, { encoding: 'utf8' })
-    .trim()
-    .split(/\s+/)
-    .map(Number);
-  if (dimensions[0] > PORTAL_VIEWPORT_WIDTH) {
-    execSync(
-      `convert "${file}" -crop ${PORTAL_VIEWPORT_WIDTH}x${dimensions[1]}+0+0 +repage "${file}"`,
-    );
-  }
-  return statSync(file).size;
+  return captureClippedScreenshot(page, file, PORTAL_VIEWPORT_WIDTH);
 }
 export async function captureBothModes(browser, state, path, name, setup, beforeCapture) {
   const out = {};
