@@ -1,16 +1,22 @@
 'use client';
 
-import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Ban, CalendarClock, Check, Download, Plus, Search, X } from 'lucide-react';
+import { Ban, CalendarClock, Check, Plus, Search, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
@@ -146,15 +152,6 @@ function residentPlace(row: LeaveRow): string {
   const floor = row.tenant?.room?.floor?.label;
   if (floor) parts.push(floor);
   return parts.length > 0 ? parts.join(' · ') : 'No room on the record';
-}
-
-function sanitizeCSVValue(val: unknown): string {
-  if (val === null || val === undefined) return '""';
-  let str = String(val);
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  return `"${str.replace(/"/g, '""')}"`;
 }
 
 // ── The queue card ────────────────────────────────────────────────────────────
@@ -429,6 +426,7 @@ function LeavesContent() {
   const [deleteTarget, setDeleteTarget] = useState<LeaveRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   /** The queue is the work; the other tabs are the ledger of what was decided. */
   const isQueue = statusFilter === 'pending';
@@ -595,91 +593,40 @@ function LeavesContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 rows, so the export walks the pages of the
-   * filtered set instead of asking for one big page that silently arrives
-   * truncated. The operator is told how many leaves the office reports and how
-   * many the file carries.
+   * Streams the filtered leaves ledger as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      const exported: LeaveRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = new URLSearchParams(baseParams.toString());
-        if (statusFilter !== 'all') params.set('status', statusFilter);
-        params.set('page', String(exportPage));
-        params.set('limit', '100');
-        const res = await api.get(`leaves?${params.toString()}`).json<LeavesListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        exported.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        exportPage += 1;
-      }
+      const exportParams = new URLSearchParams(baseParams.toString());
+      if (statusFilter !== 'all') exportParams.set('status', statusFilter);
 
-      if (exported.length === 0) {
-        setWriteResult('Nothing to export: the office reports no leave for these filters.');
-        return;
-      }
+      const result = await downloadCsvExport({
+        resource: 'leaves',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const headers = [
-        'Resident',
-        'Room',
-        'Bed',
-        'Floor',
-        'From',
-        'To',
-        'Days',
-        'Reason',
-        'Status',
-        'Decided by',
-        'Office notes',
-        'Applied at',
-      ];
-      const rowsCsv = exported.map((row) =>
-        [
-          residentName(row),
-          row.tenant?.room?.roomNumber ?? '',
-          row.tenant?.bedId ?? '',
-          row.tenant?.room?.floor?.label ?? '',
-          fromOf(row),
-          toOf(row),
-          inclusiveDays(fromOf(row), toOf(row)),
-          row.reason ?? '',
-          row.status ?? '',
-          row.approvedByName ?? '',
-          row.adminNotes ?? '',
-          row.createdAt ?? '',
-        ]
-          .map(sanitizeCSVValue)
-          .join(','),
-      );
-      const csvContent = [headers.map(sanitizeCSVValue).join(','), ...rowsCsv].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `leaves-export-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        exported.length < reportedTotal
-          ? `Export written with ${exported.length} of ${reportedTotal} leaves: the export stops at the last page the office returns, so the file is short of the whole set.`
-          : `Export written with all ${exported.length} leaves the office reports for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'leaves'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -840,15 +787,12 @@ function LeavesContent() {
         description="Whose absence is waiting for an answer, and what the answer writes on the attendance board"
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              loading={exporting}
-              disabled={exporting}
-              onClick={() => void handleExportCsv()}
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
+            <ExportCsvButton
+              exporting={exporting}
+              onExport={() => void handleExportCsv()}
+              onCancel={handleCancelExport}
+              size="md"
+            />
             <Button onClick={() => router.push('/leaves/new')}>
               <Plus className="h-4 w-4" />
               New Leave
