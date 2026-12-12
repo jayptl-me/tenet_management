@@ -170,6 +170,10 @@ function TenantForm() {
   useEffect(() => {
     if (!prefilledRoomId) return;
     let cancelled = false;
+    setValue('roomId', prefilledRoomId);
+    if (prefilledBedId) {
+      setValue('bedId', prefilledBedId);
+    }
     api
       .get(`rooms/${prefilledRoomId}`)
       .json<{ success: boolean; data: RoomOptionPassport }>()

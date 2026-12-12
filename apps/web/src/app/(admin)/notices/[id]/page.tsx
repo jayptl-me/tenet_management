@@ -100,8 +100,11 @@ export default function NoticeDetailPage() {
   const params = useParams();
   const id = params.id as string;
 
-  const [targetNames, setTargetNames] = useState<Record<string, string>>({});
-  const [targetNamesError, setTargetNamesError] = useState('');
+  const [targetResolution, setTargetResolution] = useState<{
+    noticeId: string;
+    names: Record<string, string>;
+    error: string;
+  }>({ noticeId: '', names: {}, error: '' });
 
   const {
     data: notice = null,
@@ -109,19 +112,29 @@ export default function NoticeDetailPage() {
     error: queryError,
   } = useApiQuery<NoticeDetail | null>([NOTICE_KEY, id], `notices/${id}`, { enabled: !!id });
 
+  const targetNames =
+    notice && targetResolution.noticeId === notice._id ? targetResolution.names : {};
+  const targetNamesError =
+    notice && targetResolution.noticeId === notice._id ? targetResolution.error : '';
+
   // Resolve the loaded notice's target IDs to display labels.
   useEffect(() => {
     if (!notice) return;
     let cancelled = false;
     void resolveTargetNames(notice)
       .then((names) => {
-        if (cancelled) return;
-        setTargetNamesError('');
-        if (names) setTargetNames(names);
+        if (!cancelled) {
+          setTargetResolution({ noticeId: notice._id, names: names ?? {}, error: '' });
+        }
       })
       .catch(() => {
-        if (cancelled) return;
-        setTargetNamesError('Audience names could not be loaded. Raw audience ids are shown.');
+        if (!cancelled) {
+          setTargetResolution({
+            noticeId: notice._id,
+            names: {},
+            error: 'Audience names could not be loaded. Raw audience ids are shown.',
+          });
+        }
       });
     return () => {
       cancelled = true;

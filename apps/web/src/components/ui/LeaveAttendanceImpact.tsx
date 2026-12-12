@@ -63,17 +63,16 @@ export function LeaveAttendanceImpact({
   const [result, setResult] = useState<{
     key: string;
     days: Record<string, AttendanceDay>;
-  } | null>(null);
+  }>({ key: '', days: {} });
 
   const window = fromDate && toDate ? eachDateInclusive(fromDate, toDate) : [];
   const approved = (status ?? '').toLowerCase() === 'approved';
-  const requestKey =
-    tenantId && window.length > 0 ? `${tenantId}|${fromDate ?? ''}|${toDate ?? ''}` : null;
-  const days = requestKey && result?.key === requestKey ? result.days : {};
-  const loading = Boolean(requestKey) && result?.key !== requestKey;
+  const fetchKey = tenantId && window.length > 0 ? `${tenantId}|${fromDate}|${toDate}` : '';
+  const days = fetchKey && result.key === fetchKey ? result.days : {};
+  const loading = Boolean(fetchKey) && result.key !== fetchKey;
 
   useEffect(() => {
-    if (!requestKey || !tenantId) return;
+    if (!fetchKey || !tenantId) return;
     let cancelled = false;
     const params = new URLSearchParams();
     params.set('tenantId', tenantId);
@@ -89,15 +88,15 @@ export function LeaveAttendanceImpact({
         for (const row of res.data ?? []) {
           if (row?.date) map[row.date] = row;
         }
-        setResult({ key: requestKey, days: map });
+        setResult({ key: fetchKey, days: map });
       })
       .catch(() => {
-        if (!cancelled) setResult({ key: requestKey, days: {} });
+        if (!cancelled) setResult({ key: fetchKey, days: {} });
       });
     return () => {
       cancelled = true;
     };
-  }, [requestKey, tenantId, fromDate, toDate]);
+  }, [fetchKey, tenantId, fromDate, toDate]);
 
   if (window.length === 0) return null;
 
