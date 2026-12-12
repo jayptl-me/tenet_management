@@ -480,7 +480,6 @@ router.get('/:id', authGuard, async (c) => {
 
   const authUser = c.get('user');
   const isAdmin = authUser.role === 'admin';
-  let callerTenantId: string | null = null;
   if (!isAdmin) {
     if (authUser.role !== 'tenant') {
       return c.json(
@@ -500,7 +499,6 @@ router.get('/:id', authGuard, async (c) => {
         403,
       );
     }
-    callerTenantId = String(callerTenant._id);
   }
 
   // Look up tenant names for occupied beds
