@@ -733,6 +733,7 @@ function AssetsContent() {
         {/* The status tabs. The count behind a tab is the number of rows the
             tab would show. */}
         <StatusTabs
+          panelId="assets-list-panel"
           tabs={STATUS_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -799,165 +800,167 @@ function AssetsContent() {
         </div>
       </PageBand>
 
-      {view !== '' && (
-        <div className="flex items-center justify-between gap-3 rounded-(--radius-md) border border-(--border-color) bg-(--color-surface-50) px-3 py-2 text-xs">
-          <span className="font-semibold text-(--color-text-secondary)">
-            {view === 'low'
-              ? `Showing assets at or below their threshold (${total} in low stock)`
-              : `Showing assets due for service within 30 days (${total} due)`}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              viewState.reset();
+      <div id="assets-list-panel" role="tabpanel" className="space-y-4">
+        {view !== '' && (
+          <div className="flex items-center justify-between gap-3 rounded-(--radius-md) border border-(--border-color) bg-(--color-surface-50) px-3 py-2 text-xs">
+            <span className="font-semibold text-(--color-text-secondary)">
+              {view === 'low'
+                ? `Showing assets at or below their threshold (${total} in low stock)`
+                : `Showing assets due for service within 30 days (${total} due)`}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                viewState.reset();
+                setPage(1);
+              }}
+            >
+              Show the whole register
+            </Button>
+          </div>
+        )}
+
+        <DataTable
+          columns={columns}
+          data={displayedRows}
+          keyExtractor={(row: AssetRow) => row._id}
+          isLoading={isLoading}
+          readFailed={fetchErrorMessage !== ''}
+          onRetry={
+            listError
+              ? () => void refetchAssets()
+              : lowStockError
+                ? () => void refetchLowStock()
+                : serviceDueError
+                  ? () => void refetchServiceDue()
+                  : undefined
+          }
+          onRowClick={(row) => router.push(`/assets/${row._id}`)}
+          pagination={{
+            page,
+            perPage,
+            total,
+            onPageChange: (p) => setPage(p),
+            onPerPageChange: (pp) => {
+              setPerPage(pp);
               setPage(1);
-            }}
-          >
-            Show the whole register
-          </Button>
-        </div>
-      )}
-
-      <DataTable
-        columns={columns}
-        data={displayedRows}
-        keyExtractor={(row: AssetRow) => row._id}
-        isLoading={isLoading}
-        readFailed={fetchErrorMessage !== ''}
-        onRetry={
-          listError
-            ? () => void refetchAssets()
-            : lowStockError
-              ? () => void refetchLowStock()
-              : serviceDueError
-                ? () => void refetchServiceDue()
-                : undefined
-        }
-        onRowClick={(row) => router.push(`/assets/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: (p) => setPage(p),
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
-        emptyState={
-          // The empty state answers the question the operator asked. An empty
-          // filter is not the same as an empty register.
-          view === 'low' ? (
-            <EmptyState
-              icon={<Boxes className="h-10 w-10" />}
-              title="Nothing is running out"
-              description="No asset is at or below its low stock threshold."
-              action={{ label: 'Show the whole register', onClick: () => viewState.reset() }}
-            />
-          ) : view === 'due' ? (
-            <EmptyState
-              icon={<CalendarClock className="h-10 w-10" />}
-              title="Nothing is due for service"
-              description="No asset is due for service in the next thirty days."
-              action={{ label: 'Show the whole register', onClick: () => viewState.reset() }}
-            />
-          ) : filtersActive ? (
-            <EmptyState
-              icon={<Wrench className="h-10 w-10" />}
-              title="No asset in this view"
-              description="No assets match the filters above."
-              action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-            />
-          ) : (
-            <EmptyState
-              icon={<Boxes className="h-10 w-10" />}
-              title="No assets yet"
-              description="Register the first item with its state, count and service dates."
-              action={{ label: 'Register an asset', onClick: () => router.push('/assets/new') }}
-            />
-          )
-        }
-        mobileCardRenderer={(row) => {
-          const service = serviceState(row);
-          const floor = floorOf(row);
-          const room = roomOf(row);
-          return (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Link
-                  href={`/assets/${row._id}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="flex min-w-0 items-center gap-2 text-sm font-semibold text-(--color-brand-600) hover:underline"
-                >
-                  <AssetCategoryIcon
-                    category={row.category}
-                    className="h-4 w-4 shrink-0 text-(--color-text-muted)"
+            },
+          }}
+          emptyState={
+            // The empty state answers the question the operator asked. An empty
+            // filter is not the same as an empty register.
+            view === 'low' ? (
+              <EmptyState
+                icon={<Boxes className="h-10 w-10" />}
+                title="Nothing is running out"
+                description="No asset is at or below its low stock threshold."
+                action={{ label: 'Show the whole register', onClick: () => viewState.reset() }}
+              />
+            ) : view === 'due' ? (
+              <EmptyState
+                icon={<CalendarClock className="h-10 w-10" />}
+                title="Nothing is due for service"
+                description="No asset is due for service in the next thirty days."
+                action={{ label: 'Show the whole register', onClick: () => viewState.reset() }}
+              />
+            ) : filtersActive ? (
+              <EmptyState
+                icon={<Wrench className="h-10 w-10" />}
+                title="No asset in this view"
+                description="No assets match the filters above."
+                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
+              />
+            ) : (
+              <EmptyState
+                icon={<Boxes className="h-10 w-10" />}
+                title="No assets yet"
+                description="Register the first item with its state, count and service dates."
+                action={{ label: 'Register an asset', onClick: () => router.push('/assets/new') }}
+              />
+            )
+          }
+          mobileCardRenderer={(row) => {
+            const service = serviceState(row);
+            const floor = floorOf(row);
+            const room = roomOf(row);
+            return (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    href={`/assets/${row._id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="flex min-w-0 items-center gap-2 text-sm font-semibold text-(--color-brand-600) hover:underline"
+                  >
+                    <AssetCategoryIcon
+                      category={row.category}
+                      className="h-4 w-4 shrink-0 text-(--color-text-muted)"
+                    />
+                    <span className="truncate">{row.name}</span>
+                  </Link>
+                  <StatusBadge
+                    variant={statusToVariant(row.status)}
+                    label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
                   />
-                  <span className="truncate">{row.name}</span>
-                </Link>
-                <StatusBadge
-                  variant={statusToVariant(row.status)}
-                  label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
-                />
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-xs text-(--color-text-muted)">
+                  <span>{assetCategoryLabel(row.category)}</span>
+                  <span>{floor?.label ?? room?.roomNumber ?? row.location ?? 'No location'}</span>
+                  <span>Qty {row.quantity ?? '-'}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <StatusBadge variant={service.variant} label={service.label} />
+                  <AssetStockMeter quantity={row.quantity} threshold={row.lowStockThreshold} />
+                </div>
+                <div className="flex items-center gap-1 pt-1">
+                  <TableActions
+                    onView={() => router.push(`/assets/${row._id}`)}
+                    onEdit={() => router.push(`/assets/${row._id}/edit`)}
+                    onDelete={() => setDeleteTarget(row)}
+                  />
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-(--color-text-muted)">
-                <span>{assetCategoryLabel(row.category)}</span>
-                <span>{floor?.label ?? room?.roomNumber ?? row.location ?? 'No location'}</span>
-                <span>Qty {row.quantity ?? '-'}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <StatusBadge variant={service.variant} label={service.label} />
-                <AssetStockMeter quantity={row.quantity} threshold={row.lowStockThreshold} />
-              </div>
-              <div className="flex items-center gap-1 pt-1">
-                <TableActions
-                  onView={() => router.push(`/assets/${row._id}`)}
-                  onEdit={() => router.push(`/assets/${row._id}/edit`)}
-                  onDelete={() => setDeleteTarget(row)}
-                />
-              </div>
-            </div>
-          );
-        }}
-      />
+            );
+          }}
+        />
 
-      {/* What the columns and the numbers mean. The register is read fast, and
+        {/* What the columns and the numbers mean. The register is read fast, and
           a number nobody can place is a number nobody trusts. */}
-      <PageNotes summary="Every number in the band covers the whole filtered set, not only the page on screen.">
-        <p>{'The filters and view live in the address bar, so this view is a link.'}</p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Below threshold</strong>
-          {
-            ' is the low stock set: every asset whose count has reached its own threshold. The set ignores filters and includes retired assets that still have a count.'
-          }
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Service due</strong>
-          {
-            ' is the service due set: assets with a next service date within thirty days. Retired assets are not included.'
-          }
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Out of service</strong>
-          {
-            ' counts assets under maintenance and damaged within the current search and category filters. It is not a count of the rows on screen.'
-          }
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Where it lives</strong>
-          {
-            ' is the floor and room recorded for the row. Clock-view rows show their free-text location only.'
-          }
-        </p>
-        <p>
-          <TriangleAlert className="mr-1 inline h-3 w-3" />
-          {
-            'Placement is read from each row. Every asset links to the room and floor it lives in from its own page.'
-          }
-        </p>
-      </PageNotes>
+        <PageNotes summary="Every number in the band covers the whole filtered set, not only the page on screen.">
+          <p>{'The filters and view live in the address bar, so this view is a link.'}</p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Below threshold</strong>
+            {
+              ' is the low stock set: every asset whose count has reached its own threshold. The set ignores filters and includes retired assets that still have a count.'
+            }
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Service due</strong>
+            {
+              ' is the service due set: assets with a next service date within thirty days. Retired assets are not included.'
+            }
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Out of service</strong>
+            {
+              ' counts assets under maintenance and damaged within the current search and category filters. It is not a count of the rows on screen.'
+            }
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Where it lives</strong>
+            {
+              ' is the floor and room recorded for the row. Clock-view rows show their free-text location only.'
+            }
+          </p>
+          <p>
+            <TriangleAlert className="mr-1 inline h-3 w-3" />
+            {
+              'Placement is read from each row. Every asset links to the room and floor it lives in from its own page.'
+            }
+          </p>
+        </PageNotes>
+      </div>
 
       <ConfirmModal
         open={!!deleteTarget}

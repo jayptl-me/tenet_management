@@ -686,6 +686,7 @@ function LaundryContent() {
         ]}
       >
         <StatusTabs
+          panelId="laundry-list-panel"
           tabs={STATUS_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -761,152 +762,157 @@ function LaundryContent() {
         </div>
       </PageBand>
 
-      {setQuery.isError && (
-        <p className="text-2xs flex items-start gap-1.5 font-semibold text-(--color-warning-800)">
-          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          The whole set could not be read, so the places of a slot time and the counts behind the
-          tabs are not reported: {errorMessage(setQuery.error)}
-        </p>
-      )}
-
-      <DataTable
-        columns={columns}
-        data={slots}
-        keyExtractor={(row: LaundryRow) => row._id}
-        isLoading={isLoading}
-        readFailed={listReadFailed}
-        onRetry={listReadFailed ? () => void refetchLaundry() : undefined}
-        onRowClick={(row) => router.push(`/laundry/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: setPage,
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
-        emptyState={
-          // The empty state answers the question the operator asked. An empty
-          // filter is not the same as an empty module, and a failed read is neither.
-          listReadFailed ? null : filtersActive ? (
-            <EmptyState
-              icon={<Shirt className="h-10 w-10" />}
-              title="No slot in this view"
-              description="No slots match the filters above. Slots on other days are not shown."
-              action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-            />
-          ) : (
-            <EmptyState
-              icon={<Shirt className="h-10 w-10" />}
-              title="No laundry slot is booked yet"
-              description="What is expected next: a resident books a slot from the portal, or you book one here. The office confirms the booking, the resident is told the time, and the slot is closed after the laundry is done."
-              action={{ label: 'Book a slot', onClick: () => router.push('/laundry/new') }}
-            />
-          )
-        }
-        mobileCardRenderer={(row) => (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              {row.tenant?._id ? (
-                <Link
-                  href={`/tenants/${row.tenant._id}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-sm font-semibold text-(--color-text-primary) hover:underline"
-                >
-                  {row.tenant.user?.name ?? 'View the resident'}
-                </Link>
-              ) : (
-                <span className="text-sm font-semibold text-(--color-text-primary)">
-                  Unknown resident
-                </span>
-              )}
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-(--color-text-primary)">
-                <span aria-hidden className={`h-2 w-2 rounded-full ${statusDotTone(row.status)}`} />
-                {row.status.charAt(0).toUpperCase() + row.status.slice(1)}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-(--color-text-muted)">
-              <span>
-                {formatDay(row.slotDate)} at {row.slotTime}
-              </span>
-              <span>{row.items ?? 1} items</span>
-              {row.status === 'cancelled' ? (
-                <span>holds no place</span>
-              ) : !setQuery.isError && placesOf(row) >= CAPACITY - 1 ? (
-                <span>{`${placesOf(row)} of ${CAPACITY} places taken`}</span>
-              ) : null}
-            </div>
-            <div className="text-2xs text-(--color-text-muted)">
-              {row.tenant?.room?.roomNumber ?? 'Unknown room'}
-              {row.tenant?.bedId ? ` · ${row.tenant.bedId}` : ''}
-            </div>
-            <div className="flex items-center gap-1 pt-1">
-              {row.status === 'booked' && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busyId === row._id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleStatusWrite(row, 'confirmed');
-                  }}
-                  title="Confirm the slot and tell the resident"
-                >
-                  <CheckCircle className="h-4 w-4 text-(--color-brand-600)" />
-                  Confirm
-                </Button>
-              )}
-              {row.status === 'confirmed' && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busyId === row._id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleStatusWrite(row, 'completed');
-                  }}
-                  title="Close the slot as used"
-                >
-                  <CheckCircle className="h-4 w-4 text-(--color-brand-600)" />
-                  Complete
-                </Button>
-              )}
-              {(row.status === 'booked' || row.status === 'confirmed') && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busyId === row._id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleCancel(row);
-                  }}
-                  title="Give the place up"
-                >
-                  <XCircle className="h-4 w-4 text-(--color-text-muted)" />
-                  Cancel
-                </Button>
-              )}
-              <TableActions
-                onView={() => router.push(`/laundry/${row._id}`)}
-                onEdit={() => router.push(`/laundry/${row._id}/edit`)}
-                onDelete={() => setDeleteTarget(row)}
-                deleteLabel="Archive"
-                compact={false}
-              />
-            </div>
-          </div>
+      <div id="laundry-list-panel" role="tabpanel" className="space-y-4">
+        {setQuery.isError && (
+          <p className="text-2xs flex items-start gap-1.5 font-semibold text-(--color-warning-800)">
+            <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            The whole set could not be read, so the places of a slot time and the counts behind the
+            tabs are not reported: {errorMessage(setQuery.error)}
+          </p>
         )}
-      />
 
-      {/* The one write whose consequence is not obvious. */}
-      <PageNotes summary="Confirm is the one write that reaches the resident.">
-        <p>
-          Confirmation sends the date and time of the slot. Completing a slot and cancelling it
-          reach nobody.
-        </p>
-      </PageNotes>
+        <DataTable
+          columns={columns}
+          data={slots}
+          keyExtractor={(row: LaundryRow) => row._id}
+          isLoading={isLoading}
+          readFailed={listReadFailed}
+          onRetry={listReadFailed ? () => void refetchLaundry() : undefined}
+          onRowClick={(row) => router.push(`/laundry/${row._id}`)}
+          pagination={{
+            page,
+            perPage,
+            total,
+            onPageChange: setPage,
+            onPerPageChange: (pp) => {
+              setPerPage(pp);
+              setPage(1);
+            },
+          }}
+          emptyState={
+            // The empty state answers the question the operator asked. An empty
+            // filter is not the same as an empty module, and a failed read is neither.
+            listReadFailed ? null : filtersActive ? (
+              <EmptyState
+                icon={<Shirt className="h-10 w-10" />}
+                title="No slot in this view"
+                description="No slots match the filters above. Slots on other days are not shown."
+                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
+              />
+            ) : (
+              <EmptyState
+                icon={<Shirt className="h-10 w-10" />}
+                title="No laundry slot is booked yet"
+                description="What is expected next: a resident books a slot from the portal, or you book one here. The office confirms the booking, the resident is told the time, and the slot is closed after the laundry is done."
+                action={{ label: 'Book a slot', onClick: () => router.push('/laundry/new') }}
+              />
+            )
+          }
+          mobileCardRenderer={(row) => (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                {row.tenant?._id ? (
+                  <Link
+                    href={`/tenants/${row.tenant._id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-sm font-semibold text-(--color-text-primary) hover:underline"
+                  >
+                    {row.tenant.user?.name ?? 'View the resident'}
+                  </Link>
+                ) : (
+                  <span className="text-sm font-semibold text-(--color-text-primary)">
+                    Unknown resident
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-(--color-text-primary)">
+                  <span
+                    aria-hidden
+                    className={`h-2 w-2 rounded-full ${statusDotTone(row.status)}`}
+                  />
+                  {row.status.charAt(0).toUpperCase() + row.status.slice(1)}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-(--color-text-muted)">
+                <span>
+                  {formatDay(row.slotDate)} at {row.slotTime}
+                </span>
+                <span>{row.items ?? 1} items</span>
+                {row.status === 'cancelled' ? (
+                  <span>holds no place</span>
+                ) : !setQuery.isError && placesOf(row) >= CAPACITY - 1 ? (
+                  <span>{`${placesOf(row)} of ${CAPACITY} places taken`}</span>
+                ) : null}
+              </div>
+              <div className="text-2xs text-(--color-text-muted)">
+                {row.tenant?.room?.roomNumber ?? 'Unknown room'}
+                {row.tenant?.bedId ? ` · ${row.tenant.bedId}` : ''}
+              </div>
+              <div className="flex items-center gap-1 pt-1">
+                {row.status === 'booked' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busyId === row._id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleStatusWrite(row, 'confirmed');
+                    }}
+                    title="Confirm the slot and tell the resident"
+                  >
+                    <CheckCircle className="h-4 w-4 text-(--color-brand-600)" />
+                    Confirm
+                  </Button>
+                )}
+                {row.status === 'confirmed' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busyId === row._id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleStatusWrite(row, 'completed');
+                    }}
+                    title="Close the slot as used"
+                  >
+                    <CheckCircle className="h-4 w-4 text-(--color-brand-600)" />
+                    Complete
+                  </Button>
+                )}
+                {(row.status === 'booked' || row.status === 'confirmed') && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busyId === row._id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleCancel(row);
+                    }}
+                    title="Give the place up"
+                  >
+                    <XCircle className="h-4 w-4 text-(--color-text-muted)" />
+                    Cancel
+                  </Button>
+                )}
+                <TableActions
+                  onView={() => router.push(`/laundry/${row._id}`)}
+                  onEdit={() => router.push(`/laundry/${row._id}/edit`)}
+                  onDelete={() => setDeleteTarget(row)}
+                  deleteLabel="Archive"
+                  compact={false}
+                />
+              </div>
+            </div>
+          )}
+        />
+
+        {/* The one write whose consequence is not obvious. */}
+        <PageNotes summary="Confirm is the one write that reaches the resident.">
+          <p>
+            Confirmation sends the date and time of the slot. Completing a slot and cancelling it
+            reach nobody.
+          </p>
+        </PageNotes>
+      </div>
 
       <ConfirmModal
         open={!!deleteTarget}
