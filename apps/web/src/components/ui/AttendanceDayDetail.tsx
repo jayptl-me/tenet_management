@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { clsx } from 'clsx';
 import { Clock, UserRound } from 'lucide-react';
 import { StatusBadge, statusToVariant } from './StatusBadge';
@@ -35,7 +36,10 @@ interface AttendanceDayDetailProps {
 function formatTime(value: string | null | undefined): string {
   if (!value) return '--:--';
   try {
-    return new Date(value).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    return new Date(value).toLocaleTimeString(getActiveRegionalProfile().locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   } catch {
     return '--:--';
   }
@@ -51,7 +55,7 @@ export function AttendanceDayDetail({
 }: AttendanceDayDetailProps) {
   if (!date) return null;
 
-  const title = new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', {
+  const title = new Date(`${date}T00:00:00`).toLocaleDateString(getActiveRegionalProfile().locale, {
     weekday: 'long',
     day: '2-digit',
     month: 'short',

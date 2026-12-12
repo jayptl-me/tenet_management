@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Copy, CalendarDays, Sun, Sunset, Moon, Cookie, Loader2 } from 'lucide-react';
 import { clsx } from 'clsx';
@@ -64,7 +65,10 @@ function addDays(dateStr: string, days: number): string {
 
 function formatDayLabel(dateStr: string): string {
   const d = new Date(dateStr + 'T00:00:00');
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  return d.toLocaleDateString(getActiveRegionalProfile().locale, {
+    day: '2-digit',
+    month: 'short',
+  });
 }
 
 // Pure data loader (no setState): week dates → day menus keyed by date.

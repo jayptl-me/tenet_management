@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useEffect, useState } from 'react';
 import { Users, CheckCircle, XCircle, Clock, ClipboardCheck } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -67,7 +68,7 @@ export function TodayAttendanceBoard({
   }
 
   const formattedDate = date
-    ? new Date(date).toLocaleDateString('en-IN', {
+    ? new Date(date).toLocaleDateString(getActiveRegionalProfile().locale, {
         day: '2-digit',
         month: 'short',
         year: 'numeric',

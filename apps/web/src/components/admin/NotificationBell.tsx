@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -205,10 +206,13 @@ export function NotificationBell() {
                           {notif.type.replace(/_/g, ' ')}
                         </span>
                         <span className="text-10 font-mono text-(--color-text-muted)">
-                          {new Date(notif.sentAt).toLocaleDateString('en-IN', {
-                            day: '2-digit',
-                            month: 'short',
-                          })}
+                          {new Date(notif.sentAt).toLocaleDateString(
+                            getActiveRegionalProfile().locale,
+                            {
+                              day: '2-digit',
+                              month: 'short',
+                            },
+                          )}
                         </span>
                       </div>
                     </div>
