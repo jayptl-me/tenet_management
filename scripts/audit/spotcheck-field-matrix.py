@@ -7,6 +7,7 @@ Writes {SCRATCH}/spotcheck-diff.md.
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -18,7 +19,7 @@ SCRATCH = Path(tempfile.gettempdir()) / "tenet-audit-scratch"
 fails: list[str] = []
 lines: list[str] = [
     "# Spot-check: 3-module field matrix (rooms/services + payments + complaints)\n",
-    "**Last verified:** 2026-07-16\n",
+    "**Last verified:** 2026-12-12\n",
 ]
 
 
@@ -34,6 +35,36 @@ def ok(name: str, cond: bool, evidence: str = "") -> None:
 def read(rel: str) -> str:
     p = ROOT / rel
     return p.read_text() if p.exists() else ""
+
+
+def has_api_guards_working(md: str) -> bool:
+    for ln in md.splitlines():
+        stripped = ln.strip()
+        if not stripped.startswith("|"):
+            continue
+        cells = [c.strip() for c in stripped.strip("|").split("|")]
+        if (
+            len(cells) >= 3
+            and cells[0] == "API"
+            and re.search(r"\bguards\b", cells[1], re.I)
+            and cells[2].upper() == "WORKING"
+        ):
+            return True
+    return False
+
+
+def has_no_open_authz_gap(md: str) -> bool:
+    m = re.search(r"(?im)^##\s+Open gaps\s*$", md)
+    if not m:
+        return False
+    rest = md[m.end() :]
+    nxt = re.search(r"(?m)^##\s+", rest)
+    section = rest[: nxt.start()] if nxt else rest
+    authz_pattern = re.compile(
+        r"\b(idor|authz|authorization|tenant ownership|cmp-authz|cross-tenant|unauthenticated)\b",
+        re.I,
+    )
+    return not bool(authz_pattern.search(section))
 
 
 def main() -> int:
@@ -112,12 +143,12 @@ def main() -> int:
         "any authenticated role can load any complaint" not in cmp_md,
     )
     ok(
-        "complaints.md CMP-authz closed",
-        "ownership" in cmp_md.lower() or "CMP-authz" in cmp_md,
+        "complaints.md API row lists guards as WORKING",
+        has_api_guards_working(cmp_md),
     )
     ok(
-        "complaints acceptance ownership [x]",
-        "[x] Tenant cannot GET another" in cmp_md,
+        "complaints.md Open gaps has no authz finding",
+        has_no_open_authz_gap(cmp_md),
     )
 
     lines.append("\n## Cross: visitors + guardians prose\n")
