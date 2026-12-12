@@ -32,6 +32,7 @@ import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { toast } from '@/components/ui/Toast';
 
+import { formatDate } from '@/lib/format';
 const enquiryUpdateSchema = z.object({
   status: z.enum(['new', 'contacted', 'converted', 'lost']),
   notes: z.string().max(1000).optional(),
@@ -85,19 +86,6 @@ const STATUS_OPTIONS = [
 // `['enquiries']` prefix, so one invalidation re-reads every enquiry view.
 const ENQUIRY_KEY = (id: string) => ['enquiries', id] as const;
 const ENQUIRIES_PREFIX = ['enquiries'] as const;
-
-function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return '—';
-  try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return '—';
-  }
-}
 
 function formatDateTime(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';

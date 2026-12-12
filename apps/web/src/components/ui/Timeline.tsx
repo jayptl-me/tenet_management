@@ -1,6 +1,7 @@
 'use client';
 
 import { clsx } from 'clsx';
+import { formatDate } from '@/lib/format';
 
 /**
  * Timeline -- vertical event timeline for service health history,
@@ -31,19 +32,6 @@ export function Timeline({
     danger: 'bg-(--color-danger-500)',
     info: 'bg-(--color-brand-500)',
     neutral: 'bg-(--color-surface-300)',
-  };
-
-  const formatDate = (d: Date | string): string => {
-    try {
-      return new Date(d).toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return String(d);
-    }
   };
 
   if (events.length === 0) {
@@ -80,7 +68,15 @@ export function Timeline({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   <p className="text-11 font-semibold text-(--color-text-muted)">
-                    {formatDate(event.date)}
+                    {formatDate(event.date, {
+                      invalidFallback: 'raw',
+                      localeOptions: {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      },
+                    })}
                   </p>
                   <p className="text-13 font-semibold text-(--color-text-primary)">{event.title}</p>
                   {showIcons && event.icon && (

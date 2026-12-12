@@ -52,7 +52,7 @@ import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
 import { clsx } from 'clsx';
 
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 interface PaymentDetail {
   _id: string;
   tenant?: {
@@ -140,19 +140,6 @@ interface InvoiceMoney {
   paidAmount?: number;
   /** The amount still due; null when the office did not report one. */
   balance?: number | null;
-}
-
-function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return 'N/A';
-  try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return dateStr;
-  }
 }
 
 function formatDateTime(dateStr: string | null | undefined): string {
@@ -525,9 +512,11 @@ export default function PaymentDetailPage() {
             />
             <StatCard
               title="Due Date"
-              value={formatDate(payment.dueDate)}
+              value={formatDate(payment.dueDate, { fallback: 'N/A', invalidFallback: 'raw' })}
               subtitle={
-                payment.paidAt ? `Paid on ${formatDate(payment.paidAt)}` : 'Unpaid obligation'
+                payment.paidAt
+                  ? `Paid on ${formatDate(payment.paidAt, { fallback: 'N/A', invalidFallback: 'raw' })}`
+                  : 'Unpaid obligation'
               }
               tone={isPaid ? 'success' : 'default'}
               icon={<Calendar />}
@@ -558,7 +547,8 @@ export default function PaymentDetailPage() {
                 <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-danger-600)" />
                 <div>
                   <p className="text-xs font-bold text-(--color-danger-700)">
-                    The last verification was rejected on {formatDate(rejection.timestamp)}.
+                    The last verification was rejected on{' '}
+                    {formatDate(rejection.timestamp, { fallback: 'N/A', invalidFallback: 'raw' })}.
                   </p>
                   <p className="text-2xs mt-0.5 font-medium text-(--color-danger-700)">
                     The office sent the payment back to {paymentStatusLabel(payment)} and cleared
@@ -690,7 +680,7 @@ export default function PaymentDetailPage() {
                   value={
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="h-3.5 w-3.5 text-(--color-text-muted)" />
-                      {formatDate(formattedDate)}
+                      {formatDate(formattedDate, { fallback: 'N/A', invalidFallback: 'raw' })}
                     </span>
                   }
                 />

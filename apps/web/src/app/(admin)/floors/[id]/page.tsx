@@ -36,7 +36,7 @@ import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
 import type { IAppConfig } from '@pg/types';
 
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /floors/:id                       apps/api/src/routes/floors.ts:175-183
@@ -123,13 +123,6 @@ interface AuditEntry {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return 'not reported';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return 'not reported';
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-}
 
 /** The label of an amenity key, when the app config does not carry one. */
 function amenityLabel(key: string): string {
@@ -507,7 +500,10 @@ export default function FloorDetailPage() {
                     label="Floor rent /mo"
                     value={`${formatCurrency(stats?.potentialRent ?? 0)} · ${stats?.rentBedCount ?? bedsOfActiveRooms.length} bed rents at full occupancy`}
                   />
-                  <DetailRow label="Created" value={formatDate(floor.createdAt)} />
+                  <DetailRow
+                    label="Created"
+                    value={formatDate(floor.createdAt, { fallback: 'not reported' })}
+                  />
                 </DetailList>
               </DetailCard>
 
@@ -856,7 +852,7 @@ export default function FloorDetailPage() {
                           {entry.action}
                         </span>
                         <span className="text-2xs font-medium text-(--color-text-muted)">
-                          {formatDate(entry.timestamp)}
+                          {formatDate(entry.timestamp, { fallback: 'not reported' })}
                           {entry.userId?.name ? ` · ${entry.userId.name}` : ''}
                         </span>
                       </div>

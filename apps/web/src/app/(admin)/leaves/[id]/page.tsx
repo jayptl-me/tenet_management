@@ -36,7 +36,7 @@ import { StatusStepper } from '@/components/ui/StatusStepper';
 import { Textarea } from '@/components/ui/Textarea';
 import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
 
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET  /leaves/:id                      apps/api/src/routes/leaves.ts:450-494
@@ -158,13 +158,6 @@ function eachDateInclusive(from: string, to: string): string[] {
     dates.push(d.toISOString().slice(0, 10));
   }
   return dates;
-}
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
 }
 
 function formatDateTime(value: string | null | undefined): string {
@@ -340,7 +333,7 @@ export default function LeaveDetailPage() {
         setWriteResult(
           `Approved${
             res.data?.approvedByName ? ` by ${res.data.approvedByName}` : ''
-          }${res.data?.approvedAt ? ` on ${formatDate(res.data.approvedAt)}` : ''}; the days of the window are on leave on the attendance board, and the resident was notified.`,
+          }${res.data?.approvedAt ? ` on ${formatDate(res.data.approvedAt, { fallback: '-', localeOptions: { day: '2-digit', month: 'long', year: 'numeric' } })}` : ''}; the days of the window are on leave on the attendance board, and the resident was notified.`,
         );
       } else if (action === 'reject') {
         await api
@@ -677,7 +670,10 @@ export default function LeaveDetailPage() {
                   <p className="text-sm leading-relaxed text-(--color-text-secondary)">
                     The office marked this request {status.replace(/_/g, ' ')}
                     {leave.approvedByName ? `, decided by ${leave.approvedByName}` : ''}
-                    {leave.approvedAt ? ` on ${formatDate(leave.approvedAt)}` : ''}.
+                    {leave.approvedAt
+                      ? ` on ${formatDate(leave.approvedAt, { fallback: '-', localeOptions: { day: '2-digit', month: 'long', year: 'numeric' } })}`
+                      : ''}
+                    .
                     {status === 'approved'
                       ? ` The days of the window now carry the on-leave state on the attendance board: ${markedOnLeave} day${
                           markedOnLeave === 1 ? '' : 's'
@@ -745,8 +741,20 @@ export default function LeaveDetailPage() {
 
             <DetailCard title="The leave" icon={<CalendarDays />}>
               <DetailList>
-                <DetailRow label="From" value={formatDate(from)} />
-                <DetailRow label="To" value={formatDate(to)} />
+                <DetailRow
+                  label="From"
+                  value={formatDate(from, {
+                    fallback: '-',
+                    localeOptions: { day: '2-digit', month: 'long', year: 'numeric' },
+                  })}
+                />
+                <DetailRow
+                  label="To"
+                  value={formatDate(to, {
+                    fallback: '-',
+                    localeOptions: { day: '2-digit', month: 'long', year: 'numeric' },
+                  })}
+                />
                 <DetailRow label="Days" value={`${days} day${days === 1 ? '' : 's'}`} />
                 <DetailRow label="Status" value={status.replace(/_/g, ' ')} />
                 <DetailRow label="Applied" value={`${formatDateTime(leave.createdAt)}`} />

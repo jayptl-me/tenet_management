@@ -35,7 +35,7 @@ import { FloorServiceGrid } from '@/components/ui/FloorServiceGrid';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Input } from '@/components/ui/Input';
 
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /rooms/:id          apps/api/src/routes/rooms.ts:368-415
@@ -91,13 +91,6 @@ interface AuditEntry {
 
 /** The bed letters the office uses, in the order it uses them. */
 const BED_IDS = ['A', 'B', 'C', 'D'] as const;
-
-function formatDate(d: string | null | undefined): string {
-  if (!d) return 'unknown';
-  const parsed = new Date(d);
-  if (Number.isNaN(parsed.getTime())) return 'unknown';
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-}
 
 /**
  * The repack the office performs when the sharing type of a room changes.
@@ -522,7 +515,10 @@ export default function RoomDetailPage() {
                       )
                     }
                   />
-                  <DetailRow label="Added" value={formatDate(room.createdAt)} />
+                  <DetailRow
+                    label="Added"
+                    value={formatDate(room.createdAt, { fallback: 'unknown' })}
+                  />
                 </DetailList>
                 <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
                   The rent of the room is the number the office starts from when a resident is
@@ -704,7 +700,7 @@ export default function RoomDetailPage() {
                           )}
                           <p className="text-2xs font-medium text-(--color-text-muted)">
                             {resident
-                              ? `In this room since ${formatDate(resident.moveInDate)} · the rent on their record is ${formatCurrency(resident.monthlyRent, { fallback: 'not reported' })}/mo`
+                              ? `In this room since ${formatDate(resident.moveInDate, { fallback: 'unknown' })} · the rent on their record is ${formatCurrency(resident.monthlyRent, { fallback: 'not reported' })}/mo`
                               : 'The resident record was not found for this bed. The reconcile on the rooms list reports that as an orphan.'}
                           </p>
                         </div>

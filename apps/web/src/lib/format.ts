@@ -15,6 +15,47 @@ export function formatCurrency(
   }
 }
 
+const DEFAULT_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+};
+
+export interface FormatDateOptions {
+  fallback?: string;
+  invalidFallback?: string | 'raw';
+  localeOptions?: Intl.DateTimeFormatOptions | null;
+  localMidnight?: boolean;
+}
+
+export function formatDate(
+  value: Date | string | null | undefined,
+  options?: FormatDateOptions,
+): string {
+  const fallback = options?.fallback ?? '—';
+  if (value == null || value === '') return fallback;
+
+  const invalidResult =
+    options?.invalidFallback === 'raw' ? String(value) : (options?.invalidFallback ?? fallback);
+
+  try {
+    const parsed =
+      value instanceof Date
+        ? value
+        : new Date(options?.localMidnight ? `${value.slice(0, 10)}T00:00:00` : value);
+
+    if (Number.isNaN(parsed.getTime())) return invalidResult;
+
+    if (options?.localeOptions === null) {
+      return parsed.toLocaleDateString('en-IN');
+    }
+
+    return parsed.toLocaleDateString('en-IN', options?.localeOptions ?? DEFAULT_DATE_OPTIONS);
+  } catch {
+    return invalidResult;
+  }
+}
+
 export function formatMonthLabel(month: unknown): string {
   if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) return month ? String(month) : '-';
   const [year, mon] = month.split('-').map(Number);

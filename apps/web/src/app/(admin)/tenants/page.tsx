@@ -26,7 +26,7 @@ import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { useRouter } from 'next/navigation';
 
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /tenants                     apps/api/src/routes/tenants.ts:391-483
@@ -109,13 +109,6 @@ interface FloorRow {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
-
-function formatDate(d: string | null | undefined): string {
-  if (!d) return '—';
-  const parsed = new Date(d);
-  if (Number.isNaN(parsed.getTime())) return '—';
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-}
 
 function tenantRoomLabel(t: TenantRow): string {
   const room = t.room?.roomNumber ?? 'N/A';
