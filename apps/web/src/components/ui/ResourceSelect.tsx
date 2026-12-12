@@ -7,7 +7,7 @@ interface ResourceSelectProps<T extends Record<string, unknown> = Record<string,
   label?: string;
   endpoint: string;
   value?: string;
-  onChange?: (value: string) => void;
+  onChange?: (value: string, label?: string) => void;
   error?: string;
   helperText?: string;
   placeholder?: string;
@@ -48,7 +48,7 @@ export function ResourceSelect<T extends Record<string, unknown> = Record<string
         label={label}
         endpoint={endpoint}
         value={value ?? ''}
-        onChange={(v) => onChange?.(v)}
+        onChange={(v, lbl) => onChange?.(v, lbl)}
         error={error}
         helperText={helperText}
         placeholder={placeholder}

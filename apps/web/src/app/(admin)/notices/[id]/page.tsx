@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Megaphone, Calendar, Target, MessageCircle, Info, Copy, Pencil, User } from 'lucide-react';
-import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { Button } from '@/components/ui/Button';
@@ -11,8 +10,8 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
-import { floorLabel, roomLabel, tenantLabel } from '@/lib/resource-select-presets';
 import { toast } from '@/components/ui/Toast';
+import type { IResolvedTarget } from '@pg/types';
 
 interface NoticeDetail {
   _id: string;
@@ -21,6 +20,7 @@ interface NoticeDetail {
   pinned?: boolean;
   targetType?: string;
   targetIds?: string[];
+  resolvedTargets?: IResolvedTarget[];
   author?: { _id: string; name: string; email: string };
   createdAt: string;
 }
@@ -40,86 +40,16 @@ function formatDate(dateStr: string | null | undefined): string {
 
 const NOTICE_KEY = ['notices', 'detail'] as const;
 
-/**
- * Resolve the notice's target IDs to human labels using the floors, rooms or
- * tenants lists. Returns `null` when there is nothing (or nothing safe) to
- * resolve, in which case the raw IDs stay on screen.
- */
-async function resolveTargetNames(data: NoticeDetail): Promise<Record<string, string> | null> {
-  const ids = data.targetIds ?? [];
-  if (ids.length === 0 || !data.targetType || data.targetType === 'all') return null;
-  {
-    const names: Record<string, string> = {};
-    if (data.targetType === 'floor') {
-      const res = await api.get('floors').json<{
-        success: boolean;
-        data: Array<{ _id: string; label?: string; floorNumber?: number }>;
-      }>();
-      for (const f of res.data ?? []) {
-        if (ids.includes(f._id)) names[f._id] = floorLabel(f);
-      }
-    } else if (data.targetType === 'room') {
-      const res = await api.get('rooms?limit=100').json<{
-        success: boolean;
-        data: Array<{
-          _id: string;
-          roomNumber?: string;
-          sharingType?: number;
-          monthlyRent?: number;
-        }>;
-      }>();
-      for (const r of res.data ?? []) {
-        if (ids.includes(r._id)) names[r._id] = roomLabel(r);
-      }
-    } else if (data.targetType === 'individual') {
-      // Individual targets are user IDs; resolve via tenant user links.
-      const res = await api.get('tenants?limit=100').json<{
-        success: boolean;
-        data: Array<{
-          _id: string;
-          user?: { _id?: string; name?: string };
-          userId?: { _id?: string; name?: string } | string;
-          room?: { roomNumber?: string };
-        }>;
-      }>();
-      for (const t of res.data ?? []) {
-        const userDoc = t.user ?? (typeof t.userId === 'object' ? t.userId : undefined);
-        const userDocId = userDoc?._id ? String(userDoc._id) : '';
-        if (userDocId && ids.includes(userDocId)) {
-          names[userDocId] = tenantLabel(t as Parameters<typeof tenantLabel>[0]);
-        }
-      }
-    }
-    return names;
-  }
-}
-
 export default function NoticeDetailPage() {
   const router = useRouter();
   const params = useParams();
   const id = params.id as string;
-
-  const [targetNames, setTargetNames] = useState<Record<string, string>>({});
-  const [targetNamesError, setTargetNamesError] = useState('');
 
   const {
     data: notice = null,
     isPending: isLoading,
     error: queryError,
   } = useApiQuery<NoticeDetail | null>([NOTICE_KEY, id], `notices/${id}`, { enabled: !!id });
-
-  // Resolve the loaded notice's target IDs to display labels.
-  useEffect(() => {
-    if (!notice) return;
-    setTargetNamesError('');
-    void resolveTargetNames(notice)
-      .then((names) => {
-        if (names) setTargetNames(names);
-      })
-      .catch(() => {
-        setTargetNamesError('Audience names could not be loaded. Raw audience ids are shown.');
-      });
-  }, [notice]);
 
   const error = errorMessage(queryError);
 
@@ -218,21 +148,32 @@ export default function NoticeDetailPage() {
                 <DetailRow
                   label="Targets"
                   value={
-                    <div className="flex flex-wrap justify-end gap-1">
-                      {notice.targetIds.map((tid) => (
-                        <span
-                          key={tid}
-                          title={tid}
-                          className="rounded-md border border-(--border-color) bg-(--color-field-bg) px-2 py-0.5 text-xs font-semibold text-(--color-text-secondary)"
-                        >
-                          {targetNames[tid] ?? tid}
-                        </span>
-                      ))}
-                      {targetNamesError ? (
-                        <p className="w-full text-right text-xs font-semibold text-(--color-danger-700)">
-                          {targetNamesError}
-                        </p>
-                      ) : null}
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {(
+                        notice.resolvedTargets ??
+                        notice.targetIds.map((tid) => ({
+                          id: tid,
+                          label: 'Unavailable record',
+                          href: null,
+                        }))
+                      ).map((target) =>
+                        target.href ? (
+                          <Link
+                            key={target.id}
+                            href={target.href}
+                            className="rounded-md border border-(--border-color) bg-(--color-field-bg) px-2 py-0.5 text-xs font-semibold text-(--color-brand-600) transition-colors hover:border-(--color-brand-400) hover:underline"
+                          >
+                            {target.label}
+                          </Link>
+                        ) : (
+                          <span
+                            key={target.id}
+                            className="rounded-md border border-(--border-color) bg-(--color-field-bg) px-2 py-0.5 text-xs font-medium text-(--color-text-muted)"
+                          >
+                            {target.label}
+                          </span>
+                        ),
+                      )}
                     </div>
                   }
                 />

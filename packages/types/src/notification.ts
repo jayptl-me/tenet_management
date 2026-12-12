@@ -10,6 +10,17 @@ export type INotificationType =
   | 'meal_feedback'
   | 'kyc_uploaded';
 
+export interface IResolvedTarget {
+  id: string;
+  label: string;
+  href: string | null;
+}
+
+export interface IResolvedPayloadEntry {
+  label: string;
+  href: string | null;
+}
+
 export interface INotification {
   id: string;
   targetType: 'all' | 'individual' | 'room' | 'floor';
@@ -18,6 +29,10 @@ export interface INotification {
   body: string;
   type: INotificationType;
   data?: Record<string, string>;
+  /** Server-resolved audience targets (admin responses only). */
+  resolvedTargets?: IResolvedTarget[];
+  /** Server-resolved payload entity labels and routes (admin responses only). */
+  resolvedPayload?: Record<string, IResolvedPayloadEntry>;
   /** Permanent recipient set for history after mark-read (F1). */
   recipientUserIds: string[];
   unreadBy: string[];
