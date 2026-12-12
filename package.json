@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "bun run --cwd apps/api dev & bun run --cwd apps/web dev & wait",
     "build": "bun --filter '*' build",
-    "lint": "oxlint",
+    "lint": "oxlint --deny-warnings",
     "typecheck": "bun --filter '*' typecheck",
     "test": "bun run test:unit",
     "test:unit": "bun --filter '@pg/api' test && bun --filter '@pg/web' test:unit",
@@ -28,6 +28,7 @@
     "check:theme-tokens": "node scripts/audit/check-theme-tokens.mjs",
     "check:regex-escape": "bun scripts/audit/check-regex-escape.ts",
     "check:verify-parity": "bun scripts/audit/check-verify-parity.ts",
+    "audit:visual": "node scripts/audit/cli.mjs",
     "verify": "bun scripts/verify.ts",
     "verify:fast": "bun scripts/verify.ts --fast",
     "verify:ci": "bun scripts/verify.ts --ci",

@@ -4,6 +4,13 @@ import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { MonthCalendarGrid, formatAccessibleDate } from './MonthCalendarGrid';
+import {
+  STAY_EVENT_META,
+  StayEventGlyph,
+  normalizeStayEventCategory,
+  type StayEventCategory,
+} from './StatusGlyphs';
 
 export interface StayCalendarEvent {
   id: string;
@@ -21,7 +28,7 @@ interface TenantStayCalendarProps {
   className?: string;
 }
 
-const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const LEGEND_CATEGORIES: StayEventCategory[] = ['payment', 'complaint', 'leave', 'notice'];
 
 function toLocalYmd(d: Date): string {
   const y = d.getFullYear();
@@ -37,15 +44,38 @@ function parseToLocalYmd(value: string): string {
   return toLocalYmd(d);
 }
 
-function eventDotClass(type: string): string {
-  if (type === 'payment' || type === 'payment_verified') return 'bg-(--color-success-500)';
-  if (type === 'complaint_filed') return 'bg-(--color-warning-500)';
-  if (type === 'complaint_resolved') return 'bg-(--color-success-400)';
-  if (type === 'leave') return 'bg-(--color-brand-400)';
-  if (type === 'notice') return 'bg-(--color-info-500)';
-  if (type === 'checkout') return 'bg-(--color-danger-500)';
-  if (type === 'move_in') return 'bg-(--color-brand-600)';
-  return 'bg-(--color-surface-400)';
+export function buildStayDayLabel(
+  ymd: string,
+  options: {
+    isToday: boolean;
+    inStay: boolean;
+    isMoveIn: boolean;
+    isMoveOut: boolean;
+    events: StayCalendarEvent[];
+  },
+): string {
+  const parts: string[] = [formatAccessibleDate(ymd)];
+  if (options.isToday) parts.push('Today');
+  if (options.inStay) parts.push('in stay');
+  if (options.isMoveIn) parts.push('move-in');
+  if (options.isMoveOut) parts.push('move-out');
+
+  if (options.events.length === 0) {
+    parts.push('no events');
+    return parts.join(', ');
+  }
+
+  const categoryCounts = new Map<StayEventCategory, number>();
+  for (const event of options.events) {
+    const category = normalizeStayEventCategory(event.type);
+    categoryCounts.set(category, (categoryCounts.get(category) ?? 0) + 1);
+  }
+  for (const [category, count] of categoryCounts) {
+    const meta = STAY_EVENT_META[category];
+    const word = count === 1 ? meta.label.toLowerCase() : meta.plural;
+    parts.push(`${count} ${word}`);
+  }
+  return parts.join(', ');
 }
 
 export function TenantStayCalendar({
@@ -84,21 +114,6 @@ export function TenantStayCalendar({
     }
     return map;
   }, [events]);
-
-  const cells = useMemo(() => {
-    const first = new Date(year, month, 1);
-    let startDow = first.getDay();
-    startDow = startDow === 0 ? 6 : startDow - 1;
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const list: Array<{ ymd: string; day: number; inMonth: boolean }> = [];
-    for (let i = 0; i < startDow; i++) list.push({ ymd: '', day: -1, inMonth: false });
-    for (let d = 1; d <= daysInMonth; d++) {
-      const ymd = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      list.push({ ymd, day: d, inMonth: true });
-    }
-    while (list.length % 7 !== 0) list.push({ ymd: '', day: -1, inMonth: false });
-    return list;
-  }, [year, month]);
 
   const monthLabel = new Date(year, month, 1).toLocaleDateString(
     getActiveRegionalProfile().locale,
@@ -159,7 +174,7 @@ export function TenantStayCalendar({
             aria-label="Previous month"
             className="rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-card-bg) p-1.5 text-(--color-text-secondary) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -174,54 +189,57 @@ export function TenantStayCalendar({
             aria-label="Next month"
             className="rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-card-bg) p-1.5 text-(--color-text-secondary) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1" role="grid" aria-label="Calendar days">
-        {DAY_NAMES.map((d) => (
-          <p
-            key={d}
-            className="text-10 pb-1 text-center font-bold tracking-wider text-(--color-text-muted) uppercase"
-          >
-            {d}
-          </p>
-        ))}
-        {cells.map((cell, idx) => {
-          if (!cell.inMonth) {
-            return (
-              <div
-                key={`empty-${idx}`}
-                className="min-h-11 rounded-[var(--radius-md)] border border-transparent bg-transparent"
-              />
-            );
-          }
-          const dayEvents = eventsByDay.get(cell.ymd) ?? [];
-          const inStay = isInStay(cell.ymd);
-          const isToday = cell.ymd === todayYmd;
-          const isMoveIn = cell.ymd === moveInYmd;
-          const isMoveOut = moveOutYmd !== '' && cell.ymd === moveOutYmd;
-          const isSelected = selected === cell.ymd;
+      <MonthCalendarGrid
+        year={year}
+        month={month}
+        ariaLabel={`Tenancy stay days for ${monthLabel}`}
+        todayYmd={todayYmd}
+        selectedDay={selected}
+        onSelectDay={(ymd) => setSelected(ymd === selected ? null : ymd)}
+        getDayAriaLabel={({ ymd, isToday }) =>
+          buildStayDayLabel(ymd, {
+            isToday,
+            inStay: isInStay(ymd),
+            isMoveIn: ymd === moveInYmd,
+            isMoveOut: moveOutYmd !== '' && ymd === moveOutYmd,
+            events: eventsByDay.get(ymd) ?? [],
+          })
+        }
+        getDayButtonClassName={({ ymd, isSelected }) => {
+          const inStay = isInStay(ymd);
+          return clsx(
+            'relative flex min-h-12 flex-col items-center justify-start overflow-hidden rounded-[var(--radius-md)] border px-1 pt-1.5 pb-1.5 transition-colors',
+            inStay
+              ? 'border-(--color-brand-200) bg-(--color-brand-50)'
+              : 'border-(--border-color) bg-(--color-card-bg) hover:bg-(--color-field-bg)',
+            isSelected && 'ring-2 ring-(--color-brand-500) ring-offset-1',
+          );
+        }}
+        renderDayContent={({ ymd, day, isToday }) => {
+          const dayEvents = eventsByDay.get(ymd) ?? [];
+          const inStay = isInStay(ymd);
+          const isMoveIn = ymd === moveInYmd;
+          const isMoveOut = moveOutYmd !== '' && ymd === moveOutYmd;
+          const boundaryTag =
+            isMoveIn && isMoveOut ? 'In/Out' : isMoveIn ? 'In' : isMoveOut ? 'Out' : null;
+
           return (
-            <button
-              key={cell.ymd}
-              type="button"
-              role="gridcell"
-              aria-selected={isSelected}
-              aria-label={`${cell.ymd}${dayEvents.length > 0 ? `, ${dayEvents.length} events` : ''}${isMoveIn ? ', move-in' : ''}${isMoveOut ? ', move-out' : ''}`}
-              onClick={() => setSelected(cell.ymd === selected ? null : cell.ymd)}
-              className={clsx(
-                'flex min-h-11 flex-col items-center justify-start rounded-[var(--radius-md)] border px-1 pt-1 pb-1.5 transition-colors',
-                inStay
-                  ? 'border-(--color-brand-200) bg-(--color-brand-50)'
-                  : 'border-(--border-color) bg-(--color-card-bg) hover:bg-(--color-field-bg)',
-                isSelected && 'ring-2 ring-(--color-brand-500) ring-offset-1',
+            <>
+              {inStay && (
+                <span
+                  aria-hidden="true"
+                  data-stay-rail="true"
+                  className="absolute inset-x-1.5 top-0 h-0.5 rounded-full bg-(--color-brand-500)"
+                />
               )}
-            >
               <span
                 className={clsx(
-                  'text-11 flex h-5 w-5 items-center justify-center rounded-full font-bold',
+                  'text-11 flex h-5 w-5 items-center justify-center rounded-full font-mono font-bold tabular-nums',
                   isToday
                     ? 'bg-(--color-brand-solid) text-(--color-on-brand-solid)'
                     : isMoveIn || isMoveOut
@@ -229,53 +247,63 @@ export function TenantStayCalendar({
                       : 'text-(--color-text-primary)',
                 )}
               >
-                {cell.day}
+                {day}
               </span>
+              {boundaryTag && (
+                <span
+                  aria-hidden="true"
+                  data-stay-boundary={boundaryTag}
+                  className="text-10 mt-0.5 font-mono leading-none font-bold text-(--color-brand-600)"
+                >
+                  {boundaryTag}
+                </span>
+              )}
               {dayEvents.length > 0 && (
-                <span className="mt-1 flex items-center gap-0.5" aria-hidden>
-                  {dayEvents.slice(0, 3).map((e) => (
-                    <span
-                      key={e.id}
-                      className={clsx('h-1.5 w-1.5 rounded-full', eventDotClass(e.type))}
-                    />
+                <span
+                  className="mt-0.5 flex flex-wrap items-center justify-center gap-0.5"
+                  aria-hidden="true"
+                >
+                  {dayEvents.slice(0, 2).map((e) => (
+                    <StayEventGlyph key={e.id} type={e.type} className="h-3 w-3" />
                   ))}
-                  {dayEvents.length > 3 && (
-                    <span className="text-10 font-bold text-(--color-text-muted)">
-                      +{dayEvents.length - 3}
+                  {dayEvents.length > 2 && (
+                    <span className="text-10 font-mono font-bold text-(--color-text-muted) tabular-nums">
+                      +{dayEvents.length - 2}
                     </span>
                   )}
                 </span>
               )}
-            </button>
+            </>
           );
-        })}
-      </div>
+        }}
+      />
 
-      <div className="text-10 mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 font-semibold text-(--color-text-muted)">
+      <div className="text-10 mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--border-color) pt-2.5 font-semibold text-(--color-text-muted)">
         <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-sm border border-(--color-brand-200) bg-(--color-brand-50)" />
+          <span
+            aria-hidden="true"
+            className="relative inline-block h-3 w-3 overflow-hidden rounded-sm border border-(--color-brand-200) bg-(--color-brand-50)"
+          >
+            <span className="absolute inset-x-0 top-0 h-0.5 bg-(--color-brand-500)" />
+          </span>
           In stay
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-(--color-brand-500)" />
+          <span
+            aria-hidden="true"
+            className="inline-block h-3 w-3 rounded-full bg-(--color-brand-solid)"
+          />
           Today
         </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-(--color-success-500)" />
-          Payment
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-(--color-warning-500)" />
-          Complaint
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-(--color-brand-400)" />
-          Leave
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-(--color-info-500)" />
-          Notice
-        </span>
+        {LEGEND_CATEGORIES.map((category) => (
+          <span key={category} className="inline-flex items-center gap-1">
+            <StayEventGlyph
+              type={category === 'complaint' ? 'complaint_filed' : category}
+              className="h-3.5 w-3.5"
+            />
+            {STAY_EVENT_META[category].label}
+          </span>
+        ))}
       </div>
 
       {selected && (
@@ -296,9 +324,7 @@ export function TenantStayCalendar({
             <ul className="mt-2 space-y-1.5">
               {selectedEvents.map((e) => (
                 <li key={e.id} className="flex items-start gap-2 text-xs">
-                  <span
-                    className={clsx('mt-1 h-2 w-2 shrink-0 rounded-full', eventDotClass(e.type))}
-                  />
+                  <StayEventGlyph type={e.type} className="mt-0.5 h-3.5 w-3.5" />
                   <span>
                     <span className="font-semibold text-(--color-text-primary)">{e.title}</span>
                     {e.subtitle && (

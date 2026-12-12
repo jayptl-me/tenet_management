@@ -96,6 +96,10 @@ notificationSchema.index({ targetType: 1 });
 notificationSchema.index({ unreadBy: 1 });
 notificationSchema.index({ recipientUserIds: 1 });
 notificationSchema.index({ isArchived: 1, sentAt: -1 });
+notificationSchema.index(
+  { isArchived: 1 },
+  { partialFilterExpression: { 'unreadBy.0': { $exists: true } } },
+);
 
 export const Notification: Model<INotificationDocument> = model<INotificationDocument>(
   'Notification',
