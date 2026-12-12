@@ -115,14 +115,15 @@ notices.get('/', authGuard, async (c) => {
   if (user.role === 'admin') {
     const pagination = parsePagination(c);
     const targetType = c.req.query('targetType');
-    const search = c.req.query('search');
+    const search = c.req.query('search')?.trim();
 
     const filter: Record<string, unknown> = {};
     if (targetType && ['all', 'floor', 'room', 'individual'].includes(targetType)) {
       filter.targetType = targetType;
     }
     if (search) {
-      filter.title = { $regex: search, $options: 'i' };
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.title = { $regex: escaped, $options: 'i' };
     }
 
     const [data, total] = await Promise.all([
@@ -198,6 +199,7 @@ notices.get('/:id', authGuard, async (c) => {
 
   const user = c.get('user');
   if (user.role !== 'admin') {
+    if (notice.archivedAt) return notFound(c, 'Notice');
     const ctx = await resolvePortalTargetContext({ sub: user.sub, role: user.role });
     const targetIds = notice.targetIds ?? [];
     const isAudience =
@@ -254,6 +256,15 @@ notices.put('/:id', authGuard, adminOnly, zValidator('json', updateNoticeSchema)
 
   const body = c.req.valid('json');
   const user = c.get('user');
+
+  const existing = await NoticePost.findById(id).select('targetType targetIds').lean();
+  if (!existing) return notFound(c, 'Notice');
+
+  const effectiveTargetType = body.targetType ?? existing.targetType;
+  const effectiveTargetIds = body.targetIds ?? existing.targetIds ?? [];
+  if (effectiveTargetType !== 'all' && effectiveTargetIds.length === 0) {
+    return badRequest(c, 'At least one target ID is required when audience is not All');
+  }
 
   const notice = await NoticePost.findByIdAndUpdate(id, body, {
     returnDocument: 'after',
