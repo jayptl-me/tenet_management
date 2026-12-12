@@ -1,5 +1,7 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { formatCurrency } from '@/lib/format';
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useRouter } from 'next/navigation';
@@ -163,14 +165,18 @@ function formatDate(value: string | null | undefined): string {
   if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
+  return date.toLocaleDateString(getActiveRegionalProfile().locale, {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
 }
 
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleString('en-IN', {
+  return date.toLocaleString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -182,19 +188,25 @@ function formatDateTime(value: string | null | undefined): string {
 function formatShort(dateStr: string): string {
   const date = new Date(`${dateStr}T00:00:00.000Z`);
   if (Number.isNaN(date.getTime())) return dateStr;
-  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  return date.toLocaleDateString(getActiveRegionalProfile().locale, {
+    day: '2-digit',
+    month: 'short',
+  });
 }
 
 function formatTime(value: string | null | undefined): string {
   if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleTimeString(getActiveRegionalProfile().locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 function fmtMoney(value: number | undefined): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '-';
-  return `₹${value.toLocaleString('en-IN')}`;
+  return `${formatCurrency(value)}`;
 }
 
 /** The attendance state of one day, as the operator reads it. */
@@ -770,12 +782,15 @@ export default function LeaveDetailPage() {
             </DetailCard>
 
             <DetailCard title="The days it covers" icon={<CalendarDays />}>
-              <div className="flex flex-wrap gap-1.5" aria-label="The days of the leave window">
+              <ul
+                className="flex list-none flex-wrap gap-1.5 p-0"
+                aria-label="The days of the leave window"
+              >
                 {windowDays.map((date) => {
                   const record = attendanceRows.find((row) => row.date === date);
                   const checkIn = record?.checkIn ?? record?.checkInTime ?? null;
                   return (
-                    <span
+                    <li
                       key={date}
                       title={
                         record
@@ -788,10 +803,10 @@ export default function LeaveDetailPage() {
                       )}
                     >
                       {formatShort(date)}
-                    </span>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
               <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
                 {attendanceLoading
                   ? 'Reading the attendance rows of the window...'

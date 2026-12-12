@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
 import { Suspense, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -110,7 +111,7 @@ const HEALTH_TABS = [
 const EMPTY_FLOORS: FloorOverviewRow[] = [];
 
 function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 /** The services of a floor that are not working. */
@@ -443,6 +444,7 @@ function FloorsContent() {
         ]}
       >
         <StatusTabs
+          panelId="floors-list-panel"
           tabs={HEALTH_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -490,137 +492,143 @@ function FloorsContent() {
         </div>
       </PageBand>
 
-      {isLoading ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <ShimmerBlock key={index} className="h-44" />
-          ))}
-        </div>
-      ) : viewMode === 'cards' ? (
-        visibleFloors.length === 0 ? (
-          queryErrorMessage ? null : floors.length === 0 ? (
-            <EmptyState
-              icon={<Building2 className="h-10 w-10" />}
-              title="No floors yet"
-              description="Add the first floor: the office writes the level, seeds a service status for every per-floor amenity and counts the rooms you put on it. The level number is filled in with the next free level."
-              action={{ label: 'Add the first floor', onClick: () => router.push('/floors/new') }}
-            />
-          ) : (
-            <EmptyState
-              icon={<Building2 className="h-10 w-10" />}
-              title="No floor in this view"
-              description="The office reports a floor for every level of the building, but none of them matches the search and the health filter in the address bar."
-              action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-            />
-          )
-        ) : (
+      <div id="floors-list-panel" role="tabpanel" className="space-y-4">
+        {isLoading ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {visibleFloors.map((floor) => (
-              <FloorCard
-                key={floor._id}
-                label={floor.label}
-                floorNumber={floor.floorNumber}
-                totalRooms={floor.totalRooms}
-                activeRooms={floor.stats.activeRooms}
-                beds={floor.beds}
-                potentialRent={floor.stats.potentialRent}
-                services={floor.stats.services}
-                onView={() => router.push(`/floors/${floor._id}`)}
-                onEdit={() => router.push(`/floors/${floor._id}/edit`)}
-                onDelete={() => setDeleteTarget(floor)}
-              />
+            {Array.from({ length: 6 }).map((_, index) => (
+              <ShimmerBlock key={index} className="h-44" />
             ))}
           </div>
-        )
-      ) : (
-        <DataTable
-          columns={columns}
-          data={visibleFloors}
-          keyExtractor={(row: FloorOverviewRow) => row._id}
-          isLoading={isLoading}
-          onRowClick={(row) => router.push(`/floors/${row._id}`)}
-          emptyState={
-            queryErrorMessage ? null : filtersActive ? (
-              <EmptyState
-                icon={<Building2 className="h-10 w-10" />}
-                title="No floor in this view"
-                description="The office reports a floor for every level of the building, but none of them matches the search and the health filter in the address bar."
-                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-              />
-            ) : (
+        ) : viewMode === 'cards' ? (
+          visibleFloors.length === 0 ? (
+            queryErrorMessage ? null : floors.length === 0 ? (
               <EmptyState
                 icon={<Building2 className="h-10 w-10" />}
                 title="No floors yet"
                 description="Add the first floor: the office writes the level, seeds a service status for every per-floor amenity and counts the rooms you put on it. The level number is filled in with the next free level."
                 action={{ label: 'Add the first floor', onClick: () => router.push('/floors/new') }}
               />
+            ) : (
+              <EmptyState
+                icon={<Building2 className="h-10 w-10" />}
+                title="No floor in this view"
+                description="The office reports a floor for every level of the building, but none of them matches the search and the health filter in the address bar."
+                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
+              />
             )
-          }
-          mobileCardRenderer={(row) => (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Link
-                  href={`/floors/${row._id}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-sm font-semibold text-(--color-brand-600) hover:underline"
-                >
-                  {row.label}
-                </Link>
-                <span className="text-2xs inline-flex items-center rounded-full bg-(--color-surface-100) px-2 py-0.5 font-semibold text-(--color-text-muted)">
-                  Level {row.floorNumber}
-                </span>
-              </div>
-              <OccupancyBar occupied={row.stats.occupiedBeds} total={row.stats.totalBeds} />
-              <div className="flex items-center justify-between gap-2">
-                <StatusBadge
-                  variant={serviceHealth(row).variant}
-                  label={serviceHealth(row).label}
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {visibleFloors.map((floor) => (
+                <FloorCard
+                  key={floor._id}
+                  label={floor.label}
+                  floorNumber={floor.floorNumber}
+                  totalRooms={floor.totalRooms}
+                  activeRooms={floor.stats.activeRooms}
+                  beds={floor.beds}
+                  potentialRent={floor.stats.potentialRent}
+                  services={floor.stats.services}
+                  onView={() => router.push(`/floors/${floor._id}`)}
+                  onEdit={() => router.push(`/floors/${floor._id}/edit`)}
+                  onDelete={() => setDeleteTarget(floor)}
                 />
-                <span className="text-2xs text-(--color-text-muted) tabular-nums">
-                  {row.stats.activeRooms} rooms · {fmtMoney(row.stats.potentialRent)}/mo
-                </span>
-              </div>
-              <div className="flex items-center gap-1 pt-1">
-                <TableActions
-                  onView={() => router.push(`/floors/${row._id}`)}
-                  onEdit={() => router.push(`/floors/${row._id}/edit`)}
-                  onDelete={() => setDeleteTarget(row)}
-                  deleteLabel="Archive"
-                />
-              </div>
+              ))}
             </div>
-          )}
-        />
-      )}
+          )
+        ) : (
+          <DataTable
+            columns={columns}
+            data={visibleFloors}
+            keyExtractor={(row: FloorOverviewRow) => row._id}
+            isLoading={isLoading}
+            onRowClick={(row) => router.push(`/floors/${row._id}`)}
+            emptyState={
+              queryErrorMessage ? null : filtersActive ? (
+                <EmptyState
+                  icon={<Building2 className="h-10 w-10" />}
+                  title="No floor in this view"
+                  description="The office reports a floor for every level of the building, but none of them matches the search and the health filter in the address bar."
+                  action={{ label: 'Clear the filters', onClick: clearAllFilters }}
+                />
+              ) : (
+                <EmptyState
+                  icon={<Building2 className="h-10 w-10" />}
+                  title="No floors yet"
+                  description="Add the first floor: the office writes the level, seeds a service status for every per-floor amenity and counts the rooms you put on it. The level number is filled in with the next free level."
+                  action={{
+                    label: 'Add the first floor',
+                    onClick: () => router.push('/floors/new'),
+                  }}
+                />
+              )
+            }
+            mobileCardRenderer={(row) => (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    href={`/floors/${row._id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                  >
+                    {row.label}
+                  </Link>
+                  <span className="text-2xs inline-flex items-center rounded-full bg-(--color-surface-100) px-2 py-0.5 font-semibold text-(--color-text-muted)">
+                    Level {row.floorNumber}
+                  </span>
+                </div>
+                <OccupancyBar occupied={row.stats.occupiedBeds} total={row.stats.totalBeds} />
+                <div className="flex items-center justify-between gap-2">
+                  <StatusBadge
+                    variant={serviceHealth(row).variant}
+                    label={serviceHealth(row).label}
+                  />
+                  <span className="text-2xs text-(--color-text-muted) tabular-nums">
+                    {row.stats.activeRooms} rooms · {fmtMoney(row.stats.potentialRent)}/mo
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 pt-1">
+                  <TableActions
+                    onView={() => router.push(`/floors/${row._id}`)}
+                    onEdit={() => router.push(`/floors/${row._id}/edit`)}
+                    onDelete={() => setDeleteTarget(row)}
+                    deleteLabel="Archive"
+                  />
+                </div>
+              </div>
+            )}
+          />
+        )}
 
-      {/* What the numbers mean. A floor is read fast, and a number nobody can
+        {/* What the numbers mean. A floor is read fast, and a number nobody can
           place is a number nobody trusts. */}
-      <PageNotes summary="A floor is deleted only when it is empty of active rooms and of washing machines; the office refuses otherwise and says how many are in the way.">
-        <p>
-          Every number in the band is the office&apos;s own count over the whole set of floors it
-          reports, not over the rows on screen. The office does not filter floors, so the search and
-          the health filter narrow this screen and leave those numbers over the whole building.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Rooms</strong> is the active rooms of
-          the floor over the room count the floor record carries. The office keeps that count in
-          step with the active rooms of the floor every time a room is saved or retired.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Floor rent /mo</strong> is the
-          full-occupancy sum of each printed room's standard bed rent multiplied by its beds. What a
-          resident owes is raised from the rent on their own record.
-        </p>
-        <p>
-          <TriangleAlert className="mr-1 inline h-3 w-3" />A service that is not working is a
-          service the floor carries: water, geyser, wifi, lift. The floor page opens the service and
-          says who lives above it.
-        </p>
-        <p>
-          <DoorOpen className="mr-1 inline h-3 w-3" />
-          The office refuses the delete otherwise and says how many are in the way.
-        </p>
-      </PageNotes>
+        <PageNotes summary="A floor is archived only when it is empty of active rooms and of washing machines; the office refuses otherwise and says how many are in the way.">
+          <p>
+            Every number in the band is the office&apos;s own count over the whole set of floors it
+            reports, not over the rows on screen. The office does not filter floors, so the search
+            and the health filter narrow this screen and leave those numbers over the whole
+            building.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Rooms</strong> is the active rooms of
+            the floor over the room count the floor record carries. The office keeps that count in
+            step with the active rooms of the floor every time a room is saved or retired.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Floor rent /mo</strong> is the
+            full-occupancy sum of each printed room's standard bed rent multiplied by its beds. What
+            a resident owes is raised from the rent on their own record.
+          </p>
+          <p>
+            <TriangleAlert className="mr-1 inline h-3 w-3" />A service that is not working is a
+            service the floor carries: water, geyser, wifi, lift. The floor page opens the service
+            and says who lives above it.
+          </p>
+          <p>
+            <DoorOpen className="mr-1 inline h-3 w-3" />
+            The office refuses the delete otherwise and says how many are in the way.
+          </p>
+        </PageNotes>
+      </div>
 
       <ConfirmModal
         open={!!deleteTarget}

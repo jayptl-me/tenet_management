@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { hydrateRegionalFromAppConfig } from '@/lib/regional';
 import type { IAppConfigPublic } from '@pg/types';
 
 export const DEFAULT_CONFIG: Partial<IAppConfigPublic> = {
@@ -48,7 +49,10 @@ export function useAppConfigPublic() {
       api
         .get('app-config')
         .json<{ success: boolean; data: IAppConfigPublic }>()
-        .then((res) => res.data),
+        .then((res) => {
+          hydrateRegionalFromAppConfig(res.data);
+          return res.data;
+        }),
     staleTime: 5 * 60 * 1000,
     placeholderData: DEFAULT_CONFIG as IAppConfigPublic,
   });

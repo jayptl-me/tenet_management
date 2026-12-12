@@ -94,7 +94,7 @@ auth.post('/login', authLimiter, zValidator('json', loginSchema), async (c) => {
   await user.recordLoginSuccess();
 
   const accessToken = await signAccessToken({ sub: user.id, role: user.role });
-  const jti = createRefreshToken(user.id);
+  const jti = await createRefreshToken(user.id);
   const refreshToken = await signRefreshToken({ sub: user.id, jti });
 
   logger.info({ userId: user.id, role: user.role }, 'User logged in');
@@ -146,7 +146,7 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
 
   const user = await User.findById(payload.sub);
   if (!user || !user.isActive) {
-    revokeAllUserTokens(payload.sub);
+    await revokeAllUserTokens(payload.sub);
     return c.json(
       {
         success: false,
@@ -156,9 +156,9 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
     );
   }
 
-  const result = rotateRefreshToken(payload.sub, payload.jti);
+  const result = await rotateRefreshToken(payload.sub, payload.jti);
   if ('error' in result && result.error === 'REUSE_DETECTED') {
-    revokeAllUserTokens(payload.sub);
+    await revokeAllUserTokens(payload.sub);
     logger.warn({ userId: payload.sub }, 'Refresh token reuse detected — all tokens revoked');
     return c.json(
       {
@@ -172,7 +172,7 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
     );
   }
 
-  const newJti = 'newJti' in result ? result.newJti : createRefreshToken(payload.sub);
+  const newJti = 'newJti' in result ? result.newJti : await createRefreshToken(payload.sub);
   const accessToken = await signAccessToken({ sub: user.id, role: user.role });
   const newRefreshToken = await signRefreshToken({ sub: user.id, jti: newJti });
 
@@ -181,6 +181,7 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
     data: {
       accessToken,
       refreshToken: newRefreshToken,
+      user: user.toPublicJSON(),
     },
   });
 });
@@ -189,7 +190,7 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
 
 auth.post('/logout', authGuard, async (c) => {
   const user = c.get('user');
-  const revoked = revokeAllUserTokens(user.sub);
+  const revoked = await revokeAllUserTokens(user.sub);
   logger.info({ userId: user.sub, tokensRevoked: revoked }, 'User logged out');
 
   const ip =
@@ -387,7 +388,7 @@ auth.post('/reset-password', zValidator('json', resetPasswordSchema), async (c) 
   await user.save();
 
   // Revoke all existing sessions for security
-  revokeAllUserTokens(user.id);
+  await revokeAllUserTokens(user.id);
   logger.info({ userId: user.id }, 'Password reset — all tokens revoked');
 
   const ip =
@@ -447,7 +448,7 @@ auth.put('/password', authGuard, zValidator('json', changePasswordSchema), async
   user.passwordHash = newPassword;
   await user.save();
 
-  revokeAllUserTokens(user.id);
+  await revokeAllUserTokens(user.id);
   logger.info({ userId: user.id }, 'Password changed — all tokens revoked');
 
   const ip =

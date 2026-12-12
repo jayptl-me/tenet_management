@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
@@ -211,7 +212,9 @@ export default function EditComplaintPage() {
                 label="Reported"
                 value={
                   complaintData?.createdAt
-                    ? new Date(complaintData.createdAt).toLocaleDateString('en-IN')
+                    ? new Date(complaintData.createdAt).toLocaleDateString(
+                        getActiveRegionalProfile().locale,
+                      )
                     : 'N/A'
                 }
               />
@@ -273,7 +276,7 @@ export default function EditComplaintPage() {
                   error={err.priority?.message}
                   {...register('priority')}
                 />
-                <div className="flex flex-wrap gap-1" aria-label="Priority scale">
+                <div role="group" className="flex flex-wrap gap-1" aria-label="Priority scale">
                   {priorityOptions.map((opt) => (
                     <StatusBadge
                       key={opt.value}

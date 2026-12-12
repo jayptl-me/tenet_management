@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -19,6 +19,7 @@ import {
   badRequest,
   conflict,
   safeFilter,
+  buildSearchRegex,
 } from '../lib/routeUtils.js';
 
 // ── Zod Schemas ──────────────────────────────────────────
@@ -306,9 +307,10 @@ function wentOutOfService(before: unknown, after: unknown): boolean {
 
 const router = new Hono();
 
-// GET / — paginated list with filters
-router.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export function buildRoomFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const floorId = c.req.query('floorId');
   const sharingType = c.req.query('sharingType');
   const isActive = c.req.query('isActive');
@@ -318,7 +320,20 @@ router.get('/', authGuard, adminOnly, async (c) => {
   if (floorId) filter.floorId = floorId;
   if (sharingType) filter.sharingType = Number(sharingType);
   if (isActive !== undefined) filter.isActive = isActive === 'true';
-  if (roomNumber) filter.roomNumber = { $regex: roomNumber, $options: 'i' };
+  const roomNumberRegex = buildSearchRegex(roomNumber);
+  if (roomNumberRegex) filter.roomNumber = roomNumberRegex;
+
+  return { filter };
+}
+
+// GET / — paginated list with filters
+router.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter } = buildRoomFilter(c);
+  const includeOccupantCounts = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('occupantCounts');
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const orderParam = c.req.query('order') ?? 'desc';
@@ -422,6 +437,30 @@ router.get('/', authGuard, adminOnly, async (c) => {
       tenantNameMap.set(String(doc._id), name);
     }
   }
+  let occupantCountMap: Map<string, number> | null = null;
+  if (includeOccupantCounts) {
+    occupantCountMap = new Map<string, number>();
+    const roomObjIds = (data as unknown as Array<{ _id?: unknown }>)
+      .map((r) => String(r._id ?? ''))
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+    if (roomObjIds.length > 0) {
+      const occupantRows = (await Tenant.aggregate([
+        {
+          $match: {
+            roomId: { $in: roomObjIds },
+            isActive: true,
+            archivedAt: null,
+          },
+        },
+        { $group: { _id: '$roomId', count: { $sum: 1 } } },
+      ])) as Array<{ _id: unknown; count?: number }>;
+      for (const row of occupantRows) {
+        occupantCountMap.set(String(row._id), row.count ?? 0);
+      }
+    }
+  }
+
   const enriched = (data as unknown as Array<Record<string, unknown>>).map((room) => {
     const beds = (room.beds as Array<Record<string, unknown>> | undefined) ?? [];
     return {
@@ -430,6 +469,9 @@ router.get('/', authGuard, adminOnly, async (c) => {
         const tid = bed.tenantId ? String(bed.tenantId) : null;
         return { ...bed, tenantName: tid ? (tenantNameMap.get(tid) ?? null) : null };
       }),
+      ...(occupantCountMap
+        ? { activeOccupantCount: occupantCountMap.get(String(room._id)) ?? 0 }
+        : {}),
     };
   });
 
@@ -480,7 +522,6 @@ router.get('/:id', authGuard, async (c) => {
 
   const authUser = c.get('user');
   const isAdmin = authUser.role === 'admin';
-  let callerTenantId: string | null = null;
   if (!isAdmin) {
     if (authUser.role !== 'tenant') {
       return c.json(
@@ -500,7 +541,6 @@ router.get('/:id', authGuard, async (c) => {
         403,
       );
     }
-    callerTenantId = String(callerTenant._id);
   }
 
   // Look up tenant names for occupied beds

@@ -1,4 +1,5 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { standardToJson } from './toJsonTransform.js';
 
 export interface INotificationDocument extends Document {
   id: string;
@@ -84,15 +85,7 @@ const notificationSchema = new Schema<INotificationDocument>(
   },
   {
     timestamps: { createdAt: true, updatedAt: false },
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );
@@ -103,6 +96,10 @@ notificationSchema.index({ targetType: 1 });
 notificationSchema.index({ unreadBy: 1 });
 notificationSchema.index({ recipientUserIds: 1 });
 notificationSchema.index({ isArchived: 1, sentAt: -1 });
+notificationSchema.index(
+  { isArchived: 1 },
+  { partialFilterExpression: { 'unreadBy.0': { $exists: true } } },
+);
 
 export const Notification: Model<INotificationDocument> = model<INotificationDocument>(
   'Notification',

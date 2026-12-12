@@ -104,7 +104,6 @@ export type {
   IMealFeedbackCreate,
   IAdminMealFeedbackCreate,
   IMealFeedbackSummaryRow,
-  IMealFeedbackSummary,
 } from './meal';
 
 // ── Menu ───────────────────────────────────────────────
@@ -175,7 +174,8 @@ export type { NoticeTargetType, INoticePost, INoticePostCreate } from './notice'
 export type { IAuditAction, IAuditLog } from './audit';
 
 // ── Export ─────────────────────────────────────────────
-export type { IExportFormat, IExportRequest, ExportResource } from './export';
+export type { IExportFormat, IExportRequest, ExportResource, ExportProfile } from './export';
+export { EXPORT_RESOURCES } from './export';
 
 // ── Attendance ─────────────────────────────────────────
 export type {
@@ -244,6 +244,43 @@ export type {
 export { PAYMENTS_CONTRACT } from './contracts/payments';
 export { KNOWN_BASELINE } from './contracts/baseline';
 export type { KnownBaselineEntry } from './contracts/baseline';
+
+// ── Regional Profile & Formatters ────────────────────────
+export type {
+  RegionalPresetKey,
+  PhoneValidationMode,
+  PaymentRailType,
+  IdentityDocType,
+  ITaxIdLabels,
+  ILocalAuthorityConfig,
+  IRegionalProfile,
+  IPaymentRailConfig,
+  CurrencyFormatOptions,
+} from './regional';
+export {
+  ALL_IDENTITY_DOC_TYPES,
+  IDENTITY_DOC_LABELS,
+  getIdentityDocLabel,
+  REGIONAL_PRESETS,
+  DEFAULT_REGIONAL_PROFILE,
+  DEFAULT_PAYMENT_RAIL,
+  getDefaultPaymentRailForPreset,
+  isValidBcp47Locale,
+  isValidIsoCurrency,
+  isValidRegexPattern,
+  resolveRegionalProfile,
+  resolvePaymentRail,
+  normalizePhoneNumber,
+  isValidPhoneNumber,
+  getPhoneErrorMessage,
+  getPhonePlaceholder,
+  isValidPostalCode,
+  getPostalCodeErrorMessage,
+  getCurrencySymbol,
+  formatCurrencyAmount,
+  formatRegionalDate,
+  formatRegionalMonth,
+} from './regional';
 
 // ── Lifecycle vocabulary ─────────────────────────────────
 export {

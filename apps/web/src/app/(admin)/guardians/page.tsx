@@ -1,14 +1,14 @@
 'use client';
 
 import { useMemo, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, ShieldCheck, Search, UserRound } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryData } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
@@ -26,7 +26,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { tenantLabel } from '@/lib/resource-select-presets';
-import { formatMonthLabel } from '@/lib/format';
+import { formatMonthLabel, formatCurrency } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -57,6 +57,7 @@ interface GuardianRow {
   isEmergencyContact: boolean;
   isActive: boolean;
   createdAt: string;
+  wardDues?: WardDues | null;
 }
 
 interface GuardiansListBody {
@@ -91,7 +92,7 @@ interface WardDues {
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 /**
@@ -193,7 +194,6 @@ function reachText(row: GuardianRow): string {
 const STATE_FILTERS = ['reachable', 'off'] as const;
 
 const GUARDIANS_LIST_KEY = ['guardians', 'list'] as const;
-const WARD_DUES_KEY = ['guardians', 'ward-dues'] as const;
 
 /** Stable empty fallback: `?? []` would allocate a fresh array on every render. */
 const EMPTY_GUARDIANS: GuardianRow[] = [];
@@ -242,6 +242,7 @@ function GuardiansContent() {
   if (wardFilter) listParams.set('tenantId', wardFilter);
   listParams.set('page', String(page));
   listParams.set('limit', String(perPage));
+  listParams.set('include', 'wardDues');
 
   const {
     data: listBody,
@@ -255,42 +256,6 @@ function GuardiansContent() {
 
   const guardians = listBody?.data ?? EMPTY_GUARDIANS;
   const total = listBody?.meta.total ?? 0;
-
-  /**
-   * The dues of every ward in view.
-   *
-   * The office owns the money: GET /tenants/:id/dues is the same summary the resident reads
-   * and the same one the checkout guard uses. Two guardians of the same resident share one
-   * query, because the query is keyed on the ward.
-   */
-  const wards = useMemo(() => {
-    const seen = new Set<string>();
-    const ids: string[] = [];
-    for (const row of guardians) {
-      const wardId = row.tenant?._id ?? row.tenantId;
-      if (!wardId || seen.has(wardId)) continue;
-      seen.add(wardId);
-      ids.push(wardId);
-    }
-    return ids;
-  }, [guardians]);
-
-  const duesQueries = useQueries({
-    queries: wards.map((wardId): UseQueryOptions<WardDues, Error> => ({
-      queryKey: [...WARD_DUES_KEY, wardId],
-      queryFn: () => queryData<WardDues>(`tenants/${wardId}/dues`),
-      staleTime: 30_000,
-    })),
-  });
-
-  const duesByWard = new Map<string, { dues: WardDues | null; loading: boolean }>();
-  wards.forEach((wardId, index) => {
-    const query = duesQueries[index];
-    duesByWard.set(wardId, {
-      dues: query?.data ?? null,
-      loading: query?.isPending ?? false,
-    });
-  });
 
   /**
    * The contact state filter.
@@ -314,9 +279,7 @@ function GuardiansContent() {
   let owingWards = 0;
   let clearWards = 0;
   for (const row of visibleGuardians) {
-    const wardId = row.tenant?._id ?? row.tenantId;
-    const state = wardId ? duesByWard.get(wardId) : undefined;
-    const dues = state?.dues;
+    const dues = row.wardDues;
     if (!dues || typeof dues.totalDue !== 'number') continue;
     const unknown = (dues.unpaidInvoices ?? []).some((invoice) => invoice.remaining == null);
     if (dues.totalDue > 0 || unknown) owingWards += 1;
@@ -455,11 +418,7 @@ function GuardiansContent() {
     },
     {
       header: 'What the ward owes',
-      accessor: (row) => {
-        const wardId = row.tenant?._id ?? row.tenantId;
-        const state = wardId ? duesByWard.get(wardId) : undefined;
-        return <WardMoney dues={state?.dues ?? null} loading={state?.loading ?? false} />;
-      },
+      accessor: (row) => <WardMoney dues={row.wardDues ?? null} loading={false} />,
     },
     {
       header: 'Contact',
@@ -635,48 +594,44 @@ function GuardiansContent() {
             />
           )
         }
-        mobileCardRenderer={(row) => {
-          const wardId = row.tenant?._id ?? row.tenantId;
-          const state = wardId ? duesByWard.get(wardId) : undefined;
-          return (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Link
-                  href={`/guardians/${row._id}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-sm font-semibold text-(--color-brand-600) hover:underline"
-                >
-                  {row.name}
-                </Link>
-                <StatusBadge
-                  variant={statusToVariant(row.isActive ? 'active' : 'inactive')}
-                  label={row.isActive ? 'Reachable' : 'Switched off'}
-                />
-              </div>
-              <div className="text-xs text-(--color-text-muted)">
-                <span className="inline-flex items-center gap-1">
-                  <UserRound className="h-3.5 w-3.5" />
-                  {row.tenant?.user?.name ?? 'No resident on this record'}
-                </span>
-              </div>
-              <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
-                <span>{row.phone}</span>
-                <span>{relationLabel(row.relation)}</span>
-              </div>
-              <div className="text-xs">
-                <WardMoney dues={state?.dues ?? null} loading={state?.loading ?? false} />
-              </div>
-              <div className="flex items-center gap-1 pt-1">
-                <TableActions
-                  onView={() => router.push(`/guardians/${row._id}`)}
-                  onEdit={() => router.push(`/guardians/${row._id}/edit`)}
-                  showDelete={row.isActive}
-                  onDelete={() => setDeleteTarget(row)}
-                />
-              </div>
+        mobileCardRenderer={(row) => (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Link
+                href={`/guardians/${row._id}`}
+                onClick={(e) => e.stopPropagation()}
+                className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+              >
+                {row.name}
+              </Link>
+              <StatusBadge
+                variant={statusToVariant(row.isActive ? 'active' : 'inactive')}
+                label={row.isActive ? 'Reachable' : 'Switched off'}
+              />
             </div>
-          );
-        }}
+            <div className="text-xs text-(--color-text-muted)">
+              <span className="inline-flex items-center gap-1">
+                <UserRound className="h-3.5 w-3.5" />
+                {row.tenant?.user?.name ?? 'No resident on this record'}
+              </span>
+            </div>
+            <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
+              <span>{row.phone}</span>
+              <span>{relationLabel(row.relation)}</span>
+            </div>
+            <div className="text-xs">
+              <WardMoney dues={row.wardDues ?? null} loading={false} />
+            </div>
+            <div className="flex items-center gap-1 pt-1">
+              <TableActions
+                onView={() => router.push(`/guardians/${row._id}`)}
+                onEdit={() => router.push(`/guardians/${row._id}/edit`)}
+                showDelete={row.isActive}
+                onDelete={() => setDeleteTarget(row)}
+              />
+            </div>
+          </div>
+        )}
       />
 
       {/* What the columns mean. A roster is read fast, and a number nobody can place

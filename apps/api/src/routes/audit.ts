@@ -1,18 +1,19 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { parsePagination, safeFilter } from '../lib/routeUtils.js';
+import { parsePagination, safeFilter, buildSearchRegex } from '../lib/routeUtils.js';
 import { AuditLog } from '../models/auditLog.js';
 import { User } from '../models/user.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
 const audit = new Hono();
 
-// ── GET /audit-logs — paginated audit trail (admin only)
-audit.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit, skip } = parsePagination(c);
+export async function buildAuditLogFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const action = c.req.query('action');
   const resource = c.req.query('resource');
   // The record the entry is about. A trail that says "everything that ever
@@ -29,18 +30,18 @@ audit.get('/', authGuard, adminOnly, async (c) => {
   if (resourceId) filter.resourceId = resourceId;
   if (userId) filter.userId = userId;
 
-  if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = { $regex: escaped, $options: 'i' };
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
     const users = await User.find({
-      $or: [{ name: regex }, { email: regex }],
+      $or: [{ name: searchRegex }, { email: searchRegex }],
     })
       .select('_id')
       .lean();
     filter.$or = [
-      { action: regex },
-      { resource: regex },
-      { ip: regex },
+      { action: searchRegex },
+      { resource: searchRegex },
+      { resourceId: searchRegex },
+      { ip: searchRegex },
       { userId: { $in: users.map((user) => user._id) } },
     ];
   }
@@ -51,6 +52,14 @@ audit.get('/', authGuard, adminOnly, async (c) => {
     if (toDate) timestampFilter.$lte = new Date(toDate);
     filter.timestamp = timestampFilter;
   }
+
+  return { filter };
+}
+
+// ── GET /audit-logs — paginated audit trail (admin only)
+audit.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit, skip } = parsePagination(c);
+  const { filter } = await buildAuditLogFilter(c);
 
   const [data, total] = await Promise.all([
     AuditLog.find(safeFilter(filter))

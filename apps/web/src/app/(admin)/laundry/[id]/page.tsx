@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -146,14 +147,18 @@ function formatDay(day: string | undefined): string {
   if (!day) return 'unknown';
   const parsed = new Date(`${day}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return day;
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return parsed.toLocaleDateString(getActiveRegionalProfile().locale, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 function formatStamp(value: string | undefined): string {
   if (!value) return 'no timestamp';
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return 'no timestamp';
-  return parsed.toLocaleString('en-IN', {
+  return parsed.toLocaleString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -343,10 +348,9 @@ export default function LaundryDetailPage() {
     setError('');
     setWriteResult('');
     try {
-      const res = await api
+      await api
         .post(`laundry-slots/${slot._id}/cancel`, { json: {} })
         .json<{ success: boolean; data: LaundrySlotDetail }>();
-      const committed = res?.data?.status ?? 'cancelled';
       const name = slot.tenant?.user?.name ?? 'the resident';
       setWriteResult(
         `Cancelled the slot of ${name} on ${slot.slotDate} at ${slot.slotTime}. The resident was not told, and the place is free again.`,
