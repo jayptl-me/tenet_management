@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency, formatDate } from '@/lib/format';
 import { useCallback, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -36,7 +37,6 @@ import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
 import type { IAppConfig } from '@pg/types';
 
-import { formatCurrency, formatDate } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /floors/:id                       apps/api/src/routes/floors.ts:175-183

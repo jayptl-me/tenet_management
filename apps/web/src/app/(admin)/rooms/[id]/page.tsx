@@ -1,5 +1,7 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { formatCurrency, formatDate } from '@/lib/format';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -35,7 +37,6 @@ import { FloorServiceGrid } from '@/components/ui/FloorServiceGrid';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Input } from '@/components/ui/Input';
 
-import { formatCurrency, formatDate } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /rooms/:id          apps/api/src/routes/rooms.ts:368-415
@@ -959,13 +960,16 @@ export default function RoomDetailPage() {
                       </span>
                       <span className="text-2xs font-medium text-(--color-text-muted)">
                         {entry.timestamp
-                          ? new Date(entry.timestamp).toLocaleString('en-IN', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })
+                          ? new Date(entry.timestamp).toLocaleString(
+                              getActiveRegionalProfile().locale,
+                              {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              },
+                            )
                           : 'no timestamp'}
                       </span>
                     </div>

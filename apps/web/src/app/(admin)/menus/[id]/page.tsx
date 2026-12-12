@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -92,7 +93,7 @@ function localTodayYmd(): string {
 /** "Monday, 19 October 2026". */
 function longDate(dateStr: string): string {
   try {
-    return new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-IN', {
+    return new Date(`${dateStr}T00:00:00`).toLocaleDateString(getActiveRegionalProfile().locale, {
       weekday: 'long',
       day: '2-digit',
       month: 'long',
@@ -473,11 +474,14 @@ export default function MenuDetailPage() {
                 label="Planned"
                 value={
                   menu.createdAt
-                    ? new Date(menu.createdAt).toLocaleDateString('en-IN', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                      })
+                    ? new Date(menu.createdAt).toLocaleDateString(
+                        getActiveRegionalProfile().locale,
+                        {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        },
+                      )
                     : 'not reported'
                 }
               />
@@ -485,11 +489,14 @@ export default function MenuDetailPage() {
                 label="Last changed"
                 value={
                   menu.updatedAt
-                    ? new Date(menu.updatedAt).toLocaleDateString('en-IN', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                      })
+                    ? new Date(menu.updatedAt).toLocaleDateString(
+                        getActiveRegionalProfile().locale,
+                        {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        },
+                      )
                     : 'not reported'
                 }
               />

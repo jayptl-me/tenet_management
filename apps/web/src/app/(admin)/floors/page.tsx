@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
 import { Suspense, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -39,7 +40,6 @@ import { StatusTabs } from '@/components/ui/StatusTabs';
 import { TableActions } from '@/components/ui/TableActions';
 import { toast } from '@/components/ui/Toast';
 
-import { formatCurrency } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /floors/overview   apps/api/src/routes/floors.ts:97-172

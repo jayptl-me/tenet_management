@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState, Suspense } from 'react';
 import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -576,7 +577,7 @@ function ElectricityContent() {
     {
       header: 'Units',
       accessor: (row) =>
-        `${(row.roomEntries ?? []).reduce((sum, e) => sum + (e.unitsConsumed ?? 0), 0).toLocaleString('en-IN')}`,
+        `${(row.roomEntries ?? []).reduce((sum, e) => sum + (e.unitsConsumed ?? 0), 0).toLocaleString(getActiveRegionalProfile().locale)}`,
     },
     {
       header: 'State',

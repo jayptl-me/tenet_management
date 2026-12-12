@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency, getActiveCurrencySymbol } from '@/lib/format';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
@@ -35,7 +36,6 @@ import { roomLabel } from '@/lib/resource-select-presets';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
 
-import { formatCurrency } from '@/lib/format';
 /**
  * The office refuses a bill whose room amounts and total are more than this
  * apart (apps/api/src/routes/electricity.ts:68-85). The form keeps the same
@@ -313,7 +313,7 @@ export default function NewElectricityPage() {
                     {...register('month')}
                   />
                   <Input
-                    label="Total bill amount (₹)"
+                    label={`Total bill amount (${getActiveCurrencySymbol()})`}
                     type="number"
                     min={0}
                     step="0.01"
@@ -461,7 +461,7 @@ export default function NewElectricityPage() {
                           {...register(`roomEntries.${idx}.currentReading` as const)}
                         />
                         <Input
-                          label="Rate/unit (₹)"
+                          label={`Rate/unit (${getActiveCurrencySymbol()})`}
                           type="number"
                           step="0.01"
                           inputMode="decimal"
@@ -586,7 +586,7 @@ export default function NewElectricityPage() {
               {addsUp
                 ? 'The readings add up to the utility bill.'
                 : blockedByServer
-                  ? 'The office refuses to save a bill whose readings and total are more than ₹10,000 apart. Correct the readings or the total.'
+                  ? 'The office refuses to save a bill whose readings and total are more than 10,000 apart. Correct the readings or the total.'
                   : 'The readings do not add up to the utility bill. The office saves the bill anyway, but the office cannot finalize it until the reason for the gap is written down in the variance reason.'}
             </p>
           </div>

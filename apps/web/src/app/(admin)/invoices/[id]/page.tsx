@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -187,7 +188,10 @@ function formatMonth(month: string): string {
   try {
     const [y, m] = month.split('-');
     const date = new Date(Number(y), Number(m) - 1, 1);
-    return date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    return date.toLocaleDateString(getActiveRegionalProfile().locale, {
+      month: 'long',
+      year: 'numeric',
+    });
   } catch {
     return month;
   }
@@ -865,7 +869,7 @@ export default function InvoiceDetailPage() {
                       />
                       <DetailRow
                         label="Rate per Unit"
-                        value={`₹${invoice.electricityDetails.ratePerUnit}`}
+                        value={formatCurrency(invoice.electricityDetails.ratePerUnit)}
                       />
                       <DetailRow
                         label="Room Total"
@@ -1192,7 +1196,8 @@ export default function InvoiceDetailPage() {
 
           {invoice.updatedAt && (
             <p className="text-right text-xs font-semibold text-(--color-text-muted)">
-              Last updated: {new Date(invoice.updatedAt).toLocaleString('en-IN')}
+              Last updated:{' '}
+              {new Date(invoice.updatedAt).toLocaleString(getActiveRegionalProfile().locale)}
             </p>
           )}
 

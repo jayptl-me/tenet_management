@@ -1,10 +1,10 @@
 'use client';
 
+import { formatCurrency, formatDateTime } from '@/lib/format';
 import { clsx } from 'clsx';
 import { Button } from '@/components/ui/Button';
 import { surfaceCardClass } from '@/lib/field-styles';
 
-import { formatCurrency, formatDateTime } from '@/lib/format';
 // ── Types ──────────────────────────────────────────────
 
 export interface ReceiptLine {

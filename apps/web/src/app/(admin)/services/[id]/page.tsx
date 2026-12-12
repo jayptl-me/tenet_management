@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -592,13 +593,16 @@ export default function ServiceDetailPage() {
                       </span>
                       <span className="text-2xs font-medium text-(--color-text-muted)">
                         {entry.timestamp
-                          ? new Date(entry.timestamp).toLocaleString('en-IN', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })
+                          ? new Date(entry.timestamp).toLocaleString(
+                              getActiveRegionalProfile().locale,
+                              {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              },
+                            )
                           : 'no timestamp'}
                       </span>
                     </div>

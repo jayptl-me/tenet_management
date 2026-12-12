@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -19,7 +20,12 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
-import { normalizeInPhone, isValidInPhone } from '@/lib/phone';
+import {
+  normalizePhone,
+  isValidPhone,
+  getRegionalPhonePlaceholder,
+  getRegionalPhoneError,
+} from '@/lib/phone';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { useQueryClient } from '@tanstack/react-query';
@@ -45,7 +51,7 @@ const schema = z.object({
   visitorPhone: z
     .string()
     .min(10, 'Phone is required')
-    .refine((v) => isValidInPhone(v), 'Must be a valid Indian mobile (+91...)'),
+    .refine((v) => isValidPhone(v), getRegionalPhoneError()),
   purpose: z.string().min(1, 'Purpose is required').max(200),
   expectedArrival: z.string().min(1, 'Expected arrival is required'),
 });
@@ -77,8 +83,11 @@ function arrivalSummary(value: string): { label: string; detail: string; isPast:
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const startOfTarget = new Date(target.getFullYear(), target.getMonth(), target.getDate());
   const diffDays = Math.round((startOfTarget.getTime() - startOfToday.getTime()) / 86400000);
-  const time = target.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-  const day = target.toLocaleDateString('en-IN', {
+  const time = target.toLocaleTimeString(getActiveRegionalProfile().locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const day = target.toLocaleDateString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -175,7 +184,7 @@ export default function EditVisitorPage() {
         .put(`visitors/${id}`, {
           json: {
             visitorName: data.visitorName.trim(),
-            visitorPhone: normalizeInPhone(data.visitorPhone),
+            visitorPhone: normalizePhone(data.visitorPhone),
             purpose: data.purpose.trim(),
             expectedArrival: new Date(data.expectedArrival).toISOString(),
           },
@@ -287,7 +296,7 @@ export default function EditVisitorPage() {
             />
             <Input
               label="Phone number"
-              placeholder="+919876543210"
+              placeholder={getRegionalPhonePlaceholder()}
               inputMode="tel"
               error={err.visitorPhone?.message}
               leftIcon={<Phone className="h-4 w-4" />}
@@ -412,7 +421,7 @@ export default function EditVisitorPage() {
               <strong className="text-(--color-text-primary)">The details of the pass.</strong> The
               office writes the name, the phone, the purpose and the expected hour, and writes an
               update entry in the audit log with the fields that moved. It refuses a name under two
-              characters and a phone that is not an Indian mobile in the +91 form.
+              characters and a phone number that does not match the active regional format.
             </li>
             <li>
               <strong className="text-(--color-text-primary)">

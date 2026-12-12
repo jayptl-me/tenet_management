@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm, Controller, useWatch } from 'react-hook-form';
@@ -27,7 +28,6 @@ import { FormSection, FormGrid } from '@/components/ui/FormSection';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { tenantLabel } from '@/lib/resource-select-presets';
 
-import { formatCurrency } from '@/lib/format';
 // ── Vocabulary ────────────────────────────────────────────────────────────────
 
 const REASON_TEMPLATES = [

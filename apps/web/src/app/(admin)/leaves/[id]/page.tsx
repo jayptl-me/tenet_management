@@ -1,5 +1,7 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useRouter } from 'next/navigation';
@@ -36,7 +38,6 @@ import { StatusStepper } from '@/components/ui/StatusStepper';
 import { Textarea } from '@/components/ui/Textarea';
 import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
 
-import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET  /leaves/:id                      apps/api/src/routes/leaves.ts:450-494
@@ -163,14 +164,20 @@ function eachDateInclusive(from: string, to: string): string[] {
 function formatShort(dateStr: string): string {
   const date = new Date(`${dateStr}T00:00:00.000Z`);
   if (Number.isNaN(date.getTime())) return dateStr;
-  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  return date.toLocaleDateString(getActiveRegionalProfile().locale, {
+    day: '2-digit',
+    month: 'short',
+  });
 }
 
 function formatTime(value: string | null | undefined): string {
   if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleTimeString(getActiveRegionalProfile().locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 /** The attendance state of one day, as the operator reads it. */

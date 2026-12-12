@@ -1,5 +1,7 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { formatCurrency } from '@/lib/format';
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
@@ -9,7 +11,6 @@ import { Button } from '@/components/ui/Button';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
-import { formatCurrency } from '@/lib/format';
 // ── Types ──────────────────────────────────────────────
 
 export interface VerifyPaymentTarget {
@@ -39,7 +40,7 @@ function fmtDateTime(s?: string): string {
   if (!s) return '—';
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en-IN', {
+  return d.toLocaleString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
