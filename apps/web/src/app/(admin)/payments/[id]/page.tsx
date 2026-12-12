@@ -1,5 +1,7 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -141,19 +143,10 @@ interface InvoiceMoney {
   balance?: number | null;
 }
 
-function formatCurrency(amount: number | null | undefined): string {
-  if (amount == null) return '₹0';
-  try {
-    return '₹' + amount.toLocaleString('en-IN');
-  } catch {
-    return '₹' + amount;
-  }
-}
-
 function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return 'N/A';
   try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
+    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -166,7 +159,7 @@ function formatDate(dateStr: string | null | undefined): string {
 function formatDateTime(dateStr: string | null | undefined): string {
   if (!dateStr) return 'N/A';
   try {
-    return new Date(dateStr).toLocaleString('en-IN', {
+    return new Date(dateStr).toLocaleString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',

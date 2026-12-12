@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -146,14 +147,18 @@ function formatDay(day: string | undefined): string {
   if (!day) return 'unknown';
   const parsed = new Date(`${day}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return day;
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return parsed.toLocaleDateString(getActiveRegionalProfile().locale, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 function formatStamp(value: string | undefined): string {
   if (!value) return 'no timestamp';
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return 'no timestamp';
-  return parsed.toLocaleString('en-IN', {
+  return parsed.toLocaleString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',

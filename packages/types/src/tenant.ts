@@ -1,4 +1,6 @@
-export type GovIdType = 'aadhaar' | 'passport' | 'voter_id' | 'driving_license';
+import type { IdentityDocType } from './regional';
+
+export type GovIdType = IdentityDocType;
 
 export interface ITenantDocuments {
   idType?: GovIdType;
