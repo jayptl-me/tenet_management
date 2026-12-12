@@ -695,6 +695,8 @@ export default function DashboardPage() {
           ) : (
             <div className="flex min-h-[280px] flex-1 flex-col">
               <MonthBarChart
+                title="Residents by month"
+                summary={`${bedsNowNote}. ${residentsNote}`}
                 data={occupancyHistory.map((point) => ({
                   occupied: point.occupied,
                 }))}
@@ -731,6 +733,8 @@ export default function DashboardPage() {
             />
           ) : (
             <MonthBarChart
+              title={`Money of ${monthName}`}
+              summary={moneySubtitle}
               data={revenueChartData}
               labels={revenueChartLabels}
               series={[
@@ -1064,6 +1068,8 @@ export default function DashboardPage() {
             ) : (
               <>
                 <LineChart
+                  title="Meals"
+                  summary={mealNote}
                   data={mealChartData}
                   labels={mealChartLabels}
                   height={180}
