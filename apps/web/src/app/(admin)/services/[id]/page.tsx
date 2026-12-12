@@ -19,6 +19,7 @@ import { Select } from '@/components/ui/Select';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { Textarea } from '@/components/ui/Textarea';
 
+import { formatDateTime } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /services/:id                      apps/api/src/routes/services.ts:464-477
@@ -92,19 +93,6 @@ const STATUS_OPTIONS = [
   { value: 'degraded', label: 'Degraded - it works badly' },
   { value: 'down', label: 'Down - it does not work' },
 ];
-
-function formatDateTime(dateStr: string | null | undefined): string {
-  if (!dateStr) return 'not reported';
-  const parsed = new Date(dateStr);
-  if (Number.isNaN(parsed.getTime())) return 'not reported';
-  return parsed.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 function formatServiceType(serviceType: string): string {
   return serviceType.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -459,7 +447,9 @@ export default function ServiceDetailPage() {
                   />
                   <DetailRow
                     label="Last updated"
-                    value={formatDateTime(service.lastUpdatedAt ?? service.updatedAt)}
+                    value={formatDateTime(service.lastUpdatedAt ?? service.updatedAt, {
+                      fallback: 'not reported',
+                    })}
                   />
                   <DetailRow label="By" value={service.lastUpdatedBy?.name ?? 'the office'} />
                 </DetailList>

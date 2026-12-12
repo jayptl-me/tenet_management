@@ -56,6 +56,44 @@ export function formatDate(
   }
 }
 
+const DEFAULT_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+};
+
+export interface FormatDateTimeOptions {
+  fallback?: string;
+  invalidFallback?: string | 'raw';
+  localeOptions?: Intl.DateTimeFormatOptions | null;
+}
+
+export function formatDateTime(
+  value: Date | string | null | undefined,
+  options?: FormatDateTimeOptions,
+): string {
+  const fallback = options?.fallback ?? '—';
+  if (value == null || value === '') return fallback;
+
+  const invalidResult =
+    options?.invalidFallback === 'raw' ? String(value) : (options?.invalidFallback ?? fallback);
+
+  try {
+    const parsed = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(parsed.getTime())) return invalidResult;
+
+    if (options?.localeOptions === null) {
+      return parsed.toLocaleString('en-IN');
+    }
+
+    return parsed.toLocaleString('en-IN', options?.localeOptions ?? DEFAULT_DATE_TIME_OPTIONS);
+  } catch {
+    return invalidResult;
+  }
+}
+
 export function formatMonthLabel(month: unknown): string {
   if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) return month ? String(month) : '-';
   const [year, mon] = month.split('-').map(Number);

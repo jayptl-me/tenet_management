@@ -37,7 +37,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
 
-import { formatCurrency, formatDate } from '@/lib/format';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /guardians/:id          apps/api/src/routes/guardians.ts:442-467
@@ -116,21 +116,6 @@ function formatBillingMonth(month: string | undefined): string {
   if (!match) return month;
   const date = new Date(Number(match[1]), Number(match[2]) - 1, 1);
   return date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-}
-
-function formatDateTime(dateStr: string | null | undefined): string {
-  if (!dateStr) return '—';
-  try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return '—';
-  }
 }
 
 /**

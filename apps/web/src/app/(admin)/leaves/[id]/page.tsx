@@ -36,7 +36,7 @@ import { StatusStepper } from '@/components/ui/StatusStepper';
 import { Textarea } from '@/components/ui/Textarea';
 import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
 
-import { formatCurrency, formatDate } from '@/lib/format';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET  /leaves/:id                      apps/api/src/routes/leaves.ts:450-494
@@ -158,19 +158,6 @@ function eachDateInclusive(from: string, to: string): string[] {
     dates.push(d.toISOString().slice(0, 10));
   }
   return dates;
-}
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 function formatShort(dateStr: string): string {
@@ -575,7 +562,11 @@ export default function LeaveDetailPage() {
                       {notification.body ?? ''}
                     </p>
                     <p className="text-2xs mt-2 font-semibold text-(--color-text-muted)">
-                      Pushed {formatDateTime(notification.sentAt ?? notification.createdAt)} ·{' '}
+                      Pushed{' '}
+                      {formatDateTime(notification.sentAt ?? notification.createdAt, {
+                        fallback: '-',
+                      })}{' '}
+                      ·{' '}
                       {residentHasNotRead
                         ? 'the resident has not opened it yet'
                         : 'the resident has opened it'}
@@ -616,7 +607,7 @@ export default function LeaveDetailPage() {
                           {entry.action} · {entry.userId?.name ?? 'the office'}
                         </p>
                         <p className="text-2xs font-medium text-(--color-text-muted)">
-                          {formatDateTime(entry.timestamp)}
+                          {formatDateTime(entry.timestamp, { fallback: '-' })}
                         </p>
                       </li>
                     ))}
@@ -757,8 +748,14 @@ export default function LeaveDetailPage() {
                 />
                 <DetailRow label="Days" value={`${days} day${days === 1 ? '' : 's'}`} />
                 <DetailRow label="Status" value={status.replace(/_/g, ' ')} />
-                <DetailRow label="Applied" value={`${formatDateTime(leave.createdAt)}`} />
-                <DetailRow label="Last change" value={`${formatDateTime(leave.updatedAt)}`} />
+                <DetailRow
+                  label="Applied"
+                  value={`${formatDateTime(leave.createdAt, { fallback: '-' })}`}
+                />
+                <DetailRow
+                  label="Last change"
+                  value={`${formatDateTime(leave.updatedAt, { fallback: '-' })}`}
+                />
               </DetailList>
               <p className="mt-3 text-sm leading-relaxed text-(--color-text-secondary)">
                 <span className="text-2xs font-bold tracking-wider text-(--color-text-muted) uppercase">
