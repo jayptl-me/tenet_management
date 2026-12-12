@@ -1,10 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
+import 'guardian_sign_out.dart';
 import 'ward_screen.dart';
 import '../../../core/utils/user_error_message.dart';
 
@@ -50,41 +49,6 @@ class _GuardianAttendanceScreenState
         .toList();
   }
 
-  Map<String, List<Map<String, dynamic>>> get _groupedByMonth {
-    final map = <String, List<Map<String, dynamic>>>{};
-    for (final r in _filtered) {
-      final d = r['date']?.toString() ?? '';
-      final key = d.length >= 7 ? d.substring(0, 7) : 'unknown';
-      map.putIfAbsent(key, () => []).add(r);
-    }
-    final sortedKeys = map.keys.toList()..sort((a, b) => b.compareTo(a));
-    return {for (final k in sortedKeys) k: map[k]!};
-  }
-
-  String _monthLabel(String key) {
-    try {
-      final parts = key.split('-');
-      final dt = DateTime(int.parse(parts[0]), int.parse(parts[1]));
-      const months = [
-        'January',
-        'February',
-        'March',
-        'April',
-        'May',
-        'June',
-        'July',
-        'August',
-        'September',
-        'October',
-        'November',
-        'December'
-      ];
-      return '${months[dt.month - 1]} ${dt.year}';
-    } catch (_) {
-      return key;
-    }
-  }
-
   @override
   void initState() {
     super.initState();
@@ -124,32 +88,6 @@ class _GuardianAttendanceScreenState
     }
   }
 
-  Future<void> _confirmSignOut(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Sign out?'),
-        content: const Text(
-          'Are you sure you want to sign out of the guardian portal?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && context.mounted) {
-      await ref.read(authProvider.notifier).logout();
-      if (context.mounted) context.go('/login');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -164,7 +102,7 @@ class _GuardianAttendanceScreenState
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
-            onPressed: () => _confirmSignOut(context),
+            onPressed: () => confirmGuardianSignOut(context, ref),
           ),
         ],
       ),
@@ -318,14 +256,16 @@ class _GuardianAttendanceScreenState
                                 },
                         )
                       else
-                        ..._groupedByMonth.entries.expand((entry) => [
-                              Padding(
-                                padding:
-                                    const EdgeInsets.only(top: 12, bottom: 4),
-                                child: Text(_monthLabel(entry.key),
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w800)),
-                              ),
+                        ...groupAttendanceByMonth(_filtered)
+                            .entries
+                            .expand((entry) => [
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                        top: 12, bottom: 4),
+                                    child: Text(formatMonthLabel(entry.key),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w800)),
+                                  ),
                               ...entry.value.map((r) {
                                 final nextDay = attendanceCheckoutIsNextDay(r)
                                     ? ' next day'
