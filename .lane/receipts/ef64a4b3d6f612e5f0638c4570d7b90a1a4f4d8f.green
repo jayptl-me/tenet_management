@@ -1,0 +1,8 @@
+branch: stitch/fix-dashboard-route-queries-and-tests-jm0-5f0c1b35-e06a-4781-aeaa-b4086164314b
+head: ef64a4b3d6f612e5f0638c4570d7b90a1a4f4d8f
+base: d46e5aeaa7785cde679d4b1cdcd01019405ce9a8 (origin/dj/features after notices landing)
+merge-tree: git merge-tree --write-tree origin/dj/features <head> exit=0 (no conflicts)
+proof: cd apps/api && bunx vitest run src/__tests__/dashboard.test.ts -> Test Files 1 passed (1), Tests 8 passed (8); vitest exit=0
+proof2: cd apps/api && bunx tsc --noEmit -> typecheck exit=0
+visual: NOT RUN - API-only change (apps/api/src/routes/dashboard.ts + test), no screen surface; no capture faked.
+verdict: MERGE (slices/tenet_management.md row 20; lead re-verified at exact head)
