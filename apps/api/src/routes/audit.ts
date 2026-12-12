@@ -41,6 +41,7 @@ export async function buildAuditLogFilter(c: Context): Promise<{
     filter.$or = [
       { action: regex },
       { resource: regex },
+      { resourceId: regex },
       { ip: regex },
       { userId: { $in: users.map((user) => user._id) } },
     ];
