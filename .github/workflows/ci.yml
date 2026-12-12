@@ -118,6 +118,11 @@ jobs:
   build-api:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -125,6 +130,62 @@ jobs:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run --filter '@pg/api' build
+      - name: Scan built API bundle for forbidden host paths and dev-only imports
+        run: |
+          BUNDLE="apps/api/dist/index.js"
+          if [ ! -f "$BUNDLE" ]; then
+            echo "::error::$BUNDLE is missing after build."
+            exit 1
+          fi
+          SIZE=$(wc -c < "$BUNDLE")
+          echo "Built $BUNDLE ($SIZE bytes)"
+          if [ "$SIZE" -ge 1048576 ]; then
+            echo "::error::$BUNDLE is $SIZE bytes (>= 1 MB). Third-party packages may have been inlined."
+            exit 1
+          fi
+          if grep -nE '/node_modules/|mongodb-memory-server|thread-stream' "$BUNDLE"; then
+            echo "::error::$BUNDLE contains forbidden host node_modules paths or dev-only imports."
+            exit 1
+          fi
+      - name: Smoke test built API server against MongoDB
+        env:
+          NODE_ENV: production
+          PORT: '8000'
+          MONGODB_URI: mongodb://127.0.0.1:27017/pg_smoke_test
+          JWT_ACCESS_SECRET: test-access-secret-minimum-32-chars
+          JWT_REFRESH_SECRET: test-refresh-secret-minimum-32-chars
+          CRON_SECRET: test-cron-secret-minimum-16-chars
+          CLOUDINARY_CLOUD_NAME: test
+          CLOUDINARY_API_KEY: test
+          CLOUDINARY_API_SECRET: test
+          RESEND_API_KEY: re_test
+          ADMIN_EMAIL: admin@test.com
+          ADMIN_PASSWORD: Test1234!
+        run: |
+          LOG_FILE="/tmp/api-smoke-test.log"
+          bun run --cwd apps/api start >"$LOG_FILE" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "::error::API server exited prematurely during smoke test."
+              cat "$LOG_FILE"
+              exit 1
+            fi
+            BODY=$(curl -sS -w '\n%{http_code}' http://127.0.0.1:8000/api/v1/health 2>/dev/null || true)
+            CODE=$(echo "$BODY" | tail -n1)
+            PAYLOAD=$(echo "$BODY" | sed '$d')
+            if [ "$CODE" = "200" ] && echo "$PAYLOAD" | grep -q '"status":"ok"' && echo "$PAYLOAD" | grep -q '"mongodb":"connected"'; then
+              echo "Health check passed on attempt $i: $PAYLOAD"
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "::error::API server failed to return HTTP 200 healthy response within 30s."
+          cat "$LOG_FILE"
+          exit 1
 
   e2e:
     # The suite drives the admin app, so it only runs when the admin app and

@@ -2,10 +2,12 @@ services:
   - type: web
     name: pg-api
     runtime: bun
-    buildCommand: cd apps/api && bun install && bun run build
-    startCommand: cd apps/api && bun run start
+    buildCommand: bun install --frozen-lockfile && bun run --filter '@pg/api' build
+    startCommand: bun run --cwd apps/api start
     healthCheckPath: /api/v1/health
     envVars:
+      - key: BUN_VERSION
+        value: 1.4.4
       - key: PORT
         value: 8000
       - key: NODE_ENV
