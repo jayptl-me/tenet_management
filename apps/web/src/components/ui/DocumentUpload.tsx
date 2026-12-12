@@ -426,7 +426,7 @@ export function DocumentUpload({
                 ? 'Consent recorded under the current notice.'
                 : consentStampedAt
                   ? `An earlier consent was recorded on ${consentStampedAt}, under a notice that no longer counts. Tick this with the resident present.`
-                  : 'Tick this with the resident present. The date is stamped by the server.'}
+                  : 'Tick this with the resident present. The office stamps the date when saved.'}
           </p>
         </div>
       )}

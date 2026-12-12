@@ -27,10 +27,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { CategoryChipSelect } from './CategoryChipSelect';
+import { Checkbox } from './Checkbox';
 import { dateFieldId } from './DatePicker';
 import { DateTimePicker } from './DateTimePicker';
 import { SearchableSelect } from './SearchableSelect';
 import { Select } from './Select';
+import { Textarea } from './Textarea';
 import { TimeField } from './TimeField';
 
 const noop = () => {};
@@ -94,6 +97,28 @@ const cases: Array<{
     element: () => createElement(TimeField, { label: 'Time', value: '', onChange: noop }),
     family: /^time/,
     perInstance: 2, // hour and minute segments
+  },
+  {
+    name: 'Textarea',
+    slug: 'notes',
+    element: () => createElement(Textarea, { label: 'Notes' }),
+    family: /^notes/,
+    perInstance: 1, // textarea
+  },
+  {
+    name: 'Checkbox',
+    slug: 'active',
+    element: () => createElement(Checkbox, { label: 'Active', onChange: noop }),
+    family: /^active/,
+    perInstance: 1, // checkbox input
+  },
+  {
+    name: 'CategoryChipSelect',
+    slug: 'categories',
+    element: () =>
+      createElement(CategoryChipSelect, { label: 'Categories', value: [], onChange: noop }),
+    family: /^categories/,
+    perInstance: 2, // group label and group container
   },
 ];
 
