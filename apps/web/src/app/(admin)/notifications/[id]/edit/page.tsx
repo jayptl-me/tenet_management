@@ -123,7 +123,7 @@ export default function EditNotificationPage() {
           : 'tenants?isActive=true';
     api
       .get(endpoint)
-      .json<{ success: boolean; data: Array<Record<string, any>> }>()
+      .json<{ success: boolean; data: Array<Record<string, unknown>> }>()
       .then((res) => {
         const names: Record<string, string> = {};
         for (const item of res.data ?? []) {

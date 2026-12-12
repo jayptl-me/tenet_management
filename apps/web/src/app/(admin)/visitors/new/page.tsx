@@ -13,7 +13,6 @@ import {
   Clock,
   Building2,
   AlertTriangle,
-  FileText,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
