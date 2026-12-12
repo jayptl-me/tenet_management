@@ -56,7 +56,7 @@ const userSchema = new Schema<IUserDocument, IUserModel>(
       type: String,
       required: [true, 'Phone number is required'],
       unique: true,
-      match: [/^\+91[6-9]\d{9}$/, 'Please provide a valid Indian mobile number (+91XXXXXXXXXX)'],
+      match: [/^\+[1-9]\d{6,14}$/, 'Please provide a valid E.164 phone number'],
     },
     passwordHash: {
       type: String,

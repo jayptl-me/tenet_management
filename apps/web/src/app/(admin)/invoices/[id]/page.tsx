@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -28,7 +29,7 @@ import {
   Scale,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { humanizeMonthText, formatMonthLabel } from '@/lib/format';
+import { humanizeMonthText, formatMonthLabel, formatCurrency } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -172,15 +173,6 @@ interface AuditEvent {
   details?: Record<string, unknown>;
 }
 
-function formatCurrency(amount: number | null | undefined): string {
-  if (amount == null) return '₹0';
-  try {
-    return `₹${amount.toLocaleString('en-IN')}`;
-  } catch {
-    return `₹${amount}`;
-  }
-}
-
 /**
  * A money number the office may not have reported.
  *
@@ -195,7 +187,7 @@ function formatMoneyOrNotReported(amount: number | null | undefined): string {
 function formatDate(dateStr: string | undefined): string {
   if (!dateStr) return 'N/A';
   try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
+    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -209,7 +201,10 @@ function formatMonth(month: string): string {
   try {
     const [y, m] = month.split('-');
     const date = new Date(Number(y), Number(m) - 1, 1);
-    return date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    return date.toLocaleDateString(getActiveRegionalProfile().locale, {
+      month: 'long',
+      year: 'numeric',
+    });
   } catch {
     return month;
   }
@@ -884,7 +879,7 @@ export default function InvoiceDetailPage() {
                       />
                       <DetailRow
                         label="Rate per Unit"
-                        value={`₹${invoice.electricityDetails.ratePerUnit}`}
+                        value={formatCurrency(invoice.electricityDetails.ratePerUnit)}
                       />
                       <DetailRow
                         label="Room Total"
@@ -1199,7 +1194,8 @@ export default function InvoiceDetailPage() {
 
           {invoice.updatedAt && (
             <p className="text-right text-xs font-semibold text-(--color-text-muted)">
-              Last updated: {new Date(invoice.updatedAt).toLocaleString('en-IN')}
+              Last updated:{' '}
+              {new Date(invoice.updatedAt).toLocaleString(getActiveRegionalProfile().locale)}
             </p>
           )}
 
