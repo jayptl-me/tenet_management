@@ -19,6 +19,7 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
           'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
       }}
     >
+      <title data-error-title="true">Page Load Error | Tenet PG Management</title>
       <section style={{ maxWidth: '34rem', textAlign: 'center' }}>
         <BuildingCat size={132} />
         <h1 style={{ margin: '0 0 0.75rem', fontSize: '1.5rem', lineHeight: 1.3 }}>

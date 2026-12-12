@@ -72,7 +72,7 @@ const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
 
 export const metadata: Metadata = {
   title: {
-    default: 'Tenet PG Management',
+    default: 'Home | Tenet PG Management',
     template: '%s | Tenet PG Management',
   },
   description:
