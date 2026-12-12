@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
 import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -137,7 +138,7 @@ interface FloorRow {
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 /** The beds of one room, in the order the office holds them. */

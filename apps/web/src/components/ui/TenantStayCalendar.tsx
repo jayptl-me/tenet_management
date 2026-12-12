@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -99,10 +100,13 @@ export function TenantStayCalendar({
     return list;
   }, [year, month]);
 
-  const monthLabel = new Date(year, month, 1).toLocaleDateString('en-IN', {
-    month: 'long',
-    year: 'numeric',
-  });
+  const monthLabel = new Date(year, month, 1).toLocaleDateString(
+    getActiveRegionalProfile().locale,
+    {
+      month: 'long',
+      year: 'numeric',
+    },
+  );
 
   const goPrev = () => {
     if (month === 0) {
@@ -277,11 +281,14 @@ export function TenantStayCalendar({
       {selected && (
         <div className="mt-3 rounded-[var(--radius-md)] border border-(--border-color) bg-(--color-field-bg) p-3">
           <p className="text-xs font-bold text-(--color-text-primary)">
-            {new Date(selected + 'T00:00:00').toLocaleDateString('en-IN', {
-              day: '2-digit',
-              month: 'short',
-              year: 'numeric',
-            })}
+            {new Date(selected + 'T00:00:00').toLocaleDateString(
+              getActiveRegionalProfile().locale,
+              {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              },
+            )}
           </p>
           {selectedEvents.length === 0 ? (
             <p className="mt-1 text-xs text-(--color-text-muted)">No events on this day.</p>

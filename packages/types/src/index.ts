@@ -246,6 +246,43 @@ export { PAYMENTS_CONTRACT } from './contracts/payments';
 export { KNOWN_BASELINE } from './contracts/baseline';
 export type { KnownBaselineEntry } from './contracts/baseline';
 
+// ── Regional Profile & Formatters ────────────────────────
+export type {
+  RegionalPresetKey,
+  PhoneValidationMode,
+  PaymentRailType,
+  IdentityDocType,
+  ITaxIdLabels,
+  ILocalAuthorityConfig,
+  IRegionalProfile,
+  IPaymentRailConfig,
+  CurrencyFormatOptions,
+} from './regional';
+export {
+  ALL_IDENTITY_DOC_TYPES,
+  IDENTITY_DOC_LABELS,
+  getIdentityDocLabel,
+  REGIONAL_PRESETS,
+  DEFAULT_REGIONAL_PROFILE,
+  DEFAULT_PAYMENT_RAIL,
+  getDefaultPaymentRailForPreset,
+  isValidBcp47Locale,
+  isValidIsoCurrency,
+  isValidRegexPattern,
+  resolveRegionalProfile,
+  resolvePaymentRail,
+  normalizePhoneNumber,
+  isValidPhoneNumber,
+  getPhoneErrorMessage,
+  getPhonePlaceholder,
+  isValidPostalCode,
+  getPostalCodeErrorMessage,
+  getCurrencySymbol,
+  formatCurrencyAmount,
+  formatRegionalDate,
+  formatRegionalMonth,
+} from './regional';
+
 // ── Lifecycle vocabulary ─────────────────────────────────
 export {
   DOMAINS,

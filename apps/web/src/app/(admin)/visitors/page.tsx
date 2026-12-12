@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -158,7 +159,7 @@ function formatDateTime(value?: string | null): string {
   if (!value) return '—';
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return '—';
-  return parsed.toLocaleString('en-IN', {
+  return parsed.toLocaleString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
     hour: 'numeric',
