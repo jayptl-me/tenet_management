@@ -124,7 +124,7 @@ class TenantRepository {
       contentType: type,
     );
     if (data is Map && data['url'] != null) return data['url'].toString();
-    throw StateError('The server did not return the stored photo URL.');
+    throw StateError('The office did not return the stored photo URL.');
   }
 
   Future<void> appendComplaintPhotos(

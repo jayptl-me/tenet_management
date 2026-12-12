@@ -4,7 +4,7 @@ import { z } from 'zod';
 import mongoose, { Schema } from 'mongoose';
 import crypto from 'node:crypto';
 import React from 'react';
-import ReactPDF from '@react-pdf/renderer';
+import ReactPDF, { renderToBuffer } from '@react-pdf/renderer';
 import { StatementPdf } from '../templates/StatementPdf.js';
 import { PoliceVerificationPdf } from '../templates/PoliceVerificationPdf.js';
 import {
@@ -31,6 +31,8 @@ import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { logger } from '../lib/logger.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
+import { statementDownloadLimiter } from '../middleware/rateLimiter.js';
+import { verifyStatementToken } from '../lib/jwt.js';
 import {
   parsePagination,
   parseId,
@@ -74,6 +76,13 @@ import {
   type InvoiceSettlement,
 } from '../services/payment-status.service.js';
 import { statementInvoiceRow, statementTotals } from '../services/statement.service.js';
+import {
+  dispatchCheckoutAlert,
+  dispatchReinstatementAlert,
+  dispatchStatementLinkResend,
+  dispatchStayUpdatedAlert,
+  resolveRequestOrigin,
+} from '../services/tenant-lifecycle-alerts.service.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -203,19 +212,53 @@ const updateTenantSchema = z.strictObject({
 
 const router = new Hono();
 
-/** Admin any tenant; tenant only own profile; all other roles 403. */
-async function assertAdminOrTenantOwner(c: Context, tenantId: string) {
+/**
+ * Admin any tenant; tenant only own profile; optionally active linked guardian
+ * (used for ward statement PDF access); all other roles 403.
+ */
+async function assertAdminOrTenantOwner(
+  c: Context,
+  tenantId: string,
+  options?: { allowLinkedGuardian?: boolean },
+) {
   const user = c.get('user');
   if (user?.role === 'admin') return null;
-  if (user?.role !== 'tenant') {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+  if (user?.role === 'tenant') {
+    const tenant = await Tenant.findById(tenantId).select('userId').lean();
+    if (!tenant) return notFound(c, 'Tenant');
+    if (String(tenant.userId) !== user.sub) {
+      return c.json(
+        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
+        403,
+      );
+    }
+    return null;
   }
-  const tenant = await Tenant.findById(tenantId).select('userId').lean();
-  if (!tenant) return notFound(c, 'Tenant');
-  if (String(tenant.userId) !== user.sub) {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+  if (user?.role === 'guardian' && options?.allowLinkedGuardian) {
+    const [linkedGuardian, activeUser] = await Promise.all([
+      Guardian.findOne(
+        safeFilter({
+          userId: user.sub,
+          tenantId,
+          isActive: true,
+          archivedAt: null,
+        }),
+      )
+        .select('_id')
+        .lean(),
+      User.findOne(safeFilter({ _id: user.sub, isActive: true }))
+        .select('_id')
+        .lean(),
+    ]);
+    if (!linkedGuardian || !activeUser) {
+      return c.json(
+        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
+        403,
+      );
+    }
+    return null;
   }
-  return null;
+  return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
 }
 
 // ── POST / — create tenant with full transaction (admin only)
@@ -519,6 +562,46 @@ router.get('/', authGuard, adminOnly, async (c) => {
   });
 });
 
+// ── GET /statement.pdf — Public signed Statement of Account download (no Bearer token) ──
+router.get('/statement.pdf', statementDownloadLimiter, async (c) => {
+  const token = c.req.query('token')?.trim();
+  if (!token) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'INVALID_STATEMENT_TOKEN',
+          message: 'Missing or invalid statement download token.',
+        },
+      },
+      401,
+    );
+  }
+
+  let tenantId: string | null = null;
+  try {
+    const payload = await verifyStatementToken(token);
+    tenantId = parseId(payload.tenantId);
+  } catch {
+    tenantId = null;
+  }
+
+  if (!tenantId) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'INVALID_STATEMENT_TOKEN',
+          message: 'Invalid or expired statement download token.',
+        },
+      },
+      401,
+    );
+  }
+
+  return renderTenantStatementPdf(c, tenantId, { includeDrafts: false });
+});
+
 // ── GET /:id — single tenant (admin or self)
 router.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
@@ -579,8 +662,17 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
 
   const oldRoomId = String(tenant.roomId);
   const oldBedId = tenant.bedId;
-  const changingRoom = body.roomId && body.roomId !== String(tenant.roomId);
-  const changingBed = body.bedId && body.bedId !== tenant.bedId;
+  const oldMonthlyRent = tenant.monthlyRent;
+  const residentUserId = String(tenant.userId);
+  const changingRoom = Boolean(body.roomId && body.roomId !== String(tenant.roomId));
+  const changingBed = Boolean(body.bedId && body.bedId !== tenant.bedId);
+  const changingRent = body.monthlyRent !== undefined && body.monthlyRent !== oldMonthlyRent;
+  const oldRoomDoc =
+    changingRoom || changingBed
+      ? ((await Room.findById(oldRoomId).select('roomNumber').lean()) as {
+          roomNumber?: string;
+        } | null)
+      : null;
 
   // Inactive tenants must not occupy beds via transfer. Use reinstate (and optional
   // reassignment) instead of PUT room/bed mutations.
@@ -745,8 +837,8 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
       await sessionTenant.save({ session });
     });
 
-    // Write audit log for room/bed transfers (outside transaction — best-effort)
-    if (oldRoomId !== (body.roomId ?? oldRoomId) || oldBedId !== (body.bedId ?? oldBedId)) {
+    // Write audit log for room/bed transfers and monthly rent edits (outside transaction — best-effort)
+    if (changingRoom || changingBed) {
       try {
         const { writeAuditLog } = await import('../lib/write-audit-log.js');
         await writeAuditLog({
@@ -755,8 +847,8 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
           resource: 'tenant',
           resourceId: id,
           details: {
-            roomTransfer: oldRoomId !== (body.roomId ?? oldRoomId),
-            bedSwap: oldBedId !== (body.bedId ?? oldBedId),
+            roomTransfer: changingRoom,
+            bedSwap: changingBed,
             fromRoomId: oldRoomId,
             toRoomId: body.roomId ?? oldRoomId,
             fromBedId: oldBedId,
@@ -768,7 +860,44 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
       }
     }
 
+    if (changingRent) {
+      try {
+        const { writeAuditLog } = await import('../lib/write-audit-log.js');
+        await writeAuditLog({
+          userId: adminId,
+          action: 'update',
+          resource: 'tenant',
+          resourceId: id,
+          details: {
+            rentChange: true,
+            fromMonthlyRent: oldMonthlyRent,
+            toMonthlyRent: body.monthlyRent,
+          },
+        });
+      } catch {
+        // Non-fatal
+      }
+    }
+
     const populatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
+
+    if (changingRoom || changingBed || changingRent) {
+      const updatedRoom = (populatedTenant as { room?: { roomNumber?: string } } | null)?.room;
+      await dispatchStayUpdatedAlert({
+        tenantId: id,
+        residentUserId,
+        roomChanged: changingRoom,
+        bedChanged: changingBed,
+        rentChanged: changingRent,
+        fromRoomLabel: oldRoomDoc?.roomNumber,
+        toRoomLabel: updatedRoom?.roomNumber,
+        fromBedId: oldBedId,
+        toBedId: body.bedId ?? oldBedId,
+        fromMonthlyRent: oldMonthlyRent,
+        toMonthlyRent: body.monthlyRent,
+      });
+    }
+
     // Every tenant payload goes through the same redaction as GET /:id: this handler
     // used to return the stored `documents.photoUrl` (the legacy public URL) and the
     // document URLs verbatim.
@@ -865,6 +994,10 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
   }
 
   const session = await mongoose.startSession();
+  let checkoutResidentUserId = '';
+  let checkoutRoomNumber: string | undefined;
+  let checkoutDate: Date = new Date();
+  let activeGuardianUserIds: string[] = [];
 
   try {
     await session.withTransaction(async () => {
@@ -872,12 +1005,15 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
       if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
       if (!tenant.isActive) throw new AppError('Already checked out', 400, 'ALREADY_CHECKED_OUT');
 
-      tenant.moveOutDate = new Date();
+      checkoutResidentUserId = String(tenant.userId);
+      checkoutDate = new Date();
+      tenant.moveOutDate = checkoutDate;
       tenant.isActive = false;
       await tenant.save({ session });
 
       const room = await Room.findById(tenant.roomId).session(session);
       if (room) {
+        checkoutRoomNumber = room.roomNumber;
         const bed = room.beds.find((b) => b.bedId === tenant.bedId);
         if (bed) {
           bed.isOccupied = false;
@@ -899,13 +1035,19 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
       const guardians = await Guardian.find(safeFilter({ tenantId: id }))
         .session(session)
         .lean();
+      activeGuardianUserIds = [];
       for (const g of guardians) {
-        const gUserId = (g as { userId?: unknown }).userId;
-        await Guardian.findByIdAndUpdate(
-          (g as { _id?: unknown })._id as string,
-          { isActive: false },
-          { session },
-        );
+        const gDoc = g as {
+          _id?: unknown;
+          userId?: unknown;
+          isActive?: boolean;
+          archivedAt?: unknown;
+        };
+        const gUserId = gDoc.userId;
+        if (gDoc.isActive !== false && !gDoc.archivedAt && gUserId) {
+          activeGuardianUserIds.push(String(gUserId));
+        }
+        await Guardian.findByIdAndUpdate(gDoc._id as string, { isActive: false }, { session });
         if (gUserId) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           await (User as any).findByIdAndUpdate(String(gUserId), { isActive: false }, { session });
@@ -923,11 +1065,27 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
         resource: 'tenant',
         resourceId: id,
         details: {
-          checkoutDate: new Date(),
+          checkoutDate,
         },
       });
     } catch {
       // Non-fatal
+    }
+
+    if (checkoutResidentUserId) {
+      const origin = resolveRequestOrigin(
+        c.req.url,
+        c.req.header('x-forwarded-proto'),
+        c.req.header('x-forwarded-host'),
+      );
+      await dispatchCheckoutAlert({
+        tenantId: id,
+        residentUserId: checkoutResidentUserId,
+        activeGuardianUserIds,
+        roomLabel: checkoutRoomNumber ? `Room ${checkoutRoomNumber}` : undefined,
+        moveOutDate: checkoutDate,
+        origin,
+      });
     }
 
     const updatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
@@ -1051,6 +1209,25 @@ router.post(
         });
       } catch {
         // Non-fatal
+      }
+
+      if (updatedTenant) {
+        const reinstated = updatedTenant as unknown as {
+          userId?: unknown;
+          bedId?: string;
+          room?: { roomNumber?: string } | null;
+        };
+        const residentUserId = reinstated.userId ? String(reinstated.userId) : '';
+        if (residentUserId) {
+          await dispatchReinstatementAlert({
+            tenantId: id,
+            residentUserId,
+            roomLabel: reinstated.room?.roomNumber
+              ? `Room ${reinstated.room.roomNumber}`
+              : 'Assigned room',
+            bedId: reinstated.bedId ?? 'A',
+          });
+        }
       }
 
       return c.json({ success: true, data: redactTenantPhoto(updatedTenant) });
@@ -2357,14 +2534,12 @@ router.get('/:id/dues', authGuard, adminOnly, async (c) => {
   return c.json({ success: true, data });
 });
 
-// ── GET /:id/statement.pdf — Statement of Account (admin or tenant self) ──
-router.get('/:id/statement.pdf', authGuard, async (c) => {
-  const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
-
-  const denied = await assertAdminOrTenantOwner(c, id);
-  if (denied) return denied;
-
+// ── Shared Statement of Account PDF renderer ──
+async function renderTenantStatementPdf(
+  c: Context,
+  id: string,
+  options: { includeDrafts: boolean },
+) {
   const tenant = await Tenant.findById(id)
     .populate({ path: 'userId', select: 'name email phone' })
     .populate({
@@ -2377,15 +2552,14 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
 
   const tenantIdStr = String((tenant as { _id: unknown })._id);
 
-  const user = c.get('user');
-  const invoiceFilter =
-    user?.role === 'admin' ? { tenantId: id } : { tenantId: id, status: { $ne: 'draft' } };
+  const invoiceFilter = options.includeDrafts
+    ? { tenantId: id }
+    : { tenantId: id, status: { $ne: 'draft' } };
   const visibleInvoices = await Invoice.find(safeFilter(invoiceFilter)).select('_id').lean();
   const visibleInvoiceIds = visibleInvoices.map((invoice) => invoice._id);
-  const paymentFilter =
-    user?.role === 'admin'
-      ? { tenantId: id }
-      : { tenantId: id, invoiceId: { $in: visibleInvoiceIds } };
+  const paymentFilter = options.includeDrafts
+    ? { tenantId: id }
+    : { tenantId: id, invoiceId: { $in: visibleInvoiceIds } };
 
   const [invoices, payments, upiConfig] = await Promise.all([
     Invoice.find(safeFilter(invoiceFilter))
@@ -2460,11 +2634,7 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
   };
 
   try {
-    const pdfBuffer = await (
-      ReactPDF as never as {
-        renderToBuffer: (el: unknown) => Promise<Buffer>;
-      }
-    ).renderToBuffer(
+    const pdfBuffer = await (renderToBuffer as unknown as (el: unknown) => Promise<Buffer>)(
       React.createElement(StatementPdf as never, { statement, appConfig: upiConfig }),
     );
 
@@ -2486,6 +2656,63 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
       500,
     );
   }
+}
+
+// ── GET /:id/statement.pdf — Statement of Account (admin, tenant self, or active linked guardian) ──
+router.get('/:id/statement.pdf', authGuard, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid tenant ID');
+
+  const denied = await assertAdminOrTenantOwner(c, id, { allowLinkedGuardian: true });
+  if (denied) return denied;
+
+  const user = c.get('user');
+  return renderTenantStatementPdf(c, id, { includeDrafts: user?.role === 'admin' });
+});
+
+// ── POST /:id/statement-link — Regenerate and email a 30-day signed statement link (admin only) ──
+router.post('/:id/statement-link', authGuard, adminOnly, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid tenant ID');
+
+  const tenant = (await Tenant.findById(id).select('userId isActive').lean()) as {
+    userId?: unknown;
+    isActive?: boolean;
+  } | null;
+  if (!tenant) return notFound(c, 'Tenant');
+
+  const origin = resolveRequestOrigin(
+    c.req.url,
+    c.req.header('x-forwarded-proto'),
+    c.req.header('x-forwarded-host'),
+  );
+
+  const result = await dispatchStatementLinkResend({
+    tenantId: id,
+    residentUserId: String(tenant.userId ?? ''),
+    tenantIsActive: tenant.isActive === true,
+    origin,
+  });
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: c.get('user').sub,
+      action: 'export',
+      resource: 'tenant',
+      resourceId: id,
+      details: {
+        statementLinkIssued: true,
+        expiresInDays: result.expiresInDays,
+        recipientsSent: result.recipientsSent,
+        recipientsFallback: result.recipientsFallback,
+      },
+    });
+  } catch {
+    // Non-fatal
+  }
+
+  return c.json({ success: true, data: result });
 });
 
 // ── GET /:id/activity — aggregated tenant activity timeline
