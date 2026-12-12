@@ -37,6 +37,14 @@ const envSchema = z.object({
   CHROMA_CACHE_TTL: z.coerce.number().default(86400),
   UPTIMEROBOT_API_KEY: z.string().optional(),
   CRON_SECRET: z.string().min(16, 'CRON_SECRET must be at least 16 characters').optional(),
+  /**
+   * Toggle in-process node-cron scheduling. Set to 'false' on multi-replica
+   * deployments that trigger /api/v1/jobs/* via an external scheduler.
+   */
+  ENABLE_IN_PROCESS_CRON: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
   RATE_LIMIT_ENABLED_IN_DEV: z
     .enum(['true', 'false'])
     .default('false')
