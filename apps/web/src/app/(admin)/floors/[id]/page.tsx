@@ -838,7 +838,13 @@ export default function FloorDetailPage() {
               title="The write trail"
               icon={<History />}
               action={
-                <Button variant="ghost" size="sm" onClick={() => router.push('/audit-logs')}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    router.push(`/audit-logs?resource=floor&resourceId=${encodeURIComponent(id)}`)
+                  }
+                >
                   Open the audit log
                 </Button>
               }
