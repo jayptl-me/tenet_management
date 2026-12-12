@@ -1,10 +1,17 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import type { PipelineStage } from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
 import { User } from '../models/user.js';
@@ -25,7 +32,7 @@ meals.use('*', requireFeature('messEnabled'), requireFeature('messFeedbackEnable
  * detail uses tenantId->userId/roomId) into one host stay chain so admin
  * list/detail/edit render identically.
  */
-function mapMealFeedback(doc: Record<string, unknown>) {
+export function mapMealFeedback(doc: Record<string, unknown>) {
   const t = (doc.tenant ?? doc.tenantId) as Record<string, unknown> | undefined;
   const user = (t?.user ?? t?.userId) as Record<string, unknown> | undefined;
   const room = (t?.room ?? t?.roomId) as Record<string, unknown> | undefined;
@@ -341,9 +348,11 @@ meals.get('/feedback/my', authGuard, tenantOnly, async (c) => {
   });
 });
 
-// ── GET /meals/feedback ─────────────────────────────────
-meals.get('/feedback', authGuard, adminOnly, async (c) => {
-  const filter: Record<string, unknown> = {};
+export async function buildMealFeedbackFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
+  const filter: Record<string, unknown> = { archivedAt: null };
 
   const date = c.req.query('date');
   if (date) filter.date = date;
@@ -351,7 +360,7 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
   const mealType = c.req.query('mealType');
   if (mealType) {
     if (!['breakfast', 'lunch', 'dinner'].includes(mealType)) {
-      return badRequest(c, 'Invalid mealType filter', 'INVALID_MEAL_TYPE');
+      badRequest(c, 'Invalid mealType filter', 'INVALID_MEAL_TYPE');
     }
     filter.mealType = mealType;
   }
@@ -359,7 +368,7 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
   const status = c.req.query('status');
   if (status) {
     if (!['submitted', 'acknowledged', 'actioned'].includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
@@ -370,18 +379,15 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
   const search = c.req.query('search');
 
   // Resolve search by tenant name (same pattern as tenants route)
-  if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    const users = await User.find(safeFilter({ name: searchRegex }))
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);
 
     if (userIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page: 1, limit: 25, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
@@ -391,11 +397,25 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
     filter.tenantId = { $in: tenantIds };
   }
 
+  return { filter };
+}
+
+// ── GET /meals/feedback ─────────────────────────────────
+meals.get('/feedback', authGuard, adminOnly, async (c) => {
+  const { filter, empty } = await buildMealFeedbackFilter(c);
+  if (empty) {
+    return c.json({
+      success: true,
+      data: [],
+      meta: { total: 0, page: 1, limit: 25, totalPages: 0 },
+    });
+  }
+
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
 
   const [data, total] = await Promise.all([
-    MealFeedback.find({ ...filter, archivedAt: null } as Record<string, unknown>)
+    MealFeedback.find(filter)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
@@ -411,7 +431,7 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
         ],
       })
       .lean(),
-    MealFeedback.countDocuments({ ...filter, archivedAt: null } as Record<string, unknown>),
+    MealFeedback.countDocuments(filter),
   ]);
 
   return c.json({
