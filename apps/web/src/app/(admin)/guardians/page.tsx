@@ -26,7 +26,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { tenantLabel } from '@/lib/resource-select-presets';
-import { formatMonthLabel } from '@/lib/format';
+import { formatMonthLabel, formatCurrency } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -92,7 +92,7 @@ interface WardDues {
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 /**

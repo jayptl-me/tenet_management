@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState, Suspense } from 'react';
 import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -23,7 +24,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { TableActions } from '@/components/ui/TableActions';
 import { clsx } from 'clsx';
-import { formatMonthLabel } from '@/lib/format';
+import { formatMonthLabel, formatCurrency } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -127,7 +128,7 @@ const EMPTY_BILLS: ElectricityBillRow[] = [];
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 /**
@@ -543,7 +544,7 @@ function ElectricityContent() {
     {
       header: 'Units',
       accessor: (row) =>
-        `${(row.roomEntries ?? []).reduce((sum, e) => sum + (e.unitsConsumed ?? 0), 0).toLocaleString('en-IN')}`,
+        `${(row.roomEntries ?? []).reduce((sum, e) => sum + (e.unitsConsumed ?? 0), 0).toLocaleString(getActiveRegionalProfile().locale)}`,
     },
     {
       header: 'State',
