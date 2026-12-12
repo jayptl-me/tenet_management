@@ -26,7 +26,8 @@
     "mobile:setup": "cd mobile && flutter pub get",
     "mobile:gen": "cd mobile && dart run build_runner build --delete-conflicting-outputs",
     "check:archive-actions": "bun scripts/audit/check-archive-actions.ts",
-    "check:theme-tokens": "node scripts/audit/check-theme-tokens.mjs"
+    "check:theme-tokens": "node scripts/audit/check-theme-tokens.mjs",
+    "check:regex-escape": "bun scripts/audit/check-regex-escape.ts"
   },
   "workspaces": [
     "apps/*",
