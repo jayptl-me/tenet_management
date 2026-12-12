@@ -47,6 +47,7 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
           Nothing was lost.
         </p>
         <p style={{ margin: '1rem 0 0' }}>
+          {/* eslint-disable-next-line next/no-html-link-for-pages -- Intentional full-page anchor fallback when the Next.js router has crashed. */}
           <a
             href="/login"
             style={{ color: 'inherit', textDecoration: 'underline', textUnderlineOffset: '0.2em' }}

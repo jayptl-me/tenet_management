@@ -54,18 +54,6 @@ const STATUS_OPTIONS = [
   { value: 'down', label: 'Down - it does not work' },
 ];
 
-/**
- * The floor of the service, as the office holds it.
- *
- * The record carries the floor id and the populated floor, and the two are
- * read together so the form shows the floor of the record and not a guess.
- */
-function floorIdOf(service: ServiceRecord | null): string {
-  const raw = service?.floorId ?? service?.floor?._id;
-  if (raw && typeof raw === 'object') return String(raw._id ?? '');
-  return String(raw ?? '');
-}
-
 export default function EditServicePage() {
   const router = useRouter();
   const params = useParams();
