@@ -86,6 +86,7 @@ export const refreshLimiter = rateLimiter(60, 60 * 1000);
 export const passwordResetLimiter = rateLimiter(3, 60 * 60 * 1000);
 export const generalLimiter = rateLimiter(300, 60 * 1000);
 export const publicLimiter = rateLimiter(3, 60 * 60 * 1000);
+export const statementDownloadLimiter = rateLimiter(30, 15 * 60 * 1000);
 
 const _mutationLimiter = rateLimiter(30, 60 * 1000);
 

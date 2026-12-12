@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/regional_profile.dart';
 import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
@@ -35,20 +36,13 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
   }
 
   String _normalizePhone(String input) {
-    final digits = input.replaceAll(RegExp(r'\D'), '');
-    if (digits.length == 10 && RegExp(r'^[6-9]').hasMatch(digits)) {
-      return '+91$digits';
-    }
-    if (digits.length == 12 && digits.startsWith('91')) return '+$digits';
-    if (input.trim().startsWith('+91') && digits.length >= 12) {
-      return '+91${digits.substring(digits.length - 10)}';
-    }
-    return input.trim();
+    return RegionalProfile.active.normalizePhone(input);
   }
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final tenantId = await ref.read(authProvider.notifier).ensureTenantId();
+    if (!mounted) return;
     if (tenantId == null || tenantId.isEmpty) {
       setState(() => _error = 'Tenant profile not linked. Contact admin.');
       return;
@@ -75,12 +69,14 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
         context.go('/visitor');
       }
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = e.isFeatureDisabled
             ? 'Visitor management is not enabled. Contact your PG manager.'
             : e.message;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _error = userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -115,14 +111,14 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _phone,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Phone',
-                  hintText: '10-digit Indian mobile',
+                  hintText: RegionalProfile.active.phoneHint,
                 ),
                 keyboardType: TextInputType.phone,
                 validator: (v) {
-                  if (v == null || v.trim().length < 10) {
-                    return 'Valid phone required';
+                  if (v == null || !RegionalProfile.active.isValidPhone(v)) {
+                    return RegionalProfile.active.phoneErrorMessage;
                   }
                   return null;
                 },
@@ -155,7 +151,7 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
                     context: context,
                     initialTime: TimeOfDay.fromDateTime(_expected),
                   );
-                  if (t == null) return;
+                  if (!mounted || t == null) return;
                   setState(() {
                     _expected =
                         DateTime(d.year, d.month, d.day, t.hour, t.minute);
