@@ -29,8 +29,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { theme, toggleMode } = useTheme();
 
   const [commandOpen, setCommandOpen] = useState(false);
-  const [identityConfirmed, setIdentityConfirmed] = useState(false);
+  const [confirmedSessionKey, setConfirmedSessionKey] = useState<string | null>(null);
   const authHydrated = !isHydrating;
+  const sessionKey = accessToken ? `${accessToken}:${refreshToken ?? ''}` : null;
+  const identityConfirmed = Boolean(sessionKey) && confirmedSessionKey === sessionKey;
 
   // Auth guard — admin web shell only (tenant/guardian/visitor live in Flutter)
   useEffect(() => {
@@ -40,13 +42,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     // page load (a refresh, a shared link, a bookmark).
     if (!authHydrated) return;
 
-    if (!accessToken) {
+    if (!accessToken || !sessionKey) {
       router.replace('/login');
       return;
     }
 
     let active = true;
-    setIdentityConfirmed(false);
     const storedUser = useAuthStore.getState().user;
 
     confirmAdminIdentity({
@@ -63,13 +64,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       logout,
       goLogin: () => router.replace('/login'),
     }).then((confirmed) => {
-      if (active && confirmed) setIdentityConfirmed(true);
+      if (active && confirmed) setConfirmedSessionKey(sessionKey);
     });
 
     return () => {
       active = false;
     };
-  }, [accessToken, authHydrated, router, login, logout, refreshToken]);
+  }, [accessToken, authHydrated, router, login, logout, refreshToken, sessionKey]);
 
   // Global Cmd+K listener
   useEffect(() => {
