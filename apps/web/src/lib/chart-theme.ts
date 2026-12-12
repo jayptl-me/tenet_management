@@ -76,15 +76,3 @@ export function heatmapLevel(count: number, max: number): number {
 /** Shared tooltip chrome classes for HTML chart tooltips. */
 export const chartTooltipClass =
   'pointer-events-none z-10 whitespace-nowrap rounded-(--radius-md) border border-(--chart-cell-border) px-3 py-2 text-12 font-medium shadow-(--chart-tooltip-shadow) bg-(--chart-tooltip-bg) text-(--chart-tooltip-text)';
-
-/** Series color helpers — prefer tokens so charts retheme with light/dark. */
-export const chartSeries = {
-  brand: 'var(--color-brand-500)',
-  brandMuted: 'var(--color-brand-300)',
-  success: 'var(--color-success-500)',
-  warning: 'var(--color-warning-500)',
-  danger: 'var(--color-danger-500)',
-  info: 'var(--color-info-500)',
-  accent: 'var(--color-accent-500)',
-  neutral: 'var(--color-surface-400)',
-} as const;
