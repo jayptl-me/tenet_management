@@ -27,7 +27,7 @@ setInterval(
  * @param maxRequests - Maximum number of requests allowed in the window
  * @param windowMs - Time window in milliseconds
  */
-export function rateLimiter(maxRequests: number, windowMs: number): MiddlewareHandler {
+function rateLimiter(maxRequests: number, windowMs: number): MiddlewareHandler {
   return async (c, next) => {
     // Skip rate limiting in development/test unless RATE_LIMIT_ENABLED_IN_DEV=true
     if (
@@ -77,14 +77,12 @@ export function rateLimiter(maxRequests: number, windowMs: number): MiddlewareHa
 /**
  * Pre-configured rate limiters matching the spec:
  * - authLimiter: 5 requests per 15 minutes (brute force protection)
- * - generalLimiter: 300 requests per minute (general API)
  * - generalMutationLimiter: 30 requests per minute for POST/PUT/DELETE
  * - publicLimiter: 3 requests per hour (enquiry form spam protection)
  */
 export const authLimiter = rateLimiter(5, 15 * 60 * 1000);
 export const refreshLimiter = rateLimiter(60, 60 * 1000);
 export const passwordResetLimiter = rateLimiter(3, 60 * 60 * 1000);
-export const generalLimiter = rateLimiter(300, 60 * 1000);
 export const publicLimiter = rateLimiter(3, 60 * 60 * 1000);
 export const statementDownloadLimiter = rateLimiter(30, 15 * 60 * 1000);
 

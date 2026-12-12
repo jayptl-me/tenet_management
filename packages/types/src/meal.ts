@@ -42,10 +42,3 @@ export interface IMealFeedbackSummaryRow {
   avgRating: number;
   count: number;
 }
-
-/** @deprecated Prefer IMealFeedbackSummaryRow[]; kept for gradual migration. */
-export interface IMealFeedbackSummary {
-  avgRating: number;
-  totalCount: number;
-  distribution: Record<number, number>;
-}
