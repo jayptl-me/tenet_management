@@ -2,7 +2,8 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { Suspense, useState, useEffect, useRef } from 'react';
-import { ScrollText, Eye, X, Search, RotateCcw } from 'lucide-react';
+import Link from 'next/link';
+import { ScrollText, Eye, X, Search, RotateCcw, ArrowUpRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { modalContent } from '@/lib/animations';
 import { api } from '@/lib/api';
@@ -13,6 +14,11 @@ import {
 } from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
+import {
+  isObjectId,
+  resolveAuditDetailKeyHref,
+  resolveAuditResourceHref,
+} from '@/lib/auditResourceLinks';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
@@ -24,6 +30,7 @@ import { Select } from '@/components/ui/Select';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { FilterChips } from '@/components/ui/FilterChips';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
@@ -156,21 +163,22 @@ function humanDetailKey(key: string) {
 
 function detailScalar(value: unknown): string {
   if (value === null || value === undefined || value === '') return 'Not recorded';
-  if (typeof value === 'string') {
-    if (/^[a-f\d]{24}$/i.test(value)) return 'record reference';
-    return value;
-  }
+  if (typeof value === 'string') return value;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   if (Array.isArray(value)) return `${value.length} item${value.length === 1 ? '' : 's'}`;
   return 'recorded detail';
 }
 
-function detailEntries(
-  details: Record<string, unknown>,
-  prefix = '',
-  depth = 0,
-): { label: string; value: string }[] {
-  const rows: { label: string; value: string }[] = [];
+interface DetailEntry {
+  key: string;
+  label: string;
+  value: string;
+  href: string | null;
+  mono: boolean;
+}
+
+function detailEntries(details: Record<string, unknown>, prefix = '', depth = 0): DetailEntry[] {
+  const rows: DetailEntry[] = [];
   for (const [key, value] of Object.entries(details)) {
     const path = prefix ? `${prefix} ${key}` : key;
     if (
@@ -182,10 +190,67 @@ function detailEntries(
     ) {
       rows.push(...detailEntries(value as Record<string, unknown>, path, depth + 1));
     } else {
-      rows.push({ label: humanDetailKey(path), value: detailScalar(value) });
+      const rendered = detailScalar(value);
+      const href = resolveAuditDetailKeyHref(key, value);
+      rows.push({
+        key: path,
+        label: humanDetailKey(path),
+        value: rendered,
+        href,
+        mono:
+          href !== null ||
+          (typeof value === 'string' && isObjectId(value)) ||
+          typeof value === 'number',
+      });
     }
   }
   return rows;
+}
+
+function RecordIdToken({
+  resource,
+  resourceId,
+  compact = false,
+}: {
+  resource: string;
+  resourceId?: string;
+  compact?: boolean;
+}) {
+  const trimmedId = resourceId?.trim() ?? '';
+  const href = resolveAuditResourceHref(resource, trimmedId);
+
+  if (!trimmedId && !href) {
+    return <span className="text-2xs font-mono text-(--color-text-muted)">—</span>;
+  }
+
+  const label = trimmedId || href || '—';
+
+  if (href) {
+    return (
+      <Link
+        href={href}
+        onClick={(e) => e.stopPropagation()}
+        title={`Open ${resourceLabel(resource)} (${label})`}
+        className={`inline-flex max-w-full items-center gap-1 font-mono text-(--color-brand-600) underline-offset-2 hover:underline ${
+          compact ? 'text-2xs' : 'text-xs break-all'
+        }`}
+      >
+        <span className={compact ? 'max-w-48 truncate' : 'break-all'}>{label}</span>
+        <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden />
+      </Link>
+    );
+  }
+
+  return (
+    <span
+      title={label}
+      className={`inline-block max-w-full font-mono text-(--color-text-muted) ${
+        compact ? 'text-2xs max-w-48 truncate' : 'text-xs break-all'
+      }`}
+    >
+      {label}
+    </span>
+  );
 }
 
 const AUDIT_LOGS_LIST_KEY = ['audit-logs', 'list'] as const;
@@ -200,6 +265,7 @@ function AuditLogsContent() {
   const perPageState = useUrlState<string>('perPage', { defaultValue: '25' });
   const actionState = useUrlState<string>('action', { defaultValue: '' });
   const resourceState = useUrlState<string>('resource', { defaultValue: '' });
+  const resourceIdState = useUrlState<string>('resourceId', { defaultValue: '' });
   const fromState = useUrlState<string>('from', { defaultValue: '' });
   const toState = useUrlState<string>('to', { defaultValue: '' });
   const searchState = useUrlSearch('search');
@@ -208,6 +274,7 @@ function AuditLogsContent() {
   const perPage = Math.max(1, Number(perPageState.value) || 25);
   const actionFilter = actionState.value;
   const resourceFilter = resourceState.value;
+  const resourceIdFilter = resourceIdState.value;
   const searchQuery = searchState.value;
   const fromDate = fromState.value;
   const toDate = toState.value;
@@ -216,6 +283,7 @@ function AuditLogsContent() {
     writeUrl({ perPage: next === 25 ? null : String(next), page: null });
   const setActionFilter = (next: string) => writeUrl({ action: next || null, page: null });
   const setResourceFilter = (next: string) => writeUrl({ resource: next || null, page: null });
+  const setResourceIdFilter = (next: string) => writeUrl({ resourceId: next || null, page: null });
   const setFromDate = (next: string) => writeUrl({ from: next || null, page: null });
   const setToDate = (next: string) => writeUrl({ to: next || null, page: null });
   const [error, setError] = useState('');
@@ -241,6 +309,7 @@ function AuditLogsContent() {
   params.set('limit', String(perPage));
   if (actionFilter) params.set('action', actionFilter);
   if (resourceFilter) params.set('resource', resourceFilter);
+  if (resourceIdFilter) params.set('resourceId', resourceIdFilter);
   if (searchQuery.trim()) params.set('search', searchQuery.trim());
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);
@@ -257,6 +326,7 @@ function AuditLogsContent() {
       perPage,
       actionFilter,
       resourceFilter,
+      resourceIdFilter,
       searchQuery,
       fromDate,
       toDate,
@@ -280,6 +350,7 @@ function AuditLogsContent() {
       const exportParams = new URLSearchParams();
       if (actionFilter) exportParams.set('action', actionFilter);
       if (resourceFilter) exportParams.set('resource', resourceFilter);
+      if (resourceIdFilter) exportParams.set('resourceId', resourceIdFilter);
       if (searchQuery.trim()) exportParams.set('search', searchQuery.trim());
       if (fromDate) exportParams.set('fromDate', fromDate);
       if (toDate) exportParams.set('toDate', toDate);
@@ -330,10 +401,11 @@ function AuditLogsContent() {
     {
       header: 'Resource',
       accessor: (row) => (
-        <div>
-          <span className="font-semibold text-(--color-text-primary)">
+        <div className="space-y-0.5">
+          <div className="font-semibold text-(--color-text-primary)">
             {resourceLabel(row.resource)}
-          </span>
+          </div>
+          <RecordIdToken resource={row.resource} resourceId={row.resourceId} compact />
         </div>
       ),
     },
@@ -418,7 +490,7 @@ function AuditLogsContent() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <Input
-          placeholder="Search user, action or resource..."
+          placeholder="Search user, action, resource or record ID..."
           value={searchState.text}
           onChange={(e) => searchState.onChange(e.target.value)}
           leftIcon={<Search className="h-4 w-4" />}
@@ -474,6 +546,21 @@ function AuditLogsContent() {
         )}
       </div>
 
+      <FilterChips
+        chips={
+          resourceIdFilter
+            ? [
+                {
+                  key: 'resourceId',
+                  label: 'Record ID',
+                  value: resourceIdFilter,
+                  onRemove: () => setResourceIdFilter(''),
+                },
+              ]
+            : []
+        }
+      />
+
       <DataTable
         columns={columns}
         data={logs}
@@ -512,10 +599,11 @@ function AuditLogsContent() {
                 })}
               </span>
             </div>
-            <div className="flex items-center gap-2 text-xs text-(--color-text-muted)">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-(--color-text-muted)">
               <span className="font-semibold text-(--color-text-primary)">
                 {resourceLabel(row.resource)}
               </span>
+              <RecordIdToken resource={row.resource} resourceId={row.resourceId} compact />
             </div>
             <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
               <span>{row.userId?.name ?? 'System'}</span>
@@ -594,28 +682,36 @@ function AuditLogsContent() {
                     </p>
                   </div>
                   <div>
+                    <span className="text-xs text-(--color-text-muted)">Record ID</span>
+                    <div className="mt-0.5">
+                      <RecordIdToken
+                        resource={selectedLog.resource}
+                        resourceId={selectedLog.resourceId}
+                      />
+                    </div>
+                  </div>
+                  <div>
                     <span className="text-xs text-(--color-text-muted)">IP Address</span>
                     <p className="font-mono text-xs text-(--color-text-primary)">
                       {selectedLog.ip ?? '—'}
                     </p>
                   </div>
-                </div>
-
-                <div>
-                  <span className="text-xs text-(--color-text-muted)">Timestamp</span>
-                  <p className="text-xs text-(--color-text-secondary)">
-                    {new Date(selectedLog.timestamp).toLocaleString(
-                      getActiveRegionalProfile().locale,
-                      {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit',
-                      },
-                    )}
-                  </p>
+                  <div>
+                    <span className="text-xs text-(--color-text-muted)">Timestamp</span>
+                    <p className="text-xs text-(--color-text-secondary)">
+                      {new Date(selectedLog.timestamp).toLocaleString(
+                        getActiveRegionalProfile().locale,
+                        {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        },
+                      )}
+                    </p>
+                  </div>
                 </div>
 
                 {selectedLog.details && Object.keys(selectedLog.details).length > 0 && (
@@ -623,11 +719,25 @@ function AuditLogsContent() {
                     <span className="text-xs text-(--color-text-muted)">Action Details</span>
                     <div className="mt-1 max-h-48 space-y-2 overflow-auto rounded-(--radius-md) border border-(--border-color) bg-(--color-surface-100) p-3">
                       {detailEntries(selectedLog.details).map((entry) => (
-                        <div key={entry.label} className="grid grid-cols-[140px_1fr] gap-3 text-xs">
+                        <div key={entry.key} className="grid grid-cols-[140px_1fr] gap-3 text-xs">
                           <span className="text-(--color-text-muted)">{entry.label}</span>
-                          <span className="break-words text-(--color-text-primary)">
-                            {entry.value}
-                          </span>
+                          {entry.href ? (
+                            <Link
+                              href={entry.href}
+                              className="inline-flex items-center gap-1 font-mono break-all text-(--color-brand-600) underline-offset-2 hover:underline"
+                            >
+                              <span>{entry.value}</span>
+                              <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden />
+                            </Link>
+                          ) : (
+                            <span
+                              className={`break-words text-(--color-text-primary) ${
+                                entry.mono ? 'font-mono break-all' : ''
+                              }`}
+                            >
+                              {entry.value}
+                            </span>
+                          )}
                         </div>
                       ))}
                     </div>
