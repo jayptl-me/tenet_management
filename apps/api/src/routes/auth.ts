@@ -17,10 +17,7 @@ const auth = new Hono();
 // ── Schemas ─────────────────────────────────────────────
 
 const loginSchema = z.strictObject({
-  email: z
-    .string()
-    .email('Invalid email format')
-    .transform((v) => v.toLowerCase().trim()),
+  email: z.email('Invalid email format').transform((v) => v.toLowerCase().trim()),
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
@@ -34,10 +31,7 @@ const changePasswordSchema = z.strictObject({
 });
 
 const forgotPasswordSchema = z.strictObject({
-  email: z
-    .string()
-    .email('Invalid email format')
-    .transform((v) => v.toLowerCase().trim()),
+  email: z.email('Invalid email format').transform((v) => v.toLowerCase().trim()),
 });
 
 const resetPasswordSchema = z.strictObject({

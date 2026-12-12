@@ -33,7 +33,7 @@ const locationProofSchema = z.strictObject({
   longitude: z.number().min(-180).max(180),
   accuracyMeters: z.number().min(0).max(10000000),
   isMocked: z.boolean().optional(),
-  capturedAt: z.string().datetime().optional(),
+  capturedAt: z.iso.datetime().optional(),
 });
 
 const checkInSchema = z.strictObject({
