@@ -1,0 +1,8 @@
+branch: stitch/fix-token-store-and-auth-guards-jm1-ed1da3d9-0ee2-40ad-9dc9-9cd781164077
+head: 7a41b21314cc6c8211cda5943d2741d37b29d58b
+base: 1c6ba0197afd9fd3effb3a370db555c86ef232a8 (origin/dj/features after cors landing)
+merge-tree: git merge-tree --write-tree origin/dj/features <head> exit=0 (no conflicts)
+proof: cd apps/api && bunx vitest run src/__tests__/auth-session-routes.test.ts src/__tests__/token-store.test.ts -> Test Files 2 passed (2), Tests 18 passed (18); vitest exit=0
+proof2: cd apps/api && bunx tsc --noEmit -> typecheck exit=0
+visual: NOT RUN - API-only change (tokenStore.ts, routes/auth.ts + tests), no screen surface; auth.ts also touched by migrate-api-zod (queued, re-checked after this landing).
+verdict: MERGE (slices/tenet_management.md row 23; lead re-verified at exact head)
