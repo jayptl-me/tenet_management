@@ -8,7 +8,14 @@ import { User } from '../models/user.js';
 import { AppConfig } from '../models/appConfig.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
+import {
+  parsePagination,
+  parseId,
+  notFound,
+  badRequest,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
 import { residentClassForTenant, type ResidentClass } from '../lib/resident-age.js';
@@ -617,8 +624,9 @@ export async function buildAttendanceFilter(c: Context): Promise<{
   if (tenantId) filter.tenantId = tenantId;
 
   // Resolve search by tenant name (same pattern as meals feedback / tenants)
-  if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    const users = await User.find(safeFilter({ name: searchRegex }))
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);

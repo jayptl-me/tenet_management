@@ -56,6 +56,11 @@ code=$?
 echo "THEME_TOKENS:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
+bun run check:regex-escape
+code=$?
+echo "REGEX_ESCAPE:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
 bun run check:contracts
 code=$?
 echo "CONTRACTS:${code}"

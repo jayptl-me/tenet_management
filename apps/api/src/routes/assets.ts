@@ -9,7 +9,7 @@ import {
   parseId,
   parsePagination,
   safeFilter,
-  escapeRegex,
+  buildSearchRegex,
 } from '../lib/routeUtils.js';
 import { Asset } from '../models/asset.js';
 import { Floor } from '../models/floor.js';
@@ -184,13 +184,9 @@ export function buildAssetFilter(c: Context): {
     }
     filter.status = status;
   }
-  if (search) {
-    const escaped = escapeRegex(String(search).trim());
-    filter.$or = [
-      { name: { $regex: escaped, $options: 'i' } },
-      { location: { $regex: escaped, $options: 'i' } },
-      { notes: { $regex: escaped, $options: 'i' } },
-    ];
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    filter.$or = [{ name: searchRegex }, { location: searchRegex }, { notes: searchRegex }];
   }
   if (view === 'low') {
     filter.lowStockThreshold = { $gt: 0 };
