@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
@@ -52,7 +52,7 @@ const createComplaintSchema = z.strictObject({
 });
 
 /** Shared host-tenancy populate: tenant identity + room/bed/floor chain. */
-const complaintStayPopulate = [
+export const complaintStayPopulate = [
   { path: 'tenant', populate: { path: 'userId', select: 'name email phone' } },
   {
     path: 'tenant',
@@ -77,7 +77,7 @@ function floorOf(room: Record<string, unknown> | undefined) {
 }
 
 /** Map lean complaint so FE can use tenant.user / tenant.room consistently. */
-function mapComplaint(doc: Record<string, unknown>) {
+export function mapComplaint(doc: Record<string, unknown>) {
   const tenantRaw = doc.tenant;
   const tenant =
     tenantRaw && typeof tenantRaw === 'object' ? (tenantRaw as Record<string, unknown>) : undefined;
@@ -381,14 +381,16 @@ complaints.post('/', authGuard, zValidator('json', createComplaintSchema), async
   return c.json({ success: true, data: complaint }, 201);
 });
 
-// ── GET /complaints ─────────────────────────────────────
-complaints.get('/', authGuard, adminOnly, async (c) => {
-  const filter: Record<string, unknown> = {};
+export async function buildComplaintFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
+  const filter: Record<string, unknown> = { archivedAt: null };
 
   const status = c.req.query('status');
   if (status) {
     if (!(COMPLAINT_STATUSES as readonly string[]).includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
@@ -396,7 +398,7 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
   const category = c.req.query('category');
   if (category) {
     if (!(COMPLAINT_CATEGORIES as readonly string[]).includes(category)) {
-      return badRequest(c, 'Invalid category filter', 'INVALID_CATEGORY');
+      badRequest(c, 'Invalid category filter', 'INVALID_CATEGORY');
     }
     filter.category = category;
   }
@@ -404,7 +406,7 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
   const priority = c.req.query('priority');
   if (priority) {
     if (!(COMPLAINT_PRIORITIES as readonly string[]).includes(priority)) {
-      return badRequest(c, 'Invalid priority filter', 'INVALID_PRIORITY');
+      badRequest(c, 'Invalid priority filter', 'INVALID_PRIORITY');
     }
     filter.priority = priority;
   }
@@ -412,7 +414,7 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
   const roomIdQ = c.req.query('roomId');
   if (roomIdQ) {
     const parsed = parseId(roomIdQ);
-    if (!parsed) return badRequest(c, 'Invalid roomId');
+    if (!parsed) badRequest(c, 'Invalid roomId');
     filter.roomId = parsed;
   }
 
@@ -455,17 +457,24 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
     filter.createdAt = createdAtFilter;
   }
 
+  return { filter };
+}
+
+// ── GET /complaints ─────────────────────────────────────
+complaints.get('/', authGuard, adminOnly, async (c) => {
+  const { filter } = await buildComplaintFilter(c);
+
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
 
   const [data, total] = await Promise.all([
-    Complaint.find({ ...filter, archivedAt: null } as Record<string, unknown>)
+    Complaint.find(filter)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
       .populate(complaintStayPopulate)
       .lean(),
-    Complaint.countDocuments({ ...filter, archivedAt: null } as Record<string, unknown>),
+    Complaint.countDocuments(filter),
   ]);
 
   return c.json({

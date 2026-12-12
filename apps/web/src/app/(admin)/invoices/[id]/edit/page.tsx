@@ -145,10 +145,6 @@ export default function EditInvoicePage() {
     setInitial(values);
   }, [invoiceData, id, reset]);
 
-  const rentAmount = useWatch({ control, name: 'rentAmount' });
-  const electricityAmount = useWatch({ control, name: 'electricityAmount' });
-  const otherCharges = useWatch({ control, name: 'otherCharges' });
-
   const watched = useWatch({ control });
   const isDirty = useMemo(() => {
     if (initial.rentAmount == null) return false;

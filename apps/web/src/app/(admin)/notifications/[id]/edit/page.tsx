@@ -92,7 +92,10 @@ export default function EditNotificationPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [submitError, setSubmitError] = useState('');
   const [pickerValue, setPickerValue] = useState('');
-  const [targetNames, setTargetNames] = useState<Record<string, string>>({});
+  const [targetNamesState, setTargetNamesState] = useState<{
+    target: string;
+    names: Record<string, string>;
+  }>({ target: 'all', names: {} });
 
   const {
     register,
@@ -109,12 +112,14 @@ export default function EditNotificationPage() {
   const currentTarget = useWatch({ control, name: 'targetType' }) ?? 'all';
   const targetIdsRaw = useWatch({ control, name: 'targetIds' }) ?? '';
   const selectedIds = parseTargetIds(targetIdsRaw);
+  const targetNames =
+    currentTarget === 'all' || targetNamesState.target !== currentTarget
+      ? {}
+      : targetNamesState.names;
 
   useEffect(() => {
-    if (currentTarget === 'all') {
-      setTargetNames({});
-      return;
-    }
+    if (currentTarget === 'all') return;
+    let cancelled = false;
     const endpoint =
       currentTarget === 'floor'
         ? 'floors'
@@ -123,17 +128,23 @@ export default function EditNotificationPage() {
           : 'tenants?isActive=true';
     api
       .get(endpoint)
-      .json<{ success: boolean; data: Array<Record<string, any>> }>()
+      .json<{ success: boolean; data: Array<Record<string, unknown>> }>()
       .then((res) => {
+        if (cancelled) return;
         const names: Record<string, string> = {};
         for (const item of res.data ?? []) {
           if (currentTarget === 'floor') names[String(item._id)] = floorLabel(item as never);
           else if (currentTarget === 'room') names[String(item._id)] = roomLabel(item as never);
           else names[String(item.userId)] = tenantLabel(item as never);
         }
-        setTargetNames(names);
+        setTargetNamesState({ target: currentTarget, names });
       })
-      .catch(() => setTargetNames({}));
+      .catch(() => {
+        if (!cancelled) setTargetNamesState({ target: currentTarget, names: {} });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [currentTarget]);
 
   useEffect(() => {

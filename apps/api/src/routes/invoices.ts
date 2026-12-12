@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -29,10 +29,10 @@ import {
   getInvoiceBalances,
   getInvoiceSettlement,
   getInvoiceSettlements,
+  withInvoiceMoneyFields,
   updateInvoicePaymentStatus,
   roundMoney,
   MAX_SETTLEMENT_IDS,
-  type InvoiceSettlement,
 } from '../services/payment-status.service.js';
 import { createNotification } from '../services/notification.service.js';
 import type { INotificationType } from '@pg/types';
@@ -54,35 +54,6 @@ const tenantFindOne = Tenant.findOne.bind(Tenant) as unknown as FindOneFn;
 const paymentCreate = Payment.create.bind(Payment) as unknown as CreateFn;
 
 const invoices = new Hono();
-
-/**
- * Adds the server-computed money fields to a batch of invoice rows in one
- * query.
- *
- * `balance` and `paidAmount` come from the shared money helper, the single
- * source of truth shared with the payment routes, the dues summary and the
- * cancellation guard, so the invoice list, the invoice detail and every
- * client read the same numbers.
- *
- * `paidAmount` is the REAL settled sum of the paid payment rows, never a
- * number capped at the invoice total, so an over-collected invoice reports
- * the overpayment instead of hiding it. `balance` is null when the invoice
- * total is not known: an unknown balance is OUTSTANDING, never zero.
- */
-function withMoneyFields(
-  rows: Array<Record<string, unknown>>,
-  settlements: Map<string, InvoiceSettlement>,
-): Array<Record<string, unknown>> {
-  return rows.map((invoice) => {
-    const id = invoice._id ? String(invoice._id) : '';
-    const settlement = settlements.get(id);
-    return {
-      ...invoice,
-      paidAmount: settlement?.paidAmount ?? 0,
-      balance: settlement?.balance ?? null,
-    };
-  });
-}
 
 /**
  * Collects the ids and totals a batch settlement call needs.
@@ -199,9 +170,10 @@ const generateSingleSchema = z.strictObject({
   dueDate: z.string().optional(),
 });
 
-// ── GET /invoices ───────────────────────────────────────
-invoices.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit, sort, order, skip } = parsePagination(c);
+export async function buildInvoiceFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const month = c.req.query('month');
   const status = c.req.query('status');
   const tenantId = c.req.query('tenantId');
@@ -211,14 +183,14 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
   if (month) filter.month = month;
   if (status) {
     if (!['draft', 'sent', 'paid', 'partial', 'overdue', 'cancelled'].includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
   if (tenantId) {
     const parsed = parseId(tenantId);
-    if (!parsed) return badRequest(c, 'Invalid tenantId');
-    filter.tenantId = new mongoose.Types.ObjectId(parsed);
+    if (!parsed) badRequest(c, 'Invalid tenantId');
+    filter.tenantId = new mongoose.Types.ObjectId(parsed!);
   }
 
   const searchRegex = buildSearchRegex(search);
@@ -249,6 +221,14 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
     ];
   }
 
+  return { filter };
+}
+
+// ── GET /invoices ───────────────────────────────────────
+invoices.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit, sort, order, skip } = parsePagination(c);
+  const { filter } = await buildInvoiceFilter(c);
+
   const [data, total] = await Promise.all([
     Invoice.find(filter as Record<string, unknown>)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
@@ -275,7 +255,7 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
   const listRows = data as Array<Record<string, unknown>>;
   const { ids, totals } = balanceInputs(listRows);
   const settlements = await getInvoiceSettlements(ids, totals);
-  const rows = withMoneyFields(listRows, settlements);
+  const rows = withInvoiceMoneyFields(listRows, settlements);
 
   return c.json({
     success: true,
@@ -369,7 +349,7 @@ invoices.get('/my', authGuard, tenantOnly, async (c) => {
   // not the gross total, on the same screen as the UPI QR.
   const { ids, totals } = balanceInputs(data);
   const settlements = await getInvoiceSettlements(ids, totals);
-  const rows = withMoneyFields(data, settlements);
+  const rows = withInvoiceMoneyFields(data, settlements);
 
   return c.json({ success: true, data: rows });
 });
