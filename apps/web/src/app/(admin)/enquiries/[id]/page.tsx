@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
@@ -89,7 +90,7 @@ const ENQUIRIES_PREFIX = ['enquiries'] as const;
 function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
   try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
+    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -102,7 +103,7 @@ function formatDate(dateStr: string | null | undefined): string {
 function formatDateTime(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
   try {
-    return new Date(dateStr).toLocaleString('en-IN');
+    return new Date(dateStr).toLocaleString(getActiveRegionalProfile().locale);
   } catch {
     return '—';
   }
