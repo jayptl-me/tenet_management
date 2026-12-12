@@ -90,5 +90,64 @@ void main() {
       expect(notices.length, 1);
       expect(notices.first['title'], 'PG Annual General Meeting');
     });
+
+    test('wardLeaves preserves hidden sharingLevel and message from meta', () async {
+      dioAdapter.onGet(
+        '/guardians/me/ward/leaves',
+        queryParameters: {'limit': 100},
+        (server) => server.reply(200, {
+          'success': true,
+          'data': [],
+          'meta': {
+            'total': 0,
+            'page': 1,
+            'limit': 100,
+            'totalPages': 0,
+            'sharingLevel': 'hidden',
+            'message': 'The resident has chosen not to share leave details.',
+          },
+        }),
+      );
+
+      final result = await repository.wardLeaves();
+      expect(result.rows, isEmpty);
+      expect(result.sharingLevel, 'hidden');
+      expect(
+        result.message,
+        'The resident has chosen not to share leave details.',
+      );
+    });
+
+    test('wardLeaves returns rows and sharingLevel when sharing is enabled', () async {
+      dioAdapter.onGet(
+        '/guardians/me/ward/leaves',
+        queryParameters: {'limit': 100},
+        (server) => server.reply(200, {
+          'success': true,
+          'data': [
+            {
+              '_id': 'leave-1',
+              'fromDate': '2026-06-01',
+              'toDate': '2026-06-03',
+              'status': 'approved',
+              'reason': 'Family event',
+            },
+          ],
+          'meta': {
+            'total': 1,
+            'page': 1,
+            'limit': 100,
+            'totalPages': 1,
+            'sharingLevel': 'full',
+          },
+        }),
+      );
+
+      final result = await repository.wardLeaves();
+      expect(result.rows.length, 1);
+      expect(result.rows.first['reason'], 'Family event');
+      expect(result.sharingLevel, 'full');
+      expect(result.message, isNull);
+    });
   });
 }

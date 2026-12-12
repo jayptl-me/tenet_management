@@ -115,4 +115,50 @@ void main() {
     expect(find.textContaining('Today: present, marked'), findsOneWidget);
     expect(find.text('Fee & Rent Status'), findsOneWidget);
   });
+
+  testWidgets(
+    'shows non-paid status for unknown balance invoices and renders electricity and pending payments',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 2600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      when(() => repo.ward()).thenAnswer((_) async => {
+            'tenant': {
+              'isActive': true,
+              'bedId': 'A',
+              'moveInDate': '2026-06-03T00:00:00.000Z',
+              'user': {'name': 'Rahul Sharma', 'phone': '+919876500001'},
+              'room': {
+                'roomNumber': 'R02',
+                'floor': {'label': 'First Floor'},
+              },
+            },
+            'duesSummary': {
+              'isClear': false,
+              'totalDue': 0,
+              'unpaidCount': 1,
+              'unknownBalanceInvoices': 1,
+              'electricityDues': 450,
+              'pendingPayments': 2,
+              'checkedOut': false,
+            },
+          });
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Paid'), findsNothing);
+      expect(find.text('Balance unavailable'), findsOneWidget);
+      expect(find.text('1 bill unavailable'), findsOneWidget);
+      expect(
+        find.textContaining('1 open invoice has an unavailable balance'),
+        findsOneWidget,
+      );
+      expect(find.text('Electricity dues'), findsOneWidget);
+      expect(find.text('₹450'), findsOneWidget);
+      expect(find.text('Pending payments'), findsOneWidget);
+      expect(find.text('2 payments'), findsOneWidget);
+    },
+  );
 }

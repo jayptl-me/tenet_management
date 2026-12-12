@@ -64,6 +64,7 @@ import {
   getInvoiceSettlements,
   withInvoiceMoneyFields,
   roundMoney,
+  type InvoiceSettlement,
 } from '../services/payment-status.service.js';
 import { statementInvoiceRow, statementTotals } from '../services/statement.service.js';
 import {
