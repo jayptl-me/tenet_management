@@ -1,0 +1,7 @@
+branch: stitch/ci-add-test-mobile-job-jm0-ca90dfe4-8839-4e3e-a626-14ed9249d246
+head: b547de869034e9dbf6179c80476e51ff2a8ed5da
+base: db35fa69e0f70d5a659e6de6fbee46898410a244 (origin/dj/features at proof)
+merge-tree: git merge-tree --write-tree origin/dj/features <head> exit=0 (no conflicts)
+proof: bun -e Bun.YAML.parse(.github/workflows/ci.yml) at head -> jobs: typecheck,lint,contracts,test-api,test-web,build-web,build-api,e2e,flutter-analyze,test-mobile ... YAML-OK ; yaml-proof exit=0
+visual: NOT RUN - CI-only change (.github/workflows/ci.yml), no screen surface; no capture faked.
+verdict: MERGE (slices/tenet_management.md row 30; lead re-verified merge-tree exit 0)
