@@ -247,7 +247,7 @@ export function DataTable<T>({
           <thead className="sticky top-0 z-10">
             <tr className="bg-(--color-field-bg)">
               {selectable && (
-                <th className="w-10 border-b border-b-(--border-color) px-4 py-3">
+                <th scope="col" className="w-10 border-b border-b-(--border-color) px-4 py-3">
                   <label className="inline-flex cursor-pointer">
                     <CheckboxBox
                       checked={allPageSelected}
@@ -261,6 +261,7 @@ export function DataTable<T>({
               {columns.map((col, i) => (
                 <th
                   key={i}
+                  scope="col"
                   className={clsx(
                     'text-11 border-b border-b-(--border-color) px-4 py-3 text-left font-bold tracking-wider text-(--color-text-muted) uppercase',
                     col.className,

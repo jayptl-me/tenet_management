@@ -326,7 +326,7 @@ function ComplaintForm() {
                 error={err.priority?.message}
                 {...register('priority')}
               />
-              <div className="flex flex-wrap gap-1" aria-label="Priority scale">
+              <div role="group" className="flex flex-wrap gap-1" aria-label="Priority scale">
                 {PRIORITY_OPTIONS.map((opt) => {
                   const active = opt.value === selectedPriority;
                   return active ? (

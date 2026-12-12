@@ -37,6 +37,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { Switch } from '@/components/ui/Switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import { CardSkeleton, FormFieldSkeleton, ShimmerBlock } from '@/components/ui/Skeleton';
 import { triggerThemeUpdate } from '@/themes/ThemeProvider';
 import type {
@@ -606,7 +607,7 @@ export default function SettingsPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-6" aria-label="Loading settings">
+      <div role="status" aria-busy="true" className="space-y-6" aria-label="Loading settings">
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div className="w-full max-w-sm space-y-2">
             <ShimmerBlock className="h-7 w-40" />
@@ -702,760 +703,772 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* Tab bar */}
-      <div
-        role="tablist"
-        aria-label="Settings categories"
-        className="flex flex-wrap gap-1.5 rounded-(--radius-xl) border border-(--border-color) bg-(--color-field-bg) p-1.5 shadow-(--shadow-xs)"
-      >
-        {tabs.map((tab) => {
-          const isActive = activeTab === tab.key;
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.key}
-              role="tab"
-              id={`tab-${tab.key}`}
-              aria-selected={isActive}
-              aria-controls={`panel-${tab.key}`}
-              onClick={() => handleTabChange(tab.key)}
-              className={`font-display flex flex-shrink-0 items-center gap-2 rounded-(--radius-lg) px-3.5 py-2 text-xs font-bold tracking-tight transition-all duration-200 ${
-                isActive
-                  ? 'border border-(--border-color) bg-(--color-card-bg) text-(--color-text-primary) shadow-(--shadow-sm)'
-                  : 'text-(--color-text-muted) hover:bg-(--color-surface-200)/60 hover:text-(--color-text-primary)'
-              }`}
-            >
-              <Icon
-                className={`h-4 w-4 ${isActive ? 'text-(--color-brand-600)' : 'text-(--color-text-muted)'}`}
-              />
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* Tab bar & content */}
+      <Tabs value={activeTab} onValueChange={(value) => handleTabChange(value as TabKey)}>
+        <TabsList variant="wrap" aria-label="Settings categories" className="mb-6">
+          {tabs.map((tab) => {
+            const isActive = activeTab === tab.key;
+            const Icon = tab.icon;
+            return (
+              <TabsTrigger key={tab.key} variant="wrap" value={tab.key}>
+                <Icon
+                  className={`h-4 w-4 ${isActive ? 'text-(--color-brand-600)' : 'text-(--color-text-muted)'}`}
+                />
+                {tab.label}
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
 
-      {/* Tab content */}
-      <div
-        role="tabpanel"
-        id={`panel-${activeTab}`}
-        aria-labelledby={`tab-${activeTab}`}
-        className="space-y-6"
-      >
-        {activeTab === 'general' &&
-          renderSection(
-            'Brand & Contact',
-            'PG name, branding, contact details, and social links',
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input
-                  label="PG Name"
-                  value={config.pgName}
-                  onChange={(e) => update({ pgName: e.target.value })}
-                />
-                <Input
-                  label="Tagline"
-                  value={config.tagline}
-                  onChange={(e) => update({ tagline: e.target.value })}
-                />
-              </div>
-              <div className="space-y-2">
-                <Input
-                  label="Logo URL"
-                  value={config.logoUrl}
-                  onChange={(e) => update({ logoUrl: e.target.value })}
-                  placeholder="Image address for the logo"
-                  error={logoUrlError}
-                  helperText={logoUrlError ? undefined : 'Use the full image address.'}
-                />
-                {logoPreview && (
-                  <div className="flex items-center gap-3">
-                    <Image
-                      key={config.logoUrl.trim()}
-                      src={config.logoUrl.trim()}
-                      alt="Logo preview"
-                      width={56}
-                      height={56}
-                      unoptimized
-                      className="h-14 w-14 rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) object-contain p-1"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                    />
-                    <span className="text-xs font-medium text-(--color-text-muted)">
-                      Live logo preview
-                    </span>
-                  </div>
-                )}
-              </div>
-              <div className="space-y-2">
-                <Input
-                  label="Hero Image URL"
-                  value={config.heroImageUrl}
-                  onChange={(e) => update({ heroImageUrl: e.target.value })}
-                  placeholder="Image address for the hero background"
-                  error={heroUrlError}
-                  helperText={heroUrlError ? undefined : 'Use the full image address.'}
-                />
-                {heroPreview && (
-                  <div className="flex items-center gap-3">
-                    <Image
-                      key={config.heroImageUrl.trim()}
-                      src={config.heroImageUrl.trim()}
-                      alt="Hero preview"
-                      width={112}
-                      height={64}
-                      unoptimized
-                      className="h-16 w-28 rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) object-cover"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                    />
-                    <span className="text-xs font-medium text-(--color-text-muted)">
-                      Live hero preview
-                    </span>
-                  </div>
-                )}
-              </div>
-              <Input
-                label="Phone"
-                value={config.phone}
-                onChange={(e) => update({ phone: e.target.value })}
-                placeholder="+91..."
-              />
-              <Input
-                label="Email"
-                value={config.email}
-                onChange={(e) => update({ email: e.target.value })}
-                placeholder="contact@pg.com"
-              />
-
-              <h4 className="font-display pt-2 text-sm font-bold text-(--color-text-primary)">
-                Address
-              </h4>
-              <p className="-mt-2 text-xs font-medium text-(--color-text-muted)">
-                Saved only when line 1, city, state, and pincode are all filled; a partial address
-                is left unchanged.
-              </p>
-              {showAddressWarning && (
-                <p
-                  role="alert"
-                  className="rounded-(--radius-md) border border-(--color-warning-300) bg-(--color-warning-50) p-2.5 text-xs font-semibold text-(--color-warning-800)"
-                >
-                  Partial address will be left unchanged on save. Fill line 1, city, state and
-                  pincode to update it.
-                </p>
-              )}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input
-                  label="Address Line 1"
-                  value={config.address.line1}
-                  onChange={(e) => updateNested('address', { line1: e.target.value })}
-                />
-                <Input
-                  label="Address Line 2"
-                  value={config.address.line2}
-                  onChange={(e) => updateNested('address', { line2: e.target.value })}
-                />
-                <Input
-                  label="City"
-                  value={config.address.city}
-                  onChange={(e) => updateNested('address', { city: e.target.value })}
-                />
-                <Input
-                  label="State"
-                  value={config.address.state}
-                  onChange={(e) => updateNested('address', { state: e.target.value })}
-                />
-                <Input
-                  label="Pincode"
-                  value={config.address.pincode}
-                  onChange={(e) => updateNested('address', { pincode: e.target.value })}
-                />
-              </div>
-              <Input
-                label="Google Maps Embed URL"
-                value={config.googleMapsEmbedUrl}
-                onChange={(e) => update({ googleMapsEmbedUrl: e.target.value })}
-                placeholder="https://www.google.com/maps/embed?..."
-              />
-
-              <h4 className="font-display pt-2 text-sm font-bold text-(--color-text-primary)">
-                Social Links
-              </h4>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input
-                  label="Instagram"
-                  value={config.socialLinks.instagram}
-                  onChange={(e) => updateNested('socialLinks', { instagram: e.target.value })}
-                  placeholder="https://instagram.com/..."
-                />
-                <Input
-                  label="Facebook"
-                  value={config.socialLinks.facebook}
-                  onChange={(e) => updateNested('socialLinks', { facebook: e.target.value })}
-                  placeholder="https://facebook.com/..."
-                />
-                <Input
-                  label="WhatsApp"
-                  value={config.socialLinks.whatsapp}
-                  onChange={(e) => updateNested('socialLinks', { whatsapp: e.target.value })}
-                  placeholder="https://wa.me/..."
-                />
-                <Input
-                  label="YouTube"
-                  value={config.socialLinks.youtube}
-                  onChange={(e) => updateNested('socialLinks', { youtube: e.target.value })}
-                  placeholder="https://youtube.com/..."
-                />
-              </div>
-
-              <h4 className="font-display pt-2 text-sm font-bold text-(--color-text-primary)">
-                Branding
-              </h4>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <div className="flex items-end gap-2">
-                    <div className="flex-1">
-                      <Input
-                        label="Primary Color (hex)"
-                        value={config.primaryColor}
-                        onChange={(e) => update({ primaryColor: e.target.value })}
-                        placeholder="#f59e0b"
-                        error={primaryColorError}
-                        helperText={primaryColorError ? undefined : '6-digit hex, e.g. #f59e0b'}
-                      />
-                    </div>
-                    <input
-                      type="color"
-                      aria-label="Pick primary color"
-                      value={pickerValue(config.primaryColor, '#f59e0b')}
-                      onChange={(e) => update({ primaryColor: e.target.value })}
-                      className="mb-0.5 h-10 w-12 cursor-pointer rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-card-bg) p-1"
-                    />
-                  </div>
-                  <div
-                    className="mt-2 h-8 rounded border-[length:var(--bw-default)] border-(--border-color) bg-(--preview-bg)"
-                    style={{ '--preview-bg': config.primaryColor } as CSSProperties}
+        <TabsContent value="general">
+          <div className="space-y-6">
+            {renderSection(
+              'Brand & Contact',
+              'PG name, branding, contact details, and social links',
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="PG Name"
+                    value={config.pgName}
+                    onChange={(e) => update({ pgName: e.target.value })}
+                  />
+                  <Input
+                    label="Tagline"
+                    value={config.tagline}
+                    onChange={(e) => update({ tagline: e.target.value })}
                   />
                 </div>
-                <div>
-                  <div className="flex items-end gap-2">
-                    <div className="flex-1">
-                      <Input
-                        label="Primary Dark (hex)"
-                        value={config.primaryColorDark}
-                        onChange={(e) => update({ primaryColorDark: e.target.value })}
-                        placeholder="#d97706"
-                        error={primaryDarkError}
-                        helperText={primaryDarkError ? undefined : '6-digit hex, e.g. #d97706'}
-                      />
-                    </div>
-                    <input
-                      type="color"
-                      aria-label="Pick primary dark color"
-                      value={pickerValue(config.primaryColorDark, '#d97706')}
-                      onChange={(e) => update({ primaryColorDark: e.target.value })}
-                      className="mb-0.5 h-10 w-12 cursor-pointer rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-card-bg) p-1"
-                    />
-                  </div>
-                  <div
-                    className="mt-2 h-8 rounded border-[length:var(--bw-default)] border-(--border-color) bg-(--preview-bg)"
-                    style={{ '--preview-bg': config.primaryColorDark } as CSSProperties}
-                  />
-                </div>
-                <div>
-                  <div className="flex items-end gap-2">
-                    <div className="flex-1">
-                      <Input
-                        label="Primary Light (hex, optional)"
-                        value={config.primaryColorLight ?? ''}
-                        onChange={(e) => update({ primaryColorLight: e.target.value })}
-                        placeholder="#fef3c7"
-                        error={primaryLightError}
-                        helperText={
-                          primaryLightError ? undefined : 'Optional 6-digit hex, e.g. #fef3c7'
-                        }
-                      />
-                    </div>
-                    <input
-                      type="color"
-                      aria-label="Pick primary light color"
-                      value={pickerValue(config.primaryColorLight ?? '', '#ffffff')}
-                      onChange={(e) => update({ primaryColorLight: e.target.value })}
-                      className="mb-0.5 h-10 w-12 cursor-pointer rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-card-bg) p-1"
-                    />
-                  </div>
-                  <div
-                    className="mt-2 h-8 rounded border-[length:var(--bw-default)] border-(--border-color) bg-(--preview-bg)"
-                    style={
-                      {
-                        '--preview-bg':
-                          config.primaryColorLight && config.primaryColorLight.trim() !== ''
-                            ? config.primaryColorLight
-                            : 'transparent',
-                      } as CSSProperties
-                    }
-                  />
-                </div>
-              </div>
-
-              <h4 className="font-display pt-2 text-sm font-bold text-(--color-text-primary)">
-                Landing Page
-              </h4>
-              <Input
-                label="Hero Headline"
-                value={config.landingHeroHeadline}
-                onChange={(e) => update({ landingHeroHeadline: e.target.value })}
-              />
-              <Input
-                label="Hero Subline"
-                value={config.landingHeroSubline}
-                onChange={(e) => update({ landingHeroSubline: e.target.value })}
-              />
-            </div>,
-          )}
-
-        {activeTab === 'pricing' &&
-          renderSection(
-            'Room Pricing',
-            'Default monthly rents for each sharing type. Clear a field to keep the saved value.',
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Input
-                label="2-Sharing (Rs)"
-                type="number"
-                value={config.roomPricing.sharing2}
-                onChange={(e) => handlePricingChange('sharing2', e.target.value)}
-                helperText="Empty keeps saved value"
-              />
-              <Input
-                label="3-Sharing (Rs)"
-                type="number"
-                value={config.roomPricing.sharing3}
-                onChange={(e) => handlePricingChange('sharing3', e.target.value)}
-                helperText="Empty keeps saved value"
-              />
-              <Input
-                label="4-Sharing (Rs)"
-                type="number"
-                value={config.roomPricing.sharing4}
-                onChange={(e) => handlePricingChange('sharing4', e.target.value)}
-                helperText="Empty keeps saved value"
-              />
-            </div>,
-          )}
-
-        {activeTab === 'payment' &&
-          renderSection(
-            'Payment Settings',
-            'UPI details for tenant payments',
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Input
-                label="UPI ID"
-                value={config.upiId}
-                onChange={(e) => update({ upiId: e.target.value })}
-                placeholder="pgowner@okhdfcbank"
-                error={upiError}
-                helperText={
-                  upiError ? undefined : 'Format: something@bank, e.g. pgowner@okhdfcbank'
-                }
-              />
-              <Input
-                label="UPI Payee Name"
-                value={config.upiPayeeName}
-                onChange={(e) => update({ upiPayeeName: e.target.value })}
-                placeholder="Your PG name"
-              />
-            </div>,
-          )}
-
-        {activeTab === 'amenities' &&
-          renderSection(
-            'Amenities',
-            'List of amenities shown on the landing page',
-            <div className="space-y-3">
-              <p className="text-xs font-medium text-(--color-text-muted)">
-                Landing amenities are marketing strings shown on the public site. Amenity Types are
-                operational definitions used by floors, rooms and complaints.
-              </p>
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Add amenity (e.g. High-Speed WiFi)..."
-                  value={newAmenity}
-                  onChange={(e) => {
-                    setNewAmenity(e.target.value);
-                    if (amenityError) setAmenityError('');
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      addAmenity();
-                    }
-                  }}
-                  className="flex-1"
-                />
-                <Button variant="outline" size="sm" onClick={addAmenity}>
-                  <Plus className="h-4 w-4" /> Add
-                </Button>
-              </div>
-              {amenityError && (
-                <p role="alert" className="text-xs font-semibold text-(--color-danger-700)">
-                  {amenityError}
-                </p>
-              )}
-              {config.amenities.length === 0 ? (
-                <p className="py-4 text-center text-sm text-(--color-text-muted)">
-                  No amenities added yet
-                </p>
-              ) : (
                 <div className="space-y-2">
-                  {config.amenities.map((a, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center justify-between rounded-md border-[length:var(--bw-default)] border-(--border-color) bg-(--color-field-bg) px-4 py-2"
-                    >
-                      <span className="text-sm font-semibold text-(--color-text-primary)">{a}</span>
-                      <button
-                        onClick={() => removeAmenity(i)}
-                        className="rounded-md p-1 text-(--color-danger-500) transition-colors duration-(--transition-duration) hover:bg-(--color-danger-50)"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>,
-          )}
-
-        {activeTab === 'amenity-types' && (
-          <AmenityTypesTab
-            definitions={config.amenityDefinitions}
-            onChange={(defs) => update({ amenityDefinitions: defs })}
-          />
-        )}
-
-        {activeTab === 'testimonials' &&
-          renderSection(
-            'Testimonials',
-            'Reviews displayed on the landing page',
-            <div className="space-y-4">
-              {config.testimonials.length === 0 ? (
-                <p className="py-4 text-center text-sm text-(--color-text-muted)">
-                  No testimonials added yet
-                </p>
-              ) : (
-                config.testimonials.map((t, i) => (
-                  <div
-                    key={i}
-                    className="space-y-3 rounded-md border-[length:var(--bw-default)] border-(--border-color) bg-(--color-field-bg) p-4"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-display text-sm font-bold text-(--color-text-primary)">
-                        Testimonial #{i + 1}
+                  <Input
+                    label="Logo URL"
+                    value={config.logoUrl}
+                    onChange={(e) => update({ logoUrl: e.target.value })}
+                    placeholder="Image address for the logo"
+                    error={logoUrlError}
+                    helperText={logoUrlError ? undefined : 'Use the full image address.'}
+                  />
+                  {logoPreview && (
+                    <div className="flex items-center gap-3">
+                      <Image
+                        key={config.logoUrl.trim()}
+                        src={config.logoUrl.trim()}
+                        alt="Logo preview"
+                        width={56}
+                        height={56}
+                        unoptimized
+                        className="h-14 w-14 rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) object-contain p-1"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                      <span className="text-xs font-medium text-(--color-text-muted)">
+                        Live logo preview
                       </span>
-                      <button
-                        onClick={() => removeTestimonial(i)}
-                        className="rounded-md p-1 text-(--color-danger-500) transition-colors duration-(--transition-duration) hover:bg-(--color-danger-50)"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
                     </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <Input
-                        label="Name"
-                        value={t.name}
-                        onChange={(e) => updateTestimonial(i, { name: e.target.value })}
-                        helperText="Min 1 character or this card is dropped on save"
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Input
+                    label="Hero Image URL"
+                    value={config.heroImageUrl}
+                    onChange={(e) => update({ heroImageUrl: e.target.value })}
+                    placeholder="Image address for the hero background"
+                    error={heroUrlError}
+                    helperText={heroUrlError ? undefined : 'Use the full image address.'}
+                  />
+                  {heroPreview && (
+                    <div className="flex items-center gap-3">
+                      <Image
+                        key={config.heroImageUrl.trim()}
+                        src={config.heroImageUrl.trim()}
+                        alt="Hero preview"
+                        width={112}
+                        height={64}
+                        unoptimized
+                        className="h-16 w-28 rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) object-cover"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
                       />
-                      <Input
-                        label="Occupation"
-                        value={t.occupation ?? ''}
-                        onChange={(e) => updateTestimonial(i, { occupation: e.target.value })}
-                      />
+                      <span className="text-xs font-medium text-(--color-text-muted)">
+                        Live hero preview
+                      </span>
                     </div>
-                    <div>
-                      <label className="font-body mb-1 block text-sm font-semibold text-(--color-text-primary)">
-                        Rating
-                      </label>
-                      <div className="flex gap-1">
-                        {[1, 2, 3, 4, 5].map((star) => (
-                          <button
-                            key={star}
-                            type="button"
-                            onClick={() => updateTestimonial(i, { rating: star })}
-                            className={`p-0.5 transition-colors duration-(--transition-duration) ${star <= t.rating ? 'text-(--color-warning-500)' : 'text-(--color-text-muted)'}`}
-                          >
-                            <Star
-                              className="h-5 w-5"
-                              fill={star <= t.rating ? 'currentColor' : 'none'}
-                            />
-                          </button>
-                        ))}
+                  )}
+                </div>
+                <Input
+                  label="Phone"
+                  value={config.phone}
+                  onChange={(e) => update({ phone: e.target.value })}
+                  placeholder="+91..."
+                />
+                <Input
+                  label="Email"
+                  value={config.email}
+                  onChange={(e) => update({ email: e.target.value })}
+                  placeholder="contact@pg.com"
+                />
+
+                <h4 className="font-display pt-2 text-sm font-bold text-(--color-text-primary)">
+                  Address
+                </h4>
+                <p className="-mt-2 text-xs font-medium text-(--color-text-muted)">
+                  Saved only when line 1, city, state, and pincode are all filled; a partial address
+                  is left unchanged.
+                </p>
+                {showAddressWarning && (
+                  <p
+                    role="alert"
+                    className="rounded-(--radius-md) border border-(--color-warning-300) bg-(--color-warning-50) p-2.5 text-xs font-semibold text-(--color-warning-800)"
+                  >
+                    Partial address will be left unchanged on save. Fill line 1, city, state and
+                    pincode to update it.
+                  </p>
+                )}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Address Line 1"
+                    value={config.address.line1}
+                    onChange={(e) => updateNested('address', { line1: e.target.value })}
+                  />
+                  <Input
+                    label="Address Line 2"
+                    value={config.address.line2}
+                    onChange={(e) => updateNested('address', { line2: e.target.value })}
+                  />
+                  <Input
+                    label="City"
+                    value={config.address.city}
+                    onChange={(e) => updateNested('address', { city: e.target.value })}
+                  />
+                  <Input
+                    label="State"
+                    value={config.address.state}
+                    onChange={(e) => updateNested('address', { state: e.target.value })}
+                  />
+                  <Input
+                    label="Pincode"
+                    value={config.address.pincode}
+                    onChange={(e) => updateNested('address', { pincode: e.target.value })}
+                  />
+                </div>
+                <Input
+                  label="Google Maps Embed URL"
+                  value={config.googleMapsEmbedUrl}
+                  onChange={(e) => update({ googleMapsEmbedUrl: e.target.value })}
+                  placeholder="https://www.google.com/maps/embed?..."
+                />
+
+                <h4 className="font-display pt-2 text-sm font-bold text-(--color-text-primary)">
+                  Social Links
+                </h4>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Instagram"
+                    value={config.socialLinks.instagram}
+                    onChange={(e) => updateNested('socialLinks', { instagram: e.target.value })}
+                    placeholder="https://instagram.com/..."
+                  />
+                  <Input
+                    label="Facebook"
+                    value={config.socialLinks.facebook}
+                    onChange={(e) => updateNested('socialLinks', { facebook: e.target.value })}
+                    placeholder="https://facebook.com/..."
+                  />
+                  <Input
+                    label="WhatsApp"
+                    value={config.socialLinks.whatsapp}
+                    onChange={(e) => updateNested('socialLinks', { whatsapp: e.target.value })}
+                    placeholder="https://wa.me/..."
+                  />
+                  <Input
+                    label="YouTube"
+                    value={config.socialLinks.youtube}
+                    onChange={(e) => updateNested('socialLinks', { youtube: e.target.value })}
+                    placeholder="https://youtube.com/..."
+                  />
+                </div>
+
+                <h4 className="font-display pt-2 text-sm font-bold text-(--color-text-primary)">
+                  Branding
+                </h4>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <div className="flex items-end gap-2">
+                      <div className="flex-1">
+                        <Input
+                          label="Primary Color (hex)"
+                          value={config.primaryColor}
+                          onChange={(e) => update({ primaryColor: e.target.value })}
+                          placeholder="#f59e0b"
+                          error={primaryColorError}
+                          helperText={primaryColorError ? undefined : '6-digit hex, e.g. #f59e0b'}
+                        />
                       </div>
+                      <input
+                        type="color"
+                        aria-label="Pick primary color"
+                        value={pickerValue(config.primaryColor, '#f59e0b')}
+                        onChange={(e) => update({ primaryColor: e.target.value })}
+                        className="mb-0.5 h-10 w-12 cursor-pointer rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-card-bg) p-1"
+                      />
                     </div>
-                    <Textarea
-                      label="Quote"
-                      value={t.quote}
-                      onChange={(e) => updateTestimonial(i, { quote: e.target.value })}
-                      rows={2}
-                      placeholder="Great place to stay..."
-                      helperText="Min 1 character or this card is dropped on save"
+                    <div
+                      className="mt-2 h-8 rounded border-[length:var(--bw-default)] border-(--border-color) bg-(--preview-bg)"
+                      style={{ '--preview-bg': config.primaryColor } as CSSProperties}
                     />
                   </div>
-                ))
-              )}
-              <Button variant="outline" onClick={addTestimonial}>
-                <Plus className="h-4 w-4" /> Add Testimonial
-              </Button>
-            </div>,
-          )}
-
-        {activeTab === 'features' &&
-          renderSection(
-            'Feature Toggles',
-            'Enable or disable optional modules. Disabling a module blocks its portal routes with 403 Forbidden.',
-            <div className="space-y-6">
-              {(['Operations & Facilities', 'Resident Services', 'Safety & Access'] as const).map(
-                (category) => {
-                  const modules = FEATURE_MODULES.filter((m) => m.category === category);
-                  return (
-                    <div key={category} className="space-y-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-display text-xs font-bold tracking-wider text-(--color-text-muted) uppercase">
-                          {category}
-                        </span>
-                        <div className="h-px flex-1 bg-(--border-color)" />
+                  <div>
+                    <div className="flex items-end gap-2">
+                      <div className="flex-1">
+                        <Input
+                          label="Primary Dark (hex)"
+                          value={config.primaryColorDark}
+                          onChange={(e) => update({ primaryColorDark: e.target.value })}
+                          placeholder="#d97706"
+                          error={primaryDarkError}
+                          helperText={primaryDarkError ? undefined : '6-digit hex, e.g. #d97706'}
+                        />
                       </div>
-                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                        {modules.map((mod) => {
-                          const isEnabled = config.features[mod.key];
-                          const Icon = mod.icon;
-                          return (
-                            <div
-                              key={mod.key}
-                              className={`flex flex-col justify-between rounded-(--radius-lg) border p-4 transition-all duration-200 ${
-                                isEnabled
-                                  ? 'border-(--border-color) bg-(--color-card-bg) shadow-(--shadow-xs)'
-                                  : 'border-(--border-color)/60 bg-(--color-field-bg)/50 opacity-80'
-                              }`}
-                            >
-                              <div className="flex items-start justify-between gap-3">
-                                <div className="flex items-start gap-3">
-                                  <div
-                                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-(--radius-md) border ${
-                                      isEnabled
-                                        ? 'border-(--color-brand-200) bg-(--color-brand-50) text-(--color-brand-600)'
-                                        : 'border-(--border-color) bg-(--color-surface-100) text-(--color-text-muted)'
-                                    }`}
-                                  >
-                                    <Icon className="h-5 w-5" />
-                                  </div>
-                                  <div>
-                                    <div className="flex items-center gap-2">
-                                      <h4 className="font-display text-sm font-bold text-(--color-text-primary)">
-                                        {mod.label}
-                                      </h4>
-                                      <span className="text-3xs rounded border border-(--border-color) bg-(--color-surface-100) px-1.5 py-0.5 font-mono text-(--color-text-muted)">
-                                        403
-                                      </span>
-                                    </div>
-                                    <p className="mt-1 text-xs text-(--color-text-secondary)">
-                                      {mod.description}
-                                    </p>
-                                  </div>
-                                </div>
-                                <Switch
-                                  id={`feature-${mod.key}`}
-                                  checked={isEnabled}
-                                  onChange={(e) => handleFeatureToggle(mod.key, e.target.checked)}
-                                  aria-label={mod.label}
-                                />
-                              </div>
-
-                              <div className="text-2xs mt-4 flex items-center justify-between border-t border-(--border-color) pt-3">
-                                <span className="font-mono text-(--color-text-muted)">
-                                  {mod.routeGuard}
-                                </span>
-                                {isEnabled ? (
-                                  <span className="inline-flex items-center gap-1.5 rounded-full border border-(--color-success-200) bg-(--color-success-50) px-2 py-0.5 font-bold text-(--color-success-700)">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-(--color-success-500)" />
-                                    Active
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1.5 rounded-full border border-(--border-color) bg-(--color-surface-100) px-2 py-0.5 font-semibold text-(--color-text-muted)">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-(--color-surface-400)" />
-                                    Disabled
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+                      <input
+                        type="color"
+                        aria-label="Pick primary dark color"
+                        value={pickerValue(config.primaryColorDark, '#d97706')}
+                        onChange={(e) => update({ primaryColorDark: e.target.value })}
+                        className="mb-0.5 h-10 w-12 cursor-pointer rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-card-bg) p-1"
+                      />
                     </div>
-                  );
-                },
-              )}
-            </div>,
-          )}
-
-        {activeTab === 'appearance' && (
-          <AppearanceTab
-            theme={config.theme ?? { preset: 'clay', mode: 'light' }}
-            onChange={(theme) => update({ theme })}
-          />
-        )}
-
-        {activeTab === 'security' &&
-          renderSection(
-            'Security & Attendance Verification',
-            'Set attendance location rules and change the administrator password',
-            <div className="space-y-6">
-              <div className="rounded-(--radius-lg) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) p-4">
-                <h4 className="font-display text-sm font-bold text-(--color-text-primary)">
-                  Attendance Geofence
-                </h4>
-                <p className="mt-1 text-xs text-(--color-text-muted)">
-                  Required only for minors and residents whose date of birth is missing. Adults
-                  self-report without location collection. Location is checked once at check-in/out;
-                  raw coordinates are not stored.
-                </p>
-                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Input
-                    label="Geofence Latitude"
-                    type="number"
-                    step="any"
-                    value={config.attendanceGeofence.latitude ?? ''}
-                    onChange={(e) =>
-                      updateNested('attendanceGeofence', {
-                        latitude: e.target.value === '' ? undefined : Number(e.target.value),
-                      })
-                    }
-                    placeholder="18.5204"
-                  />
-                  <Input
-                    label="Geofence Longitude"
-                    type="number"
-                    step="any"
-                    value={config.attendanceGeofence.longitude ?? ''}
-                    onChange={(e) =>
-                      updateNested('attendanceGeofence', {
-                        longitude: e.target.value === '' ? undefined : Number(e.target.value),
-                      })
-                    }
-                    placeholder="73.8567"
-                  />
-                  <Input
-                    label="Allowed Radius (meters)"
-                    type="number"
-                    min={25}
-                    max={5000}
-                    value={config.attendanceGeofence.radiusMeters ?? 150}
-                    onChange={(e) =>
-                      updateNested('attendanceGeofence', {
-                        radiusMeters: e.target.value === '' ? undefined : Number(e.target.value),
-                      })
-                    }
-                  />
-                  <Input
-                    label="Maximum GPS Accuracy (meters)"
-                    type="number"
-                    min={10}
-                    max={1000}
-                    value={config.attendanceGeofence.maxAccuracyMeters ?? 100}
-                    onChange={(e) =>
-                      updateNested('attendanceGeofence', {
-                        maxAccuracyMeters:
-                          e.target.value === '' ? undefined : Number(e.target.value),
-                      })
-                    }
-                  />
+                    <div
+                      className="mt-2 h-8 rounded border-[length:var(--bw-default)] border-(--border-color) bg-(--preview-bg)"
+                      style={{ '--preview-bg': config.primaryColorDark } as CSSProperties}
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-end gap-2">
+                      <div className="flex-1">
+                        <Input
+                          label="Primary Light (hex, optional)"
+                          value={config.primaryColorLight ?? ''}
+                          onChange={(e) => update({ primaryColorLight: e.target.value })}
+                          placeholder="#fef3c7"
+                          error={primaryLightError}
+                          helperText={
+                            primaryLightError ? undefined : 'Optional 6-digit hex, e.g. #fef3c7'
+                          }
+                        />
+                      </div>
+                      <input
+                        type="color"
+                        aria-label="Pick primary light color"
+                        value={pickerValue(config.primaryColorLight ?? '', '#ffffff')}
+                        onChange={(e) => update({ primaryColorLight: e.target.value })}
+                        className="mb-0.5 h-10 w-12 cursor-pointer rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-card-bg) p-1"
+                      />
+                    </div>
+                    <div
+                      className="mt-2 h-8 rounded border-[length:var(--bw-default)] border-(--border-color) bg-(--preview-bg)"
+                      style={
+                        {
+                          '--preview-bg':
+                            config.primaryColorLight && config.primaryColorLight.trim() !== ''
+                              ? config.primaryColorLight
+                              : 'transparent',
+                        } as CSSProperties
+                      }
+                    />
+                  </div>
                 </div>
-              </div>
-              <form onSubmit={handlePasswordChange} className="max-w-md space-y-4">
-                {passwordError && (
-                  <div className="rounded-(--radius-md) border border-(--color-danger-300) bg-(--color-danger-50) p-3 text-sm font-medium text-(--color-danger-800)">
-                    {passwordError}
-                  </div>
-                )}
-                {passwordSuccess && (
-                  <div className="rounded-(--radius-md) border border-(--color-success-300) bg-(--color-success-50) p-3 text-sm font-medium text-(--color-success-800)">
-                    {passwordSuccess}
-                  </div>
-                )}
+
+                <h4 className="font-display pt-2 text-sm font-bold text-(--color-text-primary)">
+                  Landing Page
+                </h4>
                 <Input
-                  label="Current Password"
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="Enter your current password"
-                  autoComplete="current-password"
-                  required
+                  label="Hero Headline"
+                  value={config.landingHeroHeadline}
+                  onChange={(e) => update({ landingHeroHeadline: e.target.value })}
                 />
                 <Input
-                  label="New Password"
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="At least 8 characters"
-                  autoComplete="new-password"
-                  helperText={passwordStrengthHint(newPassword)}
-                  required
+                  label="Hero Subline"
+                  value={config.landingHeroSubline}
+                  onChange={(e) => update({ landingHeroSubline: e.target.value })}
+                />
+              </div>,
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="pricing">
+          <div className="space-y-6">
+            {renderSection(
+              'Room Pricing',
+              'Default monthly rents for each sharing type. Clear a field to keep the saved value.',
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <Input
+                  label="2-Sharing (Rs)"
+                  type="number"
+                  value={config.roomPricing.sharing2}
+                  onChange={(e) => handlePricingChange('sharing2', e.target.value)}
+                  helperText="Empty keeps saved value"
                 />
                 <Input
-                  label="Confirm New Password"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter new password"
-                  autoComplete="new-password"
-                  required
+                  label="3-Sharing (Rs)"
+                  type="number"
+                  value={config.roomPricing.sharing3}
+                  onChange={(e) => handlePricingChange('sharing3', e.target.value)}
+                  helperText="Empty keeps saved value"
                 />
-                <div className="pt-2">
-                  <Button type="submit" loading={isUpdatingPassword} disabled={isUpdatingPassword}>
-                    <Lock className="h-4 w-4" />
-                    Update Password
+                <Input
+                  label="4-Sharing (Rs)"
+                  type="number"
+                  value={config.roomPricing.sharing4}
+                  onChange={(e) => handlePricingChange('sharing4', e.target.value)}
+                  helperText="Empty keeps saved value"
+                />
+              </div>,
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="payment">
+          <div className="space-y-6">
+            {renderSection(
+              'Payment Settings',
+              'UPI details for tenant payments',
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input
+                  label="UPI ID"
+                  value={config.upiId}
+                  onChange={(e) => update({ upiId: e.target.value })}
+                  placeholder="pgowner@okhdfcbank"
+                  error={upiError}
+                  helperText={
+                    upiError ? undefined : 'Format: something@bank, e.g. pgowner@okhdfcbank'
+                  }
+                />
+                <Input
+                  label="UPI Payee Name"
+                  value={config.upiPayeeName}
+                  onChange={(e) => update({ upiPayeeName: e.target.value })}
+                  placeholder="Your PG name"
+                />
+              </div>,
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="amenities">
+          <div className="space-y-6">
+            {renderSection(
+              'Amenities',
+              'List of amenities shown on the landing page',
+              <div className="space-y-3">
+                <p className="text-xs font-medium text-(--color-text-muted)">
+                  Landing amenities are marketing strings shown on the public site. Amenity Types
+                  are operational definitions used by floors, rooms and complaints.
+                </p>
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Add amenity (e.g. High-Speed WiFi)..."
+                    value={newAmenity}
+                    onChange={(e) => {
+                      setNewAmenity(e.target.value);
+                      if (amenityError) setAmenityError('');
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addAmenity();
+                      }
+                    }}
+                    className="flex-1"
+                  />
+                  <Button variant="outline" size="sm" onClick={addAmenity}>
+                    <Plus className="h-4 w-4" /> Add
                   </Button>
                 </div>
-              </form>
-            </div>,
-          )}
+                {amenityError && (
+                  <p role="alert" className="text-xs font-semibold text-(--color-danger-700)">
+                    {amenityError}
+                  </p>
+                )}
+                {config.amenities.length === 0 ? (
+                  <p className="py-4 text-center text-sm text-(--color-text-muted)">
+                    No amenities added yet
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {config.amenities.map((a, i) => (
+                      <div
+                        key={i}
+                        className="flex items-center justify-between rounded-md border-[length:var(--bw-default)] border-(--border-color) bg-(--color-field-bg) px-4 py-2"
+                      >
+                        <span className="text-sm font-semibold text-(--color-text-primary)">
+                          {a}
+                        </span>
+                        <button
+                          onClick={() => removeAmenity(i)}
+                          className="rounded-md p-1 text-(--color-danger-500) transition-colors duration-(--transition-duration) hover:bg-(--color-danger-50)"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>,
+            )}
+          </div>
+        </TabsContent>
 
-        {activeTab === 'advanced' &&
-          renderSection(
-            'Legal & Advanced',
-            'GST, PAN, terms and conditions',
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input
-                  label="GST Number"
-                  value={config.gstNumber}
-                  onChange={(e) => update({ gstNumber: e.target.value })}
-                  placeholder="22AAAAA0000A1Z5"
-                  error={gstWarning}
-                  helperText={gstWarning ? undefined : '15-character GSTIN, e.g. 22AAAAA0000A1Z5'}
-                />
-                <Input
-                  label="PAN Number"
-                  value={config.panNumber}
-                  onChange={(e) => update({ panNumber: e.target.value })}
-                  placeholder="AAAAA0000A"
-                  error={panWarning}
-                  helperText={panWarning ? undefined : '10-character PAN, e.g. AAAAA0000A'}
-                />
-              </div>
-              <div>
-                <Textarea
-                  label="Terms & Conditions"
-                  value={config.termsAndConditions}
-                  onChange={(e) => update({ termsAndConditions: e.target.value })}
-                  rows={6}
-                  placeholder="Terms and conditions text (supports markdown)..."
-                />
-              </div>
-            </div>,
-          )}
-      </div>
+        <TabsContent value="amenity-types">
+          <div className="space-y-6">
+            <AmenityTypesTab
+              definitions={config.amenityDefinitions}
+              onChange={(defs) => update({ amenityDefinitions: defs })}
+            />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="testimonials">
+          <div className="space-y-6">
+            {renderSection(
+              'Testimonials',
+              'Reviews displayed on the landing page',
+              <div className="space-y-4">
+                {config.testimonials.length === 0 ? (
+                  <p className="py-4 text-center text-sm text-(--color-text-muted)">
+                    No testimonials added yet
+                  </p>
+                ) : (
+                  config.testimonials.map((t, i) => (
+                    <div
+                      key={i}
+                      className="space-y-3 rounded-md border-[length:var(--bw-default)] border-(--border-color) bg-(--color-field-bg) p-4"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-display text-sm font-bold text-(--color-text-primary)">
+                          Testimonial #{i + 1}
+                        </span>
+                        <button
+                          onClick={() => removeTestimonial(i)}
+                          className="rounded-md p-1 text-(--color-danger-500) transition-colors duration-(--transition-duration) hover:bg-(--color-danger-50)"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <Input
+                          label="Name"
+                          value={t.name}
+                          onChange={(e) => updateTestimonial(i, { name: e.target.value })}
+                          helperText="Min 1 character or this card is dropped on save"
+                        />
+                        <Input
+                          label="Occupation"
+                          value={t.occupation ?? ''}
+                          onChange={(e) => updateTestimonial(i, { occupation: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className="font-body mb-1 block text-sm font-semibold text-(--color-text-primary)">
+                          Rating
+                        </label>
+                        <div className="flex gap-1">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() => updateTestimonial(i, { rating: star })}
+                              className={`p-0.5 transition-colors duration-(--transition-duration) ${star <= t.rating ? 'text-(--color-warning-500)' : 'text-(--color-text-muted)'}`}
+                            >
+                              <Star
+                                className="h-5 w-5"
+                                fill={star <= t.rating ? 'currentColor' : 'none'}
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <Textarea
+                        label="Quote"
+                        value={t.quote}
+                        onChange={(e) => updateTestimonial(i, { quote: e.target.value })}
+                        rows={2}
+                        placeholder="Great place to stay..."
+                        helperText="Min 1 character or this card is dropped on save"
+                      />
+                    </div>
+                  ))
+                )}
+                <Button variant="outline" onClick={addTestimonial}>
+                  <Plus className="h-4 w-4" /> Add Testimonial
+                </Button>
+              </div>,
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="features">
+          <div className="space-y-6">
+            {renderSection(
+              'Feature Toggles',
+              'Enable or disable optional modules. Disabling a module blocks its portal routes with 403 Forbidden.',
+              <div className="space-y-6">
+                {(['Operations & Facilities', 'Resident Services', 'Safety & Access'] as const).map(
+                  (category) => {
+                    const modules = FEATURE_MODULES.filter((m) => m.category === category);
+                    return (
+                      <div key={category} className="space-y-3">
+                        <div className="flex items-center gap-2">
+                          <span className="font-display text-xs font-bold tracking-wider text-(--color-text-muted) uppercase">
+                            {category}
+                          </span>
+                          <div className="h-px flex-1 bg-(--border-color)" />
+                        </div>
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                          {modules.map((mod) => {
+                            const isEnabled = config.features[mod.key];
+                            const Icon = mod.icon;
+                            return (
+                              <div
+                                key={mod.key}
+                                className={`flex flex-col justify-between rounded-(--radius-lg) border p-4 transition-all duration-200 ${
+                                  isEnabled
+                                    ? 'border-(--border-color) bg-(--color-card-bg) shadow-(--shadow-xs)'
+                                    : 'border-(--border-color)/60 bg-(--color-field-bg)/50 opacity-80'
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="flex items-start gap-3">
+                                    <div
+                                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-(--radius-md) border ${
+                                        isEnabled
+                                          ? 'border-(--color-brand-200) bg-(--color-brand-50) text-(--color-brand-600)'
+                                          : 'border-(--border-color) bg-(--color-surface-100) text-(--color-text-muted)'
+                                      }`}
+                                    >
+                                      <Icon className="h-5 w-5" />
+                                    </div>
+                                    <div>
+                                      <div className="flex items-center gap-2">
+                                        <h4 className="font-display text-sm font-bold text-(--color-text-primary)">
+                                          {mod.label}
+                                        </h4>
+                                        <span className="text-3xs rounded border border-(--border-color) bg-(--color-surface-100) px-1.5 py-0.5 font-mono text-(--color-text-muted)">
+                                          403
+                                        </span>
+                                      </div>
+                                      <p className="mt-1 text-xs text-(--color-text-secondary)">
+                                        {mod.description}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <Switch
+                                    id={`feature-${mod.key}`}
+                                    checked={isEnabled}
+                                    onChange={(e) => handleFeatureToggle(mod.key, e.target.checked)}
+                                    aria-label={mod.label}
+                                  />
+                                </div>
+
+                                <div className="text-2xs mt-4 flex items-center justify-between border-t border-(--border-color) pt-3">
+                                  <span className="font-mono text-(--color-text-muted)">
+                                    {mod.routeGuard}
+                                  </span>
+                                  {isEnabled ? (
+                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-(--color-success-200) bg-(--color-success-50) px-2 py-0.5 font-bold text-(--color-success-700)">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-(--color-success-500)" />
+                                      Active
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-(--border-color) bg-(--color-surface-100) px-2 py-0.5 font-semibold text-(--color-text-muted)">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-(--color-surface-400)" />
+                                      Disabled
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  },
+                )}
+              </div>,
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="appearance">
+          <div className="space-y-6">
+            <AppearanceTab
+              theme={config.theme ?? { preset: 'clay', mode: 'light' }}
+              onChange={(theme) => update({ theme })}
+            />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="security">
+          <div className="space-y-6">
+            {renderSection(
+              'Security & Attendance Verification',
+              'Set attendance location rules and change the administrator password',
+              <div className="space-y-6">
+                <div className="rounded-(--radius-lg) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) p-4">
+                  <h4 className="font-display text-sm font-bold text-(--color-text-primary)">
+                    Attendance Geofence
+                  </h4>
+                  <p className="mt-1 text-xs text-(--color-text-muted)">
+                    Required only for minors and residents whose date of birth is missing. Adults
+                    self-report without location collection. Location is checked once at
+                    check-in/out; raw coordinates are not stored.
+                  </p>
+                  <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Input
+                      label="Geofence Latitude"
+                      type="number"
+                      step="any"
+                      value={config.attendanceGeofence.latitude ?? ''}
+                      onChange={(e) =>
+                        updateNested('attendanceGeofence', {
+                          latitude: e.target.value === '' ? undefined : Number(e.target.value),
+                        })
+                      }
+                      placeholder="18.5204"
+                    />
+                    <Input
+                      label="Geofence Longitude"
+                      type="number"
+                      step="any"
+                      value={config.attendanceGeofence.longitude ?? ''}
+                      onChange={(e) =>
+                        updateNested('attendanceGeofence', {
+                          longitude: e.target.value === '' ? undefined : Number(e.target.value),
+                        })
+                      }
+                      placeholder="73.8567"
+                    />
+                    <Input
+                      label="Allowed Radius (meters)"
+                      type="number"
+                      min={25}
+                      max={5000}
+                      value={config.attendanceGeofence.radiusMeters ?? 150}
+                      onChange={(e) =>
+                        updateNested('attendanceGeofence', {
+                          radiusMeters: e.target.value === '' ? undefined : Number(e.target.value),
+                        })
+                      }
+                    />
+                    <Input
+                      label="Maximum GPS Accuracy (meters)"
+                      type="number"
+                      min={10}
+                      max={1000}
+                      value={config.attendanceGeofence.maxAccuracyMeters ?? 100}
+                      onChange={(e) =>
+                        updateNested('attendanceGeofence', {
+                          maxAccuracyMeters:
+                            e.target.value === '' ? undefined : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+                <form onSubmit={handlePasswordChange} className="max-w-md space-y-4">
+                  {passwordError && (
+                    <div className="rounded-(--radius-md) border border-(--color-danger-300) bg-(--color-danger-50) p-3 text-sm font-medium text-(--color-danger-800)">
+                      {passwordError}
+                    </div>
+                  )}
+                  {passwordSuccess && (
+                    <div className="rounded-(--radius-md) border border-(--color-success-300) bg-(--color-success-50) p-3 text-sm font-medium text-(--color-success-800)">
+                      {passwordSuccess}
+                    </div>
+                  )}
+                  <Input
+                    label="Current Password"
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter your current password"
+                    autoComplete="current-password"
+                    required
+                  />
+                  <Input
+                    label="New Password"
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    autoComplete="new-password"
+                    helperText={passwordStrengthHint(newPassword)}
+                    required
+                  />
+                  <Input
+                    label="Confirm New Password"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    autoComplete="new-password"
+                    required
+                  />
+                  <div className="pt-2">
+                    <Button
+                      type="submit"
+                      loading={isUpdatingPassword}
+                      disabled={isUpdatingPassword}
+                    >
+                      <Lock className="h-4 w-4" />
+                      Update Password
+                    </Button>
+                  </div>
+                </form>
+              </div>,
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="advanced">
+          <div className="space-y-6">
+            {renderSection(
+              'Legal & Advanced',
+              'GST, PAN, terms and conditions',
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="GST Number"
+                    value={config.gstNumber}
+                    onChange={(e) => update({ gstNumber: e.target.value })}
+                    placeholder="22AAAAA0000A1Z5"
+                    error={gstWarning}
+                    helperText={gstWarning ? undefined : '15-character GSTIN, e.g. 22AAAAA0000A1Z5'}
+                  />
+                  <Input
+                    label="PAN Number"
+                    value={config.panNumber}
+                    onChange={(e) => update({ panNumber: e.target.value })}
+                    placeholder="AAAAA0000A"
+                    error={panWarning}
+                    helperText={panWarning ? undefined : '10-character PAN, e.g. AAAAA0000A'}
+                  />
+                </div>
+                <div>
+                  <Textarea
+                    label="Terms & Conditions"
+                    value={config.termsAndConditions}
+                    onChange={(e) => update({ termsAndConditions: e.target.value })}
+                    rows={6}
+                    placeholder="Terms and conditions text (supports markdown)..."
+                  />
+                </div>
+              </div>,
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
 
       {/* Bottom save */}
       <div className="flex items-center gap-3 border-t-[length:var(--bw-strong)] border-t-(--color-surface-200) pt-6">

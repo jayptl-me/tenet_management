@@ -678,6 +678,7 @@ function ElectricityContent() {
       >
         {/* Status tab strip. The counts are the rows the tab would show. */}
         <StatusTabs
+          panelId="electricity-list-panel"
           tabs={STATUS_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -713,107 +714,110 @@ function ElectricityContent() {
         </div>
       </PageBand>
 
-      {queryError ? null : (
-        <DataTable
-          columns={columns}
-          data={bills}
-          keyExtractor={(row: ElectricityBillRow) => row._id}
-          isLoading={isLoading}
-          onRowClick={(row) => router.push(`/electricity/${row._id}`)}
-          pagination={{
-            page,
-            perPage,
-            total,
-            onPageChange: (p) => setPage(p),
-            onPerPageChange: (pp) => {
-              setPerPage(pp);
-              setPage(1);
-            },
-          }}
-          emptyState={
-            // The empty state answers the question the operator asked. An empty
-            // filter is not the same as an empty ledger.
-            statusFilter || monthFilter ? (
-              <EmptyState
-                icon={<Zap className="h-10 w-10" />}
-                title="No bill in this view"
-                description="The office reports no electricity bill for the filters above."
-                action={{
-                  label: 'Clear the filters',
-                  onClick: clearAllFilters,
-                }}
-              />
-            ) : (
-              <EmptyState
-                icon={<Zap className="h-10 w-10" />}
-                title="No electricity bill yet"
-                description="Record the month bill from the utility invoice: the readings go in per room."
-                action={{ label: 'Record Bill', onClick: () => router.push('/electricity/new') }}
-              />
-            )
-          }
-          mobileCardRenderer={(row) => (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Link
-                  href={`/electricity/${row._id}`}
-                  onClick={(event) => event.stopPropagation()}
-                  className="text-sm font-semibold text-(--color-brand-600) hover:underline"
-                >
-                  {formatMonthLabel(row.month)}
-                </Link>
-                <StatusBadge
-                  variant={statusToVariant(row.status)}
-                  label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+      <div id="electricity-list-panel" role="tabpanel" className="space-y-4">
+        {queryError ? null : (
+          <DataTable
+            columns={columns}
+            data={bills}
+            keyExtractor={(row: ElectricityBillRow) => row._id}
+            isLoading={isLoading}
+            onRowClick={(row) => router.push(`/electricity/${row._id}`)}
+            pagination={{
+              page,
+              perPage,
+              total,
+              onPageChange: (p) => setPage(p),
+              onPerPageChange: (pp) => {
+                setPerPage(pp);
+                setPage(1);
+              },
+            }}
+            emptyState={
+              // The empty state answers the question the operator asked. An empty
+              // filter is not the same as an empty ledger.
+              statusFilter || monthFilter ? (
+                <EmptyState
+                  icon={<Zap className="h-10 w-10" />}
+                  title="No bill in this view"
+                  description="The office reports no electricity bill for the filters above."
+                  action={{
+                    label: 'Clear the filters',
+                    onClick: clearAllFilters,
+                  }}
                 />
-              </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-(--color-text-muted)">
-                <span className="font-semibold text-(--color-text-primary)">
-                  {fmtMoney(row.totalBillAmount)}
-                </span>
-                <span>{row.roomEntries?.length ?? 0} room(s)</span>
-                <span>
-                  {typeof row.variance === 'number' && Math.abs(row.variance) > 0.5
-                    ? `does not add up: ${fmtMoney(row.variance)} apart`
-                    : 'the readings add up'}
-                </span>
-              </div>
-              <BillStateTrack status={row.status} />
-              <div className="flex items-center gap-1 pt-1">
-                <TableActions
-                  onView={() => router.push(`/electricity/${row._id}`)}
-                  showEdit={row.status === 'draft'}
-                  onEdit={() => router.push(`/electricity/${row._id}/edit`)}
-                  showDelete={false}
+              ) : (
+                <EmptyState
+                  icon={<Zap className="h-10 w-10" />}
+                  title="No electricity bill yet"
+                  description="Record the month bill from the utility invoice: the readings go in per room."
+                  action={{ label: 'Record Bill', onClick: () => router.push('/electricity/new') }}
                 />
+              )
+            }
+            mobileCardRenderer={(row) => (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    href={`/electricity/${row._id}`}
+                    onClick={(event) => event.stopPropagation()}
+                    className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                  >
+                    {formatMonthLabel(row.month)}
+                  </Link>
+                  <StatusBadge
+                    variant={statusToVariant(row.status)}
+                    label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-(--color-text-muted)">
+                  <span className="font-semibold text-(--color-text-primary)">
+                    {fmtMoney(row.totalBillAmount)}
+                  </span>
+                  <span>{row.roomEntries?.length ?? 0} room(s)</span>
+                  <span>
+                    {typeof row.variance === 'number' && Math.abs(row.variance) > 0.5
+                      ? `does not add up: ${fmtMoney(row.variance)} apart`
+                      : 'the readings add up'}
+                  </span>
+                </div>
+                <BillStateTrack status={row.status} />
+                <div className="flex items-center gap-1 pt-1">
+                  <TableActions
+                    onView={() => router.push(`/electricity/${row._id}`)}
+                    showEdit={row.status === 'draft'}
+                    onEdit={() => router.push(`/electricity/${row._id}/edit`)}
+                    showDelete={false}
+                  />
+                </div>
               </div>
-            </div>
-          )}
-        />
-      )}
+            )}
+          />
+        )}
 
-      {/* What the columns mean. A ledger is read fast, and a number nobody can
+        {/* What the columns mean. A ledger is read fast, and a number nobody can
           place is a number nobody trusts. */}
-      <PageNotes summary="The office refuses to edit a bill after it is finalized, and hard deletion is disabled: corrections stay on the audit trail.">
-        <p>
-          <strong className="text-(--color-text-secondary)">Bill total</strong> is the utility
-          invoice. <strong className="text-(--color-text-secondary)">Readings at the tariff</strong>{' '}
-          is the sum of what the meters read at the rate the office entered. Both are the office's
-          numbers, and the difference between them is the variance the model writes when it saves
-          the bill.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Residents charged</strong> is what the
-          bill produced: the invoices of the residents of its rooms for that month, with the share
-          the office wrote on each one. The office distributed the bill to the residents who were in
-          the room during the billing month, so an invoice of somebody else carries no share.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">State</strong> is where the bill stands:
-          the readings can still be edited, the readings are locked, or the shares are on the
-          resident invoices.
-        </p>
-      </PageNotes>
+        <PageNotes summary="The office refuses to edit a bill after it is finalized, and hard deletion is disabled: corrections stay on the audit trail.">
+          <p>
+            <strong className="text-(--color-text-secondary)">Bill total</strong> is the utility
+            invoice.{' '}
+            <strong className="text-(--color-text-secondary)">Readings at the tariff</strong> is the
+            sum of what the meters read at the rate the office entered. Both are the office's
+            numbers, and the difference between them is the variance the model writes when it saves
+            the bill.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Residents charged</strong> is what the
+            bill produced: the invoices of the residents of its rooms for that month, with the share
+            the office wrote on each one. The office distributed the bill to the residents who were
+            in the room during the billing month, so an invoice of somebody else carries no share.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">State</strong> is where the bill
+            stands: the readings can still be edited, the readings are locked, or the shares are on
+            the resident invoices.
+          </p>
+        </PageNotes>
+      </div>
     </div>
   );
 }
