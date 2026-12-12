@@ -5,6 +5,7 @@ import { BadgeCheck, Copy, Printer, Check } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { copyToClipboard } from '@/lib/whatsapp';
 
+import { formatDateTime } from '@/lib/format';
 export interface VisitorGatePassHost {
   name?: string | null;
   roomNumber?: string | null;
@@ -33,20 +34,6 @@ export function visitorPassCode(id: string): string {
   const clean = (id ?? '').trim();
   if (!clean) return '------';
   return clean.length > 6 ? clean.slice(-6).toUpperCase() : clean.toUpperCase();
-}
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return '—';
-  try {
-    return new Date(value).toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return value;
-  }
 }
 
 /**
@@ -119,14 +106,30 @@ export function VisitorGatePassCard({ visit, host, className }: VisitorGatePassC
           <div className="flex items-center justify-between gap-3">
             <dt className="font-semibold text-(--color-text-muted)">Expected</dt>
             <dd className="text-right font-bold text-(--color-text-primary)">
-              {formatDateTime(visit.expectedArrival)}
+              {formatDateTime(visit.expectedArrival, {
+                invalidFallback: 'raw',
+                localeOptions: {
+                  day: '2-digit',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                },
+              })}
             </dd>
           </div>
           {visit.actualArrival && (
             <div className="flex items-center justify-between gap-3">
               <dt className="font-semibold text-(--color-text-muted)">Checked in</dt>
               <dd className="text-right font-bold text-(--color-text-primary)">
-                {formatDateTime(visit.actualArrival)}
+                {formatDateTime(visit.actualArrival, {
+                  invalidFallback: 'raw',
+                  localeOptions: {
+                    day: '2-digit',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  },
+                })}
               </dd>
             </div>
           )}
@@ -134,7 +137,15 @@ export function VisitorGatePassCard({ visit, host, className }: VisitorGatePassC
             <div className="flex items-center justify-between gap-3">
               <dt className="font-semibold text-(--color-text-muted)">Checked out</dt>
               <dd className="text-right font-bold text-(--color-text-primary)">
-                {formatDateTime(visit.actualDeparture)}
+                {formatDateTime(visit.actualDeparture, {
+                  invalidFallback: 'raw',
+                  localeOptions: {
+                    day: '2-digit',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  },
+                })}
               </dd>
             </div>
           )}

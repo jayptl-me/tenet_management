@@ -41,6 +41,7 @@ import {
   isLowStock,
 } from '@/components/ui/AssetVisuals';
 
+import { formatDateTime } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /assets/:id        apps/api/src/routes/assets.ts:239-250
@@ -165,21 +166,6 @@ function pickedDate(value: unknown): string {
 /** The date the office holds, as the picker shows it (yyyy-mm-dd). */
 function dateInput(value?: string | null): string {
   return value ? String(value).slice(0, 10) : '';
-}
-
-function formatDateTime(dateStr: string | null | undefined): string {
-  if (!dateStr) return 'unknown';
-  try {
-    return new Date(dateStr).toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return 'unknown';
-  }
 }
 
 /**
@@ -582,8 +568,14 @@ export default function AssetDetailPage() {
                     label="Low stock threshold"
                     value={asset.lowStockThreshold ? String(asset.lowStockThreshold) : 'Not set'}
                   />
-                  <DetailRow label="Added" value={formatDateTime(asset.createdAt)} />
-                  <DetailRow label="Last updated" value={formatDateTime(asset.updatedAt)} />
+                  <DetailRow
+                    label="Added"
+                    value={formatDateTime(asset.createdAt, { fallback: 'unknown' })}
+                  />
+                  <DetailRow
+                    label="Last updated"
+                    value={formatDateTime(asset.updatedAt, { fallback: 'unknown' })}
+                  />
                 </DetailList>
               </DetailCard>
 
@@ -1051,7 +1043,9 @@ export default function AssetDetailPage() {
                         {entry.userId?.name ?? 'The office'}
                       </span>
                       <span className="text-2xs font-medium text-(--color-text-muted)">
-                        {entry.timestamp ? formatDateTime(entry.timestamp) : 'no timestamp'}
+                        {entry.timestamp
+                          ? formatDateTime(entry.timestamp, { fallback: 'unknown' })
+                          : 'no timestamp'}
                       </span>
                     </div>
                     <p className="text-2xs font-medium text-(--color-text-secondary)">

@@ -52,7 +52,7 @@ import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
 import { clsx } from 'clsx';
 
-import { formatCurrency, formatDate } from '@/lib/format';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 interface PaymentDetail {
   _id: string;
   tenant?: {
@@ -140,21 +140,6 @@ interface InvoiceMoney {
   paidAmount?: number;
   /** The amount still due; null when the office did not report one. */
   balance?: number | null;
-}
-
-function formatDateTime(dateStr: string | null | undefined): string {
-  if (!dateStr) return 'N/A';
-  try {
-    return new Date(dateStr).toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return dateStr;
-  }
 }
 
 function formatMethod(method: string) {
@@ -428,7 +413,7 @@ export default function PaymentDetailPage() {
   const reversed = paymentStatusLabel(payment ?? { status: '' }) === 'Reversed';
   const reversedBy = personName(payment?.voidedBy);
   const reversalCopy = reversed
-    ? `Reversed${reversedBy ? ` by ${reversedBy}` : ' by the office'}${payment?.voidedAt ? ` on ${formatDateTime(payment.voidedAt)}` : ''}. The amount is due again.`
+    ? `Reversed${reversedBy ? ` by ${reversedBy}` : ' by the office'}${payment?.voidedAt ? ` on ${formatDateTime(payment.voidedAt, { fallback: 'N/A', invalidFallback: 'raw' })}` : ''}. The amount is due again.`
     : null;
 
   const rejection = events.find(
@@ -684,7 +669,13 @@ export default function PaymentDetailPage() {
                     </span>
                   }
                 />
-                <DetailRow label="Recorded" value={formatDateTime(payment.createdAt)} />
+                <DetailRow
+                  label="Recorded"
+                  value={formatDateTime(payment.createdAt, {
+                    fallback: 'N/A',
+                    invalidFallback: 'raw',
+                  })}
+                />
                 {reversed && <DetailRow label="Reversal" value={reversalCopy} />}
                 {payment?.voidReason && (
                   <DetailRow label="Reversal reason" value={payment.voidReason} />
@@ -879,7 +870,11 @@ export default function PaymentDetailPage() {
           </DetailCard>
 
           <p className="text-right text-xs font-semibold text-(--color-text-muted)">
-            Last updated: {formatDateTime(payment.paidAt || payment.createdAt)}
+            Last updated:{' '}
+            {formatDateTime(payment.paidAt || payment.createdAt, {
+              fallback: 'N/A',
+              invalidFallback: 'raw',
+            })}
           </p>
         </div>
       )}

@@ -3,6 +3,7 @@ import {
   formatCurrency,
   formatDate,
   formatDateLabel,
+  formatDateTime,
   formatMonthLabel,
   humanizeMonthText,
 } from './format';
@@ -103,6 +104,57 @@ describe('formatDate', () => {
     };
     expect(formatDate(sample, { fallback: '-', localMidnight: true, localeOptions: opts })).toBe(
       new Date('2026-03-15T00:00:00').toLocaleDateString('en-IN', opts),
+    );
+  });
+});
+
+describe('formatDateTime', () => {
+  it('formats valid ISO strings and Date instances with default en-IN date and time options', () => {
+    const sample = '2026-03-15T14:30:00Z';
+    const expected = new Date(sample).toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    expect(formatDateTime(sample)).toBe(expected);
+    expect(formatDateTime(new Date(sample))).toBe(expected);
+  });
+
+  it('returns fallback for null, undefined, and empty strings', () => {
+    expect(formatDateTime(null)).toBe('—');
+    expect(formatDateTime(undefined)).toBe('—');
+    expect(formatDateTime('')).toBe('—');
+    expect(formatDateTime(null, { fallback: '-' })).toBe('-');
+    expect(formatDateTime(null, { fallback: 'N/A' })).toBe('N/A');
+    expect(formatDateTime(null, { fallback: 'unknown' })).toBe('unknown');
+    expect(formatDateTime(null, { fallback: 'not reported' })).toBe('not reported');
+    expect(formatDateTime(null, { fallback: 'Not recorded' })).toBe('Not recorded');
+  });
+
+  it('supports invalidFallback as default fallback, custom string, or raw input', () => {
+    expect(formatDateTime('invalid-timestamp')).toBe('—');
+    expect(formatDateTime('invalid-timestamp', { fallback: 'Not recorded' })).toBe('Not recorded');
+    expect(formatDateTime('invalid-timestamp', { fallback: 'N/A', invalidFallback: 'raw' })).toBe(
+      'invalid-timestamp',
+    );
+    expect(formatDateTime('invalid-timestamp', { invalidFallback: 'bad' })).toBe('bad');
+  });
+
+  it('supports custom localeOptions (omitting year or numeric hour) and null localeOptions', () => {
+    const sample = '2026-03-15T14:30:00Z';
+    const noYearOpts: Intl.DateTimeFormatOptions = {
+      day: '2-digit',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+    };
+    expect(formatDateTime(sample, { localeOptions: noYearOpts })).toBe(
+      new Date(sample).toLocaleString('en-IN', noYearOpts),
+    );
+    expect(formatDateTime(sample, { localeOptions: null })).toBe(
+      new Date(sample).toLocaleString('en-IN'),
     );
   });
 });

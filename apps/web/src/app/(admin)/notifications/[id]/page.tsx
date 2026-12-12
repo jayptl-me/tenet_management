@@ -19,7 +19,7 @@ import {
   FileSearch,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { humanizeMonthText } from '@/lib/format';
+import { humanizeMonthText, formatDateTime } from '@/lib/format';
 import { archiveReasonQuery } from '@/lib/archive';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -33,21 +33,6 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { toast } from '@/components/ui/Toast';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
 import type { INotification } from '@pg/types';
-
-function formatDateTime(dateStr: string | null | undefined): string {
-  if (!dateStr) return '—';
-  try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return '—';
-  }
-}
 
 const NOTIFICATION_KEY = ['notifications', 'detail'] as const;
 // The notification history list and this record live under the same

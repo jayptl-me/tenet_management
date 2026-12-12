@@ -30,7 +30,7 @@ import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { QuickResolveModal } from '@/components/admin/QuickResolveModal';
 import { toast } from '@/components/ui/Toast';
 
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 const complaintUpdateSchema = z.object({
   status: z.enum(['open', 'in_progress', 'resolved', 'dismissed']),
   adminNotes: z.string().max(2000, 'Notes must be under 2000 characters').optional(),
@@ -69,15 +69,6 @@ const STATUS_OPTIONS = [
 // `['complaints']` prefix, so one invalidation re-reads every complaint view.
 const COMPLAINT_KEY = (id: string) => ['complaints', id] as const;
 const COMPLAINTS_PREFIX = ['complaints'] as const;
-
-function formatDateTime(d: string | null | undefined): string {
-  if (!d) return '—';
-  try {
-    return new Date(d).toLocaleString('en-IN');
-  } catch {
-    return d;
-  }
-}
 
 export default function ComplaintDetailPage() {
   const params = useParams<{ id: string }>();
@@ -266,7 +257,13 @@ export default function ComplaintDetailPage() {
                     }
                   />
                   {complaint.resolvedAt && (
-                    <DetailRow label="Resolved at" value={formatDateTime(complaint.resolvedAt)} />
+                    <DetailRow
+                      label="Resolved at"
+                      value={formatDateTime(complaint.resolvedAt, {
+                        invalidFallback: 'raw',
+                        localeOptions: null,
+                      })}
+                    />
                   )}
                 </DetailList>
 
@@ -382,7 +379,11 @@ export default function ComplaintDetailPage() {
 
             {complaint.updatedAt && (
               <p className="text-right text-xs font-semibold text-(--color-text-muted)">
-                Last updated: {formatDateTime(complaint.updatedAt)}
+                Last updated:{' '}
+                {formatDateTime(complaint.updatedAt, {
+                  invalidFallback: 'raw',
+                  localeOptions: null,
+                })}
               </p>
             )}
           </div>
