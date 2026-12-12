@@ -2,10 +2,17 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import {
   canMountAdminShellOptimistically,
   confirmAdminIdentity,
+  isAccessTokenExpired,
   shouldRenderAdminShell,
 } from './admin-auth';
 import { useAuthStore } from '@/store/auth';
 import type { IUser } from '@pg/types';
+
+function makeJwt(payload: Record<string, unknown>): string {
+  const encode = (obj: Record<string, unknown>) =>
+    btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode(payload)}.signature`;
+}
 
 function user(id: string, role: IUser['role']): IUser {
   return {
@@ -117,6 +124,7 @@ describe('confirmAdminIdentity', () => {
     expect(state.accessToken).toBe('access-v2');
     expect(state.refreshToken).toBe('refresh-v2');
     expect(state.isAuthenticated).toBe(true);
+    expect(state.isSessionConfirmed).toBe(true);
   });
 
   it('does not resurrect a logged-out session when setUser resolves after logout', () => {
@@ -126,7 +134,204 @@ describe('confirmAdminIdentity', () => {
     const state = useAuthStore.getState();
     expect(state.user).toBeNull();
     expect(state.isAuthenticated).toBe(false);
+    expect(state.isSessionConfirmed).toBe(false);
     expect(state.accessToken).toBeNull();
+  });
+
+  it('refreshes directly with zero fetchMe calls on expired cold load when refresh returns user', async () => {
+    const expiredJwt = makeJwt({ sub: 'admin-1', exp: Math.floor(Date.now() / 1000) - 60 });
+    const admin = user('admin-1', 'admin');
+    const calls = { fetchMe: 0, refresh: 0, login: 0, logout: 0, goLogin: 0 };
+    let loggedInArgs: [IUser, string, string] | null = null;
+
+    const ok = await confirmAdminIdentity({
+      storedUser: admin,
+      accessToken: expiredJwt,
+      refreshToken: 'refresh-1',
+      fetchMe: () => {
+        calls.fetchMe++;
+        return Promise.resolve(admin);
+      },
+      refreshTokens: () => {
+        calls.refresh++;
+        return Promise.resolve({
+          accessToken: 'fresh-access',
+          refreshToken: 'fresh-refresh',
+          user: admin,
+        });
+      },
+      login: (u, a, r) => {
+        calls.login++;
+        loggedInArgs = [u, a, r];
+      },
+      logout: () => {
+        calls.logout++;
+      },
+      goLogin: () => {
+        calls.goLogin++;
+      },
+    });
+
+    expect(ok).toBe(true);
+    expect(calls.refresh).toBe(1);
+    expect(calls.fetchMe).toBe(0);
+    expect(calls.login).toBe(1);
+    expect(calls.logout).toBe(0);
+    expect(loggedInArgs).toEqual([admin, 'fresh-access', 'fresh-refresh']);
+  });
+
+  it('falls back to fetchMe on expired cold load only when refresh response omits user', async () => {
+    const expiredJwt = makeJwt({ sub: 'admin-1', exp: Math.floor(Date.now() / 1000) - 60 });
+    const admin = user('admin-1', 'admin');
+    const calls = { fetchMe: 0, refresh: 0, login: 0, logout: 0 };
+
+    const ok = await confirmAdminIdentity({
+      storedUser: admin,
+      accessToken: expiredJwt,
+      refreshToken: 'refresh-1',
+      fetchMe: () => {
+        calls.fetchMe++;
+        return Promise.resolve(admin);
+      },
+      refreshTokens: () => {
+        calls.refresh++;
+        return Promise.resolve({
+          accessToken: 'fresh-access',
+          refreshToken: 'fresh-refresh',
+        });
+      },
+      login: () => {
+        calls.login++;
+      },
+      logout: () => {
+        calls.logout++;
+      },
+      goLogin: () => {},
+    });
+
+    expect(ok).toBe(true);
+    expect(calls.refresh).toBe(1);
+    expect(calls.fetchMe).toBe(1);
+    expect(calls.login).toBe(1);
+    expect(calls.logout).toBe(0);
+  });
+
+  it('rejects tampered stored admin on expired cold load using user from refresh without calling fetchMe', async () => {
+    const expiredJwt = makeJwt({ sub: 'tenant-1', exp: Math.floor(Date.now() / 1000) - 60 });
+    const calls = {
+      fetchMe: 0,
+      refresh: 0,
+      login: 0,
+      logout: 0,
+      goLogin: 0,
+      warnings: [] as unknown[],
+    };
+
+    const ok = await confirmAdminIdentity({
+      storedUser: user('admin-1', 'admin'),
+      accessToken: expiredJwt,
+      refreshToken: 'refresh-1',
+      fetchMe: () => {
+        calls.fetchMe++;
+        return Promise.resolve(user('tenant-1', 'tenant'));
+      },
+      refreshTokens: () => {
+        calls.refresh++;
+        return Promise.resolve({
+          accessToken: 'fresh-access',
+          refreshToken: 'fresh-refresh',
+          user: user('tenant-1', 'tenant'),
+        });
+      },
+      login: () => {
+        calls.login++;
+      },
+      logout: () => {
+        calls.logout++;
+      },
+      goLogin: () => {
+        calls.goLogin++;
+      },
+      log: (message, details) => {
+        calls.warnings.push({ message, details });
+      },
+    });
+
+    expect(ok).toBe(false);
+    expect(calls.refresh).toBe(1);
+    expect(calls.fetchMe).toBe(0);
+    expect(calls.login).toBe(0);
+    expect(calls.logout).toBe(1);
+    expect(calls.goLogin).toBe(1);
+    expect(calls.warnings[0]).toMatchObject({
+      details: expect.objectContaining({ fields: expect.arrayContaining(['id', 'role']) }),
+    });
+  });
+
+  it('logs out with zero fetchMe calls when access token is expired and refresh fails', async () => {
+    const expiredJwt = makeJwt({ sub: 'admin-1', exp: Math.floor(Date.now() / 1000) - 60 });
+    const calls = { fetchMe: 0, refresh: 0, logout: 0, goLogin: 0 };
+
+    const ok = await confirmAdminIdentity({
+      storedUser: user('admin-1', 'admin'),
+      accessToken: expiredJwt,
+      refreshToken: 'expired-refresh',
+      fetchMe: () => {
+        calls.fetchMe++;
+        return Promise.resolve(user('admin-1', 'admin'));
+      },
+      refreshTokens: () => {
+        calls.refresh++;
+        return Promise.reject(new Error('401'));
+      },
+      login: () => {},
+      logout: () => {
+        calls.logout++;
+      },
+      goLogin: () => {
+        calls.goLogin++;
+      },
+    });
+
+    expect(ok).toBe(false);
+    expect(calls.refresh).toBe(1);
+    expect(calls.fetchMe).toBe(0);
+    expect(calls.logout).toBe(1);
+    expect(calls.goLogin).toBe(1);
+  });
+
+  it('uses user from refresh without a second fetchMe when an apparently valid token fails fetchMe', async () => {
+    const validJwt = makeJwt({ sub: 'admin-1', exp: Math.floor(Date.now() / 1000) + 300 });
+    const admin = user('admin-1', 'admin');
+    const calls = { fetchMe: 0, refresh: 0, login: 0 };
+
+    const ok = await confirmAdminIdentity({
+      storedUser: admin,
+      accessToken: validJwt,
+      refreshToken: 'refresh-1',
+      fetchMe: () => {
+        calls.fetchMe++;
+        return Promise.reject(new Error('401'));
+      },
+      refreshTokens: () => {
+        calls.refresh++;
+        return Promise.resolve({
+          accessToken: 'fresh-access',
+          refreshToken: 'fresh-refresh',
+          user: admin,
+        });
+      },
+      login: () => {
+        calls.login++;
+      },
+      logout: () => {},
+      goLogin: () => {},
+    });
+
+    expect(ok).toBe(true);
+    expect(calls.fetchMe).toBe(1);
+    expect(calls.refresh).toBe(1);
+    expect(calls.login).toBe(1);
   });
 });
 
@@ -218,5 +423,19 @@ describe('admin shell optimistic mount gate', () => {
         identityConfirmed: true,
       }),
     ).toBe(false);
+  });
+});
+
+describe('isAccessTokenExpired', () => {
+  it('returns true for an expired JWT and false for a valid or opaque token', () => {
+    const nowMs = 1_700_000_000_000;
+    const expired = makeJwt({ exp: Math.floor(nowMs / 1000) - 1 });
+    const valid = makeJwt({ exp: Math.floor(nowMs / 1000) + 60 });
+    const noExp = makeJwt({ sub: 'admin-1' });
+
+    expect(isAccessTokenExpired(expired, nowMs)).toBe(true);
+    expect(isAccessTokenExpired(valid, nowMs)).toBe(false);
+    expect(isAccessTokenExpired(noExp, nowMs)).toBe(false);
+    expect(isAccessTokenExpired('opaque-token', nowMs)).toBe(false);
   });
 });

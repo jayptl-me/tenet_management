@@ -1,13 +1,17 @@
 import type { IUser } from '@pg/types';
 
-type TokenPair = { accessToken: string; refreshToken: string };
+export type RefreshResult = {
+  accessToken: string;
+  refreshToken: string;
+  user?: IUser;
+};
 
 export interface ConfirmAdminIdentityOptions {
   storedUser: IUser | null;
   accessToken: string;
   refreshToken: string | null;
   fetchMe: () => Promise<IUser>;
-  refreshTokens: (refreshToken: string) => Promise<TokenPair>;
+  refreshTokens: (refreshToken: string) => Promise<RefreshResult>;
   login?: (user: IUser, accessToken: string, refreshToken: string) => void;
   setUser?: (user: IUser) => void;
   logout: () => void;
@@ -37,6 +41,28 @@ export function shouldRenderAdminShell(state: AdminShellGateState): boolean {
   return state.identityConfirmed || canMountAdminShellOptimistically(state);
 }
 
+/**
+ * Checks whether a JWT access token's `exp` claim is in the past.
+ * Non-JWT / opaque tokens or malformed payloads return `false` so the caller
+ * falls through to server verification via `fetchMe`.
+ */
+export function isAccessTokenExpired(token: string, nowMs = Date.now()): boolean {
+  const parts = token.split('.');
+  if (parts.length !== 3 || !parts[1]) return false;
+
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const payload = JSON.parse(atob(padded)) as { exp?: unknown };
+    if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+      return false;
+    }
+    return payload.exp * 1000 <= nowMs;
+  } catch {
+    return false;
+  }
+}
+
 function disagreementFields(storedUser: IUser | null, serverUser: IUser): string[] {
   if (!storedUser) return [];
   const fields: string[] = [];
@@ -60,17 +86,32 @@ export async function confirmAdminIdentity({
   let serverUser: IUser;
   let tokens = { accessToken, refreshToken: refreshToken ?? '' };
 
-  try {
-    serverUser = await fetchMe();
-  } catch {
+  const resolveViaRefresh = async (): Promise<IUser> => {
+    if (!refreshToken) throw new Error('Missing refresh token');
+    const refreshed = await refreshTokens(refreshToken);
+    tokens = { accessToken: refreshed.accessToken, refreshToken: refreshed.refreshToken };
+    return refreshed.user ?? (await fetchMe());
+  };
+
+  if (isAccessTokenExpired(accessToken)) {
     try {
-      if (!refreshToken) throw new Error('Missing refresh token');
-      tokens = await refreshTokens(refreshToken);
-      serverUser = await fetchMe();
+      serverUser = await resolveViaRefresh();
     } catch {
       logout();
       goLogin();
       return false;
+    }
+  } else {
+    try {
+      serverUser = await fetchMe();
+    } catch {
+      try {
+        serverUser = await resolveViaRefresh();
+      } catch {
+        logout();
+        goLogin();
+        return false;
+      }
     }
   }
 
