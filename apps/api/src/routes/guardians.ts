@@ -18,8 +18,8 @@ import {
   badRequest,
   safeFilter,
   buildSearchRegex,
-  AppError,
 } from '../lib/routeUtils.js';
+import { AppError } from '../lib/errors.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
