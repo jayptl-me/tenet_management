@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 /* Additive state-screen captures pinned to one exact product build. */
 import { createRequire } from 'node:module';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolveAuditConfig } from './config.mjs';
+import { captureClippedScreenshot } from './image-crop.mjs';
 
 const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
   '@playwright/test',
 );
-const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
-const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3001';
-const PORTAL = process.env.PORTAL_BASE_URL ?? 'http://localhost:8081';
-const ROOT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-03-state-screens';
-const SHA = process.env.CAPTURE_SHA ?? 'a97446e8a64996df9e2fb5a30df21f65cd756de3';
+const auditConfig = resolveAuditConfig();
+const API = auditConfig.apiBaseUrl;
+const WEB = auditConfig.webBaseUrl;
+const PORTAL = auditConfig.portalBaseUrl;
+const ROOT = auditConfig.captureDir;
+const SHA = auditConfig.captureSha;
 const ADMIN_OUT = `${ROOT}/admin`;
 const TENANT_OUT = `${ROOT}/tenant`;
 mkdirSync(ADMIN_OUT, { recursive: true });
@@ -25,8 +27,8 @@ function receipt(dir, surface) {
       `source_sha: ${SHA}`,
       `built_at: ${new Date().toISOString()}`,
       `surface: ${surface}`,
-      `admin_command: exact ${SHA} clean clone, bun run start on port 3001`,
-      `portal_command: exact ${SHA} clean clone, flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1, python http.server on port 8081`,
+      `admin_command: exact ${SHA} clean clone, bun run start on port ${auditConfig.webPort}`,
+      `portal_command: exact ${SHA} clean clone, flutter build web --release --dart-define=API_BASE_URL=${API}, python http.server on port ${auditConfig.portalPort}`,
       'screens:',
       '',
     ].join('\n'),
@@ -34,8 +36,6 @@ function receipt(dir, surface) {
 }
 receipt(ADMIN_OUT, 'admin');
 if (process.env.SKIP_TENANT !== '1') receipt(TENANT_OUT, 'tenant');
-
-import { readFileSync, statSync } from 'node:fs';
 
 function record(dir, name) {
   const file = `${dir}/BUILD.txt`;
@@ -157,16 +157,6 @@ async function portalLogin(browser) {
   return state;
 }
 
-async function crop390(file) {
-  const dimensions = execSync(`identify -format '%w %h' "${file}"`, { encoding: 'utf8' })
-    .trim()
-    .split(/\s+/)
-    .map(Number);
-  if (dimensions[0] > 390)
-    execSync(`convert "${file}" -crop 390x${dimensions[1]}+0+0 +repage "${file}"`);
-  return statSync(file).size;
-}
-
 async function captureTenant(browser, loginState) {
   const deniedInvoice = '6b0f23be63af74ae04e0c1db';
   const states = ['empty', 'loading', 'error', 'denied'];
@@ -217,8 +207,7 @@ async function captureTenant(browser, loginState) {
         await page.waitForTimeout(400);
       }
       const file = `${TENANT_OUT}/${name}-${mode}.png`;
-      await page.screenshot({ path: file, fullPage: true });
-      await crop390(file);
+      await captureClippedScreenshot(page, file, 390);
       const text = await page
         .locator('flt-semantics')
         .allInnerTexts()
