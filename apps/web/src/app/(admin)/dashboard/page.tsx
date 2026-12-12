@@ -1,7 +1,7 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -160,15 +160,6 @@ function isoDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-function formatDate(dateStr: string | null | undefined): string {
-  if (dateStr == null) return 'N/A';
-  try {
-    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale);
-  } catch {
-    return dateStr;
-  }
-}
-
 /** The days between the day a record was raised and today. */
 function getDaysAgo(dateStr: string): number {
   const created = new Date(dateStr);
@@ -192,10 +183,6 @@ function complaintStatusMeta(status: string): {
     default:
       return { variant: 'neutral', label: status };
   }
-}
-
-function fmtMoney(n: number): string {
-  return `${formatCurrency(n)}`;
 }
 
 /**
@@ -555,8 +542,8 @@ export default function DashboardPage() {
   // The copy of the panels, built from the numbers of the office.
   const moneySubtitle =
     momDelta != null
-      ? `Collected ${fmtMoney(stats.revenue.collected)} against ${fmtMoney(stats.revenue.expected)} billed · ${momDelta >= 0 ? '+' : ''}${momDelta}% against the month before`
-      : `Collected ${fmtMoney(stats.revenue.collected)} against ${fmtMoney(stats.revenue.expected)} billed`;
+      ? `Collected ${formatCurrency(stats.revenue.collected)} against ${formatCurrency(stats.revenue.expected)} billed · ${momDelta >= 0 ? '+' : ''}${momDelta}% against the month before`
+      : `Collected ${formatCurrency(stats.revenue.collected)} against ${formatCurrency(stats.revenue.expected)} billed`;
   const bedsSubtitle = `${stats.occupancy.totalRooms} rooms in service · ${occupiedBeds} / ${totalBeds} beds taken · ${freeBeds} free`;
   const complaintsSubtitle = `${totalComplaints} in all · ${openComplaints} open · ${inProgressComplaints} in progress · ${resolvedRate}% resolved`;
   const servicesSubtitle = `${stats.services.operational} of ${serviceTotal} service rows are up · ${stats.services.degraded} degraded · ${stats.services.down} down · the board cannot be filtered by state from a link yet`;
@@ -878,7 +865,7 @@ export default function DashboardPage() {
                   const isActive = isOpen || complaint.status === 'in_progress';
                   const daysAgo = getDaysAgo(complaint.createdAt);
                   const showAge = isActive && daysAgo >= 3;
-                  const who = `${complaint.tenantId?.userId?.name ?? 'Unknown resident'} · ${formatDate(complaint.createdAt)}`;
+                  const who = `${complaint.tenantId?.userId?.name ?? 'Unknown resident'} · ${formatDate(complaint.createdAt, { fallback: 'N/A', invalidFallback: 'raw', localeOptions: null })}`;
 
                   return (
                     <button
@@ -1121,7 +1108,12 @@ export default function DashboardPage() {
                         {enquiry.name}
                       </span>
                       <span className="text-2xs mt-0.5 block font-medium text-(--color-text-muted)">
-                        {enquiry.phone} · {formatDate(enquiry.createdAt)}
+                        {enquiry.phone} ·{' '}
+                        {formatDate(enquiry.createdAt, {
+                          fallback: 'N/A',
+                          invalidFallback: 'raw',
+                          localeOptions: null,
+                        })}
                       </span>
                     </span>
                     <StatusBadge

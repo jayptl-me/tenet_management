@@ -1,6 +1,5 @@
 'use client';
 
-import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useRouter } from 'next/navigation';
@@ -52,7 +51,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
-import { formatMonthLabel, formatCurrency } from '@/lib/format';
+import { formatCurrency, formatMonthLabel, formatDate } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -176,19 +175,6 @@ type RecentInvoice = {
 };
 type RecentComplaint = { _id: string; title: string; status: string; priority?: string };
 type ActivityEvent = { id: string; type: string; title: string; subtitle?: string; date: string };
-
-function formatDate(d: string | null | undefined): string {
-  if (!d) return '—';
-  try {
-    return new Date(d).toLocaleDateString(getActiveRegionalProfile().locale, {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return d;
-  }
-}
 
 function asRows<T>(data: T[] | undefined): T[] {
   return Array.isArray(data) ? data : [];
@@ -451,7 +437,7 @@ export default function TenantDetailPage() {
       await refreshAfterWrite();
       const movedOut = res.data?.moveOutDate ?? null;
       setWriteResult(
-        `Checked out${movedOut ? ` on ${formatDate(movedOut)}` : ''}. The bed is free and the portal login is off. The resident was not notified.`,
+        `Checked out${movedOut ? ` on ${formatDate(movedOut, { invalidFallback: 'raw' })}` : ''}. The bed is free and the portal login is off. The resident was not notified.`,
       );
     } catch (err) {
       setCheckoutError((await parseApiError(err)).message);
@@ -676,8 +662,8 @@ export default function TenantDetailPage() {
                   value={
                     <span>
                       {tenant.isActive
-                        ? `Since ${formatDate(tenant.moveInDate)}`
-                        : `${formatDate(tenant.moveInDate)} to ${formatDate(tenant.moveOutDate)}`}
+                        ? `Since ${formatDate(tenant.moveInDate, { invalidFallback: 'raw' })}`
+                        : `${formatDate(tenant.moveInDate, { invalidFallback: 'raw' })} to ${formatDate(tenant.moveOutDate, { invalidFallback: 'raw' })}`}
                       {stayDays !== null && (
                         <span className="text-(--color-text-muted)">
                           {' · '}
@@ -805,7 +791,7 @@ export default function TenantDetailPage() {
                   <p className="text-2xs font-medium text-(--color-text-muted)">
                     {step.done
                       ? step.date
-                        ? formatDate(step.date)
+                        ? formatDate(step.date, { invalidFallback: 'raw' })
                         : 'done, no date recorded'
                       : step.detail}
                   </p>
@@ -1348,7 +1334,7 @@ export default function TenantDetailPage() {
                   label="Date of Birth"
                   value={
                     tenant.verificationProfile?.dob
-                      ? formatDate(tenant.verificationProfile.dob)
+                      ? formatDate(tenant.verificationProfile.dob, { invalidFallback: 'raw' })
                       : '—'
                   }
                 />

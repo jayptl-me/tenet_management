@@ -69,11 +69,6 @@ interface TenantStay {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function fmtMoney(value: number | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '-';
-  return `${formatCurrency(value)}`;
-}
-
 /** The days of the window, counted the way the office counts them. */
 function inclusiveDays(from: string, to: string): number | null {
   if (!from || !to) return null;
@@ -223,7 +218,7 @@ export default function NewLeavePage() {
                   {stay.monthlyRent != null && (
                     <span className="inline-flex items-center gap-1">
                       <FileText className="h-3.5 w-3.5" />
-                      {fmtMoney(stay.monthlyRent)}/mo on the record
+                      {formatCurrency(stay.monthlyRent, { fallback: '-' })}/mo on the record
                     </span>
                   )}
                 </div>

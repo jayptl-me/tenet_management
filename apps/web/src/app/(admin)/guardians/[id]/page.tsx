@@ -1,7 +1,7 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -122,38 +122,6 @@ function formatBillingMonth(month: string | undefined): string {
   });
 }
 
-function fmtMoney(n: number): string {
-  return `${formatCurrency(n)}`;
-}
-
-function formatDateTime(dateStr: string | null | undefined): string {
-  if (!dateStr) return '—';
-  try {
-    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale, {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return '—';
-  }
-}
-
-function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return '—';
-  try {
-    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale, {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return '—';
-  }
-}
-
 /**
  * The oldest cycle the ward still owes.
  *
@@ -258,7 +226,8 @@ export default function GuardianDetailPage() {
       date: String(invoice.dueDate).slice(0, 10),
       type: 'invoice' as const,
       title: `Invoice ${formatBillingMonth(invoice.month)}`,
-      subtitle: typeof invoice.totalAmount === 'number' ? fmtMoney(invoice.totalAmount) : undefined,
+      subtitle:
+        typeof invoice.totalAmount === 'number' ? formatCurrency(invoice.totalAmount) : undefined,
       id: invoice._id,
     }));
 
@@ -320,9 +289,11 @@ export default function GuardianDetailPage() {
    * read as zero.
    */
   const rentText =
-    typeof ward?.monthlyRent === 'number' ? `${fmtMoney(ward.monthlyRent)}/mo` : 'not reported';
+    typeof ward?.monthlyRent === 'number'
+      ? `${formatCurrency(ward.monthlyRent)}/mo`
+      : 'not reported';
   const depositText =
-    typeof ward?.depositPaid === 'number' ? fmtMoney(ward.depositPaid) : 'not reported';
+    typeof ward?.depositPaid === 'number' ? formatCurrency(ward.depositPaid) : 'not reported';
   const moneyLine = `${rentText} · deposit ${depositText} held`;
 
   return (
@@ -473,7 +444,7 @@ export default function GuardianDetailPage() {
                       : 'text-(--color-success-700)'
                   }`}
                 >
-                  {fmtMoney(reportedTotalDue)}
+                  {formatCurrency(reportedTotalDue)}
                 </p>
               )}
               {unknownBalance && (
@@ -687,12 +658,12 @@ export default function GuardianDetailPage() {
                     <span className="flex items-center gap-2.5">
                       <span className="tabular-nums">
                         {typeof invoice.totalAmount === 'number'
-                          ? fmtMoney(invoice.totalAmount)
+                          ? formatCurrency(invoice.totalAmount)
                           : 'total not reported'}
                       </span>
                       {typeof invoice.balance === 'number' && invoice.balance > 0 && (
                         <span className="text-2xs font-semibold text-(--color-danger-700) tabular-nums">
-                          {fmtMoney(invoice.balance)} due
+                          {formatCurrency(invoice.balance)} due
                         </span>
                       )}
                       {invoice.balance == null && (

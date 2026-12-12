@@ -110,10 +110,6 @@ const HEALTH_TABS = [
 /** A stable empty fallback, so the memos that read it do not churn. */
 const EMPTY_FLOORS: FloorOverviewRow[] = [];
 
-function fmtMoney(n: number): string {
-  return `${formatCurrency(n)}`;
-}
-
 /** The services of a floor that are not working. */
 function serviceIssues(floor: FloorOverviewRow): number {
   return floor.stats.services.degraded + floor.stats.services.down;
@@ -332,7 +328,7 @@ function FloorsContent() {
       header: 'Floor rent /mo',
       accessor: (row) => (
         <span className="text-(--color-text-secondary) tabular-nums">
-          {fmtMoney(row.stats.potentialRent)}
+          {formatCurrency(row.stats.potentialRent)}
           <span className="text-2xs block text-(--color-text-muted)">
             {row.stats.rentBedCount ?? row.stats.totalBeds} bed rents at full occupancy
           </span>
@@ -583,7 +579,7 @@ function FloorsContent() {
                     label={serviceHealth(row).label}
                   />
                   <span className="text-2xs text-(--color-text-muted) tabular-nums">
-                    {row.stats.activeRooms} rooms · {fmtMoney(row.stats.potentialRent)}/mo
+                    {row.stats.activeRooms} rooms · {formatCurrency(row.stats.potentialRent)}/mo
                   </span>
                 </div>
                 <div className="flex items-center gap-1 pt-1">

@@ -30,6 +30,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TextSkeleton } from '@/components/ui/Skeleton';
 import { Timeline } from '@/components/ui/Timeline';
 
+import { formatDateTime } from '@/lib/format';
 // -- Shapes -------------------------------------------------------------
 // Every field below is read out of the API response, never invented:
 //   GET /washing-machines/:id      apps/api/src/routes/washingMachines.ts:199-216
@@ -104,19 +105,6 @@ function floorName(machine: MachineDetail): string {
   if (machine.floorLabel) return machine.floorLabel;
   if (machine.floorNumber != null) return `Floor ${machine.floorNumber}`;
   return 'No floor';
-}
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return 'Not recorded';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Not recorded';
-  return date.toLocaleString(getActiveRegionalProfile().locale, {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 /** A string field of the audit details, read without trusting its type. */
@@ -421,8 +409,14 @@ export default function WashingMachineDetailPage() {
                       />
                     }
                   />
-                  <DetailRow label="Last used" value={formatDateTime(machine.lastUsedAt)} />
-                  <DetailRow label="Registered" value={formatDateTime(machine.createdAt)} />
+                  <DetailRow
+                    label="Last used"
+                    value={formatDateTime(machine.lastUsedAt, { fallback: 'Not recorded' })}
+                  />
+                  <DetailRow
+                    label="Registered"
+                    value={formatDateTime(machine.createdAt, { fallback: 'Not recorded' })}
+                  />
                 </DetailList>
                 <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
                   A resident chooses the length of a claim between {TIMER_MIN} and {TIMER_MAX}{' '}
@@ -451,7 +445,10 @@ export default function WashingMachineDetailPage() {
                       }
                     />
                     <DetailRow label="Room" value={machine.currentUser.room ?? 'Not recorded'} />
-                    <DetailRow label="Claimed at" value={formatDateTime(machine.claimedAt)} />
+                    <DetailRow
+                      label="Claimed at"
+                      value={formatDateTime(machine.claimedAt, { fallback: 'Not recorded' })}
+                    />
                     <DetailRow
                       label="Held until"
                       value={
@@ -578,7 +575,8 @@ export default function WashingMachineDetailPage() {
                   </p>
                   <p className="text-2xs mt-1 font-medium text-(--color-text-muted)">
                     {machine.currentUser
-                      ? 'Claimed at ' + formatDateTime(machine.claimedAt)
+                      ? 'Claimed at ' +
+                        formatDateTime(machine.claimedAt, { fallback: 'Not recorded' })
                       : 'A resident of the floor claims it from their own machine list.'}
                   </p>
                 </div>
@@ -654,8 +652,14 @@ export default function WashingMachineDetailPage() {
                   }
                 />
                 <DetailRow label="Default hold" value={`${machine.timerDuration ?? 0} min`} />
-                <DetailRow label="Last used" value={formatDateTime(machine.lastUsedAt)} />
-                <DetailRow label="Registered" value={formatDateTime(machine.createdAt)} />
+                <DetailRow
+                  label="Last used"
+                  value={formatDateTime(machine.lastUsedAt, { fallback: 'Not recorded' })}
+                />
+                <DetailRow
+                  label="Registered"
+                  value={formatDateTime(machine.createdAt, { fallback: 'Not recorded' })}
+                />
               </DetailList>
             </DetailCard>
 
@@ -668,7 +672,7 @@ export default function WashingMachineDetailPage() {
             ) : null}
 
             <p className="text-right text-xs font-semibold text-(--color-text-muted)">
-              Last used: {formatDateTime(machine.lastUsedAt)}
+              Last used: {formatDateTime(machine.lastUsedAt, { fallback: 'Not recorded' })}
             </p>
           </div>
         </ContentFrame>

@@ -35,7 +35,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { clsx } from 'clsx';
-import { formatMonthLabel, formatCurrency } from '@/lib/format';
+import { formatCurrency, formatMonthLabel, formatDate } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -139,21 +139,6 @@ const BILL_KEY = (id: string) => ['electricity', id] as const;
 const ELECTRICITY_PREFIX = ['electricity'] as const;
 
 // ── Helpers ────────────────────────────────────────────────────────────
-
-function fmtMoney(n: number): string {
-  return `${formatCurrency(n)}`;
-}
-
-function formatDate(value?: string): string {
-  if (!value) return 'Not reported';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return 'Not reported';
-  return parsed.toLocaleDateString(getActiveRegionalProfile().locale, {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-}
 
 function roomNumberOf(entry: RoomEntry): string {
   if (!entry.roomId || typeof entry.roomId === 'string') return 'Not reported';
@@ -457,7 +442,7 @@ export default function ElectricityBillDetailPage() {
       header: 'Room amount',
       accessor: (entry) => (
         <span className="font-semibold text-(--color-text-primary) tabular-nums">
-          {fmtMoney(entry.amount ?? 0)}
+          {formatCurrency(entry.amount ?? 0)}
         </span>
       ),
     },
@@ -508,7 +493,7 @@ export default function ElectricityBillDetailPage() {
       accessor: (invoice) =>
         invoice.electricityAmount > 0 ? (
           <span className="font-semibold text-(--color-brand-600) tabular-nums">
-            {fmtMoney(invoice.electricityAmount)}
+            {formatCurrency(invoice.electricityAmount)}
           </span>
         ) : (
           <span className="text-(--color-warning-700)">
@@ -532,7 +517,7 @@ export default function ElectricityBillDetailPage() {
       header: 'Invoice total',
       accessor: (invoice) => (
         <span className="font-semibold text-(--color-text-primary) tabular-nums">
-          {fmtMoney(invoice.totalAmount)}
+          {formatCurrency(invoice.totalAmount)}
         </span>
       ),
     },
@@ -544,7 +529,7 @@ export default function ElectricityBillDetailPage() {
     },
     {
       header: 'Due',
-      accessor: (invoice) => formatDate(invoice.dueDate),
+      accessor: (invoice) => formatDate(invoice.dueDate, { fallback: 'Not reported' }),
     },
   ];
 
@@ -615,9 +600,9 @@ export default function ElectricityBillDetailPage() {
                   The readings do not add up to the utility bill, so this bill cannot be finalized.
                 </p>
                 <p className="mt-1 text-xs font-medium text-(--color-warning-700)">
-                  The difference is {fmtMoney(Math.abs(variance ?? 0))}. Write the reason in the
-                  variance reason of the bill, or correct the readings, and the office can finalize
-                  it before finalizing.
+                  The difference is {formatCurrency(Math.abs(variance ?? 0))}. Write the reason in
+                  the variance reason of the bill, or correct the readings, and the office can
+                  finalize it before finalizing.
                 </p>
               </div>
             </div>
@@ -638,10 +623,12 @@ export default function ElectricityBillDetailPage() {
                         />
                       }
                     />
-                    <DetailRow label="Utility bill" value={fmtMoney(bill.totalBillAmount)} />
+                    <DetailRow label="Utility bill" value={formatCurrency(bill.totalBillAmount)} />
                     <DetailRow
                       label="Readings at the tariff"
-                      value={typeof roomTotal === 'number' ? fmtMoney(roomTotal) : 'Not reported'}
+                      value={
+                        typeof roomTotal === 'number' ? formatCurrency(roomTotal) : 'Not reported'
+                      }
                     />
                     <DetailRow
                       label="Difference"
@@ -655,7 +642,7 @@ export default function ElectricityBillDetailPage() {
                                 : 'text-(--color-success-700)',
                             )}
                           >
-                            {fmtMoney(variance)}
+                            {formatCurrency(variance)}
                           </span>
                         ) : (
                           'Not reported'
@@ -673,8 +660,14 @@ export default function ElectricityBillDetailPage() {
                             : 'Not distributed yet'
                       }
                     />
-                    <DetailRow label="Recorded" value={formatDate(bill.createdAt)} />
-                    <DetailRow label="Last change" value={formatDate(bill.updatedAt)} />
+                    <DetailRow
+                      label="Recorded"
+                      value={formatDate(bill.createdAt, { fallback: 'Not reported' })}
+                    />
+                    <DetailRow
+                      label="Last change"
+                      value={formatDate(bill.updatedAt, { fallback: 'Not reported' })}
+                    />
                   </DetailList>
                 </DetailCard>
 
@@ -768,7 +761,7 @@ export default function ElectricityBillDetailPage() {
                     Utility bill
                   </p>
                   <p className="font-display text-15 font-bold text-(--color-text-primary) tabular-nums">
-                    {fmtMoney(bill.totalBillAmount)}
+                    {formatCurrency(bill.totalBillAmount)}
                   </p>
                 </div>
                 <div className="rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) p-3">
@@ -776,7 +769,7 @@ export default function ElectricityBillDetailPage() {
                     Readings at the tariff
                   </p>
                   <p className="font-display text-15 font-bold text-(--color-text-primary) tabular-nums">
-                    {typeof roomTotal === 'number' ? fmtMoney(roomTotal) : 'Not reported'}
+                    {typeof roomTotal === 'number' ? formatCurrency(roomTotal) : 'Not reported'}
                   </p>
                 </div>
                 <div
@@ -796,7 +789,7 @@ export default function ElectricityBillDetailPage() {
                       hasVariance ? 'text-(--color-warning-800)' : 'text-(--color-success-700)',
                     )}
                   >
-                    {typeof variance === 'number' ? fmtMoney(variance) : 'Not reported'}
+                    {typeof variance === 'number' ? formatCurrency(variance) : 'Not reported'}
                   </p>
                 </div>
               </div>
@@ -810,7 +803,7 @@ export default function ElectricityBillDetailPage() {
                 {typeof variance !== 'number'
                   ? 'No difference was reported for this bill.'
                   : hasVariance
-                    ? `The readings do not add up to the utility bill: they are ${fmtMoney(
+                    ? `The readings do not add up to the utility bill: they are ${formatCurrency(
                         Math.abs(variance),
                       )} apart.`
                     : 'The readings add up to the utility bill.'}

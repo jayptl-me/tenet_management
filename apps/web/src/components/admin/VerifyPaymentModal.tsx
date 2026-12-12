@@ -36,10 +36,6 @@ export interface VerifyPaymentModalProps {
 
 // ── Component ──────────────────────────────────────────
 
-function fmtMoney(n: number): string {
-  return `${formatCurrency(n)}`;
-}
-
 function fmtDateTime(s?: string): string {
   if (!s) return '—';
   const d = new Date(s);
@@ -157,7 +153,7 @@ export function VerifyPaymentModal({
               <div className="flex items-center justify-between gap-3">
                 <dt className="font-medium text-(--color-text-muted)">Amount</dt>
                 <dd className="font-display text-base font-bold text-(--color-text-primary) tabular-nums">
-                  {fmtMoney(target.amount)}
+                  {formatCurrency(target.amount)}
                 </dd>
               </div>
               {target.utrNumber && (

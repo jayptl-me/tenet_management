@@ -1,7 +1,7 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useRouter } from 'next/navigation';
@@ -161,30 +161,6 @@ function eachDateInclusive(from: string, to: string): string[] {
   return dates;
 }
 
-function formatDate(value: string | null | undefined): string {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleDateString(getActiveRegionalProfile().locale, {
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-  });
-}
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleString(getActiveRegionalProfile().locale, {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 function formatShort(dateStr: string): string {
   const date = new Date(`${dateStr}T00:00:00.000Z`);
   if (Number.isNaN(date.getTime())) return dateStr;
@@ -202,11 +178,6 @@ function formatTime(value: string | null | undefined): string {
     hour: '2-digit',
     minute: '2-digit',
   });
-}
-
-function fmtMoney(value: number | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '-';
-  return `${formatCurrency(value)}`;
 }
 
 /** The attendance state of one day, as the operator reads it. */
@@ -356,7 +327,7 @@ export default function LeaveDetailPage() {
         setWriteResult(
           `Approved${
             res.data?.approvedByName ? ` by ${res.data.approvedByName}` : ''
-          }${res.data?.approvedAt ? ` on ${formatDate(res.data.approvedAt)}` : ''}; the days of the window are on leave on the attendance board, and the resident was notified.`,
+          }${res.data?.approvedAt ? ` on ${formatDate(res.data.approvedAt, { fallback: '-', localeOptions: { day: '2-digit', month: 'long', year: 'numeric' } })}` : ''}; the days of the window are on leave on the attendance board, and the resident was notified.`,
         );
       } else if (action === 'reject') {
         await api
@@ -540,7 +511,7 @@ export default function LeaveDetailPage() {
                     label="Rent of the record"
                     value={
                       tenant && typeof tenant.monthlyRent === 'number'
-                        ? `${fmtMoney(tenant.monthlyRent)}/mo`
+                        ? `${formatCurrency(tenant.monthlyRent, { fallback: '-' })}/mo`
                         : 'not reported'
                     }
                   />
@@ -598,7 +569,11 @@ export default function LeaveDetailPage() {
                       {notification.body ?? ''}
                     </p>
                     <p className="text-2xs mt-2 font-semibold text-(--color-text-muted)">
-                      Pushed {formatDateTime(notification.sentAt ?? notification.createdAt)} ·{' '}
+                      Pushed{' '}
+                      {formatDateTime(notification.sentAt ?? notification.createdAt, {
+                        fallback: '-',
+                      })}{' '}
+                      ·{' '}
                       {residentHasNotRead
                         ? 'the resident has not opened it yet'
                         : 'the resident has opened it'}
@@ -639,7 +614,7 @@ export default function LeaveDetailPage() {
                           {entry.action} · {entry.userId?.name ?? 'the office'}
                         </p>
                         <p className="text-2xs font-medium text-(--color-text-muted)">
-                          {formatDateTime(entry.timestamp)}
+                          {formatDateTime(entry.timestamp, { fallback: '-' })}
                         </p>
                       </li>
                     ))}
@@ -693,7 +668,10 @@ export default function LeaveDetailPage() {
                   <p className="text-sm leading-relaxed text-(--color-text-secondary)">
                     The office marked this request {status.replace(/_/g, ' ')}
                     {leave.approvedByName ? `, decided by ${leave.approvedByName}` : ''}
-                    {leave.approvedAt ? ` on ${formatDate(leave.approvedAt)}` : ''}.
+                    {leave.approvedAt
+                      ? ` on ${formatDate(leave.approvedAt, { fallback: '-', localeOptions: { day: '2-digit', month: 'long', year: 'numeric' } })}`
+                      : ''}
+                    .
                     {status === 'approved'
                       ? ` The days of the window now carry the on-leave state on the attendance board: ${markedOnLeave} day${
                           markedOnLeave === 1 ? '' : 's'
@@ -761,12 +739,30 @@ export default function LeaveDetailPage() {
 
             <DetailCard title="The leave" icon={<CalendarDays />}>
               <DetailList>
-                <DetailRow label="From" value={formatDate(from)} />
-                <DetailRow label="To" value={formatDate(to)} />
+                <DetailRow
+                  label="From"
+                  value={formatDate(from, {
+                    fallback: '-',
+                    localeOptions: { day: '2-digit', month: 'long', year: 'numeric' },
+                  })}
+                />
+                <DetailRow
+                  label="To"
+                  value={formatDate(to, {
+                    fallback: '-',
+                    localeOptions: { day: '2-digit', month: 'long', year: 'numeric' },
+                  })}
+                />
                 <DetailRow label="Days" value={`${days} day${days === 1 ? '' : 's'}`} />
                 <DetailRow label="Status" value={status.replace(/_/g, ' ')} />
-                <DetailRow label="Applied" value={`${formatDateTime(leave.createdAt)}`} />
-                <DetailRow label="Last change" value={`${formatDateTime(leave.updatedAt)}`} />
+                <DetailRow
+                  label="Applied"
+                  value={`${formatDateTime(leave.createdAt, { fallback: '-' })}`}
+                />
+                <DetailRow
+                  label="Last change"
+                  value={`${formatDateTime(leave.updatedAt, { fallback: '-' })}`}
+                />
               </DetailList>
               <p className="mt-3 text-sm leading-relaxed text-(--color-text-secondary)">
                 <span className="text-2xs font-bold tracking-wider text-(--color-text-muted) uppercase">

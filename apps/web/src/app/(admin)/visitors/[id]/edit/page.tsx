@@ -36,6 +36,7 @@ import { FormCard } from '@/components/ui/FormCard';
 import { FormActions } from '@/components/ui/FormActions';
 import { FormSection, FormGrid } from '@/components/ui/FormSection';
 
+import { formatDateTime } from '@/lib/format';
 const PURPOSE_OPTIONS = [
   'Family Visit',
   'Friend Visit',
@@ -72,18 +73,6 @@ interface VisitorRecord {
     user?: { name?: string; phone?: string };
     room?: { _id?: string; roomNumber?: string; floor?: { label?: string } };
   };
-}
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return '—';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return '—';
-  return parsed.toLocaleString(getActiveRegionalProfile().locale, {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 function arrivalSummary(value: string): { label: string; detail: string; isPast: boolean } | null {
@@ -382,7 +371,15 @@ export default function EditVisitorPage() {
                     </span>
                     {changed && (
                       <span className="mt-1 block text-xs font-semibold text-(--color-brand-700)">
-                        Previously {formatDateTime(originalArrival)}
+                        Previously{' '}
+                        {formatDateTime(originalArrival, {
+                          localeOptions: {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          },
+                        })}
                       </span>
                     )}
                   </span>

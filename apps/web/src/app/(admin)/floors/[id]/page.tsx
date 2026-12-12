@@ -1,7 +1,6 @@
 'use client';
 
-import { getActiveRegionalProfile } from '@/lib/regional';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 import { useCallback, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -124,21 +123,6 @@ interface AuditEntry {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
-
-function fmtMoney(n: number): string {
-  return `${formatCurrency(n)}`;
-}
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return 'not reported';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return 'not reported';
-  return parsed.toLocaleDateString(getActiveRegionalProfile().locale, {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-}
 
 /** The label of an amenity key, when the app config does not carry one. */
 function amenityLabel(key: string): string {
@@ -514,9 +498,12 @@ export default function FloorDetailPage() {
                   />
                   <DetailRow
                     label="Floor rent /mo"
-                    value={`${fmtMoney(stats?.potentialRent ?? 0)} · ${stats?.rentBedCount ?? bedsOfActiveRooms.length} bed rents at full occupancy`}
+                    value={`${formatCurrency(stats?.potentialRent ?? 0)} · ${stats?.rentBedCount ?? bedsOfActiveRooms.length} bed rents at full occupancy`}
                   />
-                  <DetailRow label="Created" value={formatDate(floor.createdAt)} />
+                  <DetailRow
+                    label="Created"
+                    value={formatDate(floor.createdAt, { fallback: 'not reported' })}
+                  />
                 </DetailList>
               </DetailCard>
 
@@ -681,7 +668,7 @@ export default function FloorDetailPage() {
                               <p className="text-2xs mt-0.5 font-medium text-(--color-text-muted)">
                                 <span className="block">{room.sharingType} sharing</span>
                                 <span className="block font-mono text-(--color-text-secondary)">
-                                  Bed rent {fmtMoney(room.monthlyRent)}/mo
+                                  Bed rent {formatCurrency(room.monthlyRent)}/mo
                                 </span>
                               </p>
                             </div>
@@ -871,7 +858,7 @@ export default function FloorDetailPage() {
                           {entry.action}
                         </span>
                         <span className="text-2xs font-medium text-(--color-text-muted)">
-                          {formatDate(entry.timestamp)}
+                          {formatDate(entry.timestamp, { fallback: 'not reported' })}
                           {entry.userId?.name ? ` · ${entry.userId.name}` : ''}
                         </span>
                       </div>

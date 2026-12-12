@@ -137,10 +137,6 @@ interface FloorRow {
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-function fmtMoney(n: number): string {
-  return `${formatCurrency(n)}`;
-}
-
 /** The beds of one room, in the order the office holds them. */
 function bedsOf(room: RoomRow): RoomBed[] {
   return room.beds ?? [];
@@ -617,7 +613,7 @@ function RoomsContent() {
             {row.roomNumber}
           </Link>
           <div className="text-2xs text-(--color-text-muted)">
-            {row.sharingType} sharing · bed rent {fmtMoney(row.monthlyRent)}/mo
+            {row.sharingType} sharing · bed rent {formatCurrency(row.monthlyRent)}/mo
           </div>
         </div>
       ),
@@ -829,7 +825,7 @@ function RoomsContent() {
             },
             {
               label: 'Bed-rent total /mo',
-              value: stats ? fmtMoney(stats.potentialRent) : '-',
+              value: stats ? formatCurrency(stats.potentialRent) : '-',
               hint: stats ? 'standard bed rent × beds, in service' : 'not reported',
               tone: 'default',
             },
@@ -1143,7 +1139,7 @@ function RoomsContent() {
                 <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
                   <span>{row.floor?.label ?? 'No floor'}</span>
                   <span>{row.sharingType} Sharing</span>
-                  <span>bed rent {fmtMoney(row.monthlyRent)}/mo</span>
+                  <span>bed rent {formatCurrency(row.monthlyRent)}/mo</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <BedMap beds={bedsOf(row)} />

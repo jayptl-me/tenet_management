@@ -1,6 +1,5 @@
 'use client';
 
-import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -35,6 +34,7 @@ import { TableActions } from '@/components/ui/TableActions';
 import { Textarea } from '@/components/ui/Textarea';
 import { tenantLabel } from '@/lib/resource-select-presets';
 
+import { formatDate } from '@/lib/format';
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET  /leaves             apps/api/src/routes/leaves.ts:329-411
@@ -132,17 +132,6 @@ function inclusiveDays(from: string, to: string): number {
   return Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
 }
 
-function formatDate(value: string | null | undefined): string {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleDateString(getActiveRegionalProfile().locale, {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
 function residentName(row: LeaveRow): string {
   return row.tenant?.user?.name ?? 'Unknown resident';
 }
@@ -198,7 +187,7 @@ function LeaveQueueCard({ leave, onDecided }: QueueCardProps) {
         onDecided(
           `Approved. The office set the status to approved${
             res.data?.approvedByName ? ` by ${res.data.approvedByName}` : ''
-          }${res.data?.approvedAt ? ` on ${formatDate(res.data.approvedAt)}` : ''}, marked the days of the window on the attendance board and pushed a service_update notification to the resident. The rent is untouched: the monthly bill is raised from the resident's own record.`,
+          }${res.data?.approvedAt ? ` on ${formatDate(res.data.approvedAt, { fallback: '-' })}` : ''}, marked the days of the window on the attendance board and pushed a service_update notification to the resident. The rent is untouched: the monthly bill is raised from the resident's own record.`,
         );
       } else if (action === 'reject') {
         const res = await api
@@ -206,7 +195,9 @@ function LeaveQueueCard({ leave, onDecided }: QueueCardProps) {
           .json<{ success: boolean; data: LeaveRow }>();
         onDecided(
           `Rejected. The office set the status to rejected and kept the reason in the office notes, and pushed a service_update notification to the resident: the reason travels in the body of that message, because the portal card does not show the office notes.${
-            res.data?.approvedAt ? ` Decided on ${formatDate(res.data.approvedAt)}.` : ''
+            res.data?.approvedAt
+              ? ` Decided on ${formatDate(res.data.approvedAt, { fallback: '-' })}.`
+              : ''
           }`,
         );
       } else {
@@ -236,7 +227,7 @@ function LeaveQueueCard({ leave, onDecided }: QueueCardProps) {
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge variant={statusToVariant('pending')} label="Waiting" />
             <span className="text-2xs font-semibold text-(--color-text-muted)">
-              applied {formatDate(leave.createdAt)}
+              applied {formatDate(leave.createdAt, { fallback: '-' })}
             </span>
           </div>
           <h3 className="font-display text-15 mt-1.5 font-bold tracking-tight text-(--color-text-primary)">
@@ -257,7 +248,7 @@ function LeaveQueueCard({ leave, onDecided }: QueueCardProps) {
         </div>
         <div className="text-right">
           <p className="font-display text-15 font-bold text-(--color-text-primary)">
-            {formatDate(from)} - {formatDate(to)}
+            {formatDate(from, { fallback: '-' })} - {formatDate(to, { fallback: '-' })}
           </p>
           <p className="text-2xs font-semibold text-(--color-text-muted)">
             {days} day{days === 1 ? '' : 's'}
@@ -730,7 +721,8 @@ function LeavesContent() {
       accessor: (row) => (
         <div>
           <div className="font-semibold text-(--color-text-primary)">
-            {formatDate(fromOf(row))} - {formatDate(toOf(row))}
+            {formatDate(fromOf(row), { fallback: '-' })} -{' '}
+            {formatDate(toOf(row), { fallback: '-' })}
           </div>
           <div className="text-2xs text-(--color-text-muted)">
             {inclusiveDays(fromOf(row), toOf(row))} day
@@ -755,7 +747,7 @@ function LeavesContent() {
             {row.approvedByName ?? 'Not decided'}
           </div>
           <div className="text-2xs text-(--color-text-muted)">
-            {row.approvedAt ? formatDate(row.approvedAt) : ''}
+            {row.approvedAt ? formatDate(row.approvedAt, { fallback: '-' }) : ''}
           </div>
           {row.adminNotes ? (
             <div className="text-2xs text-(--color-text-secondary)">{row.adminNotes}</div>
@@ -1011,7 +1003,8 @@ function LeavesContent() {
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-xs text-(--color-text-muted)">
                   <span>
-                    {formatDate(fromOf(row))} - {formatDate(toOf(row))}
+                    {formatDate(fromOf(row), { fallback: '-' })} -{' '}
+                    {formatDate(toOf(row), { fallback: '-' })}
                   </span>
                   <span>{residentPlace(row)}</span>
                 </div>

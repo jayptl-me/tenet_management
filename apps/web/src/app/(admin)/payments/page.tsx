@@ -121,11 +121,6 @@ const TYPE_VALUES = TYPE_FILTERS.map((option) => option.value);
 /** The status keys the count strip reads, the empty key first (the whole set). */
 const COUNT_KEYS = ['', ...STATUS_FILTERS] as const;
 
-function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return formatCurrency(0);
-  return `${formatCurrency(n)}`;
-}
-
 function fmtCompact(n: number): string {
   return formatCompactCurrency(n);
 }
@@ -568,7 +563,7 @@ function PaymentsContent() {
       header: 'Amount',
       accessor: (row) => (
         <span className="font-semibold text-(--color-text-primary) tabular-nums">
-          {fmtMoney(row.amount)}
+          {formatCurrency(row.amount)}
         </span>
       ),
     },
@@ -706,7 +701,7 @@ function PaymentsContent() {
         metrics={[
           {
             label: `Collected · ${formatMonthLabel(summary?.month ?? summaryMonth)}`,
-            value: fmtMoney(summary?.collected ?? 0),
+            value: formatCurrency(summary?.collected ?? 0),
             hint: summary
               ? `${delta(summary.collected, prevSummary?.collected).label}${moneyScopeNote}`
               : undefined,
@@ -715,14 +710,14 @@ function PaymentsContent() {
           },
           {
             label: `Expected · ${formatMonthLabel(summary?.month ?? summaryMonth)}`,
-            value: fmtMoney(summary?.expected ?? 0),
+            value: formatCurrency(summary?.expected ?? 0),
             hint: summary ? delta(summary.expected, prevSummary?.expected).label : undefined,
             icon: summary ? deltaIcon(summary.expected, prevSummary?.expected) : undefined,
             tone: 'brand',
           },
           {
             label: `Pending · ${formatMonthLabel(summary?.month ?? summaryMonth)}`,
-            value: fmtMoney(summary?.pending ?? 0),
+            value: formatCurrency(summary?.pending ?? 0),
             hint:
               summary && summary.expected > 0
                 ? `${Math.max(0, Math.round((1 - summary.collected / summary.expected) * 100))}% uncollected`
@@ -917,7 +912,7 @@ function PaymentsContent() {
                   </div>
                   <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
                     <span className="font-semibold text-(--color-text-primary)">
-                      {fmtMoney(row.amount)}
+                      {formatCurrency(row.amount)}
                     </span>
                     <span className="capitalize">
                       {row.method ? row.method.replace(/_/g, ' ') : 'N/A'}

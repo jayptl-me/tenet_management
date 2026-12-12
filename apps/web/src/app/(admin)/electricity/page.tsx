@@ -29,7 +29,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { TableActions } from '@/components/ui/TableActions';
 import { clsx } from 'clsx';
-import { formatMonthLabel, formatCurrency } from '@/lib/format';
+import { formatCurrency, formatMonthLabel } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -129,10 +129,6 @@ const EMPTY_BILLS: ElectricityBillRow[] = [];
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-function fmtMoney(n: number): string {
-  return `${formatCurrency(n)}`;
-}
-
 /**
  * The state of a bill, drawn as the progression it is.
  *
@@ -205,7 +201,7 @@ function ReconcilesCell({ bill }: { bill: ElectricityBillRow }) {
   return (
     <span>
       <span className="font-semibold text-(--color-warning-700)">
-        No: {fmtMoney(variance)} apart
+        No: {formatCurrency(variance)} apart
       </span>
       {bill.varianceReason ? (
         <span className="text-2xs block max-w-50 truncate text-(--color-text-muted)">
@@ -270,7 +266,7 @@ function ShareCell({
           onClick={(event) => event.stopPropagation()}
           className="block truncate text-(--color-brand-600) hover:underline"
         >
-          {invoice.tenantName}: {fmtMoney(invoice.electricityAmount)}
+          {invoice.tenantName}: {formatCurrency(invoice.electricityAmount)}
         </Link>
       ))}
       {charged.length > 2 && (
@@ -474,7 +470,7 @@ function ElectricityContent() {
       header: 'Bill total',
       accessor: (row) => (
         <span className="font-semibold text-(--color-text-primary) tabular-nums">
-          {fmtMoney(row.totalBillAmount)}
+          {formatCurrency(row.totalBillAmount)}
         </span>
       ),
     },
@@ -483,7 +479,7 @@ function ElectricityContent() {
       accessor: (row) =>
         typeof row.computedRoomTotal === 'number' ? (
           <span className="font-semibold text-(--color-text-primary) tabular-nums">
-            {fmtMoney(row.computedRoomTotal)}
+            {formatCurrency(row.computedRoomTotal)}
           </span>
         ) : (
           <span className="text-(--color-text-muted)">Not reported</span>
@@ -680,12 +676,12 @@ function ElectricityContent() {
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-(--color-text-muted)">
                   <span className="font-semibold text-(--color-text-primary)">
-                    {fmtMoney(row.totalBillAmount)}
+                    {formatCurrency(row.totalBillAmount)}
                   </span>
                   <span>{row.roomEntries?.length ?? 0} room(s)</span>
                   <span>
                     {typeof row.variance === 'number' && Math.abs(row.variance) > 0.5
-                      ? `does not add up: ${fmtMoney(row.variance)} apart`
+                      ? `does not add up: ${formatCurrency(row.variance)} apart`
                       : 'the readings add up'}
                   </span>
                 </div>

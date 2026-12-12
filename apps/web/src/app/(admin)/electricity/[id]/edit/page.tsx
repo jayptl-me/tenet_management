@@ -81,10 +81,6 @@ interface ElectricityBillData {
 const BILL_KEY = (id: string) => ['electricity', id] as const;
 const ELECTRICITY_PREFIX = ['electricity'] as const;
 
-function fmtMoney(n: number): string {
-  return `${formatCurrency(n)}`;
-}
-
 // ── Component ──────────────────────────────────────────────────────────
 
 export default function EditElectricityPage() {
@@ -202,7 +198,7 @@ export default function EditElectricityPage() {
     const diff = Math.abs(data.totalBillAmount - roomSum);
     if (diff > RECONCILE_BLOCK_THRESHOLD) {
       setSubmitError(
-        `Room amounts (${fmtMoney(roomSum)}) and total bill (${fmtMoney(data.totalBillAmount)}) differ by ${fmtMoney(diff)}. Fix the readings or total before saving.`,
+        `Room amounts (${formatCurrency(roomSum)}) and total bill (${formatCurrency(data.totalBillAmount)}) differ by ${formatCurrency(diff)}. Fix the readings or total before saving.`,
       );
       return;
     }
@@ -468,7 +464,7 @@ export default function EditElectricityPage() {
                             <span>
                               Amount:{' '}
                               <strong className="font-mono text-(--color-text-primary)">
-                                {fmtMoney(amount)}
+                                {formatCurrency(amount)}
                               </strong>
                             </span>
                           </div>
@@ -516,13 +512,13 @@ export default function EditElectricityPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-(--color-text-muted)">Utility bill</span>
                   <span className="font-semibold text-(--color-text-primary) tabular-nums">
-                    {fmtMoney(billTotal)}
+                    {formatCurrency(billTotal)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-(--color-text-muted)">Readings at the tariff</span>
                   <span className="font-semibold text-(--color-text-primary) tabular-nums">
-                    {fmtMoney(readingsTotal)}
+                    {formatCurrency(readingsTotal)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between border-t border-(--border-color) pt-2">
@@ -537,7 +533,7 @@ export default function EditElectricityPage() {
                           : 'text-(--color-warning-700)',
                     )}
                   >
-                    {fmtMoney(reconcileDiff)}
+                    {formatCurrency(reconcileDiff)}
                   </span>
                 </div>
               </div>
