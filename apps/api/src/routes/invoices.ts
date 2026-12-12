@@ -7,6 +7,7 @@ import React from 'react';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import { SAFE_TENANT_POPULATE_SELECT } from '../lib/safe-tenant-populate.js';
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';
@@ -254,6 +255,7 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
       .limit(limit)
       .populate({
         path: 'tenantId',
+        select: SAFE_TENANT_POPULATE_SELECT,
         populate: [
           { path: 'userId', select: 'name email phone' },
           {
@@ -360,7 +362,7 @@ invoices.get('/my', authGuard, tenantOnly, async (c) => {
   const tenant = tenantRaw as Record<string, unknown>;
   const data = (await (Invoice.find(safeFilter({ tenantId: tenant._id, status: { $ne: 'draft' } }))
     .sort({ month: -1 } as Record<string, -1>)
-    .populate('tenantId')
+    .populate('tenantId', SAFE_TENANT_POPULATE_SELECT)
     .lean() as unknown)) as Array<Record<string, unknown>>;
 
   // Same money fields as the admin list: the resident sees the real balance,
@@ -556,6 +558,7 @@ invoices.get('/:id', authGuard, async (c) => {
   const invoiceRaw = await (Invoice.findById(id)
     .populate({
       path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
       populate: [
         { path: 'userId', select: 'name email phone' },
         {
@@ -961,6 +964,7 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
   const populated = await Invoice.findById(id)
     .populate({
       path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
       populate: [
         { path: 'userId', select: 'name email phone' },
         { path: 'roomId', select: 'roomNumber floorId' },
@@ -993,6 +997,7 @@ invoices.get('/:id/pdf', authGuard, async (c) => {
   const invoiceRaw = await (Invoice.findById(id)
     .populate({
       path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
       populate: [
         { path: 'userId', select: 'name email phone' },
         {
