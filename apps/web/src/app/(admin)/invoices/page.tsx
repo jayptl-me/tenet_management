@@ -1,5 +1,7 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { formatCurrency, formatCompactCurrency } from '@/lib/format';
 import { useCallback, useMemo, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -123,8 +125,8 @@ const AGING_LABELS: Record<string, string> = {
 };
 
 function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return '₹0';
-  return `₹${n.toLocaleString('en-IN')}`;
+  if (n == null) return formatCurrency(0);
+  return `${formatCurrency(n)}`;
 }
 
 /**
@@ -158,9 +160,7 @@ function InvoiceBalanceCell({ row }: { row: InvoiceRow }) {
 }
 
 function fmtCompact(n: number): string {
-  if (n >= 1_00_000) return `₹${(n / 1_00_000).toFixed(1)}L`;
-  if (n >= 1_000) return `₹${Math.round(n / 1_000)}K`;
-  return `₹${Math.round(n)}`;
+  return formatCompactCurrency(n);
 }
 
 function sanitizeCSVValue(val: unknown): string {
@@ -1137,11 +1137,14 @@ function InvoicesContent() {
 function invoiceMonthLabel(month: string | undefined): string {
   if (!month || !/^\d{4}-\d{2}$/.test(month)) return month ?? '-';
   const [year, mon] = month.split('-').map(Number);
-  return new Date(Date.UTC(year, mon - 1, 1)).toLocaleDateString('en-IN', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+  return new Date(Date.UTC(year, mon - 1, 1)).toLocaleDateString(
+    getActiveRegionalProfile().locale,
+    {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    },
+  );
 }
 
 export default function InvoicesPage() {

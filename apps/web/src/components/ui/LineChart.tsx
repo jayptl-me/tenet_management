@@ -4,12 +4,11 @@ import { useState, useId, useMemo, useEffect, useLayoutEffect, useRef } from 're
 import { chartTokens, chartTooltipClass } from '@/lib/chart-theme';
 import { ChartA11yFrame } from '@/components/ui/ChartA11yFrame';
 import { useChartKeyboardNav } from '@/components/ui/useChartKeyboardNav';
+import { formatCompactCurrency } from '@/lib/format';
 import { clsx } from 'clsx';
 
 function formatCurrencyLabel(n: number): string {
-  if (n >= 1_00_000) return `₹${(n / 1_00_000).toFixed(1)}L`;
-  if (n >= 1_000) return `₹${Math.round(n / 1_000)}K`;
-  return `₹${Math.round(n)}`;
+  return formatCompactCurrency(n);
 }
 
 /** Draw exactly through the measured points; a curve must not invent a peak or a dip. */
