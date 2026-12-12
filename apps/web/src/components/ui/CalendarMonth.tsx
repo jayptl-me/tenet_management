@@ -9,7 +9,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 // rules are the ones the date picker already shipped; the only change is that the caller now owns
 // what a pick means (close the popover, or keep it open while the time half is filled in).
 
-const MONTH_NAMES = [
+export const MONTH_NAMES = [
   'January',
   'February',
   'March',
@@ -135,6 +135,9 @@ export function CalendarMonth({
               type="button"
               disabled={Boolean(isDayDisabled)}
               onClick={() => onSelect(dateStr)}
+              aria-label={`${day} ${MONTH_NAMES[viewMonth]} ${viewYear}`}
+              aria-pressed={isSelected}
+              aria-current={isToday ? 'date' : undefined}
               className={clsx(
                 'control-press h-8 w-full rounded-[var(--radius-md)] text-xs font-medium transition-colors',
                 isSelected
