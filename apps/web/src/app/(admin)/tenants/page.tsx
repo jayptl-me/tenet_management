@@ -26,6 +26,7 @@ import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { useRouter } from 'next/navigation';
 
+import { formatCurrency } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /tenants                     apps/api/src/routes/tenants.ts:391-483
@@ -108,10 +109,6 @@ interface FloorRow {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
-
-function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
-}
 
 function formatDate(d: string | null | undefined): string {
   if (!d) return '—';
@@ -214,7 +211,7 @@ function DuesCell({
   if (dues.totalDue > 0) {
     return (
       <span className="font-semibold text-(--color-danger-700) tabular-nums">
-        {fmtMoney(dues.totalDue)}
+        {formatCurrency(dues.totalDue)}
       </span>
     );
   }
@@ -684,10 +681,10 @@ function TenantsContent() {
       accessor: (row) => (
         <div className="text-xs">
           <span className="block font-semibold text-(--color-text-primary) tabular-nums">
-            {fmtMoney(row.monthlyRent)}/mo
+            {formatCurrency(row.monthlyRent)}/mo
           </span>
           <span className="text-(--color-text-muted)">
-            deposit {fmtMoney(row.depositPaid)} held
+            deposit {formatCurrency(row.depositPaid)} held
           </span>
         </div>
       ),
@@ -887,7 +884,7 @@ function TenantsContent() {
               <span>
                 Room {row.room?.roomNumber ?? '—'} · Bed {row.bedId}
               </span>
-              <span>{fmtMoney(row.monthlyRent)}/mo</span>
+              <span>{formatCurrency(row.monthlyRent)}/mo</span>
               <span>
                 <DuesCell
                   row={row}

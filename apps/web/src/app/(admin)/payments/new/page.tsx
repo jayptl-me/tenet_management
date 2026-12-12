@@ -21,7 +21,7 @@ import {
   FilePlus2,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { formatMonthLabel } from '@/lib/format';
+import { formatCurrency, formatMonthLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { Input } from '@/components/ui/Input';
@@ -149,11 +149,6 @@ function nowLocalDatetime(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return '₹0';
-  return `₹${n.toLocaleString('en-IN')}`;
 }
 
 const TENANT_KEY = (tenantId: string) => ['tenants', tenantId] as const;
@@ -385,7 +380,7 @@ function NewPaymentForm() {
       const freshBalance = typeof freshMoney?.balance === 'number' ? freshMoney.balance : null;
       if (freshBalance != null && data.amount > freshBalance + 0.001) {
         setSubmitError(
-          `The office now reports ${fmtMoney(freshBalance)} due on this invoice, so ${fmtMoney(data.amount)} would be refused. Record ${fmtMoney(freshBalance)} or less.`,
+          `The office now reports ${formatCurrency(freshBalance)} due on this invoice, so ${formatCurrency(data.amount)} would be refused. Record ${formatCurrency(freshBalance)} or less.`,
         );
         return;
       }
@@ -547,7 +542,7 @@ function NewPaymentForm() {
                     <span className="text-xs font-semibold text-(--color-text-muted)">
                       Rent:{' '}
                       <strong className="text-(--color-text-primary)">
-                        {fmtMoney(tenantProfile.monthlyRent)}/mo
+                        {formatCurrency(tenantProfile.monthlyRent)}/mo
                       </strong>
                     </span>
                   </div>
@@ -555,7 +550,7 @@ function NewPaymentForm() {
                     <div>
                       <span className="text-2xs block text-(--color-text-muted)">Deposit Held</span>
                       <span className="font-bold text-(--color-text-primary) tabular-nums">
-                        {fmtMoney(tenantProfile.depositPaid)}
+                        {formatCurrency(tenantProfile.depositPaid)}
                       </span>
                     </div>
                     <div>
@@ -570,7 +565,7 @@ function NewPaymentForm() {
                             : 'text-(--color-success-600)',
                         )}
                       >
-                        {fmtMoney(tenantDues?.totalDue ?? 0)}
+                        {formatCurrency(tenantDues?.totalDue ?? 0)}
                       </span>
                     </div>
                     <div>
@@ -667,22 +662,22 @@ function NewPaymentForm() {
                             </span>
                             <span className="text-sm font-bold text-(--color-danger-700) tabular-nums">
                               {bal != null ? (
-                                `${fmtMoney(bal)} due`
+                                `${formatCurrency(bal)} due`
                               ) : (
                                 <span className="text-(--color-text-muted)">
-                                  {fmtMoney(inv.totalAmount)} invoiced
+                                  {formatCurrency(inv.totalAmount)} invoiced
                                 </span>
                               )}
                             </span>
                           </div>
                           <div className="text-2xs mt-1 flex items-center justify-between text-(--color-text-muted)">
                             {bal != null ? (
-                              <span>Total: {fmtMoney(inv.totalAmount)}</span>
+                              <span>Total: {formatCurrency(inv.totalAmount)}</span>
                             ) : (
                               <span>Balance not reported</span>
                             )}
                             {typeof inv.paidAmount === 'number' ? (
-                              <span>Paid: {fmtMoney(inv.paidAmount)}</span>
+                              <span>Paid: {formatCurrency(inv.paidAmount)}</span>
                             ) : null}
                           </div>
                         </button>
@@ -708,7 +703,7 @@ function NewPaymentForm() {
                     step="0.01"
                     error={
                       overpay && balance != null
-                        ? `The office reports a balance of ${fmtMoney(balance)} for this invoice, so this amount would be rejected. Record ${fmtMoney(balance)} or less.`
+                        ? `The office reports a balance of ${formatCurrency(balance)} for this invoice, so this amount would be rejected. Record ${formatCurrency(balance)} or less.`
                         : err.amount?.message
                     }
                     leftIcon={<Banknote className="h-4 w-4" />}
@@ -742,7 +737,7 @@ function NewPaymentForm() {
                               : 'border-(--border-color) bg-(--color-field-bg) text-(--color-text-secondary) hover:border-(--color-brand-300)',
                           )}
                         >
-                          {q.label} ({fmtMoney(q.value)})
+                          {q.label} ({formatCurrency(q.value)})
                         </button>
                       ))}
                     </div>
@@ -871,12 +866,14 @@ function NewPaymentForm() {
                   <div className="space-y-1 border-t border-(--border-color) pt-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-(--color-text-muted)">Invoice Total</span>
-                      <span className="tabular-nums">{fmtMoney(selectedInvoice.totalAmount)}</span>
+                      <span className="tabular-nums">
+                        {formatCurrency(selectedInvoice.totalAmount)}
+                      </span>
                     </div>
                     {typeof paidAmount === 'number' ? (
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-(--color-text-muted)">Already Paid</span>
-                        <span className="tabular-nums">{fmtMoney(paidAmount)}</span>
+                        <span className="tabular-nums">{formatCurrency(paidAmount)}</span>
                       </div>
                     ) : null}
                   </div>
@@ -885,7 +882,7 @@ function NewPaymentForm() {
                       Balance reported now
                     </span>
                     <span className="font-display text-base font-bold text-(--color-danger-700) tabular-nums">
-                      {balance != null ? fmtMoney(balance) : 'Not reported'}
+                      {balance != null ? formatCurrency(balance) : 'Not reported'}
                     </span>
                   </div>
                 </div>
@@ -896,7 +893,7 @@ function NewPaymentForm() {
                       This Payment
                     </span>
                     <span className="font-display text-lg font-bold text-(--color-success-800) tabular-nums">
-                      {fmtMoney(Number(amount) || 0)}
+                      {formatCurrency(Number(amount) || 0)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between border-t border-(--color-success-200) pt-1 text-xs">
@@ -904,7 +901,9 @@ function NewPaymentForm() {
                       Projected balance after, from the balance reported now
                     </span>
                     <span className="font-bold text-(--color-success-900) tabular-nums">
-                      {remainingAfter == null ? 'Needs server balance' : fmtMoney(remainingAfter)}
+                      {remainingAfter == null
+                        ? 'Needs server balance'
+                        : formatCurrency(remainingAfter)}
                     </span>
                   </div>
                 </div>
@@ -921,7 +920,7 @@ function NewPaymentForm() {
                       Projection from the balance reported now:{' '}
                       {remainingAfter === 0
                         ? 'this amount would settle the invoice'
-                        : `${fmtMoney(remainingAfter)} would still be due`}
+                        : `${formatCurrency(remainingAfter)} would still be due`}
                       . The server updates the invoice status when the payment is saved.
                     </>
                   )}

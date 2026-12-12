@@ -35,6 +35,7 @@ import { FloorServiceGrid } from '@/components/ui/FloorServiceGrid';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Input } from '@/components/ui/Input';
 
+import { formatCurrency } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /rooms/:id          apps/api/src/routes/rooms.ts:368-415
@@ -90,11 +91,6 @@ interface AuditEntry {
 
 /** The bed letters the office uses, in the order it uses them. */
 const BED_IDS = ['A', 'B', 'C', 'D'] as const;
-
-function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return 'not reported';
-  return `₹${n.toLocaleString('en-IN')}`;
-}
 
 function formatDate(d: string | null | undefined): string {
   if (!d) return 'unknown';
@@ -165,7 +161,7 @@ function auditSummary(entry: AuditEntry): string {
     const sharing = typeof details.sharingType === 'number' ? details.sharingType : null;
     const rent = typeof details.monthlyRent === 'number' ? details.monthlyRent : null;
     return `The room was created${sharing !== null ? ` as a ${sharing} sharing room` : ''}${
-      rent !== null ? ` with a rent of ${fmtMoney(rent)}` : ''
+      rent !== null ? ` with a rent of ${formatCurrency(rent, { fallback: 'not reported' })}` : ''
     }.`;
   }
   if (entry.action === 'delete') {
@@ -501,7 +497,10 @@ export default function RoomDetailPage() {
                     }
                   />
                   <DetailRow label="Sharing type" value={`${room.sharingType} sharing`} />
-                  <DetailRow label="Standard bed rent" value={`${fmtMoney(room.monthlyRent)}/mo`} />
+                  <DetailRow
+                    label="Standard bed rent"
+                    value={`${formatCurrency(room.monthlyRent, { fallback: 'not reported' })}/mo`}
+                  />
                   <DetailRow
                     label="Beds taken"
                     value={`${occupiedBeds.length} of ${beds.length}`}
@@ -705,7 +704,7 @@ export default function RoomDetailPage() {
                           )}
                           <p className="text-2xs font-medium text-(--color-text-muted)">
                             {resident
-                              ? `In this room since ${formatDate(resident.moveInDate)} · the rent on their record is ${fmtMoney(resident.monthlyRent)}/mo`
+                              ? `In this room since ${formatDate(resident.moveInDate)} · the rent on their record is ${formatCurrency(resident.monthlyRent, { fallback: 'not reported' })}/mo`
                               : 'The resident record was not found for this bed. The reconcile on the rooms list reports that as an orphan.'}
                           </p>
                         </div>

@@ -4,6 +4,7 @@ import { clsx } from 'clsx';
 import { Button } from '@/components/ui/Button';
 import { surfaceCardClass } from '@/lib/field-styles';
 
+import { formatCurrency } from '@/lib/format';
 // ── Types ──────────────────────────────────────────────
 
 export interface ReceiptLine {
@@ -84,15 +85,6 @@ export interface PaymentReceiptContent {
   lines: ReceiptLine[];
   notes?: string;
   footerNote: string;
-}
-
-function formatCurrency(amount: number | null | undefined): string {
-  if (amount == null) return '₹0';
-  try {
-    return '₹' + amount.toLocaleString('en-IN');
-  } catch {
-    return '₹' + amount;
-  }
 }
 
 function formatMethod(method: string): string {

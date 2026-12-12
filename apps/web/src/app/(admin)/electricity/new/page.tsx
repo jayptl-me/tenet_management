@@ -35,6 +35,7 @@ import { roomLabel } from '@/lib/resource-select-presets';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
 
+import { formatCurrency } from '@/lib/format';
 /**
  * The office refuses a bill whose room amounts and total are more than this
  * apart (apps/api/src/routes/electricity.ts:68-85). The form keeps the same
@@ -86,10 +87,6 @@ const ROOMS_KEY = ['rooms', 'list'] as const;
 function currentMonth(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
 }
 
 // ── Component ──────────────────────────────────────────────────────────
@@ -227,7 +224,7 @@ export default function NewElectricityPage() {
     const diff = Math.abs(data.totalBillAmount - roomSum);
     if (diff > RECONCILE_BLOCK_THRESHOLD) {
       setSubmitError(
-        `Room amounts (${fmtMoney(roomSum)}) and total bill (${fmtMoney(data.totalBillAmount)}) differ by ${fmtMoney(diff)}. Fix the readings or total before saving.`,
+        `Room amounts (${formatCurrency(roomSum)}) and total bill (${formatCurrency(data.totalBillAmount)}) differ by ${formatCurrency(diff)}. Fix the readings or total before saving.`,
       );
       return;
     }
@@ -500,7 +497,7 @@ export default function NewElectricityPage() {
                           <span>
                             Amount:{' '}
                             <strong className="font-mono text-(--color-text-primary)">
-                              {fmtMoney(amount)}
+                              {formatCurrency(amount)}
                             </strong>
                           </span>
                           {occupants != null && (
@@ -551,13 +548,13 @@ export default function NewElectricityPage() {
               <div className="flex items-center justify-between">
                 <span className="text-(--color-text-muted)">Utility bill</span>
                 <span className="font-semibold text-(--color-text-primary) tabular-nums">
-                  {fmtMoney(billTotal)}
+                  {formatCurrency(billTotal)}
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-(--color-text-muted)">Readings at the tariff</span>
                 <span className="font-semibold text-(--color-text-primary) tabular-nums">
-                  {fmtMoney(readingsTotal)}
+                  {formatCurrency(readingsTotal)}
                 </span>
               </div>
               <div className="flex items-center justify-between border-t border-(--border-color) pt-2">
@@ -572,7 +569,7 @@ export default function NewElectricityPage() {
                         : 'text-(--color-warning-700)',
                   )}
                 >
-                  {fmtMoney(reconcileDiff)}
+                  {formatCurrency(reconcileDiff)}
                 </span>
               </div>
             </div>
@@ -625,12 +622,12 @@ export default function NewElectricityPage() {
                           {roomNameById.get(entry.roomId) ?? 'Room'}
                         </span>
                         <span className="font-mono font-semibold text-(--color-text-primary) tabular-nums">
-                          {fmtMoney(amount)}
+                          {formatCurrency(amount)}
                         </span>
                       </div>
                       <p className="text-2xs font-medium text-(--color-text-muted)">
                         {occupants > 0
-                          ? `${occupants} resident(s) the office lists in this room today, about ${fmtMoney(
+                          ? `${occupants} resident(s) the office lists in this room today, about ${formatCurrency(
                               Math.round(perResident ?? 0),
                             )} each`
                           : 'The office lists no resident in this room today'}

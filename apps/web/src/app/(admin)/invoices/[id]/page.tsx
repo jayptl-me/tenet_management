@@ -28,7 +28,7 @@ import {
   Scale,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { humanizeMonthText, formatMonthLabel } from '@/lib/format';
+import { formatCurrency, humanizeMonthText, formatMonthLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -170,15 +170,6 @@ interface AuditEvent {
   resourceId?: string;
   timestamp?: string;
   details?: Record<string, unknown>;
-}
-
-function formatCurrency(amount: number | null | undefined): string {
-  if (amount == null) return '₹0';
-  try {
-    return `₹${amount.toLocaleString('en-IN')}`;
-  } catch {
-    return `₹${amount}`;
-  }
 }
 
 /**

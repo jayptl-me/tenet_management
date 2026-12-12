@@ -16,6 +16,7 @@ import { amountInputValue, decideConflictAmount } from '@/lib/conflict-amount';
 import type { PaymentReceiptSource } from '@/components/admin/ReceiptDocument';
 import { clsx } from 'clsx';
 
+import { formatCurrency } from '@/lib/format';
 export interface RecordPaymentTarget {
   tenantId: string;
   tenantName?: string;
@@ -59,11 +60,6 @@ const METHODS = [
 const INVOICES_PREFIX = ['invoices'] as const;
 const PAYMENTS_SUMMARY_PREFIX = ['payments', 'summary'] as const;
 const TENANT_DUES_KEY = (tenantId: string) => ['tenants', tenantId, 'dues'] as const;
-
-function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return '₹0';
-  return `₹${n.toLocaleString('en-IN')}`;
-}
 
 function decimalInputValue(raw: string): string {
   const cleaned = raw.replace(/[^\d.]/g, '');
@@ -172,7 +168,7 @@ export function RecordPaymentModal({
     // blocks the write.
     if (balance != null && collected > balance + 0.001) {
       setError(
-        `The office reports a balance of ${fmtMoney(balance)} for this invoice, so ${fmtMoney(collected)} would be rejected. Record ${fmtMoney(balance)} or less.`,
+        `The office reports a balance of ${formatCurrency(balance)} for this invoice, so ${formatCurrency(collected)} would be rejected. Record ${formatCurrency(balance)} or less.`,
       );
       return;
     }
@@ -280,14 +276,14 @@ export function RecordPaymentModal({
           // form must never quietly submit a different number.
           setAmountInput(outcome.amount);
           setError(
-            `Another collection was recorded while this form was open. The office now reports ${fmtMoney(freshBalance)} still due, so the amount was reduced to that.`,
+            `Another collection was recorded while this form was open. The office now reports ${formatCurrency(freshBalance)} still due, so the amount was reduced to that.`,
           );
           return;
         }
         // The typed amount still fits the office's balance: it stays exactly
         // as the operator entered it.
         setError(
-          `Another collection was recorded while this form was open. The office now reports ${fmtMoney(freshBalance)} still due; the ${fmtMoney(collected)} entered still fits.`,
+          `Another collection was recorded while this form was open. The office now reports ${formatCurrency(freshBalance)} still due; the ${formatCurrency(collected)} entered still fits.`,
         );
         return;
       }
@@ -340,7 +336,7 @@ export function RecordPaymentModal({
                     : 'text-(--color-danger-700)',
                 )}
               >
-                {balance != null ? fmtMoney(balance) : 'Not reported'}
+                {balance != null ? formatCurrency(balance) : 'Not reported'}
               </p>
               {balance == null ? (
                 <p className="text-11 leading-snug font-medium text-(--color-text-muted)">
@@ -425,7 +421,7 @@ export function RecordPaymentModal({
                       : 'border-(--border-color) bg-(--color-card-bg) text-(--color-text-secondary) hover:bg-(--color-field-bg)',
                   )}
                 >
-                  {q.label} ({fmtMoney(q.value)})
+                  {q.label} ({formatCurrency(q.value)})
                 </button>
               ))}
             </div>
@@ -433,8 +429,8 @@ export function RecordPaymentModal({
 
           {isOverpay && balance != null && (
             <p className="text-11 mt-1 font-semibold text-(--color-danger-700)">
-              The office reports a balance of {fmtMoney(balance)} for this invoice, so an amount
-              above that would be rejected. Record {fmtMoney(balance)} or less.
+              The office reports a balance of {formatCurrency(balance)} for this invoice, so an
+              amount above that would be rejected. Record {formatCurrency(balance)} or less.
             </p>
           )}
         </div>
@@ -483,7 +479,7 @@ export function RecordPaymentModal({
             variant="primary"
             disabled={isSubmitting || submitLocked || isOverpay}
           >
-            {isSubmitting ? 'Recording...' : `Record ${fmtMoney(amount)}`}
+            {isSubmitting ? 'Recording...' : `Record ${formatCurrency(amount)}`}
           </Button>
         </div>
       </form>

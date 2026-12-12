@@ -36,6 +36,7 @@ import { StatusStepper } from '@/components/ui/StatusStepper';
 import { Textarea } from '@/components/ui/Textarea';
 import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
 
+import { formatCurrency } from '@/lib/format';
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET  /leaves/:id                      apps/api/src/routes/leaves.ts:450-494
@@ -190,11 +191,6 @@ function formatTime(value: string | null | undefined): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-}
-
-function fmtMoney(value: number | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '-';
-  return `₹${value.toLocaleString('en-IN')}`;
 }
 
 /** The attendance state of one day, as the operator reads it. */
@@ -528,7 +524,7 @@ export default function LeaveDetailPage() {
                     label="Rent of the record"
                     value={
                       tenant && typeof tenant.monthlyRent === 'number'
-                        ? `${fmtMoney(tenant.monthlyRent)}/mo`
+                        ? `${formatCurrency(tenant.monthlyRent, { fallback: '-' })}/mo`
                         : 'not reported'
                     }
                   />
