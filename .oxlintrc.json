@@ -65,6 +65,18 @@
       }
     },
     {
+      "files": ["apps/web/src/**"],
+      "rules": {
+        "typescript/no-unused-vars": ["error", { "argsIgnorePattern": "^_" }],
+        "typescript/no-explicit-any": "error",
+        "react-hooks/exhaustive-deps": "error",
+        "react/set-state-in-effect": "error",
+        "react/purity": "error",
+        "react/no-children-prop": "error",
+        "nextjs/no-html-link-for-pages": "error"
+      }
+    },
+    {
       "files": ["apps/web/src/components/**", "apps/web/src/lib/field-styles.ts"],
       "rules": {
         "shadcn/no-unknown-classes": "off",
