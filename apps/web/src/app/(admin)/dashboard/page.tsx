@@ -698,7 +698,7 @@ export default function DashboardPage() {
               }}
             />
           ) : (
-            <div className="flex min-h-[280px] flex-1 flex-col">
+            <div className="flex min-h-70 flex-1 flex-col">
               <MonthBarChart
                 data={occupancyHistory.map((point) => ({
                   occupied: point.occupied,
