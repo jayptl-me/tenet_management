@@ -711,6 +711,7 @@ function MealsContent() {
           chrome. */}
       <PageBand metrics={bandMetrics}>
         <StatusTabs
+          panelId="meals-list-panel"
           tabs={STATUS_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -818,133 +819,136 @@ function MealsContent() {
         </div>
       </PageBand>
 
-      <DataTable
-        columns={columns}
-        data={rows}
-        keyExtractor={(row: MealFeedbackRow) => row._id}
-        isLoading={isLoading}
-        onRowClick={(row) => router.push(`/meals/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: (p) => setPage(p),
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
-        emptyState={
-          // The empty state answers the question the operator asked. An empty
-          // filter is not the same as an empty ledger, and a failed read is neither.
-          errorMessage(queryError) ? null : filtersActive ? (
-            <EmptyState
-              icon={<Utensils className="h-10 w-10" />}
-              title="No rating in this view"
-              description="The office reports no rating for the filters above. The filters live in the address bar, so this view is a link."
-              action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-            />
-          ) : (
-            <EmptyState
-              icon={<Utensils className="h-10 w-10" />}
-              title="No meal feedback yet"
-              description="Residents rate their meals in the portal and the rating lands here. The office can also record a rating on a resident's behalf: the office keeps one record per resident, day and meal."
-              action={{ label: 'Record a rating', onClick: () => router.push('/meals/new') }}
-            />
-          )
-        }
-        mobileCardRenderer={(row) => (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <Link
-                href={row.tenant?._id ? `/tenants/${row.tenant._id}` : `/meals/${row._id}`}
-                onClick={(e) => e.stopPropagation()}
-                className="text-sm font-semibold text-(--color-brand-600) hover:underline"
-              >
-                {residentName(row)}
-              </Link>
-              <StatusBadge
-                variant={statusToVariant(row.status)}
-                label={STATUS_LABELS[row.status] ?? row.status}
-                size="xs"
+      <div id="meals-list-panel" role="tabpanel" className="space-y-4">
+        <DataTable
+          columns={columns}
+          data={rows}
+          keyExtractor={(row: MealFeedbackRow) => row._id}
+          isLoading={isLoading}
+          onRowClick={(row) => router.push(`/meals/${row._id}`)}
+          pagination={{
+            page,
+            perPage,
+            total,
+            onPageChange: (p) => setPage(p),
+            onPerPageChange: (pp) => {
+              setPerPage(pp);
+              setPage(1);
+            },
+          }}
+          emptyState={
+            // The empty state answers the question the operator asked. An empty
+            // filter is not the same as an empty ledger, and a failed read is neither.
+            errorMessage(queryError) ? null : filtersActive ? (
+              <EmptyState
+                icon={<Utensils className="h-10 w-10" />}
+                title="No rating in this view"
+                description="The office reports no rating for the filters above. The filters live in the address bar, so this view is a link."
+                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
               />
-            </div>
-            <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
-              <span className="capitalize">{MEAL_LABELS[row.mealType] ?? row.mealType}</span>
-              <span>{formatDay(row.date)}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <StarRating value={row.rating} readonly size="sm" />
-              <span className="text-2xs text-(--color-text-muted)">{row.rating}/5</span>
-            </div>
-            {row.comment && row.comment.trim() !== '' && (
-              <p className="text-2xs line-clamp-2 font-medium text-(--color-text-secondary)">
-                {row.comment}
-              </p>
-            )}
-            <div className="flex items-center gap-1 pt-1">
-              <TableActions
-                onView={() => router.push(`/meals/${row._id}`)}
-                onEdit={() => router.push(`/meals/${row._id}/edit`)}
-                onDelete={() => setDeleteTarget(row)}
-                deleteLabel="Archive"
-                extra={[
-                  ...(row.status === 'submitted'
-                    ? [
-                        {
-                          label: 'Acknowledge it',
-                          icon: <MessageSquare className="h-3.5 w-3.5" />,
-                          disabled: writingId === row._id,
-                          onClick: () => void handleStatus(row, 'acknowledged'),
-                        },
-                      ]
-                    : []),
-                  ...(row.status !== 'actioned'
-                    ? [
-                        {
-                          label: 'Mark it actioned',
-                          icon: <Check className="h-3.5 w-3.5" />,
-                          disabled: writingId === row._id,
-                          onClick: () => void handleStatus(row, 'actioned'),
-                        },
-                      ]
-                    : []),
-                ]}
+            ) : (
+              <EmptyState
+                icon={<Utensils className="h-10 w-10" />}
+                title="No meal feedback yet"
+                description="Residents rate their meals in the portal and the rating lands here. The office can also record a rating on a resident's behalf: the office keeps one record per resident, day and meal."
+                action={{ label: 'Record a rating', onClick: () => router.push('/meals/new') }}
               />
+            )
+          }
+          mobileCardRenderer={(row) => (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Link
+                  href={row.tenant?._id ? `/tenants/${row.tenant._id}` : `/meals/${row._id}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                >
+                  {residentName(row)}
+                </Link>
+                <StatusBadge
+                  variant={statusToVariant(row.status)}
+                  label={STATUS_LABELS[row.status] ?? row.status}
+                  size="xs"
+                />
+              </div>
+              <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
+                <span className="capitalize">{MEAL_LABELS[row.mealType] ?? row.mealType}</span>
+                <span>{formatDay(row.date)}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <StarRating value={row.rating} readonly size="sm" />
+                <span className="text-2xs text-(--color-text-muted)">{row.rating}/5</span>
+              </div>
+              {row.comment && row.comment.trim() !== '' && (
+                <p className="text-2xs line-clamp-2 font-medium text-(--color-text-secondary)">
+                  {row.comment}
+                </p>
+              )}
+              <div className="flex items-center gap-1 pt-1">
+                <TableActions
+                  onView={() => router.push(`/meals/${row._id}`)}
+                  onEdit={() => router.push(`/meals/${row._id}/edit`)}
+                  onDelete={() => setDeleteTarget(row)}
+                  deleteLabel="Archive"
+                  extra={[
+                    ...(row.status === 'submitted'
+                      ? [
+                          {
+                            label: 'Acknowledge it',
+                            icon: <MessageSquare className="h-3.5 w-3.5" />,
+                            disabled: writingId === row._id,
+                            onClick: () => void handleStatus(row, 'acknowledged'),
+                          },
+                        ]
+                      : []),
+                    ...(row.status !== 'actioned'
+                      ? [
+                          {
+                            label: 'Mark it actioned',
+                            icon: <Check className="h-3.5 w-3.5" />,
+                            disabled: writingId === row._id,
+                            onClick: () => void handleStatus(row, 'actioned'),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </div>
             </div>
-          </div>
-        )}
-      />
+          )}
+        />
 
-      {/* What the columns, the filters and the numbers mean. A rating is read
+        {/* What the columns, the filters and the numbers mean. A rating is read
           fast, and a number nobody can place is a number nobody trusts. */}
-      <PageNotes summary='The record carries no stamp for the moment it was answered, so "how long has this waited" is not a number this page can show.'>
-        <p>
-          Every rating in the band is the office&apos;s own average for that meal service of the day
-          in view, with the number of residents who rated it. The day in view is the day filter, or
-          the most recent day the office reports when the operator has not picked one. The office
-          groups the ratings of a day and a service and averages them; this page never averages
-          anything again. The counts behind the tabs and the number waiting to be read are the
-          office&apos;s counts for the same filters the table shows, whatever their state.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Submitted</strong> means the office has
-          not answered yet. <strong className="text-(--color-text-secondary)">Acknowledged</strong>{' '}
-          means the office has read it and the resident was told it was read.{' '}
-          <strong className="text-(--color-text-secondary)">Actioned</strong> means the kitchen did
-          something about it and the resident was told that too. A rating the resident leaves again
-          goes back to submitted and returns to the queue.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">The search</strong> matches the name of
-          the resident, not the comment and not the room. The filters and the sort live in the
-          address bar, so a view of this ledger is a link that can be shared and cited.
-        </p>
-        <p>
-          <TriangleAlert className="mr-1 inline h-3 w-3" />
-          The record carries the day of the meal and the day it was first written.
-        </p>
-      </PageNotes>
+        <PageNotes summary='The record carries no stamp for the moment it was answered, so "how long has this waited" is not a number this page can show.'>
+          <p>
+            Every rating in the band is the office&apos;s own average for that meal service of the
+            day in view, with the number of residents who rated it. The day in view is the day
+            filter, or the most recent day the office reports when the operator has not picked one.
+            The office groups the ratings of a day and a service and averages them; this page never
+            averages anything again. The counts behind the tabs and the number waiting to be read
+            are the office&apos;s counts for the same filters the table shows, whatever their state.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Submitted</strong> means the office
+            has not answered yet.{' '}
+            <strong className="text-(--color-text-secondary)">Acknowledged</strong> means the office
+            has read it and the resident was told it was read.{' '}
+            <strong className="text-(--color-text-secondary)">Actioned</strong> means the kitchen
+            did something about it and the resident was told that too. A rating the resident leaves
+            again goes back to submitted and returns to the queue.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">The search</strong> matches the name
+            of the resident, not the comment and not the room. The filters and the sort live in the
+            address bar, so a view of this ledger is a link that can be shared and cited.
+          </p>
+          <p>
+            <TriangleAlert className="mr-1 inline h-3 w-3" />
+            The record carries the day of the meal and the day it was first written.
+          </p>
+        </PageNotes>
+      </div>
 
       <ConfirmModal
         open={!!deleteTarget}

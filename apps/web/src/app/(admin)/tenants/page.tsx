@@ -706,6 +706,7 @@ function TenantsContent() {
       >
         {/* Status tab strip. The counts are the rows the tab would show. */}
         <StatusTabs
+          panelId="tenants-list-panel"
           tabs={STATUS_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -761,115 +762,117 @@ function TenantsContent() {
         </div>
       </PageBand>
 
-      <DataTable
-        columns={columns}
-        data={tenants}
-        keyExtractor={(row: TenantRow) => row._id}
-        isLoading={isLoading}
-        readFailed={Boolean(queryError)}
-        onRetry={queryError ? () => void refetchTenants() : undefined}
-        onRowClick={(row) => router.push(`/tenants/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: (p) => setPage(p),
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
-        emptyState={
-          // The empty state answers the question the operator asked. An empty
-          // filter is not the same as an empty roster.
-          statusFilter || floorFilter || search ? (
-            <EmptyState
-              icon={<Users className="h-10 w-10" />}
-              title="No resident in this view"
-              description="The office reports no resident for the filters above."
-              action={{
-                label: 'Clear the filters',
-                onClick: clearAllFilters,
-              }}
-            />
-          ) : (
-            <EmptyState
-              icon={<Users className="h-10 w-10" />}
-              title="No residents yet"
-              description="Check the first resident in: the office creates the portal login and takes the bed."
-              action={{ label: 'Add Tenant', onClick: () => router.push('/tenants/new') }}
-            />
-          )
-        }
-        mobileCardRenderer={(row) => (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <Link
-                href={`/tenants/${row._id}`}
-                onClick={(e) => e.stopPropagation()}
-                className="text-sm font-semibold text-(--color-brand-600) hover:underline"
-              >
-                {row.user?.name ?? 'N/A'}
-              </Link>
-              <StatusBadge
-                variant={statusToVariant(row.isActive ? 'active' : 'checked_out')}
-                label={row.isActive ? 'In house' : 'Checked out'}
+      <div id="tenants-list-panel" role="tabpanel" className="space-y-4">
+        <DataTable
+          columns={columns}
+          data={tenants}
+          keyExtractor={(row: TenantRow) => row._id}
+          isLoading={isLoading}
+          readFailed={Boolean(queryError)}
+          onRetry={queryError ? () => void refetchTenants() : undefined}
+          onRowClick={(row) => router.push(`/tenants/${row._id}`)}
+          pagination={{
+            page,
+            perPage,
+            total,
+            onPageChange: (p) => setPage(p),
+            onPerPageChange: (pp) => {
+              setPerPage(pp);
+              setPage(1);
+            },
+          }}
+          emptyState={
+            // The empty state answers the question the operator asked. An empty
+            // filter is not the same as an empty roster.
+            statusFilter || floorFilter || search ? (
+              <EmptyState
+                icon={<Users className="h-10 w-10" />}
+                title="No resident in this view"
+                description="The office reports no resident for the filters above."
+                action={{
+                  label: 'Clear the filters',
+                  onClick: clearAllFilters,
+                }}
               />
-            </div>
-            <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
-              <span>
-                Room {row.room?.roomNumber ?? '—'} · Bed {row.bedId}
-              </span>
-              <span>{fmtMoney(row.monthlyRent)}/mo</span>
-              <span>
-                <DuesCell row={row} dues={row.dues ?? null} loading={false} />
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <StatusBadge variant={kycState(row).variant} label={kycState(row).label} />
-              <span className="text-2xs text-(--color-text-muted)">
-                {row.isActive
-                  ? `since ${formatDate(row.moveInDate)}`
-                  : `ended ${formatDate(row.moveOutDate)}`}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 pt-1">
-              <TableActions
-                onView={() => router.push(`/tenants/${row._id}`)}
-                onEdit={() => router.push(`/tenants/${row._id}/edit`)}
-                onDelete={() => setDeleteTarget(row)}
+            ) : (
+              <EmptyState
+                icon={<Users className="h-10 w-10" />}
+                title="No residents yet"
+                description="Check the first resident in: the office creates the portal login and takes the bed."
+                action={{ label: 'Add Tenant', onClick: () => router.push('/tenants/new') }}
               />
+            )
+          }
+          mobileCardRenderer={(row) => (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Link
+                  href={`/tenants/${row._id}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                >
+                  {row.user?.name ?? 'N/A'}
+                </Link>
+                <StatusBadge
+                  variant={statusToVariant(row.isActive ? 'active' : 'checked_out')}
+                  label={row.isActive ? 'In house' : 'Checked out'}
+                />
+              </div>
+              <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
+                <span>
+                  Room {row.room?.roomNumber ?? '—'} · Bed {row.bedId}
+                </span>
+                <span>{fmtMoney(row.monthlyRent)}/mo</span>
+                <span>
+                  <DuesCell row={row} dues={row.dues ?? null} loading={false} />
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusBadge variant={kycState(row).variant} label={kycState(row).label} />
+                <span className="text-2xs text-(--color-text-muted)">
+                  {row.isActive
+                    ? `since ${formatDate(row.moveInDate)}`
+                    : `ended ${formatDate(row.moveOutDate)}`}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 pt-1">
+                <TableActions
+                  onView={() => router.push(`/tenants/${row._id}`)}
+                  onEdit={() => router.push(`/tenants/${row._id}/edit`)}
+                  onDelete={() => setDeleteTarget(row)}
+                />
+              </div>
             </div>
-          </div>
-        )}
-      />
+          )}
+        />
 
-      {/* What the columns mean. A roster is read fast, and a number nobody can
+        {/* What the columns mean. A roster is read fast, and a number nobody can
           place is a number nobody trusts. */}
-      <PageNotes summary="The search matches the resident name only, not the room, the phone or the email.">
-        <p>
-          <strong className="text-(--color-text-secondary)">Identity (KYC)</strong> is read from the
-          document record the office holds. {kycWaitingCount} resident(s) on this page have their
-          documents waiting for a verdict: the office cannot filter the roster by it, so the column
-          is the queue.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Owes now</strong> is the office&apos;s
-          dues summary for that resident, the same one the resident reads on their phone. A closed
-          stay carries no open invoices, and a balance the office did not report is never read as
-          zero.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Stay</strong> is counted from the
-          move-in date the office holds. The resident record carries no lease end date, so a stay
-          that is about to end cannot be shown here.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Rent and deposit</strong> are the
-          amounts the office holds for the resident. The deposit is what the office recorded as
-          taken, not a payment, and the rent is what the next invoice is raised from.
-        </p>
-      </PageNotes>
+        <PageNotes summary="The search matches the resident name only, not the room, the phone or the email.">
+          <p>
+            <strong className="text-(--color-text-secondary)">Identity (KYC)</strong> is read from
+            the document record the office holds. {kycWaitingCount} resident(s) on this page have
+            their documents waiting for a verdict: the office cannot filter the roster by it, so the
+            column is the queue.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Owes now</strong> is the office&apos;s
+            dues summary for that resident, the same one the resident reads on their phone. A closed
+            stay carries no open invoices, and a balance the office did not report is never read as
+            zero.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Stay</strong> is counted from the
+            move-in date the office holds. The resident record carries no lease end date, so a stay
+            that is about to end cannot be shown here.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Rent and deposit</strong> are the
+            amounts the office holds for the resident. The deposit is what the office recorded as
+            taken, not a payment, and the rent is what the next invoice is raised from.
+          </p>
+        </PageNotes>
+      </div>
 
       <ConfirmModal
         open={!!deleteTarget}

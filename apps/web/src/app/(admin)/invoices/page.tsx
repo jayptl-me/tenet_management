@@ -729,6 +729,7 @@ function InvoicesContent() {
       >
         {/* Status tab strip. The counts are the rows the tab would show. */}
         <StatusTabs
+          panelId="invoices-list-panel"
           tabs={STATUS_TABS.map((t) => ({
             key: t.key,
             label: t.label,
@@ -796,175 +797,180 @@ function InvoicesContent() {
         </div>
       </PageBand>
 
-      {/* Aging + collection trend row lives under the table: it is analysis of
+      <div id="invoices-list-panel" role="tabpanel" className="space-y-4">
+        {/* Aging + collection trend row lives under the table: it is analysis of
           the list, and above the table it pushed the first data row off the
           screen. */}
-      {queryError ? null : (
-        <DataTable
-          columns={columns}
-          data={invoices}
-          keyExtractor={(row: InvoiceRow) => row._id}
-          isLoading={isLoading}
-          selectable
-          selectedKeys={selectedKeys}
-          onSelectionChange={setSelectedKeys}
-          bulkActions={
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                loading={bulkSending}
-                onClick={handleBulkMarkSent}
-              >
-                <Send className="h-3.5 w-3.5" />
-                Mark sent
-              </Button>
-              <ExportCsvButton
-                exporting={exporting}
-                onExport={() => void handleExportCsv()}
-                onCancel={handleCancelExport}
-                size="sm"
-                label="Export"
-              />
-            </>
-          }
-          onRowClick={(row) => router.push(`/invoices/${row._id}`)}
-          pagination={{
-            page,
-            perPage,
-            total,
-            onPageChange: (p) => setPage(p),
-            onPerPageChange: (pp) => {
-              setPerPage(pp);
-              setPage(1);
-            },
-          }}
-          emptyState={
-            // The empty state answers the question the operator asked. An empty
-            // filter is not the same as an empty ledger.
-            filters.status ? (
-              <EmptyState
-                icon={<Receipt className="h-10 w-10" />}
-                title={`No ${statusLabel} invoice in this view`}
-                description="The office reports no invoice for the filters above."
-                action={{
-                  label: 'Back to the whole ledger',
-                  onClick: () => {
-                    statusState.reset();
-                    setPage(1);
-                  },
-                }}
-              />
-            ) : filters.month || filters.tenantId || filters.search ? (
-              <EmptyState
-                icon={<FileText className="h-10 w-10" />}
-                title="No invoice in this view"
-                description="The office reports no invoice for the filters above."
-                action={{
-                  label: 'Clear the filters',
-                  onClick: clearAllFilters,
-                }}
-              />
-            ) : (
-              <EmptyState
-                icon={<FileText className="h-10 w-10" />}
-                title="No invoices yet"
-                description="Issue the month bills for the active residents."
-                action={{ label: 'Generate Invoice', onClick: () => router.push('/invoices/new') }}
-              />
-            )
-          }
-          mobileCardRenderer={(row) => (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Link
-                  href={`/invoices/${row._id}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="font-mono text-sm font-semibold text-(--color-brand-600) hover:underline"
+        {queryError ? null : (
+          <DataTable
+            columns={columns}
+            data={invoices}
+            keyExtractor={(row: InvoiceRow) => row._id}
+            isLoading={isLoading}
+            selectable
+            selectedKeys={selectedKeys}
+            onSelectionChange={setSelectedKeys}
+            bulkActions={
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={bulkSending}
+                  onClick={handleBulkMarkSent}
                 >
-                  {row.invoiceNumber}
-                </Link>
-                <StatusBadge
-                  variant={statusToVariant(row.status)}
-                  label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+                  <Send className="h-3.5 w-3.5" />
+                  Mark sent
+                </Button>
+                <ExportCsvButton
+                  exporting={exporting}
+                  onExport={() => void handleExportCsv()}
+                  onCancel={handleCancelExport}
+                  size="sm"
+                  label="Export"
                 />
-              </div>
-              <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
-                <span>{row.tenantId?.userId?.name ?? 'N/A'}</span>
-                <span>{invoiceMonthLabel(row.month)}</span>
-                <span>{fmtMoney(row.totalAmount)}</span>
-                {row.status === 'cancelled' ? (
-                  <span className="font-semibold text-(--color-text-muted)">Not collectible</span>
-                ) : row.status === 'paid' ? (
-                  <span className="font-semibold text-(--color-success-700)">Settled</span>
-                ) : typeof row.balance === 'number' ? (
-                  <span className="font-semibold text-(--color-text-primary)">
-                    {fmtMoney(row.balance)} due
-                  </span>
-                ) : (
-                  <span className="font-semibold text-(--color-text-muted)">
-                    Balance not reported
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1 pt-1">
-                <TableActions
-                  onView={() => router.push(`/invoices/${row._id}`)}
-                  onEdit={() => router.push(`/invoices/${row._id}/edit`)}
-                  showDelete={false}
+              </>
+            }
+            onRowClick={(row) => router.push(`/invoices/${row._id}`)}
+            pagination={{
+              page,
+              perPage,
+              total,
+              onPageChange: (p) => setPage(p),
+              onPerPageChange: (pp) => {
+                setPerPage(pp);
+                setPage(1);
+              },
+            }}
+            emptyState={
+              // The empty state answers the question the operator asked. An empty
+              // filter is not the same as an empty ledger.
+              filters.status ? (
+                <EmptyState
+                  icon={<Receipt className="h-10 w-10" />}
+                  title={`No ${statusLabel} invoice in this view`}
+                  description="The office reports no invoice for the filters above."
+                  action={{
+                    label: 'Back to the whole ledger',
+                    onClick: () => {
+                      statusState.reset();
+                      setPage(1);
+                    },
+                  }}
                 />
+              ) : filters.month || filters.tenantId || filters.search ? (
+                <EmptyState
+                  icon={<FileText className="h-10 w-10" />}
+                  title="No invoice in this view"
+                  description="The office reports no invoice for the filters above."
+                  action={{
+                    label: 'Clear the filters',
+                    onClick: clearAllFilters,
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  icon={<FileText className="h-10 w-10" />}
+                  title="No invoices yet"
+                  description="Issue the month bills for the active residents."
+                  action={{
+                    label: 'Generate Invoice',
+                    onClick: () => router.push('/invoices/new'),
+                  }}
+                />
+              )
+            }
+            mobileCardRenderer={(row) => (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Link
+                    href={`/invoices/${row._id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-mono text-sm font-semibold text-(--color-brand-600) hover:underline"
+                  >
+                    {row.invoiceNumber}
+                  </Link>
+                  <StatusBadge
+                    variant={statusToVariant(row.status)}
+                    label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+                  />
+                </div>
+                <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
+                  <span>{row.tenantId?.userId?.name ?? 'N/A'}</span>
+                  <span>{invoiceMonthLabel(row.month)}</span>
+                  <span>{fmtMoney(row.totalAmount)}</span>
+                  {row.status === 'cancelled' ? (
+                    <span className="font-semibold text-(--color-text-muted)">Not collectible</span>
+                  ) : row.status === 'paid' ? (
+                    <span className="font-semibold text-(--color-success-700)">Settled</span>
+                  ) : typeof row.balance === 'number' ? (
+                    <span className="font-semibold text-(--color-text-primary)">
+                      {fmtMoney(row.balance)} due
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-(--color-text-muted)">
+                      Balance not reported
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 pt-1">
+                  <TableActions
+                    onView={() => router.push(`/invoices/${row._id}`)}
+                    onEdit={() => router.push(`/invoices/${row._id}/edit`)}
+                    showDelete={false}
+                  />
+                </div>
               </div>
-            </div>
-          )}
-        />
-      )}
-
-      {/* Aging + collection trend row: analysis of the list, so it sits under
-          the table instead of pushing the first data row off the screen. */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <div className="lg:col-span-3">
-          <AgingBars
-            buckets={agingBuckets}
-            totalOutstanding={aging?.totalOutstanding ?? 0}
-            isLoading={agingLoading}
-            onSelect={onAgingSelect}
-          />
-          <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-            The aging report counts every open invoice by how many days past its due date it is. The
-            status filter reads the status the daily sweep wrote, so an invoice that is past due but
-            not swept yet shows in the bars and not in the overdue tab.
-          </p>
-        </div>
-        <div className={clsx(surfaceCardClass, 'p-5 lg:col-span-2')}>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
-                <TrendingUp className="mr-1.5 inline h-4 w-4 text-(--color-brand-600)" />
-                Collection trend
-              </h3>
-              <p className="mt-0.5 text-xs text-(--color-text-muted)">
-                Collected vs expected, last 6 months
-              </p>
-            </div>
-          </div>
-          <div className="mt-4">
-            {trendLoading ? (
-              <div className="flex h-[160px] items-center justify-center text-xs font-medium text-(--color-text-muted)">
-                Loading trend...
-              </div>
-            ) : (
-              <LineChart
-                data={trendData}
-                labels={trendLabels}
-                lines={[
-                  { key: 'collected', color: 'var(--color-success-500)', label: 'Collected' },
-                  { key: 'expected', color: 'var(--color-brand-500)', label: 'Expected' },
-                ]}
-                height={150}
-                isCurrency
-                showLegend
-              />
             )}
+          />
+        )}
+
+        {/* Aging + collection trend row: analysis of the list, so it sits under
+          the table instead of pushing the first data row off the screen. */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <div className="lg:col-span-3">
+            <AgingBars
+              buckets={agingBuckets}
+              totalOutstanding={aging?.totalOutstanding ?? 0}
+              isLoading={agingLoading}
+              onSelect={onAgingSelect}
+            />
+            <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
+              The aging report counts every open invoice by how many days past its due date it is.
+              The status filter reads the status the daily sweep wrote, so an invoice that is past
+              due but not swept yet shows in the bars and not in the overdue tab.
+            </p>
+          </div>
+          <div className={clsx(surfaceCardClass, 'p-5 lg:col-span-2')}>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
+                  <TrendingUp className="mr-1.5 inline h-4 w-4 text-(--color-brand-600)" />
+                  Collection trend
+                </h3>
+                <p className="mt-0.5 text-xs text-(--color-text-muted)">
+                  Collected vs expected, last 6 months
+                </p>
+              </div>
+            </div>
+            <div className="mt-4">
+              {trendLoading ? (
+                <div className="flex h-[160px] items-center justify-center text-xs font-medium text-(--color-text-muted)">
+                  Loading trend...
+                </div>
+              ) : (
+                <LineChart
+                  data={trendData}
+                  labels={trendLabels}
+                  lines={[
+                    { key: 'collected', color: 'var(--color-success-500)', label: 'Collected' },
+                    { key: 'expected', color: 'var(--color-brand-500)', label: 'Expected' },
+                  ]}
+                  height={150}
+                  isCurrency
+                  showLegend
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>
