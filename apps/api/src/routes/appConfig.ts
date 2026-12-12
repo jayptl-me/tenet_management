@@ -342,7 +342,7 @@ appConfig.put('/', authGuard, adminOnly, zValidator('json', appConfigUpdateSchem
   const effectiveRegional = resolveRegionalProfile(
     body.regional
       ? {
-          ...(existingForRegion?.regional ?? {}),
+          ...existingForRegion?.regional,
           ...(body.regional as Record<string, unknown>),
         }
       : existingForRegion?.regional,
@@ -354,7 +354,7 @@ appConfig.put('/', authGuard, adminOnly, zValidator('json', appConfigUpdateSchem
   if (body.paymentRail) {
     (body as Record<string, unknown>).paymentRail = resolvePaymentRail(
       {
-        ...(existingForRegion?.paymentRail ?? {}),
+        ...existingForRegion?.paymentRail,
         ...body.paymentRail,
       },
       effectiveRegional,
