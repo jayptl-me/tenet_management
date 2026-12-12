@@ -209,7 +209,7 @@ function formDataOf(file: File): FormData {
  * this module. The three states and their order are the model's and the
  * routes', so the card cannot drift from what the office can do.
  */
-function BillProgression({ status, chargedCount }: { status: string; chargedCount: number }) {
+function BillProgression({ status }: { status: string }) {
   const current = BILL_STATES.findIndex((state) => state.key === status);
   return (
     <ol className="space-y-3">
@@ -269,7 +269,7 @@ export default function ElectricityBillDetailPage() {
     const message = window.sessionStorage.getItem('electricity:image-upload-result');
     if (!message) return;
     window.sessionStorage.removeItem('electricity:image-upload-result');
-    setActionError(message);
+    queueMicrotask(() => setActionError(message));
   }, []);
 
   const {
@@ -756,7 +756,7 @@ export default function ElectricityBillDetailPage() {
           >
             {/* Where the bill stands, and what each step means. */}
             <DetailCard title="Bill progress" icon={<CheckCircle2 />}>
-              <BillProgression status={bill.status} chargedCount={chargedInvoices.length} />
+              <BillProgression status={bill.status} />
             </DetailCard>
 
             {/* The question this module exists to answer: do the numbers add

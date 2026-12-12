@@ -1,6 +1,7 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
+import { standardToJson } from './toJsonTransform.js';
 
 const SALT_ROUNDS = 12;
 
@@ -112,15 +113,7 @@ const userSchema = new Schema<IUserDocument, IUserModel>(
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );
