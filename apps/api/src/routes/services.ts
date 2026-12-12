@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -15,6 +15,33 @@ import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { broadcast } from '../lib/eventBus.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
+
+// ── Helper: resolve an active tenant's assigned floor ID ──
+async function resolveTenantFloorId(userId: string): Promise<string | null> {
+  const tenantDoc = await Tenant.findOne(safeFilter({ userId, isActive: true }))
+    .select('roomId')
+    .lean();
+  const roomId = (tenantDoc as unknown as { roomId?: unknown } | null)?.roomId;
+  if (!roomId) return null;
+
+  const roomDoc = await Room.findById(roomId).select('floorId').lean();
+  const floorId = (roomDoc as unknown as { floorId?: unknown } | null)?.floorId;
+  return floorId ? String(floorId) : null;
+}
+
+function lastUpdatedByFields(role: string): string {
+  return role === 'admin' ? 'name email' : 'name';
+}
+
+function forbidden(c: Context, message: string) {
+  return c.json(
+    {
+      success: false,
+      error: { code: 'FORBIDDEN', message },
+    },
+    403,
+  );
+}
 
 // ── Helper: derive complaint categories from AppConfig amenity definitions ──
 async function getAmenityComplaintMap(): Promise<Record<string, string[]>> {
@@ -213,15 +240,35 @@ services.get('/summary', authGuard, adminOnly, async (c) => {
   return c.json({ success: true, data: summary });
 });
 
-// ── GET /services — paginated list (auth) ──
+// ── GET /services — paginated list (auth, floor-scoped for tenants) ──
 services.get('/', authGuard, async (c) => {
+  const user = c.get('user');
   const filter: Record<string, unknown> = {};
 
-  const floorIdQ = c.req.query('floorId');
-  if (floorIdQ) {
-    const parsed = parseId(floorIdQ);
-    if (!parsed) return badRequest(c, 'Invalid floorId');
-    filter.floorId = parsed;
+  if (user.role !== 'admin') {
+    if (user.role !== 'tenant') {
+      return forbidden(c, 'Only admins or tenants can view services.');
+    }
+    const ownFloorId = await resolveTenantFloorId(user.sub);
+    if (!ownFloorId) {
+      return forbidden(c, 'You can only view services on your own floor.');
+    }
+    const floorIdQ = c.req.query('floorId');
+    if (floorIdQ) {
+      const parsed = parseId(floorIdQ);
+      if (!parsed) return badRequest(c, 'Invalid floorId');
+      if (parsed !== ownFloorId) {
+        return forbidden(c, 'You can only view services on your own floor.');
+      }
+    }
+    filter.floorId = ownFloorId;
+  } else {
+    const floorIdQ = c.req.query('floorId');
+    if (floorIdQ) {
+      const parsed = parseId(floorIdQ);
+      if (!parsed) return badRequest(c, 'Invalid floorId');
+      filter.floorId = parsed;
+    }
   }
 
   const statusQ = c.req.query('status');
@@ -242,7 +289,7 @@ services.get('/', authGuard, async (c) => {
       .skip(skip)
       .limit(limit)
       .populate('floor')
-      .populate('lastUpdatedBy', 'name email')
+      .populate('lastUpdatedBy', lastUpdatedByFields(user.role))
       .lean(),
     ServiceStatus.countDocuments(safeFilter({ ...filter, archivedAt: null })),
   ]);
@@ -259,12 +306,24 @@ services.get('/', authGuard, async (c) => {
 
 // ── GET /services/floor/:floorId/with-complaints ──
 services.get('/floor/:floorId/with-complaints', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user.role !== 'admin' && user.role !== 'tenant') {
+    return forbidden(c, 'Only admins or tenants can view floor services.');
+  }
+
   const floorId = parseId(c.req.param('floorId'));
   if (!floorId) return badRequest(c, 'Invalid floor ID');
 
+  if (user.role !== 'admin') {
+    const ownFloorId = await resolveTenantFloorId(user.sub);
+    if (!ownFloorId || ownFloorId !== floorId) {
+      return forbidden(c, 'You can only view services on your own floor.');
+    }
+  }
+
   const services_list = await ServiceStatus.find(safeFilter({ floorId, archivedAt: null }))
     .populate('floor')
-    .populate('lastUpdatedBy', 'name email')
+    .populate('lastUpdatedBy', lastUpdatedByFields(user.role))
     .lean();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -376,31 +435,11 @@ services.put('/:id', authGuard, zValidator('json', updateServiceSchema), async (
   // Non-admin reporters may only flag their own floor (guardians cannot report).
   if (user.role !== 'admin') {
     if (user.role !== 'tenant') {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'Only admins or tenants can report services.' },
-        },
-        403,
-      );
+      return forbidden(c, 'Only admins or tenants can report services.');
     }
-    const tenantDoc = await Tenant.findOne(safeFilter({ userId: user.sub, isActive: true })).lean();
-    const roomDoc = tenantDoc
-      ? await Room.findById((tenantDoc as unknown as Record<string, unknown>).roomId)
-          .select('floorId')
-          .lean()
-      : null;
-    const ownFloorId = roomDoc
-      ? String((roomDoc as unknown as Record<string, unknown>).floorId)
-      : '';
+    const ownFloorId = await resolveTenantFloorId(user.sub);
     if (!ownFloorId || ownFloorId !== String(service.floorId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only report services on your own floor.' },
-        },
-        403,
-      );
+      return forbidden(c, 'You can only report services on your own floor.');
     }
     if (body.status === 'operational') {
       return badRequest(
@@ -467,14 +506,40 @@ services.put('/:id', authGuard, zValidator('json', updateServiceSchema), async (
 
 // ── GET /services/:id — single service status with complaint count ──
 services.get('/:id', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user.role !== 'admin' && user.role !== 'tenant') {
+    return forbidden(c, 'Only admins or tenants can view services.');
+  }
+
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid service ID');
 
+  let ownFloorId: string | null = null;
+  if (user.role !== 'admin') {
+    ownFloorId = await resolveTenantFloorId(user.sub);
+    if (!ownFloorId) {
+      return forbidden(c, 'You can only view services on your own floor.');
+    }
+  }
+
   const service = await ServiceStatus.findById(id)
     .populate('floor')
-    .populate('lastUpdatedBy', 'name email')
+    .populate('lastUpdatedBy', lastUpdatedByFields(user.role))
     .lean();
   if (!service) return notFound(c, 'ServiceStatus');
+
+  if (user.role !== 'admin') {
+    const rawFloor = (service as unknown as { floorId?: unknown }).floorId;
+    const serviceFloorId =
+      typeof rawFloor === 'object' && rawFloor !== null && '_id' in rawFloor
+        ? String((rawFloor as { _id: unknown })._id)
+        : rawFloor
+          ? String(rawFloor)
+          : '';
+    if (!serviceFloorId || ownFloorId !== serviceFloorId) {
+      return forbidden(c, 'You can only view services on your own floor.');
+    }
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const enriched = await enrichWithComplaintCounts([service as any]);
