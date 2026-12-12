@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { parsePagination, safeFilter } from '../lib/routeUtils.js';
+import { parsePagination, safeFilter, escapeRegex } from '../lib/routeUtils.js';
 import { AuditLog } from '../models/auditLog.js';
 import { User } from '../models/user.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -30,7 +30,7 @@ audit.get('/', authGuard, adminOnly, async (c) => {
   if (userId) filter.userId = userId;
 
   if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = escapeRegex(search);
     const regex = { $regex: escaped, $options: 'i' };
     const users = await User.find({
       $or: [{ name: regex }, { email: regex }],
@@ -40,6 +40,7 @@ audit.get('/', authGuard, adminOnly, async (c) => {
     filter.$or = [
       { action: regex },
       { resource: regex },
+      { resourceId: regex },
       { ip: regex },
       { userId: { $in: users.map((user) => user._id) } },
     ];

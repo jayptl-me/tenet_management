@@ -12,6 +12,7 @@ import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../l
 import { SAFE_TENANT_POPULATE_SELECT } from '../lib/safe-tenant-populate.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
+import { residentClassForTenant, type ResidentClass } from '../lib/resident-age.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import type mongoose from 'mongoose';
 
@@ -55,29 +56,7 @@ const manualSchema = z.strictObject({
   notes: z.string().max(500).optional(),
 });
 
-type ResidentClass = 'adult' | 'minor' | 'unknown';
 type LocationProofInput = z.infer<typeof locationProofSchema>;
-
-function ageOnDate(dob: Date, on: Date): number {
-  void on;
-  const parts = todayInTZ().split('-').map(Number);
-  const year = parts[0] ?? 0;
-  const month = parts[1] ?? 1;
-  const day = parts[2] ?? 1;
-  let age = year - dob.getUTCFullYear();
-  const monthDelta = month - (dob.getUTCMonth() + 1);
-  if (monthDelta < 0 || (monthDelta === 0 && day < dob.getUTCDate())) age -= 1;
-  return age;
-}
-
-function residentClassForTenant(tenant: Record<string, unknown>): ResidentClass {
-  const profile = tenant.verificationProfile as { dob?: Date | string } | undefined;
-  const rawDob = profile?.dob;
-  if (!rawDob) return 'unknown';
-  const dob = new Date(rawDob);
-  if (Number.isNaN(dob.getTime())) return 'unknown';
-  return ageOnDate(dob, new Date()) >= 18 ? 'adult' : 'minor';
-}
 
 function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const earthRadius = 6371000;

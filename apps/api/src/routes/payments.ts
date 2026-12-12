@@ -4,7 +4,14 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  escapeRegex,
+} from '../lib/routeUtils.js';
 import { SAFE_TENANT_POPULATE_SELECT } from '../lib/safe-tenant-populate.js';
 import { Payment } from '../models/payment.js';
 import { Invoice } from '../models/invoice.js';
@@ -13,11 +20,12 @@ import { Guardian } from '../models/guardian.js';
 import { User } from '../models/user.js';
 import { Room } from '../models/room.js';
 import { AppConfig } from '../models/appConfig.js';
-import { generateUpiQr, generateTransactionRef, getPgUpiConfig } from '../lib/upi.js';
+import { generateTransactionRef, getPaymentInstructions } from '../lib/upi.js';
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { logger } from '../lib/logger.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
-import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
+import { formatHumanMonth, formatMoney } from '../lib/presentation.js';
+import { getActiveRegionalProfile } from '../lib/regional.js';
 import { invoicePaymentType } from '../lib/money.js';
 import { ownImageUrlSchema } from '../lib/evidence-url.js';
 import { uploadEvidenceImage } from '../services/storage.service.js';
@@ -28,7 +36,6 @@ import {
   getInvoiceBalance,
   getInvoicePendingSubmissionAmount,
   getInvoiceSettlement,
-  getInvoiceSettlements,
   reconcileInvoicePayments,
   roundMoney,
 } from '../services/payment-status.service.js';
@@ -381,7 +388,7 @@ payments.get('/', authGuard, adminOnly, async (c) => {
   }
 
   if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = escapeRegex(search);
     const [matchingUsers, matchingRooms, matchingInvoices] = await Promise.all([
       User.find({
         $or: [
@@ -707,12 +714,13 @@ payments.post(
         },
         'Offline collection refused: amount exceeds the remaining balance',
       );
+      const regional = await getActiveRegionalProfile();
       return c.json(
         {
           success: false,
           error: {
             code: 'AMOUNT_EXCEEDS_BALANCE',
-            message: `Amount exceeds remaining balance of ${formatMoneyINR(balance)}`,
+            message: `Amount exceeds remaining balance of ${formatMoney(balance, regional)}`,
             ...(requestId ? { requestId } : {}),
           },
         },
@@ -915,9 +923,10 @@ payments.post(
     });
 
     // The money is settled: tell the resident it landed.
+    const regional = await getActiveRegionalProfile();
     await notifyTenantOfPayment(body.tenantId, {
       title: 'Payment recorded',
-      body: `Your payment of ${formatMoneyINR(body.amount)} for ${formatHumanMonth(invoice.month)} has been recorded.`,
+      body: `Your payment of ${formatMoney(body.amount, regional)} for ${formatHumanMonth(invoice.month, regional)} has been recorded.`,
       type: 'payment_verified',
       data: { paymentId, invoiceId: body.invoiceId },
     });
@@ -1036,16 +1045,13 @@ payments.get('/qr-code', authGuard, async (c) => {
   const userInfo = (tenant.userId as unknown as Record<string, unknown> | null) ?? {};
   const roomInfo = (tenant.roomId as unknown as Record<string, unknown> | null) ?? {};
 
-  const upiConfig = await getPgUpiConfig();
+  const config = await AppConfig.findOne().lean();
+  const regional = await getActiveRegionalProfile();
   const txnRef = generateTransactionRef(invoice.invoiceNumber as string);
-  const note = `Invoice ${invoice.invoiceNumber}`;
-
-  const { qrDataUrl, upiDeepLink } = await generateUpiQr({
-    upiId: upiConfig.upiId,
-    payeeName: upiConfig.upiPayeeName,
+  const paymentInstructions = await getPaymentInstructions({
     amount: payableAmount,
-    transactionNote: note,
-    transactionRef: txnRef,
+    invoiceNumber: invoice.invoiceNumber as string,
+    config,
   });
 
   const shareText = formatInvoiceShareText({
@@ -1054,22 +1060,30 @@ payments.get('/qr-code', authGuard, async (c) => {
     month: invoice.month as string,
     totalAmount: payableAmount,
     invoiceNumber: invoice.invoiceNumber as string,
-    upiId: upiConfig.upiId,
+    upiId: paymentInstructions.upiEnabled ? (paymentInstructions.upiId ?? undefined) : undefined,
+    paymentInstructions: paymentInstructions.instructionsText,
+    regional,
   });
 
-  const whatsAppUrl = buildWhatsAppUrl((userInfo.phone as string) ?? '+910000000000', shareText);
+  const tenantPhone = typeof userInfo.phone === 'string' ? userInfo.phone : '';
+  const whatsAppUrl = tenantPhone ? buildWhatsAppUrl(tenantPhone, shareText) : '';
 
   return c.json({
     success: true,
     data: {
-      qrDataUrl,
-      upiDeepLink,
+      railType: paymentInstructions.railType,
+      upiEnabled: paymentInstructions.upiEnabled,
+      qrDataUrl: paymentInstructions.qrDataUrl,
+      upiDeepLink: paymentInstructions.upiDeepLink,
       amount: payableAmount,
       invoiceTotal: invoice.totalAmount,
       invoiceBalance: balance,
       pendingSubmissionAmount,
-      upiId: upiConfig.upiId,
-      payeeName: upiConfig.upiPayeeName,
+      upiId: paymentInstructions.upiId,
+      payeeName: paymentInstructions.payeeName,
+      bankDetails: paymentInstructions.bankDetails,
+      paymentLinkUrl: paymentInstructions.paymentLinkUrl,
+      paymentInstructions: paymentInstructions.instructionsText,
       invoiceNumber: invoice.invoiceNumber,
       transactionRef: txnRef,
       whatsAppUrl,
@@ -1358,13 +1372,14 @@ payments.post(
     });
 
     // The resident submitted this UTR and is waiting for the verdict.
+    const regional = await getActiveRegionalProfile();
     const amount = (payment.amount as number) ?? 0;
     const month = String(payment.month ?? '');
     const invoiceId = String(payment.invoiceId ?? '');
     if (body.status === 'paid') {
       await notifyTenantOfPayment(payment.tenantId, {
         title: 'Payment verified',
-        body: `Your payment of ${formatMoneyINR(amount)} for ${formatHumanMonth(month)} has been verified.`,
+        body: `Your payment of ${formatMoney(amount, regional)} for ${formatHumanMonth(month, regional)} has been verified.`,
         type: 'payment_verified',
         data: { paymentId, invoiceId },
       });
@@ -1372,7 +1387,7 @@ payments.post(
       await notifyTenantOfPayment(payment.tenantId, {
         title: 'Payment not verified',
         body:
-          `Your payment of ${formatMoneyINR(amount)} for ${formatHumanMonth(month)} could not be verified. ` +
+          `Your payment of ${formatMoney(amount, regional)} for ${formatHumanMonth(month, regional)} could not be verified. ` +
           `The amount is still due, please submit the payment again.` +
           (body.notes ? ` Reason: ${body.notes}` : ''),
         type: 'payment_reminder',
@@ -1614,11 +1629,12 @@ payments.put('/:id', authGuard, adminOnly, zValidator('json', updatePaymentSchem
 
   // The resident is waiting on this record: an edited payment changes what they
   // owe, so they are told. A failed push never undoes the edit.
+  const regional = await getActiveRegionalProfile();
   await notifyTenantOfPayment(payment.tenantId, {
     title: 'Payment updated',
     body:
       updateData.amount !== undefined
-        ? `The office changed your payment to ${formatMoneyINR(updateData.amount)}.`
+        ? `The office changed your payment to ${formatMoney(updateData.amount, regional)}.`
         : 'The office updated your payment.',
     type: 'payment_reminder',
     data: { paymentId: id },
@@ -1715,13 +1731,14 @@ payments.post(
     });
 
     // The resident is waiting on this verdict, approved or not.
+    const regional = await getActiveRegionalProfile();
     const amount = (payment.amount as number) ?? 0;
     const month = String(payment.month ?? '');
     const invoiceId = String(payment.invoiceId ?? '');
     if (body.approved) {
       await notifyTenantOfPayment(payment.tenantId, {
         title: 'Payment verified',
-        body: `Your payment of ${formatMoneyINR(amount)} for ${formatHumanMonth(month)} has been verified.`,
+        body: `Your payment of ${formatMoney(amount, regional)} for ${formatHumanMonth(month, regional)} has been verified.`,
         type: 'payment_verified',
         data: { paymentId: id, invoiceId },
       });
@@ -1729,7 +1746,7 @@ payments.post(
       await notifyTenantOfPayment(payment.tenantId, {
         title: 'Payment not verified',
         body:
-          `Your payment of ${formatMoneyINR(amount)} for ${formatHumanMonth(month)} was not verified. ` +
+          `Your payment of ${formatMoney(amount, regional)} for ${formatHumanMonth(month, regional)} was not verified. ` +
           `The amount is still due, please submit the payment again.` +
           (body.notes ? ` Reason: ${body.notes}` : ''),
         type: 'payment_reminder',
@@ -1842,12 +1859,13 @@ payments.post(
     });
 
     // The money went back to owed: the resident owes it again and must know.
+    const regional = await getActiveRegionalProfile();
     const voidedAmount = (payment.amount as number) ?? 0;
     const voidedMonth = String(payment.month ?? '');
     await notifyTenantOfPayment(payment.tenantId, {
       title: 'Payment voided',
       body:
-        `Your payment of ${formatMoneyINR(voidedAmount)} for ${formatHumanMonth(voidedMonth)} was voided, ` +
+        `Your payment of ${formatMoney(voidedAmount, regional)} for ${formatHumanMonth(voidedMonth, regional)} was voided, ` +
         `so the amount is due again.` +
         (body.notes ? ` Reason: ${body.notes}` : ''),
       type: 'payment_reminder',

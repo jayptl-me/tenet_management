@@ -10,7 +10,8 @@ import {
   Star,
   Lock,
   Sliders,
-  IndianRupee,
+  Globe,
+  Coins,
   CreditCard,
   Sparkles,
   Layers,
@@ -39,19 +40,31 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Switch } from '@/components/ui/Switch';
 import { CardSkeleton, FormFieldSkeleton, ShimmerBlock } from '@/components/ui/Skeleton';
 import { triggerThemeUpdate } from '@/themes/ThemeProvider';
-import type {
-  IAppConfig,
-  IFeatureFlags,
-  ITestimonial,
-  ThemeSettings,
-  AmenityDefinition,
+import { hydrateRegionalFromAppConfig } from '@/lib/regional';
+import { Select } from '@/components/ui/Select';
+import {
+  REGIONAL_PRESETS,
+  getPhonePlaceholder,
+  resolvePaymentRail,
+  resolveRegionalProfile,
+  type IAppConfig,
+  type IFeatureFlags,
+  type IPaymentRailConfig,
+  type IRegionalProfile,
+  type ITestimonial,
+  type PaymentRailType,
+  type RegionalPresetKey,
+  type ThemeSettings,
+  type AmenityDefinition,
 } from '@pg/types';
 import AppearanceTab from '@/components/admin/AppearanceTab';
 import AmenityTypesTab from '@/components/admin/AmenityTypesTab';
+import RegionalSettingsTab from '@/components/admin/RegionalSettingsTab';
 import { sanitizeSettingsPayload } from '@/lib/sanitize-settings-payload';
 
 type TabKey =
   | 'general'
+  | 'regional'
   | 'pricing'
   | 'payment'
   | 'amenities'
@@ -64,7 +77,8 @@ type TabKey =
 
 const tabs: { key: TabKey; label: string; icon: typeof Sliders }[] = [
   { key: 'general', label: 'General', icon: Sliders },
-  { key: 'pricing', label: 'Pricing', icon: IndianRupee },
+  { key: 'regional', label: 'Regional', icon: Globe },
+  { key: 'pricing', label: 'Pricing', icon: Coins },
   { key: 'payment', label: 'Payment', icon: CreditCard },
   { key: 'amenities', label: 'Landing Amenities', icon: Sparkles },
   { key: 'amenity-types', label: 'Amenity Types', icon: Layers },
@@ -315,6 +329,8 @@ interface ConfigFormData {
   };
   features: IFeatureFlags;
   theme?: ThemeSettings;
+  regional: IRegionalProfile;
+  paymentRail: IPaymentRailConfig;
   amenityDefinitions: AmenityDefinition[];
 }
 
@@ -370,6 +386,8 @@ function mapToForm(config: Partial<IAppConfig>): ConfigFormData {
     },
     features: { ...defaultFeatureFlags, ...config.features },
     theme: config.theme ?? { preset: 'clay', mode: 'light' },
+    regional: resolveRegionalProfile(config.regional),
+    paymentRail: resolvePaymentRail(config.paymentRail, config.regional),
     amenityDefinitions: config.amenityDefinitions ?? [],
   };
 }
@@ -516,6 +534,10 @@ export default function SettingsPage() {
         delete rawPayload.roomPricing;
       }
       await api.put('app-config', { json: rawPayload }).json();
+      hydrateRegionalFromAppConfig({
+        regional: config.regional,
+        paymentRail: config.paymentRail,
+      });
       setSaved(true);
       setInitialSnapshot(JSON.stringify(config));
       setTimeout(() => setSaved(false), 2000);
@@ -652,9 +674,31 @@ export default function SettingsPage() {
   ];
   const addressFilled = addressParts.filter((v) => v.trim() !== '').length;
   const showAddressWarning = addressFilled > 0 && addressFilled < 4;
-  const upiError = getUpiError(config.upiId);
-  const gstWarning = getGstWarning(config.gstNumber);
-  const panWarning = getPanWarning(config.panNumber);
+  const upiError = config.paymentRail.type === 'upi' ? getUpiError(config.upiId) : undefined;
+  const gstWarning =
+    config.regional.countryCode === 'IN' ? getGstWarning(config.gstNumber) : undefined;
+  const panWarning =
+    config.regional.countryCode === 'IN' ? getPanWarning(config.panNumber) : undefined;
+  const postalLabel = config.regional.postalCodeLabel || 'Postal Code';
+  const postalPlaceholder = config.regional.postalCodePlaceholder || '';
+  const phonePlaceholder = getPhonePlaceholder(config.regional);
+
+  const handlePresetSelect = (preset: RegionalPresetKey) => {
+    const nextRegional = resolveRegionalProfile(REGIONAL_PRESETS[preset]);
+    const isIndia = preset === 'IN';
+    update({
+      regional: nextRegional,
+      paymentRail: {
+        ...config.paymentRail,
+        type: isIndia
+          ? 'upi'
+          : config.paymentRail.type === 'upi'
+            ? 'bank_transfer'
+            : config.paymentRail.type,
+        upiEnabled: isIndia,
+      },
+    });
+  };
 
   const renderSection = (title: string, description: string, content: React.ReactNode) => (
     <section className="space-y-4 rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) p-6 shadow-(--shadow-card)">
@@ -820,29 +864,29 @@ export default function SettingsPage() {
                 label="Phone"
                 value={config.phone}
                 onChange={(e) => update({ phone: e.target.value })}
-                placeholder="+91..."
+                placeholder={phonePlaceholder}
               />
               <Input
                 label="Email"
                 value={config.email}
                 onChange={(e) => update({ email: e.target.value })}
-                placeholder="contact@pg.com"
+                placeholder="contact@property.com"
               />
 
               <h4 className="font-display pt-2 text-sm font-bold text-(--color-text-primary)">
                 Address
               </h4>
               <p className="-mt-2 text-xs font-medium text-(--color-text-muted)">
-                Saved only when line 1, city, state, and pincode are all filled; a partial address
-                is left unchanged.
+                Saved only when line 1, city, state, and {postalLabel.toLowerCase()} are all filled;
+                a partial address is left unchanged.
               </p>
               {showAddressWarning && (
                 <p
                   role="alert"
                   className="rounded-(--radius-md) border border-(--color-warning-300) bg-(--color-warning-50) p-2.5 text-xs font-semibold text-(--color-warning-800)"
                 >
-                  Partial address will be left unchanged on save. Fill line 1, city, state and
-                  pincode to update it.
+                  Partial address will be left unchanged on save. Fill line 1, city, state, and{' '}
+                  {postalLabel.toLowerCase()} to update it.
                 </p>
               )}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -867,9 +911,10 @@ export default function SettingsPage() {
                   onChange={(e) => updateNested('address', { state: e.target.value })}
                 />
                 <Input
-                  label="Pincode"
+                  label={postalLabel}
                   value={config.address.pincode}
                   onChange={(e) => updateNested('address', { pincode: e.target.value })}
+                  placeholder={postalPlaceholder}
                 />
               </div>
               <Input
@@ -1015,27 +1060,35 @@ export default function SettingsPage() {
             </div>,
           )}
 
+        {activeTab === 'regional' && (
+          <RegionalSettingsTab
+            regional={config.regional}
+            onChange={(nextRegional) => update({ regional: nextRegional })}
+            onPresetSelect={handlePresetSelect}
+          />
+        )}
+
         {activeTab === 'pricing' &&
           renderSection(
             'Room Pricing',
             'Default monthly rents for each sharing type. Clear a field to keep the saved value.',
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Input
-                label="2-Sharing (Rs)"
+                label={`2-Sharing (${config.regional.currency})`}
                 type="number"
                 value={config.roomPricing.sharing2}
                 onChange={(e) => handlePricingChange('sharing2', e.target.value)}
                 helperText="Empty keeps saved value"
               />
               <Input
-                label="3-Sharing (Rs)"
+                label={`3-Sharing (${config.regional.currency})`}
                 type="number"
                 value={config.roomPricing.sharing3}
                 onChange={(e) => handlePricingChange('sharing3', e.target.value)}
                 helperText="Empty keeps saved value"
               />
               <Input
-                label="4-Sharing (Rs)"
+                label={`4-Sharing (${config.regional.currency})`}
                 type="number"
                 value={config.roomPricing.sharing4}
                 onChange={(e) => handlePricingChange('sharing4', e.target.value)}
@@ -1046,24 +1099,120 @@ export default function SettingsPage() {
 
         {activeTab === 'payment' &&
           renderSection(
-            'Payment Settings',
-            'UPI details for tenant payments',
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Input
-                label="UPI ID"
-                value={config.upiId}
-                onChange={(e) => update({ upiId: e.target.value })}
-                placeholder="pgowner@okhdfcbank"
-                error={upiError}
-                helperText={
-                  upiError ? undefined : 'Format: something@bank, e.g. pgowner@okhdfcbank'
+            'Payment Rail & Instructions',
+            'Choose how residents receive payment instructions on invoices, payment screens, and shared links',
+            <div className="space-y-5">
+              <div className="max-w-sm">
+                <Select
+                  label="Active Payment Rail"
+                  value={config.paymentRail.type}
+                  options={[
+                    { value: 'upi', label: 'UPI (QR & deep link)' },
+                    { value: 'bank_transfer', label: 'Bank Transfer (ACH / Wire / FPS / NEFT)' },
+                    { value: 'payment_link', label: 'External Payment Link' },
+                  ]}
+                  onValueChange={(next) => {
+                    const railType = next as PaymentRailType;
+                    updateNested('paymentRail', {
+                      type: railType,
+                      upiEnabled: railType === 'upi',
+                    });
+                  }}
+                />
+              </div>
+
+              {config.paymentRail.type === 'upi' && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="UPI ID"
+                    value={config.upiId}
+                    onChange={(e) => update({ upiId: e.target.value })}
+                    placeholder="pgowner@okhdfcbank"
+                    error={upiError}
+                    helperText={
+                      upiError ? undefined : 'Format: something@bank, e.g. pgowner@okhdfcbank'
+                    }
+                  />
+                  <Input
+                    label="UPI Payee Name"
+                    value={config.upiPayeeName}
+                    onChange={(e) => update({ upiPayeeName: e.target.value })}
+                    placeholder="Your property name"
+                  />
+                </div>
+              )}
+
+              {config.paymentRail.type === 'bank_transfer' && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Account Holder Name"
+                    value={config.paymentRail.bankAccountName ?? ''}
+                    onChange={(e) =>
+                      updateNested('paymentRail', { bankAccountName: e.target.value })
+                    }
+                    placeholder="Property Operating LLC"
+                  />
+                  <Input
+                    label="Bank Name"
+                    value={config.paymentRail.bankName ?? ''}
+                    onChange={(e) => updateNested('paymentRail', { bankName: e.target.value })}
+                    placeholder="First National Bank"
+                  />
+                  <Input
+                    label="Account Number"
+                    value={config.paymentRail.bankAccountNumber ?? ''}
+                    onChange={(e) =>
+                      updateNested('paymentRail', { bankAccountNumber: e.target.value })
+                    }
+                    className="font-mono"
+                    placeholder="000123456789"
+                  />
+                  <Input
+                    label="Routing Label"
+                    value={config.paymentRail.bankRoutingLabel ?? ''}
+                    onChange={(e) =>
+                      updateNested('paymentRail', { bankRoutingLabel: e.target.value })
+                    }
+                    placeholder="Routing No. / Sort Code / IFSC"
+                  />
+                  <Input
+                    label="Routing / Sort / IFSC Code"
+                    value={config.paymentRail.bankRoutingCode ?? ''}
+                    onChange={(e) =>
+                      updateNested('paymentRail', { bankRoutingCode: e.target.value })
+                    }
+                    className="font-mono"
+                    placeholder="021000021"
+                  />
+                  <Input
+                    label="IBAN (optional)"
+                    value={config.paymentRail.bankIban ?? ''}
+                    onChange={(e) => updateNested('paymentRail', { bankIban: e.target.value })}
+                    className="font-mono"
+                    placeholder="GB29 NWBK 6016 1331 9268 19"
+                  />
+                </div>
+              )}
+
+              {config.paymentRail.type === 'payment_link' && (
+                <Input
+                  label="Payment Link URL"
+                  value={config.paymentRail.paymentLinkUrl ?? ''}
+                  onChange={(e) => updateNested('paymentRail', { paymentLinkUrl: e.target.value })}
+                  error={getUrlError(config.paymentRail.paymentLinkUrl ?? '')}
+                  placeholder="https://pay.example.com/property"
+                  helperText="Residents are directed to this link on invoices and payment screens"
+                />
+              )}
+
+              <Textarea
+                label="Payment Instructions (optional)"
+                value={config.paymentRail.paymentInstructions ?? ''}
+                onChange={(e) =>
+                  updateNested('paymentRail', { paymentInstructions: e.target.value })
                 }
-              />
-              <Input
-                label="UPI Payee Name"
-                value={config.upiPayeeName}
-                onChange={(e) => update({ upiPayeeName: e.target.value })}
-                placeholder="Your PG name"
+                rows={3}
+                placeholder="Include invoice number as payment reference"
               />
             </div>,
           )}
@@ -1424,24 +1573,40 @@ export default function SettingsPage() {
         {activeTab === 'advanced' &&
           renderSection(
             'Legal & Advanced',
-            'GST, PAN, terms and conditions',
+            `${config.regional.taxIdLabels.primary}, ${config.regional.taxIdLabels.secondary}, and terms and conditions`,
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Input
-                  label="GST Number"
+                  label={config.regional.taxIdLabels.primary || 'Primary Tax ID'}
                   value={config.gstNumber}
                   onChange={(e) => update({ gstNumber: e.target.value })}
-                  placeholder="22AAAAA0000A1Z5"
+                  placeholder={
+                    config.regional.countryCode === 'IN' ? '22AAAAA0000A1Z5' : 'Tax registration ID'
+                  }
                   error={gstWarning}
-                  helperText={gstWarning ? undefined : '15-character GSTIN, e.g. 22AAAAA0000A1Z5'}
+                  helperText={
+                    gstWarning
+                      ? undefined
+                      : config.regional.countryCode === 'IN'
+                        ? '15-character GSTIN, e.g. 22AAAAA0000A1Z5'
+                        : 'Printed on admin invoices when configured'
+                  }
                 />
                 <Input
-                  label="PAN Number"
+                  label={config.regional.taxIdLabels.secondary || 'Secondary Tax ID'}
                   value={config.panNumber}
                   onChange={(e) => update({ panNumber: e.target.value })}
-                  placeholder="AAAAA0000A"
+                  placeholder={
+                    config.regional.countryCode === 'IN' ? 'AAAAA0000A' : 'Secondary tax ID'
+                  }
                   error={panWarning}
-                  helperText={panWarning ? undefined : '10-character PAN, e.g. AAAAA0000A'}
+                  helperText={
+                    panWarning
+                      ? undefined
+                      : config.regional.countryCode === 'IN'
+                        ? '10-character PAN, e.g. AAAAA0000A'
+                        : 'Optional secondary business or tax identifier'
+                  }
                 />
               </div>
               <div>

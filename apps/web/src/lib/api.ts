@@ -1,12 +1,17 @@
 import ky from 'ky';
+import type { IUser } from '@pg/types';
 import { useApiLoadingStore } from '@/store/apiLoading';
 import { useAuthStore } from '@/store/auth';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
 
-type TokenPair = { accessToken: string; refreshToken: string };
+export type RefreshAuthResult = {
+  accessToken: string;
+  refreshToken: string;
+  user?: IUser;
+};
 
-let refreshInFlight: Promise<TokenPair> | null = null;
+let refreshInFlight: Promise<RefreshAuthResult> | null = null;
 let authRedirecting = false;
 
 function storedToken(key: 'accessToken' | 'refreshToken'): string | null {
@@ -27,14 +32,14 @@ function redirectToLogin(): void {
   window.location.href = '/login';
 }
 
-export function refreshAuthTokens(refreshToken: string): Promise<TokenPair> {
+export function refreshAuthTokens(refreshToken: string): Promise<RefreshAuthResult> {
   refreshInFlight ??= ky
     .post(`${API_BASE_URL}/auth/refresh`, {
       json: { refreshToken },
     })
     .json<{
       success: boolean;
-      data: TokenPair;
+      data: RefreshAuthResult;
     }>()
     .then((refreshResponse) => {
       const tokens = refreshResponse.data;
