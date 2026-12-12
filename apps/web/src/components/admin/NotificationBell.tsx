@@ -160,7 +160,8 @@ export function NotificationBell() {
               </div>
             ) : (
               notifications.map((notif) => {
-                const isUnread = notif.unreadBy.length > 0;
+                const unreadCount = notif.unreadBy?.length ?? 0;
+                const isUnread = unreadCount > 0;
                 return (
                   <button
                     key={notif.id}
@@ -185,7 +186,7 @@ export function NotificationBell() {
                         </p>
                         {isUnread ? (
                           <span className="text-10 flex-shrink-0 rounded-full bg-(--color-warning-100) px-1.5 py-0.5 font-bold text-(--color-warning-800)">
-                            {notif.unreadBy.length} unread
+                            {unreadCount} unread
                           </span>
                         ) : (
                           <span className="text-10 flex-shrink-0 rounded-full bg-(--color-success-100) px-1.5 py-0.5 font-bold text-(--color-success-800)">
