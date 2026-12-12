@@ -11,14 +11,8 @@ import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { LeaveApplication } from '../models/leaveApplication.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import {
-  parsePagination,
-  parseId,
-  notFound,
-  badRequest,
-  safeFilter,
-  AppError,
-} from '../lib/routeUtils.js';
+import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
+import { AppError } from '../lib/errors.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
