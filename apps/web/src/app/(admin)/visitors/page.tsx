@@ -1,32 +1,37 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
+import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Plus,
   DoorOpen,
-  Download,
   Search,
   LogIn,
   LogOut,
   Ban,
   CheckCircle2,
-  ChevronDown,
   Eye,
   Pencil,
   Archive,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
+import { ActionMenu } from '@/components/ui/ActionMenu';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -93,59 +98,7 @@ interface GateWriteResult {
 // ── Row actions ───────────────────────────────────────────────────────
 
 function VisitorActionsMenu({ actions }: { actions: TableAction[] }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [open]);
-
-  return (
-    <div ref={rootRef} className="relative inline-block text-left">
-      <Button
-        variant="outline"
-        size="xs"
-        onClick={(event) => {
-          event.stopPropagation();
-          setOpen((value) => !value);
-        }}
-        aria-expanded={open}
-        aria-haspopup="menu"
-      >
-        Actions
-        <ChevronDown className="h-3.5 w-3.5" />
-      </Button>
-      {open ? (
-        <div
-          role="menu"
-          className="absolute right-0 z-30 mt-1 w-48 overflow-hidden rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) shadow-(--shadow-lg)"
-        >
-          {actions.map((action) => (
-            <button
-              key={action.label}
-              type="button"
-              role="menuitem"
-              disabled={action.disabled}
-              onClick={(event) => {
-                event.stopPropagation();
-                setOpen(false);
-                action.onClick();
-              }}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-(--color-text-primary) hover:bg-(--color-field-bg) disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {action.icon}
-              <span>{action.label}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
+  return <ActionMenu items={actions} />;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -283,9 +236,6 @@ const STATUS_TABS = [
 /** The count keys the tab strip reads, the empty key first (the whole set). */
 const COUNT_KEYS = ['', ...VISITOR_STATUSES] as const;
 
-/** The page size the API allows (parsePagination clamps the limit to 100). */
-const EXPORT_PAGE_SIZE = 100;
-
 const VISITORS_KEY = ['visitors', 'list'] as const;
 const VISITORS_COUNT_KEY = ['visitors', 'count'] as const;
 
@@ -331,6 +281,8 @@ function VisitorsContent() {
   const [busyVisitor, setBusyVisitor] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<VisitorRow | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   /**
    * The query parameters of the filtered set, without the status.
@@ -462,97 +414,41 @@ function VisitorsContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 visitors, so the export walks the pages of
-   * the filtered set instead of asking for one big page that silently arrives
-   * truncated. The filters of the view travel with it, and the operator is
-   * told how many passes the office reported and how many the file carries.
+   * Streams the filtered visitors passes as CSV in one authenticated request.
    */
   const handleExport = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setExporting(true);
     setError('');
     try {
-      const rows: VisitorRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = new URLSearchParams(filterParams.toString());
-        if (statusFilter) params.set('status', statusFilter);
-        params.set('page', String(exportPage));
-        params.set('limit', String(EXPORT_PAGE_SIZE));
-        const res = await api.get(`visitors?${params.toString()}`).json<VisitorsListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        rows.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        exportPage += 1;
-      }
+      const exportParams = new URLSearchParams(filterParams.toString());
+      if (statusFilter) exportParams.set('status', statusFilter);
 
-      if (rows.length === 0) {
-        setWriteResult('Nothing to export: no visitors match these filters.');
-        return;
-      }
+      const result = await downloadCsvExport({
+        resource: 'visitors',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const escapeCsv = (val: unknown) => {
-        let str = String(val ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) {
-          str = `'${str}`;
-        }
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-
-      const headers = [
-        'Pass',
-        'Visitor',
-        'Phone',
-        'Purpose',
-        'Host resident',
-        'Room',
-        'Bed',
-        'Floor',
-        'Expected arrival',
-        'Checked in',
-        'Checked out',
-        'Status',
-        'Created at',
-      ];
-      const exportRows = rows.map((visitor) => [
-        escapeCsv(visitor._id),
-        escapeCsv(visitor.name),
-        escapeCsv(visitor.phone),
-        escapeCsv(visitor.purpose),
-        escapeCsv(visitor.tenant?.user?.name ?? ''),
-        escapeCsv(visitor.tenant?.room?.roomNumber ?? ''),
-        escapeCsv(visitor.tenant?.bedId ?? ''),
-        escapeCsv(visitor.tenant?.room?.floor?.label ?? ''),
-        escapeCsv(visitor.expectedArrival ?? ''),
-        escapeCsv(visitor.actualArrival ?? ''),
-        escapeCsv(visitor.actualDeparture ?? ''),
-        escapeCsv(visitor.status),
-        escapeCsv(visitor.createdAt),
-      ]);
-      const csvContent = [headers.join(','), ...exportRows.map((row) => row.join(','))].join(
-        '\r\n',
-      );
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `visitors-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        rows.length < reportedTotal
-          ? `Exported ${rows.length} of ${reportedTotal} passes. Narrow the filters or export again for the remaining pages.`
-          : `Exported ${rows.length} passes for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'passes'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
+    } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
+      setExporting(false);
     }
   };
 
@@ -788,14 +684,13 @@ function VisitorsContent() {
         description="The gate desk: who is expected, who is on site right now, and who has left"
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => void handleExport()}
+            <ExportCsvButton
+              exporting={exporting}
+              onExport={() => void handleExport()}
+              onCancel={handleCancelExport}
               disabled={visitors.length === 0}
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
+              size="md"
+            />
             <Button onClick={() => router.push('/visitors/new')}>
               <Plus className="h-4 w-4" />
               Register Visitor
@@ -848,6 +743,7 @@ function VisitorsContent() {
         ]}
       >
         <StatusTabs
+          panelId="visitors-list-panel"
           tabs={STATUS_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -898,145 +794,150 @@ function VisitorsContent() {
         </div>
       </PageBand>
 
-      <DataTable
-        columns={columns}
-        data={visitors}
-        keyExtractor={(row: VisitorRow) => row._id}
-        isLoading={isLoading}
-        onRowClick={(row) => router.push(`/visitors/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: (p) => setPage(p),
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
-        emptyState={
-          // The empty state answers the question the operator asked. An empty
-          // gate and an empty filter are not the same thing. A server failure is
-          // never rendered as either one.
-          queryError ? null : filtersActive ? (
-            <EmptyState
-              icon={<DoorOpen className="h-10 w-10" />}
-              title="No visitor in this view"
-              description="No visitors match the filters and tab above."
-              action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-            />
-          ) : statusFilter === 'arrived' ? (
-            <EmptyState
-              icon={<DoorOpen className="h-10 w-10" />}
-              title="Nobody is on site"
-              description="Every visitor who came has been stamped out. The next step is the expected list: the passes that are waiting for their hour."
-              action={{
-                label: 'See who is expected',
-                onClick: () => {
-                  statusState.setValue('expected');
-                  setPage(1);
-                },
-              }}
-            />
-          ) : statusFilter === 'expected' ? (
-            <EmptyState
-              icon={<DoorOpen className="h-10 w-10" />}
-              title="Nobody is expected"
-              description="No pass is waiting for its hour. The next step is the on-site list: the visitors who are inside the building right now."
-              action={{
-                label: 'See who is on site',
-                onClick: () => {
-                  statusState.setValue('arrived');
-                  setPage(1);
-                },
-              }}
-            />
-          ) : (
-            <EmptyState
-              icon={<DoorOpen className="h-10 w-10" />}
-              title="No visitor has been registered yet"
-              description="A resident registers a guest from the portal, or the office registers one here. The pass lands as expected, and the gate stamps the arrival and the departure."
-              action={{ label: 'Register a visitor', onClick: () => router.push('/visitors/new') }}
-            />
-          )
-        }
-        mobileCardRenderer={(row) => {
-          const gate = gateState(row);
-          return (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Link
-                  href={`/visitors/${row._id}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-sm font-semibold text-(--color-text-primary) hover:underline"
-                >
-                  {row.name}
-                </Link>
-                <StatusWord
-                  variant={statusToVariant(row.status)}
-                  label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
-                />
-              </div>
-              <div className="text-xs text-(--color-text-muted)">
-                <span className="capitalize">{row.purpose}</span> · {row.phone}
-              </div>
-              <div className="text-xs text-(--color-text-muted)">
-                {row.tenant?._id ? (
+      <div id="visitors-list-panel" role="tabpanel">
+        <DataTable
+          columns={columns}
+          data={visitors}
+          keyExtractor={(row: VisitorRow) => row._id}
+          isLoading={isLoading}
+          onRowClick={(row) => router.push(`/visitors/${row._id}`)}
+          pagination={{
+            page,
+            perPage,
+            total,
+            onPageChange: (p) => setPage(p),
+            onPerPageChange: (pp) => {
+              setPerPage(pp);
+              setPage(1);
+            },
+          }}
+          emptyState={
+            // The empty state answers the question the operator asked. An empty
+            // gate and an empty filter are not the same thing. A server failure is
+            // never rendered as either one.
+            queryError ? null : filtersActive ? (
+              <EmptyState
+                icon={<DoorOpen className="h-10 w-10" />}
+                title="No visitor in this view"
+                description="No visitors match the filters and tab above."
+                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
+              />
+            ) : statusFilter === 'arrived' ? (
+              <EmptyState
+                icon={<DoorOpen className="h-10 w-10" />}
+                title="Nobody is on site"
+                description="Every visitor who came has been stamped out. The next step is the expected list: the passes that are waiting for their hour."
+                action={{
+                  label: 'See who is expected',
+                  onClick: () => {
+                    statusState.setValue('expected');
+                    setPage(1);
+                  },
+                }}
+              />
+            ) : statusFilter === 'expected' ? (
+              <EmptyState
+                icon={<DoorOpen className="h-10 w-10" />}
+                title="Nobody is expected"
+                description="No pass is waiting for its hour. The next step is the on-site list: the visitors who are inside the building right now."
+                action={{
+                  label: 'See who is on site',
+                  onClick: () => {
+                    statusState.setValue('arrived');
+                    setPage(1);
+                  },
+                }}
+              />
+            ) : (
+              <EmptyState
+                icon={<DoorOpen className="h-10 w-10" />}
+                title="No visitor has been registered yet"
+                description="A resident registers a guest from the portal, or the office registers one here. The pass lands as expected, and the gate stamps the arrival and the departure."
+                action={{
+                  label: 'Register a visitor',
+                  onClick: () => router.push('/visitors/new'),
+                }}
+              />
+            )
+          }
+          mobileCardRenderer={(row) => {
+            const gate = gateState(row);
+            return (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
                   <Link
-                    href={`/tenants/${row.tenant._id}`}
+                    href={`/visitors/${row._id}`}
                     onClick={(e) => e.stopPropagation()}
-                    className="font-semibold text-(--color-text-primary) hover:underline"
+                    className="text-sm font-semibold text-(--color-text-primary) hover:underline"
                   >
-                    {row.tenant.user?.name ?? 'View the resident'}
+                    {row.name}
                   </Link>
-                ) : (
-                  'No resident'
-                )}
-                {row.tenant?.room?._id ? (
-                  <>
-                    {' · '}
+                  <StatusWord
+                    variant={statusToVariant(row.status)}
+                    label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+                  />
+                </div>
+                <div className="text-xs text-(--color-text-muted)">
+                  <span className="capitalize">{row.purpose}</span> · {row.phone}
+                </div>
+                <div className="text-xs text-(--color-text-muted)">
+                  {row.tenant?._id ? (
                     <Link
-                      href={`/rooms/${row.tenant.room._id}`}
+                      href={`/tenants/${row.tenant._id}`}
                       onClick={(e) => e.stopPropagation()}
-                      className="font-mono font-semibold text-(--color-text-primary) hover:underline"
+                      className="font-semibold text-(--color-text-primary) hover:underline"
                     >
-                      Room {row.tenant.room.roomNumber ?? '—'}
+                      {row.tenant.user?.name ?? 'View the resident'}
                     </Link>
-                  </>
-                ) : (
-                  ''
-                )}
-                {row.tenant?.bedId ? ` · Bed ${row.tenant.bedId}` : ''}
+                  ) : (
+                    'No resident'
+                  )}
+                  {row.tenant?.room?._id ? (
+                    <>
+                      {' · '}
+                      <Link
+                        href={`/rooms/${row.tenant.room._id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="font-mono font-semibold text-(--color-text-primary) hover:underline"
+                      >
+                        Room {row.tenant.room.roomNumber ?? '—'}
+                      </Link>
+                    </>
+                  ) : (
+                    ''
+                  )}
+                  {row.tenant?.bedId ? ` · Bed ${row.tenant.bedId}` : ''}
+                </div>
+                <div className="text-xs text-(--color-text-muted)">
+                  Expected {formatDateTime(row.expectedArrival)} · {gate.label}
+                </div>
+                <div className="flex items-center gap-1 pt-1">
+                  <VisitorActionsMenu
+                    actions={[
+                      ...gateActionsOf(row),
+                      {
+                        label: 'View',
+                        icon: <Eye className="h-3.5 w-3.5" />,
+                        onClick: () => router.push(`/visitors/${row._id}`),
+                      },
+                      {
+                        label: 'Edit',
+                        icon: <Pencil className="h-3.5 w-3.5" />,
+                        onClick: () => router.push(`/visitors/${row._id}/edit`),
+                      },
+                      {
+                        label: 'Archive',
+                        icon: <Archive className="h-3.5 w-3.5" />,
+                        onClick: () => setDeleteTarget(row),
+                      },
+                    ]}
+                  />
+                </div>
               </div>
-              <div className="text-xs text-(--color-text-muted)">
-                Expected {formatDateTime(row.expectedArrival)} · {gate.label}
-              </div>
-              <div className="flex items-center gap-1 pt-1">
-                <VisitorActionsMenu
-                  actions={[
-                    ...gateActionsOf(row),
-                    {
-                      label: 'View',
-                      icon: <Eye className="h-3.5 w-3.5" />,
-                      onClick: () => router.push(`/visitors/${row._id}`),
-                    },
-                    {
-                      label: 'Edit',
-                      icon: <Pencil className="h-3.5 w-3.5" />,
-                      onClick: () => router.push(`/visitors/${row._id}/edit`),
-                    },
-                    {
-                      label: 'Archive',
-                      icon: <Archive className="h-3.5 w-3.5" />,
-                      onClick: () => setDeleteTarget(row),
-                    },
-                  ]}
-                />
-              </div>
-            </div>
-          );
-        }}
-      />
+            );
+          }}
+        />
+      </div>
 
       <ConfirmModal
         open={!!deleteTarget}

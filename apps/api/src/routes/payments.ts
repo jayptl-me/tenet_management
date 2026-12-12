@@ -10,7 +10,7 @@ import {
   parseId,
   parsePagination,
   safeFilter,
-  escapeRegex,
+  buildSearchRegex,
 } from '../lib/routeUtils.js';
 import { SAFE_TENANT_POPULATE_SELECT } from '../lib/safe-tenant-populate.js';
 import { Payment } from '../models/payment.js';
@@ -345,9 +345,10 @@ const verifyPaymentSchema = z.strictObject({
   notes: z.string().max(500).optional(),
 });
 
-// ── GET /payments ───────────────────────────────────────
-payments.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit, sort, order, skip } = parsePagination(c);
+export async function buildPaymentFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const status = c.req.query('status');
   const month = c.req.query('month');
   const tenantId = c.req.query('tenantId');
@@ -365,12 +366,12 @@ payments.get('/', authGuard, adminOnly, async (c) => {
   if (type) filter.type = type;
   if (tenantId) {
     const parsed = parseId(tenantId);
-    if (!parsed) return badRequest(c, 'Invalid tenantId');
-    filter.tenantId = new mongoose.Types.ObjectId(parsed);
+    if (!parsed) badRequest(c, 'Invalid tenantId');
+    filter.tenantId = new mongoose.Types.ObjectId(parsed!);
   }
   if (roomId) {
     const parsed = parseId(roomId);
-    if (!parsed) return badRequest(c, 'Invalid roomId');
+    if (!parsed) badRequest(c, 'Invalid roomId');
     const roomTenants = await Tenant.find(safeFilter({ roomId: parsed, isActive: true })).lean();
     const tenantIds = (roomTenants as unknown as Record<string, unknown>[]).map((t) => t._id);
     filter.tenantId = { $in: tenantIds };
@@ -387,24 +388,16 @@ payments.get('/', authGuard, adminOnly, async (c) => {
     filter.createdAt = dateFilter;
   }
 
-  if (search) {
-    const escaped = escapeRegex(search);
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
     const [matchingUsers, matchingRooms, matchingInvoices] = await Promise.all([
       User.find({
-        $or: [
-          { name: { $regex: escaped, $options: 'i' } },
-          { phone: { $regex: escaped, $options: 'i' } },
-          { email: { $regex: escaped, $options: 'i' } },
-        ],
+        $or: [{ name: searchRegex }, { phone: searchRegex }, { email: searchRegex }],
       })
         .select('_id')
         .lean(),
-      Room.find({ roomNumber: { $regex: escaped, $options: 'i' } })
-        .select('_id')
-        .lean(),
-      Invoice.find({ invoiceNumber: { $regex: escaped, $options: 'i' } })
-        .select('_id')
-        .lean(),
+      Room.find({ roomNumber: searchRegex }).select('_id').lean(),
+      Invoice.find({ invoiceNumber: searchRegex }).select('_id').lean(),
     ]);
 
     const userIds = matchingUsers.map((u) => u._id);
@@ -420,11 +413,19 @@ payments.get('/', authGuard, adminOnly, async (c) => {
     const tenantIds = matchingTenants.map((t) => t._id);
 
     filter.$or = [
-      { utrNumber: { $regex: escaped, $options: 'i' } },
+      { utrNumber: searchRegex },
       ...(tenantIds.length > 0 ? [{ tenantId: { $in: tenantIds } }] : []),
       ...(invoiceIds.length > 0 ? [{ invoiceId: { $in: invoiceIds } }] : []),
     ];
   }
+
+  return { filter };
+}
+
+// ── GET /payments ───────────────────────────────────────
+payments.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit, sort, order, skip } = parsePagination(c);
+  const { filter } = await buildPaymentFilter(c);
 
   const [data, total] = await Promise.all([
     Payment.find(filter as Record<string, unknown>)
