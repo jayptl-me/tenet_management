@@ -6,7 +6,14 @@ import ReactPDF from '@react-pdf/renderer';
 import React from 'react';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  escapeRegex,
+} from '../lib/routeUtils.js';
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';
@@ -214,7 +221,7 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
   }
 
   if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = escapeRegex(search);
     const [matchingUsers, matchingRooms] = await Promise.all([
       User.find({
         $or: [
