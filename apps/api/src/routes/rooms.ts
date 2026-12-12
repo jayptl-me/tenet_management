@@ -34,7 +34,7 @@ const createRoomSchema = z.strictObject({
   sharingType: z.union([z.literal(2), z.literal(3), z.literal(4)]),
   monthlyRent: z.number().min(1000).max(50000),
   description: z.string().trim().max(500).optional(),
-  photos: z.array(z.string().url()).optional(),
+  photos: z.array(z.url()).optional(),
   roomAmenities: z.array(roomAmenitySchema).optional(),
 });
 
@@ -44,7 +44,7 @@ const updateRoomSchema = z.strictObject({
   sharingType: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional(),
   monthlyRent: z.number().min(1000).max(50000).optional(),
   description: z.string().trim().max(500).optional(),
-  photos: z.array(z.string().url()).optional(),
+  photos: z.array(z.url()).optional(),
   isActive: z.boolean().optional(),
   roomAmenities: z.array(roomAmenitySchema).optional(),
 });

@@ -24,7 +24,7 @@ const createEnquirySchema = z.strictObject({
   phone: z
     .string()
     .regex(/^\+91[6-9]\d{9}$/, 'Invalid Indian phone number (+91 followed by 10 digits)'),
-  email: z.string().email('Invalid email address').optional().or(z.literal('')),
+  email: z.email('Invalid email address').optional().or(z.literal('')),
   preferredSharing: preferredSharingEnum,
   message: z.string().max(1000, 'Message cannot exceed 1000 characters').optional(),
   /** Admin create may set source; public landing always stored as landing_page. */
@@ -43,7 +43,7 @@ const updateEnquirySchema = z.strictObject({
     .string()
     .regex(/^\+91[6-9]\d{9}$/, 'Invalid Indian phone number (+91 followed by 10 digits)')
     .optional(),
-  email: z.string().email().optional().or(z.literal('')),
+  email: z.email().optional().or(z.literal('')),
   message: z.string().max(1000).optional(),
   source: sourceEnum.optional(),
   status: z.enum(['new', 'contacted', 'converted', 'lost']).optional(),
