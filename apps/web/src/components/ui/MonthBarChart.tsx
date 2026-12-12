@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { clsx } from 'clsx';
+import { formatCompactCurrency } from '@/lib/format';
 import { chartTooltipClass } from '@/lib/chart-theme';
 import { niceCeiling } from '@/components/ui/LineChart';
 import { Sparkline } from '@/components/ui/Sparkline';
@@ -55,9 +56,7 @@ export function monthValueInk(value: number): string {
 
 export function formatMonthValue(value: number, isCurrency: boolean): string {
   if (!isCurrency) return String(Math.round(value * 100) / 100);
-  if (value >= 1_00_000) return `₹${(value / 1_00_000).toFixed(1)}L`;
-  if (value >= 1_000) return `₹${Math.round(value / 1_000)}K`;
-  return `₹${Math.round(value)}`;
+  return formatCompactCurrency(value);
 }
 
 /**

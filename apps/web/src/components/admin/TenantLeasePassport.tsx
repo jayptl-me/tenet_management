@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
 import { clsx } from 'clsx';
 import { BedDouble, Building, KeyRound, Users, Sparkles } from 'lucide-react';
 import { surfaceNestedClass } from '@/lib/field-styles';
@@ -192,14 +193,14 @@ export function TenantLeasePassport({
               <div className="flex items-center justify-between text-(--color-text-secondary)">
                 <span>Monthly Rent</span>
                 <span className="font-mono font-semibold text-(--color-text-primary)">
-                  ₹{rent.toLocaleString()}
+                  {formatCurrency(rent)}
                 </span>
               </div>
 
               <div className="flex items-center justify-between text-(--color-text-secondary)">
                 <span>Security Deposit</span>
                 <span className="font-mono font-semibold text-(--color-text-primary)">
-                  ₹{deposit.toLocaleString()}
+                  {formatCurrency(deposit)}
                 </span>
               </div>
 
@@ -215,7 +216,7 @@ export function TenantLeasePassport({
               <div className="flex items-center justify-between border-t border-(--border-color)/60 pt-2 font-bold text-(--color-text-primary)">
                 <span className="text-xs">Total Due at Move-In</span>
                 <span className="font-mono text-sm text-(--color-brand-600)">
-                  ₹{totalMoveIn.toLocaleString()}
+                  {formatCurrency(totalMoveIn)}
                 </span>
               </div>
             </div>

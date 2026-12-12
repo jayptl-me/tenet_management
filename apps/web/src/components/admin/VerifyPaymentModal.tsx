@@ -1,5 +1,7 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { formatCurrency } from '@/lib/format';
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
@@ -35,14 +37,14 @@ export interface VerifyPaymentModalProps {
 // ── Component ──────────────────────────────────────────
 
 function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 function fmtDateTime(s?: string): string {
   if (!s) return '—';
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en-IN', {
+  return d.toLocaleString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
