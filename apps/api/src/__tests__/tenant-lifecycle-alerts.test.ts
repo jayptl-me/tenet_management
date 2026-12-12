@@ -1,0 +1,484 @@
+/**
+ * Tenant lifecycle alerts, rent audit logs, guardian statement PDF access,
+ * and 30-day signed statement download links.
+ */
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { Hono } from 'hono';
+import mongoose from 'mongoose';
+import { Floor } from '../models/floor.js';
+import { Room } from '../models/room.js';
+import { User } from '../models/user.js';
+import { Tenant } from '../models/tenant.js';
+import { Guardian } from '../models/guardian.js';
+import { Notification } from '../models/notification.js';
+import { AuditLog } from '../models/auditLog.js';
+import { signAccessToken, signStatementToken } from '../lib/jwt.js';
+import { logger } from '../lib/logger.js';
+import { globalErrorHandler } from '../middleware/errorHandler.js';
+import tenantRoutes from '../routes/tenants.js';
+import * as notificationService from '../services/notification.service.js';
+
+type AnyDoc = Record<string, unknown>;
+
+const app = new Hono();
+app.onError(globalErrorHandler);
+const api = new Hono().basePath('/api/v1');
+api.route('/tenants', tenantRoutes);
+app.route('/', api);
+
+let seq = 0;
+
+async function seedFixture() {
+  seq += 1;
+  const tag = `${Date.now()}-${seq}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const floor = await Floor.create({
+    floorNumber: 700000 + seq,
+    label: `Lifecycle Floor ${seq}`,
+    totalRooms: 2,
+  });
+
+  const room1 = await Room.create({
+    roomNumber: `L${seq}A`,
+    floorId: floor._id,
+    sharingType: 2,
+    monthlyRent: 8000,
+    beds: Room.generateBeds(2),
+  });
+
+  const room2 = await Room.create({
+    roomNumber: `L${seq}B`,
+    floorId: floor._id,
+    sharingType: 2,
+    monthlyRent: 9500,
+    beds: Room.generateBeds(2),
+  });
+
+  const adminUser = await User.create({
+    name: 'Office Admin',
+    email: `admin-${tag}@example.com`,
+    phone: `+9191${String(10000000 + seq).slice(-8)}`,
+    passwordHash: 'dummyhash',
+    role: 'admin',
+    isActive: true,
+  });
+
+  const residentUser = await User.create({
+    name: 'Aarav Resident',
+    email: `resident-${tag}@example.com`,
+    phone: `+9192${String(10000000 + seq).slice(-8)}`,
+    passwordHash: 'dummyhash',
+    role: 'tenant',
+    isActive: true,
+  });
+
+  const tenant = await Tenant.create({
+    userId: residentUser._id,
+    roomId: room1._id,
+    bedId: 'A',
+    moveInDate: new Date('2026-01-15T00:00:00.000Z'),
+    monthlyRent: 8000,
+    depositPaid: 16000,
+    isActive: true,
+  });
+
+  // Mark bed A occupied
+  const bedA = room1.beds.find((b) => b.bedId === 'A');
+  if (bedA) {
+    bedA.isOccupied = true;
+    bedA.tenantId = tenant._id as unknown as mongoose.Schema.Types.ObjectId;
+    room1.occupancyCount = 1;
+    await room1.save();
+  }
+
+  const guardianUser = await User.create({
+    name: 'Meera Guardian',
+    email: `guardian-${tag}@example.com`,
+    phone: `+9193${String(10000000 + seq).slice(-8)}`,
+    passwordHash: 'dummyhash',
+    role: 'guardian',
+    isActive: true,
+  });
+
+  const guardian = await Guardian.create({
+    userId: guardianUser._id,
+    tenantId: tenant._id,
+    name: 'Meera Guardian',
+    phone: guardianUser.phone,
+    email: guardianUser.email,
+    relation: 'mother',
+    isActive: true,
+  });
+
+  const otherGuardianUser = await User.create({
+    name: 'Unrelated Guardian',
+    email: `other-guardian-${tag}@example.com`,
+    phone: `+9194${String(10000000 + seq).slice(-8)}`,
+    passwordHash: 'dummyhash',
+    role: 'guardian',
+    isActive: true,
+  });
+
+  const otherResidentUser = await User.create({
+    name: 'Other Resident',
+    email: `other-resident-${tag}@example.com`,
+    phone: `+9195${String(10000000 + seq).slice(-8)}`,
+    passwordHash: 'dummyhash',
+    role: 'tenant',
+    isActive: true,
+  });
+
+  const otherTenant = await Tenant.create({
+    userId: otherResidentUser._id,
+    roomId: room2._id,
+    bedId: 'A',
+    moveInDate: new Date('2026-02-01T00:00:00.000Z'),
+    monthlyRent: 9500,
+    isActive: true,
+  });
+
+  await Guardian.create({
+    userId: otherGuardianUser._id,
+    tenantId: otherTenant._id,
+    name: 'Unrelated Guardian',
+    phone: otherGuardianUser.phone,
+    email: otherGuardianUser.email,
+    relation: 'father',
+    isActive: true,
+  });
+
+  const adminToken = await signAccessToken({
+    sub: String(adminUser._id),
+    role: 'admin',
+  });
+  const residentToken = await signAccessToken({
+    sub: String(residentUser._id),
+    role: 'tenant',
+  });
+  const guardianToken = await signAccessToken({
+    sub: String(guardianUser._id),
+    role: 'guardian',
+  });
+  const otherGuardianToken = await signAccessToken({
+    sub: String(otherGuardianUser._id),
+    role: 'guardian',
+  });
+
+  return {
+    room1,
+    room2,
+    adminUser,
+    residentUser,
+    tenant,
+    guardianUser,
+    guardian,
+    otherGuardianUser,
+    adminToken,
+    residentToken,
+    guardianToken,
+    otherGuardianToken,
+  };
+}
+
+async function reqJson(
+  method: string,
+  path: string,
+  opts: { token?: string; body?: unknown } = {},
+): Promise<{ status: number; json: AnyDoc }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+  const res = await app.request(path, {
+    method,
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  return { status: res.status, json: (await res.json()) as AnyDoc };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('Tenant lifecycle alerts, rent audit logs, and signed statement links', () => {
+  it('PUT /:id sends alerts to resident + active guardians and writes audit logs on rent edit and room transfer', async () => {
+    const f = await seedFixture();
+
+    // 1. Monthly rent edit
+    const rentRes = await reqJson('PUT', `/api/v1/tenants/${String(f.tenant._id)}`, {
+      token: f.adminToken,
+      body: { monthlyRent: 9200 },
+    });
+    expect(rentRes.status).toBe(200);
+
+    const rentAudits = await AuditLog.find({
+      resource: 'tenant',
+      resourceId: String(f.tenant._id),
+      action: 'update',
+    }).lean();
+    expect(rentAudits.length).toBe(1);
+    expect(rentAudits[0]?.details).toMatchObject({
+      rentChange: true,
+      fromMonthlyRent: 8000,
+      toMonthlyRent: 9200,
+    });
+
+    const rentNotifs = await Notification.find({ type: 'service_update' }).lean();
+    expect(rentNotifs.length).toBe(1);
+    const rentRecipients = (rentNotifs[0]?.recipientUserIds ?? []).map(String);
+    expect(rentRecipients).toContain(String(f.residentUser._id));
+    expect(rentRecipients).toContain(String(f.guardianUser._id));
+    expect(rentRecipients).not.toContain(String(f.otherGuardianUser._id));
+    expect(rentNotifs[0]?.body).toContain('8000');
+    expect(rentNotifs[0]?.body).toContain('9200');
+
+    // 2. Room + bed transfer
+    const transferRes = await reqJson('PUT', `/api/v1/tenants/${String(f.tenant._id)}`, {
+      token: f.adminToken,
+      body: { roomId: String(f.room2._id), bedId: 'B' },
+    });
+    expect(transferRes.status).toBe(200);
+
+    const transferAudits = await AuditLog.find({
+      resource: 'tenant',
+      resourceId: String(f.tenant._id),
+      action: 'tenant_transfer',
+    }).lean();
+    expect(transferAudits.length).toBe(1);
+
+    const allNotifs = await Notification.find({ type: 'service_update' })
+      .sort({ sentAt: 1 })
+      .lean();
+    expect(allNotifs.length).toBe(2);
+    const transferRecipients = (allNotifs[1]?.recipientUserIds ?? []).map(String);
+    expect(transferRecipients).toContain(String(f.residentUser._id));
+    expect(transferRecipients).toContain(String(f.guardianUser._id));
+    expect(allNotifs[1]?.body).toContain(f.room2.roomNumber);
+    expect(allNotifs[1]?.body).toContain('Bed B');
+
+    // 3. Unrelated edit (depositPaid only) does not send another lifecycle alert
+    const depositRes = await reqJson('PUT', `/api/v1/tenants/${String(f.tenant._id)}`, {
+      token: f.adminToken,
+      body: { depositPaid: 20000 },
+    });
+    expect(depositRes.status).toBe(200);
+    const afterDepositCount = await Notification.countDocuments({ type: 'service_update' });
+    expect(afterDepositCount).toBe(2);
+  });
+
+  it('POST /:id/checkout deactivates accounts, notifies resident + guardians, and emails a working 30-day signed statement link', async () => {
+    const f = await seedFixture();
+    const infoSpy = vi.spyOn(logger, 'info');
+
+    const checkoutRes = await reqJson('POST', `/api/v1/tenants/${String(f.tenant._id)}/checkout`, {
+      token: f.adminToken,
+    });
+    expect(checkoutRes.status).toBe(200);
+
+    // Accounts remain immediately deactivated
+    const [updatedTenant, updatedResident, updatedGuardian, updatedGuardianUser] =
+      await Promise.all([
+        Tenant.findById(f.tenant._id).lean(),
+        User.findById(f.residentUser._id).lean(),
+        Guardian.findById(f.guardian._id).lean(),
+        User.findById(f.guardianUser._id).lean(),
+      ]);
+    expect(updatedTenant?.isActive).toBe(false);
+    expect(updatedResident?.isActive).toBe(false);
+    expect(updatedGuardian?.isActive).toBe(false);
+    expect(updatedGuardianUser?.isActive).toBe(false);
+
+    // Checkout notification persisted with both resident and guardian despite deactivation
+    const notifs = await Notification.find({ type: 'service_update' }).lean();
+    expect(notifs.length).toBe(1);
+    const recipients = (notifs[0]?.recipientUserIds ?? []).map(String);
+    expect(recipients).toContain(String(f.residentUser._id));
+    expect(recipients).toContain(String(f.guardianUser._id));
+
+    // Fallback logger recorded the generated signed statement URL when Resend is unconfigured
+    const loggedStatementCall = infoSpy.mock.calls.find(
+      (call) =>
+        typeof call[0] === 'object' &&
+        call[0] !== null &&
+        'statementUrl' in (call[0] as Record<string, unknown>),
+    );
+    expect(loggedStatementCall).toBeDefined();
+    const statementUrl = String((loggedStatementCall?.[0] as Record<string, unknown>).statementUrl);
+    expect(statementUrl).toContain('/api/v1/tenants/statement.pdf?token=');
+
+    // Opening the signed statement link works WITHOUT Bearer auth and returns a PDF
+    const parsed = new URL(statementUrl);
+    const pdfRes = await app.request(`${parsed.pathname}${parsed.search}`, { method: 'GET' });
+    expect(pdfRes.status).toBe(200);
+    expect(pdfRes.headers.get('content-type')).toBe('application/pdf');
+    const bytes = new Uint8Array(await pdfRes.arrayBuffer());
+    expect(Buffer.from(bytes.slice(0, 5)).toString('ascii')).toBe('%PDF-');
+  });
+
+  it('rejects missing, tampered, expired, or wrong-purpose statement tokens with 401 and blocks cross-use with authGuard', async () => {
+    const f = await seedFixture();
+
+    const missing = await reqJson('GET', '/api/v1/tenants/statement.pdf');
+    expect(missing.status).toBe(401);
+
+    const tampered = await reqJson('GET', '/api/v1/tenants/statement.pdf?token=not-a-valid-jwt');
+    expect(tampered.status).toBe(401);
+    expect(JSON.stringify(tampered.json)).not.toContain(f.residentUser.name);
+
+    const expiredToken = await signStatementToken(String(f.tenant._id), '-1s');
+    const expired = await reqJson(
+      'GET',
+      `/api/v1/tenants/statement.pdf?token=${encodeURIComponent(expiredToken)}`,
+    );
+    expect(expired.status).toBe(401);
+
+    // Access token cannot be used as statement token
+    const accessAsStatement = await reqJson(
+      'GET',
+      `/api/v1/tenants/statement.pdf?token=${encodeURIComponent(f.residentToken)}`,
+    );
+    expect(accessAsStatement.status).toBe(401);
+
+    // Statement token cannot be used as Bearer token on authGuard routes
+    const validStatementToken = await signStatementToken(String(f.tenant._id));
+    const statementAsBearer = await reqJson('GET', `/api/v1/tenants/${String(f.tenant._id)}`, {
+      token: validStatementToken,
+    });
+    expect(statementAsBearer.status).toBe(401);
+  });
+
+  it('allows active linked guardians on GET /:id/statement.pdf and rejects unrelated or inactive guardians with 403', async () => {
+    const f = await seedFixture();
+
+    // Linked active guardian -> 200 PDF
+    const allowedRes = await app.request(`/api/v1/tenants/${String(f.tenant._id)}/statement.pdf`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${f.guardianToken}` },
+    });
+    expect(allowedRes.status).toBe(200);
+    expect(allowedRes.headers.get('content-type')).toBe('application/pdf');
+
+    // Unrelated active guardian -> 403
+    const unrelatedRes = await reqJson(
+      'GET',
+      `/api/v1/tenants/${String(f.tenant._id)}/statement.pdf`,
+      { token: f.otherGuardianToken },
+    );
+    expect(unrelatedRes.status).toBe(403);
+
+    // Linked guardian still blocked from general tenant profile endpoint -> 403
+    const profileRes = await reqJson('GET', `/api/v1/tenants/${String(f.tenant._id)}`, {
+      token: f.guardianToken,
+    });
+    expect(profileRes.status).toBe(403);
+
+    // After checkout, deactivated guardian -> 403
+    const checkoutRes = await reqJson('POST', `/api/v1/tenants/${String(f.tenant._id)}/checkout`, {
+      token: f.adminToken,
+    });
+    expect(checkoutRes.status).toBe(200);
+
+    const postCheckoutRes = await reqJson(
+      'GET',
+      `/api/v1/tenants/${String(f.tenant._id)}/statement.pdf`,
+      { token: f.guardianToken },
+    );
+    expect(postCheckoutRes.status).toBe(403);
+  });
+
+  it('POST /:id/reinstate reactivates resident + guardians and notifies both with room and bed', async () => {
+    const f = await seedFixture();
+
+    const checkoutRes = await reqJson('POST', `/api/v1/tenants/${String(f.tenant._id)}/checkout`, {
+      token: f.adminToken,
+    });
+    expect(checkoutRes.status).toBe(200);
+    await Notification.deleteMany({});
+
+    const reinstateRes = await reqJson(
+      'POST',
+      `/api/v1/tenants/${String(f.tenant._id)}/reinstate`,
+      {
+        token: f.adminToken,
+        body: { roomId: String(f.room2._id), bedId: 'B' },
+      },
+    );
+    expect(reinstateRes.status).toBe(200);
+
+    const notifs = await Notification.find({ type: 'service_update' }).lean();
+    expect(notifs.length).toBe(1);
+    const recipients = (notifs[0]?.recipientUserIds ?? []).map(String);
+    expect(recipients).toContain(String(f.residentUser._id));
+    expect(recipients).toContain(String(f.guardianUser._id));
+    expect(notifs[0]?.body).toContain(f.room2.roomNumber);
+    expect(notifs[0]?.body).toContain('Bed B');
+  });
+
+  it('POST /:id/statement-link is admin-only and reissues a working 30-day signed link for checked-out residents', async () => {
+    const f = await seedFixture();
+
+    await reqJson('POST', `/api/v1/tenants/${String(f.tenant._id)}/checkout`, {
+      token: f.adminToken,
+    });
+
+    // Non-admin blocked
+    const forbidden = await reqJson(
+      'POST',
+      `/api/v1/tenants/${String(f.tenant._id)}/statement-link`,
+      { token: f.guardianToken },
+    );
+    expect(forbidden.status).toBe(403);
+
+    // Admin succeeds
+    const reissue = await reqJson(
+      'POST',
+      `/api/v1/tenants/${String(f.tenant._id)}/statement-link`,
+      { token: f.adminToken },
+    );
+    expect(reissue.status).toBe(200);
+    const data = reissue.json.data as {
+      statementUrl: string;
+      expiresInDays: number;
+      recipientsFallback: number;
+    };
+    expect(data.expiresInDays).toBe(30);
+    expect(data.statementUrl).toContain('/api/v1/tenants/statement.pdf?token=');
+    // Both resident and checked-out guardian were included in fallback logging
+    expect(data.recipientsFallback).toBe(2);
+
+    const parsed = new URL(data.statementUrl);
+    const pdfRes = await app.request(`${parsed.pathname}${parsed.search}`, { method: 'GET' });
+    expect(pdfRes.status).toBe(200);
+    expect(pdfRes.headers.get('content-type')).toBe('application/pdf');
+  });
+
+  it('keeps lifecycle mutations succeeding when notification delivery throws', async () => {
+    const f = await seedFixture();
+    vi.spyOn(notificationService, 'createNotification').mockRejectedValue(
+      new Error('Simulated notification outage'),
+    );
+
+    const rentRes = await reqJson('PUT', `/api/v1/tenants/${String(f.tenant._id)}`, {
+      token: f.adminToken,
+      body: { monthlyRent: 8800 },
+    });
+    expect(rentRes.status).toBe(200);
+    const afterRent = await Tenant.findById(f.tenant._id).lean();
+    expect(afterRent?.monthlyRent).toBe(8800);
+
+    const checkoutRes = await reqJson('POST', `/api/v1/tenants/${String(f.tenant._id)}/checkout`, {
+      token: f.adminToken,
+    });
+    expect(checkoutRes.status).toBe(200);
+    const afterCheckout = await Tenant.findById(f.tenant._id).lean();
+    expect(afterCheckout?.isActive).toBe(false);
+
+    const reinstateRes = await reqJson(
+      'POST',
+      `/api/v1/tenants/${String(f.tenant._id)}/reinstate`,
+      { token: f.adminToken, body: {} },
+    );
+    expect(reinstateRes.status).toBe(200);
+    const afterReinstate = await Tenant.findById(f.tenant._id).lean();
+    expect(afterReinstate?.isActive).toBe(true);
+  });
+});

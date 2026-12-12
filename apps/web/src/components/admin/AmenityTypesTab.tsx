@@ -548,7 +548,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                         def.category}
                     </span>
                     {def.isArchived === true && (
-                      <span className="font-display ml-2 inline-flex items-center rounded-full bg-[color:var(--color-surface-200)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--color-surface-700)]">
+                      <span className="text-10 font-display ml-2 inline-flex items-center rounded-full bg-[color:var(--color-surface-200)] px-2 py-0.5 font-bold text-[color:var(--color-surface-700)]">
                         Archived
                       </span>
                     )}

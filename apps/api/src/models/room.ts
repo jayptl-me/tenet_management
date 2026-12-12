@@ -94,8 +94,8 @@ const roomSchema: any = new Schema(
     monthlyRent: {
       type: Number,
       required: [true, 'Monthly rent is required'],
-      min: [1000, 'Rent must be at least ₹1,000'],
-      max: [50000, 'Rent cannot exceed ₹50,000'],
+      min: [1, 'Rent must be greater than 0'],
+      max: [500000, 'Rent cannot exceed 500,000'],
     },
     isActive: {
       type: Boolean,

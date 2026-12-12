@@ -1,14 +1,13 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../shared/widgets/notice_detail_dialog.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
-import '../../../core/widgets/toast.dart';
 
 class TenantNoticesScreen extends ConsumerStatefulWidget {
   const TenantNoticesScreen({super.key});
@@ -57,64 +56,6 @@ class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
         _loading = false;
       });
     }
-  }
-
-  void _showNoticeDetail(BuildContext context, Map<String, dynamic> notice) {
-    final title = notice['title']?.toString() ?? 'Notice';
-    final body = notice['content']?.toString() ??
-        notice['body']?.toString() ??
-        'No content provided.';
-    final date =
-        notice['createdAt'] != null ? formatDate(notice['createdAt']) : null;
-
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (date != null) ...[
-                Text(
-                  'Posted: $date',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.mutedFor(context),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-              Text(
-                body,
-                style: const TextStyle(fontSize: 14, height: 1.4),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton.icon(
-            icon: const Icon(Icons.copy, size: 16),
-            label: const Text('Copy'),
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: '$title\n\n$body'));
-              Navigator.pop(ctx);
-              Toast.show(
-                context,
-                'Notice copied to clipboard',
-                type: ToastType.success,
-              );
-            },
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -202,7 +143,7 @@ class _TenantNoticesScreenState extends ConsumerState<TenantNoticesScreen> {
                                   const Icon(Icons.chevron_right, size: 20),
                                 ],
                               ),
-                              onTap: () => _showNoticeDetail(context, n),
+                              onTap: () => showNoticeDetailDialog(context, n),
                             );
                           },
                         ),
