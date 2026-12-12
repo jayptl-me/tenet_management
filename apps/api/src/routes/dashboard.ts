@@ -229,6 +229,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
 
   // Complaint categories distribution
   const complaintsByCategory = (await Complaint.aggregate([
+    { $match: { archivedAt: null } },
     { $group: { _id: '$category', count: { $sum: 1 } } },
     { $sort: { count: -1 } },
     { $limit: 6 },
@@ -379,6 +380,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
 
   // Amenity health per-type breakdown
   const amenityBreakdownRaw = (await ServiceStatus.aggregate([
+    { $match: { archivedAt: null } },
     { $group: { _id: { serviceType: '$serviceType', status: '$status' }, count: { $sum: 1 } } },
     { $sort: { '_id.serviceType': 1 } },
   ])) as Array<{ _id: { serviceType: string; status: string }; count: number }>;
@@ -497,7 +499,7 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
 
   const serviceHistory = recentServiceChanges.map((s) => {
     const doc = s as unknown as Record<string, unknown>;
-    const floor = (doc.floorId ?? doc.floor) as Record<string, unknown> | undefined;
+    const floor = (doc.floor ?? doc.floorId) as Record<string, unknown> | undefined;
     const floorLabel = floor?.label ?? 'Unknown floor';
     const status = String(doc.status ?? 'unknown');
     const serviceType = String(doc.serviceType ?? 'unknown').replace(/_/g, ' ');
