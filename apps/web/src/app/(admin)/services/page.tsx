@@ -685,6 +685,7 @@ function ServicesContent() {
         ]}
       >
         <StatusTabs
+          panelId="services-list-panel"
           tabs={STATUS_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -735,262 +736,265 @@ function ServicesContent() {
         </div>
       </PageBand>
 
-      {isLoading ? (
-        <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-8 text-center text-xs font-semibold text-(--color-text-muted)">
-          Reading the service rows of the building...
-        </div>
-      ) : visibleBoard.length === 0 ? (
-        floorsErrorMessage || servicesErrorMessage ? null : filtersActive ? (
-          <EmptyState
-            icon={<Wrench className="h-10 w-10" />}
-            title="No service in this view"
-            description="No services match the filters above."
-            action={{ label: 'Clear the filters', onClick: clearFilters }}
-          />
-        ) : band.floors === 0 ? (
-          <EmptyState
-            icon={<Building2 className="h-10 w-10" />}
-            title="No floor yet"
-            description="A service belongs to a floor, so there is nothing to track until the building has one."
-            action={{ label: 'Add a floor', onClick: () => router.push('/floors/new') }}
-          />
+      <div id="services-list-panel" role="tabpanel" className="space-y-4">
+        {isLoading ? (
+          <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-8 text-center text-xs font-semibold text-(--color-text-muted)">
+            Reading the service rows of the building...
+          </div>
+        ) : visibleBoard.length === 0 ? (
+          floorsErrorMessage || servicesErrorMessage ? null : filtersActive ? (
+            <EmptyState
+              icon={<Wrench className="h-10 w-10" />}
+              title="No service in this view"
+              description="No services match the filters above."
+              action={{ label: 'Clear the filters', onClick: clearFilters }}
+            />
+          ) : band.floors === 0 ? (
+            <EmptyState
+              icon={<Building2 className="h-10 w-10" />}
+              title="No floor yet"
+              description="A service belongs to a floor, so there is nothing to track until the building has one."
+              action={{ label: 'Add a floor', onClick: () => router.push('/floors/new') }}
+            />
+          ) : (
+            <EmptyState
+              icon={<Wrench className="h-10 w-10" />}
+              title="No service is tracked yet"
+              description="The floors of the building carry no service row. Provision the first service, or seed the rows every floor is missing."
+              action={{ label: 'Provision a service', onClick: () => router.push('/services/new') }}
+            />
+          )
         ) : (
-          <EmptyState
-            icon={<Wrench className="h-10 w-10" />}
-            title="No service is tracked yet"
-            description="The floors of the building carry no service row. Provision the first service, or seed the rows every floor is missing."
-            action={{ label: 'Provision a service', onClick: () => router.push('/services/new') }}
-          />
-        )
-      ) : (
-        <div className="space-y-3">
-          {visibleBoard.map((entry) => {
-            const floor = entry.floor;
-            const floorProblem = floor.stats.services.down + floor.stats.services.degraded > 0;
-            const isTargetFloor = target?.floor._id === floor._id;
-            return (
-              <section
-                key={floor._id}
-                className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg)"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--border-color) px-4 py-3">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Building2 className="h-4 w-4 shrink-0 text-(--color-brand-600)" />
-                    <Link
-                      href={`/floors/${floor._id}`}
-                      className="font-display truncate text-sm font-bold text-(--color-text-primary) hover:underline"
-                    >
-                      {floor.label}
-                    </Link>
-                    {floorProblem ? (
-                      <StatusBadge
-                        variant={floor.stats.services.down > 0 ? 'danger' : 'warning'}
-                        label={floor.stats.services.down > 0 ? 'Service down' : 'Degraded'}
-                      />
-                    ) : (
-                      <StatusBadge variant="success" label="No outage" />
-                    )}
-                  </div>
-                  <div className="text-2xs flex flex-wrap items-center gap-3 font-semibold text-(--color-text-muted)">
-                    <span className="inline-flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5" />
-                      {floor.stats.occupiedBeds} resident
-                      {floor.stats.occupiedBeds === 1 ? '' : 's'}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <DoorOpen className="h-3.5 w-3.5" />
-                      {floor.stats.activeRooms} room
-                      {floor.stats.activeRooms === 1 ? '' : 's'}
-                    </span>
-                    <Link
-                      href={`/rooms?floorId=${floor._id}`}
-                      className="font-semibold text-(--color-brand-600) hover:underline"
-                    >
-                      the rooms of this floor
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3">
-                  {entry.cells.map((cell) => {
-                    const Icon = cell.icon;
-                    const status = cell.row?.status ?? null;
-                    const isTarget = isTargetFloor && target?.cell.serviceType === cell.serviceType;
-                    return (
-                      <button
-                        key={cell.serviceType}
-                        type="button"
-                        onClick={() => openAction(cell, floor)}
-                        className={`flex items-start gap-2.5 rounded-(--radius-md) border p-3 text-left transition-colors ${cellTone(status, isTarget)}`}
-                      >
-                        <Icon className="mt-0.5 h-4 w-4 shrink-0 text-(--color-text-secondary)" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-xs font-bold text-(--color-text-primary)">
-                            {cell.label}
-                          </span>
-                          <span className="text-2xs mt-0.5 block font-semibold text-(--color-text-secondary)">
-                            {cellState(status)}
-                          </span>
-                          {cell.row?.note ? (
-                            <span className="text-2xs mt-1 block truncate font-medium text-(--color-text-muted)">
-                              {cell.row.note}
-                            </span>
-                          ) : null}
-                          {cell.row?.openComplaintCount ? (
-                            <span className="text-2xs mt-1 inline-flex items-center gap-1 font-bold text-(--color-danger-700)">
-                              <TriangleAlert className="h-3 w-3" />
-                              {cell.row.openComplaintCount} complaint
-                              {cell.row.openComplaintCount === 1 ? '' : 's'} to work on
-                            </span>
-                          ) : null}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {isTargetFloor && target && (
-                  <div className="border-t border-(--border-color) px-4 py-3">
-                    {target.cell.row ? (
-                      <>
-                        <p className="text-xs font-bold text-(--color-text-primary)">
-                          Set the status of {target.cell.label} on {floor.label}
-                        </p>
-                        <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                          Saving the status logs it. When the status actually moves, active
-                          residents of
-                          {floor.label} are told. A note on its own does not reach them.
-                        </p>
-                        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          <Select
-                            label="State"
-                            size="compact"
-                            options={[
-                              { value: 'operational', label: 'Operational - it works' },
-                              { value: 'degraded', label: 'Degraded - it works badly' },
-                              { value: 'down', label: 'Down - it does not work' },
-                            ]}
-                            value={nextStatus}
-                            onChange={(event) => setNextStatus(event.target.value)}
-                          />
-                          <Textarea
-                            label="Note"
-                            rows={2}
-                            maxLength={500}
-                            placeholder="What is wrong, and until when..."
-                            value={note}
-                            onChange={(event) => setNote(event.target.value)}
-                            helperText="The note goes into the audit entry and into the message the residents of the floor receive."
-                          />
-                        </div>
-                        <div className="mt-3 flex flex-wrap items-center gap-3">
-                          <Button
-                            size="sm"
-                            onClick={() => void submitStatus()}
-                            disabled={saving}
-                            loading={saving}
-                          >
-                            Save the status
-                          </Button>
-                          <Button variant="outline" size="sm" onClick={() => setTarget(null)}>
-                            Close
-                          </Button>
-                          <Link
-                            href={`/services/${target.cell.row._id}`}
-                            className="text-2xs font-semibold text-(--color-brand-600) hover:underline"
-                          >
-                            Open the full record
-                          </Link>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <p className="text-xs font-bold text-(--color-text-primary)">
-                          No row exists for {target.cell.label} on {floor.label}
-                        </p>
-                        <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                          A service that is not tracked has no state and nobody to tell. Only one
-                          row can exist for the same floor and service, so create it first.
-                        </p>
-                        <div className="mt-3 flex flex-wrap items-center gap-3">
-                          <Button
-                            size="sm"
-                            onClick={() =>
-                              router.push(
-                                `/services/new?floorId=${floor._id}&serviceType=${target.cell.serviceType}`,
-                              )
-                            }
-                          >
-                            <Plus className="h-4 w-4" />
-                            Provision {target.cell.label} on {floor.label}
-                          </Button>
-                          <Button variant="outline" size="sm" onClick={() => setTarget(null)}>
-                            Close
-                          </Button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </div>
-      )}
-
-      {floorsWithoutService.length > 0 && (
-        <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3">
-          <p className="text-xs font-bold text-(--color-warning-800)">
-            {floorsWithoutService.length} floor
-            {floorsWithoutService.length === 1 ? '' : 's'} carry no service row at all
-          </p>
-          <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-            A floor with no row has no state to show and no residents to tell. The seed on this page
-            creates the rows that are missing, floor by floor.
-          </p>
-          <ul className="mt-2 flex flex-wrap gap-2">
-            {floorsWithoutService.map((floor) => (
-              <li key={floor._id}>
-                <Link
-                  href={`/services/new?floorId=${floor._id}`}
-                  className="text-2xs inline-flex items-center gap-1.5 rounded-(--radius-full) border border-(--color-warning-300) bg-(--color-card-bg) px-2.5 py-1 font-semibold text-(--color-warning-800) hover:underline"
+          <div className="space-y-3">
+            {visibleBoard.map((entry) => {
+              const floor = entry.floor;
+              const floorProblem = floor.stats.services.down + floor.stats.services.degraded > 0;
+              const isTargetFloor = target?.floor._id === floor._id;
+              return (
+                <section
+                  key={floor._id}
+                  className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg)"
                 >
-                  <Plus className="h-3 w-3" />
-                  Provision {floor.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--border-color) px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Building2 className="h-4 w-4 shrink-0 text-(--color-brand-600)" />
+                      <Link
+                        href={`/floors/${floor._id}`}
+                        className="font-display truncate text-sm font-bold text-(--color-text-primary) hover:underline"
+                      >
+                        {floor.label}
+                      </Link>
+                      {floorProblem ? (
+                        <StatusBadge
+                          variant={floor.stats.services.down > 0 ? 'danger' : 'warning'}
+                          label={floor.stats.services.down > 0 ? 'Service down' : 'Degraded'}
+                        />
+                      ) : (
+                        <StatusBadge variant="success" label="No outage" />
+                      )}
+                    </div>
+                    <div className="text-2xs flex flex-wrap items-center gap-3 font-semibold text-(--color-text-muted)">
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5" />
+                        {floor.stats.occupiedBeds} resident
+                        {floor.stats.occupiedBeds === 1 ? '' : 's'}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <DoorOpen className="h-3.5 w-3.5" />
+                        {floor.stats.activeRooms} room
+                        {floor.stats.activeRooms === 1 ? '' : 's'}
+                      </span>
+                      <Link
+                        href={`/rooms?floorId=${floor._id}`}
+                        className="font-semibold text-(--color-brand-600) hover:underline"
+                      >
+                        the rooms of this floor
+                      </Link>
+                    </div>
+                  </div>
 
-      {/* What the tiles and the numbers mean. */}
-      <PageNotes summary="A service belongs to a floor, not to a room: one tile is one service type on one floor.">
-        <p>
-          The residents it reaches are the residents of that floor. The floor, the service and the
-          state live in the address bar, so this view is a link.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">The band</strong> is the standing
-          picture of the building: every service row of the floors in view, whatever the filters
-          below say. The tiles are the set in the address bar, and every tab count covers that
-          filtered set. Tiles also show services with no row.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Residents affected</strong> counts the
-          beds taken on floors that carry a degraded or down service. Active residents of a floor
-          are told separately, and the write result names what happened.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">The service filter</strong> narrows the
-          tiles on the screen. The whole set is read and the filter is applied here, so the board
-          holds every row of every floor
-          {serviceSet && serviceSet.pages > 1
-            ? ` (${serviceSet.total} rows over ${serviceSet.pages} pages)`
-            : ''}
-          .
-        </p>
-      </PageNotes>
+                  <div className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {entry.cells.map((cell) => {
+                      const Icon = cell.icon;
+                      const status = cell.row?.status ?? null;
+                      const isTarget =
+                        isTargetFloor && target?.cell.serviceType === cell.serviceType;
+                      return (
+                        <button
+                          key={cell.serviceType}
+                          type="button"
+                          onClick={() => openAction(cell, floor)}
+                          className={`flex items-start gap-2.5 rounded-(--radius-md) border p-3 text-left transition-colors ${cellTone(status, isTarget)}`}
+                        >
+                          <Icon className="mt-0.5 h-4 w-4 shrink-0 text-(--color-text-secondary)" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-bold text-(--color-text-primary)">
+                              {cell.label}
+                            </span>
+                            <span className="text-2xs mt-0.5 block font-semibold text-(--color-text-secondary)">
+                              {cellState(status)}
+                            </span>
+                            {cell.row?.note ? (
+                              <span className="text-2xs mt-1 block truncate font-medium text-(--color-text-muted)">
+                                {cell.row.note}
+                              </span>
+                            ) : null}
+                            {cell.row?.openComplaintCount ? (
+                              <span className="text-2xs mt-1 inline-flex items-center gap-1 font-bold text-(--color-danger-700)">
+                                <TriangleAlert className="h-3 w-3" />
+                                {cell.row.openComplaintCount} complaint
+                                {cell.row.openComplaintCount === 1 ? '' : 's'} to work on
+                              </span>
+                            ) : null}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {isTargetFloor && target && (
+                    <div className="border-t border-(--border-color) px-4 py-3">
+                      {target.cell.row ? (
+                        <>
+                          <p className="text-xs font-bold text-(--color-text-primary)">
+                            Set the status of {target.cell.label} on {floor.label}
+                          </p>
+                          <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
+                            Saving the status logs it. When the status actually moves, active
+                            residents of
+                            {floor.label} are told. A note on its own does not reach them.
+                          </p>
+                          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <Select
+                              label="State"
+                              size="compact"
+                              options={[
+                                { value: 'operational', label: 'Operational - it works' },
+                                { value: 'degraded', label: 'Degraded - it works badly' },
+                                { value: 'down', label: 'Down - it does not work' },
+                              ]}
+                              value={nextStatus}
+                              onChange={(event) => setNextStatus(event.target.value)}
+                            />
+                            <Textarea
+                              label="Note"
+                              rows={2}
+                              maxLength={500}
+                              placeholder="What is wrong, and until when..."
+                              value={note}
+                              onChange={(event) => setNote(event.target.value)}
+                              helperText="The note goes into the audit entry and into the message the residents of the floor receive."
+                            />
+                          </div>
+                          <div className="mt-3 flex flex-wrap items-center gap-3">
+                            <Button
+                              size="sm"
+                              onClick={() => void submitStatus()}
+                              disabled={saving}
+                              loading={saving}
+                            >
+                              Save the status
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={() => setTarget(null)}>
+                              Close
+                            </Button>
+                            <Link
+                              href={`/services/${target.cell.row._id}`}
+                              className="text-2xs font-semibold text-(--color-brand-600) hover:underline"
+                            >
+                              Open the full record
+                            </Link>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-xs font-bold text-(--color-text-primary)">
+                            No row exists for {target.cell.label} on {floor.label}
+                          </p>
+                          <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
+                            A service that is not tracked has no state and nobody to tell. Only one
+                            row can exist for the same floor and service, so create it first.
+                          </p>
+                          <div className="mt-3 flex flex-wrap items-center gap-3">
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                router.push(
+                                  `/services/new?floorId=${floor._id}&serviceType=${target.cell.serviceType}`,
+                                )
+                              }
+                            >
+                              <Plus className="h-4 w-4" />
+                              Provision {target.cell.label} on {floor.label}
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={() => setTarget(null)}>
+                              Close
+                            </Button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        )}
+
+        {floorsWithoutService.length > 0 && (
+          <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3">
+            <p className="text-xs font-bold text-(--color-warning-800)">
+              {floorsWithoutService.length} floor
+              {floorsWithoutService.length === 1 ? '' : 's'} carry no service row at all
+            </p>
+            <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
+              A floor with no row has no state to show and no residents to tell. The seed on this
+              page creates the rows that are missing, floor by floor.
+            </p>
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {floorsWithoutService.map((floor) => (
+                <li key={floor._id}>
+                  <Link
+                    href={`/services/new?floorId=${floor._id}`}
+                    className="text-2xs inline-flex items-center gap-1.5 rounded-(--radius-full) border border-(--color-warning-300) bg-(--color-card-bg) px-2.5 py-1 font-semibold text-(--color-warning-800) hover:underline"
+                  >
+                    <Plus className="h-3 w-3" />
+                    Provision {floor.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* What the tiles and the numbers mean. */}
+        <PageNotes summary="A service belongs to a floor, not to a room: one tile is one service type on one floor.">
+          <p>
+            The residents it reaches are the residents of that floor. The floor, the service and the
+            state live in the address bar, so this view is a link.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">The band</strong> is the standing
+            picture of the building: every service row of the floors in view, whatever the filters
+            below say. The tiles are the set in the address bar, and every tab count covers that
+            filtered set. Tiles also show services with no row.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Residents affected</strong> counts the
+            beds taken on floors that carry a degraded or down service. Active residents of a floor
+            are told separately, and the write result names what happened.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">The service filter</strong> narrows
+            the tiles on the screen. The whole set is read and the filter is applied here, so the
+            board holds every row of every floor
+            {serviceSet && serviceSet.pages > 1
+              ? ` (${serviceSet.total} rows over ${serviceSet.pages} pages)`
+              : ''}
+            .
+          </p>
+        </PageNotes>
+      </div>
     </div>
   );
 }

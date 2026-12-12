@@ -586,6 +586,7 @@ function MenusContent() {
         ]}
       >
         <StatusTabs
+          panelId="menus-list-panel"
           tabs={[
             { key: 'all', label: 'All days', count: weekDates.length, tone: 'brand' },
             {
@@ -657,132 +658,134 @@ function MenusContent() {
         </div>
       </PageBand>
 
-      {isLoading ? (
-        <p className="text-sm font-medium text-(--color-text-muted)">
-          The office is loading the week of {shortDate(weekStart)}...
-        </p>
-      ) : weekReadFailed ? null : nothingPlannedYet ? (
-        <EmptyState
-          icon={<ClipboardList className="h-10 w-10" />}
-          title="No menu is planned yet"
-          description={`The residents read the menu of the day from the portal, so a day with no menu shows them nothing. The kitchen serves breakfast, lunch and dinner, and snacks when there is one. The office refuses a date that is already past, so the first day it still takes is ${longDate(firstPlannable)}.`}
-          action={{
-            label: `Plan ${longDate(firstPlannable)}`,
-            onClick: () => router.push(`/menus/new?date=${firstPlannable}`),
-          }}
-        />
-      ) : weekHasNoMenu ? (
-        <>
-          <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3 text-xs font-semibold text-(--color-warning-800)">
-            {`No menu is planned for the week of ${shortDate(weekStart)}. The residents read the menu of the day from the portal, so these days show them nothing. The first day the office still takes is ${longDate(firstPlannable)}.`}
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-            {gridDays.map((day) => (
-              <DayCell key={day.date} day={day} />
-            ))}
-          </div>
-          <p className="text-2xs font-medium text-(--color-text-muted)">
-            {gridDays.length} of {weekDates.length} days in view
+      <div id="menus-list-panel" role="tabpanel" className="space-y-4">
+        {isLoading ? (
+          <p className="text-sm font-medium text-(--color-text-muted)">
+            The office is loading the week of {shortDate(weekStart)}...
           </p>
-        </>
-      ) : gridIsEmpty ? (
-        <EmptyState
-          icon={<Search className="h-10 w-10" />}
-          title={
-            search !== ''
-              ? `No day of this week matches "${search}"`
-              : 'No day of this week is in the filter'
-          }
-          description={
-            search !== ''
-              ? 'The search runs across every menu the office holds, so the dish may be served on another week. The days it matched outside this week are listed below.'
-              : 'The filter hides every day of this week. Clear it to see the week again.'
-          }
-          action={{
-            label: search !== '' ? 'Clear the search' : 'Clear the filters',
-            onClick: () => (search !== '' ? searchState.clear() : clearAllFilters()),
-          }}
-        />
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-            {gridDays.map((day) => (
-              <DayCell key={day.date} day={day} />
-            ))}
+        ) : weekReadFailed ? null : nothingPlannedYet ? (
+          <EmptyState
+            icon={<ClipboardList className="h-10 w-10" />}
+            title="No menu is planned yet"
+            description={`The residents read the menu of the day from the portal, so a day with no menu shows them nothing. The kitchen serves breakfast, lunch and dinner, and snacks when there is one. The office refuses a date that is already past, so the first day it still takes is ${longDate(firstPlannable)}.`}
+            action={{
+              label: `Plan ${longDate(firstPlannable)}`,
+              onClick: () => router.push(`/menus/new?date=${firstPlannable}`),
+            }}
+          />
+        ) : weekHasNoMenu ? (
+          <>
+            <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3 text-xs font-semibold text-(--color-warning-800)">
+              {`No menu is planned for the week of ${shortDate(weekStart)}. The residents read the menu of the day from the portal, so these days show them nothing. The first day the office still takes is ${longDate(firstPlannable)}.`}
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+              {gridDays.map((day) => (
+                <DayCell key={day.date} day={day} />
+              ))}
+            </div>
+            <p className="text-2xs font-medium text-(--color-text-muted)">
+              {gridDays.length} of {weekDates.length} days in view
+            </p>
+          </>
+        ) : gridIsEmpty ? (
+          <EmptyState
+            icon={<Search className="h-10 w-10" />}
+            title={
+              search !== ''
+                ? `No day of this week matches "${search}"`
+                : 'No day of this week is in the filter'
+            }
+            description={
+              search !== ''
+                ? 'The search runs across every menu the office holds, so the dish may be served on another week. The days it matched outside this week are listed below.'
+                : 'The filter hides every day of this week. Clear it to see the week again.'
+            }
+            action={{
+              label: search !== '' ? 'Clear the search' : 'Clear the filters',
+              onClick: () => (search !== '' ? searchState.clear() : clearAllFilters()),
+            }}
+          />
+        ) : (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+              {gridDays.map((day) => (
+                <DayCell key={day.date} day={day} />
+              ))}
+            </div>
+
+            <p className="text-2xs font-medium text-(--color-text-muted)">
+              {gridDays.length} of {weekDates.length} days in view
+            </p>
+          </>
+        )}
+
+        {search !== '' && (isSearchLoading || otherMatches.length > 0) && (
+          <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
+            <p className="text-xs font-bold text-(--color-text-primary)">
+              {isSearchLoading
+                ? 'The office is looking for the days that match...'
+                : `${otherMatches.length} other day${otherMatches.length === 1 ? '' : 's'} serve "${search}"`}
+            </p>
+            {!isSearchLoading && otherMatches.length > 0 && (
+              <>
+                <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
+                  Outside the week in view. Open a day for its meals, or the week it belongs to.
+                </p>
+                <ul className="mt-2 flex flex-wrap items-center gap-2">
+                  {otherMatches.map((menu) => (
+                    <li key={menu._id}>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Link
+                          href={`/menus/${menu._id}`}
+                          className="text-xs font-bold text-(--color-brand-600) hover:underline"
+                        >
+                          {shortDate(menu.date)}
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => goToWeek(mondayOf(menu.date))}
+                          className="text-2xs font-semibold text-(--color-text-secondary) underline-offset-2 hover:underline"
+                        >
+                          its week
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
+        )}
 
-          <p className="text-2xs font-medium text-(--color-text-muted)">
-            {gridDays.length} of {weekDates.length} days in view
-          </p>
-        </>
-      )}
-
-      {search !== '' && (isSearchLoading || otherMatches.length > 0) && (
-        <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
-          <p className="text-xs font-bold text-(--color-text-primary)">
-            {isSearchLoading
-              ? 'The office is looking for the days that match...'
-              : `${otherMatches.length} other day${otherMatches.length === 1 ? '' : 's'} serve "${search}"`}
-          </p>
-          {!isSearchLoading && otherMatches.length > 0 && (
-            <>
-              <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                Outside the week in view. Open a day for its meals, or the week it belongs to.
-              </p>
-              <ul className="mt-2 flex flex-wrap items-center gap-2">
-                {otherMatches.map((menu) => (
-                  <li key={menu._id}>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Link
-                        href={`/menus/${menu._id}`}
-                        className="text-xs font-bold text-(--color-brand-600) hover:underline"
-                      >
-                        {shortDate(menu.date)}
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => goToWeek(mondayOf(menu.date))}
-                        className="text-2xs font-semibold text-(--color-text-secondary) underline-offset-2 hover:underline"
-                      >
-                        its week
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* What the numbers and the states mean. A number nobody can place is a
+        {/* What the numbers and the states mean. A number nobody can place is a
           number nobody trusts. */}
-      <PageNotes summary="The residents are not told when a menu changes: the portal shows today's menu when a resident opens the app.">
-        <p>
-          Every number in the band counts the days the grid shows. The days in view, the days to
-          plan, the slots to fill and the dishes on the board all describe the same days, so the
-          band and the grid never disagree.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Planned</strong> means the day carries a
-          menu and every one of the four slots holds a dish.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Partly planned</strong> means the day
-          carries a menu with a slot still empty.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Not planned</strong> means the office
-          holds no menu for that date.
-        </p>
-        <p>A menu reaches them on their next load, and a day with no menu shows them nothing.</p>
-        <p>
-          <TriangleAlert className="mr-1 inline h-3 w-3" />
-          The search runs across every menu the office holds, so a dish served in another week is
-          found there. The days and the status filter live in the address bar, so this view is a
-          link.
-        </p>
-      </PageNotes>
+        <PageNotes summary="The residents are not told when a menu changes: the portal shows today's menu when a resident opens the app.">
+          <p>
+            Every number in the band counts the days the grid shows. The days in view, the days to
+            plan, the slots to fill and the dishes on the board all describe the same days, so the
+            band and the grid never disagree.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Planned</strong> means the day carries
+            a menu and every one of the four slots holds a dish.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Partly planned</strong> means the day
+            carries a menu with a slot still empty.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Not planned</strong> means the office
+            holds no menu for that date.
+          </p>
+          <p>A menu reaches them on their next load, and a day with no menu shows them nothing.</p>
+          <p>
+            <TriangleAlert className="mr-1 inline h-3 w-3" />
+            The search runs across every menu the office holds, so a dish served in another week is
+            found there. The days and the status filter live in the address bar, so this view is a
+            link.
+          </p>
+        </PageNotes>
+      </div>
     </div>
   );
 }
