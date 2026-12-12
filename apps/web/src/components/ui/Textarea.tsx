@@ -2,6 +2,7 @@
 
 import { forwardRef } from 'react';
 import { clsx } from 'clsx';
+import { composeDescribedBy, useFieldA11y } from '@/lib/field-a11y';
 import {
   fieldControlBase,
   fieldControlBorderError,
@@ -25,8 +26,31 @@ export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextArea
 // ── Component ──────────────────────────────────────────
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ label, error, helperText, hint, leftIcon, className, id, rows = 3, ...props }, ref) => {
-    const textareaId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+  (
+    {
+      label,
+      error,
+      helperText,
+      hint,
+      leftIcon,
+      className,
+      id,
+      rows = 3,
+      'aria-describedby': ariaDescribedBy,
+      ...props
+    },
+    ref,
+  ) => {
+    const {
+      fieldId: textareaId,
+      errorId,
+      helperId,
+    } = useFieldA11y({ id, label, fallback: 'textarea' });
+    const describedBy = composeDescribedBy(
+      error && errorId,
+      !error && helperText && helperId,
+      ariaDescribedBy,
+    );
 
     return (
       <div className="flex flex-col gap-1.5">
@@ -57,16 +81,21 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
               className,
             )}
             aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
             {...props}
           />
         </div>
 
         {error && (
-          <p className={fieldErrorClass} role="alert">
+          <p id={errorId} className={fieldErrorClass} role="alert">
             {error}
           </p>
         )}
-        {helperText && !error && <p className={fieldHelperClass}>{helperText}</p>}
+        {helperText && !error && (
+          <p id={helperId} className={fieldHelperClass}>
+            {helperText}
+          </p>
+        )}
       </div>
     );
   },
