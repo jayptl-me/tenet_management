@@ -14,7 +14,7 @@ export function zodResolver<TFieldValues extends FieldValues = FieldValues>(
   schema: ZodType<TFieldValues, unknown>,
   schemaOptions?: unknown,
   resolverOptions?: unknown,
-): Resolver<TFieldValues, any, TFieldValues> {
+): Resolver<TFieldValues, unknown, TFieldValues> {
   const resolve = upstreamZodResolver as (
     value: ZodType<TFieldValues, unknown>,
     options?: unknown,
@@ -22,7 +22,7 @@ export function zodResolver<TFieldValues extends FieldValues = FieldValues>(
   ) => unknown;
   return resolve(schema, schemaOptions, resolverOptions) as Resolver<
     TFieldValues,
-    any,
+    unknown,
     TFieldValues
   >;
 }

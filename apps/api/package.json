@@ -7,7 +7,7 @@
     "dev": "bun --watch src/index.ts",
     "build": "bun build src/index.ts --outdir=dist --target=bun",
     "start": "bun run dist/index.js",
-    "lint": "oxlint src/",
+    "lint": "oxlint --deny-warnings src/",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --maxWorkers=2",
     "test:watch": "vitest",
