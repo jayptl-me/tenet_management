@@ -1224,7 +1224,7 @@ function AttendanceContent() {
                   options={BULK_STATUS_OPTIONS}
                   value={bulkStatus}
                   onChange={(e) => setBulkStatus(e.target.value)}
-                  className="max-w-[200px]"
+                  className="max-w-50"
                 />
                 <Button
                   variant="outline"
