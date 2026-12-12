@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "bun --watch src/index.ts",
-    "build": "bun build src/index.ts --outdir=dist --target=bun",
-    "start": "bun run dist/index.js",
+    "build": "bun run scripts/check-bun-version.ts && bun build src/index.ts --outdir=dist --target=bun --packages=external --sourcemap=linked --define 'process.env.PG_DISABLE_DEV_MEMORY_DB=\"true\"'",
+    "start": "bun run scripts/check-bun-version.ts && bun run dist/index.js",
     "lint": "oxlint src/",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --maxWorkers=2",
