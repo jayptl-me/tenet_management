@@ -483,8 +483,8 @@ meals.put(
     }),
   ),
   async (c) => {
-    const id = c.req.param('id');
-    if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid meal feedback ID');
+    const id = parseId(c.req.param('id'));
+    if (!id) return badRequest(c, 'Invalid meal feedback ID');
     const body = c.req.valid('json');
     try {
       // The feedback before the edit: only a status that actually moved is a
@@ -552,8 +552,8 @@ meals.put(
 
 // ── DELETE /meals/:id ───────────────────────────────────
 meals.delete('/:id', authGuard, adminOnly, async (c) => {
-  const id = c.req.param('id');
-  if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid meal feedback ID');
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid meal feedback ID');
   const feedback = await MealFeedback.findById(id);
   if (!feedback) return notFound(c, 'Meal feedback');
 

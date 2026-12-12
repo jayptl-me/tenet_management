@@ -112,14 +112,20 @@ export default function NoticeDetailPage() {
   // Resolve the loaded notice's target IDs to display labels.
   useEffect(() => {
     if (!notice) return;
-    setTargetNamesError('');
+    let cancelled = false;
     void resolveTargetNames(notice)
       .then((names) => {
+        if (cancelled) return;
+        setTargetNamesError('');
         if (names) setTargetNames(names);
       })
       .catch(() => {
+        if (cancelled) return;
         setTargetNamesError('Audience names could not be loaded. Raw audience ids are shown.');
       });
+    return () => {
+      cancelled = true;
+    };
   }, [notice]);
 
   const error = errorMessage(queryError);
