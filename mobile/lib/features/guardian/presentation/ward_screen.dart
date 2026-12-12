@@ -10,6 +10,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/guardian_repository.dart';
 import '../../../core/utils/user_error_message.dart';
+import 'guardian_sign_out.dart';
 
 final guardianRepositoryProvider = Provider(
   (ref) => GuardianRepository(ref.watch(apiClientProvider)),
@@ -140,7 +141,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
-            onPressed: () => _confirmSignOut(context),
+            onPressed: () => confirmGuardianSignOut(context, ref),
           ),
         ],
       ),
@@ -440,7 +441,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                           ),
                         ),
                         subtitle: const Text('Log out of the guardian portal'),
-                        onTap: () => _confirmSignOut(context),
+                        onTap: () => confirmGuardianSignOut(context, ref),
                       ),
                     ),
                   ],
@@ -448,32 +449,6 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
               ),
       ),
     );
-  }
-
-  Future<void> _confirmSignOut(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Sign out?'),
-        content: const Text(
-          'Are you sure you want to sign out of the guardian portal?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && context.mounted) {
-      await ref.read(authProvider.notifier).logout();
-      if (context.mounted) context.go('/login');
-    }
   }
 
   Widget _row(String label, String value) {
