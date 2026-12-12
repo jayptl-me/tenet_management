@@ -9,7 +9,10 @@
   "plugins": ["react", "unicorn", "typescript", "nextjs"],
   "rules": {
     "no-unused-vars": "off",
-    "typescript/no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }],
+    "typescript/no-unused-vars": [
+      "warn",
+      { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "ignoreRestSiblings": true }
+    ],
     "typescript/no-explicit-any": "warn",
     "react/jsx-key": "error",
     "react/no-unknown-property": "error",
@@ -95,6 +98,7 @@
     "**/build/**",
     "**/node_modules/**",
     "mobile/**",
+    "scripts/audit/**",
     "**/*.d.ts"
   ]
 }

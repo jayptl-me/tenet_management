@@ -6,7 +6,14 @@ import ReactPDF from '@react-pdf/renderer';
 import React from 'react';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  escapeRegex,
+} from '../lib/routeUtils.js';
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';
@@ -22,10 +29,10 @@ import {
   getInvoiceBalances,
   getInvoiceSettlement,
   getInvoiceSettlements,
+  withInvoiceMoneyFields,
   updateInvoicePaymentStatus,
   roundMoney,
   MAX_SETTLEMENT_IDS,
-  type InvoiceSettlement,
 } from '../services/payment-status.service.js';
 import { createNotification } from '../services/notification.service.js';
 import type { INotificationType } from '@pg/types';
@@ -47,35 +54,6 @@ const tenantFindOne = Tenant.findOne.bind(Tenant) as unknown as FindOneFn;
 const paymentCreate = Payment.create.bind(Payment) as unknown as CreateFn;
 
 const invoices = new Hono();
-
-/**
- * Adds the server-computed money fields to a batch of invoice rows in one
- * query.
- *
- * `balance` and `paidAmount` come from the shared money helper, the single
- * source of truth shared with the payment routes, the dues summary and the
- * cancellation guard, so the invoice list, the invoice detail and every
- * client read the same numbers.
- *
- * `paidAmount` is the REAL settled sum of the paid payment rows, never a
- * number capped at the invoice total, so an over-collected invoice reports
- * the overpayment instead of hiding it. `balance` is null when the invoice
- * total is not known: an unknown balance is OUTSTANDING, never zero.
- */
-function withMoneyFields(
-  rows: Array<Record<string, unknown>>,
-  settlements: Map<string, InvoiceSettlement>,
-): Array<Record<string, unknown>> {
-  return rows.map((invoice) => {
-    const id = invoice._id ? String(invoice._id) : '';
-    const settlement = settlements.get(id);
-    return {
-      ...invoice,
-      paidAmount: settlement?.paidAmount ?? 0,
-      balance: settlement?.balance ?? null,
-    };
-  });
-}
 
 /**
  * Collects the ids and totals a batch settlement call needs.
@@ -215,7 +193,7 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
   }
 
   if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = escapeRegex(search);
     const [matchingUsers, matchingRooms] = await Promise.all([
       User.find({
         $or: [
@@ -274,7 +252,7 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
   const listRows = data as Array<Record<string, unknown>>;
   const { ids, totals } = balanceInputs(listRows);
   const settlements = await getInvoiceSettlements(ids, totals);
-  const rows = withMoneyFields(listRows, settlements);
+  const rows = withInvoiceMoneyFields(listRows, settlements);
 
   return c.json({
     success: true,
@@ -368,7 +346,7 @@ invoices.get('/my', authGuard, tenantOnly, async (c) => {
   // not the gross total, on the same screen as the UPI QR.
   const { ids, totals } = balanceInputs(data);
   const settlements = await getInvoiceSettlements(ids, totals);
-  const rows = withMoneyFields(data, settlements);
+  const rows = withInvoiceMoneyFields(data, settlements);
 
   return c.json({ success: true, data: rows });
 });

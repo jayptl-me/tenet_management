@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useId, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
+import { useState, useId, useMemo, useLayoutEffect, useRef } from 'react';
 import { chartTokens, chartTooltipClass } from '@/lib/chart-theme';
 import { formatCompactCurrency } from '@/lib/format';
 import { clsx } from 'clsx';
@@ -176,20 +176,19 @@ export function LineChart({
 
   const tickSignature = gridRows.map((row) => formatVal(row.value)).join('|');
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let cancelled = false;
-    const measureGutter = () => {
+    const updateGutter = () => {
       if (cancelled) return;
       const next = measureSvgAxisGutter(tickSignature.split('|'));
       setLeftPad((current) => (current === next ? current : next));
     };
-    const frameId = requestAnimationFrame(measureGutter);
+    queueMicrotask(updateGutter);
     if (typeof document.fonts?.ready?.then === 'function') {
-      document.fonts.ready.then(measureGutter);
+      document.fonts.ready.then(updateGutter);
     }
     return () => {
       cancelled = true;
-      cancelAnimationFrame(frameId);
     };
   }, [tickSignature]);
 

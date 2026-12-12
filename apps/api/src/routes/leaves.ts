@@ -13,7 +13,7 @@ import { requireFeature } from '../middleware/featureFlags.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanDate } from '../lib/presentation.js';
-import { todayInTZ } from '../lib/dates.js';
+import { tenantIsMinor } from '../lib/resident-age.js';
 
 /** Inclusive YYYY-MM-DD range as calendar strings (no timezone shift). */
 function eachDateInclusive(fromDate: string, toDate: string): string[] {
@@ -450,22 +450,10 @@ leaves.get('/my', authGuard, tenantOnly, async (c) => {
   });
 });
 
-function tenantIsMinorForLeavePrivacy(tenant: Record<string, unknown>): boolean {
-  const profile = tenant.verificationProfile as { dob?: Date | string } | undefined;
-  if (!profile?.dob) return false;
-  const dob = new Date(profile.dob);
-  if (Number.isNaN(dob.getTime())) return false;
-  const [year, month, day] = todayInTZ().split('-').map(Number);
-  let age = (year ?? 0) - dob.getUTCFullYear();
-  const monthDelta = (month ?? 1) - (dob.getUTCMonth() + 1);
-  if (monthDelta < 0 || (monthDelta === 0 && (day ?? 1) < dob.getUTCDate())) age -= 1;
-  return age < 18;
-}
-
 function guardianLeaveSharingLevel(
   tenant: Record<string, unknown>,
 ): 'hidden' | 'dates_status' | 'full' {
-  if (tenantIsMinorForLeavePrivacy(tenant)) return 'full';
+  if (tenantIsMinor(tenant)) return 'full';
   return (
     ((tenant.privacy as { guardianLeaveSharing?: string } | undefined)?.guardianLeaveSharing as
       'hidden' | 'dates_status' | 'full' | undefined) ?? 'hidden'
