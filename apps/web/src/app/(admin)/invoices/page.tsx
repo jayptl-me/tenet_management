@@ -1,13 +1,12 @@
 'use client';
 
-import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import {
   Plus,
   FileText,
   Wand2,
-  Download,
   Send,
   TrendingUp,
   ArrowDownRight,
@@ -18,12 +17,18 @@ import {
   Receipt,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
@@ -163,15 +168,6 @@ function fmtCompact(n: number): string {
   return `₹${Math.round(n)}`;
 }
 
-function sanitizeCSVValue(val: unknown): string {
-  if (val === null || val === undefined) return '""';
-  let str = String(val);
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  return `"${str.replace(/"/g, '""')}"`;
-}
-
 interface InvoicesListBody {
   success: boolean;
   data: InvoiceRow[];
@@ -260,6 +256,7 @@ function InvoicesContent() {
   // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   // Bulk Generate state
   const [bulkMonth, setBulkMonth] = useState('');
@@ -417,88 +414,37 @@ function InvoicesContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 rows, so the export walks the pages of the
-   * filtered set instead of asking for one big page that silently arrives
-   * truncated. The filters and the search of the view travel with it, and the
-   * operator is told how many rows the office reported and how many the file
-   * carries.
+   * Streams the filtered invoices ledger as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      const rows: InvoiceRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = filterParams(filters);
-        params.set('page', String(exportPage));
-        params.set('limit', '100');
-        const res = await api.get(`invoices?${params.toString()}`).json<InvoicesListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        rows.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        exportPage += 1;
-      }
+      const result = await downloadCsvExport({
+        resource: 'invoices',
+        profile: 'summary',
+        params: filterParams(filters),
+        signal: controller.signal,
+      });
 
-      if (rows.length === 0) {
-        setWriteResult('Nothing to export: the office reports no invoice for these filters.');
-        return;
-      }
-
-      const headers = [
-        'Invoice #',
-        'Tenant',
-        'Room',
-        'Month',
-        'Rent Amount',
-        'Total Amount',
-        'Settled',
-        'Balance',
-        'Status',
-        'Due Date',
-        'Created At',
-      ];
-      const exportRows = rows.map((row) => [
-        sanitizeCSVValue(row.invoiceNumber),
-        sanitizeCSVValue(row.tenantId?.userId?.name ?? ''),
-        sanitizeCSVValue(row.tenantId?.roomId?.roomNumber ?? ''),
-        sanitizeCSVValue(row.month),
-        sanitizeCSVValue(row.rentAmount ?? 0),
-        sanitizeCSVValue(row.totalAmount ?? 0),
-        sanitizeCSVValue(typeof row.paidAmount === 'number' ? row.paidAmount : 'Not reported'),
-        sanitizeCSVValue(typeof row.balance === 'number' ? row.balance : 'Not reported'),
-        sanitizeCSVValue(row.status),
-        sanitizeCSVValue(row.dueDate ?? ''),
-        sanitizeCSVValue(row.createdAt),
-      ]);
-      const csvContent = [
-        headers.map(sanitizeCSVValue).join(','),
-        ...exportRows.map((r) => r.join(',')),
-      ].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `invoices-export-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        rows.length < reportedTotal
-          ? `Export written with ${rows.length} of ${reportedTotal} invoices: the file is short of the whole set.`
-          : `Export written with all ${rows.length} invoices the office reports for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'invoices'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -839,15 +785,13 @@ function InvoicesContent() {
             dataPath="data"
             className="w-55"
           />
-          <Button
-            variant="outline"
-            onClick={() => void handleExportCsv()}
-            disabled={exporting || invoices.length === 0}
-            loading={exporting}
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
+          <ExportCsvButton
+            exporting={exporting}
+            onExport={() => void handleExportCsv()}
+            onCancel={handleCancelExport}
+            disabled={invoices.length === 0}
+            size="md"
+          />
           <FilterChips chips={chips} onClearAll={clearAllFilters} />
         </div>
       </PageBand>
@@ -875,10 +819,13 @@ function InvoicesContent() {
                 <Send className="h-3.5 w-3.5" />
                 Mark sent
               </Button>
-              <Button size="sm" variant="outline" onClick={() => void handleExportCsv()}>
-                <Download className="h-3.5 w-3.5" />
-                Export
-              </Button>
+              <ExportCsvButton
+                exporting={exporting}
+                onExport={() => void handleExportCsv()}
+                onCancel={handleCancelExport}
+                size="sm"
+                label="Export"
+              />
             </>
           }
           onRowClick={(row) => router.push(`/invoices/${row._id}`)}

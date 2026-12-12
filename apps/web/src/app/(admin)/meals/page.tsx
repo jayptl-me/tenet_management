@@ -1,25 +1,23 @@
 'use client';
 
-import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Plus,
-  Utensils,
-  Download,
-  Search,
-  MessageSquare,
-  Check,
-  TriangleAlert,
-} from 'lucide-react';
+import { Plus, Utensils, Search, MessageSquare, Check, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
@@ -177,16 +175,6 @@ function residentMessage(mealType: string, day: string, next: 'acknowledged' | '
     : `We have read your feedback about the ${mealType} on ${day}.`;
 }
 
-/** A CSV cell: no formula, no line break, no unescaped quote. */
-function csvCell(value: unknown): string {
-  if (value === null || value === undefined) return '""';
-  let str = String(value);
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  return `"${str.replace(/"/g, '""')}"`;
-}
-
 // ── Page ───────────────────────────────────────────────────────────────
 
 function MealsContent() {
@@ -217,6 +205,7 @@ function MealsContent() {
   const [deleteTarget, setDeleteTarget] = useState<MealFeedbackRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   /** The filters of the ledger, in one place, so every read sends the same set. */
   const filters = useMemo(
@@ -416,83 +405,37 @@ function MealsContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 rows (apps/api/src/lib/routeUtils.ts:16), so
-   * the export walks the pages of the filtered set instead of asking for one
-   * big page that silently arrives truncated. The filters of the view travel
-   * with it, and the operator is told how many ratings the office reported
-   * and how many the file carries.
+   * Streams the filtered meal feedback ratings as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      const exported: MealFeedbackRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = new URLSearchParams(filterParams.toString());
-        params.set('page', String(exportPage));
-        params.set('limit', '100');
-        const res = await api.get(`meals/feedback?${params.toString()}`).json<MealsListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        exported.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        exportPage += 1;
-      }
+      const result = await downloadCsvExport({
+        resource: 'meals',
+        profile: 'summary',
+        params: filterParams,
+        signal: controller.signal,
+      });
 
-      if (exported.length === 0) {
-        setWriteResult('Nothing to export: the office reports no rating for these filters.');
-        return;
-      }
-
-      const headers = [
-        'Resident',
-        'Room',
-        'Bed',
-        'Meal',
-        'Day of the meal',
-        'Rating',
-        'Status',
-        'Categories',
-        'Comment',
-        'First recorded',
-      ];
-      const exportRows = exported.map((row) => [
-        csvCell(row.tenant?.user?.name ?? ''),
-        csvCell(row.tenant?.room?.roomNumber ?? ''),
-        csvCell(row.tenant?.bedId ?? ''),
-        csvCell(row.mealType),
-        csvCell(row.date ?? ''),
-        csvCell(row.rating),
-        csvCell(row.status),
-        csvCell((row.categories ?? []).join(', ')),
-        csvCell(row.comment ?? ''),
-        csvCell(row.createdAt ?? ''),
-      ]);
-      const csvContent = [headers.join(','), ...exportRows.map((r) => r.join(','))].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `meal-feedback-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        exported.length < reportedTotal
-          ? `Export written with ${exported.length} of ${reportedTotal} ratings: the export stops at the last page the office returns, so the file is short of the whole set.`
-          : `Export written with all ${exported.length} ratings the office reports for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'ratings'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -731,15 +674,13 @@ function MealsContent() {
         description="What the residents said about the food, and what the office has done about it"
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => void handleExportCsv()}
-              disabled={exporting || rows.length === 0}
-              loading={exporting}
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
+            <ExportCsvButton
+              exporting={exporting}
+              onExport={() => void handleExportCsv()}
+              onCancel={handleCancelExport}
+              disabled={rows.length === 0}
+              size="md"
+            />
             <Button onClick={() => router.push('/meals/new')}>
               <Plus className="h-4 w-4" />
               Record a rating

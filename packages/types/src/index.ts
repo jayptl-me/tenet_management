@@ -175,7 +175,8 @@ export type { NoticeTargetType, INoticePost, INoticePostCreate } from './notice'
 export type { IAuditAction, IAuditLog } from './audit';
 
 // ── Export ─────────────────────────────────────────────
-export type { IExportFormat, IExportRequest, ExportResource } from './export';
+export type { IExportFormat, IExportRequest, ExportResource, ExportProfile } from './export';
+export { EXPORT_RESOURCES } from './export';
 
 // ── Attendance ─────────────────────────────────────────
 export type {

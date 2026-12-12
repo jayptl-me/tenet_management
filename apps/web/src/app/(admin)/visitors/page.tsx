@@ -7,7 +7,6 @@ import { useRouter } from 'next/navigation';
 import {
   Plus,
   DoorOpen,
-  Download,
   Search,
   LogIn,
   LogOut,
@@ -20,12 +19,18 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -282,9 +287,6 @@ const STATUS_TABS = [
 /** The count keys the tab strip reads, the empty key first (the whole set). */
 const COUNT_KEYS = ['', ...VISITOR_STATUSES] as const;
 
-/** The page size the API allows (parsePagination clamps the limit to 100). */
-const EXPORT_PAGE_SIZE = 100;
-
 const VISITORS_KEY = ['visitors', 'list'] as const;
 const VISITORS_COUNT_KEY = ['visitors', 'count'] as const;
 
@@ -330,6 +332,8 @@ function VisitorsContent() {
   const [busyVisitor, setBusyVisitor] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<VisitorRow | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   /**
    * The query parameters of the filtered set, without the status.
@@ -461,97 +465,41 @@ function VisitorsContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 visitors, so the export walks the pages of
-   * the filtered set instead of asking for one big page that silently arrives
-   * truncated. The filters of the view travel with it, and the operator is
-   * told how many passes the office reported and how many the file carries.
+   * Streams the filtered visitors passes as CSV in one authenticated request.
    */
   const handleExport = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setExporting(true);
     setError('');
     try {
-      const rows: VisitorRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = new URLSearchParams(filterParams.toString());
-        if (statusFilter) params.set('status', statusFilter);
-        params.set('page', String(exportPage));
-        params.set('limit', String(EXPORT_PAGE_SIZE));
-        const res = await api.get(`visitors?${params.toString()}`).json<VisitorsListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        rows.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        exportPage += 1;
-      }
+      const exportParams = new URLSearchParams(filterParams.toString());
+      if (statusFilter) exportParams.set('status', statusFilter);
 
-      if (rows.length === 0) {
-        setWriteResult('Nothing to export: no visitors match these filters.');
-        return;
-      }
+      const result = await downloadCsvExport({
+        resource: 'visitors',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const escapeCsv = (val: unknown) => {
-        let str = String(val ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) {
-          str = `'${str}`;
-        }
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-
-      const headers = [
-        'Pass',
-        'Visitor',
-        'Phone',
-        'Purpose',
-        'Host resident',
-        'Room',
-        'Bed',
-        'Floor',
-        'Expected arrival',
-        'Checked in',
-        'Checked out',
-        'Status',
-        'Created at',
-      ];
-      const exportRows = rows.map((visitor) => [
-        escapeCsv(visitor._id),
-        escapeCsv(visitor.name),
-        escapeCsv(visitor.phone),
-        escapeCsv(visitor.purpose),
-        escapeCsv(visitor.tenant?.user?.name ?? ''),
-        escapeCsv(visitor.tenant?.room?.roomNumber ?? ''),
-        escapeCsv(visitor.tenant?.bedId ?? ''),
-        escapeCsv(visitor.tenant?.room?.floor?.label ?? ''),
-        escapeCsv(visitor.expectedArrival ?? ''),
-        escapeCsv(visitor.actualArrival ?? ''),
-        escapeCsv(visitor.actualDeparture ?? ''),
-        escapeCsv(visitor.status),
-        escapeCsv(visitor.createdAt),
-      ]);
-      const csvContent = [headers.join(','), ...exportRows.map((row) => row.join(','))].join(
-        '\r\n',
-      );
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `visitors-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        rows.length < reportedTotal
-          ? `Exported ${rows.length} of ${reportedTotal} passes. Narrow the filters or export again for the remaining pages.`
-          : `Exported ${rows.length} passes for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'passes'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
+    } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
+      setExporting(false);
     }
   };
 
@@ -787,14 +735,13 @@ function VisitorsContent() {
         description="The gate desk: who is expected, who is on site right now, and who has left"
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => void handleExport()}
+            <ExportCsvButton
+              exporting={exporting}
+              onExport={() => void handleExport()}
+              onCancel={handleCancelExport}
               disabled={visitors.length === 0}
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
+              size="md"
+            />
             <Button onClick={() => router.push('/visitors/new')}>
               <Plus className="h-4 w-4" />
               Register Visitor

@@ -1,20 +1,17 @@
 'use client';
 
-import { useMemo, useState, Suspense } from 'react';
+import { useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  CalendarDays,
-  ClipboardCheck,
-  Download,
-  ListChecks,
-  Plus,
-  TriangleAlert,
-  UserX,
-} from 'lucide-react';
+import { CalendarDays, ClipboardCheck, ListChecks, Plus, TriangleAlert, UserX } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson, type ApiQueryError } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
@@ -25,6 +22,7 @@ import { PageNotes } from '@/components/ui/PageNotes';
 import { PageBand } from '@/components/ui/PageBand';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Modal } from '@/components/ui/Modal';
@@ -340,6 +338,7 @@ function AttendanceContent() {
   const [reviewSaving, setReviewSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
   const [bulkStatus, setBulkStatus] = useState('present');
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkRunning, setBulkRunning] = useState(false);
@@ -661,74 +660,40 @@ function AttendanceContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 rows, so the export walks the pages of the
-   * filtered set instead of asking for one big page that arrives truncated.
-   * The operator is told how many records the office reports and how many the
-   * file carries.
+   * Streams the filtered attendance records as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      // The export carries the same filters the table shows, status included.
       const exportParams = new URLSearchParams(ledgerFilters.toString());
       if (statusFilter !== '') exportParams.set('status', statusFilter);
-      const walked = await walkPages<AttendanceRow>('attendance', exportParams);
-      const rows = walked.rows;
-      if (rows.length === 0) {
-        setWriteResult('Nothing to export: no records match these filters.');
-        return;
-      }
 
-      const headers = [
-        'Resident',
-        'Room',
-        'Date',
-        'Status',
-        'Method',
-        'Check in',
-        'Check out',
-        'Recorded by',
-      ];
-      const escapeCsv = (val: unknown) => {
-        let str = String(val ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-      const exportRows = rows.map((row) => [
-        escapeCsv(residentNameOfRow(row)),
-        escapeCsv(roomNumberOfRow(row)),
-        escapeCsv(row.date ? String(row.date).slice(0, 10) : ''),
-        escapeCsv(STATUS_LABELS[row.status] ?? row.status),
-        escapeCsv(row.method ?? ''),
-        escapeCsv(row.checkInTime ?? row.checkIn ?? ''),
-        escapeCsv(row.checkOutTime ?? row.checkOut ?? ''),
-        escapeCsv(row.recordedBy?.name ?? ''),
-      ]);
-      const csvContent = [headers.join(','), ...exportRows.map((row) => row.join(','))].join(
-        '\r\n',
-      );
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `attendance-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const result = await downloadCsvExport({
+        resource: 'attendance',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      setWriteResult(
-        rows.length < walked.total
-          ? `Exported ${rows.length} of ${walked.total} records. The file stops before the whole set.`
-          : `Exported ${rows.length} records for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'records'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -992,15 +957,12 @@ function AttendanceContent() {
         description="The day nobody marked: which residents have no record, who came back, and which days were never rostered"
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => void handleExportCsv()}
-              disabled={exporting}
-              loading={exporting}
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
+            <ExportCsvButton
+              exporting={exporting}
+              onExport={() => void handleExportCsv()}
+              onCancel={handleCancelExport}
+              size="md"
+            />
             <Button
               variant="secondary"
               onClick={() => router.push(`/attendance/new?date=${boardDay}`)}

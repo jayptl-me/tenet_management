@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -306,9 +306,10 @@ function wentOutOfService(before: unknown, after: unknown): boolean {
 
 const router = new Hono();
 
-// GET / — paginated list with filters
-router.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export function buildRoomFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const floorId = c.req.query('floorId');
   const sharingType = c.req.query('sharingType');
   const isActive = c.req.query('isActive');
@@ -319,6 +320,14 @@ router.get('/', authGuard, adminOnly, async (c) => {
   if (sharingType) filter.sharingType = Number(sharingType);
   if (isActive !== undefined) filter.isActive = isActive === 'true';
   if (roomNumber) filter.roomNumber = { $regex: roomNumber, $options: 'i' };
+
+  return { filter };
+}
+
+// GET / — paginated list with filters
+router.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter } = buildRoomFilter(c);
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const orderParam = c.req.query('order') ?? 'desc';

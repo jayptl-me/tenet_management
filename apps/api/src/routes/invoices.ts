@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -191,9 +191,10 @@ const generateSingleSchema = z.strictObject({
   dueDate: z.string().optional(),
 });
 
-// ── GET /invoices ───────────────────────────────────────
-invoices.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit, sort, order, skip } = parsePagination(c);
+export async function buildInvoiceFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const month = c.req.query('month');
   const status = c.req.query('status');
   const tenantId = c.req.query('tenantId');
@@ -203,14 +204,14 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
   if (month) filter.month = month;
   if (status) {
     if (!['draft', 'sent', 'paid', 'partial', 'overdue', 'cancelled'].includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
   if (tenantId) {
     const parsed = parseId(tenantId);
-    if (!parsed) return badRequest(c, 'Invalid tenantId');
-    filter.tenantId = new mongoose.Types.ObjectId(parsed);
+    if (!parsed) badRequest(c, 'Invalid tenantId');
+    filter.tenantId = new mongoose.Types.ObjectId(parsed!);
   }
 
   if (search) {
@@ -246,6 +247,14 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
       ...(tenantIds.length > 0 ? [{ tenantId: { $in: tenantIds } }] : []),
     ];
   }
+
+  return { filter };
+}
+
+// ── GET /invoices ───────────────────────────────────────
+invoices.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit, sort, order, skip } = parsePagination(c);
+  const { filter } = await buildInvoiceFilter(c);
 
   const [data, total] = await Promise.all([
     Invoice.find(filter as Record<string, unknown>)
