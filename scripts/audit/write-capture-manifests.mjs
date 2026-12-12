@@ -5,8 +5,23 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { resolveAuditConfig } from './config.mjs';
 
-const root = process.argv[2] ?? process.env.CAPTURE_ROOT ?? 'docs/audit/captures/2026-12-01';
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  console.log(`Usage: write-capture-manifests.mjs [CAPTURE_ROOT]
+
+Write CAPTURES.txt sha256/byte manifests for the screens each batch receipt claims.
+Exits with code 1 when any claimed light/dark pair is missing or byte-identical.
+
+Environment:
+  CAPTURE_ROOT / CAPTURE_DIR   Root directory containing batch subdirectories
+  CAPTURE_BATCHES              Comma-separated batch names (default: admin,visitor,tenant,guardian)
+`);
+  process.exit(0);
+}
+
+const auditConfig = resolveAuditConfig();
+const root = process.argv[2] ?? process.env.CAPTURE_ROOT ?? auditConfig.captureDir;
 const batches = process.env.CAPTURE_BATCHES?.split(',').filter(Boolean) ?? [
   'admin',
   'visitor',

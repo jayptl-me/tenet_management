@@ -1,6 +1,7 @@
 'use client';
 
 import { clsx } from 'clsx';
+import { formatCompactCurrency } from '@/lib/format';
 import { surfaceCardClass } from '@/lib/field-styles';
 
 // ── Types ──────────────────────────────────────────────
@@ -23,9 +24,7 @@ export interface AgingBarsProps {
 // ── Helpers ────────────────────────────────────────────
 
 function fmt(amount: number): string {
-  if (amount >= 1_00_000) return `₹${(amount / 1_00_000).toFixed(1)}L`;
-  if (amount >= 1_000) return `₹${Math.round(amount / 1_000)}K`;
-  return `₹${Math.round(amount)}`;
+  return formatCompactCurrency(amount);
 }
 
 const BUCKET_TONES: Record<string, string> = {

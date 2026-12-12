@@ -1,6 +1,7 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
 import type { SharingType, RoomAmenityStatus } from '@pg/types/room';
 import { Floor } from './floor.js';
+import { standardToJson } from './toJsonTransform.js';
 
 const BED_IDS = ['A', 'B', 'C', 'D'] as const;
 
@@ -93,8 +94,8 @@ const roomSchema: any = new Schema(
     monthlyRent: {
       type: Number,
       required: [true, 'Monthly rent is required'],
-      min: [1000, 'Rent must be at least ₹1,000'],
-      max: [50000, 'Rent cannot exceed ₹50,000'],
+      min: [1, 'Rent must be greater than 0'],
+      max: [500000, 'Rent cannot exceed 500,000'],
     },
     isActive: {
       type: Boolean,
@@ -129,15 +130,7 @@ const roomSchema: any = new Schema(
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc: unknown, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );

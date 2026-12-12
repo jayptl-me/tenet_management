@@ -1,13 +1,12 @@
 'use client';
 
-import { useState, useId, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
+import { useState, useId, useMemo, useLayoutEffect, useRef } from 'react';
 import { chartTokens, chartTooltipClass } from '@/lib/chart-theme';
+import { formatCompactCurrency } from '@/lib/format';
 import { clsx } from 'clsx';
 
 function formatCurrencyLabel(n: number): string {
-  if (n >= 1_00_000) return `₹${(n / 1_00_000).toFixed(1)}L`;
-  if (n >= 1_000) return `₹${Math.round(n / 1_000)}K`;
-  return `₹${Math.round(n)}`;
+  return formatCompactCurrency(n);
 }
 
 /** Draw exactly through the measured points; a curve must not invent a peak or a dip. */
@@ -178,18 +177,15 @@ export function LineChart({
   const tickSignature = gridRows.map((row) => formatVal(row.value)).join('|');
 
   useLayoutEffect(() => {
-    const next = measureSvgAxisGutter(tickSignature.split('|'));
-    setLeftPad((current) => (current === next ? current : next));
-  }, [tickSignature]);
-
-  useEffect(() => {
     let cancelled = false;
+    const updateGutter = () => {
+      if (cancelled) return;
+      const next = measureSvgAxisGutter(tickSignature.split('|'));
+      setLeftPad((current) => (current === next ? current : next));
+    };
+    queueMicrotask(updateGutter);
     if (typeof document.fonts?.ready?.then === 'function') {
-      document.fonts.ready.then(() => {
-        if (cancelled) return;
-        const next = measureSvgAxisGutter(tickSignature.split('|'));
-        setLeftPad((current) => (current === next ? current : next));
-      });
+      document.fonts.ready.then(updateGutter);
     }
     return () => {
       cancelled = true;

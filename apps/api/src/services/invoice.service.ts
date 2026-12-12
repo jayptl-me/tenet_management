@@ -10,11 +10,17 @@ import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
 import { ElectricityBill } from '../models/electricityBill.js';
-import { nextInvoiceNumber } from '../models/counter.js';
+import { nextInvoiceNumber, reserveInvoiceNumbers } from '../models/counter.js';
 import { logger } from '../lib/logger.js';
 import { safeFilter } from '../lib/routeUtils.js';
-import { createNotification } from './notification.service.js';
-import { formatHumanDate, formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
+import {
+  createNotification,
+  createNotificationsBatch,
+  type CreateNotificationOptions,
+} from './notification.service.js';
+import { formatHumanDate, formatHumanMonth, formatMoney } from '../lib/presentation.js';
+import { getActiveRegionalProfile } from '../lib/regional.js';
+import type { IRegionalProfile } from '@pg/types';
 import { invoicePaymentType } from '../lib/money.js';
 import type { IInvoiceLineItemSubdoc } from '../models/invoice.js';
 
@@ -252,13 +258,14 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
   const tenantUserId = tenant.userId;
   if (tenantUserId) {
     try {
+      const regional = await getActiveRegionalProfile();
       const dueDateIso = dueDate.toISOString().slice(0, 10);
-      const dueDateText = formatHumanDate(dueDateIso);
+      const dueDateText = formatHumanDate(dueDateIso, regional);
       await createNotification({
         targetType: 'individual',
         targetIds: [String(tenantUserId)],
         title: 'Invoice issued',
-        body: `Your invoice ${invoiceNumber} for ${formatHumanMonth(month)} of ${formatMoneyINR(invoice.totalAmount)} is ready. Payment is due by ${dueDateText}.`,
+        body: `Your invoice ${invoiceNumber} for ${formatHumanMonth(month, regional)} of ${formatMoney(invoice.totalAmount, regional)} is ready. Payment is due by ${dueDateText}.`,
         type: 'payment_reminder',
         data: {
           invoiceId: String(invoice._id),
@@ -281,6 +288,272 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
   );
 
   return invoice;
+}
+
+const INVOICE_BATCH_CHUNK = 500;
+
+export interface BatchInvoiceInput {
+  tenant: Record<string, unknown>;
+  room: Record<string, unknown> | undefined;
+  electricityShare: number;
+  electricityBillId?: string | null;
+}
+
+export interface PreparedBatchInvoices {
+  invoiceDocs: Array<Record<string, unknown>>;
+  paymentDocs: Array<Record<string, unknown>>;
+  notifications: CreateNotificationOptions[];
+  /** Indices of items that passed validation (in the same order as invoiceDocs). */
+  validTenantIds: string[];
+  errors: number;
+}
+
+function resolveDefaultDueDate(month: string): Date {
+  let dueDateKey = `${month}-05`;
+  if (dueDateKey < dateStringInTZ()) {
+    dueDateKey = `${addMonthsToMonthKey(month, 1)}-05`;
+  }
+  return makeDateInTZ(dueDateKey, '23:59:59') ?? new Date(dueDateKey);
+}
+
+/**
+ * Validates prefetched tenant/room/share records, reserves invoice numbers in a
+ * single atomic Counter increment, and builds ready-to-insert Invoice documents,
+ * initial pending Payment documents, and resident notification payloads without
+ * per-tenant DB queries.
+ */
+export async function prepareBatchInvoiceDocuments(
+  items: BatchInvoiceInput[],
+  month: string,
+  options: { regional?: IRegionalProfile } = {},
+): Promise<PreparedBatchInvoices> {
+  if (items.length === 0) {
+    return { invoiceDocs: [], paymentDocs: [], notifications: [], validTenantIds: [], errors: 0 };
+  }
+
+  let errors = 0;
+  const validated: Array<{
+    tenantId: string;
+    tenantUserId: string;
+    lineItems: IInvoiceLineItemSubdoc[];
+    rentAmount: number;
+    electricityAmount: number;
+    electricityBillId: string | null;
+    otherCharges: number;
+    totalAmount: number;
+  }> = [];
+
+  for (const item of items) {
+    const tenant = item.tenant;
+    const tenantId = String(tenant._id ?? '');
+    try {
+      if (!tenant.isActive) {
+        throw new Error(`Tenant ${tenantId} is not active`);
+      }
+
+      const moveIn = tenant.moveInDate ? new Date(tenant.moveInDate as string | Date) : null;
+      if (moveIn && !Number.isNaN(moveIn.getTime())) {
+        const moveInMonth = `${moveIn.getFullYear()}-${String(moveIn.getMonth() + 1).padStart(2, '0')}`;
+        if (month < moveInMonth) {
+          throw new Error(
+            `Invoice month ${month} is before the resident moved in (${moveInMonth}). Choose a billing month inside the stay.`,
+          );
+        }
+      }
+
+      const room = item.room;
+      if (!room) {
+        throw new Error(`Room not found for tenant ${tenantId}`);
+      }
+
+      const rentAmount = (tenant.monthlyRent as number) ?? 0;
+      let electricityAmount = 0;
+      let electricityBillId: string | null = null;
+      const otherCharges = 0;
+
+      const lineItems: IInvoiceLineItemSubdoc[] = [
+        {
+          description: `Room Rent - Room ${room.roomNumber} (${room.sharingType}-sharing)`,
+          amount: rentAmount,
+          type: 'rent',
+        },
+      ];
+
+      if (item.electricityShare > 0) {
+        electricityAmount = item.electricityShare;
+        electricityBillId = item.electricityBillId ?? null;
+        lineItems.push({
+          description: `Electricity Charges - ${month}`,
+          amount: item.electricityShare,
+          type: 'electricity',
+        });
+      }
+
+      for (const li of lineItems) {
+        if (li.amount < 0) {
+          throw new InvoiceValidationError(
+            'INVOICE_LINE_ITEM_NEGATIVE',
+            'An invoice line cannot be negative because a credit is not representable on an invoice today.',
+          );
+        }
+      }
+
+      const totalAmount = rentAmount + electricityAmount + otherCharges;
+      if (totalAmount <= 0) {
+        throw new InvoiceValidationError(
+          'INVOICE_TOTAL_NOT_POSITIVE',
+          'An invoice must charge something before it can be issued.',
+        );
+      }
+
+      validated.push({
+        tenantId,
+        tenantUserId: tenant.userId ? String(tenant.userId) : '',
+        lineItems,
+        rentAmount,
+        electricityAmount,
+        electricityBillId,
+        otherCharges,
+        totalAmount,
+      });
+    } catch (err) {
+      logger.error({ err, tenantId, month }, 'Electricity distribute tenant failed');
+      errors++;
+    }
+  }
+
+  if (validated.length === 0) {
+    return { invoiceDocs: [], paymentDocs: [], notifications: [], validTenantIds: [], errors };
+  }
+
+  const invoiceNumbers = await reserveInvoiceNumbers(month, validated.length);
+  const regional = options.regional ?? (await getActiveRegionalProfile());
+  const dueDate = resolveDefaultDueDate(month);
+  const dueDateIso = dueDate.toISOString().slice(0, 10);
+  const dueDateText = formatHumanDate(dueDateIso, regional);
+  const humanMonth = formatHumanMonth(month, regional);
+
+  const invoiceDocs: Array<Record<string, unknown>> = [];
+  const paymentDocs: Array<Record<string, unknown>> = [];
+  const notifications: CreateNotificationOptions[] = [];
+  const validTenantIds: string[] = [];
+
+  for (let i = 0; i < validated.length; i++) {
+    const entry = validated[i]!;
+    const invoiceNumber = invoiceNumbers[i]!;
+    const invoiceId = new mongoose.Types.ObjectId();
+    const tenantOid = new mongoose.Types.ObjectId(entry.tenantId);
+
+    invoiceDocs.push({
+      _id: invoiceId,
+      invoiceNumber,
+      tenantId: tenantOid,
+      month,
+      lineItems: entry.lineItems,
+      rentAmount: entry.rentAmount,
+      electricityAmount: entry.electricityAmount,
+      electricityBillId: entry.electricityBillId
+        ? new mongoose.Types.ObjectId(entry.electricityBillId)
+        : null,
+      otherCharges: entry.otherCharges,
+      totalAmount: entry.totalAmount,
+      outstandingBalance: entry.totalAmount,
+      status: 'sent',
+      dueDate,
+    });
+
+    paymentDocs.push({
+      tenantId: tenantOid,
+      invoiceId,
+      amount: entry.totalAmount,
+      type: invoicePaymentType({
+        rentAmount: entry.rentAmount,
+        electricityAmount: entry.electricityAmount,
+        otherCharges: entry.otherCharges,
+      }),
+      method: 'upi',
+      status: 'pending',
+      month,
+      dueDate,
+    });
+
+    validTenantIds.push(entry.tenantId);
+
+    if (entry.tenantUserId) {
+      notifications.push({
+        targetType: 'individual',
+        targetIds: [entry.tenantUserId],
+        title: 'Invoice issued',
+        body: `Your invoice ${invoiceNumber} for ${humanMonth} of ${formatMoney(entry.totalAmount, regional)} is ready. Payment is due by ${dueDateText}.`,
+        type: 'payment_reminder',
+        data: {
+          invoiceId: String(invoiceId),
+          invoiceNumber,
+          month,
+          amount: String(entry.totalAmount),
+          dueDate: dueDateIso,
+        },
+        sendPush: true,
+      });
+    }
+  }
+
+  return { invoiceDocs, paymentDocs, notifications, validTenantIds, errors };
+}
+
+/**
+ * Batch-generates invoices and initial pending payments from prefetched room,
+ * tenant, and electricity share data using `Invoice.insertMany` and
+ * `Payment.insertMany` (chunked at 500).
+ */
+export async function generateInvoicesBatch(
+  items: BatchInvoiceInput[],
+  month: string,
+  options: { deferNotifications?: boolean; regional?: IRegionalProfile } = {},
+): Promise<{
+  created: number;
+  errors: number;
+  validTenantIds: string[];
+  notifications: CreateNotificationOptions[];
+}> {
+  const prepared = await prepareBatchInvoiceDocuments(items, month, {
+    regional: options.regional,
+  });
+  if (prepared.invoiceDocs.length === 0) {
+    return {
+      created: 0,
+      errors: prepared.errors,
+      validTenantIds: [],
+      notifications: [],
+    };
+  }
+
+  for (let i = 0; i < prepared.invoiceDocs.length; i += INVOICE_BATCH_CHUNK) {
+    await Invoice.insertMany(prepared.invoiceDocs.slice(i, i + INVOICE_BATCH_CHUNK));
+  }
+  for (let i = 0; i < prepared.paymentDocs.length; i += INVOICE_BATCH_CHUNK) {
+    await Payment.insertMany(prepared.paymentDocs.slice(i, i + INVOICE_BATCH_CHUNK));
+  }
+
+  if (!options.deferNotifications && prepared.notifications.length > 0) {
+    try {
+      await createNotificationsBatch(prepared.notifications);
+    } catch (notifyErr) {
+      logger.warn({ err: notifyErr, month }, 'Failed to notify tenants of issued invoices');
+    }
+  }
+
+  logger.info(
+    { month, created: prepared.invoiceDocs.length, errors: prepared.errors },
+    'Batch invoices generated',
+  );
+
+  return {
+    created: prepared.invoiceDocs.length,
+    errors: prepared.errors,
+    validTenantIds: prepared.validTenantIds,
+    notifications: prepared.notifications,
+  };
 }
 
 /**

@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -34,7 +35,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { clsx } from 'clsx';
-import { formatMonthLabel } from '@/lib/format';
+import { formatMonthLabel, formatCurrency } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -140,14 +141,18 @@ const ELECTRICITY_PREFIX = ['electricity'] as const;
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 function formatDate(value?: string): string {
   if (!value) return 'Not reported';
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return 'Not reported';
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return parsed.toLocaleDateString(getActiveRegionalProfile().locale, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 function roomNumberOf(entry: RoomEntry): string {
@@ -204,7 +209,7 @@ function formDataOf(file: File): FormData {
  * this module. The three states and their order are the model's and the
  * routes', so the card cannot drift from what the office can do.
  */
-function BillProgression({ status, chargedCount }: { status: string; chargedCount: number }) {
+function BillProgression({ status }: { status: string }) {
   const current = BILL_STATES.findIndex((state) => state.key === status);
   return (
     <ol className="space-y-3">
@@ -264,7 +269,7 @@ export default function ElectricityBillDetailPage() {
     const message = window.sessionStorage.getItem('electricity:image-upload-result');
     if (!message) return;
     window.sessionStorage.removeItem('electricity:image-upload-result');
-    setActionError(message);
+    queueMicrotask(() => setActionError(message));
   }, []);
 
   const {
@@ -446,7 +451,7 @@ export default function ElectricityBillDetailPage() {
     },
     {
       header: 'Rate',
-      accessor: (entry) => `₹${entry.ratePerUnit}`,
+      accessor: (entry) => formatCurrency(entry.ratePerUnit),
     },
     {
       header: 'Room amount',
@@ -751,7 +756,7 @@ export default function ElectricityBillDetailPage() {
           >
             {/* Where the bill stands, and what each step means. */}
             <DetailCard title="Bill progress" icon={<CheckCircle2 />}>
-              <BillProgression status={bill.status} chargedCount={chargedInvoices.length} />
+              <BillProgression status={bill.status} />
             </DetailCard>
 
             {/* The question this module exists to answer: do the numbers add
@@ -813,7 +818,7 @@ export default function ElectricityBillDetailPage() {
               {hasVariance && (
                 <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
                   Reason written by the office: {varianceReason || 'none'}. A bill whose readings
-                  are more than ₹10,000 apart from the total cannot be saved.
+                  are more than 10,000 apart from the total cannot be saved.
                 </p>
               )}
             </DetailCard>
@@ -984,11 +989,14 @@ export default function ElectricityBillDetailPage() {
                       </a>
                       <p className="text-2xs mt-1 font-medium text-(--color-text-muted)">
                         Kept{' '}
-                        {new Date(image.archivedAt).toLocaleDateString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })}{' '}
+                        {new Date(image.archivedAt).toLocaleDateString(
+                          getActiveRegionalProfile().locale,
+                          {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          },
+                        )}{' '}
                         · {image.archiveReason}
                       </p>
                     </div>

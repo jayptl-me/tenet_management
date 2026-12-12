@@ -1,6 +1,7 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
+import { standardToJson } from './toJsonTransform.js';
 
 const SALT_ROUNDS = 12;
 
@@ -55,7 +56,7 @@ const userSchema = new Schema<IUserDocument, IUserModel>(
       type: String,
       required: [true, 'Phone number is required'],
       unique: true,
-      match: [/^\+91[6-9]\d{9}$/, 'Please provide a valid Indian mobile number (+91XXXXXXXXXX)'],
+      match: [/^\+[1-9]\d{6,14}$/, 'Please provide a valid E.164 phone number'],
     },
     passwordHash: {
       type: String,
@@ -112,15 +113,7 @@ const userSchema = new Schema<IUserDocument, IUserModel>(
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );

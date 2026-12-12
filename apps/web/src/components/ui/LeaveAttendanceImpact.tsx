@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 import { CalendarDays } from 'lucide-react';
@@ -33,10 +34,13 @@ function eachDateInclusive(fromDate: string, toDate: string): string[] {
 
 function formatShort(dateStr: string): string {
   try {
-    return new Date(`${dateStr}T00:00:00.000Z`).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-    });
+    return new Date(`${dateStr}T00:00:00.000Z`).toLocaleDateString(
+      getActiveRegionalProfile().locale,
+      {
+        day: '2-digit',
+        month: 'short',
+      },
+    );
   } catch {
     return dateStr;
   }
@@ -56,19 +60,21 @@ export function LeaveAttendanceImpact({
   status,
   className,
 }: LeaveAttendanceImpactProps) {
-  const [days, setDays] = useState<Record<string, AttendanceDay>>({});
-  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<{
+    key: string;
+    days: Record<string, AttendanceDay>;
+  } | null>(null);
 
   const window = fromDate && toDate ? eachDateInclusive(fromDate, toDate) : [];
   const approved = (status ?? '').toLowerCase() === 'approved';
+  const requestKey =
+    tenantId && window.length > 0 ? `${tenantId}|${fromDate ?? ''}|${toDate ?? ''}` : null;
+  const days = requestKey && result?.key === requestKey ? result.days : {};
+  const loading = Boolean(requestKey) && result?.key !== requestKey;
 
   useEffect(() => {
-    if (!tenantId || window.length === 0) {
-      setDays({});
-      return;
-    }
+    if (!requestKey || !tenantId) return;
     let cancelled = false;
-    setLoading(true);
     const params = new URLSearchParams();
     params.set('tenantId', tenantId);
     params.set('fromDate', fromDate ?? '');
@@ -83,20 +89,15 @@ export function LeaveAttendanceImpact({
         for (const row of res.data ?? []) {
           if (row?.date) map[row.date] = row;
         }
-        setDays(map);
+        setResult({ key: requestKey, days: map });
       })
       .catch(() => {
-        if (!cancelled) setDays({});
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setResult({ key: requestKey, days: {} });
       });
     return () => {
       cancelled = true;
     };
-    // window is derived from fromDate/toDate; depend on the raw inputs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantId, fromDate, toDate]);
+  }, [requestKey, tenantId, fromDate, toDate]);
 
   if (window.length === 0) return null;
 
