@@ -38,13 +38,15 @@ function buildAllowlist(): Set<string> {
     if (o) set.add(o);
   }
 
-  // Common local defaults (dev + tooling)
-  set.add('http://localhost:3000');
-  set.add('http://localhost:5173');
-  set.add('http://localhost:8080');
-  set.add('http://127.0.0.1:3000');
-  set.add('http://127.0.0.1:8080');
-  set.add('capacitor://localhost');
+  if (env.NODE_ENV !== 'production') {
+    // Common local defaults (dev + tooling)
+    set.add('http://localhost:3000');
+    set.add('http://localhost:5173');
+    set.add('http://localhost:8080');
+    set.add('http://127.0.0.1:3000');
+    set.add('http://127.0.0.1:8080');
+    set.add('capacitor://localhost');
+  }
 
   return set;
 }
