@@ -64,6 +64,7 @@ import {
   getInvoiceSettlements,
   withInvoiceMoneyFields,
   roundMoney,
+  type InvoiceSettlement,
 } from '../services/payment-status.service.js';
 import { statementInvoiceRow, statementTotals } from '../services/statement.service.js';
 import {
@@ -432,10 +433,6 @@ export async function buildTenantFilter(c: Context): Promise<{
   const roomId = c.req.query('roomId');
   const floorId = c.req.query('floorId');
   const search = c.req.query('search');
-  const includeDues = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('dues');
 
   const filter: Record<string, unknown> = { archivedAt: null };
   if (isActive !== undefined) filter.isActive = isActive === 'true';
@@ -477,6 +474,10 @@ router.get('/', authGuard, adminOnly, async (c) => {
   const skip = (page - 1) * limit;
 
   const { filter, empty } = await buildTenantFilter(c);
+  const includeDues = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('dues');
   if (empty) {
     return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
   }
