@@ -17,6 +17,7 @@ import {
   notFound,
   badRequest,
   safeFilter,
+  buildSearchRegex,
   AppError,
 } from '../lib/routeUtils.js';
 import { requireFeature } from '../middleware/featureFlags.js';
@@ -268,8 +269,9 @@ guardians.get('/', authGuard, adminOnly, async (c) => {
   const tenantIdQ = c.req.query('tenantId');
 
   const filter: Record<string, unknown> = { archivedAt: null };
-  if (search) {
-    filter.name = { $regex: search, $options: 'i' };
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    filter.name = searchRegex;
   }
   if (tenantIdQ) {
     const tid = parseId(tenantIdQ);

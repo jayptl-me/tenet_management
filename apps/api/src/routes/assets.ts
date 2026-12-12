@@ -3,7 +3,14 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { Asset } from '../models/asset.js';
 import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
@@ -175,15 +182,9 @@ assets.get('/', authGuard, adminOnly, async (c) => {
     }
     filter.status = status;
   }
-  if (search) {
-    const escaped = String(search)
-      .trim()
-      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    filter.$or = [
-      { name: { $regex: escaped, $options: 'i' } },
-      { location: { $regex: escaped, $options: 'i' } },
-      { notes: { $regex: escaped, $options: 'i' } },
-    ];
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    filter.$or = [{ name: searchRegex }, { location: searchRegex }, { notes: searchRegex }];
   }
 
   const [data, total] = await Promise.all([

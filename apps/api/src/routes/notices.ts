@@ -3,7 +3,13 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { NoticePost } from '../models/noticePost.js';
 import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
@@ -121,9 +127,9 @@ notices.get('/', authGuard, async (c) => {
     if (targetType && ['all', 'floor', 'room', 'individual'].includes(targetType)) {
       filter.targetType = targetType;
     }
-    if (search) {
-      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      filter.title = { $regex: escaped, $options: 'i' };
+    const searchRegex = buildSearchRegex(search);
+    if (searchRegex) {
+      filter.title = searchRegex;
     }
 
     const [data, total] = await Promise.all([

@@ -19,6 +19,7 @@ import {
   badRequest,
   conflict,
   safeFilter,
+  buildSearchRegex,
 } from '../lib/routeUtils.js';
 
 // ── Zod Schemas ──────────────────────────────────────────
@@ -318,7 +319,8 @@ router.get('/', authGuard, adminOnly, async (c) => {
   if (floorId) filter.floorId = floorId;
   if (sharingType) filter.sharingType = Number(sharingType);
   if (isActive !== undefined) filter.isActive = isActive === 'true';
-  if (roomNumber) filter.roomNumber = { $regex: roomNumber, $options: 'i' };
+  const roomNumberRegex = buildSearchRegex(roomNumber);
+  if (roomNumberRegex) filter.roomNumber = roomNumberRegex;
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const orderParam = c.req.query('order') ?? 'desc';
