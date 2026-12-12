@@ -1,11 +1,45 @@
 #!/usr/bin/env node
 /* Validates a screen sweep artifact batch and writes machine-readable findings. */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { resolveAuditConfig } from './config.mjs';
 
-const root = process.argv[2];
-const receiptRoot = process.argv[3];
-if (!root || !receiptRoot)
-  throw new Error('usage: validate-screen-sweep.mjs ARTIFACT_ROOT RECEIPT_ROOT');
+const HELP = `Usage: validate-screen-sweep.mjs [ARTIFACT_ROOT] [RECEIPT_ROOT] [options]
+
+Validates a screen sweep artifact batch, writes VALIDATION.json to RECEIPT_ROOT,
+and exits with code 1 whenever error or defect findings exist.
+
+Options:
+  --capture-dir <dir>   Artifact root directory (overrides default capture dir)
+  --receipt-dir <dir>   Receipt root directory (defaults to artifact root)
+  --json                Print the full JSON validation summary including findings
+  -h, --help            Show this help message
+`;
+
+const parsed = parseArgs({
+  args: process.argv.slice(2),
+  options: {
+    'capture-dir': { type: 'string' },
+    'receipt-dir': { type: 'string' },
+    json: { type: 'boolean', default: false },
+    help: { type: 'boolean', short: 'h', default: false },
+  },
+  allowPositionals: true,
+  strict: true,
+});
+
+if (parsed.values.help) {
+  console.log(HELP);
+  process.exit(0);
+}
+
+const auditConfig = resolveAuditConfig({
+  captureDir: parsed.values['capture-dir'] ?? parsed.positionals[0],
+  receiptDir: parsed.values['receipt-dir'] ?? parsed.positionals[1],
+});
+const root = auditConfig.captureDir;
+const receiptRoot = auditConfig.receiptDir;
+mkdirSync(receiptRoot, { recursive: true });
 const findings = [];
 let expectedImages = 0;
 let actualImages = 0;
@@ -84,4 +118,11 @@ for (const surface of ['web', 'portal']) {
 }
 const summary = { expectedImages, actualImages, findings };
 writeFileSync(`${receiptRoot}/VALIDATION.json`, `${JSON.stringify(summary, null, 2)}\n`);
-console.log(JSON.stringify({ expectedImages, actualImages, findings: findings.length }));
+if (parsed.values.json) {
+  console.log(JSON.stringify(summary, null, 2));
+} else {
+  console.log(JSON.stringify({ expectedImages, actualImages, findings: findings.length }));
+}
+if (findings.length > 0) {
+  process.exitCode = 1;
+}
