@@ -1,16 +1,14 @@
 'use client';
 
 /**
- * Client-only CSV export engine.
+ * Central CSV export workspace.
  *
- * Paginates the standard list APIs (max 100 rows per page from parsePagination)
- * until all pages are fetched, then serializes to sanitized RFC-4180 CSV in the browser.
- * Supported resources (17): tenants, payments, invoices, complaints, enquiries,
- * visitors, attendance, electricity, assets, leaves, floors, rooms, guardians,
- * notices, menus, laundry-slots, washing-machines.
+ * Streams sanitized RFC-4180 CSV directly from GET /api/v1/exports/:resource
+ * in a single authenticated request with AbortController cancellation and
+ * server-side audit logging.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Download,
   Users,
@@ -35,9 +33,13 @@ import {
   FileSpreadsheet,
   ShieldCheck,
   Lock,
+  X,
 } from 'lucide-react';
-import { api } from '@/lib/api';
-import { sanitizeCSVValue } from '@/lib/csv';
+import {
+  downloadCsvExport,
+  isExportAbortError,
+  type ExportDownloadResult,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -157,174 +159,70 @@ const exportOptions: ExportOption[] = [
   },
 ];
 
-// Sensitive key patterns that must never be exported to CSV
-const SENSITIVE_PATTERNS = [
-  'passwordhash',
-  'password',
-  'token',
-  'secret',
-  '__v',
-  'ntfytopic',
-  'temppassword',
-  'passwordresettoken',
-  'passwordresetexpires',
-  'refreshtoken',
-  'salt',
-];
-
-function isSensitiveKey(key: string): boolean {
-  const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
-  return SENSITIVE_PATTERNS.some((pat) => normalized.includes(pat));
-}
-
-// Today's date stamp for export filenames. Module scope keeps the clock read
-// out of the component (react/purity flags impure calls in async closures;
-// the handler below calls this at click time, same program point as before).
-function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+interface CompletedExport {
+  resource: ExportResource;
+  label: string;
+  result: ExportDownloadResult;
 }
 
 export default function ExportPage() {
   const [exporting, setExporting] = useState<ExportResource | null>(null);
-  const [success, setSuccess] = useState<ExportResource | null>(null);
+  const [completed, setCompleted] = useState<CompletedExport | null>(null);
   const [error, setError] = useState('');
   const [announcement, setAnnouncement] = useState('');
+  const abortRef = useRef<AbortController | null>(null);
+
+  const handleCancel = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  };
 
   const handleExport = async (resource: ExportResource) => {
     const option = exportOptions.find((o) => o.resource === resource);
     const label = option?.label ?? resource;
 
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setExporting(resource);
     setError('');
-    setSuccess(null);
-    setAnnouncement(`Exporting ${label} data. Please wait...`);
+    setCompleted(null);
+    setAnnouncement(`Exporting ${label} data.`);
 
     try {
-      // API caps page size at 100 — walk pages until complete.
-      const pageSize = 100;
-      let page = 1;
-      let totalPages = 1;
-      const allRows: Record<string, unknown>[] = [];
+      const result = await downloadCsvExport({
+        resource,
+        profile: 'full',
+        signal: controller.signal,
+      });
 
-      while (page <= totalPages) {
-        const res = await api.get(`${resource}?limit=${pageSize}&page=${page}`).json<{
-          success: boolean;
-          data: Record<string, unknown>[];
-          meta?: { totalPages?: number; total?: number };
-        }>();
-
-        if (!res.success) {
-          setError(`Failed to export ${label} data. Please try again.`);
-          setAnnouncement(`Export failed for ${label}.`);
-          return;
-        }
-
-        const batch = res.data ?? [];
-        allRows.push(...batch);
-        totalPages = Math.max(1, res.meta?.totalPages ?? 1);
-        // Stop if API returns a short page without meta
-        if (!res.meta?.totalPages && batch.length < pageSize) break;
-        page += 1;
-        // Safety: cap at 200 pages (20k rows) to avoid runaway loops
-        if (page > 200) break;
-      }
-
-      if (allRows.length === 0) {
-        setError(`No ${label} data available to export.`);
-        setAnnouncement(`No data available to export for ${label}.`);
+      if (!result.downloaded) {
+        setError(`No ${label} records available to export.`);
+        setAnnouncement(`No records available to export for ${label}.`);
         return;
       }
 
-      // Convert to CSV with recursive credential sanitization and formula hardening
-      const csv = convertToCSV(allRows);
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      const date = todayIsoDate();
-      link.download = `${resource}_export_${date}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setSuccess(resource);
-      setAnnouncement(`${label} exported successfully (${allRows.length} records downloaded).`);
-
-      // Record export event in administrative audit ledger with record count and format
-      api
-        .post('audit-logs/log-export', {
-          json: { resource, recordCount: allRows.length, format: 'csv' },
-        })
-        .catch(() => {});
-
-      setTimeout(() => {
-        setSuccess(null);
-      }, 3500);
+      setCompleted({ resource, label, result });
+      setAnnouncement(
+        result.truncated
+          ? `${label} exported with ${result.rowCount.toLocaleString()} records, capped at the ${result.limit.toLocaleString()}-row limit.`
+          : `${label} exported with ${result.rowCount.toLocaleString()} records.`,
+      );
     } catch (err) {
+      if (isExportAbortError(err)) {
+        setAnnouncement(`Cancelled ${label} export.`);
+        return;
+      }
       const message = (await parseApiError(err)).message;
       setError(`Failed to export ${label} data. ${message}`);
-      setAnnouncement(`Failed to export ${label} data. Please try again.`);
+      setAnnouncement(`Failed to export ${label} data.`);
     } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
       setExporting(null);
     }
-  };
-
-  const convertToCSV = (data: Record<string, unknown>[]) => {
-    if (data.length === 0) return '';
-
-    // Recursively flatten nested objects (tenant.user.name, room.floor.label, …)
-    // into dotted columns while sanitizing sensitive credentials.
-    const flattenInto = (
-      source: Record<string, unknown>,
-      prefix: string,
-      target: Record<string, unknown>,
-      depth: number,
-    ) => {
-      for (const [key, value] of Object.entries(source)) {
-        if (isSensitiveKey(key)) continue;
-        const path = prefix ? `${prefix}.${key}` : key;
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-          if (depth >= 3) {
-            const named = value as Record<string, unknown>;
-            target[path] = (named.name ?? named.label ?? JSON.stringify(value)) as unknown;
-          } else {
-            flattenInto(value as Record<string, unknown>, path, target, depth + 1);
-          }
-        } else if (Array.isArray(value)) {
-          target[path] = JSON.stringify(value);
-        } else {
-          target[path] = value ?? '';
-        }
-      }
-    };
-
-    // Flatten nested objects for CSV-friendly format while sanitizing sensitive credentials
-    const flattened = data.map((row) => {
-      const flat: Record<string, unknown> = {};
-      flattenInto(row, '', flat, 0);
-      return flat;
-    });
-
-    // Collect all column headers
-    const headers = new Set<string>();
-    for (const row of flattened) {
-      for (const key of Object.keys(row)) {
-        headers.add(key);
-      }
-    }
-
-    const headerRow = Array.from(headers)
-      .map((h) => `"${h.replace(/"/g, '""')}"`)
-      .join(',');
-
-    const dataRows = flattened.map((row) =>
-      Array.from(headers)
-        .map((h) => sanitizeCSVValue(row[h]))
-        .join(','),
-    );
-
-    return [headerRow, ...dataRows].join('\n');
   };
 
   return (
@@ -365,56 +263,123 @@ export default function ExportPage() {
 
       <ErrorBanner message={error} />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {exportOptions.map((option) => (
-          <div
-            key={option.resource}
-            className="flex flex-col rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) p-5 shadow-(--shadow-card) transition-all duration-(--transition-duration) hover:border-(--color-brand-300)"
+      {completed && (
+        <div
+          role="status"
+          className={`flex items-start justify-between gap-3 rounded-(--radius-lg) border px-4 py-3 text-sm ${
+            completed.result.truncated
+              ? 'border-(--color-warning-500) bg-(--color-card-bg) text-(--color-text-primary)'
+              : 'border-(--border-color) bg-(--color-card-bg) text-(--color-text-primary)'
+          }`}
+        >
+          <span className="min-w-0 flex-1">
+            {completed.result.truncated ? (
+              <>
+                {completed.label} export reached the{' '}
+                <span className="font-mono tabular-nums">
+                  {completed.result.limit.toLocaleString()}
+                </span>
+                -row limit (
+                <span className="font-mono tabular-nums">
+                  {completed.result.rowCount.toLocaleString()}
+                </span>{' '}
+                rows saved). Open the module page to narrow by date or status.
+              </>
+            ) : (
+              <>
+                {completed.label} exported:{' '}
+                <span className="font-mono tabular-nums">
+                  {completed.result.rowCount.toLocaleString()}
+                </span>{' '}
+                rows saved.
+              </>
+            )}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setCompleted(null)}
+            className="shrink-0"
+            aria-label="Dismiss export notice"
           >
-            <div className="mb-4 flex items-center gap-2 text-(--color-brand-600)">
-              <div className="rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-brand-100) p-2">
-                {option.icon}
-              </div>
-              <h3 className="font-display text-lg font-bold text-(--color-text-primary)">
-                {option.label}
-              </h3>
-            </div>
-            <p className="font-body mb-5 flex-1 text-sm text-(--color-text-secondary)">
-              {option.description}
-            </p>
-            <Button
-              variant={success === option.resource ? 'primary' : 'outline'}
-              size="md"
-              onClick={() => handleExport(option.resource)}
-              loading={exporting === option.resource}
-              className="w-full"
-              disabled={exporting !== null}
-              aria-label={`Export ${option.label} data as CSV`}
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {exportOptions.map((option) => {
+          const isExportingThis = exporting === option.resource;
+          const isCompletedThis = completed?.resource === option.resource;
+          return (
+            <div
+              key={option.resource}
+              className="flex flex-col rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) p-5 shadow-(--shadow-card) transition-all duration-(--transition-duration) hover:border-(--color-brand-300)"
             >
-              {exporting === option.resource ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Exporting {option.label}...
-                </>
-              ) : success === option.resource ? (
-                <>
-                  <Check className="h-4 w-4 text-(--color-success-600)" />
-                  Exported Successfully
-                </>
-              ) : (
-                <>
-                  <Download className="h-4 w-4" />
-                  Export {option.label}
-                </>
-              )}
-            </Button>
-          </div>
-        ))}
+              <div className="mb-4 flex items-center gap-2 text-(--color-brand-600)">
+                <div className="rounded-(--radius-md) border-[length:var(--bw-default)] border-(--border-color) bg-(--color-brand-100) p-2">
+                  {option.icon}
+                </div>
+                <h3 className="font-display text-lg font-bold text-(--color-text-primary)">
+                  {option.label}
+                </h3>
+              </div>
+              <p className="font-body mb-5 flex-1 text-sm text-(--color-text-secondary)">
+                {option.description}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant={isCompletedThis ? 'primary' : 'outline'}
+                  size="md"
+                  onClick={() => void handleExport(option.resource)}
+                  loading={isExportingThis}
+                  className="flex-1"
+                  disabled={exporting !== null}
+                  aria-label={`Export ${option.label} data as CSV`}
+                >
+                  {isExportingThis ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                      Exporting {option.label}...
+                    </>
+                  ) : isCompletedThis ? (
+                    <>
+                      <Check className="h-4 w-4" />
+                      <span>
+                        Exported (
+                        <span className="font-mono tabular-nums">
+                          {completed.result.rowCount.toLocaleString()}
+                        </span>
+                        )
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-4 w-4" />
+                      Export {option.label}
+                    </>
+                  )}
+                </Button>
+                {isExportingThis && (
+                  <Button
+                    variant="ghost"
+                    size="md"
+                    onClick={handleCancel}
+                    aria-label={`Cancel ${option.label} export`}
+                  >
+                    <X className="h-4 w-4" />
+                    Cancel
+                  </Button>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       <p className="text-2xs font-medium text-(--color-text-muted)">
-        Exports include up to 20,000 records; private sign-in fields are left out, and each export
-        is written to the audit trail.
+        Exports include up to <span className="font-mono tabular-nums">50,000</span> records;
+        private sign-in fields are left out, and each export is written to the audit trail.
       </p>
     </div>
   );

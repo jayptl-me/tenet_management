@@ -2,14 +2,13 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { formatCurrency, formatCompactCurrency } from '@/lib/format';
-import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import {
   Plus,
   FileText,
   Wand2,
-  Download,
   Send,
   TrendingUp,
   ArrowDownRight,
@@ -20,13 +19,18 @@ import {
   Receipt,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { sanitizeCSVValue } from '@/lib/csv';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
@@ -247,6 +251,7 @@ function InvoicesContent() {
   // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   // Bulk Generate state
   const [bulkMonth, setBulkMonth] = useState('');
@@ -404,88 +409,37 @@ function InvoicesContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 rows, so the export walks the pages of the
-   * filtered set instead of asking for one big page that silently arrives
-   * truncated. The filters and the search of the view travel with it, and the
-   * operator is told how many rows the office reported and how many the file
-   * carries.
+   * Streams the filtered invoices ledger as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      const rows: InvoiceRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = filterParams(filters);
-        params.set('page', String(exportPage));
-        params.set('limit', '100');
-        const res = await api.get(`invoices?${params.toString()}`).json<InvoicesListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        rows.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        exportPage += 1;
-      }
+      const result = await downloadCsvExport({
+        resource: 'invoices',
+        profile: 'summary',
+        params: filterParams(filters),
+        signal: controller.signal,
+      });
 
-      if (rows.length === 0) {
-        setWriteResult('Nothing to export: the office reports no invoice for these filters.');
-        return;
-      }
-
-      const headers = [
-        'Invoice #',
-        'Tenant',
-        'Room',
-        'Month',
-        'Rent Amount',
-        'Total Amount',
-        'Settled',
-        'Balance',
-        'Status',
-        'Due Date',
-        'Created At',
-      ];
-      const exportRows = rows.map((row) => [
-        sanitizeCSVValue(row.invoiceNumber),
-        sanitizeCSVValue(row.tenantId?.userId?.name ?? ''),
-        sanitizeCSVValue(row.tenantId?.roomId?.roomNumber ?? ''),
-        sanitizeCSVValue(row.month),
-        sanitizeCSVValue(row.rentAmount ?? 0),
-        sanitizeCSVValue(row.totalAmount ?? 0),
-        sanitizeCSVValue(typeof row.paidAmount === 'number' ? row.paidAmount : 'Not reported'),
-        sanitizeCSVValue(typeof row.balance === 'number' ? row.balance : 'Not reported'),
-        sanitizeCSVValue(row.status),
-        sanitizeCSVValue(row.dueDate ?? ''),
-        sanitizeCSVValue(row.createdAt),
-      ]);
-      const csvContent = [
-        headers.map(sanitizeCSVValue).join(','),
-        ...exportRows.map((r) => r.join(',')),
-      ].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `invoices-export-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        rows.length < reportedTotal
-          ? `Export written with ${rows.length} of ${reportedTotal} invoices: the file is short of the whole set.`
-          : `Export written with all ${rows.length} invoices the office reports for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'invoices'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -770,6 +724,7 @@ function InvoicesContent() {
       >
         {/* Status tab strip. The counts are the rows the tab would show. */}
         <StatusTabs
+          panelId="invoices-list-panel"
           tabs={STATUS_TABS.map((t) => ({
             key: t.key,
             label: t.label,
@@ -826,185 +781,191 @@ function InvoicesContent() {
             dataPath="data"
             className="w-55"
           />
-          <Button
-            variant="outline"
-            onClick={() => void handleExportCsv()}
-            disabled={exporting || invoices.length === 0}
-            loading={exporting}
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
+          <ExportCsvButton
+            exporting={exporting}
+            onExport={() => void handleExportCsv()}
+            onCancel={handleCancelExport}
+            disabled={invoices.length === 0}
+            size="md"
+          />
           <FilterChips chips={chips} onClearAll={clearAllFilters} />
         </div>
       </PageBand>
 
-      {/* Aging + collection trend row lives under the table: it is analysis of
+      <div id="invoices-list-panel" role="tabpanel" className="space-y-4">
+        {/* Aging + collection trend row lives under the table: it is analysis of
           the list, and above the table it pushed the first data row off the
           screen. */}
-      {queryError ? null : (
-        <DataTable
-          columns={columns}
-          data={invoices}
-          keyExtractor={(row: InvoiceRow) => row._id}
-          isLoading={isLoading}
-          selectable
-          selectedKeys={selectedKeys}
-          onSelectionChange={setSelectedKeys}
-          bulkActions={
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                loading={bulkSending}
-                onClick={handleBulkMarkSent}
-              >
-                <Send className="h-3.5 w-3.5" />
-                Mark sent
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => void handleExportCsv()}>
-                <Download className="h-3.5 w-3.5" />
-                Export
-              </Button>
-            </>
-          }
-          onRowClick={(row) => router.push(`/invoices/${row._id}`)}
-          pagination={{
-            page,
-            perPage,
-            total,
-            onPageChange: (p) => setPage(p),
-            onPerPageChange: (pp) => {
-              setPerPage(pp);
-              setPage(1);
-            },
-          }}
-          emptyState={
-            // The empty state answers the question the operator asked. An empty
-            // filter is not the same as an empty ledger.
-            filters.status ? (
-              <EmptyState
-                icon={<Receipt className="h-10 w-10" />}
-                title={`No ${statusLabel} invoice in this view`}
-                description="The office reports no invoice for the filters above."
-                action={{
-                  label: 'Back to the whole ledger',
-                  onClick: () => {
-                    statusState.reset();
-                    setPage(1);
-                  },
-                }}
-              />
-            ) : filters.month || filters.tenantId || filters.search ? (
-              <EmptyState
-                icon={<FileText className="h-10 w-10" />}
-                title="No invoice in this view"
-                description="The office reports no invoice for the filters above."
-                action={{
-                  label: 'Clear the filters',
-                  onClick: clearAllFilters,
-                }}
-              />
-            ) : (
-              <EmptyState
-                icon={<FileText className="h-10 w-10" />}
-                title="No invoices yet"
-                description="Issue the month bills for the active residents."
-                action={{ label: 'Generate Invoice', onClick: () => router.push('/invoices/new') }}
-              />
-            )
-          }
-          mobileCardRenderer={(row) => (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Link
-                  href={`/invoices/${row._id}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="font-mono text-sm font-semibold text-(--color-brand-600) hover:underline"
+        {queryError ? null : (
+          <DataTable
+            columns={columns}
+            data={invoices}
+            keyExtractor={(row: InvoiceRow) => row._id}
+            isLoading={isLoading}
+            selectable
+            selectedKeys={selectedKeys}
+            onSelectionChange={setSelectedKeys}
+            bulkActions={
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={bulkSending}
+                  onClick={handleBulkMarkSent}
                 >
-                  {row.invoiceNumber}
-                </Link>
-                <StatusBadge
-                  variant={statusToVariant(row.status)}
-                  label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+                  <Send className="h-3.5 w-3.5" />
+                  Mark sent
+                </Button>
+                <ExportCsvButton
+                  exporting={exporting}
+                  onExport={() => void handleExportCsv()}
+                  onCancel={handleCancelExport}
+                  size="sm"
+                  label="Export"
                 />
-              </div>
-              <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
-                <span>{row.tenantId?.userId?.name ?? 'N/A'}</span>
-                <span>{invoiceMonthLabel(row.month)}</span>
-                <span>{formatCurrency(row.totalAmount)}</span>
-                {row.status === 'cancelled' ? (
-                  <span className="font-semibold text-(--color-text-muted)">Not collectible</span>
-                ) : row.status === 'paid' ? (
-                  <span className="font-semibold text-(--color-success-700)">Settled</span>
-                ) : typeof row.balance === 'number' ? (
-                  <span className="font-semibold text-(--color-text-primary)">
-                    {formatCurrency(row.balance)} due
-                  </span>
-                ) : (
-                  <span className="font-semibold text-(--color-text-muted)">
-                    Balance not reported
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1 pt-1">
-                <TableActions
-                  onView={() => router.push(`/invoices/${row._id}`)}
-                  onEdit={() => router.push(`/invoices/${row._id}/edit`)}
-                  showDelete={false}
+              </>
+            }
+            onRowClick={(row) => router.push(`/invoices/${row._id}`)}
+            pagination={{
+              page,
+              perPage,
+              total,
+              onPageChange: (p) => setPage(p),
+              onPerPageChange: (pp) => {
+                setPerPage(pp);
+                setPage(1);
+              },
+            }}
+            emptyState={
+              // The empty state answers the question the operator asked. An empty
+              // filter is not the same as an empty ledger.
+              filters.status ? (
+                <EmptyState
+                  icon={<Receipt className="h-10 w-10" />}
+                  title={`No ${statusLabel} invoice in this view`}
+                  description="The office reports no invoice for the filters above."
+                  action={{
+                    label: 'Back to the whole ledger',
+                    onClick: () => {
+                      statusState.reset();
+                      setPage(1);
+                    },
+                  }}
                 />
+              ) : filters.month || filters.tenantId || filters.search ? (
+                <EmptyState
+                  icon={<FileText className="h-10 w-10" />}
+                  title="No invoice in this view"
+                  description="The office reports no invoice for the filters above."
+                  action={{
+                    label: 'Clear the filters',
+                    onClick: clearAllFilters,
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  icon={<FileText className="h-10 w-10" />}
+                  title="No invoices yet"
+                  description="Issue the month bills for the active residents."
+                  action={{
+                    label: 'Generate Invoice',
+                    onClick: () => router.push('/invoices/new'),
+                  }}
+                />
+              )
+            }
+            mobileCardRenderer={(row) => (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Link
+                    href={`/invoices/${row._id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-mono text-sm font-semibold text-(--color-brand-600) hover:underline"
+                  >
+                    {row.invoiceNumber}
+                  </Link>
+                  <StatusBadge
+                    variant={statusToVariant(row.status)}
+                    label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+                  />
+                </div>
+                <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
+                  <span>{row.tenantId?.userId?.name ?? 'N/A'}</span>
+                  <span>{invoiceMonthLabel(row.month)}</span>
+                  <span>{formatCurrency(row.totalAmount)}</span>
+                  {row.status === 'cancelled' ? (
+                    <span className="font-semibold text-(--color-text-muted)">Not collectible</span>
+                  ) : row.status === 'paid' ? (
+                    <span className="font-semibold text-(--color-success-700)">Settled</span>
+                  ) : typeof row.balance === 'number' ? (
+                    <span className="font-semibold text-(--color-text-primary)">
+                      {formatCurrency(row.balance)} due
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-(--color-text-muted)">
+                      Balance not reported
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 pt-1">
+                  <TableActions
+                    onView={() => router.push(`/invoices/${row._id}`)}
+                    onEdit={() => router.push(`/invoices/${row._id}/edit`)}
+                    showDelete={false}
+                  />
+                </div>
               </div>
-            </div>
-          )}
-        />
-      )}
-
-      {/* Aging + collection trend row: analysis of the list, so it sits under
-          the table instead of pushing the first data row off the screen. */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <div className="lg:col-span-3">
-          <AgingBars
-            buckets={agingBuckets}
-            totalOutstanding={aging?.totalOutstanding ?? 0}
-            isLoading={agingLoading}
-            onSelect={onAgingSelect}
-          />
-          <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-            The aging report counts every open invoice by how many days past its due date it is. The
-            status filter reads the status the daily sweep wrote, so an invoice that is past due but
-            not swept yet shows in the bars and not in the overdue tab.
-          </p>
-        </div>
-        <div className={clsx(surfaceCardClass, 'p-5 lg:col-span-2')}>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
-                <TrendingUp className="mr-1.5 inline h-4 w-4 text-(--color-brand-600)" />
-                Collection trend
-              </h3>
-              <p className="mt-0.5 text-xs text-(--color-text-muted)">
-                Collected vs expected, last 6 months
-              </p>
-            </div>
-          </div>
-          <div className="mt-4">
-            {trendLoading ? (
-              <div className="flex h-[160px] items-center justify-center text-xs font-medium text-(--color-text-muted)">
-                Loading trend...
-              </div>
-            ) : (
-              <LineChart
-                data={trendData}
-                labels={trendLabels}
-                lines={[
-                  { key: 'collected', color: 'var(--color-success-500)', label: 'Collected' },
-                  { key: 'expected', color: 'var(--color-brand-500)', label: 'Expected' },
-                ]}
-                height={150}
-                isCurrency
-                showLegend
-              />
             )}
+          />
+        )}
+
+        {/* Aging + collection trend row: analysis of the list, so it sits under
+          the table instead of pushing the first data row off the screen. */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <div className="lg:col-span-3">
+            <AgingBars
+              buckets={agingBuckets}
+              totalOutstanding={aging?.totalOutstanding ?? 0}
+              isLoading={agingLoading}
+              onSelect={onAgingSelect}
+            />
+            <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
+              The aging report counts every open invoice by how many days past its due date it is.
+              The status filter reads the status the daily sweep wrote, so an invoice that is past
+              due but not swept yet shows in the bars and not in the overdue tab.
+            </p>
+          </div>
+          <div className={clsx(surfaceCardClass, 'p-5 lg:col-span-2')}>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-sm font-bold tracking-tight text-(--color-text-primary)">
+                  <TrendingUp className="mr-1.5 inline h-4 w-4 text-(--color-brand-600)" />
+                  Collection trend
+                </h3>
+                <p className="mt-0.5 text-xs text-(--color-text-muted)">
+                  Collected vs expected, last 6 months
+                </p>
+              </div>
+            </div>
+            <div className="mt-4">
+              {trendLoading ? (
+                <div className="flex h-[160px] items-center justify-center text-xs font-medium text-(--color-text-muted)">
+                  Loading trend...
+                </div>
+              ) : (
+                <LineChart
+                  data={trendData}
+                  labels={trendLabels}
+                  lines={[
+                    { key: 'collected', color: 'var(--color-success-500)', label: 'Collected' },
+                    { key: 'expected', color: 'var(--color-brand-500)', label: 'Expected' },
+                  ]}
+                  height={150}
+                  isCurrency
+                  showLegend
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>

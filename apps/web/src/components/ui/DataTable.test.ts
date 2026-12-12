@@ -100,3 +100,46 @@ describe('DataTable selection uses the shared checkbox', () => {
     expect(header).not.toContain('data-mark="dash"');
   });
 });
+
+describe('DataTable header cells declare column scope', () => {
+  const rows: Row[] = [{ id: 'a', name: 'A' }];
+  const twoColumns = [
+    { header: 'Name', accessor: 'name' as keyof Row },
+    { header: 'ID', accessor: 'id' as keyof Row },
+  ];
+
+  it('adds scope="col" to every column header th', () => {
+    const html = renderToStaticMarkup(
+      createElement(DataTable<Row>, {
+        columns: twoColumns,
+        data: rows,
+        keyExtractor: (row: Row) => row.id,
+      }),
+    );
+    const thead = html.slice(0, html.indexOf('</thead>'));
+    const thMatches = thead.match(/<th\b[^>]*>/g) ?? [];
+    expect(thMatches.length).toBe(2);
+    for (const tag of thMatches) {
+      expect(tag).toContain('scope="col"');
+    }
+  });
+
+  it('adds scope="col" to the selection header th as well as every column th', () => {
+    const html = renderToStaticMarkup(
+      createElement(DataTable<Row>, {
+        columns: twoColumns,
+        data: rows,
+        keyExtractor: (row: Row) => row.id,
+        selectable: true,
+        selectedKeys: new Set<string>(),
+        onSelectionChange: () => {},
+      }),
+    );
+    const thead = html.slice(0, html.indexOf('</thead>'));
+    const thMatches = thead.match(/<th\b[^>]*>/g) ?? [];
+    expect(thMatches.length).toBe(3);
+    for (const tag of thMatches) {
+      expect(tag).toContain('scope="col"');
+    }
+  });
+});

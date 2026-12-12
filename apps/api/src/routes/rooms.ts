@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -19,6 +19,7 @@ import {
   badRequest,
   conflict,
   safeFilter,
+  buildSearchRegex,
 } from '../lib/routeUtils.js';
 
 // ── Zod Schemas ──────────────────────────────────────────
@@ -306,23 +307,33 @@ function wentOutOfService(before: unknown, after: unknown): boolean {
 
 const router = new Hono();
 
-// GET / — paginated list with filters
-router.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export function buildRoomFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const floorId = c.req.query('floorId');
   const sharingType = c.req.query('sharingType');
   const isActive = c.req.query('isActive');
   const roomNumber = c.req.query('roomNumber');
-  const includeOccupantCounts = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('occupantCounts');
 
   const filter: Record<string, unknown> = { archivedAt: null };
   if (floorId) filter.floorId = floorId;
   if (sharingType) filter.sharingType = Number(sharingType);
   if (isActive !== undefined) filter.isActive = isActive === 'true';
-  if (roomNumber) filter.roomNumber = { $regex: roomNumber, $options: 'i' };
+  const roomNumberRegex = buildSearchRegex(roomNumber);
+  if (roomNumberRegex) filter.roomNumber = roomNumberRegex;
+
+  return { filter };
+}
+
+// GET / — paginated list with filters
+router.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter } = buildRoomFilter(c);
+  const includeOccupantCounts = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('occupantCounts');
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const orderParam = c.req.query('order') ?? 'desc';

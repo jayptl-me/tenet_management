@@ -130,6 +130,16 @@ export const VERIFY_GATES: readonly VerifyGate[] = [
     gradePatterns: ['bun run check:theme-tokens'],
   },
   {
+    id: 'check-regex-escape',
+    label: 'API search regex escape audit',
+    group: 'audits',
+    modes: ['fast', 'ci', 'all'],
+    command: ['bun', 'run', 'check:regex-escape'],
+    gradeKey: 'REGEX_ESCAPE',
+    ciPatterns: ['bun run check:regex-escape'],
+    gradePatterns: ['bun run check:regex-escape'],
+  },
+  {
     id: 'check-contracts',
     label: 'Module contracts audit',
     group: 'audits',

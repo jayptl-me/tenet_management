@@ -1,7 +1,7 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { Suspense, useMemo } from 'react';
+import { Suspense, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -9,7 +9,6 @@ import {
   ChevronRight,
   ClipboardList,
   Cookie,
-  Download,
   Moon,
   Plus,
   Search,
@@ -18,10 +17,18 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { clsx } from 'clsx';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
+import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
+import { toast } from '@/components/ui/Toast';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { FilterChips } from '@/components/ui/FilterChips';
@@ -321,6 +328,8 @@ function MenusContent() {
   // cited and reviewed, and a link that carries a query parameter lands on
   // the same view the sender was looking at.
   const weekState = useUrlState<string>('week', { defaultValue: '' });
+  const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
   const statusState = useUrlState<string>('status', {
     defaultValue: 'all',
     allowed: STATUS_FILTERS,
@@ -485,41 +494,49 @@ function MenusContent() {
       : []),
   ];
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The export of the week in view.
-   *
-   * It writes the days the grid shows, so the file and the screen carry the
-   * same days. The office holds one menu per date (the date is unique), so
-   * there is nothing to page through: the week is the whole set.
+   * Streams the menus for the week in view as CSV in one authenticated request.
    */
-  const handleExportCsv = () => {
-    if (gridDays.length === 0) return;
-    const escapeCsv = (val: unknown) => {
-      let str = String(val ?? '');
-      if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
-      return `"${str.replace(/"/g, '""')}"`;
-    };
-    const headers = ['Date', 'Day', 'State', 'Breakfast', 'Lunch', 'Snacks', 'Dinner', 'Dishes'];
-    const rows = gridDays.map((day) => [
-      escapeCsv(day.date),
-      escapeCsv(weekdayOf(day.date)),
-      escapeCsv(day.label),
-      escapeCsv(day.items.breakfast.map((dish) => dish.name).join('; ')),
-      escapeCsv(day.items.lunch.map((dish) => dish.name).join('; ')),
-      escapeCsv(day.items.snacks.map((dish) => dish.name).join('; ')),
-      escapeCsv(day.items.dinner.map((dish) => dish.name).join('; ')),
-      escapeCsv(day.dishes),
-    ]);
-    const csvContent = [headers.join(','), ...rows.map((row) => row.join(','))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `menus-week-${weekStart}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+  const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setExporting(true);
+    try {
+      const exportParams = new URLSearchParams();
+      exportParams.set('fromDate', weekStart);
+      exportParams.set('toDate', weekEnd);
+      if (search) exportParams.set('search', search);
+
+      const result = await downloadCsvExport({
+        resource: 'menus',
+        profile: 'summary',
+        params: exportParams,
+        fallbackFilename: `menus-week-${weekStart}.csv`,
+        signal: controller.signal,
+      });
+
+      const msg = formatExportResultMessage(result, 'menus');
+      if (result.rowCount === 0 || result.truncated) {
+        toast.info(msg);
+      } else {
+        toast.success(msg);
+      }
+    } catch (err) {
+      if (isExportAbortError(err)) {
+        toast.info('CSV export cancelled.');
+      } else {
+        toast.error((await parseApiError(err)).message);
+      }
+    } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
+      setExporting(false);
+    }
   };
 
   // While the week is on its way the page must not claim the week is empty.
@@ -589,6 +606,7 @@ function MenusContent() {
         ]}
       >
         <StatusTabs
+          panelId="menus-list-panel"
           tabs={[
             { key: 'all', label: 'All days', count: weekDates.length, tone: 'brand' },
             {
@@ -646,146 +664,147 @@ function MenusContent() {
             />
           </div>
 
-          <Button
-            variant="outline"
-            onClick={handleExportCsv}
+          <ExportCsvButton
+            exporting={exporting}
+            onExport={() => void handleExportCsv()}
+            onCancel={handleCancelExport}
             disabled={gridDays.length === 0}
-            title="Write the days of this week to a CSV file"
-          >
-            <Download className="h-4 w-4" />
-            Export the week
-          </Button>
+            size="md"
+            label="Export the week"
+          />
 
           <FilterChips chips={chips} onClearAll={clearAllFilters} />
         </div>
       </PageBand>
 
-      {isLoading ? (
-        <p className="text-sm font-medium text-(--color-text-muted)">
-          The office is loading the week of {shortDate(weekStart)}...
-        </p>
-      ) : weekReadFailed ? null : nothingPlannedYet ? (
-        <EmptyState
-          icon={<ClipboardList className="h-10 w-10" />}
-          title="No menu is planned yet"
-          description={`The residents read the menu of the day from the portal, so a day with no menu shows them nothing. The kitchen serves breakfast, lunch and dinner, and snacks when there is one. The office refuses a date that is already past, so the first day it still takes is ${longDate(firstPlannable)}.`}
-          action={{
-            label: `Plan ${longDate(firstPlannable)}`,
-            onClick: () => router.push(`/menus/new?date=${firstPlannable}`),
-          }}
-        />
-      ) : weekHasNoMenu ? (
-        <>
-          <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3 text-xs font-semibold text-(--color-warning-800)">
-            {`No menu is planned for the week of ${shortDate(weekStart)}. The residents read the menu of the day from the portal, so these days show them nothing. The first day the office still takes is ${longDate(firstPlannable)}.`}
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-            {gridDays.map((day) => (
-              <DayCell key={day.date} day={day} />
-            ))}
-          </div>
-          <p className="text-2xs font-medium text-(--color-text-muted)">
-            {gridDays.length} of {weekDates.length} days in view
+      <div id="menus-list-panel" role="tabpanel" className="space-y-4">
+        {isLoading ? (
+          <p className="text-sm font-medium text-(--color-text-muted)">
+            The office is loading the week of {shortDate(weekStart)}...
           </p>
-        </>
-      ) : gridIsEmpty ? (
-        <EmptyState
-          icon={<Search className="h-10 w-10" />}
-          title={
-            search !== ''
-              ? `No day of this week matches "${search}"`
-              : 'No day of this week is in the filter'
-          }
-          description={
-            search !== ''
-              ? 'The search runs across every menu the office holds, so the dish may be served on another week. The days it matched outside this week are listed below.'
-              : 'The filter hides every day of this week. Clear it to see the week again.'
-          }
-          action={{
-            label: search !== '' ? 'Clear the search' : 'Clear the filters',
-            onClick: () => (search !== '' ? searchState.clear() : clearAllFilters()),
-          }}
-        />
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-            {gridDays.map((day) => (
-              <DayCell key={day.date} day={day} />
-            ))}
+        ) : weekReadFailed ? null : nothingPlannedYet ? (
+          <EmptyState
+            icon={<ClipboardList className="h-10 w-10" />}
+            title="No menu is planned yet"
+            description={`The residents read the menu of the day from the portal, so a day with no menu shows them nothing. The kitchen serves breakfast, lunch and dinner, and snacks when there is one. The office refuses a date that is already past, so the first day it still takes is ${longDate(firstPlannable)}.`}
+            action={{
+              label: `Plan ${longDate(firstPlannable)}`,
+              onClick: () => router.push(`/menus/new?date=${firstPlannable}`),
+            }}
+          />
+        ) : weekHasNoMenu ? (
+          <>
+            <div className="rounded-(--radius-lg) border border-(--color-warning-200) bg-(--color-warning-50) px-4 py-3 text-xs font-semibold text-(--color-warning-800)">
+              {`No menu is planned for the week of ${shortDate(weekStart)}. The residents read the menu of the day from the portal, so these days show them nothing. The first day the office still takes is ${longDate(firstPlannable)}.`}
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+              {gridDays.map((day) => (
+                <DayCell key={day.date} day={day} />
+              ))}
+            </div>
+            <p className="text-2xs font-medium text-(--color-text-muted)">
+              {gridDays.length} of {weekDates.length} days in view
+            </p>
+          </>
+        ) : gridIsEmpty ? (
+          <EmptyState
+            icon={<Search className="h-10 w-10" />}
+            title={
+              search !== ''
+                ? `No day of this week matches "${search}"`
+                : 'No day of this week is in the filter'
+            }
+            description={
+              search !== ''
+                ? 'The search runs across every menu the office holds, so the dish may be served on another week. The days it matched outside this week are listed below.'
+                : 'The filter hides every day of this week. Clear it to see the week again.'
+            }
+            action={{
+              label: search !== '' ? 'Clear the search' : 'Clear the filters',
+              onClick: () => (search !== '' ? searchState.clear() : clearAllFilters()),
+            }}
+          />
+        ) : (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+              {gridDays.map((day) => (
+                <DayCell key={day.date} day={day} />
+              ))}
+            </div>
+
+            <p className="text-2xs font-medium text-(--color-text-muted)">
+              {gridDays.length} of {weekDates.length} days in view
+            </p>
+          </>
+        )}
+
+        {search !== '' && (isSearchLoading || otherMatches.length > 0) && (
+          <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
+            <p className="text-xs font-bold text-(--color-text-primary)">
+              {isSearchLoading
+                ? 'The office is looking for the days that match...'
+                : `${otherMatches.length} other day${otherMatches.length === 1 ? '' : 's'} serve "${search}"`}
+            </p>
+            {!isSearchLoading && otherMatches.length > 0 && (
+              <>
+                <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
+                  Outside the week in view. Open a day for its meals, or the week it belongs to.
+                </p>
+                <ul className="mt-2 flex flex-wrap items-center gap-2">
+                  {otherMatches.map((menu) => (
+                    <li key={menu._id}>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Link
+                          href={`/menus/${menu._id}`}
+                          className="text-xs font-bold text-(--color-brand-600) hover:underline"
+                        >
+                          {shortDate(menu.date)}
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => goToWeek(mondayOf(menu.date))}
+                          className="text-2xs font-semibold text-(--color-text-secondary) underline-offset-2 hover:underline"
+                        >
+                          its week
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
+        )}
 
-          <p className="text-2xs font-medium text-(--color-text-muted)">
-            {gridDays.length} of {weekDates.length} days in view
-          </p>
-        </>
-      )}
-
-      {search !== '' && (isSearchLoading || otherMatches.length > 0) && (
-        <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
-          <p className="text-xs font-bold text-(--color-text-primary)">
-            {isSearchLoading
-              ? 'The office is looking for the days that match...'
-              : `${otherMatches.length} other day${otherMatches.length === 1 ? '' : 's'} serve "${search}"`}
-          </p>
-          {!isSearchLoading && otherMatches.length > 0 && (
-            <>
-              <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                Outside the week in view. Open a day for its meals, or the week it belongs to.
-              </p>
-              <ul className="mt-2 flex flex-wrap items-center gap-2">
-                {otherMatches.map((menu) => (
-                  <li key={menu._id}>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Link
-                        href={`/menus/${menu._id}`}
-                        className="text-xs font-bold text-(--color-brand-600) hover:underline"
-                      >
-                        {shortDate(menu.date)}
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => goToWeek(mondayOf(menu.date))}
-                        className="text-2xs font-semibold text-(--color-text-secondary) underline-offset-2 hover:underline"
-                      >
-                        its week
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* What the numbers and the states mean. A number nobody can place is a
+        {/* What the numbers and the states mean. A number nobody can place is a
           number nobody trusts. */}
-      <PageNotes summary="The residents are not told when a menu changes: the portal shows today's menu when a resident opens the app.">
-        <p>
-          Every number in the band counts the days the grid shows. The days in view, the days to
-          plan, the slots to fill and the dishes on the board all describe the same days, so the
-          band and the grid never disagree.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Planned</strong> means the day carries a
-          menu and every one of the four slots holds a dish.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Partly planned</strong> means the day
-          carries a menu with a slot still empty.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Not planned</strong> means the office
-          holds no menu for that date.
-        </p>
-        <p>A menu reaches them on their next load, and a day with no menu shows them nothing.</p>
-        <p>
-          <TriangleAlert className="mr-1 inline h-3 w-3" />
-          The search runs across every menu the office holds, so a dish served in another week is
-          found there. The days and the status filter live in the address bar, so this view is a
-          link.
-        </p>
-      </PageNotes>
+        <PageNotes summary="The residents are not told when a menu changes: the portal shows today's menu when a resident opens the app.">
+          <p>
+            Every number in the band counts the days the grid shows. The days in view, the days to
+            plan, the slots to fill and the dishes on the board all describe the same days, so the
+            band and the grid never disagree.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Planned</strong> means the day carries
+            a menu and every one of the four slots holds a dish.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Partly planned</strong> means the day
+            carries a menu with a slot still empty.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Not planned</strong> means the office
+            holds no menu for that date.
+          </p>
+          <p>A menu reaches them on their next load, and a day with no menu shows them nothing.</p>
+          <p>
+            <TriangleAlert className="mr-1 inline h-3 w-3" />
+            The search runs across every menu the office holds, so a dish served in another week is
+            found there. The days and the status filter live in the address bar, so this view is a
+            link.
+          </p>
+        </PageNotes>
+      </div>
     </div>
   );
 }
