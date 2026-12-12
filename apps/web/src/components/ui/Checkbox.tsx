@@ -2,6 +2,7 @@
 
 import { forwardRef, useCallback, useEffect, useRef, type InputHTMLAttributes } from 'react';
 import { clsx } from 'clsx';
+import { composeDescribedBy, useFieldA11y } from '@/lib/field-a11y';
 
 export interface CheckboxBoxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   /**
@@ -99,7 +100,7 @@ export const CheckboxBox = forwardRef<HTMLInputElement, CheckboxBoxProps>(
           <span
             aria-hidden="true"
             data-mark="dash"
-            className="pointer-events-none absolute inset-0 m-auto h-[2px] w-2 rounded-[var(--radius-full)] bg-(--color-on-brand)"
+            className="pointer-events-none absolute inset-0 m-auto h-0.5 w-2 rounded-[var(--radius-full)] bg-(--color-on-brand)"
           />
         )}
       </span>
@@ -120,8 +121,20 @@ export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement
  * forms. The box itself is `CheckboxBox`; this only supplies the field chrome.
  */
 export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
-  ({ label, description, error, className, id, ...props }, ref) => {
-    const checkboxId = id ?? label.toLowerCase().replace(/\s+/g, '-');
+  (
+    { label, description, error, className, id, 'aria-describedby': ariaDescribedBy, ...props },
+    ref,
+  ) => {
+    const {
+      fieldId: checkboxId,
+      errorId,
+      descriptionId,
+    } = useFieldA11y({ id, label, fallback: 'checkbox' });
+    const describedBy = composeDescribedBy(
+      error && errorId,
+      description && descriptionId,
+      ariaDescribedBy,
+    );
 
     return (
       <div className={clsx('flex flex-col gap-1', className)}>
@@ -129,17 +142,31 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
           htmlFor={checkboxId}
           className="group -m-1 flex cursor-pointer items-start gap-3 rounded-[var(--radius-md)] p-2 transition-colors duration-[var(--duration-hover)] hover:bg-(--color-field-bg)"
         >
-          <CheckboxBox ref={ref} id={checkboxId} className="mt-0.5" {...props} />
+          <CheckboxBox
+            ref={ref}
+            id={checkboxId}
+            className="mt-0.5"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
+            {...props}
+          />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold text-(--color-text-primary)">{label}</span>
             {description && (
-              <span className="mt-0.5 block text-xs text-(--color-text-secondary)">
+              <span
+                id={descriptionId}
+                className="mt-0.5 block text-xs text-(--color-text-secondary)"
+              >
                 {description}
               </span>
             )}
           </span>
         </label>
-        {error && <p className="text-12 font-medium text-(--color-danger-600)">{error}</p>}
+        {error && (
+          <p id={errorId} className="text-12 font-medium text-(--color-danger-600)" role="alert">
+            {error}
+          </p>
+        )}
       </div>
     );
   },

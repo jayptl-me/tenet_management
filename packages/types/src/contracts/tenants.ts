@@ -77,9 +77,14 @@ export const TENANTS_CONTRACT: ModuleContract = {
       action: 'Check a resident out',
       operatorBelieves: 'the stay is closed, the bed is free and the resident has been told',
       serverCommits:
-        'POST /tenants/:id/checkout refuses to run while an invoice still carries a balance (UNPAID_INVOICES; an invoice whose total the server does not know counts as a balance) or a payment is unresolved (UNRESOLVED_PAYMENTS), then in one transaction stamps moveOutDate, sets isActive=false, frees the bed, updates the room occupancy count, deactivates the login and deactivates the guardians, and writes a tenant_checkout audit log entry (apps/api/src/routes/tenants.ts:733-876). It sends no notification, and the notification path cannot reach a checked-out resident anyway: recipients are resolved with isActive=true (apps/api/src/services/notification.service.ts:50).',
+        'POST /tenants/:id/checkout refuses to run while an invoice still carries a balance (UNPAID_INVOICES; an invoice whose total the server does not know counts as a balance) or a payment is unresolved (UNRESOLVED_PAYMENTS), then in one transaction stamps moveOutDate, sets isActive=false, frees the bed, updates the room occupancy count, deactivates the login and deactivates the guardians, and writes a tenant_checkout audit log entry (apps/api/src/routes/tenants.ts). After commit, it dispatches a non-blocking service_update notification (using individual inactive-target delivery) to the resident and linked active guardians and emails a 30-day signed link to GET /tenants/statement.pdf?token=... so they can download the final Statement of Account without logging in; admins can also reissue a fresh 30-day link via POST /tenants/:id/statement-link.',
+      notification: {
+        to: 'tenant',
+        type: 'service_update',
+        required: true,
+      },
       mismatchSurfacedAt:
-        'the roster shows the resident as checked out and the room bed as free; the resident sees only that the portal login stopped working',
+        'the roster shows the resident as checked out and the room bed as free; the resident and linked guardians receive the checkout alert and 30-day signed statement download link while portal logins are deactivated',
       provenance: {
         auditAction: 'tenant_checkout',
         screen: '/tenants/[id]',
@@ -88,14 +93,20 @@ export const TENANTS_CONTRACT: ModuleContract = {
       stuckStateMeans:
         'the stay is closed but the bed still shows occupied, so occupancy and the rent roll disagree',
       runbook3am:
-        'open /tenants/[id], read the tenant_checkout entry, then reconcile the bed on /rooms/[id]',
+        'open /tenants/[id], read the tenant_checkout entry, reconcile the bed on /rooms/[id], and reissue a statement link if the resident needs a fresh download URL',
     },
     {
       action: 'Reinstate a checked-out resident',
       operatorBelieves: 'the resident is back on a bed and can log in again',
       serverCommits:
-        'POST /tenants/:id/reinstate takes a free bed (or the same bed), sets isActive=true, clears moveOutDate, occupies the bed, updates the room occupancy count, reactivates the login and the guardians, and writes an audit log entry with details.reinstated=true (apps/api/src/routes/tenants.ts:888-1000). It sends no notification.',
-      mismatchSurfacedAt: 'the roster shows the resident as in house again',
+        'POST /tenants/:id/reinstate takes a free bed (or the same bed), sets isActive=true, clears moveOutDate, occupies the bed, updates the room occupancy count, reactivates the login and the guardians, writes an audit log entry with details.reinstated=true, and dispatches a non-blocking service_update notification and email with the assigned room and bed to the resident and linked guardians (apps/api/src/routes/tenants.ts).',
+      notification: {
+        to: 'tenant',
+        type: 'service_update',
+        required: true,
+      },
+      mismatchSurfacedAt:
+        'the roster shows the resident as in house again and the resident and guardians receive the reinstatement alert with their assigned room and bed',
       provenance: {
         auditAction: 'update',
         screen: '/tenants/[id]',
@@ -110,18 +121,23 @@ export const TENANTS_CONTRACT: ModuleContract = {
       action: 'Edit a resident',
       operatorBelieves: 'the resident now owes the new rent and knows about the change',
       serverCommits:
-        'PUT /tenants/:id writes monthlyRent, depositPaid, moveInDate, the emergency contact, the verification profile and the user fields (name, email, phone) in one transaction, and moves the resident to another room or bed when one is given: the old bed is freed and the new one taken in the same transaction (apps/api/src/routes/tenants.ts:503-730). It refuses a transfer for a checked-out resident (TENANT_INACTIVE) and a bed that is taken (BED_OCCUPIED). It writes an audit log entry only when the room or the bed moved (action tenant_transfer); a rent or a contact change writes no audit entry at all. It sends no notification.',
+        'PUT /tenants/:id writes monthlyRent, depositPaid, moveInDate, the emergency contact, the verification profile and the user fields (name, email, phone) in one transaction, and moves the resident to another room or bed when one is given: the old bed is freed and the new one taken in the same transaction (apps/api/src/routes/tenants.ts). It refuses a transfer for a checked-out resident (TENANT_INACTIVE) and a bed that is taken (BED_OCCUPIED). It writes a tenant_transfer audit log entry when the room or bed moves, writes an update audit log entry with fromMonthlyRent/toMonthlyRent when monthlyRent changes, and dispatches a non-blocking service_update notification and email to the resident and active linked guardians whenever room, bed, or monthly rent changes. Active guardians can also download their linked ward statement via GET /tenants/:id/statement.pdf.',
+      notification: {
+        to: 'tenant',
+        type: 'service_update',
+        required: true,
+      },
       mismatchSurfacedAt:
-        'the resident record and the next invoice, because the invoice is raised from the rent on the record; the invoices already issued keep their own amounts, and the resident sees the old rent until the next bill',
+        'the resident record, the audit trail, and the next invoice all carry the new rent or room assignment; invoices already issued keep their own amounts, and the resident and active guardians receive an immediate stay-update alert',
       provenance: {
         auditAction: 'tenant_transfer',
         screen: '/tenants/[id]/edit',
         actor: 'admin',
       },
       stuckStateMeans:
-        'the office believes the rent was changed and the resident was told, and neither happened: the resident was never notified and no audit entry records the change',
+        'the office changed the room or rent and the delivery channel was unavailable: the change and audit row are still committed, and the fallback log records the skipped email',
       runbook3am:
-        'open /tenants/[id], compare the rent on the record with the rent on the last invoice, and tell the resident the new number by hand',
+        'open /tenants/[id], compare the rent and room on the record with the audit log entry and the last invoice',
     },
     {
       action: 'Verify the identity documents',

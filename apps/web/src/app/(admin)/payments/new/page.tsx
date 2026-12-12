@@ -922,7 +922,7 @@ function NewPaymentForm() {
                       {remainingAfter === 0
                         ? 'this amount would settle the invoice'
                         : `${fmtMoney(remainingAfter)} would still be due`}
-                      . The server updates the invoice status when the payment is saved.
+                      . The office updates the invoice status when the payment is saved.
                     </>
                   )}
                 </p>
