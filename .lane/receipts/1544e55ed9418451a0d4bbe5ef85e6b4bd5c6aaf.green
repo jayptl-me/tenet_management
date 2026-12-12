@@ -1,0 +1,8 @@
+branch: stitch/harden-notices-validation-archive-search-jm0-3350f7db-5324-454d-b4e1-eec02142f210
+head: 1544e55ed9418451a0d4bbe5ef85e6b4bd5c6aaf
+base: 7cd7d3dd8e24d87b9b07837410387f8788fe382d (origin/dj/features after occupancy landing)
+merge-tree: git merge-tree --write-tree origin/dj/features <head> exit=0 (no conflicts)
+proof: cd apps/api && bunx vitest run src/__tests__/notices.test.ts -> Test Files 1 passed (1), Tests 8 passed (8); vitest exit=0
+proof2: cd apps/api && bunx tsc --noEmit -> typecheck exit=0
+visual: NOT RUN - API-only change (apps/api/src/routes/notices.ts + test), no screen surface; no capture faked.
+verdict: MERGE (slices/tenet_management.md row 17; lead re-verified at exact head)
