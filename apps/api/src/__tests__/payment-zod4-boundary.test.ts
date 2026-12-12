@@ -262,7 +262,7 @@ describe('Payment boundary validation survives zod 4', () => {
       invoiceId: z.string().min(1),
       amount: z.number().min(0.01),
       method: z.enum(['cash', 'bank_transfer', 'other', 'upi']),
-      paidAt: z.string().datetime('Must be ISO 8601 date string'),
+      paidAt: z.iso.datetime('Must be ISO 8601 date string'),
     });
     const withExtra = offlineBody('tenant-1', 'invoice-1', 5000);
     (withExtra as Json).amountTamperedBy = 'client';

@@ -8,7 +8,6 @@ const HTTP_PROTOCOL = /^https?:\/\//i;
  * takes a client-supplied image link so the scheme rule has one home.
  */
 export const httpImageUrlSchema = z
-  .string()
   .url('Photo must be a valid URL')
   .max(2048, 'Photo URL too long')
   .refine((value) => HTTP_PROTOCOL.test(value), 'Photo URL must use http or https');

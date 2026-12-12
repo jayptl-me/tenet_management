@@ -83,7 +83,7 @@ const appConfigUpdateSchema = z.object({
   ),
   email: z.preprocess(
     (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-    z.string().email('Invalid email').optional(),
+    z.email('Invalid email').optional(),
   ),
   upiId: z.string().optional(),
   upiPayeeName: z.string().optional(),
