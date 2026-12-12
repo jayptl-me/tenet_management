@@ -30,6 +30,12 @@ class _GuardianAttendanceScreenState
       ? null
       : '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+  DateTime _clampDate(DateTime date, DateTime firstDate, DateTime lastDate) {
+    if (date.isBefore(firstDate)) return firstDate;
+    if (date.isAfter(lastDate)) return lastDate;
+    return date;
+  }
+
   static const List<String> _statusOptions = [
     'present',
     'absent',
@@ -208,14 +214,28 @@ class _GuardianAttendanceScreenState
                           Expanded(
                             child: OutlinedButton.icon(
                               onPressed: () async {
+                                final now = DateTime.now();
+                                final firstDate = DateTime(2020);
+                                final lastDate =
+                                    DateTime(now.year, now.month, now.day);
+                                final initialDate = _clampDate(
+                                  _fromDate ?? lastDate,
+                                  firstDate,
+                                  lastDate,
+                                );
                                 final d = await showDatePicker(
                                   context: context,
-                                  firstDate: DateTime(2020),
-                                  lastDate: DateTime.now(),
-                                  initialDate: _fromDate ?? DateTime.now(),
+                                  firstDate: firstDate,
+                                  lastDate: lastDate,
+                                  initialDate: initialDate,
                                 );
                                 if (d == null) return;
-                                setState(() => _fromDate = d);
+                                setState(() {
+                                  _fromDate = d;
+                                  if (_toDate != null && _toDate!.isBefore(d)) {
+                                    _toDate = d;
+                                  }
+                                });
                                 _load();
                               },
                               icon: const Icon(Icons.date_range, size: 16),
@@ -228,11 +248,23 @@ class _GuardianAttendanceScreenState
                           Expanded(
                             child: OutlinedButton.icon(
                               onPressed: () async {
+                                final now = DateTime.now();
+                                final lastDate =
+                                    DateTime(now.year, now.month, now.day);
+                                final firstDate = _fromDate != null &&
+                                        !_fromDate!.isAfter(lastDate)
+                                    ? _fromDate!
+                                    : DateTime(2020);
+                                final initialDate = _clampDate(
+                                  _toDate ?? lastDate,
+                                  firstDate,
+                                  lastDate,
+                                );
                                 final d = await showDatePicker(
                                   context: context,
-                                  firstDate: _fromDate ?? DateTime(2020),
-                                  lastDate: DateTime.now(),
-                                  initialDate: _toDate ?? DateTime.now(),
+                                  firstDate: firstDate,
+                                  lastDate: lastDate,
+                                  initialDate: initialDate,
                                 );
                                 if (d == null) return;
                                 setState(() => _toDate = d);
