@@ -852,6 +852,7 @@ function LeavesContent() {
         ]}
       >
         <StatusTabs
+          panelId="leaves-list-panel"
           tabs={STATUS_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -915,139 +916,143 @@ function LeavesContent() {
         </div>
       </PageBand>
 
-      {isQueue ? (
-        <div className="space-y-3">
-          {isPendingLoading ? (
-            <p className="text-xs font-semibold text-(--color-text-muted)">Loading the queue...</p>
-          ) : pendingError ? null : rows.length === 0 ? (
-            filtersActive ? (
-              <EmptyState
-                icon={<CalendarClock className="h-10 w-10" />}
-                title="No request is waiting under these filters"
-                description="The office reports no pending leave for the filters above."
-                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-              />
+      <div id="leaves-list-panel" role="tabpanel" className="space-y-4">
+        {isQueue ? (
+          <div className="space-y-3">
+            {isPendingLoading ? (
+              <p className="text-xs font-semibold text-(--color-text-muted)">
+                Loading the queue...
+              </p>
+            ) : pendingError ? null : rows.length === 0 ? (
+              filtersActive ? (
+                <EmptyState
+                  icon={<CalendarClock className="h-10 w-10" />}
+                  title="No request is waiting under these filters"
+                  description="The office reports no pending leave for the filters above."
+                  action={{ label: 'Clear the filters', onClick: clearAllFilters }}
+                />
+              ) : (
+                <EmptyState
+                  icon={<CalendarClock className="h-10 w-10" />}
+                  title="Nothing is waiting for an answer"
+                  description="Every request the residents filed has been decided. Record a leave for a resident, or read the decided ones on the other tabs."
+                  action={{ label: 'Record a leave', onClick: () => router.push('/leaves/new') }}
+                />
+              )
             ) : (
-              <EmptyState
-                icon={<CalendarClock className="h-10 w-10" />}
-                title="Nothing is waiting for an answer"
-                description="Every request the residents filed has been decided. Record a leave for a resident, or read the decided ones on the other tabs."
-                action={{ label: 'Record a leave', onClick: () => router.push('/leaves/new') }}
-              />
-            )
-          ) : (
-            <>
-              {pendingTotal > rows.length && (
-                <p className="text-2xs font-medium text-(--color-text-secondary)">
-                  The queue shows the first {rows.length} of the {pendingTotal} pending requests the
-                  office reports for these filters: the office serves at most {QUEUE_LIMIT} rows in
-                  one page.
-                </p>
-              )}
-              {rows.map((row) => (
-                <LeaveQueueCard key={row._id} leave={row} onDecided={handleDecided} />
-              ))}
-            </>
-          )}
-        </div>
-      ) : (
-        <DataTable
-          columns={columns}
-          data={rows}
-          keyExtractor={(row: LeaveRow) => row._id}
-          isLoading={isLoading}
-          onRowClick={(row) => router.push(`/leaves/${row._id}`)}
-          pagination={{
-            page,
-            perPage,
-            total,
-            onPageChange: setPage,
-            onPerPageChange: (pp) => {
-              setPerPage(pp);
-              setPage(1);
-            },
-          }}
-          emptyState={
-            queryError ? null : filtersActive ? (
-              <EmptyState
-                icon={<CalendarClock className="h-10 w-10" />}
-                title="No leave matches these filters"
-                description="The office reports no leave for the filters above."
-                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-              />
-            ) : (
-              <EmptyState
-                icon={<CalendarClock className="h-10 w-10" />}
-                title="No leave on record"
-                description="Record the first leave: the request waits for a decision and the answer marks the days on the attendance board."
-                action={{ label: 'Record a leave', onClick: () => router.push('/leaves/new') }}
-              />
-            )
-          }
-          mobileCardRenderer={(row) => (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                {row.tenant?._id ? (
-                  <Link
-                    href={`/tenants/${row.tenant._id}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="text-sm font-semibold text-(--color-brand-600) hover:underline"
-                  >
-                    {residentName(row)}
-                  </Link>
-                ) : (
-                  <span className="text-sm font-semibold text-(--color-text-primary)">
-                    {residentName(row)}
-                  </span>
+              <>
+                {pendingTotal > rows.length && (
+                  <p className="text-2xs font-medium text-(--color-text-secondary)">
+                    The queue shows the first {rows.length} of the {pendingTotal} pending requests
+                    the office reports for these filters: the office serves at most {QUEUE_LIMIT}{' '}
+                    rows in one page.
+                  </p>
                 )}
-                <StatusBadge
-                  variant={statusToVariant(row.status)}
-                  label={row.status?.replace(/_/g, ' ') ?? 'Unknown'}
+                {rows.map((row) => (
+                  <LeaveQueueCard key={row._id} leave={row} onDecided={handleDecided} />
+                ))}
+              </>
+            )}
+          </div>
+        ) : (
+          <DataTable
+            columns={columns}
+            data={rows}
+            keyExtractor={(row: LeaveRow) => row._id}
+            isLoading={isLoading}
+            onRowClick={(row) => router.push(`/leaves/${row._id}`)}
+            pagination={{
+              page,
+              perPage,
+              total,
+              onPageChange: setPage,
+              onPerPageChange: (pp) => {
+                setPerPage(pp);
+                setPage(1);
+              },
+            }}
+            emptyState={
+              queryError ? null : filtersActive ? (
+                <EmptyState
+                  icon={<CalendarClock className="h-10 w-10" />}
+                  title="No leave matches these filters"
+                  description="The office reports no leave for the filters above."
+                  action={{ label: 'Clear the filters', onClick: clearAllFilters }}
                 />
-              </div>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-(--color-text-muted)">
-                <span>
-                  {formatDate(fromOf(row))} - {formatDate(toOf(row))}
-                </span>
-                <span>{residentPlace(row)}</span>
-              </div>
-              <div className="flex items-center gap-1 pt-1">
-                <TableActions
-                  onView={() => router.push(`/leaves/${row._id}`)}
-                  onEdit={() => router.push(`/leaves/${row._id}/edit`)}
-                  showDelete={row.status === 'pending' || row.status === 'cancelled'}
-                  onDelete={() => setDeleteTarget(row)}
+              ) : (
+                <EmptyState
+                  icon={<CalendarClock className="h-10 w-10" />}
+                  title="No leave on record"
+                  description="Record the first leave: the request waits for a decision and the answer marks the days on the attendance board."
+                  action={{ label: 'Record a leave', onClick: () => router.push('/leaves/new') }}
                 />
+              )
+            }
+            mobileCardRenderer={(row) => (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  {row.tenant?._id ? (
+                    <Link
+                      href={`/tenants/${row.tenant._id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                    >
+                      {residentName(row)}
+                    </Link>
+                  ) : (
+                    <span className="text-sm font-semibold text-(--color-text-primary)">
+                      {residentName(row)}
+                    </span>
+                  )}
+                  <StatusBadge
+                    variant={statusToVariant(row.status)}
+                    label={row.status?.replace(/_/g, ' ') ?? 'Unknown'}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-xs text-(--color-text-muted)">
+                  <span>
+                    {formatDate(fromOf(row))} - {formatDate(toOf(row))}
+                  </span>
+                  <span>{residentPlace(row)}</span>
+                </div>
+                <div className="flex items-center gap-1 pt-1">
+                  <TableActions
+                    onView={() => router.push(`/leaves/${row._id}`)}
+                    onEdit={() => router.push(`/leaves/${row._id}/edit`)}
+                    showDelete={row.status === 'pending' || row.status === 'cancelled'}
+                    onDelete={() => setDeleteTarget(row)}
+                  />
+                </div>
               </div>
-            </div>
-          )}
-        />
-      )}
+            )}
+          />
+        )}
 
-      {/* What the numbers and the columns mean. A day count nobody can place is
+        {/* What the numbers and the columns mean. A day count nobody can place is
           a number nobody trusts. */}
-      <PageNotes summary="The rent is never part of a leave: the monthly bill is raised from the resident's own record, so a leave is not a deduction.">
-        <p>
-          The filters live in the address bar, so this view is a link:{' '}
-          <span className="font-mono">/leaves?status=pending</span> is the queue the office works
-          from.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Waiting for a decision</strong> is the
-          number of pending requests the office reports for these filters. The other tabs carry the
-          same count for their own status, so a tab count is the number of rows you get after
-          clicking it.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Leave days pending</strong> is the
-          number of days those requests cover, counted the way the office counts them: the first day
-          and the last day are both inside the window.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Window</strong> narrows the requests to
-          the ones that overlap the days you pick.
-        </p>
-      </PageNotes>
+        <PageNotes summary="The rent is never part of a leave: the monthly bill is raised from the resident's own record, so a leave is not a deduction.">
+          <p>
+            The filters live in the address bar, so this view is a link:{' '}
+            <span className="font-mono">/leaves?status=pending</span> is the queue the office works
+            from.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Waiting for a decision</strong> is the
+            number of pending requests the office reports for these filters. The other tabs carry
+            the same count for their own status, so a tab count is the number of rows you get after
+            clicking it.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Leave days pending</strong> is the
+            number of days those requests cover, counted the way the office counts them: the first
+            day and the last day are both inside the window.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Window</strong> narrows the requests
+            to the ones that overlap the days you pick.
+          </p>
+        </PageNotes>
+      </div>
 
       <ConfirmModal
         open={!!deleteTarget}

@@ -276,7 +276,7 @@ export default function EditComplaintPage() {
                   error={err.priority?.message}
                   {...register('priority')}
                 />
-                <div className="flex flex-wrap gap-1" aria-label="Priority scale">
+                <div role="group" className="flex flex-wrap gap-1" aria-label="Priority scale">
                   {priorityOptions.map((opt) => (
                     <StatusBadge
                       key={opt.value}

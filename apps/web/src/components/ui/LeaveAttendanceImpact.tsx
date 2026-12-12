@@ -120,12 +120,12 @@ export function LeaveAttendanceImpact({
           )}
         </p>
       </div>
-      <div className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Leave window days">
+      <ul className="mt-2.5 flex list-none flex-wrap gap-1.5 p-0" aria-label="Leave window days">
         {window.map((d) => {
           const record = days[d];
           const kept = record?.status === 'present' && record?.checkIn;
           return (
-            <span
+            <li
               key={d}
               title={
                 kept
@@ -144,10 +144,10 @@ export function LeaveAttendanceImpact({
               )}
             >
               {formatShort(d)}
-            </span>
+            </li>
           );
         })}
-      </div>
+      </ul>
       {loading && (
         <p className="text-11 mt-2 font-semibold text-(--color-text-muted)">
           Loading attendance rows…
