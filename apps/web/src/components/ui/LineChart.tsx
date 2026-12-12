@@ -2,6 +2,8 @@
 
 import { useState, useId, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { chartTokens, chartTooltipClass } from '@/lib/chart-theme';
+import { ChartA11yFrame } from '@/components/ui/ChartA11yFrame';
+import { useChartKeyboardNav } from '@/components/ui/useChartKeyboardNav';
 import { clsx } from 'clsx';
 
 function formatCurrencyLabel(n: number): string {
@@ -87,6 +89,10 @@ export interface LineChartProps {
   data: Array<Record<string, number>>;
   labels: string[];
   lines: LineChartSeries[];
+  /** Accessible chart name announced to screen readers (WCAG 1.1.1). */
+  title?: string;
+  /** Optional concise summary linked via aria-describedby. */
+  summary?: string;
   height?: number | 'fill';
   showGrid?: boolean;
   isCurrency?: boolean;
@@ -99,12 +105,14 @@ export interface LineChartProps {
 /**
  * Measured theme-aware trend chart.
  * Features exact point-to-point lines, gradient glow area fills,
- * interactive cursor-tracking crosshair, and rich dynamic tooltips.
+ * interactive cursor and keyboard-tracking crosshair, and rich dynamic tooltips.
  */
 export function LineChart({
   data,
   labels,
   lines,
+  title = 'Trend chart',
+  summary,
   height = 220,
   showGrid = true,
   isCurrency = false,
@@ -112,7 +120,14 @@ export function LineChart({
   showAreaFill = true,
 }: LineChartProps) {
   const uid = useId().replace(/:/g, '');
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const {
+    activeIndex,
+    tooltipOpen,
+    getItemProps,
+    onPlotMouseLeave,
+    onTooltipMouseEnter,
+    onTooltipMouseLeave,
+  } = useChartKeyboardNav(data.length);
 
   const baselineH = 26;
   const rightPad = 12;
@@ -236,13 +251,35 @@ export function LineChart({
     return { ...line, pts, curveD, areaD };
   });
 
-  const activeX = hoverIdx !== null ? xForIndex(hoverIdx) : null;
+  const activeX = activeIndex !== null ? xForIndex(activeIndex) : null;
+
+  const pointReadout = (index: number) => {
+    const pointLabel = labels[index] ?? `Point ${index + 1}`;
+    const row = data[index];
+    if (!row) return pointLabel;
+    const parts = lines.map((line) => `${line.label} ${formatVal(row[line.key] ?? 0)}`);
+    return `${pointLabel}: ${parts.join(', ')}`;
+  };
+
+  const tableColumns = lines.map((line) => ({ key: line.key, label: line.label }));
+  const tableRows = data.map((row, index) => {
+    const values: Record<string, string> = {};
+    for (const line of lines) {
+      values[line.key] = formatVal(row[line.key] ?? 0);
+    }
+    return { label: labels[index] ?? String(index + 1), values };
+  });
+
+  const liveAnnouncement = activeIndex !== null ? pointReadout(activeIndex) : '';
 
   return (
-    <div
+    <ChartA11yFrame
+      title={title}
+      summary={summary}
+      columns={tableColumns}
+      rows={tableRows}
+      announcement={liveAnnouncement}
       className={clsx('w-full', fillHeight && 'flex min-h-0 flex-1 flex-col')}
-      role="region"
-      aria-label="Trend chart"
     >
       <div className={clsx(fillHeight && 'flex min-h-0 flex-1 flex-col')}>
         {/* Chart Surface: its left edge is the card's left edge; tick labels overlay inside it. */}
@@ -250,7 +287,7 @@ export function LineChart({
           ref={plotRef}
           className={clsx('relative w-full', fillHeight && 'min-h-0 flex-1')}
           style={fillHeight ? undefined : { height: chartAreaH + baselineH }}
-          onMouseLeave={() => setHoverIdx(null)}
+          onMouseLeave={onPlotMouseLeave}
         >
           <svg
             viewBox={`0 0 ${width} ${chartAreaH + baselineH}`}
@@ -258,6 +295,8 @@ export function LineChart({
             height={chartAreaH + baselineH}
             className="block overflow-hidden"
             role="img"
+            aria-hidden="true"
+            focusable="false"
           >
             <defs>
               {lines.map((line) => (
@@ -327,7 +366,7 @@ export function LineChart({
                   key={`area-${s.key}`}
                   d={s.areaD}
                   fill={`url(#area-grad-${s.key}-${uid})`}
-                  className="transition-opacity duration-300"
+                  className="transition-opacity duration-300 motion-reduce:transition-none"
                 />
               ))}
 
@@ -361,9 +400,9 @@ export function LineChart({
             )}
 
             {/* Active Data Point Halo Circles */}
-            {hoverIdx !== null &&
+            {activeIndex !== null &&
               seriesData.map((s) => {
-                const pt = s.pts[hoverIdx];
+                const pt = s.pts[activeIndex];
                 if (!pt) return null;
                 return (
                   <g key={`point-${s.key}`}>
@@ -397,10 +436,12 @@ export function LineChart({
                     index === 0 ? 'start' : index === labels.length - 1 ? 'end' : 'middle'
                   }
                   fill={
-                    hoverIdx === index ? 'var(--color-text-primary)' : 'var(--color-text-secondary)'
+                    activeIndex === index
+                      ? 'var(--color-text-primary)'
+                      : 'var(--color-text-secondary)'
                   }
                   fontSize={11}
-                  fontWeight={hoverIdx === index ? 700 : 500}
+                  fontWeight={activeIndex === index ? 700 : 500}
                 >
                   {label}
                 </text>
@@ -408,53 +449,68 @@ export function LineChart({
             )}
           </svg>
 
-          {/* Invisible Interactive Column Scrubbers for Snappy Hover */}
+          {/* Interactive Keyboard & Pointer Column Scrubbers */}
           <div className="absolute inset-0 flex" style={{ height: chartAreaH }}>
             {data.map((_, i) => (
-              <div
+              <button
                 key={i}
-                className="h-full flex-1 cursor-crosshair"
-                onMouseEnter={() => setHoverIdx(i)}
+                type="button"
+                data-line-point="true"
+                aria-label={pointReadout(i)}
+                className="h-full flex-1 cursor-crosshair rounded-(--radius-sm) border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--focus-ring-color)"
+                {...getItemProps(i)}
               />
             ))}
           </div>
 
-          {/* Floating Context-Aware Tooltip */}
-          {hoverIdx !== null && data[hoverIdx] && (
+          {/* Floating Context-Aware Tooltip (hoverable & Escape-dismissible) */}
+          {tooltipOpen && activeIndex !== null && data[activeIndex] && (
             <div
-              className="pointer-events-none absolute z-20 transition-all duration-75"
+              className="pointer-events-auto absolute z-20 transition-all duration-75 motion-reduce:transition-none"
               style={{
                 left: activeX ?? 0,
                 top: 8,
-                transform: `translateX(${hoverIdx === 0 ? '0%' : hoverIdx === data.length - 1 ? '-100%' : '-50%'})`,
+                transform: `translateX(${activeIndex === 0 ? '0%' : activeIndex === data.length - 1 ? '-100%' : '-50%'})`,
               }}
+              onMouseEnter={onTooltipMouseEnter}
+              onMouseLeave={onTooltipMouseLeave}
             >
-              <div className={clsx(chartTooltipClass, 'min-w-[130px] shadow-[var(--shadow-md)]')}>
-                <p className="text-11 mb-1.5 border-b border-(--border-color)/60 pb-1 font-bold text-(--color-text-primary)">
-                  {labels[hoverIdx]}
+              <div
+                role="tooltip"
+                className={clsx(
+                  chartTooltipClass,
+                  'pointer-events-auto min-w-[130px] shadow-[var(--shadow-md)]',
+                )}
+              >
+                <p className="text-11 mb-1.5 border-b border-(--chart-tooltip-text)/20 pb-1 font-bold text-(--chart-tooltip-text)">
+                  {labels[activeIndex]}
                 </p>
                 <div className="space-y-1">
                   {lines.map((line) => {
-                    const val = data[hoverIdx]![line.key] ?? 0;
+                    const val = data[activeIndex]![line.key] ?? 0;
                     return (
                       <div
                         key={line.key}
                         className="text-11 flex items-center justify-between gap-3"
                       >
-                        <span className="flex items-center gap-1.5 text-(--color-text-secondary)">
+                        <span className="flex items-center gap-1.5 text-(--chart-tooltip-text) opacity-80">
                           <span
                             className="h-2 w-2 rounded-full"
                             style={{ backgroundColor: line.color || chartTokens.brand }}
+                            aria-hidden="true"
                           />
                           {line.label}
                         </span>
-                        <span className="font-mono font-bold text-(--color-text-primary) tabular-nums">
+                        <span className="font-mono font-bold text-(--chart-tooltip-text) tabular-nums">
                           {formatVal(val)}
                         </span>
                       </div>
                     );
                   })}
                 </div>
+                <p className="text-10 mt-1.5 border-t border-(--chart-tooltip-text)/20 pt-1 text-(--chart-tooltip-text) opacity-75">
+                  Esc to close
+                </p>
               </div>
             </div>
           )}
@@ -462,7 +518,7 @@ export function LineChart({
       </div>
 
       {legend}
-    </div>
+    </ChartA11yFrame>
   );
 }
 
