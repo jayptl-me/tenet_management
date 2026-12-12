@@ -1,5 +1,7 @@
+import { resolveAuditConfig } from './config.mjs';
+
 process.env.PORTAL_CAPTURE_WIDTH ??= '390';
-process.env.CAPTURE_DIR ??= 'docs/audit/captures/2026-12-04-error-states-fa20623';
+process.env.CAPTURE_DIR ??= resolveAuditConfig().captureDir;
 
 const { captureBothModes, chromium, finishPortal, PORTAL, portalLoginState, portalResult } =
   await import('./portal-edge-lib.mjs');
