@@ -1,58 +1,42 @@
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const;
+import {
+  DEFAULT_REGIONAL_PROFILE,
+  formatCurrencyAmount,
+  formatRegionalDate,
+  formatRegionalMonth,
+  resolveRegionalProfile,
+  type IRegionalProfile,
+} from '@pg/types';
 
-const SHORT_MONTH_NAMES = MONTH_NAMES.map((month) => month.slice(0, 3));
+/** Product copy money using active regional locale and currency, omitting .00 for whole numbers. */
+export function formatMoney(value: unknown, profile?: Partial<IRegionalProfile> | null): string {
+  return formatCurrencyAmount(value, profile);
+}
 
-/** Product copy money: rupee sign, Indian digit grouping, no false paise. */
+/** Product copy money: rupee sign, Indian digit grouping, no false paise (default IN profile). */
 export function formatMoneyINR(value: unknown): string {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return '₹--';
-  const rounded = Math.round(amount * 100) / 100;
-  const hasPaise = Math.abs(rounded % 1) > 0.001;
-  return `₹${rounded.toLocaleString('en-IN', {
-    minimumFractionDigits: hasPaise ? 2 : 0,
-    maximumFractionDigits: hasPaise ? 2 : 0,
-  })}`;
+  return formatCurrencyAmount(value, DEFAULT_REGIONAL_PROFILE);
 }
 
-/** Product copy date: 02 Dec 2026. Date-only business values never shift by timezone. */
-export function formatHumanDate(value: unknown): string {
-  if (typeof value === 'string') {
-    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    if (dateOnly) {
-      const month = Number(dateOnly[2]);
-      return `${dateOnly[3]} ${SHORT_MONTH_NAMES[month - 1] ?? dateOnly[2]} ${dateOnly[1]}`;
-    }
+/** Product copy date: 02 Dec 2026 (or regional locale equivalent). Date-only values never shift by timezone. */
+export function formatHumanDate(
+  value: unknown,
+  profile?: Partial<IRegionalProfile> | null,
+): string {
+  if (!profile) {
+    // Preserve exact default '02 Dec 2026' format when no non-IN profile is passed
+    return formatRegionalDate(value, { ...DEFAULT_REGIONAL_PROFILE, locale: 'en-GB' });
   }
-  const date = value instanceof Date ? value : new Date(String(value ?? ''));
-  if (Number.isNaN(date.getTime())) return String(value ?? '--');
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).formatToParts(date);
-  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? '';
-  return `${part('day')} ${part('month')} ${part('year')}`;
+  const resolved = resolveRegionalProfile(profile);
+  const locale = resolved.countryCode === 'IN' ? 'en-GB' : resolved.locale;
+  return formatRegionalDate(value, { ...resolved, locale });
 }
 
-/** Product copy month: December 2026. */
-export function formatHumanMonth(value: unknown): string {
+/** Product copy month: December 2026 (or regional locale equivalent). */
+export function formatHumanMonth(
+  value: unknown,
+  profile?: Partial<IRegionalProfile> | null,
+): string {
   const text = String(value ?? '');
-  const match = /^(\d{4})-(\d{2})$/.exec(text);
-  if (!match) return text;
-  const month = Number(match[2]);
-  return `${MONTH_NAMES[month - 1] ?? match[2]} ${match[1]}`;
+  if (!/^\d{4}-\d{2}$/.test(text)) return text;
+  return formatRegionalMonth(text, profile);
 }
