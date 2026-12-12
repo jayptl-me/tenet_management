@@ -36,6 +36,7 @@ import sseRoutes from './routes/sse.js';
 import laundryRoutes from './routes/laundry.js';
 import washingMachineRoutes from './routes/washingMachines.js';
 import auditRoutes from './routes/audit.js';
+import exportRoutes from './routes/exports.js';
 import { startScheduler, stopScheduler } from './jobs/scheduler.js';
 
 const app = new Hono();
@@ -54,7 +55,13 @@ app.use(
     credentials: true,
     maxAge: 86400,
     allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', 'Idempotency-Key'],
-    exposeHeaders: ['X-Request-Id'],
+    exposeHeaders: [
+      'X-Request-Id',
+      'Content-Disposition',
+      'X-Export-Row-Count',
+      'X-Export-Truncated',
+      'X-Export-Limit',
+    ],
   }),
 );
 app.use('*', requestId);
@@ -111,6 +118,7 @@ api.route('/sse', sseRoutes);
 api.route('/laundry-slots', laundryRoutes);
 api.route('/washing-machines', washingMachineRoutes);
 api.route('/audit-logs', auditRoutes);
+api.route('/exports', exportRoutes);
 
 app.onError(globalErrorHandler);
 api.all('*', (c) =>
