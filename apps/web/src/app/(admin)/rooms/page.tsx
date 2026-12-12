@@ -1,7 +1,7 @@
 'use client';
 
 import { formatCurrency } from '@/lib/format';
-import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -10,7 +10,6 @@ import {
   DoorOpen,
   LayoutList,
   LayoutGrid,
-  Download,
   Wrench,
   X,
   Search,
@@ -18,6 +17,11 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { isForbiddenQueryError } from '@/lib/access';
@@ -25,6 +29,7 @@ import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { Select } from '@/components/ui/Select';
@@ -274,9 +279,6 @@ const SHARING_FILTERS = ['2', '3', '4'];
 const AVAILABILITY_FILTERS = ['vacant', 'full'];
 const VIEW_MODES = ['table', 'map'];
 
-/** The page size the API allows (parsePagination clamps the limit to 100). */
-const EXPORT_PAGE_SIZE = 100;
-
 /** The largest page the API will serve, so the bed map knows its own ceiling. */
 const MAX_PAGE_SIZE = 100;
 
@@ -326,6 +328,7 @@ function RoomsContent() {
   const [deleteResult, setDeleteResult] = useState<RoomRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
   const [reconciling, setReconciling] = useState(false);
   const [reconcileResult, setReconcileResult] = useState<ReconcileReport | null>(null);
   const [reconcileApplied, setReconcileApplied] = useState(false);
@@ -487,91 +490,37 @@ function RoomsContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 rooms, so the export walks the pages of the
-   * filtered set instead of asking for one big page that silently arrives
-   * truncated. The filters and the search of the view travel with it, and the
-   * operator is told how many rooms the office reported and how many the file
-   * carries.
+   * Streams the filtered rooms list as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      const rows: RoomRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = new URLSearchParams(filterParams.toString());
-        params.set('page', String(exportPage));
-        params.set('limit', String(EXPORT_PAGE_SIZE));
-        const res = await api.get(`rooms?${params.toString()}`).json<RoomsListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        rows.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        exportPage += 1;
-      }
-
-      if (rows.length === 0) {
-        setWriteResult('Nothing to export: the office reports no room for these filters.');
-        return;
-      }
-
-      const headers = [
-        'Room',
-        'Floor',
-        'Sharing type',
-        'Beds taken',
-        'Beds free',
-        'Rent per month',
-        'In-room services',
-        'In service',
-      ];
-      const escapeCsv = (val: unknown) => {
-        let str = String(val ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) {
-          str = `'${str}`;
-        }
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-      const exportRows = rows.map((room) => {
-        const beds = bedsOf(room);
-        return [
-          escapeCsv(room.roomNumber),
-          escapeCsv(room.floor?.label ?? '—'),
-          escapeCsv(`${room.sharingType} Sharing`),
-          escapeCsv(beds.filter((bed) => bed.isOccupied).length),
-          escapeCsv(beds.filter((bed) => !bed.isOccupied).length),
-          escapeCsv(room.monthlyRent),
-          escapeCsv(roomServiceState(room).label),
-          escapeCsv(room.isActive ? 'In service' : 'Out of service'),
-        ];
+      const result = await downloadCsvExport({
+        resource: 'rooms',
+        profile: 'summary',
+        params: filterParams,
+        signal: controller.signal,
       });
-      const csvContent = [headers.join(','), ...exportRows.map((row) => row.join(','))].join(
-        '\r\n',
-      );
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `rooms-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
 
-      setWriteResult(
-        rows.length < reportedTotal
-          ? `Export written with ${rows.length} of ${reportedTotal} rooms: the export stops at the last page the office returns, so the file is short of the whole set.`
-          : `Export written with all ${rows.length} rooms the office reports for these filters. The free-bed filter narrows the screen, not the file, because the office cannot filter on a free bed.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'rooms'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -958,15 +907,13 @@ function RoomsContent() {
               }}
               className="w-44"
             />
-            <Button
-              variant="outline"
-              onClick={() => void handleExportCsv()}
-              disabled={exporting || rooms.length === 0}
-              loading={exporting}
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
+            <ExportCsvButton
+              exporting={exporting}
+              onExport={() => void handleExportCsv()}
+              onCancel={handleCancelExport}
+              disabled={rooms.length === 0}
+              size="md"
+            />
             <FilterChips chips={chips} onClearAll={clearAllFilters} />
           </div>
         </PageBand>

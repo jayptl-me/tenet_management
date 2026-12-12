@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -62,7 +62,7 @@ function floorOfRoom(room: Record<string, unknown>) {
     : null;
 }
 
-function mapGuardian(doc: Record<string, unknown>) {
+export function mapGuardian(doc: Record<string, unknown>) {
   const tenantRaw = doc.tenantId;
   const tenant =
     tenantRaw && typeof tenantRaw === 'object' ? (tenantRaw as Record<string, unknown>) : undefined;
@@ -237,15 +237,12 @@ guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchem
   }
 });
 
-// ── GET /guardians — admin paginated list ───────────────
-guardians.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export function buildGuardianFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const search = c.req.query('search');
   const tenantIdQ = c.req.query('tenantId');
-  const includeWardDues = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('wardDues');
 
   const filter: Record<string, unknown> = { archivedAt: null };
   if (search) {
@@ -253,9 +250,21 @@ guardians.get('/', authGuard, adminOnly, async (c) => {
   }
   if (tenantIdQ) {
     const tid = parseId(tenantIdQ);
-    if (!tid) return badRequest(c, 'Invalid tenantId');
+    if (!tid) badRequest(c, 'Invalid tenantId');
     filter.tenantId = tid;
   }
+
+  return { filter };
+}
+
+// ── GET /guardians — admin paginated list ───────────────
+guardians.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter } = buildGuardianFilter(c);
+  const includeWardDues = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('wardDues');
 
   const skip = (page - 1) * limit;
 

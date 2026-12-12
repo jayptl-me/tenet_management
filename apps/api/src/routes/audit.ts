@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
@@ -10,9 +10,10 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 
 const audit = new Hono();
 
-// ── GET /audit-logs — paginated audit trail (admin only)
-audit.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit, skip } = parsePagination(c);
+export async function buildAuditLogFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const action = c.req.query('action');
   const resource = c.req.query('resource');
   // The record the entry is about. A trail that says "everything that ever
@@ -52,6 +53,14 @@ audit.get('/', authGuard, adminOnly, async (c) => {
     if (toDate) timestampFilter.$lte = new Date(toDate);
     filter.timestamp = timestampFilter;
   }
+
+  return { filter };
+}
+
+// ── GET /audit-logs — paginated audit trail (admin only)
+audit.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit, skip } = parsePagination(c);
+  const { filter } = await buildAuditLogFilter(c);
 
   const [data, total] = await Promise.all([
     AuditLog.find(safeFilter(filter))

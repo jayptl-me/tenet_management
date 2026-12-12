@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { LeaveApplication } from '../models/leaveApplication.js';
@@ -100,7 +100,7 @@ const createLeaveSchema = z.strictObject({
 // ── Helper: map lean doc to frontend-friendly shape ─────
 // Exposes the full host stay chain (tenant -> user + room -> floor + bedId)
 // so admin list/detail/review render occupancy without extra fetches.
-function mapLeave(doc: Record<string, unknown>) {
+export function mapLeave(doc: Record<string, unknown>) {
   const tenant = doc.tenantId as Record<string, unknown> | undefined;
   const tenantUser = tenant?.userId as Record<string, unknown> | undefined;
   const room = tenant?.roomId as Record<string, unknown> | undefined;
@@ -144,7 +144,7 @@ function mapLeave(doc: Record<string, unknown>) {
 }
 
 // Shared host-tenancy populate for list, detail, and decision refetches.
-const leaveTenantPopulate = [
+export const leaveTenantPopulate = [
   {
     path: 'tenantId',
     populate: { path: 'userId', select: 'name email phone' },
@@ -329,9 +329,10 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
   return c.json({ success: true, data: leave }, 201);
 });
 
-// ── GET /leaves — paginated list (admin) ────────────────
-leaves.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export async function buildLeaveFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const status = c.req.query('status');
   const tenantId = c.req.query('tenantId');
   const search = c.req.query('search')?.trim();
@@ -358,11 +359,7 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
     const userIds = users.map((u) => u._id);
 
     if (userIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
@@ -371,25 +368,32 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
     const tenantIds = tenants.map((t) => String(t._id));
 
     if (tenantIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     if (tenantId) {
       if (!tenantIds.includes(tenantId)) {
-        return c.json({
-          success: true,
-          data: [],
-          meta: { total: 0, page, limit, totalPages: 0 },
-        });
+        return { filter, empty: true };
       }
       filter.tenantId = tenantId;
     } else {
       filter.tenantId = { $in: tenantIds };
     }
+  }
+
+  return { filter };
+}
+
+// ── GET /leaves — paginated list (admin) ────────────────
+leaves.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter, empty } = await buildLeaveFilter(c);
+  if (empty) {
+    return c.json({
+      success: true,
+      data: [],
+      meta: { total: 0, page, limit, totalPages: 0 },
+    });
   }
 
   const skip = (page - 1) * limit;
