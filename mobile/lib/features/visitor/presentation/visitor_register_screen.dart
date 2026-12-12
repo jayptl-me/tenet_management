@@ -49,6 +49,7 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final tenantId = await ref.read(authProvider.notifier).ensureTenantId();
+    if (!mounted) return;
     if (tenantId == null || tenantId.isEmpty) {
       setState(() => _error = 'Tenant profile not linked. Contact admin.');
       return;
@@ -75,12 +76,14 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
         context.go('/visitor');
       }
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = e.isFeatureDisabled
             ? 'Visitor management is not enabled. Contact your PG manager.'
             : e.message;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _error = userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -155,7 +158,7 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
                     context: context,
                     initialTime: TimeOfDay.fromDateTime(_expected),
                   );
-                  if (t == null) return;
+                  if (!mounted || t == null) return;
                   setState(() {
                     _expected =
                         DateTime(d.year, d.month, d.day, t.hour, t.minute);
