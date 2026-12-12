@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useRouter } from 'next/navigation';
@@ -90,7 +91,7 @@ function formatDateTime(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
   const parsed = new Date(dateStr);
   if (Number.isNaN(parsed.getTime())) return '—';
-  return parsed.toLocaleString('en-IN', {
+  return parsed.toLocaleString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
     hour: '2-digit',
@@ -501,13 +502,16 @@ export default function VisitorDetailPage() {
                           </span>
                           <span className="text-2xs font-medium text-(--color-text-muted)">
                             {entry.timestamp
-                              ? new Date(entry.timestamp).toLocaleString('en-IN', {
-                                  day: '2-digit',
-                                  month: 'short',
-                                  year: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })
+                              ? new Date(entry.timestamp).toLocaleString(
+                                  getActiveRegionalProfile().locale,
+                                  {
+                                    day: '2-digit',
+                                    month: 'short',
+                                    year: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  },
+                                )
                               : 'no timestamp'}
                           </span>
                         </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
 import { useState, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Home, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -151,7 +152,7 @@ function FloorScrollRow({
                 </div>
 
                 <p className="text-11 mt-0.5 font-medium text-(--color-text-muted)">
-                  {room.sharingType} sharing · bed rent ₹{room.monthlyRent.toLocaleString('en-IN')}
+                  {room.sharingType} sharing · bed rent {formatCurrency(room.monthlyRent)}
                   /mo
                 </p>
               </div>
@@ -165,7 +166,7 @@ function FloorScrollRow({
                       title={
                         bed.isOccupied
                           ? `Bed ${bed.bedId}: Occupied by ${bed.tenantName ?? 'Tenant'}`
-                          : `Bed ${bed.bedId}: Vacant (bed rent ₹${room.monthlyRent.toLocaleString('en-IN')}/mo)`
+                          : `Bed ${bed.bedId}: Vacant (bed rent ${formatCurrency(room.monthlyRent)}/mo)`
                       }
                       className={clsx(
                         'text-10 flex h-6 flex-1 items-center justify-center rounded-[var(--radius-sm)] font-bold transition-all',

@@ -20,7 +20,7 @@ import {
   Bell,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { formatMonthLabel } from '@/lib/format';
+import { formatMonthLabel, formatCurrency } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -81,8 +81,8 @@ interface InvoiceData {
 }
 
 function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return '₹0';
-  return `₹${n.toLocaleString('en-IN')}`;
+  if (n == null) return formatCurrency(0);
+  return `${formatCurrency(n)}`;
 }
 
 const INVOICE_KEY = (id: string) => ['invoices', id] as const;
