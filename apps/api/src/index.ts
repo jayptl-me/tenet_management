@@ -38,6 +38,7 @@ import washingMachineRoutes from './routes/washingMachines.js';
 import auditRoutes from './routes/audit.js';
 import exportRoutes from './routes/exports.js';
 import { startScheduler, stopScheduler } from './jobs/scheduler.js';
+import { startEventBusFanout, stopEventBusFanout } from './lib/eventBus.js';
 
 const app = new Hono();
 
@@ -146,7 +147,12 @@ logger.info({ port: env.PORT }, `Server running on http://localhost:${env.PORT}`
 
 try {
   await connectDatabase();
-  startScheduler();
+  await startEventBusFanout();
+  if (env.ENABLE_IN_PROCESS_CRON) {
+    startScheduler();
+  } else {
+    logger.info('In-process cron scheduler disabled via ENABLE_IN_PROCESS_CRON=false');
+  }
 } catch (error) {
   logger.fatal({ err: error }, 'Failed to start server — database offline');
   process.exit(1);
@@ -157,6 +163,7 @@ async function shutdown(signal: string): Promise<void> {
   logger.info(`${signal} — shutting down`);
   server.stop(true);
   stopScheduler();
+  await stopEventBusFanout();
   await disconnectDatabase();
   process.exit(0);
 }
