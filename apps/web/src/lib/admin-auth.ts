@@ -8,10 +8,33 @@ export interface ConfirmAdminIdentityOptions {
   refreshToken: string | null;
   fetchMe: () => Promise<IUser>;
   refreshTokens: (refreshToken: string) => Promise<TokenPair>;
-  login: (user: IUser, accessToken: string, refreshToken: string) => void;
+  login?: (user: IUser, accessToken: string, refreshToken: string) => void;
+  setUser?: (user: IUser) => void;
   logout: () => void;
   goLogin: () => void;
   log?: (message: string, details: Record<string, unknown>) => void;
+}
+
+export interface AdminShellGateState {
+  authHydrated: boolean;
+  isAuthenticated: boolean;
+  hasAccessToken: boolean;
+  userRole: IUser['role'] | null;
+  identityConfirmed: boolean;
+}
+
+export function canMountAdminShellOptimistically({
+  authHydrated,
+  isAuthenticated,
+  hasAccessToken,
+  userRole,
+}: Omit<AdminShellGateState, 'identityConfirmed'>): boolean {
+  return authHydrated && isAuthenticated && hasAccessToken && userRole === 'admin';
+}
+
+export function shouldRenderAdminShell(state: AdminShellGateState): boolean {
+  if (!state.authHydrated || !state.hasAccessToken) return false;
+  return state.identityConfirmed || canMountAdminShellOptimistically(state);
 }
 
 function disagreementFields(storedUser: IUser | null, serverUser: IUser): string[] {
@@ -29,6 +52,7 @@ export async function confirmAdminIdentity({
   fetchMe,
   refreshTokens,
   login,
+  setUser,
   logout,
   goLogin,
   log = (message, details) => console.warn(message, details),
@@ -70,6 +94,10 @@ export async function confirmAdminIdentity({
     return false;
   }
 
-  login(serverUser, tokens.accessToken, tokens.refreshToken);
+  if (setUser) {
+    setUser(serverUser);
+  } else {
+    login?.(serverUser, tokens.accessToken, tokens.refreshToken);
+  }
   return true;
 }

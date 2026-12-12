@@ -15,16 +15,16 @@ import { ContentFrame } from '@/components/ui/ContentFrame';
 import { useTheme } from '@/hooks/useTheme';
 import { motion } from 'motion/react';
 import { pageReveal } from '@/lib/animations';
-import { confirmAdminIdentity } from '@/lib/admin-auth';
+import { confirmAdminIdentity, shouldRenderAdminShell } from '@/lib/admin-auth';
 import { Search } from 'lucide-react';
 import type { IUser } from '@pg/types';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const user = useAuthStore((s) => s.user);
-  const accessToken = useAuthStore((s) => s.accessToken);
-  const refreshToken = useAuthStore((s) => s.refreshToken);
-  const login = useAuthStore((s) => s.login);
+  const hasAccessToken = useAuthStore((s) => Boolean(s.accessToken));
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const userRole = useAuthStore((s) => s.user?.role ?? null);
+  const setUser = useAuthStore((s) => s.setUser);
   const logout = useAuthStore((s) => s.logout);
   const isHydrating = useAuthStore((s) => s.isHydrating);
   const { theme, toggleMode } = useTheme();
@@ -33,7 +33,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [identityConfirmed, setIdentityConfirmed] = useState(false);
   const authHydrated = !isHydrating;
 
-  // Auth guard — admin web shell only (tenant/guardian/visitor live in Flutter)
+  // Auth guard — admin web shell only (tenant/guardian/visitor live in Flutter).
+  // Decoupled from raw token strings so routine 15-minute token rotations via
+  // setTokens keep the shell mounted without re-running GET auth/me.
   useEffect(() => {
     // The persisted session is restored asynchronously. Until it is, the store
     // is empty, and an empty store is not evidence that nobody is signed in:
@@ -41,14 +43,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     // page load (a refresh, a shared link, a bookmark).
     if (!authHydrated) return;
 
+    if (!hasAccessToken) {
+      router.replace('/login');
+      return;
+    }
+
+    const { user: storedUser, accessToken, refreshToken } = useAuthStore.getState();
     if (!accessToken) {
       router.replace('/login');
       return;
     }
 
     let active = true;
-    setIdentityConfirmed(false);
-    const storedUser = useAuthStore.getState().user;
 
     confirmAdminIdentity({
       storedUser,
@@ -60,17 +66,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           .json<{ success: boolean; data: IUser }>()
           .then((res) => res.data),
       refreshTokens: refreshAuthTokens,
-      login,
-      logout,
-      goLogin: () => router.replace('/login'),
+      setUser: (confirmedUser) => {
+        if (active) setUser(confirmedUser);
+      },
+      logout: () => {
+        if (active) logout();
+      },
+      goLogin: () => {
+        if (active) router.replace('/login');
+      },
     }).then((confirmed) => {
-      if (active && confirmed) setIdentityConfirmed(true);
+      if (active) setIdentityConfirmed(confirmed);
     });
 
     return () => {
       active = false;
     };
-  }, [accessToken, authHydrated, router, login, logout, refreshToken]);
+  }, [authHydrated, hasAccessToken, router, setUser, logout]);
 
   // Global Cmd+K listener
   useEffect(() => {
@@ -99,7 +111,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     router.replace('/login');
   }, [logout, router]);
 
-  if (!authHydrated || !identityConfirmed) {
+  const canRenderShell = shouldRenderAdminShell({
+    authHydrated,
+    isAuthenticated,
+    hasAccessToken,
+    userRole,
+    identityConfirmed,
+  });
+
+  if (!canRenderShell) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-(--color-page-bg) px-6">
         <div className="w-full max-w-sm rounded-2xl border border-(--border-color) bg-(--color-card-bg) p-6 text-center shadow-(--shadow-card)">

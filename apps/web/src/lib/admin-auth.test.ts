@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'bun:test';
-import { confirmAdminIdentity } from './admin-auth';
+import { afterEach, describe, expect, it } from 'bun:test';
+import {
+  canMountAdminShellOptimistically,
+  confirmAdminIdentity,
+  shouldRenderAdminShell,
+} from './admin-auth';
+import { useAuthStore } from '@/store/auth';
 import type { IUser } from '@pg/types';
 
 function user(id: string, role: IUser['role']): IUser {
@@ -79,5 +84,139 @@ describe('confirmAdminIdentity', () => {
     expect(await h.run()).toBe(false);
     expect(h.calls.logout).toBe(1);
     expect(h.calls.goLogin).toBe(1);
+  });
+
+  afterEach(() => {
+    useAuthStore.getState().logout();
+    useAuthStore.setState({ isHydrating: false });
+  });
+
+  it('updates user profile via setUser without overwriting tokens rotated concurrently', async () => {
+    const stored = user('admin-1', 'admin');
+    const refreshedProfile = { ...stored, name: 'Updated Admin Name' };
+    useAuthStore.getState().login(stored, 'access-v1', 'refresh-v1');
+
+    const confirmed = await confirmAdminIdentity({
+      storedUser: stored,
+      accessToken: 'access-v1',
+      refreshToken: 'refresh-v1',
+      fetchMe: async () => {
+        // Simulate refreshAuthTokens rotating tokens while auth/me is in flight.
+        useAuthStore.getState().setTokens('access-v2', 'refresh-v2');
+        return refreshedProfile;
+      },
+      refreshTokens: () => Promise.reject(new Error('not needed')),
+      setUser: useAuthStore.getState().setUser,
+      logout: useAuthStore.getState().logout,
+      goLogin: () => {},
+    });
+
+    expect(confirmed).toBe(true);
+    const state = useAuthStore.getState();
+    expect(state.user?.name).toBe('Updated Admin Name');
+    expect(state.accessToken).toBe('access-v2');
+    expect(state.refreshToken).toBe('refresh-v2');
+    expect(state.isAuthenticated).toBe(true);
+  });
+
+  it('does not resurrect a logged-out session when setUser resolves after logout', () => {
+    useAuthStore.getState().logout();
+    useAuthStore.getState().setUser(user('admin-1', 'admin'));
+
+    const state = useAuthStore.getState();
+    expect(state.user).toBeNull();
+    expect(state.isAuthenticated).toBe(false);
+    expect(state.accessToken).toBeNull();
+  });
+});
+
+describe('admin shell optimistic mount gate', () => {
+  it('allows optimistic mounting only when hydrated, authenticated, token is present, and role is admin', () => {
+    expect(
+      canMountAdminShellOptimistically({
+        authHydrated: true,
+        isAuthenticated: true,
+        hasAccessToken: true,
+        userRole: 'admin',
+      }),
+    ).toBe(true);
+
+    expect(
+      canMountAdminShellOptimistically({
+        authHydrated: false,
+        isAuthenticated: true,
+        hasAccessToken: true,
+        userRole: 'admin',
+      }),
+    ).toBe(false);
+
+    expect(
+      canMountAdminShellOptimistically({
+        authHydrated: true,
+        isAuthenticated: true,
+        hasAccessToken: true,
+        userRole: null,
+      }),
+    ).toBe(false);
+
+    expect(
+      canMountAdminShellOptimistically({
+        authHydrated: true,
+        isAuthenticated: true,
+        hasAccessToken: true,
+        userRole: 'tenant',
+      }),
+    ).toBe(false);
+
+    expect(
+      canMountAdminShellOptimistically({
+        authHydrated: true,
+        isAuthenticated: false,
+        hasAccessToken: true,
+        userRole: 'admin',
+      }),
+    ).toBe(false);
+  });
+
+  it('renders the shell after identityConfirmed for token-only sessions, never without a token or before hydration', () => {
+    expect(
+      shouldRenderAdminShell({
+        authHydrated: true,
+        isAuthenticated: false,
+        hasAccessToken: true,
+        userRole: null,
+        identityConfirmed: false,
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldRenderAdminShell({
+        authHydrated: true,
+        isAuthenticated: false,
+        hasAccessToken: true,
+        userRole: null,
+        identityConfirmed: true,
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldRenderAdminShell({
+        authHydrated: true,
+        isAuthenticated: true,
+        hasAccessToken: false,
+        userRole: 'admin',
+        identityConfirmed: true,
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldRenderAdminShell({
+        authHydrated: false,
+        isAuthenticated: true,
+        hasAccessToken: true,
+        userRole: 'admin',
+        identityConfirmed: true,
+      }),
+    ).toBe(false);
   });
 });
