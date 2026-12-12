@@ -1,14 +1,5 @@
 import type { Context } from 'hono';
-import type { Model } from 'mongoose';
-import {
-  ResourceNotFoundError,
-  ValidationError,
-  ConflictError,
-  FeatureDisabledError,
-} from './errors.js';
-
-// ── Re-export AppError for backward compatibility with existing route files ──
-export { AppError } from './errors.js';
+import { ResourceNotFoundError, ValidationError, ConflictError } from './errors.js';
 
 // ── Pagination Parser ───────────────────────────────────
 export function parsePagination(c: Context) {
@@ -18,41 +9,6 @@ export function parsePagination(c: Context) {
   const order = c.req.query('order') === 'asc' ? 'asc' : 'desc';
 
   return { page, limit, sort, order, skip: (page - 1) * limit };
-}
-
-// ── Paginated Response Builder ──────────────────────────
-export async function paginatedResponse<T>(
-  model: Model<T>,
-  filter: Record<string, unknown>,
-  pagination: ReturnType<typeof parsePagination>,
-  populate?: string | string[],
-): Promise<{
-  data: Record<string, unknown>[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}> {
-  const { sort, order, skip, limit, page } = pagination;
-
-  const [data, total] = await Promise.all([
-    model
-      .find(filter)
-      .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
-      .skip(skip)
-      .limit(limit)
-      .populate(populate ?? [])
-      .lean(),
-    model.countDocuments(filter),
-  ]);
-
-  return {
-    data: data as Record<string, unknown>[],
-    total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit),
-  };
 }
 
 // ── Safe ObjectId Parser ────────────────────────────────
@@ -107,8 +63,4 @@ export function badRequest(c: Context, message: string, _code = 'BAD_REQUEST') {
 
 export function conflict(c: Context, message: string, _code = 'CONFLICT') {
   throw new ConflictError(message);
-}
-
-export function featureDisabled(c: Context, feature: string) {
-  throw new FeatureDisabledError(feature);
 }
