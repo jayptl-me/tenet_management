@@ -7,7 +7,7 @@
     "dev": "next dev --port 3000 --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "oxlint src/",
+    "lint": "oxlint --deny-warnings src/",
     "typecheck": "tsc --noEmit",
     "test:unit": "bun test src/ --isolate && TZ=America/New_York bun test src/components/ui/date-picker.test.ts",
     "test:e2e": "playwright test",

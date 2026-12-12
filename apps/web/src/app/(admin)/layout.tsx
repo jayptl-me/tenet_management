@@ -21,7 +21,6 @@ import type { IUser } from '@pg/types';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const user = useAuthStore((s) => s.user);
   const accessToken = useAuthStore((s) => s.accessToken);
   const refreshToken = useAuthStore((s) => s.refreshToken);
   const login = useAuthStore((s) => s.login);
@@ -30,8 +29,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { theme, toggleMode } = useTheme();
 
   const [commandOpen, setCommandOpen] = useState(false);
-  const [identityConfirmed, setIdentityConfirmed] = useState(false);
+  const [confirmedToken, setConfirmedToken] = useState<string | null>(null);
   const authHydrated = !isHydrating;
+  const identityConfirmed = Boolean(accessToken) && confirmedToken === accessToken;
 
   // Auth guard — admin web shell only (tenant/guardian/visitor live in Flutter)
   useEffect(() => {
@@ -47,7 +47,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
 
     let active = true;
-    setIdentityConfirmed(false);
     const storedUser = useAuthStore.getState().user;
 
     confirmAdminIdentity({
@@ -64,7 +63,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       logout,
       goLogin: () => router.replace('/login'),
     }).then((confirmed) => {
-      if (active && confirmed) setIdentityConfirmed(true);
+      if (active && confirmed) {
+        setConfirmedToken(useAuthStore.getState().accessToken ?? accessToken);
+      }
     });
 
     return () => {

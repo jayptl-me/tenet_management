@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "bun run --cwd apps/api dev & bun run --cwd apps/web dev & wait",
     "build": "bun --filter '*' build",
-    "lint": "oxlint",
+    "lint": "oxlint --deny-warnings",
     "typecheck": "bun --filter '*' typecheck",
     "test": "bun run test:unit",
     "test:unit": "bun --filter '@pg/api' test && bun --filter '@pg/web' test:unit",

@@ -343,10 +343,9 @@ export default function LaundryDetailPage() {
     setError('');
     setWriteResult('');
     try {
-      const res = await api
+      await api
         .post(`laundry-slots/${slot._id}/cancel`, { json: {} })
         .json<{ success: boolean; data: LaundrySlotDetail }>();
-      const committed = res?.data?.status ?? 'cancelled';
       const name = slot.tenant?.user?.name ?? 'the resident';
       setWriteResult(
         `Cancelled the slot of ${name} on ${slot.slotDate} at ${slot.slotTime}. The resident was not told, and the place is free again.`,

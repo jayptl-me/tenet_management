@@ -23,7 +23,6 @@ import { FormSection, FormGrid } from '@/components/ui/FormSection';
 import { roomLabel } from '@/lib/resource-select-presets';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
-import { formatMonthLabel } from '@/lib/format';
 
 /**
  * The office refuses a bill whose room amounts and total are more than this

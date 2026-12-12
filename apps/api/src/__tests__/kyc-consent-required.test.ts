@@ -190,7 +190,9 @@ describe('Identity-verification consent gate (server-side)', () => {
 
     await recordConsentAsAdmin(h.adminToken, h.tenantId);
     const tenant = await Tenant.findById(h.tenantId);
-    expect((tenant?.documents?.consentTimestamp as Date).toISOString()).toBe(fixed.toISOString());
+    const consentTimestamp = tenant?.documents?.consentTimestamp;
+    expect(consentTimestamp).toBeInstanceOf(Date);
+    expect((consentTimestamp as Date).toISOString()).toBe(fixed.toISOString());
   });
 
   it('refuses an identity upload on a pre-version consent stamp (old stamps do not count)', async () => {
@@ -251,9 +253,9 @@ describe('Identity-verification consent gate (server-side)', () => {
 
     const tenant = await Tenant.findById(h.tenantId);
     expect(tenant?.documents?.consentVersion).toBe('identity-verification-v2');
-    expect((tenant?.documents?.consentTimestamp as Date).getTime()).toBeGreaterThan(
-      retiredAt.getTime(),
-    );
+    const consentTimestamp = tenant?.documents?.consentTimestamp;
+    expect(consentTimestamp).toBeInstanceOf(Date);
+    expect((consentTimestamp as Date).getTime()).toBeGreaterThan(retiredAt.getTime());
     const history = tenant?.documents?.consentHistory ?? [];
     expect(history).toHaveLength(1);
     expect(history[0]?.version).toBe('identity-verification-v1');
