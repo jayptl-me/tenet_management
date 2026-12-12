@@ -330,10 +330,6 @@ export function buildElectricityFilter(c: Context): {
 } {
   const month = c.req.query('month');
   const status = c.req.query('status');
-  const includeLinkedInvoices = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('linkedInvoices');
 
   const filter: Record<string, unknown> = { archivedAt: null };
   if (month) filter.month = month;
@@ -346,6 +342,10 @@ export function buildElectricityFilter(c: Context): {
 electricity.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit, sort, order, skip } = parsePagination(c);
   const { filter } = buildElectricityFilter(c);
+  const includeLinkedInvoices = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('linkedInvoices');
 
   const [data, total] = await Promise.all([
     ElectricityBill.find(safeFilter(filter))
