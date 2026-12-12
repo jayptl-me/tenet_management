@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, parsePagination, conflict } from '../lib/routeUtils.js';
+import { notFound, parsePagination, conflict, escapeRegex } from '../lib/routeUtils.js';
 import { DailyMenu } from '../models/dailyMenu.js';
 import { todayInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -91,7 +91,7 @@ export function buildMenuFilter(c: Context): {
       const dateStr = d.toISOString().slice(0, 10);
       filter.date = dateStr;
     } else {
-      const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escaped = escapeRegex(trimmed);
       filter.$or = [
         { 'meals.breakfast.name': { $regex: escaped, $options: 'i' } },
         { 'meals.lunch.name': { $regex: escaped, $options: 'i' } },

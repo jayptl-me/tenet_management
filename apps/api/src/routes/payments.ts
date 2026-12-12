@@ -4,7 +4,14 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  escapeRegex,
+} from '../lib/routeUtils.js';
 import { Payment } from '../models/payment.js';
 import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
@@ -28,7 +35,6 @@ import {
   getInvoiceBalance,
   getInvoicePendingSubmissionAmount,
   getInvoiceSettlement,
-  getInvoiceSettlements,
   reconcileInvoicePayments,
   roundMoney,
 } from '../services/payment-status.service.js';
@@ -382,7 +388,7 @@ export async function buildPaymentFilter(c: Context): Promise<{
   }
 
   if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = escapeRegex(search);
     const [matchingUsers, matchingRooms, matchingInvoices] = await Promise.all([
       User.find({
         $or: [

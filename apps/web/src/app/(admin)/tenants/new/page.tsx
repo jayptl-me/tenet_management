@@ -102,7 +102,7 @@ function TenantForm() {
   const prefilledBedId = searchParams.get('bedId') || '';
 
   const afterCreateHref = enquiryId ? `/enquiries/${enquiryId}` : '/tenants';
-  const todayDate = new Date().toISOString().split('T')[0];
+  const [todayDate] = useState(() => new Date().toISOString().split('T')[0]);
 
   const {
     register,
@@ -168,11 +168,33 @@ function TenantForm() {
   };
 
   useEffect(() => {
-    if (prefilledRoomId) {
-      void onRoomChange(prefilledRoomId, prefilledBedId);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefilledRoomId, prefilledBedId]);
+    if (!prefilledRoomId) return;
+    let cancelled = false;
+    api
+      .get(`rooms/${prefilledRoomId}`)
+      .json<{ success: boolean; data: RoomOptionPassport }>()
+      .then((res) => {
+        if (cancelled) return;
+        const room = res.data;
+        setSelectedRoom(room);
+        if (room.monthlyRent) {
+          setValue('monthlyRent', room.monthlyRent);
+          const currentDeposit = getValues('depositPaid');
+          if (!currentDeposit || currentDeposit === 0) {
+            setValue('depositPaid', room.monthlyRent);
+          }
+        }
+        if (prefilledBedId) {
+          setValue('bedId', prefilledBedId);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedRoom(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [prefilledRoomId, prefilledBedId, setValue, getValues]);
 
   const onSubmit = async (data: FormData) => {
     setSubmitError('');
