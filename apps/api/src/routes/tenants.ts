@@ -161,14 +161,14 @@ const verificationProfileSchema = z.strictObject({
 
 const createTenantSchema = z.strictObject({
   name: z.string().trim().min(2).max(100),
-  email: z.string().email().max(255).toLowerCase().trim(),
+  email: z.email().max(255).toLowerCase().trim(),
   phone: z
     .string()
     .trim()
     .regex(/^\+91[6-9]\d{9}$/, 'Must be +91XXXXXXXXXX format'),
   roomId: z.string().min(1, 'Room ID is required'),
   bedId: z.string().min(1, 'Bed ID is required'),
-  moveInDate: z.string().datetime('Must be ISO 8601 date string'),
+  moveInDate: z.iso.datetime('Must be ISO 8601 date string'),
   monthlyRent: z.number().min(1000).max(50000),
   depositPaid: z.number().min(0).optional(),
   emergencyContact: emergencyContactSchema.optional(),
@@ -192,7 +192,7 @@ const updateTenantSchema = z.strictObject({
   user: z
     .strictObject({
       name: z.string().trim().min(2).max(100).optional(),
-      email: z.string().email().max(255).toLowerCase().trim().optional(),
+      email: z.email().max(255).toLowerCase().trim().optional(),
       phone: z
         .string()
         .trim()

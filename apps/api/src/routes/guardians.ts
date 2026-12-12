@@ -44,7 +44,7 @@ const createGuardianSchema = z.strictObject({
     .trim()
     .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number'),
   /** Required so the guardian User can log in and reset password. */
-  email: z.string().email().max(255).toLowerCase().trim(),
+  email: z.email().max(255).toLowerCase().trim(),
   relation: z.enum(['father', 'mother', 'guardian', 'other']),
 });
 
@@ -55,7 +55,7 @@ const updateGuardianSchema = z.strictObject({
     .trim()
     .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number')
     .optional(),
-  email: z.string().email().max(255).toLowerCase().trim().optional(),
+  email: z.email().max(255).toLowerCase().trim().optional(),
   relation: z.enum(['father', 'mother', 'guardian', 'other']).optional(),
   isActive: z.boolean().optional(),
 });
