@@ -19,6 +19,7 @@ import {
   badRequest,
   conflict,
   safeFilter,
+  buildSearchRegex,
 } from '../lib/routeUtils.js';
 
 // ── Zod Schemas ──────────────────────────────────────────
@@ -319,7 +320,8 @@ export function buildRoomFilter(c: Context): {
   if (floorId) filter.floorId = floorId;
   if (sharingType) filter.sharingType = Number(sharingType);
   if (isActive !== undefined) filter.isActive = isActive === 'true';
-  if (roomNumber) filter.roomNumber = { $regex: roomNumber, $options: 'i' };
+  const roomNumberRegex = buildSearchRegex(roomNumber);
+  if (roomNumberRegex) filter.roomNumber = roomNumberRegex;
 
   return { filter };
 }

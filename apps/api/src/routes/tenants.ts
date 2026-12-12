@@ -29,7 +29,14 @@ import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { statementDownloadLimiter } from '../middleware/rateLimiter.js';
 import { verifyStatementToken } from '../lib/jwt.js';
-import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
+import {
+  parsePagination,
+  parseId,
+  notFound,
+  badRequest,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import {
   IDENTITY_CONSENT_TEXT,
@@ -432,7 +439,7 @@ export async function buildTenantFilter(c: Context): Promise<{
   const isActive = c.req.query('isActive');
   const roomId = c.req.query('roomId');
   const floorId = c.req.query('floorId');
-  const search = c.req.query('search');
+  const searchRegex = buildSearchRegex(c.req.query('search'));
 
   const filter: Record<string, unknown> = { archivedAt: null };
   if (isActive !== undefined) filter.isActive = isActive === 'true';
@@ -450,10 +457,8 @@ export async function buildTenantFilter(c: Context): Promise<{
     filter.roomId = roomId;
   }
 
-  if (search) {
-    const users = await User.find({ name: { $regex: search, $options: 'i' } })
-      .select('_id')
-      .lean();
+  if (searchRegex) {
+    const users = await User.find({ name: searchRegex }).select('_id').lean();
     const userIds = users.map((u) => u._id);
     if (userIds.length === 0) {
       return { filter, empty: true };
