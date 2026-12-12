@@ -1,0 +1,8 @@
+branch: stitch/fix-occupancy-count-drift-detection-jm1-dcc3611f-d577-4b1f-8b23-c2c748d8ad68
+head: cba97792e2ca3eaa6af1af0702a217e1d1dcce19
+base: ea7452f7c948486b78932efc1c8ae4d5c65defec (origin/dj/features after CI landing)
+merge-tree: git merge-tree --write-tree origin/dj/features <head> exit=0 (no conflicts)
+proof: cd apps/api && bunx vitest run src/__tests__/occupancy-reconcile.test.ts -> Test Files 1 passed (1), Tests 9 passed (9); vitest exit=0
+proof2: cd apps/api && bunx tsc --noEmit -> typecheck exit=0
+visual: NOT RUN - API-only change (apps/api/src/services/occupancy-reconcile.service.ts + test), no screen surface; no capture faked.
+verdict: MERGE (slices/tenet_management.md row 15; lead re-verified merge-tree exit 0, tests at exact head)
