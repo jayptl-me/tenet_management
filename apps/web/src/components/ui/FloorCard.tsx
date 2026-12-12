@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { clsx } from 'clsx';
 import { motion } from 'motion/react';
 import {
@@ -154,7 +155,7 @@ export function FloorCard({
 
 function formatCurrency(amount: number): string {
   try {
-    return `\u20B9${amount.toLocaleString('en-IN')}`;
+    return `\u20B9${amount.toLocaleString(getActiveRegionalProfile().locale)}`;
   } catch {
     return `\u20B9${amount}`;
   }

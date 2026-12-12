@@ -8,7 +8,12 @@ import { z } from 'zod';
 import { Phone, Mail, UserRound, ArrowRight } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
-import { normalizeInPhone, isValidInPhone } from '@/lib/phone';
+import {
+  normalizePhone,
+  isValidPhone,
+  getRegionalPhonePlaceholder,
+  getRegionalPhoneError,
+} from '@/lib/phone';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
@@ -22,7 +27,7 @@ const schema = z.object({
   phone: z
     .string()
     .min(10, 'Phone is required')
-    .refine((v) => isValidInPhone(v), 'Must be a valid Indian mobile (+91...)'),
+    .refine((v) => isValidPhone(v), getRegionalPhoneError()),
   email: z.string().email('Invalid email').optional().or(z.literal('')),
   preferredSharing: z.enum(['2', '3', '4', 'single']),
   message: z.string().max(1000).optional(),
@@ -127,7 +132,7 @@ export default function EditEnquiryPage() {
         .put(`enquiries/${id}`, {
           json: {
             name: data.name.trim(),
-            phone: normalizeInPhone(data.phone),
+            phone: normalizePhone(data.phone),
             email: data.email || undefined,
             preferredSharing: data.preferredSharing,
             message: data.message,
@@ -200,7 +205,7 @@ export default function EditEnquiryPage() {
             />
             <Input
               label="Phone number"
-              placeholder="+919876543210"
+              placeholder={getRegionalPhonePlaceholder()}
               inputMode="tel"
               error={err.phone?.message}
               leftIcon={<Phone className="h-4 w-4" />}
