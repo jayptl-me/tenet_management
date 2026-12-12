@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -109,7 +110,7 @@ function formatDateTime(value: string | null | undefined): string {
   if (!value) return 'Not recorded';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Not recorded';
-  return date.toLocaleString('en-IN', {
+  return date.toLocaleString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -137,10 +138,13 @@ function timerLine(machine: MachineDetail): { label: string; overdue: boolean } 
   const endsAt = new Date(machine.timerEndsAt).getTime();
   if (Number.isNaN(endsAt)) return { label: 'The claim carries no timer', overdue: true };
   const minutes = Math.round((endsAt - Date.now()) / 60000);
-  const clock = new Date(machine.timerEndsAt).toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const clock = new Date(machine.timerEndsAt).toLocaleTimeString(
+    getActiveRegionalProfile().locale,
+    {
+      hour: '2-digit',
+      minute: '2-digit',
+    },
+  );
   if (minutes <= 0) return { label: `The timer ran out (was due at ${clock})`, overdue: true };
   return { label: `Held until ${clock} (${minutes} min left)`, overdue: false };
 }

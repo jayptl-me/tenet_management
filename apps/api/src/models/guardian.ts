@@ -38,7 +38,7 @@ const guardianSchema = new Schema<IGuardianDocument>(
     phone: {
       type: String,
       required: [true, 'Phone is required'],
-      match: [/^\+91[6-9]\d{9}$/, 'Invalid Indian phone number'],
+      match: [/^\+[1-9]\d{6,14}$/, 'Invalid phone number (must be E.164 format)'],
     },
     email: {
       type: String,

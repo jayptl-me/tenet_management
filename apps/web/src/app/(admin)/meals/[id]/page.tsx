@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -103,7 +104,7 @@ function formatStamp(stamp: string | undefined | null): string {
   if (!stamp) return 'unknown';
   const parsed = new Date(stamp);
   if (Number.isNaN(parsed.getTime())) return 'unknown';
-  return parsed.toLocaleString('en-IN', {
+  return parsed.toLocaleString(getActiveRegionalProfile().locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
