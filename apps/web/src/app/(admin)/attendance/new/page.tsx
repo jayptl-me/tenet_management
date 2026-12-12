@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -114,7 +115,10 @@ function durationLabel(checkIn: string | undefined, checkOut: string | undefined
 function formatClock(value: string | null | undefined): string {
   if (!value) return '-';
   try {
-    return new Date(value).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    return new Date(value).toLocaleTimeString(getActiveRegionalProfile().locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   } catch {
     return '-';
   }

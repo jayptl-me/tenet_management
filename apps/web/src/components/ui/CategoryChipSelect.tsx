@@ -1,6 +1,7 @@
 'use client';
 
 import { clsx } from 'clsx';
+import { composeDescribedBy, useFieldA11y } from '@/lib/field-a11y';
 import { fieldLabelClass, fieldErrorClass } from '@/lib/field-styles';
 
 export interface CategoryChipSelectProps {
@@ -25,6 +26,13 @@ export function CategoryChipSelect({
   label,
   className,
 }: CategoryChipSelectProps) {
+  const {
+    fieldId: groupId,
+    labelId,
+    errorId,
+  } = useFieldA11y({ label, fallback: 'category-chip-select' });
+  const describedBy = composeDescribedBy(error && errorId);
+
   const toggle = (cat: string) => {
     if (value.includes(cat)) {
       onChange(value.filter((c) => c !== cat));
@@ -35,8 +43,18 @@ export function CategoryChipSelect({
 
   return (
     <div className={clsx('flex flex-col gap-1.5', className)}>
-      {label && <label className={fieldLabelClass}>{label}</label>}
-      <div className="flex flex-wrap gap-2">
+      {label && (
+        <span id={labelId} className={fieldLabelClass}>
+          {label}
+        </span>
+      )}
+      <div
+        id={groupId}
+        role="group"
+        aria-labelledby={label ? labelId : undefined}
+        aria-describedby={describedBy}
+        className="flex flex-wrap gap-2"
+      >
         {CATEGORIES.map((cat) => {
           const selected = value.includes(cat);
           return (
@@ -58,7 +76,7 @@ export function CategoryChipSelect({
         })}
       </div>
       {error && (
-        <p className={fieldErrorClass} role="alert">
+        <p id={errorId} className={fieldErrorClass} role="alert">
           {error}
         </p>
       )}

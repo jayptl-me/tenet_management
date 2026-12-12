@@ -12,7 +12,8 @@ import {
 import { clsx } from 'clsx';
 import * as Popover from '@radix-ui/react-popover';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { CalendarMonth } from '@/components/ui/CalendarMonth';
+import { CalendarMonth, MONTH_NAMES } from '@/components/ui/CalendarMonth';
+import { composeDescribedBy } from '@/lib/field-a11y';
 import {
   fieldControlBase,
   fieldControlBorderError,
@@ -157,6 +158,60 @@ function formatDisplay(value: string, type: 'date' | 'month'): string {
   return value;
 }
 
+interface MonthPickerGridProps {
+  viewYear: number;
+  current: string;
+  thisMonth: string;
+  minStr?: string;
+  maxStr?: string;
+  onSelectMonth: (monthIdx: number) => void;
+}
+
+export function MonthPickerGrid({
+  viewYear,
+  current,
+  thisMonth,
+  minStr,
+  maxStr,
+  onSelectMonth,
+}: MonthPickerGridProps) {
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {MONTH_SHORT.map((m, idx) => {
+        const monthStr = `${viewYear}-${padZero(idx + 1)}`;
+        const isSelected = current === monthStr;
+        const isThisMonth = thisMonth === monthStr;
+        const isPastMin = minStr && monthStr < minStr.slice(0, 7);
+        const isFutureMax = maxStr && monthStr > maxStr.slice(0, 7);
+        const isMonthDisabled = isPastMin || isFutureMax;
+
+        return (
+          <button
+            key={m}
+            type="button"
+            disabled={Boolean(isMonthDisabled)}
+            onClick={() => onSelectMonth(idx)}
+            aria-label={`${MONTH_NAMES[idx]} ${viewYear}`}
+            aria-pressed={isSelected}
+            aria-current={isThisMonth ? 'date' : undefined}
+            className={clsx(
+              'h-9 rounded-[var(--radius-md)] text-xs font-medium transition-colors duration-(--duration-hover) ease-(--ease-out-soft)',
+              isSelected
+                ? 'bg-(--color-brand-solid) font-bold text-(--color-on-brand-solid) shadow-[var(--shadow-xs)]'
+                : isThisMonth
+                  ? 'border border-(--color-brand-500) font-bold text-(--color-brand-600) hover:bg-(--color-field-bg)'
+                  : 'text-(--color-text-primary) hover:bg-(--color-field-bg)',
+              isMonthDisabled && 'pointer-events-none opacity-30',
+            )}
+          >
+            {m}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // ── Component ──────────────────────────────────────────
 
 export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
@@ -181,6 +236,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       disabled = false,
       required,
       'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
       ...rest
     },
     ref,
@@ -189,6 +245,11 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
     // The slug keeps the id readable; `useId` keeps it unique. Two fields labelled "Date" on one
     // page used to share an id, so the second label drove the first field.
     const inputId = dateFieldId(label, autoId, id);
+    const describedBy = composeDescribedBy(
+      error && `${inputId}-error`,
+      !error && helperText && `${inputId}-helper`,
+      ariaDescribedBy,
+    );
     const minStr = min !== undefined && min !== null ? String(min) : undefined;
     const maxStr = max !== undefined && max !== null ? String(max) : undefined;
     const nativeRef = useRef<HTMLInputElement>(null);
@@ -337,9 +398,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
                 aria-label={ariaLabel || label || defaultPlaceholder}
                 aria-invalid={error ? true : undefined}
                 aria-required={required || undefined}
-                aria-describedby={
-                  error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined
-                }
+                aria-describedby={describedBy}
               >
                 <span className="flex items-center gap-2 truncate">
                   {leftIcon ? (
@@ -423,36 +482,14 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
                 {/* Month Grid View */}
                 {type === 'month' && (
                   <div>
-                    <div className="grid grid-cols-3 gap-2">
-                      {MONTH_SHORT.map((m, idx) => {
-                        const monthStr = `${viewYear}-${padZero(idx + 1)}`;
-                        const isSelected = current === monthStr;
-                        const isThisMonth = thisMonth === monthStr;
-                        const isPastMin = minStr && monthStr < minStr.slice(0, 7);
-                        const isFutureMax = maxStr && monthStr > maxStr.slice(0, 7);
-                        const isMonthDisabled = isPastMin || isFutureMax;
-
-                        return (
-                          <button
-                            key={m}
-                            type="button"
-                            disabled={Boolean(isMonthDisabled)}
-                            onClick={() => handleSelectMonth(idx)}
-                            className={clsx(
-                              'h-9 rounded-[var(--radius-md)] text-xs font-medium transition-colors duration-(--duration-hover) ease-(--ease-out-soft)',
-                              isSelected
-                                ? 'bg-(--color-brand-solid) font-bold text-(--color-on-brand-solid) shadow-[var(--shadow-xs)]'
-                                : isThisMonth
-                                  ? 'border border-(--color-brand-500) font-bold text-(--color-brand-600) hover:bg-(--color-field-bg)'
-                                  : 'text-(--color-text-primary) hover:bg-(--color-field-bg)',
-                              isMonthDisabled && 'pointer-events-none opacity-30',
-                            )}
-                          >
-                            {m}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <MonthPickerGrid
+                      viewYear={viewYear}
+                      current={current}
+                      thisMonth={thisMonth}
+                      minStr={minStr}
+                      maxStr={maxStr}
+                      onSelectMonth={handleSelectMonth}
+                    />
 
                     {/* Shortcuts */}
                     <div className="mt-3 flex items-center justify-between border-t border-(--border-color) pt-2">
