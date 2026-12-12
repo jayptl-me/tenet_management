@@ -31,14 +31,7 @@ import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { logger } from '../lib/logger.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import {
-  parsePagination,
-  parseId,
-  notFound,
-  badRequest,
-  AppError,
-  safeFilter,
-} from '../lib/routeUtils.js';
+import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import {
   IDENTITY_CONSENT_TEXT,
@@ -54,7 +47,7 @@ import {
 } from '../lib/tenant-documents.js';
 import { isOwnImageUrl } from '../lib/evidence-url.js';
 import { getPgUpiConfig } from '../lib/upi.js';
-import { ServiceUnavailableError, ValidationError } from '../lib/errors.js';
+import { AppError, ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import {
   getInvoiceSettlement,
   getInvoiceSettlements,
