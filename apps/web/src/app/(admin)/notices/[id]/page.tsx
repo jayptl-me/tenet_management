@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Megaphone, Calendar, Target, MessageCircle, Info, Copy, Pencil, User } from 'lucide-react';
@@ -28,7 +29,7 @@ interface NoticeDetail {
 function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
   try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
+    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -111,14 +112,20 @@ export default function NoticeDetailPage() {
   // Resolve the loaded notice's target IDs to display labels.
   useEffect(() => {
     if (!notice) return;
-    setTargetNamesError('');
+    let cancelled = false;
     void resolveTargetNames(notice)
       .then((names) => {
+        if (cancelled) return;
+        setTargetNamesError('');
         if (names) setTargetNames(names);
       })
       .catch(() => {
+        if (cancelled) return;
         setTargetNamesError('Audience names could not be loaded. Raw audience ids are shown.');
       });
+    return () => {
+      cancelled = true;
+    };
   }, [notice]);
 
   const error = errorMessage(queryError);

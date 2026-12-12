@@ -576,8 +576,8 @@ services.put(
 
 // ── DELETE /services/:id — delete service (admin) ──
 services.delete('/:id', authGuard, adminOnly, async (c) => {
-  const id = c.req.param('id');
-  if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid service ID');
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid service ID');
   const service = await ServiceStatus.findById(id);
   if (!service) return notFound(c, 'Service');
 

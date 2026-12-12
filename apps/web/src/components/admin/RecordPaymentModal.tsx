@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency, getActiveCurrencySymbol } from '@/lib/format';
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Wallet, Smartphone, Landmark, CircleDollarSign } from 'lucide-react';
@@ -61,8 +62,8 @@ const PAYMENTS_SUMMARY_PREFIX = ['payments', 'summary'] as const;
 const TENANT_DUES_KEY = (tenantId: string) => ['tenants', tenantId, 'dues'] as const;
 
 function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return '₹0';
-  return `₹${n.toLocaleString('en-IN')}`;
+  if (n == null) return formatCurrency(0);
+  return `${formatCurrency(n)}`;
 }
 
 function decimalInputValue(raw: string): string {
@@ -149,8 +150,8 @@ export function RecordPaymentModal({
       ? [
           { label: 'Full balance', value: balance },
           { label: '50%', value: Math.round((balance / 2) * 100) / 100 },
-          { label: '₹1,000', value: 1000 },
-          { label: '₹5,000', value: 5000 },
+          { label: formatCurrency(1000), value: 1000 },
+          { label: formatCurrency(5000), value: 5000 },
         ].filter((q) => q.value > 0 && q.value <= balance)
       : [];
 
@@ -396,7 +397,7 @@ export function RecordPaymentModal({
             htmlFor="modal-payment-amount"
             className="mb-1 block text-xs font-semibold text-(--color-text-secondary)"
           >
-            Amount (₹)
+            Amount ({getActiveCurrencySymbol()})
           </label>
           <Input
             id="modal-payment-amount"

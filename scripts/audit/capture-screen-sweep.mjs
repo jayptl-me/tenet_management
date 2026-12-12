@@ -4,20 +4,19 @@ import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execSync } from 'node:child_process';
+import { resolveAuditConfig } from './config.mjs';
 
 const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
   '@playwright/test',
 );
-const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
-const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3001';
-const PORTAL = process.env.PORTAL_BASE_URL ?? 'http://localhost:8081';
-const SHA = process.env.CAPTURE_SHA;
-if (!SHA) throw new Error('CAPTURE_SHA is required');
-const ROOT =
-  process.env.CAPTURE_DIR ??
-  `${process.env.HOME}/.agents/artifacts/tenet-pg-management/2026-12-03/screen-sweep`;
-const RECEIPTS = process.env.RECEIPT_DIR ?? 'docs/audit/captures/2026-12-03-screen-sweep';
-const SURFACES = (process.env.SURFACES ?? 'admin,portal').split(',');
+const auditConfig = resolveAuditConfig();
+const API = auditConfig.apiBaseUrl;
+const WEB = auditConfig.webBaseUrl;
+const PORTAL = auditConfig.portalBaseUrl;
+const SHA = auditConfig.captureSha;
+const ROOT = auditConfig.captureDir;
+const RECEIPTS = auditConfig.receiptDir;
+const SURFACES = auditConfig.surfaces;
 mkdirSync(ROOT, { recursive: true });
 mkdirSync(RECEIPTS, { recursive: true });
 
@@ -252,7 +251,7 @@ async function capturePortal(browser, auths, ids) {
   writeReceipt(
     receiptOut,
     'resident-guardian-visitor-portal',
-    `portal_command: exact ${SHA} clean clone, flutter build web --release --base-href /, python http.server on port 8081`,
+    `portal_command: exact ${SHA} clean clone, flutter build web --release --base-href /, python http.server on port ${auditConfig.portalPort}`,
   );
   const report = [];
   const seen = new Set();

@@ -131,7 +131,7 @@ async function main(): Promise<void> {
 
     const candidates = photos.map((row) => ({
       _id: row._id,
-      ...(row.documents ?? {}),
+      ...row.documents,
     }));
 
     logger.info(

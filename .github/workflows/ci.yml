@@ -45,6 +45,8 @@ jobs:
       # Archive-only records must never say delete while the API keeps them on file.
       - run: bun run check:archive-actions
       - run: bun run check:theme-tokens
+      - run: bun scripts/audit/check-font-licences.mjs
+      - run: bun run check:verify-parity
 
   contracts:
     runs-on: ubuntu-latest

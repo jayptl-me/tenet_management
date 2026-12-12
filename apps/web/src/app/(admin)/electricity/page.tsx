@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState, Suspense } from 'react';
 import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -7,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { Download, Plus, Zap } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryData, queryJson } from '@/lib/query';
+import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
@@ -23,7 +24,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { TableActions } from '@/components/ui/TableActions';
 import { clsx } from 'clsx';
-import { formatMonthLabel } from '@/lib/format';
+import { formatMonthLabel, formatCurrency } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -59,6 +60,7 @@ interface ElectricityBillRow {
   status: string;
   notes?: string;
   createdAt: string;
+  linkedInvoices?: LinkedInvoice[];
 }
 
 /** One invoice the bill produced, with the share the office wrote on it. */
@@ -73,12 +75,6 @@ interface LinkedInvoice {
   totalAmount: number;
   status: string;
   dueDate?: string;
-}
-
-/** The bill with the invoices it produced (GET /electricity/:id). */
-interface BillWithShares {
-  _id: string;
-  linkedInvoices?: LinkedInvoice[];
 }
 
 interface ElectricityListBody {
@@ -132,7 +128,7 @@ const EMPTY_BILLS: ElectricityBillRow[] = [];
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 /**
@@ -324,6 +320,7 @@ function ElectricityContent() {
     if (monthFilter) params.set('month', monthFilter);
     params.set('page', String(page));
     params.set('limit', String(perPage));
+    params.set('include', 'linkedInvoices');
     return params;
   }, [statusFilter, monthFilter, page, perPage]);
 
@@ -366,39 +363,6 @@ function ElectricityContent() {
   const counts: Record<string, number | null> = {};
   COUNT_KEYS.forEach((key, index) => {
     counts[key] = countQueries[index]?.data?.meta.total ?? null;
-  });
-
-  /**
-   * The shares each distributed bill produced.
-   *
-   * The link between a bill and the invoices it produced is the office's:
-   * GET /electricity/:id returns the invoices of the residents of the rooms in
-   * the bill for that month. Only the bills that were distributed are read,
-   * because only they can carry a share.
-   */
-  const distributedBills = useMemo(
-    () => bills.filter((bill) => bill.status === 'distributed'),
-    [bills],
-  );
-
-  const shareQueries = useQueries({
-    queries: distributedBills.map((bill): UseQueryOptions<BillWithShares, Error> => ({
-      queryKey: [...ELECTRICITY_PREFIX, bill._id, 'shares'],
-      queryFn: () => queryData<BillWithShares>(`electricity/${bill._id}`),
-      staleTime: 30_000,
-    })),
-  });
-
-  const sharesByBill = new Map<
-    string,
-    { invoices: LinkedInvoice[] | undefined; loading: boolean }
-  >();
-  distributedBills.forEach((bill, index) => {
-    const query = shareQueries[index];
-    sharesByBill.set(bill._id, {
-      invoices: query?.data?.linkedInvoices,
-      loading: query?.isPending ?? false,
-    });
   });
 
   /**
@@ -580,7 +544,7 @@ function ElectricityContent() {
     {
       header: 'Units',
       accessor: (row) =>
-        `${(row.roomEntries ?? []).reduce((sum, e) => sum + (e.unitsConsumed ?? 0), 0).toLocaleString('en-IN')}`,
+        `${(row.roomEntries ?? []).reduce((sum, e) => sum + (e.unitsConsumed ?? 0), 0).toLocaleString(getActiveRegionalProfile().locale)}`,
     },
     {
       header: 'State',
@@ -589,12 +553,7 @@ function ElectricityContent() {
     },
     {
       header: 'Residents charged',
-      accessor: (row) => {
-        const state = sharesByBill.get(row._id);
-        return (
-          <ShareCell bill={row} invoices={state?.invoices} loading={state?.loading ?? false} />
-        );
-      },
+      accessor: (row) => <ShareCell bill={row} invoices={row.linkedInvoices} loading={false} />,
     },
     {
       header: 'Actions',
