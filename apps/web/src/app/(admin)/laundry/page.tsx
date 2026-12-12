@@ -1,19 +1,25 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import type { ChangeEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Plus, CheckCircle, XCircle, Shirt, Download, TriangleAlert } from 'lucide-react';
+import { Plus, CheckCircle, XCircle, Shirt, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
@@ -199,6 +205,7 @@ function LaundryContent() {
   const [deleteTarget, setDeleteTarget] = useState<LaundryRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   /**
    * The parameters of the set, without the status.
@@ -383,82 +390,41 @@ function LaundryContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV of the filtered set.
-   *
-   * The office clamps a page to 100 rows, so the export walks the pages of
-   * the set instead of asking for one big page that silently arrives short.
-   * The file and the office are compared before the operator is told.
+   * Streams the filtered laundry slots as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     setWriteResult('');
     try {
-      const params = new URLSearchParams(setParams.toString());
-      if (statusFilter) params.set('status', statusFilter);
-      const { rows, reportedTotal } = await fetchAllSlots(params);
+      const exportParams = new URLSearchParams(setParams.toString());
+      if (statusFilter) exportParams.set('status', statusFilter);
 
-      if (rows.length === 0) {
-        setWriteResult('Nothing to export: no slots match these filters.');
-        return;
-      }
+      const result = await downloadCsvExport({
+        resource: 'laundry-slots',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const headers = [
-        'Resident',
-        'Room',
-        'Bed',
-        'Floor',
-        'Slot Date',
-        'Slot Time',
-        'Items',
-        'Status',
-        'Notes',
-        'Created At',
-      ];
-      const escapeCsv = (val: unknown): string => {
-        let str = String(val ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) {
-          str = `'${str}`;
-        }
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-      const csvContent = [
-        headers.map(escapeCsv).join(','),
-        ...rows.map((row) =>
-          [
-            escapeCsv(row.tenant?.user?.name ?? ''),
-            escapeCsv(row.tenant?.room?.roomNumber ?? ''),
-            escapeCsv(row.tenant?.bedId ?? ''),
-            escapeCsv(row.tenant?.room?.floor?.label ?? ''),
-            escapeCsv(row.slotDate),
-            escapeCsv(row.slotTime),
-            escapeCsv(row.items ?? 1),
-            escapeCsv(row.status),
-            escapeCsv(row.notes ?? ''),
-            escapeCsv(row.createdAt),
-          ].join(','),
-        ),
-      ].join('\r\n');
-
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `laundry-slots-${serverToday()}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        rows.length < reportedTotal
-          ? `Exported ${rows.length} of ${reportedTotal} slots. Narrow the filters or export again for the remaining pages.`
-          : `Exported ${rows.length} slots for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'slots'));
     } catch (err) {
-      setError(await serverMessage(err));
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError(await serverMessage(err));
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -753,15 +719,12 @@ function LaundryContent() {
               dataPath="data"
             />
           </div>
-          <Button
-            variant="outline"
-            loading={exporting}
-            disabled={exporting}
-            onClick={() => void handleExportCsv()}
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
+          <ExportCsvButton
+            exporting={exporting}
+            onExport={() => void handleExportCsv()}
+            onCancel={handleCancelExport}
+            size="md"
+          />
           <FilterChips chips={chips} onClearAll={clearAllFilters} />
         </div>
       </PageBand>

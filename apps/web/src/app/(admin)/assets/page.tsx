@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useMemo, useState } from 'react';
+import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -8,7 +8,6 @@ import {
   AlertTriangle,
   Boxes,
   CalendarClock,
-  Download,
   Plus,
   Search,
   TriangleAlert,
@@ -16,12 +15,18 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -99,9 +104,6 @@ const CATEGORY_VALUES = ['furniture', 'appliance', 'electronics', 'cleaning', 'o
 /** The two clocks of this module, read from the office's own endpoints. */
 const VIEW_VALUES = ['low', 'due'] as const;
 
-/** The page size the API allows (parsePagination clamps the limit to 100). */
-const EXPORT_PAGE_SIZE = 100;
-
 // Stable empty fallbacks. `?? []` would allocate a fresh array on every render
 // while the query is pending, breaking referential stability for useMemo deps.
 const EMPTY_ASSETS: AssetRow[] = [];
@@ -178,6 +180,7 @@ function AssetsContent() {
   const [deleteTarget, setDeleteTarget] = useState<AssetRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   /**
    * The query parameters of the filtered set.
@@ -340,104 +343,41 @@ function AssetsContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of what the table shows.
-   *
-   * In the register view the API clamps a page to 100 assets, so the export
-   * walks the pages of the filtered set instead of asking for one big page
-   * that silently arrives truncated. In the two clock views the office set is
-   * whole and the file carries it narrowed by the filters. Either way the
-   * operator is told how many assets the office reports and how many the file
-   * carries.
+   * Streams the filtered assets register as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      const exported: AssetRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      if (view === '') {
-        for (;;) {
-          const params = new URLSearchParams(filterParams.toString());
-          params.set('page', String(exportPage));
-          params.set('limit', String(EXPORT_PAGE_SIZE));
-          if (statusFilter) params.set('status', statusFilter);
-          const res = await api.get(`assets?${params.toString()}`).json<AssetsListBody>();
-          const pageRows = res.data ?? [];
-          reportedTotal = res.meta?.total ?? reportedTotal;
-          exported.push(...pageRows);
-          const totalPages = res.meta?.totalPages ?? 1;
-          if (exportPage >= totalPages || pageRows.length === 0) break;
-          exportPage += 1;
-        }
-      } else {
-        exported.push(...narrowedRows);
-        reportedTotal = (view === 'low' ? lowStockRows : serviceDueRows)?.length ?? 0;
-      }
+      const exportParams = new URLSearchParams(filterParams.toString());
+      if (statusFilter) exportParams.set('status', statusFilter);
+      if (view !== '') exportParams.set('view', view === 'due' ? 'service' : view);
 
-      if (exported.length === 0) {
-        setWriteResult('Nothing to export: no assets match these filters.');
-        return;
-      }
-
-      const headers = [
-        'Asset',
-        'Category',
-        'Floor',
-        'Room',
-        'Location',
-        'Quantity',
-        'Low stock threshold',
-        'Status',
-        'Next service',
-      ];
-      const escapeCsv = (val: unknown) => {
-        let str = String(val ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) {
-          str = `'${str}`;
-        }
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-      const exportRows = exported.map((row) => {
-        const room = roomOf(row);
-        return [
-          escapeCsv(row.name),
-          escapeCsv(assetCategoryLabel(row.category)),
-          escapeCsv(floorText(row) ?? ''),
-          escapeCsv(room?.roomNumber ?? ''),
-          escapeCsv(row.location),
-          escapeCsv(row.quantity),
-          escapeCsv(row.lowStockThreshold),
-          escapeCsv(row.status),
-          escapeCsv(row.nextServiceDate ? formatShortDate(row.nextServiceDate) : ''),
-        ];
+      const result = await downloadCsvExport({
+        resource: 'assets',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
       });
-      const csvContent = [headers.join(','), ...exportRows.map((row) => row.join(','))].join(
-        '\r\n',
-      );
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `assets-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
 
-      let exportMessage: string;
-      if (view !== '') {
-        exportMessage = `Exported ${exported.length} of ${reportedTotal} assets for this view.`;
-      } else if (exported.length < reportedTotal) {
-        exportMessage = `Exported ${exported.length} of ${reportedTotal} assets. The file stops before the whole set.`;
-      } else {
-        exportMessage = `Exported ${exported.length} assets for these filters.`;
-      }
-      setWriteResult(exportMessage);
+      setWriteResult(formatExportResultMessage(result, 'assets'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -787,15 +727,13 @@ function AssetsContent() {
             }}
             className="w-48"
           />
-          <Button
-            variant="outline"
-            onClick={() => void handleExportCsv()}
-            disabled={exporting || total === 0}
-            loading={exporting}
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
+          <ExportCsvButton
+            exporting={exporting}
+            onExport={() => void handleExportCsv()}
+            onCancel={handleCancelExport}
+            disabled={total === 0}
+            size="md"
+          />
           <FilterChips chips={chips} onClearAll={clearAllFilters} />
         </div>
       </PageBand>

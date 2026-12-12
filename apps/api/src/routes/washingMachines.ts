@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -47,7 +47,7 @@ const claimSchema = z.strictObject({
 });
 
 /** Map a lean washing machine doc with floor + currentUser populated. */
-function mapMachine(doc: Record<string, unknown>) {
+export function mapMachine(doc: Record<string, unknown>) {
   const floorRaw = doc.floor;
   const floor =
     floorRaw && typeof floorRaw === 'object' ? (floorRaw as Record<string, unknown>) : undefined;
@@ -88,24 +88,33 @@ async function resolveTenantFloorId(userSub: string): Promise<string | null> {
   return String(room.floorId);
 }
 
-// ── GET /washing-machines ──────────────────────────────
-washingMachines.get('/', authGuard, async (c) => {
-  const filter: Record<string, unknown> = {};
+export function buildWashingMachineFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
+  const filter: Record<string, unknown> = { archivedAt: null };
 
   const floorIdQ = c.req.query('floorId');
   if (floorIdQ) {
     const parsed = parseId(floorIdQ);
-    if (!parsed) return badRequest(c, 'Invalid floorId');
+    if (!parsed) badRequest(c, 'Invalid floorId');
     filter.floorId = parsed;
   }
 
   const statusQ = c.req.query('status');
   if (statusQ) {
     if (!['available', 'in_use', 'under_maintenance', 'down'].includes(statusQ)) {
-      return badRequest(c, 'Invalid status');
+      badRequest(c, 'Invalid status');
     }
     filter.status = statusQ;
   }
+
+  return { filter };
+}
+
+// ── GET /washing-machines ──────────────────────────────
+washingMachines.get('/', authGuard, async (c) => {
+  const { filter } = buildWashingMachineFilter(c);
 
   const user = c.get('user');
 
@@ -115,8 +124,6 @@ washingMachines.get('/', authGuard, async (c) => {
     if (!tenantFloorId) return c.json({ success: true, data: [] });
     filter.floorId = tenantFloorId;
   }
-
-  filter.archivedAt = null;
 
   const pagination = parsePagination(c);
   const { skip, limit, page } = pagination;

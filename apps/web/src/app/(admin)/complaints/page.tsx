@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useMemo, Suspense } from 'react';
+import { useState, useCallback, useMemo, useRef, Suspense } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
@@ -8,7 +8,6 @@ import {
   Columns3,
   Loader2,
   MessageSquareWarning,
-  Download,
   Search,
   AlertCircle,
   Clock,
@@ -16,12 +15,18 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { DataTable } from '@/components/ui/DataTable';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -153,15 +158,6 @@ const STATUS_OPTIONS = [
 const STATUS_FILTERS = STATUS_OPTIONS.map((option) => option.value).filter((v) => v !== '');
 const CATEGORY_FILTERS = CATEGORY_OPTIONS.map((option) => option.value).filter((v) => v !== '');
 const PRIORITY_FILTERS = PRIORITY_OPTIONS.map((option) => option.value).filter((v) => v !== '');
-
-function sanitizeCSVValue(val: unknown): string {
-  if (val === null || val === undefined) return '""';
-  let str = String(val);
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  return `"${str.replace(/"/g, '""')}"`;
-}
 
 // ── Kanban Sub-Components ───────────────────────────────
 
@@ -316,6 +312,7 @@ function ComplaintsContent() {
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [densityOpen, setDensityOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
   // Mutation (delete/export/quick-resolve) failures; list failures come from the queries.
   const [error, setError] = useState('');
   // Outcome of the last write, as reported by the office.
@@ -435,76 +432,42 @@ function ComplaintsContent() {
     ),
   );
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   const handleExportCSV = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setIsExporting(true);
     setError('');
     try {
-      const params = new URLSearchParams();
-      params.set('limit', '500');
-      if (searchFilter.trim()) params.set('search', searchFilter.trim());
-      if (statusFilter) params.set('status', statusFilter);
-      if (categoryFilter) params.set('category', categoryFilter);
-      if (priorityFilter) params.set('priority', priorityFilter);
+      const exportParams = new URLSearchParams();
+      if (searchFilter.trim()) exportParams.set('search', searchFilter.trim());
+      if (statusFilter) exportParams.set('status', statusFilter);
+      if (categoryFilter) exportParams.set('category', categoryFilter);
+      if (priorityFilter) exportParams.set('priority', priorityFilter);
+      if (fromDate) exportParams.set('fromDate', fromDate);
+      if (toDate) exportParams.set('toDate', toDate);
 
-      const res = await api.get(`complaints?${params.toString()}`).json<{
-        success: boolean;
-        data: ComplaintRow[];
-      }>();
+      const result = await downloadCsvExport({
+        resource: 'complaints',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const rows = res.data ?? [];
-      const headers = [
-        'ID',
-        'Title',
-        'Tenant',
-        'Room',
-        'Bed',
-        'Floor',
-        'Category',
-        'Priority',
-        'Status',
-        'Admin Notes',
-        'Created At',
-        'Resolved At',
-      ];
-
-      const csvLines = [
-        headers.map(sanitizeCSVValue).join(','),
-        ...rows.map((row) =>
-          [
-            row._id,
-            row.title,
-            row.tenant?.user?.name ?? '',
-            row.tenant?.room?.roomNumber ?? '',
-            row.tenant?.bedId ?? '',
-            row.tenant?.room?.floor?.label ?? '',
-            row.category,
-            row.priority,
-            row.status,
-            row.adminNotes ?? '',
-            row.createdAt,
-            row.resolvedAt ?? '',
-          ]
-            .map(sanitizeCSVValue)
-            .join(','),
-        ),
-      ];
-
-      const csvContent = csvLines.join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute(
-        'download',
-        `complaints-export-${new Date().toISOString().slice(0, 10)}.csv`,
-      );
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      setWriteResult(formatExportResultMessage(result, 'complaints'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setIsExporting(false);
     }
   };
@@ -762,15 +725,12 @@ function ComplaintsContent() {
               </button>
             </div>
 
-            <Button
-              variant="outline"
-              onClick={handleExportCSV}
-              loading={isExporting}
-              aria-label="Export complaints as CSV"
-            >
-              <Download className="mr-1.5 h-4 w-4" />
-              Export CSV
-            </Button>
+            <ExportCsvButton
+              exporting={isExporting}
+              onExport={() => void handleExportCSV()}
+              onCancel={handleCancelExport}
+              size="md"
+            />
 
             <Button
               onClick={() => router.push('/complaints/new')}

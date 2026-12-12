@@ -1,7 +1,7 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { Suspense, useMemo } from 'react';
+import { Suspense, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -9,7 +9,6 @@ import {
   ChevronRight,
   ClipboardList,
   Cookie,
-  Download,
   Moon,
   Plus,
   Search,
@@ -18,10 +17,18 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { clsx } from 'clsx';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
+import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
+import { toast } from '@/components/ui/Toast';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { FilterChips } from '@/components/ui/FilterChips';
@@ -321,6 +328,8 @@ function MenusContent() {
   // cited and reviewed, and a link that carries a query parameter lands on
   // the same view the sender was looking at.
   const weekState = useUrlState<string>('week', { defaultValue: '' });
+  const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
   const statusState = useUrlState<string>('status', {
     defaultValue: 'all',
     allowed: STATUS_FILTERS,
@@ -485,41 +494,49 @@ function MenusContent() {
       : []),
   ];
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The export of the week in view.
-   *
-   * It writes the days the grid shows, so the file and the screen carry the
-   * same days. The office holds one menu per date (the date is unique), so
-   * there is nothing to page through: the week is the whole set.
+   * Streams the menus for the week in view as CSV in one authenticated request.
    */
-  const handleExportCsv = () => {
-    if (gridDays.length === 0) return;
-    const escapeCsv = (val: unknown) => {
-      let str = String(val ?? '');
-      if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
-      return `"${str.replace(/"/g, '""')}"`;
-    };
-    const headers = ['Date', 'Day', 'State', 'Breakfast', 'Lunch', 'Snacks', 'Dinner', 'Dishes'];
-    const rows = gridDays.map((day) => [
-      escapeCsv(day.date),
-      escapeCsv(weekdayOf(day.date)),
-      escapeCsv(day.label),
-      escapeCsv(day.items.breakfast.map((dish) => dish.name).join('; ')),
-      escapeCsv(day.items.lunch.map((dish) => dish.name).join('; ')),
-      escapeCsv(day.items.snacks.map((dish) => dish.name).join('; ')),
-      escapeCsv(day.items.dinner.map((dish) => dish.name).join('; ')),
-      escapeCsv(day.dishes),
-    ]);
-    const csvContent = [headers.join(','), ...rows.map((row) => row.join(','))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `menus-week-${weekStart}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+  const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setExporting(true);
+    try {
+      const exportParams = new URLSearchParams();
+      exportParams.set('fromDate', weekStart);
+      exportParams.set('toDate', weekEnd);
+      if (search) exportParams.set('search', search);
+
+      const result = await downloadCsvExport({
+        resource: 'menus',
+        profile: 'summary',
+        params: exportParams,
+        fallbackFilename: `menus-week-${weekStart}.csv`,
+        signal: controller.signal,
+      });
+
+      const msg = formatExportResultMessage(result, 'menus');
+      if (result.rowCount === 0 || result.truncated) {
+        toast.info(msg);
+      } else {
+        toast.success(msg);
+      }
+    } catch (err) {
+      if (isExportAbortError(err)) {
+        toast.info('CSV export cancelled.');
+      } else {
+        toast.error((await parseApiError(err)).message);
+      }
+    } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
+      setExporting(false);
+    }
   };
 
   // While the week is on its way the page must not claim the week is empty.
@@ -647,15 +664,14 @@ function MenusContent() {
             />
           </div>
 
-          <Button
-            variant="outline"
-            onClick={handleExportCsv}
+          <ExportCsvButton
+            exporting={exporting}
+            onExport={() => void handleExportCsv()}
+            onCancel={handleCancelExport}
             disabled={gridDays.length === 0}
-            title="Write the days of this week to a CSV file"
-          >
-            <Download className="h-4 w-4" />
-            Export the week
-          </Button>
+            size="md"
+            label="Export the week"
+          />
 
           <FilterChips chips={chips} onClearAll={clearAllFilters} />
         </div>
