@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { shouldRetry } from '@/lib/query';
+import { DocumentTitleSync } from './DocumentTitleSync';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ToastToaster } from '@/components/ui/Toast';
 
@@ -34,6 +35,7 @@ export default function AppProviders({ children }: { children: React.ReactNode }
     <QueryClientProvider client={queryClient}>
       <MotionConfig reducedMotion="user">
         <ErrorBoundary>
+          <DocumentTitleSync />
           <ToastToaster />
           {children}
         </ErrorBoundary>

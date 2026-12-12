@@ -1,17 +1,20 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { clsx } from 'clsx';
 import { motion } from 'motion/react';
 import { ArrowLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { fadeScaleIn } from '@/lib/animations';
+import { formatDocumentTitle, sanitizeDocumentTitle } from '@/lib/route-titles';
 import { Button } from '@/components/ui/Button';
 
 // ── Types ──────────────────────────────────────────────
 
 export interface PageHeaderProps {
   title: string;
+  /** Optional browser title override; pass `false` to disable automatic title sync. */
+  documentTitle?: string | false;
   description?: string;
   backHref?: string;
   action?: React.ReactNode;
@@ -23,6 +26,7 @@ export interface PageHeaderProps {
 
 export function PageHeader({
   title,
+  documentTitle,
   description,
   backHref,
   action,
@@ -30,6 +34,15 @@ export function PageHeader({
   className,
 }: PageHeaderProps) {
   const router = useRouter();
+
+  useEffect(() => {
+    if (documentTitle === false) return;
+    if (document.querySelector('title[data-error-title]')) return;
+    const safeTitle = sanitizeDocumentTitle(documentTitle ?? title);
+    if (safeTitle) {
+      document.title = formatDocumentTitle(safeTitle);
+    }
+  }, [documentTitle, title]);
 
   const handleBack = useCallback(() => {
     if (backHref) {

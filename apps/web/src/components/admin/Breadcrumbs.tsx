@@ -3,79 +3,12 @@
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronRight, Home } from 'lucide-react';
+import { getSegmentLabel } from '@/lib/route-titles';
 
 interface BreadcrumbSegment {
   label: string;
   href: string;
   isLast: boolean;
-}
-
-/**
- * Maps URL path segments to human-readable labels.
- */
-const LABEL_MAP: Record<string, string> = {
-  dashboard: 'Dashboard',
-  tenants: 'Tenants',
-  rooms: 'Rooms',
-  floors: 'Floors',
-  payments: 'Payments',
-  invoices: 'Invoices',
-  electricity: 'Electricity',
-  laundry: 'Laundry',
-  meals: 'Meals',
-  menus: 'Menus',
-  services: 'Services',
-  complaints: 'Complaints',
-  enquiries: 'Enquiries',
-  notices: 'Notices',
-  notifications: 'Notifications',
-  visitors: 'Visitors',
-  guardians: 'Guardians',
-  leaves: 'Leaves',
-  attendance: 'Attendance',
-  assets: 'Assets',
-  export: 'Export',
-  'audit-logs': 'Audit trail',
-  settings: 'Settings',
-  new: 'New',
-  edit: 'Edit',
-};
-
-const MONGO_ID_RE = /^[a-f\d]{24}$/i;
-
-/** Parent resource segment -> short detail label (avoids raw ObjectIds). */
-const DETAIL_LABEL: Record<string, string> = {
-  tenants: 'Tenant',
-  rooms: 'Room',
-  floors: 'Floor',
-  payments: 'Payment',
-  invoices: 'Invoice',
-  electricity: 'Bill',
-  laundry: 'Slot',
-  meals: 'Meal',
-  menus: 'Menu',
-  services: 'Service',
-  complaints: 'Complaint',
-  enquiries: 'Enquiry',
-  notices: 'Notice',
-  notifications: 'Notification',
-  visitors: 'Visitor',
-  guardians: 'Guardian',
-  leaves: 'Leave',
-  attendance: 'Record',
-  assets: 'Asset',
-};
-
-function segmentLabel(segment: string, parentSegment: string | undefined): string {
-  if (LABEL_MAP[segment]) return LABEL_MAP[segment];
-  if (MONGO_ID_RE.test(segment)) {
-    return (parentSegment && DETAIL_LABEL[parentSegment]) || 'Details';
-  }
-  // Title-case kebab segments without dumping raw IDs
-  return segment
-    .split('-')
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
 }
 
 export function Breadcrumbs() {
@@ -88,7 +21,7 @@ export function Breadcrumbs() {
   const breadcrumbs: BreadcrumbSegment[] = segments.map((segment, index) => {
     const href = '/' + segments.slice(0, index + 1).join('/');
     const parent = index > 0 ? segments[index - 1] : undefined;
-    const label = segmentLabel(segment, parent);
+    const label = getSegmentLabel(segment, parent);
     return {
       label,
       href,

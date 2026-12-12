@@ -9,6 +9,8 @@ import { pageStackClass } from '@/lib/field-styles';
 
 export interface FormPageProps {
   title: string;
+  /** Optional browser title override; pass `false` to disable automatic title sync. */
+  documentTitle?: string | false;
   description?: string;
   /** When set (including empty string for browser back), shows back button. */
   backHref?: string;
@@ -52,6 +54,7 @@ const maxWidthMap: Record<NonNullable<FormPageProps['maxWidth']>, string> = {
  */
 export function FormPage({
   title,
+  documentTitle,
   description,
   backHref,
   error,
@@ -105,6 +108,7 @@ export function FormPage({
     <div className={clsx(pageStackClass, 'pb-4 sm:pb-6', widthClass, className)}>
       <PageHeader
         title={title}
+        documentTitle={documentTitle}
         description={description}
         backHref={backHref || undefined}
         action={actions}
