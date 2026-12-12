@@ -1,5 +1,7 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { formatCurrency } from '@/lib/format';
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -130,7 +132,7 @@ interface DashboardStats {
 function monthLabel(month: string): string {
   const [year, monthNumber] = month.split('-').map(Number);
   if (!year || !monthNumber) return month;
-  return new Date(year, monthNumber - 1, 1).toLocaleDateString('en-IN', {
+  return new Date(year, monthNumber - 1, 1).toLocaleDateString(getActiveRegionalProfile().locale, {
     month: 'long',
     year: 'numeric',
   });
@@ -140,14 +142,18 @@ function monthLabel(month: string): string {
 function shortMonth(month: string): string {
   const [year, monthNumber] = month.split('-').map(Number);
   if (!year || !monthNumber) return month;
-  return new Date(year, monthNumber - 1, 1).toLocaleDateString('en-IN', { month: 'long' });
+  return new Date(year, monthNumber - 1, 1).toLocaleDateString(getActiveRegionalProfile().locale, {
+    month: 'long',
+  });
 }
 
 /** The same month as a chart tick: "Oct". */
 function monthTick(month: string): string {
   const [year, monthNumber] = month.split('-').map(Number);
   if (!year || !monthNumber) return month;
-  return new Date(year, monthNumber - 1, 1).toLocaleDateString('en-IN', { month: 'short' });
+  return new Date(year, monthNumber - 1, 1).toLocaleDateString(getActiveRegionalProfile().locale, {
+    month: 'short',
+  });
 }
 
 /** A date as the address bar carries it: YYYY-MM-DD. */
@@ -161,7 +167,7 @@ function isoDate(date: Date): string {
 function formatDate(dateStr: string | null | undefined): string {
   if (dateStr == null) return 'N/A';
   try {
-    return new Date(dateStr).toLocaleDateString('en-IN');
+    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale);
   } catch {
     return dateStr;
   }
@@ -193,7 +199,7 @@ function complaintStatusMeta(status: string): {
 }
 
 function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 /**
@@ -481,7 +487,7 @@ export default function DashboardPage() {
   const workWaiting = pendingVerifications + overdueBills + complaintsToWorkOn + newLeads;
 
   const answeredAt = dataUpdatedAt
-    ? new Date(dataUpdatedAt).toLocaleTimeString('en-IN', {
+    ? new Date(dataUpdatedAt).toLocaleTimeString(getActiveRegionalProfile().locale, {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
@@ -489,7 +495,7 @@ export default function DashboardPage() {
     : '';
   const houseToday = stats?.today ?? '';
   const todayDate = houseToday ? new Date(`${houseToday}T12:00:00`) : mountNow;
-  const todayLabel = todayDate.toLocaleDateString('en-IN', {
+  const todayLabel = todayDate.toLocaleDateString(getActiveRegionalProfile().locale, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -530,7 +536,10 @@ export default function DashboardPage() {
     dinner: day.dinner,
   }));
   const mealChartLabels = stats.mealFeedbackTrend.map((day) =>
-    new Date(day.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+    new Date(day.date).toLocaleDateString(getActiveRegionalProfile().locale, {
+      day: 'numeric',
+      month: 'short',
+    }),
   );
   const hasMealFeedback = stats.mealFeedbackTrend.some(hasRating);
 

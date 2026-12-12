@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tenet_pg_portal/core/config/regional_profile.dart';
 import 'package:tenet_pg_portal/core/models/user.dart';
 import 'package:tenet_pg_portal/core/network/api_exception.dart';
 import 'package:tenet_pg_portal/core/theme/app_theme.dart';
@@ -128,7 +129,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Name required (min 2)'), findsOneWidget);
-    expect(find.text('Valid phone required'), findsOneWidget);
+    expect(find.text(RegionalProfile.active.phoneErrorMessage), findsOneWidget);
     expect(find.text('Purpose required'), findsOneWidget);
     verifyNever(
       () => repo.createVisitor(

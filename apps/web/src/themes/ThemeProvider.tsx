@@ -3,7 +3,8 @@
 import { useEffect, useCallback, useRef } from 'react';
 import { api } from '@/lib/api';
 import { removeCustomStylesFromDOM, applyColorScaleToDOM } from '@/lib/colorScale';
-import type { ThemeSettings } from '@pg/types';
+import { hydrateRegionalFromAppConfig } from '@/lib/regional';
+import type { IPaymentRailConfig, IRegionalProfile, ThemeSettings } from '@pg/types';
 
 const DEFAULT_THEME: ThemeSettings = {
   preset: 'clay',
@@ -97,10 +98,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const loadTheme = useCallback(() => {
     api
       .get('app-config')
-      .json<{ success: boolean; data: { theme?: ThemeSettings } }>()
+      .json<{
+        success: boolean;
+        data: {
+          theme?: ThemeSettings;
+          regional?: Partial<IRegionalProfile>;
+          paymentRail?: Partial<IPaymentRailConfig>;
+        };
+      }>()
       .then((res) => {
         const theme = res.data?.theme ?? DEFAULT_THEME;
         applyTheme(theme);
+        hydrateRegionalFromAppConfig(res.data);
       })
       .catch(() => {
         applyTheme(DEFAULT_THEME);

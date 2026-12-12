@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState, useEffect, useCallback, Suspense } from 'react';
 import {
   Bell,
@@ -387,7 +388,7 @@ function NotificationsContent() {
       header: 'Sent At',
       accessor: (row) => (
         <span className="text-(--color-text-secondary)">
-          {new Date(row.sentAt).toLocaleDateString('en-IN', {
+          {new Date(row.sentAt).toLocaleDateString(getActiveRegionalProfile().locale, {
             day: '2-digit',
             month: 'short',
             year: 'numeric',
@@ -815,7 +816,7 @@ function NotificationsContent() {
                   </span>
                   <span>{targetLabels[row.targetType as TargetFilter] ?? row.targetType}</span>
                   <span>
-                    {new Date(row.sentAt).toLocaleDateString('en-IN', {
+                    {new Date(row.sentAt).toLocaleDateString(getActiveRegionalProfile().locale, {
                       day: '2-digit',
                       month: 'short',
                     })}
