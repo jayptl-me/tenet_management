@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { publicLimiter } from '../middleware/rateLimiter.js';
-import { notFound, badRequest, parseId, parsePagination } from '../lib/routeUtils.js';
+import { notFound, badRequest, parseId, parsePagination, escapeRegex } from '../lib/routeUtils.js';
 import { Enquiry } from '../models/enquiry.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -185,7 +185,7 @@ enquiries.get('/', authGuard, adminOnly, async (c) => {
   }
 
   if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = escapeRegex(search);
     const regex = new RegExp(escaped, 'i');
     filter.$or = [{ name: regex }, { phone: regex }, { email: regex }];
   }
