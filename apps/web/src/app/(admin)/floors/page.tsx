@@ -596,7 +596,7 @@ function FloorsContent() {
 
       {/* What the numbers mean. A floor is read fast, and a number nobody can
           place is a number nobody trusts. */}
-      <PageNotes summary="A floor is deleted only when it is empty of active rooms and of washing machines; the office refuses otherwise and says how many are in the way.">
+      <PageNotes summary="A floor is archived only when it is empty of active rooms and of washing machines; the office refuses otherwise and says how many are in the way.">
         <p>
           Every number in the band is the office&apos;s own count over the whole set of floors it
           reports, not over the rows on screen. The office does not filter floors, so the search and
