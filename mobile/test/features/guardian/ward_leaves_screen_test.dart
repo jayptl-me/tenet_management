@@ -29,7 +29,10 @@ void main() {
   testWidgets('renders loaded leave applications and fallback subtitle', (
     tester,
   ) async {
-    when(() => repo.wardLeaves()).thenAnswer((_) async => [
+    when(() => repo.wardLeaves()).thenAnswer(
+      (_) async => const WardLeavesResult(
+        sharingLevel: 'full',
+        rows: [
           {
             'fromDate': '2026-12-10T00:00:00.000Z',
             'toDate': '2026-12-12T00:00:00.000Z',
@@ -42,7 +45,9 @@ void main() {
             'reason': '',
             'status': 'pending',
           },
-        ]);
+        ],
+      ),
+    );
 
     await tester.pumpWidget(buildSubject());
     await tester.pumpAndSettle();
@@ -53,16 +58,50 @@ void main() {
     expect(find.byType(ListCard), findsNWidgets(2));
   });
 
-  testWidgets('renders empty state when no leave applications exist', (
+  testWidgets('renders server meta message when sharingLevel is hidden', (
     tester,
   ) async {
-    when(() => repo.wardLeaves()).thenAnswer((_) async => []);
+    when(() => repo.wardLeaves()).thenAnswer(
+      (_) async => const WardLeavesResult(
+        rows: [],
+        sharingLevel: 'hidden',
+        message: 'The resident has chosen not to share leave details.',
+      ),
+    );
 
     await tester.pumpWidget(buildSubject());
     await tester.pumpAndSettle();
 
     expect(find.byType(EmptyState), findsOneWidget);
-    expect(find.textContaining('No shared leave applications'), findsOneWidget);
+    expect(
+      find.text('The resident has chosen not to share leave details.'),
+      findsOneWidget,
+    );
+    expect(find.text('No leave applications found for your ward.'), findsNothing);
+  });
+
+  testWidgets('renders distinct empty state when sharing is enabled with zero leaves', (
+    tester,
+  ) async {
+    when(() => repo.wardLeaves()).thenAnswer(
+      (_) async => const WardLeavesResult(
+        rows: [],
+        sharingLevel: 'full',
+      ),
+    );
+
+    await tester.pumpWidget(buildSubject());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EmptyState), findsOneWidget);
+    expect(
+      find.text('No leave applications found for your ward.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('The resident has chosen not to share leave details.'),
+      findsNothing,
+    );
   });
 
   testWidgets('ErrorBanner renders Retry button that reloads wardLeaves', (
@@ -74,14 +113,17 @@ void main() {
       if (calls == 1) {
         throw ApiException(message: 'Unable to load ward leave applications.');
       }
-      return [
-        {
-          'fromDate': '2026-12-10T00:00:00.000Z',
-          'toDate': '2026-12-12T00:00:00.000Z',
-          'reason': 'Home visit',
-          'status': 'approved',
-        },
-      ];
+      return const WardLeavesResult(
+        sharingLevel: 'full',
+        rows: [
+          {
+            'fromDate': '2026-12-10T00:00:00.000Z',
+            'toDate': '2026-12-12T00:00:00.000Z',
+            'reason': 'Home visit',
+            'status': 'approved',
+          },
+        ],
+      );
     });
 
     await tester.pumpWidget(buildSubject());

@@ -120,9 +120,13 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
     final moveIn = tenant?['moveInDate'];
 
     final dues = _ward?['duesSummary'] as Map?;
-    final isClear = dues?['isClear'] == true;
+    final unknownBalanceInvoices =
+        (dues?['unknownBalanceInvoices'] as num?)?.toInt() ?? 0;
     final totalDue = (dues?['totalDue'] as num?) ?? 0;
     final unpaidCount = (dues?['unpaidCount'] as num?) ?? 0;
+    final electricityDues = (dues?['electricityDues'] as num?) ?? 0;
+    final pendingPayments = (dues?['pendingPayments'] as num?)?.toInt() ?? 0;
+    final isClear = dues?['isClear'] == true && unknownBalanceInvoices == 0;
 
     return Scaffold(
       appBar: AppBar(
@@ -318,23 +322,42 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                                   ),
                                 ),
                                 StatusChip(
-                                  label: isClear ? 'Paid' : 'Pending',
+                                  label: unknownBalanceInvoices > 0
+                                      ? 'Balance unavailable'
+                                      : isClear
+                                          ? 'Paid'
+                                          : 'Pending',
                                 ),
                               ],
                             ),
                             const SizedBox(height: 10),
-                            _row('Outstanding balance',
-                                formatMoney(isClear ? 0 : totalDue)),
+                            _row(
+                              'Outstanding balance',
+                              duesTotalText(
+                                isClear ? 0 : totalDue,
+                                unknownBalanceInvoices,
+                              ),
+                            ),
                             _row(
                               'Open invoices',
                               '$unpaidCount invoice${unpaidCount == 1 ? '' : 's'}',
                             ),
+                            if (electricityDues > 0)
+                              _row(
+                                'Electricity dues',
+                                formatMoney(electricityDues),
+                              ),
+                            if (pendingPayments > 0)
+                              _row(
+                                'Pending payments',
+                                '$pendingPayments payment${pendingPayments == 1 ? '' : 's'}',
+                              ),
                             if (dues?['latestMonth'] != null)
                               _row(
                                 'Oldest open cycle',
                                 'since ${formatMonthLabel(dues!['latestMonth'])}',
                               ),
-                            if (!isClear) ...[
+                            if (!isClear || unknownBalanceInvoices > 0) ...[
                               const SizedBox(height: 12),
                               Container(
                                 padding: const EdgeInsets.all(12),
@@ -347,10 +370,14 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                                     Icon(Icons.info_outline,
                                         size: 18,
                                         color: AppTheme.warningBannerColors(context).text),
-                                    SizedBox(width: 8),
+                                    const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
-                                        'Dues can be settled by the resident via UPI QR or at the PG reception.',
+                                        unknownBalanceInvoices > 0
+                                            ? (unknownBalanceInvoices == 1
+                                                ? '1 open invoice has an unavailable balance. Contact the PG office to confirm the exact amount due.'
+                                                : '$unknownBalanceInvoices open invoices have unavailable balances. Contact the PG office to confirm the exact amount due.')
+                                            : 'Dues can be settled by the resident via UPI QR or at the PG reception.',
                                         style: TextStyle(
                                           fontSize: 12,
                                           color: AppTheme.warningBannerColors(context).text,

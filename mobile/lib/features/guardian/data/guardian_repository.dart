@@ -1,5 +1,17 @@
 import '../../../core/network/api_client.dart';
 
+class WardLeavesResult {
+  const WardLeavesResult({
+    required this.rows,
+    this.sharingLevel,
+    this.message,
+  });
+
+  final List<Map<String, dynamic>> rows;
+  final String? sharingLevel;
+  final String? message;
+}
+
 class GuardianRepository {
   GuardianRepository(this._api);
   final ApiClient _api;
@@ -39,25 +51,30 @@ class GuardianRepository {
     return const [];
   }
 
-  Future<List<Map<String, dynamic>>> wardLeaves({int limit = 100}) async {
-    final data = await _api.getJson(
+  Future<WardLeavesResult> wardLeaves({int limit = 100}) async {
+    return _api.getJsonWithMeta(
       'guardians/me/ward/leaves',
       query: {'limit': limit},
-      parse: (d) => d,
+      parse: (data, meta) {
+        List<Map<String, dynamic>> rows = const [];
+        if (data is List) {
+          rows = data
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        } else if (data is Map && data['data'] is List) {
+          rows = (data['data'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        }
+        return WardLeavesResult(
+          rows: rows,
+          sharingLevel: meta['sharingLevel']?.toString(),
+          message: meta['message']?.toString(),
+        );
+      },
     );
-    if (data is List) {
-      return data
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-    }
-    if (data is Map && data['data'] is List) {
-      return (data['data'] as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-    }
-    return const [];
   }
 
   /// Portal notice feed (API resolves ward floor/room for guardians).

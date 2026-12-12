@@ -4,6 +4,7 @@ import { Notification, type INotificationDocument } from '../models/notification
 import { User, type IUserDocument } from '../models/user.js';
 import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
+import { Guardian } from '../models/guardian.js';
 import { publishToNtfy, buildClickUrl } from '../lib/ntfy.js';
 import { broadcast } from '../lib/eventBus.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
@@ -16,9 +17,11 @@ const NotifModel = Notification as any;
 const UserModel = User as any;
 const TenantModel = Tenant as any;
 const RoomModel = Room as any;
+const GuardianModel = Guardian as any;
 
 interface CreateNotificationOptions extends INotificationCreate {
   senderId?: string;
+  includeInactive?: boolean;
 }
 
 export type ListNotificationOptions = {
@@ -33,23 +36,75 @@ export type ListNotificationOptions = {
   status?: 'all' | 'unread';
 };
 
+function dedupeUsers(users: IUserDocument[]): IUserDocument[] {
+  const seen = new Map<string, IUserDocument>();
+  for (const user of users) {
+    const key = String(user._id);
+    if (!seen.has(key)) {
+      seen.set(key, user);
+    }
+  }
+  return Array.from(seen.values());
+}
+
 /**
- * Resolve target user IDs based on targetType and targetIds.
- * F3: targetType `all` is residents only (active users with role tenant).
+ * Resolve target user IDs based on targetType, targetIds, and notification type.
+ * F3: targetType `all` is residents only (active users with role tenant),
+ * except `emergency` broadcasts which also include active linked guardians.
  */
-async function resolveTargetUsers(
+export async function resolveTargetUsers(
   targetType: string,
   targetIds: string[],
+  type?: INotificationType,
+  options?: { includeInactive?: boolean },
 ): Promise<IUserDocument[]> {
   switch (targetType) {
     case 'all': {
       // Product intent: broadcast announcements to residents, not admins/guardians.
-      return UserModel.find({ isActive: true, role: 'tenant' }).select('_id +ntfyTopic').exec();
-    }
-    case 'individual': {
-      return UserModel.find({ _id: { $in: targetIds }, isActive: true })
+      // Emergency broadcasts also alert active guardians linked to active residents.
+      const tenantUsers: IUserDocument[] = await UserModel.find({
+        isActive: true,
+        role: 'tenant',
+      })
         .select('_id +ntfyTopic')
         .exec();
+
+      if (type !== 'emergency') {
+        return dedupeUsers(tenantUsers);
+      }
+
+      const activeTenants = await TenantModel.find({ isActive: true }).select('_id').exec();
+      const activeTenantIds = activeTenants.map((t: any) => t._id);
+      if (activeTenantIds.length === 0) {
+        return dedupeUsers(tenantUsers);
+      }
+
+      const guardians = await GuardianModel.find({
+        tenantId: { $in: activeTenantIds },
+        isActive: true,
+      })
+        .select('userId')
+        .exec();
+      const guardianUserIds = guardians.map((g: any) => g.userId).filter(Boolean);
+      if (guardianUserIds.length === 0) {
+        return dedupeUsers(tenantUsers);
+      }
+
+      const guardianUsers: IUserDocument[] = await UserModel.find({
+        _id: { $in: guardianUserIds },
+        isActive: true,
+      })
+        .select('_id +ntfyTopic')
+        .exec();
+      return dedupeUsers([...tenantUsers, ...guardianUsers]);
+    }
+    case 'individual': {
+      const filter: Record<string, unknown> = { _id: { $in: targetIds } };
+      if (!options?.includeInactive) {
+        filter.isActive = true;
+      }
+      const users: IUserDocument[] = await UserModel.find(filter).select('_id +ntfyTopic').exec();
+      return dedupeUsers(users);
     }
     case 'floor': {
       const rooms = await RoomModel.find({ floorId: { $in: targetIds } })
@@ -57,21 +112,49 @@ async function resolveTargetUsers(
         .exec();
       const roomIds = rooms.map((r: any) => r._id);
       const tenants = await TenantModel.find({ roomId: { $in: roomIds }, isActive: true })
-        .select('userId')
+        .select('_id userId')
         .exec();
-      const userIds = tenants.map((t: any) => t.userId);
-      return UserModel.find({ _id: { $in: userIds }, isActive: true })
+      const userIds: unknown[] = tenants.map((t: any) => t.userId).filter(Boolean);
+      if (type === 'emergency' && tenants.length > 0) {
+        const tenantIds = tenants.map((t: any) => t._id);
+        const guardians = await GuardianModel.find({
+          tenantId: { $in: tenantIds },
+          isActive: true,
+        })
+          .select('userId')
+          .exec();
+        userIds.push(...guardians.map((g: any) => g.userId).filter(Boolean));
+      }
+      const users: IUserDocument[] = await UserModel.find({
+        _id: { $in: userIds },
+        isActive: true,
+      })
         .select('_id +ntfyTopic')
         .exec();
+      return dedupeUsers(users);
     }
     case 'room': {
       const tenants = await TenantModel.find({ roomId: { $in: targetIds }, isActive: true })
-        .select('userId')
+        .select('_id userId')
         .exec();
-      const userIds = tenants.map((t: any) => t.userId);
-      return UserModel.find({ _id: { $in: userIds }, isActive: true })
+      const userIds: unknown[] = tenants.map((t: any) => t.userId).filter(Boolean);
+      if (type === 'emergency' && tenants.length > 0) {
+        const tenantIds = tenants.map((t: any) => t._id);
+        const guardians = await GuardianModel.find({
+          tenantId: { $in: tenantIds },
+          isActive: true,
+        })
+          .select('userId')
+          .exec();
+        userIds.push(...guardians.map((g: any) => g.userId).filter(Boolean));
+      }
+      const users: IUserDocument[] = await UserModel.find({
+        _id: { $in: userIds },
+        isActive: true,
+      })
         .select('_id +ntfyTopic')
         .exec();
+      return dedupeUsers(users);
     }
     default:
       return [];
@@ -84,9 +167,18 @@ async function resolveTargetUsers(
 export async function createNotification(
   options: CreateNotificationOptions,
 ): Promise<INotificationDocument> {
-  const { targetType, targetIds = [], title, body, type, data = {}, sendPush = true } = options;
+  const {
+    targetType,
+    targetIds = [],
+    title,
+    body,
+    type,
+    data = {},
+    sendPush = true,
+    includeInactive = false,
+  } = options;
 
-  const targetUsers = await resolveTargetUsers(targetType, targetIds);
+  const targetUsers = await resolveTargetUsers(targetType, targetIds, type, { includeInactive });
   const recipientIds = targetUsers.map((u) => u._id);
 
   const doc = await NotifModel.create({

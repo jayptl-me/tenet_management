@@ -28,6 +28,7 @@ import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Enquiry } from '../models/enquiry.js';
 import { AuditLog } from '../models/auditLog.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
+import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
@@ -819,6 +820,8 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
   }
 
   const session = await mongoose.startSession();
+  const deactivatedGuardianUserIds: string[] = [];
+  let checkedOutTenantUserId: string | null = null;
 
   try {
     await session.withTransaction(async () => {
@@ -841,6 +844,8 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
         await room.save({ session });
       }
 
+      checkedOutTenantUserId = tenant.userId ? String(tenant.userId) : null;
+
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (User as any).findByIdAndUpdate(
         String(tenant.userId),
@@ -854,18 +859,57 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
         .session(session)
         .lean();
       for (const g of guardians) {
-        const gUserId = (g as { userId?: unknown }).userId;
-        await Guardian.findByIdAndUpdate(
-          (g as { _id?: unknown })._id as string,
-          { isActive: false },
-          { session },
-        );
+        const gDoc = g as { _id?: unknown; userId?: unknown; isActive?: boolean };
+        const gUserId = gDoc.userId;
+        if (gUserId && gDoc.isActive !== false) {
+          deactivatedGuardianUserIds.push(String(gUserId));
+        }
+        await Guardian.findByIdAndUpdate(gDoc._id as string, { isActive: false }, { session });
         if (gUserId) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           await (User as any).findByIdAndUpdate(String(gUserId), { isActive: false }, { session });
         }
       }
     });
+
+    // Notify deactivated guardians and resident (outside transaction — best-effort)
+    if (deactivatedGuardianUserIds.length > 0) {
+      try {
+        await createNotification({
+          targetType: 'individual',
+          targetIds: deactivatedGuardianUserIds,
+          includeInactive: true,
+          title: 'Guardian access ended',
+          body: 'Your guardian portal access has ended because the resident has checked out.',
+          type: 'service_update',
+          data: { tenantId: id, reason: 'tenant_checkout' },
+        });
+      } catch (notifErr) {
+        logger.error(
+          { err: notifErr, tenantId: id },
+          'Failed to notify guardians of checkout deactivation',
+        );
+      }
+
+      if (checkedOutTenantUserId) {
+        try {
+          await createNotification({
+            targetType: 'individual',
+            targetIds: [checkedOutTenantUserId],
+            includeInactive: true,
+            title: 'Guardian access ended',
+            body: 'Linked guardian portal access was deactivated as part of your checkout.',
+            type: 'service_update',
+            data: { tenantId: id, reason: 'tenant_checkout' },
+          });
+        } catch (notifErr) {
+          logger.error(
+            { err: notifErr, tenantId: id },
+            'Failed to notify resident of guardian checkout deactivation',
+          );
+        }
+      }
+    }
 
     // Write audit log for tenant checkout (outside transaction — best-effort)
     try {
@@ -2154,7 +2198,7 @@ router.get('/:id/invoices', authGuard, async (c) => {
  * the settled sum per invoice come from the shared money helper, the same
  * helper the invoice list, the payment routes and the checkout guard use.
  */
-async function buildDuesSummary(tenant: Record<string, unknown>) {
+export async function buildDuesSummary(tenant: Record<string, unknown>) {
   const tenantId = String(tenant._id ?? '');
   const depositHeld = (tenant.depositPaid as number) ?? 0;
   // A checked-out tenant owes nothing: the stay is closed.
