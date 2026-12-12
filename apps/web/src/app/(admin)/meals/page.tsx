@@ -1,26 +1,24 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Plus,
-  Utensils,
-  Download,
-  Search,
-  MessageSquare,
-  Check,
-  TriangleAlert,
-} from 'lucide-react';
+import { Plus, Utensils, Search, MessageSquare, Check, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
@@ -182,16 +180,6 @@ function residentMessage(mealType: string, day: string, next: 'acknowledged' | '
     : `We have read your feedback about the ${mealType} on ${day}.`;
 }
 
-/** A CSV cell: no formula, no line break, no unescaped quote. */
-function csvCell(value: unknown): string {
-  if (value === null || value === undefined) return '""';
-  let str = String(value);
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  return `"${str.replace(/"/g, '""')}"`;
-}
-
 // ── Page ───────────────────────────────────────────────────────────────
 
 function MealsContent() {
@@ -222,6 +210,7 @@ function MealsContent() {
   const [deleteTarget, setDeleteTarget] = useState<MealFeedbackRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   /** The filters of the ledger, in one place, so every read sends the same set. */
   const filters = useMemo(
@@ -421,83 +410,37 @@ function MealsContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 rows (apps/api/src/lib/routeUtils.ts:16), so
-   * the export walks the pages of the filtered set instead of asking for one
-   * big page that silently arrives truncated. The filters of the view travel
-   * with it, and the operator is told how many ratings the office reported
-   * and how many the file carries.
+   * Streams the filtered meal feedback ratings as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      const exported: MealFeedbackRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = new URLSearchParams(filterParams.toString());
-        params.set('page', String(exportPage));
-        params.set('limit', '100');
-        const res = await api.get(`meals/feedback?${params.toString()}`).json<MealsListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        exported.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        exportPage += 1;
-      }
+      const result = await downloadCsvExport({
+        resource: 'meals',
+        profile: 'summary',
+        params: filterParams,
+        signal: controller.signal,
+      });
 
-      if (exported.length === 0) {
-        setWriteResult('Nothing to export: the office reports no rating for these filters.');
-        return;
-      }
-
-      const headers = [
-        'Resident',
-        'Room',
-        'Bed',
-        'Meal',
-        'Day of the meal',
-        'Rating',
-        'Status',
-        'Categories',
-        'Comment',
-        'First recorded',
-      ];
-      const exportRows = exported.map((row) => [
-        csvCell(row.tenant?.user?.name ?? ''),
-        csvCell(row.tenant?.room?.roomNumber ?? ''),
-        csvCell(row.tenant?.bedId ?? ''),
-        csvCell(row.mealType),
-        csvCell(row.date ?? ''),
-        csvCell(row.rating),
-        csvCell(row.status),
-        csvCell((row.categories ?? []).join(', ')),
-        csvCell(row.comment ?? ''),
-        csvCell(row.createdAt ?? ''),
-      ]);
-      const csvContent = [headers.join(','), ...exportRows.map((r) => r.join(','))].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `meal-feedback-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        exported.length < reportedTotal
-          ? `Export written with ${exported.length} of ${reportedTotal} ratings: the export stops at the last page the office returns, so the file is short of the whole set.`
-          : `Export written with all ${exported.length} ratings the office reports for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'ratings'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -736,15 +679,13 @@ function MealsContent() {
         description="What the residents said about the food, and what the office has done about it"
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => void handleExportCsv()}
-              disabled={exporting || rows.length === 0}
-              loading={exporting}
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
+            <ExportCsvButton
+              exporting={exporting}
+              onExport={() => void handleExportCsv()}
+              onCancel={handleCancelExport}
+              disabled={rows.length === 0}
+              size="md"
+            />
             <Button onClick={() => router.push('/meals/new')}>
               <Plus className="h-4 w-4" />
               Record a rating
@@ -770,6 +711,7 @@ function MealsContent() {
           chrome. */}
       <PageBand metrics={bandMetrics}>
         <StatusTabs
+          panelId="meals-list-panel"
           tabs={STATUS_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -877,133 +819,136 @@ function MealsContent() {
         </div>
       </PageBand>
 
-      <DataTable
-        columns={columns}
-        data={rows}
-        keyExtractor={(row: MealFeedbackRow) => row._id}
-        isLoading={isLoading}
-        onRowClick={(row) => router.push(`/meals/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: (p) => setPage(p),
-          onPerPageChange: (pp) => {
-            setPerPage(pp);
-            setPage(1);
-          },
-        }}
-        emptyState={
-          // The empty state answers the question the operator asked. An empty
-          // filter is not the same as an empty ledger, and a failed read is neither.
-          errorMessage(queryError) ? null : filtersActive ? (
-            <EmptyState
-              icon={<Utensils className="h-10 w-10" />}
-              title="No rating in this view"
-              description="The office reports no rating for the filters above. The filters live in the address bar, so this view is a link."
-              action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-            />
-          ) : (
-            <EmptyState
-              icon={<Utensils className="h-10 w-10" />}
-              title="No meal feedback yet"
-              description="Residents rate their meals in the portal and the rating lands here. The office can also record a rating on a resident's behalf: the office keeps one record per resident, day and meal."
-              action={{ label: 'Record a rating', onClick: () => router.push('/meals/new') }}
-            />
-          )
-        }
-        mobileCardRenderer={(row) => (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <Link
-                href={row.tenant?._id ? `/tenants/${row.tenant._id}` : `/meals/${row._id}`}
-                onClick={(e) => e.stopPropagation()}
-                className="text-sm font-semibold text-(--color-brand-600) hover:underline"
-              >
-                {residentName(row)}
-              </Link>
-              <StatusBadge
-                variant={statusToVariant(row.status)}
-                label={STATUS_LABELS[row.status] ?? row.status}
-                size="xs"
+      <div id="meals-list-panel" role="tabpanel" className="space-y-4">
+        <DataTable
+          columns={columns}
+          data={rows}
+          keyExtractor={(row: MealFeedbackRow) => row._id}
+          isLoading={isLoading}
+          onRowClick={(row) => router.push(`/meals/${row._id}`)}
+          pagination={{
+            page,
+            perPage,
+            total,
+            onPageChange: (p) => setPage(p),
+            onPerPageChange: (pp) => {
+              setPerPage(pp);
+              setPage(1);
+            },
+          }}
+          emptyState={
+            // The empty state answers the question the operator asked. An empty
+            // filter is not the same as an empty ledger, and a failed read is neither.
+            errorMessage(queryError) ? null : filtersActive ? (
+              <EmptyState
+                icon={<Utensils className="h-10 w-10" />}
+                title="No rating in this view"
+                description="The office reports no rating for the filters above. The filters live in the address bar, so this view is a link."
+                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
               />
-            </div>
-            <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
-              <span className="capitalize">{MEAL_LABELS[row.mealType] ?? row.mealType}</span>
-              <span>{formatDay(row.date)}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <StarRating value={row.rating} readonly size="sm" />
-              <span className="text-2xs text-(--color-text-muted)">{row.rating}/5</span>
-            </div>
-            {row.comment && row.comment.trim() !== '' && (
-              <p className="text-2xs line-clamp-2 font-medium text-(--color-text-secondary)">
-                {row.comment}
-              </p>
-            )}
-            <div className="flex items-center gap-1 pt-1">
-              <TableActions
-                onView={() => router.push(`/meals/${row._id}`)}
-                onEdit={() => router.push(`/meals/${row._id}/edit`)}
-                onDelete={() => setDeleteTarget(row)}
-                deleteLabel="Archive"
-                extra={[
-                  ...(row.status === 'submitted'
-                    ? [
-                        {
-                          label: 'Acknowledge it',
-                          icon: <MessageSquare className="h-3.5 w-3.5" />,
-                          disabled: writingId === row._id,
-                          onClick: () => void handleStatus(row, 'acknowledged'),
-                        },
-                      ]
-                    : []),
-                  ...(row.status !== 'actioned'
-                    ? [
-                        {
-                          label: 'Mark it actioned',
-                          icon: <Check className="h-3.5 w-3.5" />,
-                          disabled: writingId === row._id,
-                          onClick: () => void handleStatus(row, 'actioned'),
-                        },
-                      ]
-                    : []),
-                ]}
+            ) : (
+              <EmptyState
+                icon={<Utensils className="h-10 w-10" />}
+                title="No meal feedback yet"
+                description="Residents rate their meals in the portal and the rating lands here. The office can also record a rating on a resident's behalf: the office keeps one record per resident, day and meal."
+                action={{ label: 'Record a rating', onClick: () => router.push('/meals/new') }}
               />
+            )
+          }
+          mobileCardRenderer={(row) => (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Link
+                  href={row.tenant?._id ? `/tenants/${row.tenant._id}` : `/meals/${row._id}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                >
+                  {residentName(row)}
+                </Link>
+                <StatusBadge
+                  variant={statusToVariant(row.status)}
+                  label={STATUS_LABELS[row.status] ?? row.status}
+                  size="xs"
+                />
+              </div>
+              <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
+                <span className="capitalize">{MEAL_LABELS[row.mealType] ?? row.mealType}</span>
+                <span>{formatDay(row.date)}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <StarRating value={row.rating} readonly size="sm" />
+                <span className="text-2xs text-(--color-text-muted)">{row.rating}/5</span>
+              </div>
+              {row.comment && row.comment.trim() !== '' && (
+                <p className="text-2xs line-clamp-2 font-medium text-(--color-text-secondary)">
+                  {row.comment}
+                </p>
+              )}
+              <div className="flex items-center gap-1 pt-1">
+                <TableActions
+                  onView={() => router.push(`/meals/${row._id}`)}
+                  onEdit={() => router.push(`/meals/${row._id}/edit`)}
+                  onDelete={() => setDeleteTarget(row)}
+                  deleteLabel="Archive"
+                  extra={[
+                    ...(row.status === 'submitted'
+                      ? [
+                          {
+                            label: 'Acknowledge it',
+                            icon: <MessageSquare className="h-3.5 w-3.5" />,
+                            disabled: writingId === row._id,
+                            onClick: () => void handleStatus(row, 'acknowledged'),
+                          },
+                        ]
+                      : []),
+                    ...(row.status !== 'actioned'
+                      ? [
+                          {
+                            label: 'Mark it actioned',
+                            icon: <Check className="h-3.5 w-3.5" />,
+                            disabled: writingId === row._id,
+                            onClick: () => void handleStatus(row, 'actioned'),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </div>
             </div>
-          </div>
-        )}
-      />
+          )}
+        />
 
-      {/* What the columns, the filters and the numbers mean. A rating is read
+        {/* What the columns, the filters and the numbers mean. A rating is read
           fast, and a number nobody can place is a number nobody trusts. */}
-      <PageNotes summary='The record carries no stamp for the moment it was answered, so "how long has this waited" is not a number this page can show.'>
-        <p>
-          Every rating in the band is the office&apos;s own average for that meal service of the day
-          in view, with the number of residents who rated it. The day in view is the day filter, or
-          the most recent day the office reports when the operator has not picked one. The office
-          groups the ratings of a day and a service and averages them; this page never averages
-          anything again. The counts behind the tabs and the number waiting to be read are the
-          office&apos;s counts for the same filters the table shows, whatever their state.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Submitted</strong> means the office has
-          not answered yet. <strong className="text-(--color-text-secondary)">Acknowledged</strong>{' '}
-          means the office has read it and the resident was told it was read.{' '}
-          <strong className="text-(--color-text-secondary)">Actioned</strong> means the kitchen did
-          something about it and the resident was told that too. A rating the resident leaves again
-          goes back to submitted and returns to the queue.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">The search</strong> matches the name of
-          the resident, not the comment and not the room. The filters and the sort live in the
-          address bar, so a view of this ledger is a link that can be shared and cited.
-        </p>
-        <p>
-          <TriangleAlert className="mr-1 inline h-3 w-3" />
-          The record carries the day of the meal and the day it was first written.
-        </p>
-      </PageNotes>
+        <PageNotes summary='The record carries no stamp for the moment it was answered, so "how long has this waited" is not a number this page can show.'>
+          <p>
+            Every rating in the band is the office&apos;s own average for that meal service of the
+            day in view, with the number of residents who rated it. The day in view is the day
+            filter, or the most recent day the office reports when the operator has not picked one.
+            The office groups the ratings of a day and a service and averages them; this page never
+            averages anything again. The counts behind the tabs and the number waiting to be read
+            are the office&apos;s counts for the same filters the table shows, whatever their state.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Submitted</strong> means the office
+            has not answered yet.{' '}
+            <strong className="text-(--color-text-secondary)">Acknowledged</strong> means the office
+            has read it and the resident was told it was read.{' '}
+            <strong className="text-(--color-text-secondary)">Actioned</strong> means the kitchen
+            did something about it and the resident was told that too. A rating the resident leaves
+            again goes back to submitted and returns to the queue.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">The search</strong> matches the name
+            of the resident, not the comment and not the room. The filters and the sort live in the
+            address bar, so a view of this ledger is a link that can be shared and cited.
+          </p>
+          <p>
+            <TriangleAlert className="mr-1 inline h-3 w-3" />
+            The record carries the day of the meal and the day it was first written.
+          </p>
+        </PageNotes>
+      </div>
 
       <ConfirmModal
         open={!!deleteTarget}

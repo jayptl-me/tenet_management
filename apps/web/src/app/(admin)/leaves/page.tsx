@@ -1,17 +1,22 @@
 'use client';
 
-import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Ban, CalendarClock, Check, Download, Plus, Search, X } from 'lucide-react';
+import { Ban, CalendarClock, Check, Plus, Search, X } from 'lucide-react';
 import { api } from '@/lib/api';
-import { sanitizeCSVValue } from '@/lib/csv';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
@@ -417,6 +422,7 @@ function LeavesContent() {
   const [deleteTarget, setDeleteTarget] = useState<LeaveRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   /** The queue is the work; the other tabs are the ledger of what was decided. */
   const isQueue = statusFilter === 'pending';
@@ -583,91 +589,40 @@ function LeavesContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 rows, so the export walks the pages of the
-   * filtered set instead of asking for one big page that silently arrives
-   * truncated. The operator is told how many leaves the office reports and how
-   * many the file carries.
+   * Streams the filtered leaves ledger as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      const exported: LeaveRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = new URLSearchParams(baseParams.toString());
-        if (statusFilter !== 'all') params.set('status', statusFilter);
-        params.set('page', String(exportPage));
-        params.set('limit', '100');
-        const res = await api.get(`leaves?${params.toString()}`).json<LeavesListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        exported.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        exportPage += 1;
-      }
+      const exportParams = new URLSearchParams(baseParams.toString());
+      if (statusFilter !== 'all') exportParams.set('status', statusFilter);
 
-      if (exported.length === 0) {
-        setWriteResult('Nothing to export: the office reports no leave for these filters.');
-        return;
-      }
+      const result = await downloadCsvExport({
+        resource: 'leaves',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const headers = [
-        'Resident',
-        'Room',
-        'Bed',
-        'Floor',
-        'From',
-        'To',
-        'Days',
-        'Reason',
-        'Status',
-        'Decided by',
-        'Office notes',
-        'Applied at',
-      ];
-      const rowsCsv = exported.map((row) =>
-        [
-          residentName(row),
-          row.tenant?.room?.roomNumber ?? '',
-          row.tenant?.bedId ?? '',
-          row.tenant?.room?.floor?.label ?? '',
-          fromOf(row),
-          toOf(row),
-          inclusiveDays(fromOf(row), toOf(row)),
-          row.reason ?? '',
-          row.status ?? '',
-          row.approvedByName ?? '',
-          row.adminNotes ?? '',
-          row.createdAt ?? '',
-        ]
-          .map(sanitizeCSVValue)
-          .join(','),
-      );
-      const csvContent = [headers.map(sanitizeCSVValue).join(','), ...rowsCsv].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `leaves-export-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        exported.length < reportedTotal
-          ? `Export written with ${exported.length} of ${reportedTotal} leaves: the export stops at the last page the office returns, so the file is short of the whole set.`
-          : `Export written with all ${exported.length} leaves the office reports for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'leaves'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -829,15 +784,12 @@ function LeavesContent() {
         description="Whose absence is waiting for an answer, and what the answer writes on the attendance board"
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              loading={exporting}
-              disabled={exporting}
-              onClick={() => void handleExportCsv()}
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
+            <ExportCsvButton
+              exporting={exporting}
+              onExport={() => void handleExportCsv()}
+              onCancel={handleCancelExport}
+              size="md"
+            />
             <Button onClick={() => router.push('/leaves/new')}>
               <Plus className="h-4 w-4" />
               New Leave
@@ -892,6 +844,7 @@ function LeavesContent() {
         ]}
       >
         <StatusTabs
+          panelId="leaves-list-panel"
           tabs={STATUS_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -955,140 +908,144 @@ function LeavesContent() {
         </div>
       </PageBand>
 
-      {isQueue ? (
-        <div className="space-y-3">
-          {isPendingLoading ? (
-            <p className="text-xs font-semibold text-(--color-text-muted)">Loading the queue...</p>
-          ) : pendingError ? null : rows.length === 0 ? (
-            filtersActive ? (
-              <EmptyState
-                icon={<CalendarClock className="h-10 w-10" />}
-                title="No request is waiting under these filters"
-                description="The office reports no pending leave for the filters above."
-                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-              />
+      <div id="leaves-list-panel" role="tabpanel" className="space-y-4">
+        {isQueue ? (
+          <div className="space-y-3">
+            {isPendingLoading ? (
+              <p className="text-xs font-semibold text-(--color-text-muted)">
+                Loading the queue...
+              </p>
+            ) : pendingError ? null : rows.length === 0 ? (
+              filtersActive ? (
+                <EmptyState
+                  icon={<CalendarClock className="h-10 w-10" />}
+                  title="No request is waiting under these filters"
+                  description="The office reports no pending leave for the filters above."
+                  action={{ label: 'Clear the filters', onClick: clearAllFilters }}
+                />
+              ) : (
+                <EmptyState
+                  icon={<CalendarClock className="h-10 w-10" />}
+                  title="Nothing is waiting for an answer"
+                  description="Every request the residents filed has been decided. Record a leave for a resident, or read the decided ones on the other tabs."
+                  action={{ label: 'Record a leave', onClick: () => router.push('/leaves/new') }}
+                />
+              )
             ) : (
-              <EmptyState
-                icon={<CalendarClock className="h-10 w-10" />}
-                title="Nothing is waiting for an answer"
-                description="Every request the residents filed has been decided. Record a leave for a resident, or read the decided ones on the other tabs."
-                action={{ label: 'Record a leave', onClick: () => router.push('/leaves/new') }}
-              />
-            )
-          ) : (
-            <>
-              {pendingTotal > rows.length && (
-                <p className="text-2xs font-medium text-(--color-text-secondary)">
-                  The queue shows the first {rows.length} of the {pendingTotal} pending requests the
-                  office reports for these filters: the office serves at most {QUEUE_LIMIT} rows in
-                  one page.
-                </p>
-              )}
-              {rows.map((row) => (
-                <LeaveQueueCard key={row._id} leave={row} onDecided={handleDecided} />
-              ))}
-            </>
-          )}
-        </div>
-      ) : (
-        <DataTable
-          columns={columns}
-          data={rows}
-          keyExtractor={(row: LeaveRow) => row._id}
-          isLoading={isLoading}
-          onRowClick={(row) => router.push(`/leaves/${row._id}`)}
-          pagination={{
-            page,
-            perPage,
-            total,
-            onPageChange: setPage,
-            onPerPageChange: (pp) => {
-              setPerPage(pp);
-              setPage(1);
-            },
-          }}
-          emptyState={
-            queryError ? null : filtersActive ? (
-              <EmptyState
-                icon={<CalendarClock className="h-10 w-10" />}
-                title="No leave matches these filters"
-                description="The office reports no leave for the filters above."
-                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-              />
-            ) : (
-              <EmptyState
-                icon={<CalendarClock className="h-10 w-10" />}
-                title="No leave on record"
-                description="Record the first leave: the request waits for a decision and the answer marks the days on the attendance board."
-                action={{ label: 'Record a leave', onClick: () => router.push('/leaves/new') }}
-              />
-            )
-          }
-          mobileCardRenderer={(row) => (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                {row.tenant?._id ? (
-                  <Link
-                    href={`/tenants/${row.tenant._id}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="text-sm font-semibold text-(--color-brand-600) hover:underline"
-                  >
-                    {residentName(row)}
-                  </Link>
-                ) : (
-                  <span className="text-sm font-semibold text-(--color-text-primary)">
-                    {residentName(row)}
-                  </span>
+              <>
+                {pendingTotal > rows.length && (
+                  <p className="text-2xs font-medium text-(--color-text-secondary)">
+                    The queue shows the first {rows.length} of the {pendingTotal} pending requests
+                    the office reports for these filters: the office serves at most {QUEUE_LIMIT}{' '}
+                    rows in one page.
+                  </p>
                 )}
-                <StatusBadge
-                  variant={statusToVariant(row.status)}
-                  label={row.status?.replace(/_/g, ' ') ?? 'Unknown'}
+                {rows.map((row) => (
+                  <LeaveQueueCard key={row._id} leave={row} onDecided={handleDecided} />
+                ))}
+              </>
+            )}
+          </div>
+        ) : (
+          <DataTable
+            columns={columns}
+            data={rows}
+            keyExtractor={(row: LeaveRow) => row._id}
+            isLoading={isLoading}
+            onRowClick={(row) => router.push(`/leaves/${row._id}`)}
+            pagination={{
+              page,
+              perPage,
+              total,
+              onPageChange: setPage,
+              onPerPageChange: (pp) => {
+                setPerPage(pp);
+                setPage(1);
+              },
+            }}
+            emptyState={
+              queryError ? null : filtersActive ? (
+                <EmptyState
+                  icon={<CalendarClock className="h-10 w-10" />}
+                  title="No leave matches these filters"
+                  description="The office reports no leave for the filters above."
+                  action={{ label: 'Clear the filters', onClick: clearAllFilters }}
                 />
-              </div>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-(--color-text-muted)">
-                <span>
-                  {formatDate(fromOf(row), { fallback: '-' })} -{' '}
-                  {formatDate(toOf(row), { fallback: '-' })}
-                </span>
-                <span>{residentPlace(row)}</span>
-              </div>
-              <div className="flex items-center gap-1 pt-1">
-                <TableActions
-                  onView={() => router.push(`/leaves/${row._id}`)}
-                  onEdit={() => router.push(`/leaves/${row._id}/edit`)}
-                  showDelete={row.status === 'pending' || row.status === 'cancelled'}
-                  onDelete={() => setDeleteTarget(row)}
+              ) : (
+                <EmptyState
+                  icon={<CalendarClock className="h-10 w-10" />}
+                  title="No leave on record"
+                  description="Record the first leave: the request waits for a decision and the answer marks the days on the attendance board."
+                  action={{ label: 'Record a leave', onClick: () => router.push('/leaves/new') }}
                 />
+              )
+            }
+            mobileCardRenderer={(row) => (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  {row.tenant?._id ? (
+                    <Link
+                      href={`/tenants/${row.tenant._id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                    >
+                      {residentName(row)}
+                    </Link>
+                  ) : (
+                    <span className="text-sm font-semibold text-(--color-text-primary)">
+                      {residentName(row)}
+                    </span>
+                  )}
+                  <StatusBadge
+                    variant={statusToVariant(row.status)}
+                    label={row.status?.replace(/_/g, ' ') ?? 'Unknown'}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-xs text-(--color-text-muted)">
+                  <span>
+                    {formatDate(fromOf(row), { fallback: '-' })} -{' '}
+                    {formatDate(toOf(row), { fallback: '-' })}
+                  </span>
+                  <span>{residentPlace(row)}</span>
+                </div>
+                <div className="flex items-center gap-1 pt-1">
+                  <TableActions
+                    onView={() => router.push(`/leaves/${row._id}`)}
+                    onEdit={() => router.push(`/leaves/${row._id}/edit`)}
+                    showDelete={row.status === 'pending' || row.status === 'cancelled'}
+                    onDelete={() => setDeleteTarget(row)}
+                  />
+                </div>
               </div>
-            </div>
-          )}
-        />
-      )}
+            )}
+          />
+        )}
 
-      {/* What the numbers and the columns mean. A day count nobody can place is
+        {/* What the numbers and the columns mean. A day count nobody can place is
           a number nobody trusts. */}
-      <PageNotes summary="The rent is never part of a leave: the monthly bill is raised from the resident's own record, so a leave is not a deduction.">
-        <p>
-          The filters live in the address bar, so this view is a link:{' '}
-          <span className="font-mono">/leaves?status=pending</span> is the queue the office works
-          from.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Waiting for a decision</strong> is the
-          number of pending requests the office reports for these filters. The other tabs carry the
-          same count for their own status, so a tab count is the number of rows you get after
-          clicking it.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Leave days pending</strong> is the
-          number of days those requests cover, counted the way the office counts them: the first day
-          and the last day are both inside the window.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Window</strong> narrows the requests to
-          the ones that overlap the days you pick.
-        </p>
-      </PageNotes>
+        <PageNotes summary="The rent is never part of a leave: the monthly bill is raised from the resident's own record, so a leave is not a deduction.">
+          <p>
+            The filters live in the address bar, so this view is a link:{' '}
+            <span className="font-mono">/leaves?status=pending</span> is the queue the office works
+            from.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Waiting for a decision</strong> is the
+            number of pending requests the office reports for these filters. The other tabs carry
+            the same count for their own status, so a tab count is the number of rows you get after
+            clicking it.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Leave days pending</strong> is the
+            number of days those requests cover, counted the way the office counts them: the first
+            day and the last day are both inside the window.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Window</strong> narrows the requests
+            to the ones that overlap the days you pick.
+          </p>
+        </PageNotes>
+      </div>
 
       <ConfirmModal
         open={!!deleteTarget}

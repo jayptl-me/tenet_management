@@ -1,7 +1,7 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useState, useCallback, useMemo, Suspense } from 'react';
+import { useState, useCallback, useMemo, useRef, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import {
@@ -9,13 +9,17 @@ import {
   Receipt,
   CheckCircle2,
   ShieldCheck,
-  Download,
   ArrowDownRight,
   ArrowUpRight,
   Search,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { formatCurrency, formatMonthLabel, formatCompactCurrency } from '@/lib/format';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
+import { formatMonthLabel, formatCurrency, formatCompactCurrency } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
@@ -28,6 +32,7 @@ import {
 import { toast } from '@/components/ui/Toast';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
@@ -155,12 +160,6 @@ const INVOICES_PREFIX = ['invoices'] as const;
  * while the query is pending, breaking referential stability for useMemo deps. */
 const EMPTY_PAYMENTS: PaymentRow[] = [];
 
-/** The page size the API allows (parsePagination clamps the limit to 100). */
-const EXPORT_PAGE_SIZE = 100;
-
-/** The most rows one export carries. Past this the operator is told, not cut. */
-const MAX_EXPORT_ROWS = 10_000;
-
 const PAYMENTS_LIST_KEY = (
   page: number,
   perPage: number,
@@ -247,6 +246,7 @@ function PaymentsContent() {
   // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
   const [verifyTarget, setVerifyTarget] = useState<VerifyPaymentTarget | null>(null);
   const [verifying, setVerifying] = useState(false);
 
@@ -368,92 +368,40 @@ function PaymentsContent() {
     filters.toDate !== '';
   const countScopeHint = hasFilters ? 'in the filtered set' : 'all payments';
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 rows, so the export walks the pages of the
-   * filtered set instead of asking for one big page that silently arrives
-   * truncated. The filters and the search of the view travel with it, and the
-   * operator is told how many rows the office reported and how many the file
-   * carries.
+   * Streams the filtered payments ledger as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      const rows: PaymentRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = filterParams(filters);
-        if (statusFilter) params.set('status', statusFilter);
-        params.set('page', String(exportPage));
-        params.set('limit', String(EXPORT_PAGE_SIZE));
-        const res = await api.get(`payments?${params.toString()}`).json<PaymentsListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        rows.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        if (rows.length >= MAX_EXPORT_ROWS) break;
-        exportPage += 1;
-      }
+      const exportParams = filterParams(filters);
+      if (statusFilter) exportParams.set('status', statusFilter);
 
-      if (rows.length === 0) {
-        setWriteResult('Nothing to export: the office reports no payment for these filters.');
-        return;
-      }
+      const result = await downloadCsvExport({
+        resource: 'payments',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const headers = [
-        'Tenant',
-        'Room',
-        'Bed',
-        'Amount',
-        'Method',
-        'Type',
-        'Status',
-        'UTR Number',
-        'Invoice',
-        'Date',
-      ];
-      const escapeCsv = (val: unknown) => {
-        let str = String(val ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) {
-          str = `'${str}`;
-        }
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-      const exportRows = rows.map((p) => [
-        escapeCsv(tenantDisplayName(p.tenantId)),
-        escapeCsv(tenantRoomNumber(p.tenantId)),
-        escapeCsv(tenantBedId(p.tenantId) || '—'),
-        escapeCsv(p.amount),
-        escapeCsv(p.method),
-        escapeCsv(p.type),
-        escapeCsv(p.status),
-        escapeCsv(p.utrNumber ?? '—'),
-        escapeCsv(invoiceNumberOf(p) || '—'),
-        escapeCsv(new Date(p.paidAt || p.createdAt).toISOString().slice(0, 10)),
-      ]);
-      const csvContent = [headers.join(','), ...exportRows.map((r) => r.join(','))].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `payments-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        rows.length < reportedTotal
-          ? `Export written with ${rows.length} of ${reportedTotal} payments: the export stops at ${MAX_EXPORT_ROWS} rows, so the file is short of the whole set.`
-          : `Export written with all ${rows.length} payments the office reports for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'payments'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -790,6 +738,7 @@ function PaymentsContent() {
       >
         {/* Status tab strip. The counts are the rows the tab would show. */}
         <StatusTabs
+          panelId="payments-list-panel"
           tabs={STATUS_TABS.map((s) => ({
             key: s.key,
             label: s.label,
@@ -858,180 +807,181 @@ function PaymentsContent() {
             }}
             compact
           />
-          <Button
-            variant="outline"
-            onClick={() => void handleExportCsv()}
-            disabled={exporting || payments.length === 0}
-            loading={exporting}
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
+          <ExportCsvButton
+            exporting={exporting}
+            onExport={() => void handleExportCsv()}
+            onCancel={handleCancelExport}
+            disabled={payments.length === 0}
+            size="md"
+          />
           <FilterChips chips={chips} onClearAll={clearAllFilters} />
         </div>
       </PageBand>
 
-      {queryError ? null : (
-        <DataTable
-          columns={columns}
-          data={payments}
-          keyExtractor={(row) => row._id}
-          isLoading={isLoading}
-          onRowClick={(row) => router.push(`/payments/${row._id}`)}
-          pagination={{
-            page,
-            perPage,
-            total,
-            onPageChange: setPage,
-            onPerPageChange: (pp) => {
-              setPerPage(pp);
-              setPage(1);
-            },
-          }}
-          emptyState={
-            // The empty state answers the question the operator asked. An empty
-            // verification queue is good news and says so; an empty ledger says
-            // what to do next.
-            statusFilter === 'pending_verification' ? (
-              <EmptyState
-                icon={<CheckCircle2 className="h-10 w-10" />}
-                title="The verification queue is empty"
-                description="No payment in this view is waiting for a UTR check."
-                action={{
-                  label: 'Back to the whole ledger',
-                  onClick: () => {
-                    statusState.reset();
-                    setPage(1);
-                  },
-                }}
-              />
-            ) : statusFilter ? (
-              <EmptyState
-                icon={<Receipt className="h-10 w-10" />}
-                title={`No ${statusLabel} payment in this view`}
-                description="The office reports no payment for the filters above."
-                action={{
-                  label: 'Back to the whole ledger',
-                  onClick: () => {
-                    statusState.reset();
-                    setPage(1);
-                  },
-                }}
-              />
-            ) : (
-              <EmptyState
-                icon={<Receipt className="h-10 w-10" />}
-                title="No payments found"
-                description="Record an offline payment or wait for UPI submissions."
-                action={{
-                  label: 'Record Payment',
-                  onClick: () => router.push('/payments/new'),
-                }}
-              />
-            )
-          }
-          mobileCardRenderer={(row) => {
-            const tenantId = tenantIdOf(row.tenantId);
-            const invoiceId = invoiceIdOf(row.invoiceId);
-            const invoiceText = invoiceNumberOf(row);
-            return (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  {tenantId ? (
-                    <Link
-                      href={`/tenants/${tenantId}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="text-sm font-semibold text-(--color-brand-600) hover:underline"
-                    >
-                      {tenantDisplayName(row.tenantId)}
-                    </Link>
-                  ) : (
-                    <span className="text-sm font-semibold text-(--color-text-primary)">
-                      {tenantDisplayName(row.tenantId)}
-                    </span>
-                  )}
-                  <StatusBadge
-                    variant={statusToVariant(row.status)}
-                    label={
-                      row.status === 'cancelled' && (row.voidedAt ?? row.voidedBy ?? row.voidReason)
-                        ? 'reversed'
-                        : row.status
-                          ? row.status.replace(/_/g, ' ')
-                          : 'Unknown'
-                    }
-                  />
-                </div>
-                <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
-                  <span className="font-semibold text-(--color-text-primary)">
-                    {formatCurrency(row.amount)}
-                  </span>
-                  <span className="capitalize">
-                    {row.method ? row.method.replace(/_/g, ' ') : 'N/A'}
-                  </span>
-                  <span>
-                    {new Date(row.paidAt || row.createdAt).toLocaleDateString(
-                      getActiveRegionalProfile().locale,
-                      {
-                        day: '2-digit',
-                        month: 'short',
-                      },
+      <div id="payments-list-panel" role="tabpanel" className="space-y-4">
+        {queryError ? null : (
+          <DataTable
+            columns={columns}
+            data={payments}
+            keyExtractor={(row) => row._id}
+            isLoading={isLoading}
+            onRowClick={(row) => router.push(`/payments/${row._id}`)}
+            pagination={{
+              page,
+              perPage,
+              total,
+              onPageChange: setPage,
+              onPerPageChange: (pp) => {
+                setPerPage(pp);
+                setPage(1);
+              },
+            }}
+            emptyState={
+              // The empty state answers the question the operator asked. An empty
+              // verification queue is good news and says so; an empty ledger says
+              // what to do next.
+              statusFilter === 'pending_verification' ? (
+                <EmptyState
+                  icon={<CheckCircle2 className="h-10 w-10" />}
+                  title="The verification queue is empty"
+                  description="No payment in this view is waiting for a UTR check."
+                  action={{
+                    label: 'Back to the whole ledger',
+                    onClick: () => {
+                      statusState.reset();
+                      setPage(1);
+                    },
+                  }}
+                />
+              ) : statusFilter ? (
+                <EmptyState
+                  icon={<Receipt className="h-10 w-10" />}
+                  title={`No ${statusLabel} payment in this view`}
+                  description="The office reports no payment for the filters above."
+                  action={{
+                    label: 'Back to the whole ledger',
+                    onClick: () => {
+                      statusState.reset();
+                      setPage(1);
+                    },
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  icon={<Receipt className="h-10 w-10" />}
+                  title="No payments found"
+                  description="Record an offline payment or wait for UPI submissions."
+                  action={{
+                    label: 'Record Payment',
+                    onClick: () => router.push('/payments/new'),
+                  }}
+                />
+              )
+            }
+            mobileCardRenderer={(row) => {
+              const tenantId = tenantIdOf(row.tenantId);
+              const invoiceId = invoiceIdOf(row.invoiceId);
+              const invoiceText = invoiceNumberOf(row);
+              return (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    {tenantId ? (
+                      <Link
+                        href={`/tenants/${tenantId}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                      >
+                        {tenantDisplayName(row.tenantId)}
+                      </Link>
+                    ) : (
+                      <span className="text-sm font-semibold text-(--color-text-primary)">
+                        {tenantDisplayName(row.tenantId)}
+                      </span>
                     )}
-                  </span>
-                </div>
-                {row.utrNumber && (
-                  <p className="text-2xs font-mono font-bold text-(--color-brand-700)">
-                    {row.utrNumber}
-                  </p>
-                )}
-                {invoiceId && (
-                  <Link
-                    href={`/invoices/${invoiceId}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="text-2xs block font-mono text-(--color-brand-600) hover:underline"
-                  >
-                    {invoiceText || invoiceId.slice(-6)}
-                  </Link>
-                )}
-                <div className="flex items-center gap-1 pt-1">
-                  <TableActions
-                    onView={() => router.push(`/payments/${row._id}`)}
-                    onEdit={() => router.push(`/payments/${row._id}/edit`)}
-                    showDelete={false}
-                    extra={
-                      row.status === 'pending_verification'
-                        ? [
-                            {
-                              label: 'Verify',
-                              icon: <ShieldCheck className="h-3.5 w-3.5" />,
-                              onClick: () => {
-                                const inv = row.invoiceId;
-                                setVerifyTarget({
-                                  _id: row._id,
-                                  tenantName: tenantDisplayName(row.tenantId),
-                                  roomNumber: tenantRoomNumber(row.tenantId),
-                                  amount: row.amount,
-                                  utrNumber: row.utrNumber,
-                                  screenshotUrl: row.screenshotUrl,
-                                  paidAt: row.paidAt,
-                                  createdAt: row.createdAt,
-                                  status: row.status,
-                                  invoiceNumber:
-                                    inv && typeof inv === 'object'
-                                      ? (inv.invoiceNumber ?? undefined)
-                                      : undefined,
-                                });
+                    <StatusBadge
+                      variant={statusToVariant(row.status)}
+                      label={
+                        row.status === 'cancelled' &&
+                        (row.voidedAt ?? row.voidedBy ?? row.voidReason)
+                          ? 'reversed'
+                          : row.status
+                            ? row.status.replace(/_/g, ' ')
+                            : 'Unknown'
+                      }
+                    />
+                  </div>
+                  <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
+                    <span className="font-semibold text-(--color-text-primary)">
+                      {formatCurrency(row.amount)}
+                    </span>
+                    <span className="capitalize">
+                      {row.method ? row.method.replace(/_/g, ' ') : 'N/A'}
+                    </span>
+                    <span>
+                      {new Date(row.paidAt || row.createdAt).toLocaleDateString(
+                        getActiveRegionalProfile().locale,
+                        {
+                          day: '2-digit',
+                          month: 'short',
+                        },
+                      )}
+                    </span>
+                  </div>
+                  {row.utrNumber && (
+                    <p className="text-2xs font-mono font-bold text-(--color-brand-700)">
+                      {row.utrNumber}
+                    </p>
+                  )}
+                  {invoiceId && (
+                    <Link
+                      href={`/invoices/${invoiceId}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="text-2xs block font-mono text-(--color-brand-600) hover:underline"
+                    >
+                      {invoiceText || invoiceId.slice(-6)}
+                    </Link>
+                  )}
+                  <div className="flex items-center gap-1 pt-1">
+                    <TableActions
+                      onView={() => router.push(`/payments/${row._id}`)}
+                      onEdit={() => router.push(`/payments/${row._id}/edit`)}
+                      showDelete={false}
+                      extra={
+                        row.status === 'pending_verification'
+                          ? [
+                              {
+                                label: 'Verify',
+                                icon: <ShieldCheck className="h-3.5 w-3.5" />,
+                                onClick: () => {
+                                  const inv = row.invoiceId;
+                                  setVerifyTarget({
+                                    _id: row._id,
+                                    tenantName: tenantDisplayName(row.tenantId),
+                                    roomNumber: tenantRoomNumber(row.tenantId),
+                                    amount: row.amount,
+                                    utrNumber: row.utrNumber,
+                                    screenshotUrl: row.screenshotUrl,
+                                    paidAt: row.paidAt,
+                                    createdAt: row.createdAt,
+                                    status: row.status,
+                                    invoiceNumber:
+                                      inv && typeof inv === 'object'
+                                        ? (inv.invoiceNumber ?? undefined)
+                                        : undefined,
+                                  });
+                                },
                               },
-                            },
-                          ]
-                        : undefined
-                    }
-                  />
+                            ]
+                          : undefined
+                      }
+                    />
+                  </div>
                 </div>
-              </div>
-            );
-          }}
-        />
-      )}
+              );
+            }}
+          />
+        )}
+      </div>
 
       <VerifyPaymentModal
         target={verifyTarget}

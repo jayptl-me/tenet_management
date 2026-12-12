@@ -778,12 +778,15 @@ export default function LeaveDetailPage() {
             </DetailCard>
 
             <DetailCard title="The days it covers" icon={<CalendarDays />}>
-              <div className="flex flex-wrap gap-1.5" aria-label="The days of the leave window">
+              <ul
+                className="flex list-none flex-wrap gap-1.5 p-0"
+                aria-label="The days of the leave window"
+              >
                 {windowDays.map((date) => {
                   const record = attendanceRows.find((row) => row.date === date);
                   const checkIn = record?.checkIn ?? record?.checkInTime ?? null;
                   return (
-                    <span
+                    <li
                       key={date}
                       title={
                         record
@@ -796,10 +799,10 @@ export default function LeaveDetailPage() {
                       )}
                     >
                       {formatShort(date)}
-                    </span>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
               <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
                 {attendanceLoading
                   ? 'Reading the attendance rows of the window...'
