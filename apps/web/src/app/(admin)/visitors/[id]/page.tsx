@@ -35,7 +35,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { VisitorLifecycleActions } from '@/components/ui/VisitorLifecycleActions';
 import { StatusStepper } from '@/components/ui/StatusStepper';
 import { VisitorGatePassCard, visitorPassCode } from '@/components/ui/VisitorGatePassCard';
-import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
+import { generateWhatsAppUrl } from '@/lib/whatsapp';
 
 import { formatDateTime } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────

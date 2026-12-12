@@ -18,11 +18,6 @@ function contrastRatio(a: string, b: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
-function token(block: string, name: string): string | null {
-  const match = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block);
-  return match?.[1] ?? null;
-}
-
 function tokenValue(block: string, name: string): string | null {
   const direct = new RegExp(`${name}:\\s*([^;]+);`).exec(block)?.[1]?.trim();
   if (!direct) return null;
