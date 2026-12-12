@@ -150,6 +150,18 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
     );
   }
 
+  const user = await User.findById(payload.sub);
+  if (!user || !user.isActive) {
+    revokeAllUserTokens(payload.sub);
+    return c.json(
+      {
+        success: false,
+        error: { code: 'USER_NOT_FOUND', message: 'User not found or deactivated.' },
+      },
+      401,
+    );
+  }
+
   const result = rotateRefreshToken(payload.sub, payload.jti);
   if ('error' in result && result.error === 'REUSE_DETECTED') {
     revokeAllUserTokens(payload.sub);
@@ -161,17 +173,6 @@ auth.post('/refresh', refreshLimiter, zValidator('json', refreshSchema), async (
           code: 'TOKEN_REUSE_DETECTED',
           message: 'Token reuse detected. All sessions revoked for security.',
         },
-      },
-      401,
-    );
-  }
-
-  const user = await User.findById(payload.sub);
-  if (!user || !user.isActive) {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'USER_NOT_FOUND', message: 'User not found or deactivated.' },
       },
       401,
     );
@@ -368,7 +369,8 @@ auth.post('/reset-password', zValidator('json', resetPasswordSchema), async (c) 
   const user = await User.findOne({
     passwordResetToken: tokenHash,
     passwordResetExpires: { $gt: new Date() },
-  }).select('+passwordResetToken +passwordResetExpires');
+    isActive: true,
+  }).select('+passwordResetToken +passwordResetExpires +loginAttempts +lockedUntil');
 
   if (!user) {
     return c.json(
@@ -386,6 +388,8 @@ auth.post('/reset-password', zValidator('json', resetPasswordSchema), async (c) 
   user.passwordHash = password;
   user.passwordResetToken = undefined;
   user.passwordResetExpires = undefined;
+  user.loginAttempts = 0;
+  user.lockedUntil = null;
   await user.save();
 
   // Revoke all existing sessions for security

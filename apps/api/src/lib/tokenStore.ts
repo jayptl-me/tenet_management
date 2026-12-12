@@ -59,7 +59,7 @@ export function rotateRefreshToken(
   userId: string,
   oldJti: string,
 ): { newJti: string } | { error: 'REUSE_DETECTED' } {
-  if (!tokensByJti.has(oldJti)) {
+  if (!isValidJti(userId, oldJti)) {
     return { error: 'REUSE_DETECTED' };
   }
   removeToken(oldJti);
