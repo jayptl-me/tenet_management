@@ -177,22 +177,20 @@ export function LineChart({
 
   const tickSignature = gridRows.map((row) => formatVal(row.value)).join('|');
 
-  useLayoutEffect(() => {
-    const next = measureSvgAxisGutter(tickSignature.split('|'));
-    setLeftPad((current) => (current === next ? current : next));
-  }, [tickSignature]);
-
   useEffect(() => {
     let cancelled = false;
+    const measureGutter = () => {
+      if (cancelled) return;
+      const next = measureSvgAxisGutter(tickSignature.split('|'));
+      setLeftPad((current) => (current === next ? current : next));
+    };
+    const frameId = requestAnimationFrame(measureGutter);
     if (typeof document.fonts?.ready?.then === 'function') {
-      document.fonts.ready.then(() => {
-        if (cancelled) return;
-        const next = measureSvgAxisGutter(tickSignature.split('|'));
-        setLeftPad((current) => (current === next ? current : next));
-      });
+      document.fonts.ready.then(measureGutter);
     }
     return () => {
       cancelled = true;
+      cancelAnimationFrame(frameId);
     };
   }, [tickSignature]);
 

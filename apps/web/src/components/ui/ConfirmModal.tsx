@@ -54,11 +54,12 @@ export function ConfirmModal({
 }: ConfirmModalProps) {
   const panelRef = useModalFocusTrap<HTMLDivElement>(open);
   const [reason, setReason] = useState('');
-  const reasonMissing = requireReason && reason.trim().length === 0;
-
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) setReason('');
-  }, [open]);
+  }
+  const reasonMissing = requireReason && reason.trim().length === 0;
 
   useEffect(() => {
     if (!open) return;
