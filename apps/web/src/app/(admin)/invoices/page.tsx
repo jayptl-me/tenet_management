@@ -18,6 +18,7 @@ import {
   Receipt,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { sanitizeCSVValue } from '@/lib/csv';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
@@ -161,15 +162,6 @@ function fmtCompact(n: number): string {
   if (n >= 1_00_000) return `₹${(n / 1_00_000).toFixed(1)}L`;
   if (n >= 1_000) return `₹${Math.round(n / 1_000)}K`;
   return `₹${Math.round(n)}`;
-}
-
-function sanitizeCSVValue(val: unknown): string {
-  if (val === null || val === undefined) return '""';
-  let str = String(val);
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  return `"${str.replace(/"/g, '""')}"`;
 }
 
 interface InvoicesListBody {

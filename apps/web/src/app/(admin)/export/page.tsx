@@ -37,6 +37,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { sanitizeCSVValue } from '@/lib/csv';
 import { parseApiError } from '@/lib/errorParser';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -174,20 +175,6 @@ const SENSITIVE_PATTERNS = [
 function isSensitiveKey(key: string): boolean {
   const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
   return SENSITIVE_PATTERNS.some((pat) => normalized.includes(pat));
-}
-
-// RFC-4180 CSV cell value sanitizer with formula injection protection (CWE-1236)
-function sanitizeCSVValue(val: unknown): string {
-  if (val === null || val === undefined) return '""';
-  let str = String(val);
-
-  // Neutralize formula injection in Excel/Sheets if starting with formula triggers
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-
-  const escaped = str.replace(/"/g, '""');
-  return `"${escaped}"`;
 }
 
 // Today's date stamp for export filenames. Module scope keeps the clock read
