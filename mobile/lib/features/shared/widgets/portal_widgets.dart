@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/regional_profile.dart';
 import '../../../core/theme/app_theme.dart';
 
 String humanStatusLabel(Object? value) {
@@ -631,9 +632,7 @@ class SkeletonList extends StatelessWidget {
 }
 
 String formatMoney(num? amount) {
-  final v = amount ?? 0;
-  return NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0)
-      .format(v);
+  return RegionalProfile.active.formatMoney(amount);
 }
 
 /// The headline amount for a dues summary.
@@ -691,6 +690,19 @@ String invoiceMoneyLine(Map<String, dynamic> invoice) {
   }
 
   return month.isEmpty ? money : '${formatMonthLabel(month)} · $money';
+}
+
+Map<String, List<Map<String, dynamic>>> groupAttendanceByMonth(
+  List<Map<String, dynamic>> records,
+) {
+  final map = <String, List<Map<String, dynamic>>>{};
+  for (final r in records) {
+    final d = r['date']?.toString() ?? '';
+    final key = d.length >= 7 ? d.substring(0, 7) : 'unknown';
+    map.putIfAbsent(key, () => []).add(r);
+  }
+  final sortedKeys = map.keys.toList()..sort((a, b) => b.compareTo(a));
+  return {for (final k in sortedKeys) k: map[k]!};
 }
 
 ({Object? checkIn, Object? checkOut}) attendanceDisplayTimes(

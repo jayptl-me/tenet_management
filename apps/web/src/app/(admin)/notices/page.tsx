@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Megaphone, Download } from 'lucide-react';
@@ -277,7 +278,7 @@ export default function NoticesPage() {
                 label={row.pinned ? 'Pinned' : 'Normal'}
               />
               <span>
-                {new Date(row.createdAt).toLocaleDateString('en-IN', {
+                {new Date(row.createdAt).toLocaleDateString(getActiveRegionalProfile().locale, {
                   day: '2-digit',
                   month: 'short',
                   year: 'numeric',

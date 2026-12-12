@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { clsx } from 'clsx';
@@ -72,7 +73,7 @@ export function HeatmapCalendar({
     for (let d = 1; d <= daysInMonth; d++) {
       const dateObj = new Date(year, month, d);
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const formattedDate = dateObj.toLocaleDateString('en-IN', {
+      const formattedDate = dateObj.toLocaleDateString(getActiveRegionalProfile().locale, {
         weekday: 'short',
         month: 'short',
         day: 'numeric',
