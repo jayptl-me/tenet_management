@@ -335,7 +335,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                 const Padding(
                   padding: EdgeInsets.only(left: 4, top: 2),
                   child: Text(
-                    'You are consenting again under the current notice. The date is recorded on the server and the office can see it.',
+                    'You are consenting again under the current notice. The office records the date and keeps it on file.',
                     style: TextStyle(fontSize: 10, color: Colors.black54),
                   ),
                 ),
