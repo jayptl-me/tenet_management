@@ -112,7 +112,6 @@ export default function EditNotificationPage() {
   const currentTarget = useWatch({ control, name: 'targetType' }) ?? 'all';
   const targetIdsRaw = useWatch({ control, name: 'targetIds' }) ?? '';
   const selectedIds = parseTargetIds(targetIdsRaw);
-
   const targetNames =
     currentTarget === 'all' || targetNamesState.target !== currentTarget
       ? {}
