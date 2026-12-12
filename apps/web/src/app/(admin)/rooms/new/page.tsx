@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveCurrencySymbol, formatCurrency } from '@/lib/format';
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
@@ -289,7 +290,7 @@ function NewRoomForm() {
               {...register('sharingType')}
             />
             <Input
-              label="Standard bed rent (₹/mo)"
+              label={`Standard bed rent (${getActiveCurrencySymbol()}/mo)`}
               aria-label="Standard bed rent in Rupees per month"
               type="text"
               inputMode="decimal"
@@ -501,8 +502,9 @@ function NewRoomForm() {
             <li className="flex items-start gap-2">
               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
               <span>
-                A rent below ₹1,000 or above ₹50,000, and a sharing type that is not 2, 3 or 4. The
-                bed count is never a choice: the office builds it from the sharing type.
+                A rent below {formatCurrency(1000)} or above {formatCurrency(50000)}, and a sharing
+                type that is not 2, 3 or 4. The bed count is never a choice: the office builds it
+                from the sharing type.
               </span>
             </li>
           </ul>
