@@ -24,13 +24,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const hasAccessToken = useAuthStore((s) => Boolean(s.accessToken));
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const userRole = useAuthStore((s) => s.user?.role ?? null);
+  const isSessionConfirmed = useAuthStore((s) => s.isSessionConfirmed);
   const setUser = useAuthStore((s) => s.setUser);
   const logout = useAuthStore((s) => s.logout);
   const isHydrating = useAuthStore((s) => s.isHydrating);
   const { theme, toggleMode } = useTheme();
 
   const [commandOpen, setCommandOpen] = useState(false);
-  const [identityConfirmed, setIdentityConfirmed] = useState(false);
   const authHydrated = !isHydrating;
 
   // Auth guard — admin web shell only (tenant/guardian/visitor live in Flutter).
@@ -48,6 +48,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       return;
     }
 
+    if (isSessionConfirmed) return;
     const { user: storedUser, accessToken, refreshToken } = useAuthStore.getState();
     if (!accessToken) {
       router.replace('/login');
@@ -56,7 +57,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     let active = true;
 
-    confirmAdminIdentity({
+    void confirmAdminIdentity({
       storedUser,
       accessToken,
       refreshToken,
@@ -75,14 +76,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       goLogin: () => {
         if (active) router.replace('/login');
       },
-    }).then((confirmed) => {
-      if (active) setIdentityConfirmed(confirmed);
     });
 
     return () => {
       active = false;
     };
-  }, [authHydrated, hasAccessToken, router, setUser, logout]);
+  }, [authHydrated, hasAccessToken, isSessionConfirmed, logout, router, setUser]);
 
   // Global Cmd+K listener
   useEffect(() => {
@@ -116,7 +115,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     isAuthenticated,
     hasAccessToken,
     userRole,
-    identityConfirmed,
+    identityConfirmed: isSessionConfirmed,
   });
 
   if (!canRenderShell) {
