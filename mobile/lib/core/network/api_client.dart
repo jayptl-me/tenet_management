@@ -66,6 +66,14 @@ String _dioFallbackMessage(DioException e) {
 }
 
 class ApiClient {
+  static const _retriedExtraKey = '_authRetried';
+  static const _noRefreshPaths = [
+    'auth/login',
+    'auth/refresh',
+    'auth/forgot-password',
+    'auth/reset-password',
+  ];
+
   ApiClient({
     required TokenStorage storage,
     TokenRefresher? onRefresh,
@@ -85,24 +93,37 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final token = await _storage.readAccessToken();
-          if (token != null && token.isNotEmpty) {
-            options.headers['Authorization'] = 'Bearer $token';
+          if (options.extra[_retriedExtraKey] != true) {
+            final token = await _storage.readAccessToken();
+            if (token != null && token.isNotEmpty) {
+              options.headers['Authorization'] = 'Bearer $token';
+            }
           }
           handler.next(options);
         },
         onError: (error, handler) async {
-          if (error.response?.statusCode == 401 && onRefresh != null) {
-            try {
-              final newToken = await onRefresh();
-              if (newToken != null && newToken.isNotEmpty) {
-                final req = error.requestOptions;
-                req.headers['Authorization'] = 'Bearer $newToken';
+          final req = error.requestOptions;
+          final alreadyRetried = req.extra[_retriedExtraKey] == true;
+          if (error.response?.statusCode == 401 &&
+              onRefresh != null &&
+              !alreadyRetried &&
+              !_isAuthRefreshExcluded(req)) {
+            final failedToken = _extractBearerToken(req);
+            final newToken = await _refreshTokenSingleFlight(
+              onRefresh,
+              failedToken,
+            );
+            if (newToken != null && newToken.isNotEmpty) {
+              req.extra[_retriedExtraKey] = true;
+              req.headers['Authorization'] = 'Bearer $newToken';
+              try {
                 final clone = await _dio.fetch(req);
                 return handler.resolve(clone);
+              } on DioException catch (retryError) {
+                return handler.next(retryError);
+              } catch (_) {
+                return handler.next(error);
               }
-            } catch (_) {
-              // fall through
             }
           }
           handler.next(error);
@@ -113,8 +134,63 @@ class ApiClient {
 
   late final Dio _dio;
   final TokenStorage _storage;
+  Future<String?>? _refreshInFlight;
 
   Dio get dio => _dio;
+
+  bool _isAuthRefreshExcluded(RequestOptions options) {
+    final normalized =
+        options.uri.path.toLowerCase().replaceAll(RegExp(r'/+$'), '');
+    for (final excluded in _noRefreshPaths) {
+      if (normalized == excluded ||
+          normalized == '/$excluded' ||
+          normalized.endsWith('/$excluded')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  String? _extractBearerToken(RequestOptions options) {
+    final header =
+        options.headers['Authorization'] ?? options.headers['authorization'];
+    if (header is! String) return null;
+    const prefix = 'Bearer ';
+    if (!header.startsWith(prefix)) return null;
+    final token = header.substring(prefix.length).trim();
+    return token.isEmpty ? null : token;
+  }
+
+  Future<String?> _refreshTokenSingleFlight(
+    TokenRefresher onRefresh,
+    String? failedToken,
+  ) {
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) return inFlight;
+
+    final future = _runRefreshCycle(onRefresh, failedToken);
+    _refreshInFlight = future;
+    return future;
+  }
+
+  Future<String?> _runRefreshCycle(
+    TokenRefresher onRefresh,
+    String? failedToken,
+  ) async {
+    try {
+      final currentToken = await _storage.readAccessToken();
+      if (currentToken != null &&
+          currentToken.isNotEmpty &&
+          currentToken != failedToken) {
+        return currentToken;
+      }
+      return await onRefresh();
+    } catch (_) {
+      return null;
+    } finally {
+      _refreshInFlight = null;
+    }
+  }
 
   String _normalizePath(String path) {
     if (path.startsWith('http://') || path.startsWith('https://')) return path;
