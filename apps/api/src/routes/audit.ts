@@ -40,6 +40,7 @@ audit.get('/', authGuard, adminOnly, async (c) => {
     filter.$or = [
       { action: regex },
       { resource: regex },
+      { resourceId: regex },
       { ip: regex },
       { userId: { $in: users.map((user) => user._id) } },
     ];
