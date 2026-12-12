@@ -13,13 +13,23 @@ import { Room } from '../models/room.js';
 import { Tenant } from '../models/tenant.js';
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
-import { generateSingleInvoice } from '../services/invoice.service.js';
 import {
-  findOpenInvoicePaymentRow,
-  getInvoiceSettlement,
-  updateInvoicePaymentStatus,
+  generateInvoicesBatch,
+  prepareBatchInvoiceDocuments,
+  type BatchInvoiceInput,
+} from '../services/invoice.service.js';
+import {
+  computeInvoicePaymentSync,
+  fetchNonCancelledPaymentsByInvoices,
+  findEarliestOpenPayment,
+  invoiceKey,
+  MAX_SETTLEMENT_IDS,
+  settleInvoiceMoney,
 } from '../services/payment-status.service.js';
-import { createNotification } from '../services/notification.service.js';
+import {
+  createNotificationsBatch,
+  type CreateNotificationOptions,
+} from '../services/notification.service.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
@@ -177,19 +187,27 @@ type DistributionSkip = {
   reason: string;
 };
 
+const BATCH_CHUNK_SIZE = MAX_SETTLEMENT_IDS;
+
+function chunkArray<T>(items: T[], size: number = BATCH_CHUNK_SIZE): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
 /**
- * Tells the operator which invoices the distribution left alone and why.
- *
- * The recipient is the operator who ran the distribution, taken from the
- * signed request. A failed push never undoes the distribution.
+ * Builds the operator notification payload listing which invoices the
+ * distribution left alone and why.
  */
-async function notifyOperatorOfSkippedShares(
+function buildSkippedSharesOperatorNotification(
   operatorId: string,
   month: string,
   billId: string,
   skipped: DistributionSkip[],
-): Promise<void> {
-  if (skipped.length === 0) return;
+): CreateNotificationOptions | null {
+  if (skipped.length === 0) return null;
   // The body has a length limit, so the office gets the first skips in full
   // and the count of the rest. The response carries every one of them.
   const MAX_LISTED_SKIPS = 20;
@@ -201,34 +219,25 @@ async function notifyOperatorOfSkippedShares(
   if (skipped.length > MAX_LISTED_SKIPS) {
     lines.push(`- and ${skipped.length - MAX_LISTED_SKIPS} more`);
   }
-  try {
-    await createNotification({
-      targetType: 'individual',
-      targetIds: [operatorId],
-      title: 'Electricity distribution left charges out',
-      body:
-        `The electricity bill for ${formatHumanMonth(month)} was distributed, but ${skipped.length} invoice(s) ` +
-        `did not receive a charge:\n${lines.join('\n')}`,
-      type: 'electricity_bill',
-      data: { month, billId, skippedCount: String(skipped.length) },
-      sendPush: true,
-    });
-  } catch (err) {
-    logger.error(
-      { err, billId },
-      'Failed to notify the operator about the electricity charges that were left out',
-    );
-  }
+  return {
+    targetType: 'individual',
+    targetIds: [operatorId],
+    title: 'Electricity distribution left charges out',
+    body:
+      `The electricity bill for ${formatHumanMonth(month)} was distributed, but ${skipped.length} invoice(s) ` +
+      `did not receive a charge:\n${lines.join('\n')}`,
+    type: 'electricity_bill',
+    data: { month, billId, skippedCount: String(skipped.length) },
+    sendPush: true,
+  };
 }
 
 /**
- * Tells the resident that their share was not charged, so nobody is left
- * believing they owe a charge that was never added to their invoice.
- *
- * The recipient is the tenant the invoice points at. A failed push never
- * undoes the distribution.
+ * Builds the resident notification payload telling the resident that their
+ * share was not charged, so nobody is left believing they owe a charge that
+ * was never added to their invoice.
  */
-async function notifyResidentOfSkippedShare(
+function buildSkippedShareResidentNotification(
   userId: unknown,
   payload: {
     month: string;
@@ -237,32 +246,28 @@ async function notifyResidentOfSkippedShare(
     roomNumber: string;
     reason: string;
   },
-): Promise<void> {
+): CreateNotificationOptions | null {
   const userIdStr = String(userId ?? '');
   if (!userIdStr) {
     logger.warn(
       { billId: payload.billId },
       'Skipped electricity share notification skipped: tenant has no user',
     );
-    return;
+    return null;
   }
   const { month, billId, invoiceNumber, roomNumber, reason } = payload;
-  try {
-    await createNotification({
-      targetType: 'individual',
-      targetIds: [userIdStr],
-      title: `Electricity bill for ${formatHumanMonth(month)}`,
-      body:
-        `Your electricity charge for ${formatHumanMonth(month)} was not added to your invoice ` +
-        `${invoiceNumber}${roomNumber ? ` (room ${roomNumber})` : ''} ` +
-        `because ${reason}. You do not owe an electricity charge for ${formatHumanMonth(month)}.`,
-      type: 'electricity_bill',
-      data: { month, billId, invoiceNumber },
-      sendPush: true,
-    });
-  } catch (err) {
-    logger.error({ err, billId }, 'Failed to notify tenant about a skipped electricity share');
-  }
+  return {
+    targetType: 'individual',
+    targetIds: [userIdStr],
+    title: `Electricity bill for ${formatHumanMonth(month)}`,
+    body:
+      `Your electricity charge for ${formatHumanMonth(month)} was not added to your invoice ` +
+      `${invoiceNumber}${roomNumber ? ` (room ${roomNumber})` : ''} ` +
+      `because ${reason}. You do not owe an electricity charge for ${formatHumanMonth(month)}.`,
+    type: 'electricity_bill',
+    data: { month, billId, invoiceNumber },
+    sendPush: true,
+  };
 }
 
 // ── Cast helpers ────────────────────────────────────────
@@ -860,27 +865,28 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid bill ID');
 
-  const billRaw = await (ElectricityBill.findById(id).lean() as unknown);
-  if (!billRaw) return notFound(c, 'Electricity bill');
-
-  const bill = billRaw as Record<string, unknown>;
-  if (bill.status !== 'finalized') {
-    throw billNotFinalizedError();
-  }
-
   // Atomic distribute claim: flip finalized -> distributed upfront so a second
-  // concurrent distribute cannot double-charge invoices. If any tenant path
-  // errors, roll the status back to finalized so the retry loop stays available.
-  const claim = await ElectricityBill.findOneAndUpdate(
+  // concurrent distribute cannot double-charge invoices. Only fall back to a
+  // read when the claim misses so the happy path uses 1 round trip instead of 2.
+  const claimRaw = await (ElectricityBill.findOneAndUpdate(
     { _id: id, status: 'finalized' },
     { status: 'distributed' },
-  ).lean();
-  if (!claim) {
+  ).lean() as unknown);
+
+  if (!claimRaw) {
+    const existingBill = await (ElectricityBill.findById(id)
+      .select('_id status')
+      .lean() as unknown);
+    if (!existingBill) return notFound(c, 'Electricity bill');
     throw billNotFinalizedError();
   }
 
+  const bill = claimRaw as Record<string, unknown>;
   const roomEntries = (bill.roomEntries as Array<Record<string, unknown>>) ?? [];
   const month = bill.month as string;
+  const billObjectId = new mongoose.Types.ObjectId(id);
+  const humanMonth = formatHumanMonth(month);
+  const elecLabel = `Electricity Charges — ${month}`;
   let distributed = 0;
   let created = 0;
   let updated = 0;
@@ -888,204 +894,378 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
   // Every invoice the distribution left alone, with the reason. A share that
   // was not charged is a decision the office has to see, not a silent gap.
   const skipped: DistributionSkip[] = [];
+  const pendingNotifications: CreateNotificationOptions[] = [];
 
+  // Parse room entries and deduplicate valid room IDs upfront.
+  const parsedEntries: Array<{ roomId: string; amount: number }> = [];
+  const uniqueRoomIdSet = new Set<string>();
   for (const entry of roomEntries) {
-    try {
-      const roomIdRaw = entry.roomId;
-      const roomId =
-        typeof roomIdRaw === 'object' && roomIdRaw !== null && '_id' in (roomIdRaw as object)
-          ? String((roomIdRaw as { _id: unknown })._id)
-          : String(roomIdRaw ?? '');
+    const roomIdRaw = entry.roomId;
+    const roomId =
+      typeof roomIdRaw === 'object' && roomIdRaw !== null && '_id' in (roomIdRaw as object)
+        ? String((roomIdRaw as { _id: unknown })._id)
+        : String(roomIdRaw ?? '');
 
-      if (!roomId || !mongoose.Types.ObjectId.isValid(roomId)) {
-        errors++;
-        continue;
+    if (!roomId || !mongoose.Types.ObjectId.isValid(roomId)) {
+      errors++;
+      continue;
+    }
+
+    parsedEntries.push({ roomId, amount: (entry.amount as number) ?? 0 });
+    uniqueRoomIdSet.add(roomId);
+  }
+
+  const validRoomOids = Array.from(uniqueRoomIdSet).map((rid) => new mongoose.Types.ObjectId(rid));
+
+  // ELEC-P1-1: use same date-windowed room occupants as calculateElectricityShare
+  // (not merely isActive today) so distribute and invoice generate stay aligned.
+  const [year, monthNum] = String(month).split('-').map(Number);
+  const lastDayOfMonth = new Date(year!, monthNum!, 0).getDate();
+  const monthEnd = new Date(`${month}-${String(lastDayOfMonth).padStart(2, '0')}`);
+  const monthStart = new Date(`${month}-01`);
+
+  // Batch prefetch 1: all valid rooms in one chunked query.
+  const roomById = new Map<string, Record<string, unknown>>();
+  for (const oidChunk of chunkArray(validRoomOids)) {
+    const rooms = (await Room.find({ _id: { $in: oidChunk } })
+      .select('roomNumber sharingType')
+      .lean()) as unknown as Array<Record<string, unknown>>;
+    for (const roomDoc of rooms) {
+      roomById.set(String(roomDoc._id ?? ''), roomDoc);
+    }
+  }
+
+  // Batch prefetch 2: all date-windowed active tenants across those rooms.
+  const tenantsByRoom = new Map<string, Array<Record<string, unknown>>>();
+  const allTenantOids: mongoose.Types.ObjectId[] = [];
+  const seenTenantIds = new Set<string>();
+  for (const oidChunk of chunkArray(validRoomOids)) {
+    const tenants = (await Tenant.find(
+      safeFilter({
+        roomId: { $in: oidChunk },
+        isActive: true,
+        moveInDate: { $lte: monthEnd },
+        $or: [{ moveOutDate: { $gte: monthStart } }, { moveOutDate: null }],
+      }),
+    ).lean()) as unknown as Array<Record<string, unknown>>;
+    for (const tenantDoc of tenants) {
+      const rKey = String(tenantDoc.roomId ?? '');
+      const list = tenantsByRoom.get(rKey);
+      if (list) {
+        list.push(tenantDoc);
+      } else {
+        tenantsByRoom.set(rKey, [tenantDoc]);
+      }
+      const tId = String(tenantDoc._id ?? '');
+      if (tId && !seenTenantIds.has(tId)) {
+        seenTenantIds.add(tId);
+        allTenantOids.push(new mongoose.Types.ObjectId(tId));
+      }
+    }
+  }
+
+  // Batch prefetch 3: all existing invoices for those tenants and month.
+  const invoiceByTenant = new Map<string, Record<string, unknown>>();
+  for (const oidChunk of chunkArray(allTenantOids)) {
+    const invoices = (await Invoice.find(
+      safeFilter({
+        tenantId: { $in: oidChunk },
+        month,
+      }),
+    ).lean()) as unknown as Array<Record<string, unknown>>;
+    for (const invDoc of invoices) {
+      invoiceByTenant.set(String(invDoc.tenantId ?? ''), invDoc);
+    }
+  }
+
+  interface ExistingInvoiceUpdateTask {
+    existing: Record<string, unknown>;
+    tenantDoc: Record<string, unknown>;
+    tenantId: string;
+    sharePerTenant: number;
+  }
+
+  const existingUpdateTasks: ExistingInvoiceUpdateTask[] = [];
+  const newInvoiceInputs: BatchInvoiceInput[] = [];
+  const newInvoiceShareByTenant = new Map<string, { userId: string; sharePerTenant: number }>();
+
+  for (const entry of parsedEntries) {
+    const roomDoc = roomById.get(entry.roomId);
+    const roomNumber = String(roomDoc?.roomNumber ?? '');
+    const tenants = tenantsByRoom.get(entry.roomId) ?? [];
+    if (tenants.length === 0) continue;
+
+    const shares = allocateExactShares(entry.amount, tenants.length);
+
+    for (const [tenantIndex, tenantDoc] of tenants.entries()) {
+      const sharePerTenant = shares[tenantIndex] ?? 0;
+      const tenantId = String(tenantDoc._id ?? '');
+      const existing = invoiceByTenant.get(tenantId);
+
+      if (existing) {
+        const existingLineItems =
+          (existing.lineItems as Array<{ description: string; amount: number; type: string }>) ??
+          [];
+        const alreadyHasElec =
+          ((existing.electricityAmount as number) ?? 0) > 0 ||
+          existingLineItems.some((li) => li.type === 'electricity');
+        const invoiceNumber = String(existing.invoiceNumber ?? '');
+
+        if (existing.status === 'cancelled') {
+          skipped.push({
+            invoiceId: String(existing._id ?? ''),
+            invoiceNumber,
+            tenantId,
+            roomNumber,
+            code: 'INVOICE_CANCELLED',
+            reason: 'the invoice was cancelled, so no electricity charge was added to it',
+          });
+          const skipNotice = buildSkippedShareResidentNotification(tenantDoc.userId, {
+            month,
+            billId: id,
+            invoiceNumber,
+            roomNumber,
+            reason: 'that invoice was cancelled',
+          });
+          if (skipNotice) pendingNotifications.push(skipNotice);
+          continue;
+        }
+
+        if (existing.status === 'paid' && alreadyHasElec) {
+          skipped.push({
+            invoiceId: String(existing._id ?? ''),
+            invoiceNumber,
+            tenantId,
+            roomNumber,
+            code: 'ALREADY_PAID_WITH_ELECTRICITY',
+            reason: 'the invoice is already paid and already carries the electricity charge',
+          });
+          const skipNotice = buildSkippedShareResidentNotification(tenantDoc.userId, {
+            month,
+            billId: id,
+            invoiceNumber,
+            roomNumber,
+            reason: 'that invoice is already paid and already carries the electricity charge',
+          });
+          if (skipNotice) pendingNotifications.push(skipNotice);
+          continue;
+        }
+
+        existingUpdateTasks.push({ existing, tenantDoc, tenantId, sharePerTenant });
+      } else {
+        newInvoiceInputs.push({
+          tenant: tenantDoc,
+          room: roomDoc,
+          electricityShare: sharePerTenant,
+          electricityBillId: id,
+        });
+        newInvoiceShareByTenant.set(tenantId, {
+          userId: tenantDoc.userId ? String(tenantDoc.userId) : '',
+          sharePerTenant,
+        });
+      }
+    }
+  }
+
+  // Batch prefetch 4: all non-cancelled payment rows for existing invoices to update.
+  const existingInvoiceIds = existingUpdateTasks.map((t) => String(t.existing._id ?? ''));
+  const paymentsByInvoice =
+    existingInvoiceIds.length > 0
+      ? await fetchNonCancelledPaymentsByInvoices(existingInvoiceIds)
+      : new Map<string, Array<Record<string, unknown>>>();
+
+  // Compute all existing-invoice and payment mutations in memory.
+  const now = new Date();
+  const invoiceBulkOps: Array<Record<string, unknown>> = [];
+  const paymentBulkOps: Array<Record<string, unknown>> = [];
+  const updatedNotifications: CreateNotificationOptions[] = [];
+
+  for (const task of existingUpdateTasks) {
+    const { existing, tenantDoc, sharePerTenant } = task;
+    const invIdStr = String(existing._id ?? '');
+    const rentAmount = (existing.rentAmount as number) ?? 0;
+    const otherCharges = (existing.otherCharges as number) ?? 0;
+    const totalAmount = rentAmount + sharePerTenant + otherCharges;
+
+    const existingLineItems =
+      (existing.lineItems as Array<{ description: string; amount: number; type: string }>) ?? [];
+    const items = existingLineItems.filter((li) => li.type !== 'electricity');
+    if (sharePerTenant > 0) {
+      items.push({ description: elecLabel, amount: sharePerTenant, type: 'electricity' });
+    }
+
+    const activePayments = [...(paymentsByInvoice.get(invoiceKey(invIdStr)) ?? [])];
+    const paidSum = activePayments
+      .filter((p) => p.status === 'paid')
+      .reduce((sum, p) => sum + ((p.amount as number) ?? 0), 0);
+    const settlement = settleInvoiceMoney(totalAmount, paidSum);
+    const residual = settlement.balance ?? totalAmount;
+
+    const paymentUpdatesById = new Map<string, Record<string, unknown>>();
+    const simulatedPayments = activePayments.map((p) => ({ ...p }));
+
+    if (residual > 0.01) {
+      const openPending = findEarliestOpenPayment(simulatedPayments);
+      if (openPending && openPending._id) {
+        const openIdStr = String(openPending._id);
+        const targetDueDate = (existing.dueDate as Date | null | undefined) ?? now;
+        openPending.amount = residual;
+        openPending.month = existing.month;
+        openPending.dueDate = targetDueDate;
+        paymentUpdatesById.set(openIdStr, {
+          amount: residual,
+          month: existing.month,
+          dueDate: targetDueDate,
+        });
+      } else {
+        // Open residual pending for unpaid/partial invoices, or when paid
+        // invoice total grew after electricity was added.
+        paymentBulkOps.push({
+          insertOne: {
+            document: {
+              tenantId: existing.tenantId,
+              invoiceId: existing._id,
+              amount: residual,
+              type: 'rent',
+              method: 'upi',
+              status: 'pending',
+              month,
+              dueDate: (existing.dueDate as Date | null | undefined) ?? now,
+            },
+          },
+        });
+      }
+    }
+
+    const sync = computeInvoicePaymentSync({
+      totalAmount,
+      currentStatus: existing.status as string | undefined,
+      dueDate: existing.dueDate as Date | string | null | undefined,
+      payments: simulatedPayments,
+    });
+
+    for (const { paymentId, reason } of sync.paymentIdsToCancel) {
+      paymentUpdatesById.set(paymentId, { status: 'cancelled' });
+      logger.info(
+        { paymentId, invoiceId: invIdStr, reason },
+        'Cancelled excess pending payment row',
+      );
+    }
+
+    for (const [paymentId, $set] of paymentUpdatesById) {
+      paymentBulkOps.push({
+        updateOne: {
+          filter: { _id: new mongoose.Types.ObjectId(paymentId) },
+          update: { $set },
+        },
+      });
+    }
+
+    invoiceBulkOps.push({
+      updateOne: {
+        filter: { _id: existing._id },
+        update: {
+          $set: {
+            electricityAmount: sharePerTenant,
+            electricityBillId: billObjectId,
+            lineItems: items,
+            totalAmount,
+            status: sync.nextStatus,
+            outstandingBalance: sync.outstandingBalance,
+          },
+        },
+      },
+    });
+
+    if (tenantDoc.userId) {
+      updatedNotifications.push({
+        targetType: 'individual',
+        targetIds: [String(tenantDoc.userId)],
+        title: `Electricity bill for ${humanMonth}`,
+        body: `Your electricity charge of ${formatMoneyINR(sharePerTenant)} for ${humanMonth} has been added to your monthly invoice.`,
+        type: 'electricity_bill',
+        data: { month, billId: id, amount: String(sharePerTenant) },
+      });
+    }
+  }
+
+  // Commit mutations: use Invoice.bulkWrite / Payment.bulkWrite for existing
+  // invoices and Invoice.insertMany / Payment.insertMany for new-only batches
+  // (or combine insertOne into bulkWrite when both exist to stay within O(1)
+  // round trips).
+  try {
+    if (invoiceBulkOps.length > 0 && newInvoiceInputs.length > 0) {
+      const preparedNew = await prepareBatchInvoiceDocuments(newInvoiceInputs, month);
+      errors += preparedNew.errors;
+
+      for (const doc of preparedNew.invoiceDocs) {
+        invoiceBulkOps.push({ insertOne: { document: doc } });
+      }
+      for (const doc of preparedNew.paymentDocs) {
+        paymentBulkOps.push({ insertOne: { document: doc } });
       }
 
-      // The room number, so the operator and the resident are told which
-      // room the skipped charge belongs to.
-      const roomDoc = await Room.findById(roomId).select('roomNumber').lean();
-      const roomNumber = String(roomDoc?.roomNumber ?? '');
+      for (const chunk of chunkArray(invoiceBulkOps)) {
+        await Invoice.bulkWrite(chunk as Parameters<typeof Invoice.bulkWrite>[0]);
+      }
+      for (const chunk of chunkArray(paymentBulkOps)) {
+        await Payment.bulkWrite(chunk as Parameters<typeof Payment.bulkWrite>[0]);
+      }
 
-      // ELEC-P1-1: use same date-windowed room occupants as calculateElectricityShare
-      // (not merely isActive today) so distribute and invoice generate stay aligned.
-      const [year, monthNum] = String(month).split('-').map(Number);
-      const lastDayOfMonth = new Date(year!, monthNum!, 0).getDate();
-      const monthEnd = new Date(`${month}-${String(lastDayOfMonth).padStart(2, '0')}`);
-      const monthStart = new Date(`${month}-01`);
+      updated = existingUpdateTasks.length;
+      created = preparedNew.invoiceDocs.length;
+      distributed = updated + created;
 
-      const tenants = await Tenant.find(
-        safeFilter({
-          roomId: new mongoose.Types.ObjectId(roomId),
-          isActive: true,
-          moveInDate: { $lte: monthEnd },
-          $or: [{ moveOutDate: { $gte: monthStart } }, { moveOutDate: null }],
-        }),
-      ).lean();
-
-      if (tenants.length === 0) continue;
-
-      const shares = allocateExactShares((entry.amount as number) ?? 0, tenants.length);
-      const elecLabel = `Electricity Charges — ${month}`;
-
-      for (const [tenantIndex, tenant] of tenants.entries()) {
-        const sharePerTenant = shares[tenantIndex] ?? 0;
-        const tenantDoc = tenant as unknown as Record<string, unknown>;
-        const tenantId = String(tenantDoc._id ?? '');
-        try {
-          const existing = await Invoice.findOne(
-            safeFilter({
-              tenantId: new mongoose.Types.ObjectId(tenantId),
-              month,
-            }),
-          );
-
-          if (existing) {
-            // Never rewrite cancelled invoices; skip paid invoices that already include
-            // electricity (avoid reopening settled money). Still allow adding electricity
-            // only when residual can be expressed as a new pending row on open statuses.
-            const alreadyHasElec =
-              ((existing.electricityAmount as number) ?? 0) > 0 ||
-              (existing.lineItems ?? []).some((li) => li.type === 'electricity');
-
-            const invoiceNumber = String(existing.invoiceNumber ?? '');
-
-            if (existing.status === 'cancelled') {
-              // The office is told which invoice was left alone and why, and
-              // the resident is told that nothing was charged, so nobody is
-              // left believing they owe a share that was never added.
-              skipped.push({
-                invoiceId: String(existing._id ?? ''),
-                invoiceNumber,
-                tenantId,
-                roomNumber,
-                code: 'INVOICE_CANCELLED',
-                reason: 'the invoice was cancelled, so no electricity charge was added to it',
-              });
-              await notifyResidentOfSkippedShare(tenantDoc.userId, {
-                month,
-                billId: id,
-                invoiceNumber,
-                roomNumber,
-                reason: 'that invoice was cancelled',
-              });
-              continue;
-            }
-
-            if (existing.status === 'paid' && alreadyHasElec) {
-              // Settled and already charged — do not mutate.
-              skipped.push({
-                invoiceId: String(existing._id ?? ''),
-                invoiceNumber,
-                tenantId,
-                roomNumber,
-                code: 'ALREADY_PAID_WITH_ELECTRICITY',
-                reason: 'the invoice is already paid and already carries the electricity charge',
-              });
-              await notifyResidentOfSkippedShare(tenantDoc.userId, {
-                month,
-                billId: id,
-                invoiceNumber,
-                roomNumber,
-                reason: 'that invoice is already paid and already carries the electricity charge',
-              });
-              continue;
-            }
-
-            // Update electricity on existing invoice (amounts are source of truth)
-            existing.electricityAmount = sharePerTenant;
-            existing.electricityBillId = id as unknown as typeof existing.electricityBillId;
-            const items = (existing.lineItems ?? []).filter((li) => li.type !== 'electricity');
-            if (sharePerTenant > 0) {
-              items.push({ description: elecLabel, amount: sharePerTenant, type: 'electricity' });
-            }
-            existing.lineItems = items;
-            // pre-save recomputes totalAmount
-            await existing.save();
-
-            // Re-sync the open obligation from the canonical settlement. The
-            // helper matches legacy invoice keys as well as ObjectIds; a local
-            // aggregate would read those rows as zero and overwrite real paid money.
-            const settlement = await getInvoiceSettlement(
-              String(existing._id),
-              existing.totalAmount,
-            );
-            const residual = settlement.balance ?? existing.totalAmount;
-
-            if (residual > 0.01) {
-              const openPendingRow = await findOpenInvoicePaymentRow(String(existing._id));
-              const openPending = openPendingRow?._id
-                ? await Payment.findById(String(openPendingRow._id))
-                : null;
-              if (openPending) {
-                openPending.amount = residual;
-                openPending.month = existing.month;
-                openPending.dueDate = existing.dueDate ?? new Date();
-                await openPending.save();
-              } else {
-                // Open residual pending for unpaid/partial invoices, or when paid
-                // invoice total grew after electricity was added.
-                type CreateFn = (doc: Record<string, unknown>) => Promise<unknown>;
-                const paymentCreate = Payment.create.bind(Payment) as unknown as CreateFn;
-                await paymentCreate({
-                  tenantId: existing.tenantId,
-                  invoiceId: existing._id,
-                  amount: residual,
-                  type: 'rent',
-                  method: 'upi',
-                  status: 'pending',
-                  month,
-                  dueDate: existing.dueDate ?? new Date(),
-                });
-              }
-            }
-
-            await updateInvoicePaymentStatus(String(existing._id));
-
-            updated++;
-            distributed++;
-
-            // ELEC-P1-2: Dispatch mobile push notification to resident
-            if (tenantDoc.userId) {
-              createNotification({
-                targetType: 'individual',
-                targetIds: [String(tenantDoc.userId)],
-                title: `Electricity bill for ${formatHumanMonth(month)}`,
-                body: `Your electricity charge of ${formatMoneyINR(sharePerTenant)} for ${formatHumanMonth(month)} has been added to your monthly invoice.`,
-                type: 'electricity_bill',
-                data: { month, billId: id, amount: String(sharePerTenant) },
-              }).catch((notifErr) => {
-                logger.error({ notifErr, tenantId, month }, 'Electricity notification failed');
-              });
-            }
-          } else {
-            await generateSingleInvoice({ tenantId, month, electricityBillId: id });
-            created++;
-            distributed++;
-
-            // ELEC-P1-2: Dispatch mobile push notification to resident
-            if (tenantDoc.userId) {
-              createNotification({
-                targetType: 'individual',
-                targetIds: [String(tenantDoc.userId)],
-                title: `Electricity bill for ${formatHumanMonth(month)}`,
-                body: `Your electricity charge of ${formatMoneyINR(sharePerTenant)} for ${formatHumanMonth(month)} has been added to your monthly invoice.`,
-                type: 'electricity_bill',
-                data: { month, billId: id, amount: String(sharePerTenant) },
-              }).catch((notifErr) => {
-                logger.error({ notifErr, tenantId, month }, 'Electricity notification failed');
-              });
-            }
-          }
-        } catch (err) {
-          logger.error({ err, tenantId, month }, 'Electricity distribute tenant failed');
-          errors++;
+      pendingNotifications.push(...updatedNotifications, ...preparedNew.notifications);
+      for (const tenantId of preparedNew.validTenantIds) {
+        const shareInfo = newInvoiceShareByTenant.get(tenantId);
+        if (shareInfo?.userId) {
+          pendingNotifications.push({
+            targetType: 'individual',
+            targetIds: [shareInfo.userId],
+            title: `Electricity bill for ${humanMonth}`,
+            body: `Your electricity charge of ${formatMoneyINR(shareInfo.sharePerTenant)} for ${humanMonth} has been added to your monthly invoice.`,
+            type: 'electricity_bill',
+            data: { month, billId: id, amount: String(shareInfo.sharePerTenant) },
+          });
         }
       }
-    } catch (err) {
-      logger.error({ err }, 'Electricity distribute room failed');
-      errors++;
+    } else if (invoiceBulkOps.length > 0) {
+      for (const chunk of chunkArray(invoiceBulkOps)) {
+        await Invoice.bulkWrite(chunk as Parameters<typeof Invoice.bulkWrite>[0]);
+      }
+      for (const chunk of chunkArray(paymentBulkOps)) {
+        await Payment.bulkWrite(chunk as Parameters<typeof Payment.bulkWrite>[0]);
+      }
+
+      updated = existingUpdateTasks.length;
+      distributed = updated;
+      pendingNotifications.push(...updatedNotifications);
+    } else if (newInvoiceInputs.length > 0) {
+      const batchResult = await generateInvoicesBatch(newInvoiceInputs, month, {
+        deferNotifications: true,
+      });
+      errors += batchResult.errors;
+      created = batchResult.created;
+      distributed = created;
+      pendingNotifications.push(...batchResult.notifications);
+      for (const tenantId of batchResult.validTenantIds) {
+        const shareInfo = newInvoiceShareByTenant.get(tenantId);
+        if (shareInfo?.userId) {
+          pendingNotifications.push({
+            targetType: 'individual',
+            targetIds: [shareInfo.userId],
+            title: `Electricity bill for ${humanMonth}`,
+            body: `Your electricity charge of ${formatMoneyINR(shareInfo.sharePerTenant)} for ${humanMonth} has been added to your monthly invoice.`,
+            type: 'electricity_bill',
+            data: { month, billId: id, amount: String(shareInfo.sharePerTenant) },
+          });
+        }
+      }
     }
+  } catch (err) {
+    logger.error({ err, billId: id, month }, 'Electricity distribute batch write failed');
+    errors++;
   }
 
   // A money step that charged nobody is not complete. Roll the status back
@@ -1094,7 +1274,23 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
   if (distributed === 0) {
     await ElectricityBill.findByIdAndUpdate(id, { status: 'finalized' });
     const refusingUser = c.get('user');
-    await notifyOperatorOfSkippedShares(refusingUser.sub, month, id, skipped);
+    const operatorSkipNotice = buildSkippedSharesOperatorNotification(
+      refusingUser.sub,
+      month,
+      id,
+      skipped,
+    );
+    if (operatorSkipNotice) pendingNotifications.push(operatorSkipNotice);
+    if (pendingNotifications.length > 0) {
+      try {
+        await createNotificationsBatch(pendingNotifications);
+      } catch (notifErr) {
+        logger.error(
+          { notifErr, billId: id, month },
+          'Failed to dispatch skipped-share notifications',
+        );
+      }
+    }
     await writeAuditLog({
       userId: refusingUser.sub,
       action: 'update',
@@ -1131,7 +1327,16 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
 
   // The office is told which invoices it left alone and why. A charge that
   // was not applied must never be a gap the office only finds in a report.
-  await notifyOperatorOfSkippedShares(user.sub, month, id, skipped);
+  const operatorSkipNotice = buildSkippedSharesOperatorNotification(user.sub, month, id, skipped);
+  if (operatorSkipNotice) pendingNotifications.push(operatorSkipNotice);
+
+  if (pendingNotifications.length > 0) {
+    try {
+      await createNotificationsBatch(pendingNotifications);
+    } catch (notifErr) {
+      logger.error({ notifErr, billId: id, month }, 'Electricity notification batch failed');
+    }
+  }
 
   await writeAuditLog({
     userId: user.sub,
@@ -1336,16 +1541,12 @@ electricity.post(
     const residentNotifications: Array<{ userId: string; invoiceNumber: string }> = [];
 
     if (bill.status === 'distributed') {
-      const settled = await Invoice.find(
-        safeFilter({
-          month,
-          electricityAmount: { $gt: 0 },
-          status: { $in: ['paid', 'partial'] },
-        }),
-      )
-        .select('invoiceNumber status')
-        .lean();
-      if (settled.length > 0) {
+      const invoices = (await Invoice.find(
+        safeFilter({ month, electricityAmount: { $gt: 0 } }),
+      ).lean()) as unknown as Array<Record<string, unknown>>;
+
+      const hasSettled = invoices.some((inv) => inv.status === 'paid' || inv.status === 'partial');
+      if (hasSettled) {
         return c.json(
           {
             success: false,
@@ -1359,38 +1560,125 @@ electricity.post(
         );
       }
 
-      const invoices = await Invoice.find(safeFilter({ month, electricityAmount: { $gt: 0 } }));
-      for (const invoice of invoices) {
-        const tenant = await Tenant.findById(invoice.tenantId).select('userId').lean();
-        invoice.electricityAmount = 0;
-        invoice.lineItems = (invoice.lineItems ?? []).filter((item) => item.type !== 'electricity');
-        await invoice.save();
+      if (invoices.length > 0) {
+        const uniqueTenantOids: mongoose.Types.ObjectId[] = [];
+        const seenTenantIds = new Set<string>();
+        const invoiceIds: string[] = [];
 
-        const openPayments = await Payment.find(
-          safeFilter({
-            invoiceId: invoice._id,
-            status: { $in: ['pending', 'pending_verification'] },
-          }),
-        );
-        if (invoice.totalAmount <= 0.01 && invoice.status !== 'cancelled') {
-          invoice.status = 'cancelled';
-          await invoice.save();
-        }
-        for (const payment of openPayments) {
-          if (invoice.totalAmount <= 0.01 || invoice.status === 'cancelled') {
-            payment.status = 'cancelled';
-          } else {
-            payment.amount = invoice.totalAmount;
+        for (const inv of invoices) {
+          invoiceIds.push(String(inv._id ?? ''));
+          const tId = String(inv.tenantId ?? '');
+          if (tId && !seenTenantIds.has(tId) && mongoose.isValidObjectId(tId)) {
+            seenTenantIds.add(tId);
+            uniqueTenantOids.push(new mongoose.Types.ObjectId(tId));
           }
-          await payment.save();
         }
-        await updateInvoicePaymentStatus(String(invoice._id));
-        reversedInvoices++;
-        if (tenant?.userId) {
-          residentNotifications.push({
-            userId: String(tenant.userId),
-            invoiceNumber: String(invoice.invoiceNumber ?? ''),
+
+        const tenantUserById = new Map<string, string>();
+        for (const oidChunk of chunkArray(uniqueTenantOids)) {
+          const tenants = (await Tenant.find({ _id: { $in: oidChunk } })
+            .select('_id userId')
+            .lean()) as unknown as Array<Record<string, unknown>>;
+          for (const tenant of tenants) {
+            if (tenant.userId) {
+              tenantUserById.set(String(tenant._id ?? ''), String(tenant.userId));
+            }
+          }
+        }
+
+        const paymentsByInvoice = await fetchNonCancelledPaymentsByInvoices(invoiceIds);
+
+        const invoiceBulkOps: Array<Record<string, unknown>> = [];
+        const paymentBulkOps: Array<Record<string, unknown>> = [];
+
+        for (const invoice of invoices) {
+          const invIdStr = String(invoice._id ?? '');
+          const rentAmount = (invoice.rentAmount as number) ?? 0;
+          const otherCharges = (invoice.otherCharges as number) ?? 0;
+          const newTotalAmount = rentAmount + otherCharges;
+          const existingLineItems =
+            (invoice.lineItems as Array<{ description: string; amount: number; type: string }>) ??
+            [];
+          const filteredLineItems = existingLineItems.filter((item) => item.type !== 'electricity');
+
+          const nextPreSyncStatus =
+            newTotalAmount <= 0.01 && invoice.status !== 'cancelled'
+              ? 'cancelled'
+              : String(invoice.status ?? 'sent');
+
+          const activePayments = (paymentsByInvoice.get(invoiceKey(invIdStr)) ?? []).map((p) => ({
+            ...p,
+          }));
+          const paymentUpdatesById = new Map<string, Record<string, unknown>>();
+
+          for (const payment of activePayments) {
+            const pStatus = String(payment.status ?? '');
+            if (pStatus !== 'pending' && pStatus !== 'pending_verification') continue;
+            const pIdStr = String(payment._id ?? '');
+            if (!pIdStr) continue;
+            if (newTotalAmount <= 0.01 || nextPreSyncStatus === 'cancelled') {
+              payment.status = 'cancelled';
+              paymentUpdatesById.set(pIdStr, { status: 'cancelled' });
+            } else {
+              payment.amount = newTotalAmount;
+              paymentUpdatesById.set(pIdStr, { amount: newTotalAmount });
+            }
+          }
+
+          const sync = computeInvoicePaymentSync({
+            totalAmount: newTotalAmount,
+            currentStatus: nextPreSyncStatus,
+            dueDate: invoice.dueDate as Date | string | null | undefined,
+            payments: activePayments,
           });
+
+          for (const { paymentId, reason } of sync.paymentIdsToCancel) {
+            paymentUpdatesById.set(paymentId, { status: 'cancelled' });
+            logger.info(
+              { paymentId, invoiceId: invIdStr, reason },
+              'Cancelled excess pending payment row',
+            );
+          }
+
+          for (const [paymentId, $set] of paymentUpdatesById) {
+            paymentBulkOps.push({
+              updateOne: {
+                filter: { _id: new mongoose.Types.ObjectId(paymentId) },
+                update: { $set },
+              },
+            });
+          }
+
+          invoiceBulkOps.push({
+            updateOne: {
+              filter: { _id: invoice._id },
+              update: {
+                $set: {
+                  electricityAmount: 0,
+                  lineItems: filteredLineItems,
+                  totalAmount: newTotalAmount,
+                  status: sync.nextStatus,
+                  outstandingBalance: sync.outstandingBalance,
+                },
+              },
+            },
+          });
+
+          reversedInvoices++;
+          const userId = tenantUserById.get(String(invoice.tenantId ?? ''));
+          if (userId) {
+            residentNotifications.push({
+              userId,
+              invoiceNumber: String(invoice.invoiceNumber ?? ''),
+            });
+          }
+        }
+
+        for (const chunk of chunkArray(invoiceBulkOps)) {
+          await Invoice.bulkWrite(chunk as Parameters<typeof Invoice.bulkWrite>[0]);
+        }
+        for (const chunk of chunkArray(paymentBulkOps)) {
+          await Payment.bulkWrite(chunk as Parameters<typeof Payment.bulkWrite>[0]);
         }
       }
     }
@@ -1417,15 +1705,19 @@ electricity.post(
       },
     });
 
-    for (const notification of residentNotifications) {
-      createNotification({
-        targetType: 'individual',
-        targetIds: [notification.userId],
-        title: `Electricity charge reversed — ${formatHumanMonth(month)}`,
-        body: `The electricity charge on invoice ${notification.invoiceNumber} for ${formatHumanMonth(month)} was reversed by the PG office. Check your invoice for the current balance.`,
-        type: 'electricity_bill',
-        data: { month, billId: id, invoiceNumber: notification.invoiceNumber },
-      }).catch((err) => {
+    if (residentNotifications.length > 0) {
+      const humanMonth = formatHumanMonth(month);
+      const reversalNotices: CreateNotificationOptions[] = residentNotifications.map(
+        (notification) => ({
+          targetType: 'individual',
+          targetIds: [notification.userId],
+          title: `Electricity charge reversed — ${humanMonth}`,
+          body: `The electricity charge on invoice ${notification.invoiceNumber} for ${humanMonth} was reversed by the PG office. Check your invoice for the current balance.`,
+          type: 'electricity_bill',
+          data: { month, billId: id, invoiceNumber: notification.invoiceNumber },
+        }),
+      );
+      createNotificationsBatch(reversalNotices).catch((err) => {
         logger.error({ err, month, billId: id }, 'Electricity reversal notification failed');
       });
     }
