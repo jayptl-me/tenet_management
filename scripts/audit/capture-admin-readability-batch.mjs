@@ -2,15 +2,16 @@
 /* Focused light/dark captures for the admin readability repair batch. */
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { resolveAuditConfig } from './config.mjs';
 
 const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
   '@playwright/test',
 );
-const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
-const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3001';
-const SHA = process.env.CAPTURE_SHA;
-if (!SHA) throw new Error('CAPTURE_SHA is required');
-const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-03-admin-readability';
+const auditConfig = resolveAuditConfig();
+const API = auditConfig.apiBaseUrl;
+const WEB = auditConfig.webBaseUrl;
+const SHA = auditConfig.captureSha;
+const OUT = auditConfig.captureDir;
 mkdirSync(OUT, { recursive: true });
 writeFileSync(
   `${OUT}/BUILD.txt`,
@@ -19,7 +20,7 @@ writeFileSync(
     `source_sha: ${SHA}`,
     `built_at: ${new Date().toISOString()}`,
     'surface: admin',
-    `admin_command: exact ${SHA} clean clone, bun run start on port 3001`,
+    `admin_command: exact ${SHA} clean clone, bun run start on port ${auditConfig.webPort}`,
     'portal_command: not run; tenant surface is not claimed by this admin-only batch',
     'screens:',
     '',

@@ -1,10 +1,16 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { publicLimiter } from '../middleware/rateLimiter.js';
-import { notFound, badRequest, parseId, parsePagination } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { Enquiry } from '../models/enquiry.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -53,7 +59,7 @@ const updateEnquirySchema = z.strictObject({
 });
 
 /** convertedTenantId -> tenant identity + room stay chain. */
-const convertedTenantPopulate = {
+export const convertedTenantPopulate = {
   path: 'convertedTenantId',
   select: 'bedId',
   populate: [
@@ -162,35 +168,35 @@ enquiries.get('/stats', authGuard, adminOnly, async (c) => {
   });
 });
 
-// ── GET /enquiries ──────────────────────────────────────
-enquiries.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit, skip } = parsePagination(c);
+export function buildEnquiryFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const status = c.req.query('status');
   const source = c.req.query('source');
   const search = c.req.query('search')?.trim();
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { archivedAt: null };
 
   if (status) {
     if (!['new', 'contacted', 'converted', 'lost'].includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
 
   if (source) {
     if (!['landing_page', 'referral', 'walk_in', 'phone_call', 'other'].includes(source)) {
-      return badRequest(c, 'Invalid source filter', 'INVALID_SOURCE');
+      badRequest(c, 'Invalid source filter', 'INVALID_SOURCE');
     }
     filter.source = source;
   }
 
-  if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(escaped, 'i');
-    filter.$or = [{ name: regex }, { phone: regex }, { email: regex }];
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    filter.$or = [{ name: searchRegex }, { phone: searchRegex }, { email: searchRegex }];
   }
 
   if (fromDate || toDate) {
@@ -204,8 +210,16 @@ enquiries.get('/', authGuard, adminOnly, async (c) => {
     filter.createdAt = createdAtFilter;
   }
 
+  return { filter };
+}
+
+// ── GET /enquiries ──────────────────────────────────────
+enquiries.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit, skip } = parsePagination(c);
+  const { filter } = buildEnquiryFilter(c);
+
   const [data, total] = await Promise.all([
-    Enquiry.find({ ...filter, archivedAt: null })
+    Enquiry.find(filter)
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)

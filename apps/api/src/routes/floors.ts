@@ -91,9 +91,17 @@ const createFloorSchema = z.strictObject({
 
 const updateFloorSchema = createFloorSchema.partial();
 
+export function buildFloorFilter(): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
+  return { filter: { archivedAt: null } };
+}
+
 // ── GET /floors ─────────────────────────────────────────
 floors.get('/', authGuard, adminOnly, async (c) => {
-  const data = await Floor.find({ archivedAt: null }).sort({ floorNumber: 1 }).lean();
+  const { filter } = buildFloorFilter();
+  const data = await Floor.find(filter).sort({ floorNumber: 1 }).lean();
   return c.json({ success: true, data });
 });
 
