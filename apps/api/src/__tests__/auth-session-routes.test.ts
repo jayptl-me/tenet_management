@@ -75,14 +75,18 @@ describe('Auth session routes', () => {
 
   describe('POST /auth/refresh', () => {
     it('rotates a valid refresh token and rejects reuse of the old token', async () => {
-      const { userId } = await createTestUser();
+      const { user, userId } = await createTestUser();
       const jti = createRefreshToken(userId);
       const refreshToken = await signRefreshToken({ sub: userId, jti });
 
       const res = await postJson('/refresh', { refreshToken });
       const body = (await res.json()) as {
         success: boolean;
-        data?: { accessToken: string; refreshToken: string };
+        data?: {
+          accessToken: string;
+          refreshToken: string;
+          user?: Record<string, unknown>;
+        };
       };
 
       expect(res.status).toBe(200);
@@ -90,6 +94,13 @@ describe('Auth session routes', () => {
       expect(body.data?.accessToken).toBeTruthy();
       expect(body.data?.refreshToken).toBeTruthy();
       expect(body.data?.refreshToken).not.toBe(refreshToken);
+      expect(body.data?.user?.id).toBe(userId);
+      expect(body.data?.user?.email).toBe(user.email);
+      expect(body.data?.user?.role).toBe(user.role);
+      expect(body.data?.user?.passwordHash).toBeUndefined();
+      expect(body.data?.user?.loginAttempts).toBeUndefined();
+      expect(body.data?.user?.lockedUntil).toBeUndefined();
+      expect(body.data?.user?.ntfyTopic).toBeUndefined();
       expect(getTokenStoreStats()).toEqual({ totalTokens: 1, totalUsers: 1 });
 
       // Reusing the old refresh token revokes all user sessions

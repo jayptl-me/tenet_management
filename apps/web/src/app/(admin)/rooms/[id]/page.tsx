@@ -1,5 +1,7 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { formatCurrency } from '@/lib/format';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -93,14 +95,18 @@ const BED_IDS = ['A', 'B', 'C', 'D'] as const;
 
 function fmtMoney(n: number | null | undefined): string {
   if (n == null) return 'not reported';
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 function formatDate(d: string | null | undefined): string {
   if (!d) return 'unknown';
   const parsed = new Date(d);
   if (Number.isNaN(parsed.getTime())) return 'unknown';
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return parsed.toLocaleDateString(getActiveRegionalProfile().locale, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 /**
@@ -964,13 +970,16 @@ export default function RoomDetailPage() {
                       </span>
                       <span className="text-2xs font-medium text-(--color-text-muted)">
                         {entry.timestamp
-                          ? new Date(entry.timestamp).toLocaleString('en-IN', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })
+                          ? new Date(entry.timestamp).toLocaleString(
+                              getActiveRegionalProfile().locale,
+                              {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              },
+                            )
                           : 'no timestamp'}
                       </span>
                     </div>

@@ -24,9 +24,23 @@
     "seed:dashboard": "bun --filter '@pg/api' seed:dashboard",
     "seo": "bun scripts/generate-seo-files.ts",
     "mobile:setup": "cd mobile && flutter pub get",
-    "mobile:gen": "cd mobile && dart run build_runner build --delete-conflicting-outputs",
     "check:archive-actions": "bun scripts/audit/check-archive-actions.ts",
-    "check:theme-tokens": "node scripts/audit/check-theme-tokens.mjs"
+    "check:theme-tokens": "node scripts/audit/check-theme-tokens.mjs",
+    "check:verify-parity": "bun scripts/audit/check-verify-parity.ts",
+    "verify": "bun scripts/verify.ts",
+    "verify:fast": "bun scripts/verify.ts --fast",
+    "verify:ci": "bun scripts/verify.ts --ci",
+    "grade": "bash scripts/grade.sh",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx,mjs,cjs}": [
+      "oxlint",
+      "prettier --check"
+    ],
+    "*.{json,md,css,yml,yaml}": [
+      "prettier --check"
+    ]
   },
   "workspaces": [
     "apps/*",

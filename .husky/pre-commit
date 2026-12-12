@@ -1,0 +1,5 @@
+if command -v bunx >/dev/null 2>&1; then
+  bunx lint-staged
+else
+  bun x lint-staged
+fi
