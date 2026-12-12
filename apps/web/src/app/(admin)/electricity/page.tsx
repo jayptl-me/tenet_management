@@ -1,17 +1,22 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useMemo, useState, Suspense } from 'react';
+import { useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Download, Plus, Zap } from 'lucide-react';
-import { api } from '@/lib/api';
+import { Plus, Zap } from 'lucide-react';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryData, queryJson } from '@/lib/query';
+import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -60,6 +65,7 @@ interface ElectricityBillRow {
   status: string;
   notes?: string;
   createdAt: string;
+  linkedInvoices?: LinkedInvoice[];
 }
 
 /** One invoice the bill produced, with the share the office wrote on it. */
@@ -74,12 +80,6 @@ interface LinkedInvoice {
   totalAmount: number;
   status: string;
   dueDate?: string;
-}
-
-/** The bill with the invoices it produced (GET /electricity/:id). */
-interface BillWithShares {
-  _id: string;
-  linkedInvoices?: LinkedInvoice[];
 }
 
 interface ElectricityListBody {
@@ -123,9 +123,6 @@ const COUNT_KEYS = ['', ...STATUS_FILTERS] as const;
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const ELECTRICITY_PREFIX = ['electricity'] as const;
-
-/** The API clamps a page to 100 rows (apps/api/src/lib/routeUtils.ts:16). */
-const EXPORT_PAGE_SIZE = 100;
 
 /** Stable empty fallback: `?? []` would allocate on every render. */
 const EMPTY_BILLS: ElectricityBillRow[] = [];
@@ -314,6 +311,7 @@ function ElectricityContent() {
   // Outcome of the last write, as the office reported it.
   const [writeResult, setWriteResult] = useState('');
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   const statusFilter = statusState.value;
   // A month that is not YYYY-MM is not sent to the office.
@@ -325,6 +323,7 @@ function ElectricityContent() {
     if (monthFilter) params.set('month', monthFilter);
     params.set('page', String(page));
     params.set('limit', String(perPage));
+    params.set('include', 'linkedInvoices');
     return params;
   }, [statusFilter, monthFilter, page, perPage]);
 
@@ -370,39 +369,6 @@ function ElectricityContent() {
   });
 
   /**
-   * The shares each distributed bill produced.
-   *
-   * The link between a bill and the invoices it produced is the office's:
-   * GET /electricity/:id returns the invoices of the residents of the rooms in
-   * the bill for that month. Only the bills that were distributed are read,
-   * because only they can carry a share.
-   */
-  const distributedBills = useMemo(
-    () => bills.filter((bill) => bill.status === 'distributed'),
-    [bills],
-  );
-
-  const shareQueries = useQueries({
-    queries: distributedBills.map((bill): UseQueryOptions<BillWithShares, Error> => ({
-      queryKey: [...ELECTRICITY_PREFIX, bill._id, 'shares'],
-      queryFn: () => queryData<BillWithShares>(`electricity/${bill._id}`),
-      staleTime: 30_000,
-    })),
-  });
-
-  const sharesByBill = new Map<
-    string,
-    { invoices: LinkedInvoice[] | undefined; loading: boolean }
-  >();
-  distributedBills.forEach((bill, index) => {
-    const query = shareQueries[index];
-    sharesByBill.set(bill._id, {
-      invoices: query?.data?.linkedInvoices,
-      loading: query?.isPending ?? false,
-    });
-  });
-
-  /**
    * The bills in view whose readings do not add up to the utility total.
    *
    * The difference is the office's own (the variance the model writes when it
@@ -413,92 +379,41 @@ function ElectricityContent() {
     (bill) => typeof bill.variance === 'number' && Math.abs(bill.variance) > 0.5,
   ).length;
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 rows, so the export walks the pages of the
-   * filtered set instead of asking for one big page that silently arrives
-   * truncated. The filters of the view travel with it, and the operator is
-   * told how many bills the office reports against the rows the file carries.
+   * Streams the filtered electricity bills as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      const rows: ElectricityBillRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = new URLSearchParams();
-        if (statusFilter) params.set('status', statusFilter);
-        if (monthFilter) params.set('month', monthFilter);
-        params.set('page', String(exportPage));
-        params.set('limit', String(EXPORT_PAGE_SIZE));
-        const res = await api.get(`electricity?${params.toString()}`).json<ElectricityListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        rows.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        exportPage += 1;
-      }
+      const exportParams = new URLSearchParams();
+      if (statusFilter) exportParams.set('status', statusFilter);
+      if (monthFilter) exportParams.set('month', monthFilter);
 
-      if (rows.length === 0) {
-        setWriteResult('Nothing to export: the office reports no bill for these filters.');
-        return;
-      }
+      const result = await downloadCsvExport({
+        resource: 'electricity',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const headers = [
-        'Month',
-        'Bill Total',
-        'Readings Total',
-        'Difference',
-        'Rooms',
-        'Units',
-        'Status',
-        'Variance Reason',
-        'Notes',
-      ];
-      const escapeCsv = (val: unknown) => {
-        let str = String(val ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) {
-          str = `'${str}`;
-        }
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-      const exportRows = rows.map((row) => [
-        escapeCsv(row.month),
-        escapeCsv(row.totalBillAmount),
-        escapeCsv(row.computedRoomTotal ?? 'Not reported'),
-        escapeCsv(row.variance ?? 'Not reported'),
-        escapeCsv(row.roomEntries?.length ?? 0),
-        escapeCsv((row.roomEntries ?? []).reduce((sum, e) => sum + (e.unitsConsumed ?? 0), 0)),
-        escapeCsv(row.status),
-        escapeCsv(row.varianceReason ?? ''),
-        escapeCsv(row.notes ?? ''),
-      ]);
-      const csvContent = [
-        headers.map(escapeCsv).join(','),
-        ...exportRows.map((r) => r.join(',')),
-      ].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `electricity-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        rows.length < reportedTotal
-          ? `Export written with ${rows.length} of ${reportedTotal} bills: the file is short of the whole set.`
-          : `Export written with all ${rows.length} bills the office reports for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'bills'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -590,12 +505,7 @@ function ElectricityContent() {
     },
     {
       header: 'Residents charged',
-      accessor: (row) => {
-        const state = sharesByBill.get(row._id);
-        return (
-          <ShareCell bill={row} invoices={state?.invoices} loading={state?.loading ?? false} />
-        );
-      },
+      accessor: (row) => <ShareCell bill={row} invoices={row.linkedInvoices} loading={false} />,
     },
     {
       header: 'Actions',
@@ -618,15 +528,13 @@ function ElectricityContent() {
         description="The month bills, the readings they were computed from and the share each resident carries"
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => void handleExportCsv()}
-              disabled={exporting || bills.length === 0}
-              loading={exporting}
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
+            <ExportCsvButton
+              exporting={exporting}
+              onExport={() => void handleExportCsv()}
+              onCancel={handleCancelExport}
+              disabled={bills.length === 0}
+              size="md"
+            />
             <Button onClick={() => router.push('/electricity/new')}>
               <Plus className="h-4 w-4" />
               Record Bill
@@ -679,6 +587,7 @@ function ElectricityContent() {
       >
         {/* Status tab strip. The counts are the rows the tab would show. */}
         <StatusTabs
+          panelId="electricity-list-panel"
           tabs={STATUS_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -714,107 +623,110 @@ function ElectricityContent() {
         </div>
       </PageBand>
 
-      {queryError ? null : (
-        <DataTable
-          columns={columns}
-          data={bills}
-          keyExtractor={(row: ElectricityBillRow) => row._id}
-          isLoading={isLoading}
-          onRowClick={(row) => router.push(`/electricity/${row._id}`)}
-          pagination={{
-            page,
-            perPage,
-            total,
-            onPageChange: (p) => setPage(p),
-            onPerPageChange: (pp) => {
-              setPerPage(pp);
-              setPage(1);
-            },
-          }}
-          emptyState={
-            // The empty state answers the question the operator asked. An empty
-            // filter is not the same as an empty ledger.
-            statusFilter || monthFilter ? (
-              <EmptyState
-                icon={<Zap className="h-10 w-10" />}
-                title="No bill in this view"
-                description="The office reports no electricity bill for the filters above."
-                action={{
-                  label: 'Clear the filters',
-                  onClick: clearAllFilters,
-                }}
-              />
-            ) : (
-              <EmptyState
-                icon={<Zap className="h-10 w-10" />}
-                title="No electricity bill yet"
-                description="Record the month bill from the utility invoice: the readings go in per room."
-                action={{ label: 'Record Bill', onClick: () => router.push('/electricity/new') }}
-              />
-            )
-          }
-          mobileCardRenderer={(row) => (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Link
-                  href={`/electricity/${row._id}`}
-                  onClick={(event) => event.stopPropagation()}
-                  className="text-sm font-semibold text-(--color-brand-600) hover:underline"
-                >
-                  {formatMonthLabel(row.month)}
-                </Link>
-                <StatusBadge
-                  variant={statusToVariant(row.status)}
-                  label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+      <div id="electricity-list-panel" role="tabpanel" className="space-y-4">
+        {queryError ? null : (
+          <DataTable
+            columns={columns}
+            data={bills}
+            keyExtractor={(row: ElectricityBillRow) => row._id}
+            isLoading={isLoading}
+            onRowClick={(row) => router.push(`/electricity/${row._id}`)}
+            pagination={{
+              page,
+              perPage,
+              total,
+              onPageChange: (p) => setPage(p),
+              onPerPageChange: (pp) => {
+                setPerPage(pp);
+                setPage(1);
+              },
+            }}
+            emptyState={
+              // The empty state answers the question the operator asked. An empty
+              // filter is not the same as an empty ledger.
+              statusFilter || monthFilter ? (
+                <EmptyState
+                  icon={<Zap className="h-10 w-10" />}
+                  title="No bill in this view"
+                  description="The office reports no electricity bill for the filters above."
+                  action={{
+                    label: 'Clear the filters',
+                    onClick: clearAllFilters,
+                  }}
                 />
-              </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-(--color-text-muted)">
-                <span className="font-semibold text-(--color-text-primary)">
-                  {fmtMoney(row.totalBillAmount)}
-                </span>
-                <span>{row.roomEntries?.length ?? 0} room(s)</span>
-                <span>
-                  {typeof row.variance === 'number' && Math.abs(row.variance) > 0.5
-                    ? `does not add up: ${fmtMoney(row.variance)} apart`
-                    : 'the readings add up'}
-                </span>
-              </div>
-              <BillStateTrack status={row.status} />
-              <div className="flex items-center gap-1 pt-1">
-                <TableActions
-                  onView={() => router.push(`/electricity/${row._id}`)}
-                  showEdit={row.status === 'draft'}
-                  onEdit={() => router.push(`/electricity/${row._id}/edit`)}
-                  showDelete={false}
+              ) : (
+                <EmptyState
+                  icon={<Zap className="h-10 w-10" />}
+                  title="No electricity bill yet"
+                  description="Record the month bill from the utility invoice: the readings go in per room."
+                  action={{ label: 'Record Bill', onClick: () => router.push('/electricity/new') }}
                 />
+              )
+            }
+            mobileCardRenderer={(row) => (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    href={`/electricity/${row._id}`}
+                    onClick={(event) => event.stopPropagation()}
+                    className="text-sm font-semibold text-(--color-brand-600) hover:underline"
+                  >
+                    {formatMonthLabel(row.month)}
+                  </Link>
+                  <StatusBadge
+                    variant={statusToVariant(row.status)}
+                    label={row.status ? row.status.replace(/_/g, ' ') : 'Unknown'}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-(--color-text-muted)">
+                  <span className="font-semibold text-(--color-text-primary)">
+                    {fmtMoney(row.totalBillAmount)}
+                  </span>
+                  <span>{row.roomEntries?.length ?? 0} room(s)</span>
+                  <span>
+                    {typeof row.variance === 'number' && Math.abs(row.variance) > 0.5
+                      ? `does not add up: ${fmtMoney(row.variance)} apart`
+                      : 'the readings add up'}
+                  </span>
+                </div>
+                <BillStateTrack status={row.status} />
+                <div className="flex items-center gap-1 pt-1">
+                  <TableActions
+                    onView={() => router.push(`/electricity/${row._id}`)}
+                    showEdit={row.status === 'draft'}
+                    onEdit={() => router.push(`/electricity/${row._id}/edit`)}
+                    showDelete={false}
+                  />
+                </div>
               </div>
-            </div>
-          )}
-        />
-      )}
+            )}
+          />
+        )}
 
-      {/* What the columns mean. A ledger is read fast, and a number nobody can
+        {/* What the columns mean. A ledger is read fast, and a number nobody can
           place is a number nobody trusts. */}
-      <PageNotes summary="The office refuses to edit a bill after it is finalized, and hard deletion is disabled: corrections stay on the audit trail.">
-        <p>
-          <strong className="text-(--color-text-secondary)">Bill total</strong> is the utility
-          invoice. <strong className="text-(--color-text-secondary)">Readings at the tariff</strong>{' '}
-          is the sum of what the meters read at the rate the office entered. Both are the office's
-          numbers, and the difference between them is the variance the model writes when it saves
-          the bill.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Residents charged</strong> is what the
-          bill produced: the invoices of the residents of its rooms for that month, with the share
-          the office wrote on each one. The office distributed the bill to the residents who were in
-          the room during the billing month, so an invoice of somebody else carries no share.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">State</strong> is where the bill stands:
-          the readings can still be edited, the readings are locked, or the shares are on the
-          resident invoices.
-        </p>
-      </PageNotes>
+        <PageNotes summary="The office refuses to edit a bill after it is finalized, and hard deletion is disabled: corrections stay on the audit trail.">
+          <p>
+            <strong className="text-(--color-text-secondary)">Bill total</strong> is the utility
+            invoice.{' '}
+            <strong className="text-(--color-text-secondary)">Readings at the tariff</strong> is the
+            sum of what the meters read at the rate the office entered. Both are the office's
+            numbers, and the difference between them is the variance the model writes when it saves
+            the bill.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Residents charged</strong> is what the
+            bill produced: the invoices of the residents of its rooms for that month, with the share
+            the office wrote on each one. The office distributed the bill to the residents who were
+            in the room during the billing month, so an invoice of somebody else carries no share.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">State</strong> is where the bill
+            stands: the readings can still be edited, the readings are locked, or the shares are on
+            the resident invoices.
+          </p>
+        </PageNotes>
+      </div>
     </div>
   );
 }

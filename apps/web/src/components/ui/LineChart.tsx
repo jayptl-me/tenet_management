@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useId, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
+import { useState, useId, useMemo, useLayoutEffect, useRef } from 'react';
 import { chartTokens, chartTooltipClass } from '@/lib/chart-theme';
 import { ChartA11yFrame } from '@/components/ui/ChartA11yFrame';
 import { useChartKeyboardNav } from '@/components/ui/useChartKeyboardNav';
@@ -192,18 +192,15 @@ export function LineChart({
   const tickSignature = gridRows.map((row) => formatVal(row.value)).join('|');
 
   useLayoutEffect(() => {
-    const next = measureSvgAxisGutter(tickSignature.split('|'));
-    setLeftPad((current) => (current === next ? current : next));
-  }, [tickSignature]);
-
-  useEffect(() => {
     let cancelled = false;
+    const updateGutter = () => {
+      if (cancelled) return;
+      const next = measureSvgAxisGutter(tickSignature.split('|'));
+      setLeftPad((current) => (current === next ? current : next));
+    };
+    queueMicrotask(updateGutter);
     if (typeof document.fonts?.ready?.then === 'function') {
-      document.fonts.ready.then(() => {
-        if (cancelled) return;
-        const next = measureSvgAxisGutter(tickSignature.split('|'));
-        setLeftPad((current) => (current === next ? current : next));
-      });
+      document.fonts.ready.then(updateGutter);
     }
     return () => {
       cancelled = true;

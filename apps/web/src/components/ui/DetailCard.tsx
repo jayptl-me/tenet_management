@@ -18,6 +18,8 @@ export interface DetailCardProps {
   action?: React.ReactNode;
   /** Compact padding for dense detail grids. */
   compact?: boolean;
+  /** Semantic heading level (default 2 beneath PageHeader h1). */
+  headingLevel?: 2 | 3;
 }
 
 // ── Style Maps ─────────────────────────────────────────
@@ -72,7 +74,9 @@ export function DetailCard({
   className,
   action,
   compact = false,
+  headingLevel = 2,
 }: DetailCardProps) {
+  const Heading = headingLevel === 3 ? 'h3' : 'h2';
   return (
     <motion.div
       variants={fadeScaleIn}
@@ -99,9 +103,9 @@ export function DetailCard({
               {icon}
             </span>
           )}
-          <h3 className="truncate text-sm font-bold tracking-tight text-(--color-text-primary)">
+          <Heading className="truncate text-sm font-bold tracking-tight text-(--color-text-primary)">
             {title}
-          </h3>
+          </Heading>
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>

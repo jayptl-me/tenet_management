@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { LeaveApplication } from '../models/leaveApplication.js';
@@ -8,12 +8,19 @@ import { Guardian } from '../models/guardian.js';
 import { User } from '../models/user.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
+import {
+  parsePagination,
+  parseId,
+  notFound,
+  badRequest,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanDate } from '../lib/presentation.js';
-import { todayInTZ } from '../lib/dates.js';
+import { tenantIsMinor } from '../lib/resident-age.js';
 
 /** Inclusive YYYY-MM-DD range as calendar strings (no timezone shift). */
 function eachDateInclusive(fromDate: string, toDate: string): string[] {
@@ -100,7 +107,7 @@ const createLeaveSchema = z.strictObject({
 // ── Helper: map lean doc to frontend-friendly shape ─────
 // Exposes the full host stay chain (tenant -> user + room -> floor + bedId)
 // so admin list/detail/review render occupancy without extra fetches.
-function mapLeave(doc: Record<string, unknown>) {
+export function mapLeave(doc: Record<string, unknown>) {
   const tenant = doc.tenantId as Record<string, unknown> | undefined;
   const tenantUser = tenant?.userId as Record<string, unknown> | undefined;
   const room = tenant?.roomId as Record<string, unknown> | undefined;
@@ -144,7 +151,7 @@ function mapLeave(doc: Record<string, unknown>) {
 }
 
 // Shared host-tenancy populate for list, detail, and decision refetches.
-const leaveTenantPopulate = [
+export const leaveTenantPopulate = [
   {
     path: 'tenantId',
     populate: { path: 'userId', select: 'name email phone' },
@@ -329,9 +336,10 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
   return c.json({ success: true, data: leave }, 201);
 });
 
-// ── GET /leaves — paginated list (admin) ────────────────
-leaves.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export async function buildLeaveFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const status = c.req.query('status');
   const tenantId = c.req.query('tenantId');
   const search = c.req.query('search')?.trim();
@@ -351,18 +359,15 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
   }
 
   // Resolve search by tenant name (same pattern as meals feedback / tenants)
-  if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    const users = await User.find(safeFilter({ name: searchRegex }))
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);
 
     if (userIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
@@ -371,25 +376,32 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
     const tenantIds = tenants.map((t) => String(t._id));
 
     if (tenantIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     if (tenantId) {
       if (!tenantIds.includes(tenantId)) {
-        return c.json({
-          success: true,
-          data: [],
-          meta: { total: 0, page, limit, totalPages: 0 },
-        });
+        return { filter, empty: true };
       }
       filter.tenantId = tenantId;
     } else {
       filter.tenantId = { $in: tenantIds };
     }
+  }
+
+  return { filter };
+}
+
+// ── GET /leaves — paginated list (admin) ────────────────
+leaves.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter, empty } = await buildLeaveFilter(c);
+  if (empty) {
+    return c.json({
+      success: true,
+      data: [],
+      meta: { total: 0, page, limit, totalPages: 0 },
+    });
   }
 
   const skip = (page - 1) * limit;
@@ -450,22 +462,10 @@ leaves.get('/my', authGuard, tenantOnly, async (c) => {
   });
 });
 
-function tenantIsMinorForLeavePrivacy(tenant: Record<string, unknown>): boolean {
-  const profile = tenant.verificationProfile as { dob?: Date | string } | undefined;
-  if (!profile?.dob) return false;
-  const dob = new Date(profile.dob);
-  if (Number.isNaN(dob.getTime())) return false;
-  const [year, month, day] = todayInTZ().split('-').map(Number);
-  let age = (year ?? 0) - dob.getUTCFullYear();
-  const monthDelta = (month ?? 1) - (dob.getUTCMonth() + 1);
-  if (monthDelta < 0 || (monthDelta === 0 && (day ?? 1) < dob.getUTCDate())) age -= 1;
-  return age < 18;
-}
-
 function guardianLeaveSharingLevel(
   tenant: Record<string, unknown>,
 ): 'hidden' | 'dates_status' | 'full' {
-  if (tenantIsMinorForLeavePrivacy(tenant)) return 'full';
+  if (tenantIsMinor(tenant)) return 'full';
   return (
     ((tenant.privacy as { guardianLeaveSharing?: string } | undefined)?.guardianLeaveSharing as
       'hidden' | 'dates_status' | 'full' | undefined) ?? 'hidden'
