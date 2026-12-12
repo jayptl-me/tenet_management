@@ -1,7 +1,7 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import {
   Bell,
   Send,
@@ -24,9 +24,15 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { CheckboxBox } from '@/components/ui/Checkbox';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -131,6 +137,8 @@ function NotificationsContent() {
   const [filterStatus, setFilterStatus] = useState<'' | 'unread' | 'all'>('');
   const [deleteTarget, setDeleteTarget] = useState<INotification | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   const handleDelete = async (reason?: string) => {
     if (!deleteTarget) return;
@@ -177,48 +185,40 @@ function NotificationsContent() {
     }
   }, [page, perPage, filterType, filterStatus]);
 
-  const handleExportCsv = () => {
-    if (notifications.length === 0) return;
-    const headers = [
-      'Title',
-      'Type',
-      'Target Type',
-      'Recipients Count',
-      'Unread Count',
-      'Sent Date',
-    ];
-    const escapeCsv = (val: unknown) => {
-      let str = String(val ?? '');
-      if (/^[=+\-@\t\r]/.test(str)) {
-        str = `'${str}`;
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
+  const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setExporting(true);
+    setHistoryError('');
+    try {
+      const exportParams = new URLSearchParams();
+      if (filterType) exportParams.set('type', filterType);
+      if (filterStatus) exportParams.set('status', filterStatus);
+
+      const result = await downloadCsvExport({
+        resource: 'notifications',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
+
+      setWriteResult(formatExportResultMessage(result, 'notifications'));
+    } catch (err) {
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setHistoryError((await parseApiError(err)).message);
       }
-      return `"${str.replace(/"/g, '""')}"`;
-    };
-    const rows = notifications.map((n) => [
-      escapeCsv(n.title),
-      escapeCsv(n.type),
-      escapeCsv(n.targetType),
-      escapeCsv(
-        n.targetType === 'all'
-          ? (n.recipientUserIds?.length ?? n.unreadBy?.length ?? 0)
-          : (n.targetIds?.length ?? 0),
-      ),
-      escapeCsv(n.unreadBy?.length ?? 0),
-      escapeCsv(n.sentAt ? new Date(n.sentAt).toISOString().slice(0, 10) : '—'),
-    ]);
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute(
-      'download',
-      `notifications-history-${new Date().toISOString().slice(0, 10)}.csv`,
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
+      setExporting(false);
+    }
   };
 
   useEffect(() => {

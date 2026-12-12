@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
@@ -107,6 +107,25 @@ const updateNoticeSchema = z
     },
   );
 
+export function buildNoticeFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
+  const targetType = c.req.query('targetType');
+  const search = c.req.query('search')?.trim();
+
+  const filter: Record<string, unknown> = { archivedAt: null };
+  if (targetType && ['all', 'floor', 'room', 'individual'].includes(targetType)) {
+    filter.targetType = targetType;
+  }
+  if (search) {
+    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.title = { $regex: escaped, $options: 'i' };
+  }
+
+  return { filter };
+}
+
 // ── GET /notices ────────────────────────────────────────
 notices.get('/', authGuard, async (c) => {
   const user = c.get('user');
@@ -114,26 +133,16 @@ notices.get('/', authGuard, async (c) => {
   // Admin list with pagination (admin UI uses this endpoint)
   if (user.role === 'admin') {
     const pagination = parsePagination(c);
-    const targetType = c.req.query('targetType');
-    const search = c.req.query('search')?.trim();
-
-    const filter: Record<string, unknown> = {};
-    if (targetType && ['all', 'floor', 'room', 'individual'].includes(targetType)) {
-      filter.targetType = targetType;
-    }
-    if (search) {
-      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      filter.title = { $regex: escaped, $options: 'i' };
-    }
+    const { filter } = buildNoticeFilter(c);
 
     const [data, total] = await Promise.all([
-      NoticePost.find({ ...filter, archivedAt: null })
+      NoticePost.find(filter)
         .sort({ pinned: -1, createdAt: -1 })
         .skip(pagination.skip)
         .limit(pagination.limit)
         .populate('author', 'name email')
         .lean(),
-      NoticePost.countDocuments({ ...filter, archivedAt: null }),
+      NoticePost.countDocuments(filter),
     ]);
 
     return c.json({
