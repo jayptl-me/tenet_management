@@ -64,6 +64,7 @@ import {
   getInvoiceSettlements,
   withInvoiceMoneyFields,
   roundMoney,
+  type InvoiceSettlement,
 } from '../services/payment-status.service.js';
 import { statementInvoiceRow, statementTotals } from '../services/statement.service.js';
 import {
@@ -424,102 +425,78 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
   }
 });
 
-// ── GET / — paginated list with filters (admin only)
-router.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export async function buildTenantFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const isActive = c.req.query('isActive');
   const roomId = c.req.query('roomId');
   const floorId = c.req.query('floorId');
   const search = c.req.query('search');
-  const includeDues = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('dues');
 
-  const sortParam = c.req.query('sort') ?? '-createdAt';
-  const order = sortParam.startsWith('-') ? -1 : 1;
-  const sortField = sortParam.startsWith('-') ? sortParam.slice(1) : sortParam;
-  const sortObj: Record<string, 1 | -1> = { [sortField]: order };
-
-  const skip = (page - 1) * limit;
-
-  let data: unknown[];
-  let total: number;
+  const filter: Record<string, unknown> = { archivedAt: null };
+  if (isActive !== undefined) filter.isActive = isActive === 'true';
 
   if (floorId) {
     const floorRooms = await Room.find(safeFilter({ floorId, isActive: true }))
       .select('_id')
       .lean();
     const roomIds = floorRooms.map((r) => r._id.toString());
-
     if (roomIds.length === 0) {
-      return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
+      return { filter, empty: true };
     }
+    filter.roomId = { $in: roomIds };
+  } else if (roomId) {
+    filter.roomId = roomId;
+  }
 
-    const f: Record<string, unknown> = { roomId: { $in: roomIds }, archivedAt: null };
-    if (isActive !== undefined) f.isActive = isActive === 'true';
-    if (search) {
-      const users = await User.find({ name: { $regex: search, $options: 'i' } })
-        .select('_id')
-        .lean();
-      f.userId = { $in: users.map((u) => u._id) };
-    }
-
-    [data, total] = await Promise.all([
-      Tenant.find(safeFilter(f))
-        .sort(sortObj)
-        .skip(skip)
-        .limit(limit)
-        .populate('user')
-        .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
-        .lean(),
-      Tenant.countDocuments(safeFilter(f)),
-    ]);
-  } else if (search) {
+  if (search) {
     const users = await User.find({ name: { $regex: search, $options: 'i' } })
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);
-
     if (userIds.length === 0) {
-      return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
+      return { filter, empty: true };
     }
-
-    const f: Record<string, unknown> = { userId: { $in: userIds }, archivedAt: null };
-    if (isActive !== undefined) f.isActive = isActive === 'true';
-    if (roomId) f.roomId = roomId;
-
-    [data, total] = await Promise.all([
-      Tenant.find(safeFilter(f))
-        .sort(sortObj)
-        .skip(skip)
-        .limit(limit)
-        .populate('user')
-        .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
-        .lean(),
-      Tenant.countDocuments(safeFilter(f)),
-    ]);
-  } else {
-    const f: Record<string, unknown> = { archivedAt: null };
-    if (isActive !== undefined) f.isActive = isActive === 'true';
-    if (roomId) f.roomId = roomId;
-
-    [data, total] = await Promise.all([
-      Tenant.find(safeFilter(f))
-        .sort(sortObj)
-        .skip(skip)
-        .limit(limit)
-        .populate('user')
-        .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
-        .lean(),
-      Tenant.countDocuments(safeFilter(f)),
-    ]);
+    filter.userId = { $in: userIds };
   }
+
+  return { filter };
+}
+
+// ── GET / — paginated list with filters (admin only)
+router.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const sortParam = c.req.query('sort') ?? '-createdAt';
+  const order = sortParam.startsWith('-') ? -1 : 1;
+  const sortField = sortParam.startsWith('-') ? sortParam.slice(1) : sortParam;
+  const sortObj: Record<string, 1 | -1> = { [sortField]: order };
+  const skip = (page - 1) * limit;
+
+  const { filter, empty } = await buildTenantFilter(c);
+  const includeDues = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('dues');
+  if (empty) {
+    return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
+  }
+
+  const [data, total] = await Promise.all([
+    Tenant.find(safeFilter(filter))
+      .sort(sortObj)
+      .skip(skip)
+      .limit(limit)
+      .populate('user')
+      .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
+      .lean(),
+    Tenant.countDocuments(safeFilter(filter)),
+  ]);
 
   // Every row carries a signed photo link (private photos) or no photo URL at
   // all (legacy public assets awaiting re-upload), never the stored URL.
   const rows = data
-    .map((row) => redactTenantPhoto(row as Record<string, unknown>))
+    .map((row) => redactTenantPhoto(row as unknown as Record<string, unknown>))
     .filter((row): row is Record<string, unknown> => row != null);
   if (includeDues && rows.length > 0) {
     const duesById = await buildDuesSummariesForTenants(rows);

@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
@@ -43,7 +43,7 @@ const updateVisitorSchema = z.strictObject({
 });
 
 /** Normalize lean visitor for FE (name aliases + keep raw fields). */
-function mapVisitor(doc: Record<string, unknown>) {
+export function mapVisitor(doc: Record<string, unknown>) {
   return {
     ...doc,
     visitorName: doc.visitorName ?? doc.name,
@@ -181,7 +181,7 @@ visitors.post('/', authGuard, zValidator('json', createVisitorSchema), async (c)
 // Populates host tenant identity + room/bed/floor context so admin list, CSV
 // export, and detail views render the full tenant -> room -> bed -> tenant
 // chain without per-row fetches. bedId rides on the tenant document itself.
-const visitorTenantPopulate = {
+export const visitorTenantPopulate = {
   path: 'tenant',
   // A tenant document carries the identity-document and photo fields, so a
   // populate without a projection put every visitor row's host KYC handle in the
@@ -197,7 +197,10 @@ const visitorTenantPopulate = {
   ],
 };
 
-visitors.get('/', authGuard, adminOnly, async (c) => {
+export function buildVisitorFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const filter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
 
   const status = c.req.query('status');
@@ -213,6 +216,12 @@ visitors.get('/', authGuard, adminOnly, async (c) => {
       { visitorPhone: { $regex: search, $options: 'i' } },
     ];
   }
+
+  return { filter };
+}
+
+visitors.get('/', authGuard, adminOnly, async (c) => {
+  const { filter } = buildVisitorFilter(c);
 
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
