@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import type { ChangeEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -115,7 +116,10 @@ function serverToday(): string {
 function formatDay(day: string): string {
   const parsed = new Date(`${day}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return day;
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  return parsed.toLocaleDateString(getActiveRegionalProfile().locale, {
+    day: '2-digit',
+    month: 'short',
+  });
 }
 
 /**

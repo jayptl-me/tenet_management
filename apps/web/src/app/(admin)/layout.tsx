@@ -21,16 +21,14 @@ import type { IUser } from '@pg/types';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const user = useAuthStore((s) => s.user);
-  const accessToken = useAuthStore((s) => s.accessToken);
-  const refreshToken = useAuthStore((s) => s.refreshToken);
+  const hasAccessToken = useAuthStore((s) => Boolean(s.accessToken));
+  const isSessionConfirmed = useAuthStore((s) => s.isSessionConfirmed);
   const login = useAuthStore((s) => s.login);
   const logout = useAuthStore((s) => s.logout);
   const isHydrating = useAuthStore((s) => s.isHydrating);
   const { theme, toggleMode } = useTheme();
 
   const [commandOpen, setCommandOpen] = useState(false);
-  const [identityConfirmed, setIdentityConfirmed] = useState(false);
   const authHydrated = !isHydrating;
 
   // Auth guard — admin web shell only (tenant/guardian/visitor live in Flutter)
@@ -41,16 +39,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     // page load (a refresh, a shared link, a bookmark).
     if (!authHydrated) return;
 
+    if (!hasAccessToken) {
+      router.replace('/login');
+      return;
+    }
+
+    if (isSessionConfirmed) return;
+
+    const { user: storedUser, accessToken, refreshToken } = useAuthStore.getState();
     if (!accessToken) {
       router.replace('/login');
       return;
     }
 
     let active = true;
-    setIdentityConfirmed(false);
-    const storedUser = useAuthStore.getState().user;
 
-    confirmAdminIdentity({
+    void confirmAdminIdentity({
       storedUser,
       accessToken,
       refreshToken,
@@ -60,17 +64,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           .json<{ success: boolean; data: IUser }>()
           .then((res) => res.data),
       refreshTokens: refreshAuthTokens,
-      login,
-      logout,
-      goLogin: () => router.replace('/login'),
-    }).then((confirmed) => {
-      if (active && confirmed) setIdentityConfirmed(true);
+      login: (verifiedUser, nextAccessToken, nextRefreshToken) => {
+        if (active) login(verifiedUser, nextAccessToken, nextRefreshToken);
+      },
+      logout: () => {
+        if (active) logout();
+      },
+      goLogin: () => {
+        if (active) router.replace('/login');
+      },
     });
 
     return () => {
       active = false;
     };
-  }, [accessToken, authHydrated, router, login, logout, refreshToken]);
+  }, [authHydrated, hasAccessToken, isSessionConfirmed, login, logout, router]);
 
   // Global Cmd+K listener
   useEffect(() => {
@@ -99,7 +107,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     router.replace('/login');
   }, [logout, router]);
 
-  if (!authHydrated || !identityConfirmed) {
+  if (!authHydrated || !isSessionConfirmed) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-(--color-page-bg) px-6">
         <div className="w-full max-w-sm rounded-2xl border border-(--border-color) bg-(--color-card-bg) p-6 text-center shadow-(--shadow-card)">

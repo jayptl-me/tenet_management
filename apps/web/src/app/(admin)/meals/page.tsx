@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -154,7 +155,11 @@ function formatStamp(stamp: string | undefined | null): string {
   if (!stamp) return 'unknown';
   const parsed = new Date(stamp);
   if (Number.isNaN(parsed.getTime())) return 'unknown';
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return parsed.toLocaleDateString(getActiveRegionalProfile().locale, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 /** The resident who left the rating, as the office holds them. */

@@ -12,6 +12,7 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType } from '@pg/types';
+import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
 
 const visitors = new Hono();
 visitors.use('*', requireFeature('visitorManagementEnabled'));
@@ -23,7 +24,7 @@ const createVisitorSchema = z.strictObject({
     .string()
     .min(2, 'Name must be at least 2 characters')
     .max(100, 'Name cannot exceed 100 characters'),
-  visitorPhone: z.string().regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number'),
+  visitorPhone: z.string().trim().min(7, 'Invalid phone number').max(20, 'Invalid phone number'),
   purpose: z.string().min(1, 'Purpose is required').max(200),
   expectedArrival: z.string().min(1, 'Expected arrival is required'),
 });
@@ -33,7 +34,9 @@ const updateVisitorSchema = z.strictObject({
   visitorName: z.string().min(2).max(100).optional(),
   visitorPhone: z
     .string()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number')
+    .trim()
+    .min(7, 'Invalid phone number')
+    .max(20, 'Invalid phone number')
     .optional(),
   purpose: z.string().min(1).max(200).optional(),
   expectedArrival: z.string().optional(),
@@ -101,6 +104,8 @@ async function notifyTenantOfVisitor(
 // ── POST /visitors — admin or tenant ────────────────────
 visitors.post('/', authGuard, zValidator('json', createVisitorSchema), async (c) => {
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+  body.visitorPhone = validateRegionalPhone(body.visitorPhone, regional, 'visitorPhone');
   const user = c.get('user');
   const role = user?.role;
 
@@ -607,6 +612,10 @@ visitors.put('/:id', authGuard, adminOnly, zValidator('json', updateVisitorSchem
   if (!id) return badRequest(c, 'Invalid visitor ID');
 
   const body = c.req.valid('json');
+  if (body.visitorPhone !== undefined) {
+    const regional = await getActiveRegionalProfile();
+    body.visitorPhone = validateRegionalPhone(body.visitorPhone, regional, 'visitorPhone');
+  }
 
   const updateData: Record<string, unknown> = {};
   if (body.visitorName !== undefined) updateData.visitorName = body.visitorName;

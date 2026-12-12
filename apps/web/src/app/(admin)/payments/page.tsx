@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState, useCallback, useMemo, useRef, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -18,7 +19,7 @@ import {
   formatExportResultMessage,
   isExportAbortError,
 } from '@/lib/exportDownload';
-import { formatMonthLabel } from '@/lib/format';
+import { formatMonthLabel, formatCurrency, formatCompactCurrency } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
@@ -121,14 +122,12 @@ const TYPE_VALUES = TYPE_FILTERS.map((option) => option.value);
 const COUNT_KEYS = ['', ...STATUS_FILTERS] as const;
 
 function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return '₹0';
-  return `₹${n.toLocaleString('en-IN')}`;
+  if (n == null) return formatCurrency(0);
+  return `${formatCurrency(n)}`;
 }
 
 function fmtCompact(n: number): string {
-  if (n >= 1_00_000) return `₹${(n / 1_00_000).toFixed(1)}L`;
-  if (n >= 1_000) return `₹${Math.round(n / 1_000)}K`;
-  return `₹${Math.round(n)}`;
+  return formatCompactCurrency(n);
 }
 
 function invoiceNumberOf(row: PaymentRow): string {
@@ -627,11 +626,14 @@ function PaymentsContent() {
     {
       header: 'Date',
       accessor: (row) =>
-        new Date(row.paidAt || row.createdAt).toLocaleDateString('en-IN', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-        }),
+        new Date(row.paidAt || row.createdAt).toLocaleDateString(
+          getActiveRegionalProfile().locale,
+          {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          },
+        ),
     },
     {
       header: 'Actions',
@@ -918,10 +920,13 @@ function PaymentsContent() {
                     {row.method ? row.method.replace(/_/g, ' ') : 'N/A'}
                   </span>
                   <span>
-                    {new Date(row.paidAt || row.createdAt).toLocaleDateString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                    })}
+                    {new Date(row.paidAt || row.createdAt).toLocaleDateString(
+                      getActiveRegionalProfile().locale,
+                      {
+                        day: '2-digit',
+                        month: 'short',
+                      },
+                    )}
                   </span>
                 </div>
                 {row.utrNumber && (

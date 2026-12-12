@@ -1,5 +1,6 @@
 import type { IAddress, ISocialLinks } from './common';
 import type { IBrandTokens } from './tokens';
+import type { IPaymentRailConfig, IRegionalProfile } from './regional';
 
 // ── Amenity Definition ─────────────────────────────────
 export type AmenityCategory = 'essential' | 'appliance' | 'furnishing' | 'other';
@@ -90,6 +91,8 @@ export interface IAppConfig {
   features: IFeatureFlags;
   theme?: ThemeSettings;
   brandTokens?: IBrandTokens;
+  regional?: IRegionalProfile;
+  paymentRail?: IPaymentRailConfig;
   createdAt: string;
   updatedAt: string;
 }
@@ -120,6 +123,8 @@ export interface IAppConfigPublic {
   features: IFeatureFlags;
   theme?: ThemeSettings;
   brandTokens?: IBrandTokens;
+  regional?: IRegionalProfile;
+  paymentRail?: Pick<IPaymentRailConfig, 'type' | 'upiEnabled'>;
 }
 
 export interface IAppConfigUpdate {
@@ -152,5 +157,7 @@ export interface IAppConfigUpdate {
   features?: IFeatureFlags;
   theme?: ThemeSettings;
   brandTokens?: IBrandTokens;
+  regional?: IRegionalProfile;
+  paymentRail?: IPaymentRailConfig;
   amenityDefinitions?: AmenityDefinition[];
 }
