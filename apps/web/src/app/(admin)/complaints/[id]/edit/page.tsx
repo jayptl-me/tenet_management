@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
@@ -211,7 +212,9 @@ export default function EditComplaintPage() {
                 label="Reported"
                 value={
                   complaintData?.createdAt
-                    ? new Date(complaintData.createdAt).toLocaleDateString('en-IN')
+                    ? new Date(complaintData.createdAt).toLocaleDateString(
+                        getActiveRegionalProfile().locale,
+                      )
                     : 'N/A'
                 }
               />

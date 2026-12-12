@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveCurrencySymbol } from '@/lib/format';
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Image from 'next/image';
@@ -446,7 +447,7 @@ export default function EditRoomPage() {
               )}
             </div>
             <Input
-              label="Standard bed rent (₹/mo)"
+              label={`Standard bed rent (${getActiveCurrencySymbol()}/mo)`}
               aria-label="Standard bed rent in Rupees per month"
               type="number"
               inputMode="decimal"

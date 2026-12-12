@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/providers/auth_provider.dart';
 import '../network/api_client.dart';
+import 'regional_profile.dart';
 
 /// Feature flags from public `GET /app-config` (features object).
 /// Used to hide gated portal nav before the user hits a 403.
@@ -16,6 +17,7 @@ class AppFeatures {
     this.noticeBoardEnabled = true,
     this.emergencyAlertsEnabled = true,
     this.pgName,
+    this.regional = RegionalProfile.defaultProfile,
   });
 
   final bool attendanceEnabled;
@@ -27,6 +29,7 @@ class AppFeatures {
   final bool noticeBoardEnabled;
   final bool emergencyAlertsEnabled;
   final String? pgName;
+  final RegionalProfile regional;
 
   /// Leaves are gated by the same API flag as attendance.
   bool get leavesEnabled => attendanceEnabled;
@@ -43,6 +46,12 @@ class AppFeatures {
       return defaultValue;
     }
 
+    final rawRegional = data['regional'];
+    final regional = rawRegional is Map
+        ? RegionalProfile.fromJson(Map<String, dynamic>.from(rawRegional))
+        : RegionalProfile.defaultProfile;
+    RegionalProfile.active = regional;
+
     return AppFeatures(
       attendanceEnabled: flag('attendanceEnabled'),
       laundryEnabled: flag('laundryEnabled'),
@@ -55,6 +64,7 @@ class AppFeatures {
       noticeBoardEnabled: flag('noticeBoardEnabled'),
       emergencyAlertsEnabled: flag('emergencyAlertsEnabled'),
       pgName: data['pgName']?.toString(),
+      regional: regional,
     );
   }
 }
