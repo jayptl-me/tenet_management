@@ -18,7 +18,9 @@ import {
   createNotificationsBatch,
   type CreateNotificationOptions,
 } from './notification.service.js';
-import { formatHumanDate, formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
+import { formatHumanDate, formatHumanMonth, formatMoney } from '../lib/presentation.js';
+import { getActiveRegionalProfile } from '../lib/regional.js';
+import type { IRegionalProfile } from '@pg/types';
 import { invoicePaymentType } from '../lib/money.js';
 import type { IInvoiceLineItemSubdoc } from '../models/invoice.js';
 
@@ -256,13 +258,14 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
   const tenantUserId = tenant.userId;
   if (tenantUserId) {
     try {
+      const regional = await getActiveRegionalProfile();
       const dueDateIso = dueDate.toISOString().slice(0, 10);
-      const dueDateText = formatHumanDate(dueDateIso);
+      const dueDateText = formatHumanDate(dueDateIso, regional);
       await createNotification({
         targetType: 'individual',
         targetIds: [String(tenantUserId)],
         title: 'Invoice issued',
-        body: `Your invoice ${invoiceNumber} for ${formatHumanMonth(month)} of ${formatMoneyINR(invoice.totalAmount)} is ready. Payment is due by ${dueDateText}.`,
+        body: `Your invoice ${invoiceNumber} for ${formatHumanMonth(month, regional)} of ${formatMoney(invoice.totalAmount, regional)} is ready. Payment is due by ${dueDateText}.`,
         type: 'payment_reminder',
         data: {
           invoiceId: String(invoice._id),
@@ -322,6 +325,7 @@ function resolveDefaultDueDate(month: string): Date {
 export async function prepareBatchInvoiceDocuments(
   items: BatchInvoiceInput[],
   month: string,
+  options: { regional?: IRegionalProfile } = {},
 ): Promise<PreparedBatchInvoices> {
   if (items.length === 0) {
     return { invoiceDocs: [], paymentDocs: [], notifications: [], validTenantIds: [], errors: 0 };
@@ -423,10 +427,11 @@ export async function prepareBatchInvoiceDocuments(
   }
 
   const invoiceNumbers = await reserveInvoiceNumbers(month, validated.length);
+  const regional = options.regional ?? (await getActiveRegionalProfile());
   const dueDate = resolveDefaultDueDate(month);
   const dueDateIso = dueDate.toISOString().slice(0, 10);
-  const dueDateText = formatHumanDate(dueDateIso);
-  const humanMonth = formatHumanMonth(month);
+  const dueDateText = formatHumanDate(dueDateIso, regional);
+  const humanMonth = formatHumanMonth(month, regional);
 
   const invoiceDocs: Array<Record<string, unknown>> = [];
   const paymentDocs: Array<Record<string, unknown>> = [];
@@ -479,7 +484,7 @@ export async function prepareBatchInvoiceDocuments(
         targetType: 'individual',
         targetIds: [entry.tenantUserId],
         title: 'Invoice issued',
-        body: `Your invoice ${invoiceNumber} for ${humanMonth} of ${formatMoneyINR(entry.totalAmount)} is ready. Payment is due by ${dueDateText}.`,
+        body: `Your invoice ${invoiceNumber} for ${humanMonth} of ${formatMoney(entry.totalAmount, regional)} is ready. Payment is due by ${dueDateText}.`,
         type: 'payment_reminder',
         data: {
           invoiceId: String(invoiceId),
@@ -504,14 +509,16 @@ export async function prepareBatchInvoiceDocuments(
 export async function generateInvoicesBatch(
   items: BatchInvoiceInput[],
   month: string,
-  options: { deferNotifications?: boolean } = {},
+  options: { deferNotifications?: boolean; regional?: IRegionalProfile } = {},
 ): Promise<{
   created: number;
   errors: number;
   validTenantIds: string[];
   notifications: CreateNotificationOptions[];
 }> {
-  const prepared = await prepareBatchInvoiceDocuments(items, month);
+  const prepared = await prepareBatchInvoiceDocuments(items, month, {
+    regional: options.regional,
+  });
   if (prepared.invoiceDocs.length === 0) {
     return {
       created: 0,

@@ -64,3 +64,223 @@ export async function sendPasswordResetEmail(
     return { sent: false, resetUrl };
   }
 }
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function senderAddress(): string {
+  return `PG Management <noreply@${new URL(env.FRONTEND_URL).hostname}>`;
+}
+
+export interface StayTermsUpdatedEmailParams {
+  email: string;
+  recipientName: string;
+  residentName: string;
+  summaryLines: string[];
+}
+
+/**
+ * Send a transactional email when a resident's room, bed, or monthly rent changes.
+ */
+export async function sendStayTermsUpdatedEmail(
+  params: StayTermsUpdatedEmailParams,
+): Promise<{ sent: boolean }> {
+  const { email, recipientName, residentName, summaryLines } = params;
+  const client = getClient();
+
+  if (!client) {
+    logger.info(
+      { email, residentName, summaryLines },
+      'Stay terms update notification (email not sent — Resend unavailable)',
+    );
+    return { sent: false };
+  }
+
+  const listItems = summaryLines.map((line) => `<li>${escapeHtml(line)}</li>`).join('');
+
+  try {
+    await client.emails.send({
+      from: senderAddress(),
+      to: email,
+      subject: `Stay terms updated for ${residentName}`,
+      html: `
+        <div style="font-family: sans-serif; max-width: 520px; margin: 0 auto;">
+          <h2>Stay terms updated</h2>
+          <p>Hi ${escapeHtml(recipientName)},</p>
+          <p>The stay details for ${escapeHtml(residentName)} have been updated:</p>
+          <ul>${listItems}</ul>
+          <p>Contact the office if you have any questions about these updated terms.</p>
+        </div>
+      `,
+    });
+
+    logger.info({ email, residentName }, 'Stay terms updated email sent');
+    return { sent: true };
+  } catch (err) {
+    logger.error({ err, email, residentName }, 'Failed to send stay terms updated email');
+    return { sent: false };
+  }
+}
+
+export interface CheckoutStatementEmailParams {
+  email: string;
+  recipientName: string;
+  residentName: string;
+  statementUrl: string;
+  roomLabel?: string;
+  moveOutDate?: string;
+}
+
+/**
+ * Send checkout confirmation with a 30-day signed Statement of Account download link.
+ * Falls back to logging the generated statement URL when Resend is unavailable.
+ */
+export async function sendCheckoutStatementEmail(
+  params: CheckoutStatementEmailParams,
+): Promise<{ sent: boolean; statementUrl: string }> {
+  const { email, recipientName, residentName, statementUrl, roomLabel, moveOutDate } = params;
+  const client = getClient();
+
+  if (!client) {
+    logger.info(
+      { email, residentName, statementUrl },
+      'Checkout statement link issued (email not sent — Resend unavailable)',
+    );
+    return { sent: false, statementUrl };
+  }
+
+  const detailParts = [
+    roomLabel ? `Room: ${escapeHtml(roomLabel)}` : null,
+    moveOutDate ? `Checkout date: ${escapeHtml(moveOutDate)}` : null,
+  ].filter(Boolean);
+
+  try {
+    await client.emails.send({
+      from: senderAddress(),
+      to: email,
+      subject: `Checkout confirmation and final statement for ${residentName}`,
+      html: `
+        <div style="font-family: sans-serif; max-width: 520px; margin: 0 auto;">
+          <h2>Checkout confirmed</h2>
+          <p>Hi ${escapeHtml(recipientName)},</p>
+          <p>The stay for ${escapeHtml(residentName)} has been closed and portal access has been deactivated.</p>
+          ${detailParts.length > 0 ? `<p>${detailParts.join(' &middot; ')}</p>` : ''}
+          <p>You can download the final Statement of Account PDF using the link below. This link remains valid for 30 days and does not require logging in.</p>
+          <p><a href="${escapeHtml(statementUrl)}" style="display: inline-block; padding: 12px 24px; background: #2563eb; color: white; text-decoration: none; border-radius: 6px;">Download Statement PDF</a></p>
+          <hr />
+          <p style="color: #6b7280; font-size: 12px;">If the button does not work, copy this URL: ${escapeHtml(statementUrl)}</p>
+        </div>
+      `,
+    });
+
+    logger.info({ email, residentName }, 'Checkout statement email sent');
+    return { sent: true, statementUrl };
+  } catch (err) {
+    logger.error({ err, email, residentName }, 'Failed to send checkout statement email');
+    return { sent: false, statementUrl };
+  }
+}
+
+export interface ReinstatementEmailParams {
+  email: string;
+  recipientName: string;
+  residentName: string;
+  roomLabel: string;
+  bedId: string;
+}
+
+/**
+ * Send a transactional email when a checked-out resident is reinstated.
+ */
+export async function sendReinstatementEmail(
+  params: ReinstatementEmailParams,
+): Promise<{ sent: boolean }> {
+  const { email, recipientName, residentName, roomLabel, bedId } = params;
+  const client = getClient();
+
+  if (!client) {
+    logger.info(
+      { email, residentName, roomLabel, bedId },
+      'Reinstatement notification (email not sent — Resend unavailable)',
+    );
+    return { sent: false };
+  }
+
+  try {
+    await client.emails.send({
+      from: senderAddress(),
+      to: email,
+      subject: `Stay reinstated for ${residentName}`,
+      html: `
+        <div style="font-family: sans-serif; max-width: 520px; margin: 0 auto;">
+          <h2>Stay reinstated</h2>
+          <p>Hi ${escapeHtml(recipientName)},</p>
+          <p>The stay for ${escapeHtml(residentName)} has been reinstated on ${escapeHtml(roomLabel)}, Bed ${escapeHtml(bedId)}.</p>
+          <p>Portal access is active again.</p>
+        </div>
+      `,
+    });
+
+    logger.info({ email, residentName }, 'Reinstatement email sent');
+    return { sent: true };
+  } catch (err) {
+    logger.error({ err, email, residentName }, 'Failed to send reinstatement email');
+    return { sent: false };
+  }
+}
+
+export interface StatementLinkEmailParams {
+  email: string;
+  recipientName: string;
+  residentName: string;
+  statementUrl: string;
+}
+
+/**
+ * Send a freshly generated 30-day signed Statement of Account download link.
+ * Falls back to logging the generated statement URL when Resend is unavailable.
+ */
+export async function sendStatementLinkEmail(
+  params: StatementLinkEmailParams,
+): Promise<{ sent: boolean; statementUrl: string }> {
+  const { email, recipientName, residentName, statementUrl } = params;
+  const client = getClient();
+
+  if (!client) {
+    logger.info(
+      { email, residentName, statementUrl },
+      'Statement download link reissued (email not sent — Resend unavailable)',
+    );
+    return { sent: false, statementUrl };
+  }
+
+  try {
+    await client.emails.send({
+      from: senderAddress(),
+      to: email,
+      subject: `Statement of Account download link for ${residentName}`,
+      html: `
+        <div style="font-family: sans-serif; max-width: 520px; margin: 0 auto;">
+          <h2>Statement of Account</h2>
+          <p>Hi ${escapeHtml(recipientName)},</p>
+          <p>A new Statement of Account download link has been issued for ${escapeHtml(residentName)}. This link remains valid for 30 days and does not require logging in.</p>
+          <p><a href="${escapeHtml(statementUrl)}" style="display: inline-block; padding: 12px 24px; background: #2563eb; color: white; text-decoration: none; border-radius: 6px;">Download Statement PDF</a></p>
+          <hr />
+          <p style="color: #6b7280; font-size: 12px;">If the button does not work, copy this URL: ${escapeHtml(statementUrl)}</p>
+        </div>
+      `,
+    });
+
+    logger.info({ email, residentName }, 'Statement download link email sent');
+    return { sent: true, statementUrl };
+  } catch (err) {
+    logger.error({ err, email, residentName }, 'Failed to send statement download link email');
+    return { sent: false, statementUrl };
+  }
+}

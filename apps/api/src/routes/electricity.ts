@@ -32,7 +32,9 @@ import {
 } from '../services/notification.service.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { logger } from '../lib/logger.js';
-import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
+import { formatHumanMonth, formatMoney } from '../lib/presentation.js';
+import { getActiveRegionalProfile } from '../lib/regional.js';
+import type { IRegionalProfile } from '@pg/types';
 import { allocateExactShares } from '../lib/money.js';
 import {
   projectElectricityBillForCaller,
@@ -134,15 +136,26 @@ function billVarianceNumbers(bill: Record<string, unknown>): {
  * The message names the numbers that disagree so the office can fix the
  * readings or write down the reason.
  */
-function billVarianceUnresolvedError(numbers: {
-  variance: number;
-  totalBillAmount: number;
-  computedRoomTotal: number;
-}): AppError {
+function formatVarianceAmount(amount: number, regional?: IRegionalProfile): string {
+  if (!regional || regional.currency === 'INR') {
+    const locale = regional?.locale ?? 'en-IN';
+    return `Rs ${amount.toLocaleString(locale)}`;
+  }
+  return formatMoney(amount, regional);
+}
+
+function billVarianceUnresolvedError(
+  numbers: {
+    variance: number;
+    totalBillAmount: number;
+    computedRoomTotal: number;
+  },
+  regional?: IRegionalProfile,
+): AppError {
   const message =
-    `This bill's readings do not add up: the utility total is Rs ${numbers.totalBillAmount.toLocaleString('en-IN')}, ` +
-    `the room readings add up to Rs ${numbers.computedRoomTotal.toLocaleString('en-IN')}, ` +
-    `a difference of Rs ${Math.abs(numbers.variance).toLocaleString('en-IN')}. ` +
+    `This bill's readings do not add up: the utility total is ${formatVarianceAmount(numbers.totalBillAmount, regional)}, ` +
+    `the room readings add up to ${formatVarianceAmount(numbers.computedRoomTotal, regional)}, ` +
+    `a difference of ${formatVarianceAmount(Math.abs(numbers.variance), regional)}. ` +
     `Correct the readings or write the reason in the variance reason before finalizing.`;
   return new AppError(message, 400, 'BILL_VARIANCE_UNRESOLVED', {
     variance: numbers.variance,
@@ -159,6 +172,7 @@ const RECONCILE_BLOCK_THRESHOLD = 10000;
 function assertReconcile(
   totalBillAmount: number,
   roomEntries: Array<{ previousReading: number; currentReading: number; ratePerUnit: number }>,
+  regional?: IRegionalProfile,
 ): void {
   const roomSum = roomEntries.reduce(
     (sum, e) =>
@@ -168,7 +182,7 @@ function assertReconcile(
   const diff = Math.abs((totalBillAmount ?? 0) - roomSum);
   if (diff > RECONCILE_BLOCK_THRESHOLD) {
     throw new ValidationError(
-      `Room amounts (Rs ${roomSum.toLocaleString('en-IN')}) and total bill (Rs ${(totalBillAmount ?? 0).toLocaleString('en-IN')}) differ by Rs ${diff.toLocaleString('en-IN')}. Fix the readings or total before saving.`,
+      `Room amounts (${formatMoney(roomSum, regional)}) and total bill (${formatMoney(totalBillAmount ?? 0, regional)}) differ by ${formatMoney(diff, regional)}. Fix the readings or total before saving.`,
     );
   }
 }
@@ -648,7 +662,8 @@ electricity.post('/', authGuard, adminOnly, zValidator('json', createBillSchema)
   }
 
   // ELEC-P1-2: server-side reconcile hard block (mirrors FE threshold)
-  assertReconcile(body.totalBillAmount, body.roomEntries);
+  const regional = await getActiveRegionalProfile();
+  assertReconcile(body.totalBillAmount, body.roomEntries, regional);
 
   try {
     // Create via document + save so pre-save derives units/amount
@@ -740,8 +755,9 @@ electricity.put('/:id', authGuard, adminOnly, zValidator('json', updateBillSchem
     }
     // ELEC-P1-2: reconcile gate for partial updates. Use the incoming entries
     // with the effective total (body or existing) so every persisted state passes.
+    const regional = await getActiveRegionalProfile();
     const effectiveTotal = body.totalBillAmount ?? bill.totalBillAmount;
-    assertReconcile(effectiveTotal, body.roomEntries);
+    assertReconcile(effectiveTotal, body.roomEntries, regional);
     bill.roomEntries = body.roomEntries.map((e) => ({
       roomId: new mongoose.Types.ObjectId(
         e.roomId,
@@ -755,6 +771,7 @@ electricity.put('/:id', authGuard, adminOnly, zValidator('json', updateBillSchem
     bill.markModified('roomEntries');
   } else if (body.totalBillAmount !== undefined) {
     // Total changed without new entries: re-validate against existing readings.
+    const regional = await getActiveRegionalProfile();
     assertReconcile(
       body.totalBillAmount,
       bill.roomEntries.map((e) => ({
@@ -762,6 +779,7 @@ electricity.put('/:id', authGuard, adminOnly, zValidator('json', updateBillSchem
         currentReading: e.currentReading,
         ratePerUnit: e.ratePerUnit,
       })),
+      regional,
     );
   }
 
@@ -817,7 +835,8 @@ electricity.post('/:id/finalize', authGuard, adminOnly, async (c) => {
   const rawVarianceReason = (existing as { varianceReason?: string }).varianceReason ?? '';
   const varianceReason = rawVarianceReason.trim();
   if (Math.abs(varianceNumbers.variance) > VARIANCE_TOLERANCE && varianceReason === '') {
-    throw billVarianceUnresolvedError(varianceNumbers);
+    const regional = await getActiveRegionalProfile();
+    throw billVarianceUnresolvedError(varianceNumbers, regional);
   }
 
   // Atomic finalize: the status guard lives in the update filter itself so two
@@ -885,7 +904,8 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
   const roomEntries = (bill.roomEntries as Array<Record<string, unknown>>) ?? [];
   const month = bill.month as string;
   const billObjectId = new mongoose.Types.ObjectId(id);
-  const humanMonth = formatHumanMonth(month);
+  const regional = await getActiveRegionalProfile();
+  const humanMonth = formatHumanMonth(month, regional);
   const elecLabel = `Electricity Charges — ${month}`;
   let distributed = 0;
   let created = 0;
@@ -1182,7 +1202,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
         targetType: 'individual',
         targetIds: [String(tenantDoc.userId)],
         title: `Electricity bill for ${humanMonth}`,
-        body: `Your electricity charge of ${formatMoneyINR(sharePerTenant)} for ${humanMonth} has been added to your monthly invoice.`,
+        body: `Your electricity charge of ${formatMoney(sharePerTenant, regional)} for ${humanMonth} has been added to your monthly invoice.`,
         type: 'electricity_bill',
         data: { month, billId: id, amount: String(sharePerTenant) },
       });
@@ -1195,7 +1215,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
   // round trips).
   try {
     if (invoiceBulkOps.length > 0 && newInvoiceInputs.length > 0) {
-      const preparedNew = await prepareBatchInvoiceDocuments(newInvoiceInputs, month);
+      const preparedNew = await prepareBatchInvoiceDocuments(newInvoiceInputs, month, { regional });
       errors += preparedNew.errors;
 
       for (const doc of preparedNew.invoiceDocs) {
@@ -1224,7 +1244,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
             targetType: 'individual',
             targetIds: [shareInfo.userId],
             title: `Electricity bill for ${humanMonth}`,
-            body: `Your electricity charge of ${formatMoneyINR(shareInfo.sharePerTenant)} for ${humanMonth} has been added to your monthly invoice.`,
+            body: `Your electricity charge of ${formatMoney(shareInfo.sharePerTenant, regional)} for ${humanMonth} has been added to your monthly invoice.`,
             type: 'electricity_bill',
             data: { month, billId: id, amount: String(shareInfo.sharePerTenant) },
           });
@@ -1244,6 +1264,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
     } else if (newInvoiceInputs.length > 0) {
       const batchResult = await generateInvoicesBatch(newInvoiceInputs, month, {
         deferNotifications: true,
+        regional,
       });
       errors += batchResult.errors;
       created = batchResult.created;
@@ -1256,7 +1277,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
             targetType: 'individual',
             targetIds: [shareInfo.userId],
             title: `Electricity bill for ${humanMonth}`,
-            body: `Your electricity charge of ${formatMoneyINR(shareInfo.sharePerTenant)} for ${humanMonth} has been added to your monthly invoice.`,
+            body: `Your electricity charge of ${formatMoney(shareInfo.sharePerTenant, regional)} for ${humanMonth} has been added to your monthly invoice.`,
             type: 'electricity_bill',
             data: { month, billId: id, amount: String(shareInfo.sharePerTenant) },
           });
@@ -1706,20 +1727,24 @@ electricity.post(
     });
 
     if (residentNotifications.length > 0) {
-      const humanMonth = formatHumanMonth(month);
-      const reversalNotices: CreateNotificationOptions[] = residentNotifications.map(
-        (notification) => ({
-          targetType: 'individual',
-          targetIds: [notification.userId],
-          title: `Electricity charge reversed — ${humanMonth}`,
-          body: `The electricity charge on invoice ${notification.invoiceNumber} for ${humanMonth} was reversed by the PG office. Check your invoice for the current balance.`,
-          type: 'electricity_bill',
-          data: { month, billId: id, invoiceNumber: notification.invoiceNumber },
-        }),
-      );
-      createNotificationsBatch(reversalNotices).catch((err) => {
-        logger.error({ err, month, billId: id }, 'Electricity reversal notification failed');
-      });
+      getActiveRegionalProfile()
+        .then((regional) => {
+          const humanMonth = formatHumanMonth(month, regional);
+          const reversalNotices: CreateNotificationOptions[] = residentNotifications.map(
+            (notification) => ({
+              targetType: 'individual',
+              targetIds: [notification.userId],
+              title: `Electricity charge reversed — ${humanMonth}`,
+              body: `The electricity charge on invoice ${notification.invoiceNumber} for ${humanMonth} was reversed by the PG office. Check your invoice for the current balance.`,
+              type: 'electricity_bill',
+              data: { month, billId: id, invoiceNumber: notification.invoiceNumber },
+            }),
+          );
+          return createNotificationsBatch(reversalNotices);
+        })
+        .catch((err) => {
+          logger.error({ err, month, billId: id }, 'Electricity reversal notification failed');
+        });
     }
 
     return c.json({
