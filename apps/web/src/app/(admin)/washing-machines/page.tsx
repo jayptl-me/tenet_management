@@ -1,14 +1,13 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Archive,
   Building2,
-  Download,
   Pencil,
   Plus,
   RotateCcw,
@@ -19,12 +18,18 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { api } from '@/lib/api';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -113,9 +118,6 @@ const STATUS_FILTERS = ['available', 'in_use', 'under_maintenance', 'down'] as c
 
 /** The count keys the band reads, the empty key first (the whole set). */
 const COUNT_KEYS = ['', ...STATUS_FILTERS] as const;
-
-/** The page size the API allows (parsePagination clamps the limit to 100). */
-const EXPORT_PAGE_SIZE = 100;
 
 /**
  * The page size the board draws.
@@ -263,6 +265,7 @@ function WashingMachinesContent() {
   const [pending, setPending] = useState<PendingWrite | null>(null);
   const [writing, setWriting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   /**
    * The parameters of the filtered set.
@@ -416,93 +419,40 @@ function WashingMachinesContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 machines, so the export walks the pages of
-   * the filtered set instead of asking for one big page that silently arrives
-   * truncated. The filters of the view travel with it, and the operator is told
-   * how many machines the office reports and how many the file carries.
+   * Streams the filtered washing machines list as CSV in one authenticated request.
    */
   const handleExport = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      const rows: MachineRow[] = [];
-      let reportedTotal = 0;
-      let exportPage = 1;
-      for (;;) {
-        const params = new URLSearchParams(filterParams.toString());
-        if (statusFilter) params.set('status', statusFilter);
-        params.set('page', String(exportPage));
-        params.set('limit', String(EXPORT_PAGE_SIZE));
-        const res = await api.get(`washing-machines?${params.toString()}`).json<MachinesListBody>();
-        const pageRows = res.data ?? [];
-        reportedTotal = res.meta?.total ?? reportedTotal;
-        rows.push(...pageRows);
-        const totalPages = res.meta?.totalPages ?? 1;
-        if (exportPage >= totalPages || pageRows.length === 0) break;
-        exportPage += 1;
-      }
+      const exportParams = new URLSearchParams(filterParams.toString());
+      if (statusFilter) exportParams.set('status', statusFilter);
 
-      if (rows.length === 0) {
-        setWriteResult('Nothing to export: no machines match these filters.');
-        return;
-      }
+      const result = await downloadCsvExport({
+        resource: 'washing-machines',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      const headers = [
-        'Machine Number',
-        'Label',
-        'Floor',
-        'State',
-        'Claimed By',
-        'Claimant Room',
-        'Timer Ends At',
-        'Last Used At',
-        'Notes',
-      ];
-      const escapeCsv = (value: unknown) => {
-        let str = String(value ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) {
-          str = `'${str}`;
-        }
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-      const exportRows = rows.map((machine) => [
-        escapeCsv(machine.machineNumber),
-        escapeCsv(machineName(machine)),
-        escapeCsv(floorName(machine)),
-        escapeCsv(machine.status),
-        escapeCsv(machine.currentUser?.name ?? ''),
-        escapeCsv(machine.currentUser?.room ?? ''),
-        escapeCsv(machine.timerEndsAt ?? ''),
-        escapeCsv(machine.lastUsedAt ?? ''),
-        escapeCsv(machine.notes ?? ''),
-      ]);
-      const csvContent = [headers.join(','), ...exportRows.map((row) => row.join(','))].join(
-        '\r\n',
-      );
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute(
-        'download',
-        `washing_machines_${new Date().toISOString().slice(0, 10)}.csv`,
-      );
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setWriteResult(
-        rows.length < reportedTotal
-          ? `Exported ${rows.length} of ${reportedTotal} machines. Narrow the filters or export again for the remaining pages.`
-          : `Exported ${rows.length} machines for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'machines'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -596,15 +546,13 @@ function WashingMachinesContent() {
         description="Which machines are free, who is using them and which are broken, floor by floor"
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => void handleExport()}
-              disabled={exporting || machines.length === 0}
-              loading={exporting}
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
+            <ExportCsvButton
+              exporting={exporting}
+              onExport={() => void handleExport()}
+              onCancel={handleCancelExport}
+              disabled={machines.length === 0}
+              size="md"
+            />
             <Button onClick={() => router.push('/washing-machines/new')}>
               <Plus className="h-4 w-4" />
               Add Machine
@@ -666,6 +614,7 @@ function WashingMachinesContent() {
         ]}
       >
         <StatusTabs
+          panelId="washing-machines-list-panel"
           tabs={STATUS_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -700,215 +649,221 @@ function WashingMachinesContent() {
         </div>
       </PageBand>
 
-      {!boardIsWhole && (
-        <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-secondary)">
-          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
-          The board shows the first {machines.length} of {total} matching machines. Narrow the set
-          with the floor filter to see the whole board.
-        </p>
-      )}
+      <div id="washing-machines-list-panel" role="tabpanel" className="space-y-4">
+        {!boardIsWhole && (
+          <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-secondary)">
+            <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />
+            The board shows the first {machines.length} of {total} matching machines. Narrow the set
+            with the floor filter to see the whole board.
+          </p>
+        )}
 
-      {isLoading ? (
-        <BoardSkeleton />
-      ) : listReadFailed ? null : machines.length === 0 ? (
-        statusFilter || floorFilter ? (
-          <EmptyState
-            icon={<WashingMachine className="h-10 w-10" />}
-            title="No machine in this view"
-            description="No machines match the filters above. Clear them to see the whole building."
-            action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-          />
+        {isLoading ? (
+          <BoardSkeleton />
+        ) : listReadFailed ? null : machines.length === 0 ? (
+          statusFilter || floorFilter ? (
+            <EmptyState
+              icon={<WashingMachine className="h-10 w-10" />}
+              title="No machine in this view"
+              description="No machines match the filters above. Clear them to see the whole building."
+              action={{ label: 'Clear the filters', onClick: clearAllFilters }}
+            />
+          ) : (
+            <EmptyState
+              icon={<WashingMachine className="h-10 w-10" />}
+              title="No washing machine is registered yet"
+              description="Register the first machine on a floor with its timer length. From that moment residents of that floor can claim it from their machine list."
+              action={{
+                label: 'Register a machine',
+                onClick: () => router.push('/washing-machines/new'),
+              }}
+            />
+          )
         ) : (
-          <EmptyState
-            icon={<WashingMachine className="h-10 w-10" />}
-            title="No washing machine is registered yet"
-            description="Register the first machine on a floor with its timer length. From that moment residents of that floor can claim it from their machine list."
-            action={{
-              label: 'Register a machine',
-              onClick: () => router.push('/washing-machines/new'),
-            }}
-          />
-        )
-      ) : (
-        <div className="space-y-4">
-          {board.map((group) => (
-            <section key={group.key} className={clsx(surfaceCardClass, 'overflow-hidden')}>
-              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-(--border-color) bg-(--color-field-bg) px-4 py-3">
-                <h2 className="font-display flex items-center gap-2 text-sm font-bold tracking-tight text-(--color-text-primary)">
-                  <Building2 className="h-4 w-4 text-(--color-text-muted)" />
-                  {group.floorId ? (
-                    <Link
-                      href={`/floors/${group.floorId}`}
-                      className="text-(--color-brand-600) hover:underline"
-                    >
-                      {group.name}
-                    </Link>
-                  ) : (
-                    group.name
-                  )}
-                </h2>
-                <p className="text-2xs font-semibold text-(--color-text-secondary)">
-                  {floorSummary(group.machines)}
-                </p>
-              </header>
+          <div className="space-y-4">
+            {board.map((group) => (
+              <section key={group.key} className={clsx(surfaceCardClass, 'overflow-hidden')}>
+                <header className="flex flex-wrap items-center justify-between gap-2 border-b border-(--border-color) bg-(--color-field-bg) px-4 py-3">
+                  <h2 className="font-display flex items-center gap-2 text-sm font-bold tracking-tight text-(--color-text-primary)">
+                    <Building2 className="h-4 w-4 text-(--color-text-muted)" />
+                    {group.floorId ? (
+                      <Link
+                        href={`/floors/${group.floorId}`}
+                        className="text-(--color-brand-600) hover:underline"
+                      >
+                        {group.name}
+                      </Link>
+                    ) : (
+                      group.name
+                    )}
+                  </h2>
+                  <p className="text-2xs font-semibold text-(--color-text-secondary)">
+                    {floorSummary(group.machines)}
+                  </p>
+                </header>
 
-              <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
-                {group.machines.map((machine) => {
-                  const timer = timerState(machine);
-                  const holderId = machine.currentUser?.id ?? machine.currentUserId ?? null;
-                  return (
-                    <article
-                      key={machine._id}
-                      className="flex flex-col gap-3 rounded-(--radius-lg) border border-(--border-color) bg-(--color-field-bg) p-3"
-                    >
-                      <header className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <Link
-                            href={`/washing-machines/${machine._id}`}
-                            className="font-display block truncate text-sm font-bold text-(--color-brand-600) hover:underline"
+                <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {group.machines.map((machine) => {
+                    const timer = timerState(machine);
+                    const holderId = machine.currentUser?.id ?? machine.currentUserId ?? null;
+                    return (
+                      <article
+                        key={machine._id}
+                        className="flex flex-col gap-3 rounded-(--radius-lg) border border-(--border-color) bg-(--color-field-bg) p-3"
+                      >
+                        <header className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <Link
+                              href={`/washing-machines/${machine._id}`}
+                              className="font-display block truncate text-sm font-bold text-(--color-brand-600) hover:underline"
+                            >
+                              {machineName(machine)}
+                            </Link>
+                            <p className="text-2xs font-medium text-(--color-text-muted)">
+                              Machine #{machine.machineNumber}
+                            </p>
+                          </div>
+                          <StatusBadge
+                            variant={statusToVariant(machine.status)}
+                            label={statusLabel(machine.status)}
+                            size="xs"
+                          />
+                        </header>
+
+                        <div className="space-y-1">
+                          <p className="text-xs text-(--color-text-secondary)">
+                            <User className="mr-1 inline h-3 w-3 text-(--color-text-muted)" />
+                            {machine.currentUser ? (
+                              <>
+                                {holderId ? (
+                                  <Link
+                                    href={`/tenants/${holderId}`}
+                                    className="font-semibold text-(--color-brand-600) hover:underline"
+                                  >
+                                    {machine.currentUser.name ?? 'The resident'}
+                                  </Link>
+                                ) : (
+                                  <span className="font-semibold text-(--color-text-primary)">
+                                    {machine.currentUser.name ?? 'A resident'}
+                                  </span>
+                                )}
+                                {machine.currentUser.room
+                                  ? `, room ${machine.currentUser.room}`
+                                  : ''}
+                              </>
+                            ) : (
+                              <span className="text-(--color-text-muted)">Nobody holds it</span>
+                            )}
+                          </p>
+                          <p
+                            className={clsx(
+                              'text-xs font-medium',
+                              timer.overdue
+                                ? 'text-(--color-warning-700)'
+                                : 'text-(--color-text-secondary)',
+                            )}
                           >
-                            {machineName(machine)}
-                          </Link>
-                          <p className="text-2xs font-medium text-(--color-text-muted)">
-                            Machine #{machine.machineNumber}
+                            <Timer className="mr-1 inline h-3 w-3 text-(--color-text-muted)" />
+                            {timer.label}
                           </p>
                         </div>
-                        <StatusBadge
-                          variant={statusToVariant(machine.status)}
-                          label={statusLabel(machine.status)}
-                          size="xs"
-                        />
-                      </header>
 
-                      <div className="space-y-1">
-                        <p className="text-xs text-(--color-text-secondary)">
-                          <User className="mr-1 inline h-3 w-3 text-(--color-text-muted)" />
-                          {machine.currentUser ? (
-                            <>
-                              {holderId ? (
-                                <Link
-                                  href={`/tenants/${holderId}`}
-                                  className="font-semibold text-(--color-brand-600) hover:underline"
-                                >
-                                  {machine.currentUser.name ?? 'The resident'}
-                                </Link>
-                              ) : (
-                                <span className="font-semibold text-(--color-text-primary)">
-                                  {machine.currentUser.name ?? 'A resident'}
-                                </span>
-                              )}
-                              {machine.currentUser.room ? `, room ${machine.currentUser.room}` : ''}
-                            </>
-                          ) : (
-                            <span className="text-(--color-text-muted)">Nobody holds it</span>
+                        <div className="flex flex-wrap items-center gap-1.5 border-t border-(--border-color) pt-2">
+                          {machine.status === 'in_use' && (
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              onClick={() => setPending({ kind: 'release', machine })}
+                              title="Release the claim and put the machine back in the pool"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              Release
+                            </Button>
                           )}
-                        </p>
-                        <p
-                          className={clsx(
-                            'text-xs font-medium',
-                            timer.overdue
-                              ? 'text-(--color-warning-700)'
-                              : 'text-(--color-text-secondary)',
+                          {machine.status !== 'down' && (
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              onClick={() => setPending({ kind: 'down', machine })}
+                              title="Report the machine as broken and take it out of the pool"
+                            >
+                              <TriangleAlert className="h-3 w-3" />
+                              Report down
+                            </Button>
                           )}
-                        >
-                          <Timer className="mr-1 inline h-3 w-3 text-(--color-text-muted)" />
-                          {timer.label}
-                        </p>
-                      </div>
+                          {(machine.status === 'under_maintenance' ||
+                            machine.status === 'down') && (
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              onClick={() => setPending({ kind: 'available', machine })}
+                              title="Bring the machine back into the pool a resident can claim from"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              Bring back
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => router.push(`/washing-machines/${machine._id}/edit`)}
+                            title="Edit the machine"
+                            aria-label="Edit the machine"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => setPending({ kind: 'delete', machine })}
+                            title="Archive the machine"
+                            aria-label="Archive the machine"
+                          >
+                            <Archive className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
 
-                      <div className="flex flex-wrap items-center gap-1.5 border-t border-(--border-color) pt-2">
-                        {machine.status === 'in_use' && (
-                          <Button
-                            variant="outline"
-                            size="xs"
-                            onClick={() => setPending({ kind: 'release', machine })}
-                            title="Release the claim and put the machine back in the pool"
-                          >
-                            <RotateCcw className="h-3 w-3" />
-                            Release
-                          </Button>
-                        )}
-                        {machine.status !== 'down' && (
-                          <Button
-                            variant="outline"
-                            size="xs"
-                            onClick={() => setPending({ kind: 'down', machine })}
-                            title="Report the machine as broken and take it out of the pool"
-                          >
-                            <TriangleAlert className="h-3 w-3" />
-                            Report down
-                          </Button>
-                        )}
-                        {(machine.status === 'under_maintenance' || machine.status === 'down') && (
-                          <Button
-                            variant="outline"
-                            size="xs"
-                            onClick={() => setPending({ kind: 'available', machine })}
-                            title="Bring the machine back into the pool a resident can claim from"
-                          >
-                            <RotateCcw className="h-3 w-3" />
-                            Bring back
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => router.push(`/washing-machines/${machine._id}/edit`)}
-                          title="Edit the machine"
-                          aria-label="Edit the machine"
-                        >
-                          <Pencil className="h-3 w-3" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => setPending({ kind: 'delete', machine })}
-                          title="Archive the machine"
-                          aria-label="Archive the machine"
-                        >
-                          <Archive className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
-
-      {/* What the states and the numbers mean. A state the office cannot read
+        {/* What the states and the numbers mean. A state the office cannot read
           is a state the office cannot act on. */}
-      <PageNotes summary="Only a tenant may claim a machine, so the office never writes the state running.">
-        <p>
-          The board is the building, floor by floor. The filters live in the address bar, so this
-          view is a link: the floor and the state can be shared, cited and reviewed.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">The four states.</strong>{' '}
-          {STATUS_FILTERS.map(
-            (status) => `${statusLabel(status)} (${status}): ${STATUS_MEANING[status]}`,
-          ).join('. ')}
-          .
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Who acts here.</strong> The office
-          releases a claim, reports a machine down and brings it back. Nobody is messaged by any of
-          those writes: the residents read the machine list themselves, right before they claim.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">The counts.</strong> Every count in the
-          band except &quot;Machines in view&quot; is the count of the floor set, without the state
-          filter, because a state tab has to answer how many machines it would show. &quot;Machines
-          in view&quot; is the set the board draws.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Load running</strong> is the sum of the
-          timers of the machines in the board. It is the only number here the client adds up, and it
-          covers the machines on the board, not the whole building.
-        </p>
-      </PageNotes>
+        <PageNotes summary="Only a tenant may claim a machine, so the office never writes the state running.">
+          <p>
+            The board is the building, floor by floor. The filters live in the address bar, so this
+            view is a link: the floor and the state can be shared, cited and reviewed.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">The four states.</strong>{' '}
+            {STATUS_FILTERS.map(
+              (status) => `${statusLabel(status)} (${status}): ${STATUS_MEANING[status]}`,
+            ).join('. ')}
+            .
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Who acts here.</strong> The office
+            releases a claim, reports a machine down and brings it back. Nobody is messaged by any
+            of those writes: the residents read the machine list themselves, right before they
+            claim.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">The counts.</strong> Every count in
+            the band except &quot;Machines in view&quot; is the count of the floor set, without the
+            state filter, because a state tab has to answer how many machines it would show.
+            &quot;Machines in view&quot; is the set the board draws.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Load running</strong> is the sum of
+            the timers of the machines in the board. It is the only number here the client adds up,
+            and it covers the machines on the board, not the whole building.
+          </p>
+        </PageNotes>
+      </div>
 
       <ConfirmModal
         open={pending !== null}

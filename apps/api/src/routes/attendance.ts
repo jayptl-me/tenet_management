@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
@@ -8,7 +8,14 @@ import { User } from '../models/user.js';
 import { AppConfig } from '../models/appConfig.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
+import {
+  parsePagination,
+  parseId,
+  notFound,
+  badRequest,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { SAFE_TENANT_POPULATE_SELECT } from '../lib/safe-tenant-populate.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
@@ -19,6 +26,11 @@ import type mongoose from 'mongoose';
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateOneFn = (doc: Record<string, unknown>) => Promise<unknown>;
 const attendanceCreate = AttendanceRecord.create.bind(AttendanceRecord) as unknown as CreateOneFn;
+
+/**
+ * Alias for the shared safe tenant populate projection, exported for CSV exports.
+ */
+export const ATTENDANCE_TENANT_SELECT = SAFE_TENANT_POPULATE_SELECT;
 
 // ── Zod Schemas ──────────────────────────────────────────
 
@@ -187,7 +199,7 @@ function today(): string {
 }
 
 // ── Helper: map lean doc to frontend-friendly shape ─────
-function mapRecord(doc: Record<string, unknown>) {
+export function mapRecord(doc: Record<string, unknown>) {
   const source = (doc._doc as Record<string, unknown> | undefined) ?? doc;
   const objectId = String(source._id ?? doc._id ?? '');
   const tenantRaw = source.tenantId;
@@ -570,9 +582,10 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
 
 const ymdRegex = /^\d{4}-\d{2}-\d{2}$/;
 
-// ── GET /attendance — admin paginated list ──────────────
-attendance.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export async function buildAttendanceFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const status = c.req.query('status');
   const date = c.req.query('date');
   const fromDate = c.req.query('fromDate');
@@ -583,33 +596,33 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
   const search = c.req.query('search')?.trim();
 
   if (fromDate !== undefined && !ymdRegex.test(fromDate)) {
-    return badRequest(c, 'fromDate must be YYYY-MM-DD');
+    badRequest(c, 'fromDate must be YYYY-MM-DD');
   }
   if (toDate !== undefined && !ymdRegex.test(toDate)) {
-    return badRequest(c, 'toDate must be YYYY-MM-DD');
+    badRequest(c, 'toDate must be YYYY-MM-DD');
   }
 
   const filter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
   if (status) {
     if (!['present', 'absent', 'on_leave', 'not_returned'].includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
   if (method) {
     if (!['manual', 'qr', 'app'].includes(method)) {
-      return badRequest(c, 'Invalid method filter', 'INVALID_METHOD');
+      badRequest(c, 'Invalid method filter', 'INVALID_METHOD');
     }
     filter.method = method;
   }
   if (verificationStatus) {
     if (!['not_required', 'pending_review', 'verified', 'rejected'].includes(verificationStatus)) {
-      return badRequest(c, 'Invalid verification status filter', 'INVALID_VERIFICATION_STATUS');
+      badRequest(c, 'Invalid verification status filter', 'INVALID_VERIFICATION_STATUS');
     }
     filter.verificationStatus = verificationStatus;
   }
   if (date) {
-    if (!ymdRegex.test(date)) return badRequest(c, 'date must be YYYY-MM-DD');
+    if (!ymdRegex.test(date)) badRequest(c, 'date must be YYYY-MM-DD');
     filter.date = date;
   }
   if (!date && (fromDate !== undefined || toDate !== undefined)) {
@@ -621,18 +634,15 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
   if (tenantId) filter.tenantId = tenantId;
 
   // Resolve search by tenant name (same pattern as meals feedback / tenants)
-  if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    const users = await User.find(safeFilter({ name: searchRegex }))
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);
 
     if (userIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
@@ -641,26 +651,33 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
     const tenantIds = tenants.map((t) => String(t._id));
 
     if (tenantIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     if (tenantId) {
       // Intersect explicit tenantId with name matches
       if (!tenantIds.includes(tenantId)) {
-        return c.json({
-          success: true,
-          data: [],
-          meta: { total: 0, page, limit, totalPages: 0 },
-        });
+        return { filter, empty: true };
       }
       filter.tenantId = tenantId;
     } else {
       filter.tenantId = { $in: tenantIds };
     }
+  }
+
+  return { filter };
+}
+
+// ── GET /attendance — admin paginated list ──────────────
+attendance.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter, empty } = await buildAttendanceFilter(c);
+  if (empty) {
+    return c.json({
+      success: true,
+      data: [],
+      meta: { total: 0, page, limit, totalPages: 0 },
+    });
   }
 
   const skip = (page - 1) * limit;

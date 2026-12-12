@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -324,19 +324,28 @@ function billImagePayload(bill: {
   };
 }
 
-// ── GET /electricity ────────────────────────────────────
-electricity.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit, sort, order, skip } = parsePagination(c);
+export function buildElectricityFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const month = c.req.query('month');
   const status = c.req.query('status');
-  const includeLinkedInvoices = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('linkedInvoices');
 
   const filter: Record<string, unknown> = { archivedAt: null };
   if (month) filter.month = month;
   if (status) filter.status = status;
+
+  return { filter };
+}
+
+// ── GET /electricity ────────────────────────────────────
+electricity.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit, sort, order, skip } = parsePagination(c);
+  const { filter } = buildElectricityFilter(c);
+  const includeLinkedInvoices = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('linkedInvoices');
 
   const [data, total] = await Promise.all([
     ElectricityBill.find(safeFilter(filter))

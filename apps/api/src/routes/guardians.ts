@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -11,7 +11,14 @@ import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { LeaveApplication } from '../models/leaveApplication.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
+import {
+  parsePagination,
+  parseId,
+  notFound,
+  badRequest,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { AppError } from '../lib/errors.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -62,7 +69,7 @@ function floorOfRoom(room: Record<string, unknown>) {
     : null;
 }
 
-function mapGuardian(doc: Record<string, unknown>) {
+export function mapGuardian(doc: Record<string, unknown>) {
   const tenantRaw = doc.tenantId;
   const tenant =
     tenantRaw && typeof tenantRaw === 'object' ? (tenantRaw as Record<string, unknown>) : undefined;
@@ -237,25 +244,35 @@ guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchem
   }
 });
 
+export function buildGuardianFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
+  const search = c.req.query('search');
+  const tenantIdQ = c.req.query('tenantId');
+
+  const filter: Record<string, unknown> = { archivedAt: null };
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    filter.name = searchRegex;
+  }
+  if (tenantIdQ) {
+    const tid = parseId(tenantIdQ);
+    if (!tid) badRequest(c, 'Invalid tenantId');
+    filter.tenantId = tid;
+  }
+
+  return { filter };
+}
+
 // ── GET /guardians — admin paginated list ───────────────
 guardians.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
-  const search = c.req.query('search');
-  const tenantIdQ = c.req.query('tenantId');
+  const { filter } = buildGuardianFilter(c);
   const includeWardDues = (c.req.query('include') ?? '')
     .split(',')
     .map((part) => part.trim())
     .includes('wardDues');
-
-  const filter: Record<string, unknown> = { archivedAt: null };
-  if (search) {
-    filter.name = { $regex: search, $options: 'i' };
-  }
-  if (tenantIdQ) {
-    const tid = parseId(tenantIdQ);
-    if (!tid) return badRequest(c, 'Invalid tenantId');
-    filter.tenantId = tid;
-  }
 
   const skip = (page - 1) * limit;
 
