@@ -7,12 +7,12 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
   /** Admin Next.js app origin (password reset links, admin CORS). */
-  FRONTEND_URL: z.string().url().default('http://localhost:3000'),
+  FRONTEND_URL: z.url().default('http://localhost:3000'),
   /**
    * Flutter portal origin (tenant/guardian/visitor) for production CORS.
    * In development, any localhost origin is also allowed (see cors-origins.ts).
    */
-  PORTAL_URL: z.string().url().optional(),
+  PORTAL_URL: z.url().optional(),
   /**
    * Comma-separated extra CORS origins (e.g. preview deploys).
    * Example: https://preview.example.com,https://portal-staging.example.com
@@ -30,7 +30,7 @@ const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string().min(1).default('demo'),
   CLOUDINARY_API_SECRET: z.string().min(1).default('demo'),
   RESEND_API_KEY: z.string().min(1).default('re_demo'),
-  ADMIN_EMAIL: z.string().email().default('admin@pgmanagement.local'),
+  ADMIN_EMAIL: z.email().default('admin@pgmanagement.local'),
   ADMIN_PASSWORD: z.string().min(8).optional(),
   ADMIN_NAME: z.string().default('PG Admin'),
   ADMIN_PHONE: z.string().default('+910000000000'),
@@ -46,7 +46,7 @@ const envSchema = z.object({
    * today's menu, check-in window). Defaults to India Standard Time.
    */
   PG_TIMEZONE: z.string().min(1).default('Asia/Kolkata'),
-  NTFY_BASE_URL: z.string().url().default('https://ntfy.sh'),
+  NTFY_BASE_URL: z.url().default('https://ntfy.sh'),
   NTFY_SELF_HOSTED: z
     .enum(['true', 'false'])
     .default('false')
