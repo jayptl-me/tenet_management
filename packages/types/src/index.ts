@@ -111,7 +111,13 @@ export type {
 export type { IMenuItem, IDailyMenu, IDailyMenuCreate } from './menu';
 
 // ── Notification ───────────────────────────────────────
-export type { INotificationType, INotification, INotificationCreate } from './notification';
+export type {
+  INotificationType,
+  INotification,
+  INotificationCreate,
+  IResolvedTarget,
+  IResolvedPayloadEntry,
+} from './notification';
 
 export type {
   IEnquiryStatus,

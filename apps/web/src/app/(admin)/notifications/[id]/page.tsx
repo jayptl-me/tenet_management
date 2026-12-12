@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -16,7 +17,7 @@ import {
   Clock,
   Share2,
   Copy,
-  FileSearch,
+  ExternalLink,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { humanizeMonthText } from '@/lib/format';
@@ -24,7 +25,7 @@ import { archiveReasonQuery } from '@/lib/archive';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { parseApiError } from '@/lib/errorParser';
-import { notificationTargetHref } from '@/lib/notificationLinks';
+import { isRawObjectId, notificationTarget } from '@/lib/notificationLinks';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
@@ -109,6 +110,7 @@ export default function NotificationDetailPage() {
   const unreadCount = notification?.unreadBy?.length ?? 0;
   const readCount = Math.max(0, recipientCount - unreadCount);
   const readPercent = recipientCount > 0 ? Math.round((readCount / recipientCount) * 100) : 100;
+  const primaryTarget = notification ? notificationTarget(notification) : null;
 
   return (
     <FormPage
@@ -120,13 +122,10 @@ export default function NotificationDetailPage() {
       actions={
         notification ? (
           <div className="flex items-center gap-2">
-            {notificationTargetHref(notification) && (
-              <Button
-                variant="primary"
-                onClick={() => router.push(notificationTargetHref(notification)!)}
-              >
-                <FileSearch className="h-4 w-4" />
-                Review Document
+            {primaryTarget && (
+              <Button variant="primary" onClick={() => router.push(primaryTarget.href)}>
+                <ExternalLink className="h-4 w-4" />
+                {primaryTarget.label}
               </Button>
             )}
             <Button variant="outline" onClick={() => router.push(`/notifications/${notifId}/edit`)}>
@@ -178,6 +177,28 @@ export default function NotificationDetailPage() {
                     </span>
                   )}
                 </div>
+                {notification.resolvedTargets && notification.resolvedTargets.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {notification.resolvedTargets.map((target) =>
+                      target.href ? (
+                        <Link
+                          key={target.id}
+                          href={target.href}
+                          className="inline-flex items-center gap-1 rounded-md border border-(--border-color) bg-(--color-field-bg) px-2 py-0.5 text-xs font-semibold text-(--color-brand-600) transition-colors hover:border-(--color-brand-400) hover:underline"
+                        >
+                          {target.label}
+                        </Link>
+                      ) : (
+                        <span
+                          key={target.id}
+                          className="inline-flex items-center rounded-md border border-(--border-color) bg-(--color-field-bg) px-2 py-0.5 text-xs font-medium text-(--color-text-muted)"
+                        >
+                          {target.label}
+                        </span>
+                      ),
+                    )}
+                  </div>
+                )}
               </div>
             </DetailCard>
           </div>
@@ -297,28 +318,54 @@ export default function NotificationDetailPage() {
           {notification.data && Object.keys(notification.data).length > 0 && (
             <DetailCard title="Payload" icon={<Info />}>
               <DetailList>
-                {Object.entries(notification.data).map(([key, value]) => (
-                  <DetailRow
-                    key={key}
-                    label={key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())}
-                    value={
-                      key === 'url' && typeof value === 'string' ? (
-                        <a
-                          href={value}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-mono text-xs break-all text-(--color-brand-600) underline underline-offset-2"
-                        >
-                          {value}
-                        </a>
-                      ) : (
-                        <span className="font-mono text-xs break-all">
-                          {humanizeMonthText(value)}
-                        </span>
-                      )
-                    }
-                  />
-                ))}
+                {Object.entries(notification.data).map(([key, value]) => {
+                  const resolved = notification.resolvedPayload?.[key];
+                  const rowLabel = key
+                    .replace(/Id$/, '')
+                    .replace(/([A-Z])/g, ' $1')
+                    .replace(/^./, (c) => c.toUpperCase());
+
+                  let renderedValue: React.ReactNode;
+                  if (resolved) {
+                    renderedValue = resolved.href ? (
+                      <Link
+                        href={resolved.href}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-(--color-brand-600) underline underline-offset-2 hover:text-(--color-brand-700)"
+                      >
+                        {resolved.label}
+                      </Link>
+                    ) : (
+                      <span className="text-xs font-medium text-(--color-text-muted)">
+                        {resolved.label}
+                      </span>
+                    );
+                  } else if (key === 'url' && typeof value === 'string') {
+                    renderedValue = (
+                      <a
+                        href={value}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-mono text-xs break-all text-(--color-brand-600) underline underline-offset-2"
+                      >
+                        {value}
+                      </a>
+                    );
+                  } else if (isRawObjectId(value)) {
+                    renderedValue = (
+                      <span className="text-xs font-medium text-(--color-text-muted)">
+                        Unavailable record
+                      </span>
+                    );
+                  } else {
+                    renderedValue = (
+                      <span className="font-mono text-xs break-all">
+                        {humanizeMonthText(value)}
+                      </span>
+                    );
+                  }
+
+                  return <DetailRow key={key} label={rowLabel} value={renderedValue} />;
+                })}
               </DetailList>
             </DetailCard>
           )}

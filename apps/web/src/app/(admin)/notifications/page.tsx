@@ -20,10 +20,12 @@ import {
   FileCheck,
   Copy,
   Download,
+  ExternalLink,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
 import { parseApiError } from '@/lib/errorParser';
+import { notificationTarget } from '@/lib/notificationLinks';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { CheckboxBox } from '@/components/ui/Checkbox';
@@ -46,14 +48,19 @@ import {
   tenantLabel,
   tenantSublabel,
 } from '@/lib/resource-select-presets';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { INotification, INotificationType } from '@pg/types';
 
 type TargetFilter = 'all' | 'floor' | 'room' | 'individual';
 
+interface SelectedTarget {
+  id: string;
+  label: string;
+}
+
 interface NotificationForm {
   targetType: TargetFilter;
-  targetIds: string[];
+  targets: SelectedTarget[];
   title: string;
   body: string;
   type: INotificationType;
@@ -62,7 +69,7 @@ interface NotificationForm {
 
 const emptyForm: NotificationForm = {
   targetType: 'all',
-  targetIds: [],
+  targets: [],
   title: '',
   body: '',
   type: 'announcement',
@@ -96,20 +103,23 @@ const typeOptions: { value: INotificationType; label: string }[] = [
 
 function NotificationsContent() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get('tab');
+  const typeParam = (searchParams.get('type') ?? '') as INotificationType | '';
+  const statusParam = (
+    searchParams.get('status') === 'unread' || searchParams.get('status') === 'all'
+      ? searchParams.get('status')
+      : ''
+  ) as '' | 'unread' | 'all';
+
   const [activeTab, setActiveTab] = useState<'compose' | 'history'>(
     tabParam === 'compose' ? 'compose' : 'history',
   );
   const [prevTabParam, setPrevTabParam] = useState<string | null>(tabParam);
+  const [prevTypeParam, setPrevTypeParam] = useState<INotificationType | ''>(typeParam);
+  const [prevStatusParam, setPrevStatusParam] = useState<'' | 'unread' | 'all'>(statusParam);
 
-  // Follow ?tab= changes during render instead of in an effect.
-  if (prevTabParam !== tabParam) {
-    setPrevTabParam(tabParam);
-    if (tabParam === 'history' || tabParam === 'compose') {
-      setActiveTab(tabParam);
-    }
-  }
   const [form, setForm] = useState<NotificationForm>(emptyForm);
   const [sending, setSending] = useState(false);
   const [sendSuccess, setSendSuccess] = useState(false);
@@ -125,10 +135,45 @@ function NotificationsContent() {
   const [total, setTotal] = useState(0);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState('');
-  const [filterType, setFilterType] = useState<INotificationType | ''>('');
-  const [filterStatus, setFilterStatus] = useState<'' | 'unread' | 'all'>('');
+  const [filterType, setFilterType] = useState<INotificationType | ''>(typeParam);
+  const [filterStatus, setFilterStatus] = useState<'' | 'unread' | 'all'>(statusParam);
   const [deleteTarget, setDeleteTarget] = useState<INotification | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Follow query parameter changes during render instead of in an effect.
+  if (prevTabParam !== tabParam) {
+    setPrevTabParam(tabParam);
+    if (tabParam === 'history' || tabParam === 'compose') {
+      setActiveTab(tabParam);
+    }
+  }
+  if (prevTypeParam !== typeParam) {
+    setPrevTypeParam(typeParam);
+    setFilterType(typeParam);
+    setPage(1);
+  }
+  if (prevStatusParam !== statusParam) {
+    setPrevStatusParam(statusParam);
+    setFilterStatus(statusParam);
+    setPage(1);
+  }
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    next.set('tab', activeTab);
+    if (filterType) next.set('type', filterType);
+    if (filterStatus) next.set('status', filterStatus);
+    const nextQuery = next.toString();
+
+    const current = new URLSearchParams();
+    if (tabParam === 'compose' || tabParam === 'history') current.set('tab', tabParam);
+    if (typeParam) current.set('type', typeParam);
+    if (statusParam) current.set('status', statusParam);
+
+    if (nextQuery !== current.toString()) {
+      router.replace(`${pathname}?${nextQuery}`, { scroll: false });
+    }
+  }, [activeTab, filterType, filterStatus, tabParam, typeParam, statusParam, pathname, router]);
 
   const handleDelete = async (reason?: string) => {
     if (!deleteTarget) return;
@@ -225,19 +270,22 @@ function NotificationsContent() {
     }
   }, [activeTab, fetchHistory]);
 
-  const addTargetId = (id: string) => {
+  const addTarget = (id: string, label?: string) => {
     if (!id) return;
+    const displayLabel = label?.trim() || 'Selected target';
     setForm((prev) =>
-      prev.targetIds.includes(id) ? prev : { ...prev, targetIds: [...prev.targetIds, id] },
+      prev.targets.some((t) => t.id === id)
+        ? prev
+        : { ...prev, targets: [...prev.targets, { id, label: displayLabel }] },
     );
     setPickerValue('');
     setTargetError('');
   };
 
-  const removeTargetId = (id: string) => {
+  const removeTarget = (id: string) => {
     setForm((prev) => ({
       ...prev,
-      targetIds: prev.targetIds.filter((t) => t !== id),
+      targets: prev.targets.filter((t) => t.id !== id),
     }));
   };
 
@@ -246,7 +294,7 @@ function NotificationsContent() {
       toast.error('Title and message are required');
       return;
     }
-    if (form.targetType !== 'all' && form.targetIds.length === 0) {
+    if (form.targetType !== 'all' && form.targets.length === 0) {
       setTargetError(
         form.targetType === 'floor'
           ? 'Select at least one floor'
@@ -263,7 +311,14 @@ function NotificationsContent() {
     try {
       const res = await api
         .post('notifications', {
-          json: form,
+          json: {
+            targetType: form.targetType,
+            targetIds: form.targets.map((t) => t.id),
+            title: form.title,
+            body: form.body,
+            type: form.type,
+            sendPush: form.sendPush,
+          },
         })
         .json<{ success: boolean; data?: INotification }>();
       setSendSuccess(true);
@@ -353,13 +408,27 @@ function NotificationsContent() {
     },
     {
       header: 'Actions',
-      accessor: (row) => (
-        <TableActions
-          onView={() => router.push(`/notifications/${row.id}`)}
-          onEdit={() => router.push(`/notifications/${row.id}/edit`)}
-          onDelete={() => setDeleteTarget(row)}
-        />
-      ),
+      accessor: (row) => {
+        const directTarget = notificationTarget(row);
+        return (
+          <TableActions
+            onView={() => router.push(`/notifications/${row.id}`)}
+            onEdit={() => router.push(`/notifications/${row.id}/edit`)}
+            onDelete={() => setDeleteTarget(row)}
+            extra={
+              directTarget
+                ? [
+                    {
+                      label: directTarget.label,
+                      icon: <ExternalLink className="h-3.5 w-3.5" />,
+                      onClick: () => router.push(directTarget.href),
+                    },
+                  ]
+                : undefined
+            }
+          />
+        );
+      },
       className: 'w-[130px]',
     },
   ];
@@ -435,7 +504,7 @@ function NotificationsContent() {
                     key={key}
                     type="button"
                     onClick={() => {
-                      setForm({ ...form, targetType: key, targetIds: [] });
+                      setForm({ ...form, targetType: key, targets: [] });
                       setPickerValue('');
                       setTargetError('');
                     }}
@@ -466,7 +535,7 @@ function NotificationsContent() {
                     label="Add floor"
                     endpoint="floors"
                     value={pickerValue}
-                    onChange={addTargetId}
+                    onChange={addTarget}
                     placeholder="Select a floor to include..."
                     labelKey={floorLabel}
                     error={targetError}
@@ -478,7 +547,7 @@ function NotificationsContent() {
                     label="Add room"
                     endpoint="rooms?isActive=true"
                     value={pickerValue}
-                    onChange={addTargetId}
+                    onChange={addTarget}
                     placeholder="Select a room to include..."
                     labelKey={roomLabel}
                     sublabelFn={roomSublabel}
@@ -491,7 +560,7 @@ function NotificationsContent() {
                     label="Add tenant"
                     endpoint="tenants?isActive=true"
                     value={pickerValue}
-                    onChange={addTargetId}
+                    onChange={addTarget}
                     placeholder="Select a tenant to notify..."
                     valueKey="userId"
                     labelKey={(item) => tenantLabel(item as Parameters<typeof tenantLabel>[0])}
@@ -502,18 +571,19 @@ function NotificationsContent() {
                     helperText="Required: pick one or more tenants (uses their user account IDs)."
                   />
                 )}
-                {form.targetIds.length > 0 && (
+                {form.targets.length > 0 && (
                   <div className="flex flex-wrap gap-2">
-                    {form.targetIds.map((id) => (
+                    {form.targets.map((target) => (
                       <button
-                        key={id}
+                        key={target.id}
                         type="button"
-                        onClick={() => removeTargetId(id)}
+                        onClick={() => removeTarget(target.id)}
                         className="inline-flex items-center gap-1.5 rounded-full border border-(--border-color) bg-(--color-field-bg) px-2.5 py-1 text-xs font-medium text-(--color-text-secondary) hover:border-(--color-danger-300) hover:text-(--color-danger-600)"
-                        title="Remove"
+                        title={`Remove ${target.label}`}
+                        aria-label={`Remove ${target.label}`}
                       >
-                        <span className="max-w-[12rem] truncate font-mono">{id}</span>
-                        <span aria-hidden="true">x</span>
+                        <span className="max-w-[14rem] truncate">{target.label}</span>
+                        <span aria-hidden="true">×</span>
                       </button>
                     ))}
                   </div>
@@ -635,7 +705,7 @@ function NotificationsContent() {
                 disabled={
                   !form.title.trim() ||
                   !form.body.trim() ||
-                  (form.targetType !== 'all' && form.targetIds.length === 0)
+                  (form.targetType !== 'all' && form.targets.length === 0)
                 }
                 onClick={handleSend}
               >
@@ -752,11 +822,27 @@ function NotificationsContent() {
                   </span>
                 </div>
                 <div className="flex items-center gap-1 pt-1">
-                  <TableActions
-                    onView={() => router.push(`/notifications/${row.id}`)}
-                    onEdit={() => router.push(`/notifications/${row.id}/edit`)}
-                    onDelete={() => setDeleteTarget(row)}
-                  />
+                  {(() => {
+                    const directTarget = notificationTarget(row);
+                    return (
+                      <TableActions
+                        onView={() => router.push(`/notifications/${row.id}`)}
+                        onEdit={() => router.push(`/notifications/${row.id}/edit`)}
+                        onDelete={() => setDeleteTarget(row)}
+                        extra={
+                          directTarget
+                            ? [
+                                {
+                                  label: directTarget.label,
+                                  icon: <ExternalLink className="h-3.5 w-3.5" />,
+                                  onClick: () => router.push(directTarget.href),
+                                },
+                              ]
+                            : undefined
+                        }
+                      />
+                    );
+                  })()}
                 </div>
               </div>
             )}
