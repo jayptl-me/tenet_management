@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { clsx } from 'clsx';
 
 /**
@@ -35,7 +36,7 @@ export function Timeline({
 
   const formatDate = (d: Date | string): string => {
     try {
-      return new Date(d).toLocaleDateString('en-IN', {
+      return new Date(d).toLocaleDateString(getActiveRegionalProfile().locale, {
         day: '2-digit',
         month: 'short',
         hour: '2-digit',
