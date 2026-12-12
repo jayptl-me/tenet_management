@@ -80,6 +80,8 @@ const rawApi = ky.create({
             } catch {
               redirectToLogin();
             }
+          } else {
+            redirectToLogin();
           }
         }
         return response;
@@ -98,6 +100,8 @@ const wrapResponsePromise = <T>(promise: Promise<T>): Promise<T> => {
     }
   };
 
+  void promise.then(decrement, decrement);
+
   return new Proxy(promise, {
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver);
@@ -110,13 +114,11 @@ const wrapResponsePromise = <T>(promise: Promise<T>): Promise<T> => {
             ];
             return value.call(
               target,
-              onfulfilled
-                ? (res: T) => {
-                    decrement();
-                    return onfulfilled(res);
-                  }
-                : undefined,
-              onrejected
+              (res: T) => {
+                decrement();
+                return typeof onfulfilled === 'function' ? onfulfilled(res) : res;
+              },
+              typeof onrejected === 'function'
                 ? (err: unknown) => {
                     decrement();
                     return onrejected(err);
@@ -129,10 +131,21 @@ const wrapResponsePromise = <T>(promise: Promise<T>): Promise<T> => {
           }
           if (prop === 'catch') {
             const [onrejected] = args as [((err: unknown) => unknown) | undefined];
-            return value.call(target, (err: unknown) => {
-              decrement();
-              return onrejected ? onrejected(err) : undefined;
-            });
+            return target.then(
+              (res: T) => {
+                decrement();
+                return res;
+              },
+              typeof onrejected === 'function'
+                ? (err: unknown) => {
+                    decrement();
+                    return onrejected(err);
+                  }
+                : (err: unknown) => {
+                    decrement();
+                    throw err;
+                  },
+            );
           }
           if (prop === 'finally') {
             const [onfinally] = args as [(() => void) | undefined];
