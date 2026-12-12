@@ -45,6 +45,7 @@ import { tenantLabel } from '@/lib/resource-select-presets';
 import { useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
 
+import { formatCurrency } from '@/lib/format';
 interface InvoiceRow {
   _id: string;
   invoiceNumber: string;
@@ -123,11 +124,6 @@ const AGING_LABELS: Record<string, string> = {
   days90Plus: '90d+',
 };
 
-function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return '₹0';
-  return `₹${n.toLocaleString('en-IN')}`;
-}
-
 /**
  * The balance cell of the invoice ledger.
  *
@@ -153,7 +149,7 @@ function InvoiceBalanceCell({ row }: { row: InvoiceRow }) {
         row.balance > 0 ? 'text-(--color-danger-700)' : 'text-(--color-success-700)',
       )}
     >
-      {fmtMoney(row.balance)}
+      {formatCurrency(row.balance)}
     </span>
   );
 }
@@ -680,7 +676,7 @@ function InvoicesContent() {
       header: 'Amount',
       accessor: (row) => (
         <span className="font-semibold text-(--color-text-primary) tabular-nums">
-          {fmtMoney(row.totalAmount)}
+          {formatCurrency(row.totalAmount)}
         </span>
       ),
     },
@@ -751,24 +747,24 @@ function InvoicesContent() {
         metrics={[
           {
             label: `Collected · ${summary?.month ? invoiceMonthLabel(summary.month) : 'This Month'}`,
-            value: fmtMoney(summary?.collected ?? 0),
+            value: formatCurrency(summary?.collected ?? 0),
             hint: summary ? delta(summary.collected, prevSummary?.collected).label : undefined,
             icon: summary ? deltaIcon(summary.collected, prevSummary?.collected) : undefined,
             tone: 'success',
           },
           {
             label: `Expected · ${summary?.month ? invoiceMonthLabel(summary.month) : 'This Month'}`,
-            value: fmtMoney(summary?.expected ?? 0),
+            value: formatCurrency(summary?.expected ?? 0),
             hint: summary ? delta(summary.expected, prevSummary?.expected).label : undefined,
             icon: summary ? deltaIcon(summary.expected, prevSummary?.expected) : undefined,
             tone: 'brand',
           },
           {
             label: 'Outstanding · all months',
-            value: agingLoading ? '—' : fmtMoney(aging?.totalOutstanding ?? 0),
+            value: agingLoading ? '—' : formatCurrency(aging?.totalOutstanding ?? 0),
             hint: agingLoading
               ? undefined
-              : `${fmtMoney(monthPending)} this month · ${fmtMoney(olderOutstanding)} earlier · ${openInvoicesCount} open invoice(s)`,
+              : `${formatCurrency(monthPending)} this month · ${formatCurrency(olderOutstanding)} earlier · ${openInvoicesCount} open invoice(s)`,
             tone: 'warning',
           },
         ]}
@@ -937,14 +933,14 @@ function InvoicesContent() {
               <div className="flex items-center gap-4 text-xs text-(--color-text-muted)">
                 <span>{row.tenantId?.userId?.name ?? 'N/A'}</span>
                 <span>{invoiceMonthLabel(row.month)}</span>
-                <span>{fmtMoney(row.totalAmount)}</span>
+                <span>{formatCurrency(row.totalAmount)}</span>
                 {row.status === 'cancelled' ? (
                   <span className="font-semibold text-(--color-text-muted)">Not collectible</span>
                 ) : row.status === 'paid' ? (
                   <span className="font-semibold text-(--color-success-700)">Settled</span>
                 ) : typeof row.balance === 'number' ? (
                   <span className="font-semibold text-(--color-text-primary)">
-                    {fmtMoney(row.balance)} due
+                    {formatCurrency(row.balance)} due
                   </span>
                 ) : (
                   <span className="font-semibold text-(--color-text-muted)">
@@ -1073,7 +1069,7 @@ function InvoicesContent() {
                       Pre-flight Analysis for {bulkMonth}
                     </span>
                     <span className="font-mono text-(--color-brand-600)">
-                      Est. Total: {fmtMoney(bulkPreview.estimatedTotalAmount)}
+                      Est. Total: {formatCurrency(bulkPreview.estimatedTotalAmount)}
                     </span>
                   </div>
 

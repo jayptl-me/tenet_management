@@ -42,6 +42,7 @@ import { chartTokens } from '@/lib/chart-theme';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import type { IComplaintSlaMetrics } from '@pg/types';
 
+import { formatCurrency } from '@/lib/format';
 // ── Types ───────────────────────────────────────────────────────────────
 // Every field below is read out of the response of GET /dashboard/stats
 // (apps/api/src/routes/dashboard.ts:536-575). The page declares its own
@@ -190,10 +191,6 @@ function complaintStatusMeta(status: string): {
     default:
       return { variant: 'neutral', label: status };
   }
-}
-
-function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
 }
 
 /**
@@ -550,8 +547,8 @@ export default function DashboardPage() {
   // The copy of the panels, built from the numbers of the office.
   const moneySubtitle =
     momDelta != null
-      ? `Collected ${fmtMoney(stats.revenue.collected)} against ${fmtMoney(stats.revenue.expected)} billed · ${momDelta >= 0 ? '+' : ''}${momDelta}% against the month before`
-      : `Collected ${fmtMoney(stats.revenue.collected)} against ${fmtMoney(stats.revenue.expected)} billed`;
+      ? `Collected ${formatCurrency(stats.revenue.collected)} against ${formatCurrency(stats.revenue.expected)} billed · ${momDelta >= 0 ? '+' : ''}${momDelta}% against the month before`
+      : `Collected ${formatCurrency(stats.revenue.collected)} against ${formatCurrency(stats.revenue.expected)} billed`;
   const bedsSubtitle = `${stats.occupancy.totalRooms} rooms in service · ${occupiedBeds} / ${totalBeds} beds taken · ${freeBeds} free`;
   const complaintsSubtitle = `${totalComplaints} in all · ${openComplaints} open · ${inProgressComplaints} in progress · ${resolvedRate}% resolved`;
   const servicesSubtitle = `${stats.services.operational} of ${serviceTotal} service rows are up · ${stats.services.degraded} degraded · ${stats.services.down} down · the board cannot be filtered by state from a link yet`;

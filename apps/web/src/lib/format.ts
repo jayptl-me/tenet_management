@@ -1,3 +1,20 @@
+export interface FormatCurrencyOptions {
+  fallback?: string;
+}
+
+export function formatCurrency(
+  value: number | null | undefined,
+  options?: FormatCurrencyOptions,
+): string {
+  const fallback = options?.fallback ?? '₹0';
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  try {
+    return `₹${value.toLocaleString('en-IN')}`;
+  } catch {
+    return `₹${value}`;
+  }
+}
+
 export function formatMonthLabel(month: unknown): string {
   if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) return month ? String(month) : '-';
   const [year, mon] = month.split('-').map(Number);

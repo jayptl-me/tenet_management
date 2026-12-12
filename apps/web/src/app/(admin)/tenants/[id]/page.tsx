@@ -51,7 +51,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
-import { formatMonthLabel } from '@/lib/format';
+import { formatCurrency, formatMonthLabel } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -175,15 +175,6 @@ type RecentInvoice = {
 };
 type RecentComplaint = { _id: string; title: string; status: string; priority?: string };
 type ActivityEvent = { id: string; type: string; title: string; subtitle?: string; date: string };
-
-function formatCurrency(amount: number | null | undefined): string {
-  if (amount == null) return '₹0';
-  try {
-    return `₹${amount.toLocaleString('en-IN')}`;
-  } catch {
-    return `₹${amount}`;
-  }
-}
 
 function formatDate(d: string | null | undefined): string {
   if (!d) return '—';

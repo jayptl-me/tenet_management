@@ -37,6 +37,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
 
+import { formatCurrency } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /guardians/:id          apps/api/src/routes/guardians.ts:442-467
@@ -115,10 +116,6 @@ function formatBillingMonth(month: string | undefined): string {
   if (!match) return month;
   const date = new Date(Number(match[1]), Number(match[2]) - 1, 1);
   return date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-}
-
-function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
 }
 
 function formatDateTime(dateStr: string | null | undefined): string {
@@ -253,7 +250,8 @@ export default function GuardianDetailPage() {
       date: String(invoice.dueDate).slice(0, 10),
       type: 'invoice' as const,
       title: `Invoice ${formatBillingMonth(invoice.month)}`,
-      subtitle: typeof invoice.totalAmount === 'number' ? fmtMoney(invoice.totalAmount) : undefined,
+      subtitle:
+        typeof invoice.totalAmount === 'number' ? formatCurrency(invoice.totalAmount) : undefined,
       id: invoice._id,
     }));
 
@@ -315,9 +313,11 @@ export default function GuardianDetailPage() {
    * read as zero.
    */
   const rentText =
-    typeof ward?.monthlyRent === 'number' ? `${fmtMoney(ward.monthlyRent)}/mo` : 'not reported';
+    typeof ward?.monthlyRent === 'number'
+      ? `${formatCurrency(ward.monthlyRent)}/mo`
+      : 'not reported';
   const depositText =
-    typeof ward?.depositPaid === 'number' ? fmtMoney(ward.depositPaid) : 'not reported';
+    typeof ward?.depositPaid === 'number' ? formatCurrency(ward.depositPaid) : 'not reported';
   const moneyLine = `${rentText} · deposit ${depositText} held`;
 
   return (
@@ -468,7 +468,7 @@ export default function GuardianDetailPage() {
                       : 'text-(--color-success-700)'
                   }`}
                 >
-                  {fmtMoney(reportedTotalDue)}
+                  {formatCurrency(reportedTotalDue)}
                 </p>
               )}
               {unknownBalance && (
@@ -682,12 +682,12 @@ export default function GuardianDetailPage() {
                     <span className="flex items-center gap-2.5">
                       <span className="tabular-nums">
                         {typeof invoice.totalAmount === 'number'
-                          ? fmtMoney(invoice.totalAmount)
+                          ? formatCurrency(invoice.totalAmount)
                           : 'total not reported'}
                       </span>
                       {typeof invoice.balance === 'number' && invoice.balance > 0 && (
                         <span className="text-2xs font-semibold text-(--color-danger-700) tabular-nums">
-                          {fmtMoney(invoice.balance)} due
+                          {formatCurrency(invoice.balance)} due
                         </span>
                       )}
                       {invoice.balance == null && (

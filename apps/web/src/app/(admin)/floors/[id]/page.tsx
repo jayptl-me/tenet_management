@@ -36,6 +36,7 @@ import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
 import type { IAppConfig } from '@pg/types';
 
+import { formatCurrency } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /floors/:id                       apps/api/src/routes/floors.ts:175-183
@@ -122,10 +123,6 @@ interface AuditEntry {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
-
-function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
-}
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return 'not reported';
@@ -508,7 +505,7 @@ export default function FloorDetailPage() {
                   />
                   <DetailRow
                     label="Floor rent /mo"
-                    value={`${fmtMoney(stats?.potentialRent ?? 0)} · ${stats?.rentBedCount ?? bedsOfActiveRooms.length} bed rents at full occupancy`}
+                    value={`${formatCurrency(stats?.potentialRent ?? 0)} · ${stats?.rentBedCount ?? bedsOfActiveRooms.length} bed rents at full occupancy`}
                   />
                   <DetailRow label="Created" value={formatDate(floor.createdAt)} />
                 </DetailList>
@@ -675,7 +672,7 @@ export default function FloorDetailPage() {
                               <p className="text-2xs mt-0.5 font-medium text-(--color-text-muted)">
                                 <span className="block">{room.sharingType} sharing</span>
                                 <span className="block font-mono text-(--color-text-secondary)">
-                                  Bed rent {fmtMoney(room.monthlyRent)}/mo
+                                  Bed rent {formatCurrency(room.monthlyRent)}/mo
                                 </span>
                               </p>
                             </div>

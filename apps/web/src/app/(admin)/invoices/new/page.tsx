@@ -33,7 +33,7 @@ import { FormPage } from '@/components/ui/FormPage';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 import { tenantLabel, tenantSublabel } from '@/lib/resource-select-presets';
 import { clsx } from 'clsx';
-import { formatDateLabel, formatMonthLabel } from '@/lib/format';
+import { formatCurrency, formatDateLabel, formatMonthLabel } from '@/lib/format';
 
 interface LineItemInput {
   id: string;
@@ -137,11 +137,6 @@ function endOfMonthDate(): string {
   const d = new Date();
   const nextM = new Date(d.getFullYear(), d.getMonth() + 1, 0);
   return nextM.toISOString().slice(0, 10);
-}
-
-function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return '₹0';
-  return `₹${n.toLocaleString('en-IN')}`;
 }
 
 function NewInvoiceForm() {
@@ -499,7 +494,7 @@ function NewInvoiceForm() {
                         </span>
                         <span className="tabular-nums">
                           {typeof open.remaining === 'number'
-                            ? `${fmtMoney(open.remaining)} due`
+                            ? `${formatCurrency(open.remaining)} due`
                             : 'balance not reported'}
                         </span>
                       </Link>
@@ -507,8 +502,8 @@ function NewInvoiceForm() {
                   </div>
                   {residentTotalDue != null && (
                     <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-                      The resident owes {fmtMoney(residentTotalDue)} in total across these invoices.
-                      The number is the office&apos;s dues summary.
+                      The resident owes {formatCurrency(residentTotalDue)} in total across these
+                      invoices. The number is the office&apos;s dues summary.
                     </p>
                   )}
                 </div>
@@ -749,7 +744,7 @@ function NewInvoiceForm() {
                       Subtotal ({lineItems.length} items):
                     </span>
                     <span className="ml-2 font-mono text-sm font-bold text-(--color-text-primary)">
-                      {fmtMoney(totalInvoiceAmount)}
+                      {formatCurrency(totalInvoiceAmount)}
                     </span>
                   </div>
                 </div>
@@ -799,7 +794,7 @@ function NewInvoiceForm() {
                     <div>
                       <span className="text-2xs block text-(--color-text-muted)">Agreed Rent</span>
                       <span className="font-bold text-(--color-brand-600)">
-                        {fmtMoney(tenantDetail.monthlyRent)}/mo
+                        {formatCurrency(tenantDetail.monthlyRent)}/mo
                       </span>
                     </div>
                   </div>
@@ -808,7 +803,7 @@ function NewInvoiceForm() {
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-(--color-text-muted)">Deposit Held:</span>
                       <span className="font-mono font-semibold text-(--color-text-primary)">
-                        {fmtMoney(tenantDetail.securityDeposit)}
+                        {formatCurrency(tenantDetail.securityDeposit)}
                       </span>
                     </div>
                   ) : null}
@@ -855,7 +850,7 @@ function NewInvoiceForm() {
                       Resident is charged
                     </span>
                     <span className="font-display mt-1 block text-2xl font-extrabold text-(--color-brand-600) tabular-nums">
-                      {fmtMoney(totalInvoiceAmount)}
+                      {formatCurrency(totalInvoiceAmount)}
                     </span>
                   </div>
                   <p className="text-2xs mt-1 flex items-center gap-1 text-(--color-text-muted)">
@@ -878,8 +873,8 @@ function NewInvoiceForm() {
                 <p className="flex items-start gap-1.5">
                   <Scale className="mt-0.5 h-3 w-3 shrink-0 text-(--color-brand-600)" />
                   <span>
-                    It opens one pending UPI obligation of {fmtMoney(totalInvoiceAmount)} for the
-                    resident.
+                    It opens one pending UPI obligation of {formatCurrency(totalInvoiceAmount)} for
+                    the resident.
                   </span>
                 </p>
                 <p className="flex items-start gap-1.5">
@@ -909,7 +904,7 @@ function NewInvoiceForm() {
                   <CheckCircle2 className="h-4 w-4" />
                   {blockedByDuplicate
                     ? 'Invoice already exists'
-                    : `Issue Invoice · ${fmtMoney(totalInvoiceAmount)}`}
+                    : `Issue Invoice · ${formatCurrency(totalInvoiceAmount)}`}
                 </Button>
                 <Button
                   type="button"

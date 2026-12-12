@@ -20,7 +20,7 @@ import {
   Bell,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { formatMonthLabel } from '@/lib/format';
+import { formatCurrency, formatMonthLabel } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -78,11 +78,6 @@ interface InvoiceData {
     };
     bedId?: string;
   };
-}
-
-function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return '₹0';
-  return `₹${n.toLocaleString('en-IN')}`;
 }
 
 const INVOICE_KEY = (id: string) => ['invoices', id] as const;
@@ -394,20 +389,20 @@ export default function EditInvoicePage() {
                       <div className="flex items-center justify-between">
                         <span className="font-medium text-(--color-text-muted)">Settled</span>
                         <span className="font-semibold text-(--color-success-600) tabular-nums">
-                          {fmtMoney(invoiceData.paidAmount)}
+                          {formatCurrency(invoiceData.paidAmount)}
                         </span>
                       </div>
                     ) : null}
                     <div className="flex items-center justify-between">
                       <span className="font-medium text-(--color-text-muted)">Balance</span>
                       <span className="font-display text-base font-bold text-(--color-danger-600) tabular-nums">
-                        {reportedBalance == null ? 'Not reported' : fmtMoney(reportedBalance)}
+                        {reportedBalance == null ? 'Not reported' : formatCurrency(reportedBalance)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between border-t border-(--border-color) pt-2">
                       <span className="font-medium text-(--color-text-muted)">Current total</span>
                       <span className="font-semibold text-(--color-text-primary) tabular-nums">
-                        {fmtMoney(invoiceData.totalAmount)}
+                        {formatCurrency(invoiceData.totalAmount)}
                       </span>
                     </div>
                   </div>

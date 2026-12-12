@@ -26,7 +26,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { tenantLabel } from '@/lib/resource-select-presets';
-import { formatMonthLabel } from '@/lib/format';
+import { formatCurrency, formatMonthLabel } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -90,10 +90,6 @@ interface WardDues {
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
-}
-
 /**
  * The oldest cycle the ward still owes.
  *
@@ -132,7 +128,7 @@ function WardMoney({ dues, loading }: { dues: WardDues | null; loading: boolean 
     return (
       <div>
         <span className="font-semibold text-(--color-danger-700) tabular-nums">
-          {fmtMoney(dues.totalDue)}
+          {formatCurrency(dues.totalDue)}
         </span>
         <span className="text-2xs block text-(--color-text-muted)">{openLabel}</span>
       </div>

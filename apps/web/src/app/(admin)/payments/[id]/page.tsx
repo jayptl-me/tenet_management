@@ -52,6 +52,7 @@ import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
 import { clsx } from 'clsx';
 
+import { formatCurrency } from '@/lib/format';
 interface PaymentDetail {
   _id: string;
   tenant?: {
@@ -139,15 +140,6 @@ interface InvoiceMoney {
   paidAmount?: number;
   /** The amount still due; null when the office did not report one. */
   balance?: number | null;
-}
-
-function formatCurrency(amount: number | null | undefined): string {
-  if (amount == null) return '₹0';
-  try {
-    return '₹' + amount.toLocaleString('en-IN');
-  } catch {
-    return '₹' + amount;
-  }
 }
 
 function formatDate(dateStr: string | null | undefined): string {
