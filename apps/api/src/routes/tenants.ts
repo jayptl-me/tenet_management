@@ -38,6 +38,7 @@ import {
   badRequest,
   AppError,
   safeFilter,
+  buildSearchRegex,
 } from '../lib/routeUtils.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import {
@@ -406,7 +407,7 @@ router.get('/', authGuard, adminOnly, async (c) => {
   const isActive = c.req.query('isActive');
   const roomId = c.req.query('roomId');
   const floorId = c.req.query('floorId');
-  const search = c.req.query('search');
+  const searchRegex = buildSearchRegex(c.req.query('search'));
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const order = sortParam.startsWith('-') ? -1 : 1;
@@ -430,10 +431,8 @@ router.get('/', authGuard, adminOnly, async (c) => {
 
     const f: Record<string, unknown> = { roomId: { $in: roomIds }, archivedAt: null };
     if (isActive !== undefined) f.isActive = isActive === 'true';
-    if (search) {
-      const users = await User.find({ name: { $regex: search, $options: 'i' } })
-        .select('_id')
-        .lean();
+    if (searchRegex) {
+      const users = await User.find({ name: searchRegex }).select('_id').lean();
       f.userId = { $in: users.map((u) => u._id) };
     }
 
@@ -447,10 +446,8 @@ router.get('/', authGuard, adminOnly, async (c) => {
         .lean(),
       Tenant.countDocuments(safeFilter(f)),
     ]);
-  } else if (search) {
-    const users = await User.find({ name: { $regex: search, $options: 'i' } })
-      .select('_id')
-      .lean();
+  } else if (searchRegex) {
+    const users = await User.find({ name: searchRegex }).select('_id').lean();
     const userIds = users.map((u) => u._id);
 
     if (userIds.length === 0) {

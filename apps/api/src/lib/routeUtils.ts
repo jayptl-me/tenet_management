@@ -66,6 +66,36 @@ export function safeFilter<T extends Record<string, unknown>>(filter: T): Record
   return filter as Record<string, unknown>;
 }
 
+// ── Safe Search Regex Helper ────────────────────────────
+export const MAX_SEARCH_LENGTH = 100;
+
+export interface SearchRegexFilter {
+  $regex: string;
+  $options: 'i';
+}
+
+/** Escape all regex metacharacters so user input is matched literally. */
+export function escapeRegex(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Build a case-insensitive MongoDB `$regex` filter from raw user search input.
+ * Trims surrounding whitespace, caps length to `maxLength` before escaping so
+ * escape sequences are never split, and returns `null` for empty/blank input.
+ */
+export function buildSearchRegex(
+  raw: string | undefined | null,
+  maxLength = MAX_SEARCH_LENGTH,
+): SearchRegexFilter | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const capped = trimmed.slice(0, Math.max(0, maxLength));
+  if (!capped) return null;
+  return { $regex: escapeRegex(capped), $options: 'i' };
+}
+
 // ── Error Helpers (use new error classes for better UX) ─
 export function notFound(c: Context, resource: string) {
   throw new ResourceNotFoundError(resource);
