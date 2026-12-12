@@ -52,16 +52,6 @@ function billNotFinalizedError(): AppError {
   );
 }
 
-function billAlreadyDistributedError(): AppError {
-  return new AppError(
-    'Cannot delete a distributed bill. Contact support if correction is needed.',
-    400,
-    'BILL_ALREADY_DISTRIBUTED',
-    undefined,
-    'Cannot delete a distributed bill. Contact support if correction is needed.',
-  );
-}
-
 function invalidReadingError(): ValidationError {
   return new ValidationError('Current reading must be greater than or equal to previous reading');
 }

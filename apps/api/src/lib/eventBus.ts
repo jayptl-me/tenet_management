@@ -50,22 +50,6 @@ export function broadcast(message: SSEMessage): void {
 }
 
 /**
- * Send a message to a specific client by ID.
- */
-export function sendToClient(clientId: string, message: SSEMessage): void {
-  const handlers = clients.get(clientId);
-  if (handlers) {
-    for (const handler of handlers) {
-      try {
-        handler(message);
-      } catch {
-        // Silently drop handlers that throw
-      }
-    }
-  }
-}
-
-/**
  * Broadcast an event with payload to all connected SSE clients.
  */
 export function publishEvent(event: SSEEventType, data: unknown): void {
