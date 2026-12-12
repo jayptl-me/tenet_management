@@ -548,8 +548,8 @@ export default function LaundryDetailPage() {
                       {told.body}
                     </p>
                     <p className="text-2xs font-medium text-(--color-text-muted)">
-                      Sent {formatStamp(told.sentAt)} to {told.recipientUserIds.length} user(s) as a
-                      service update.
+                      Sent {formatStamp(told.sentAt)} to {told.recipientUserIds?.length ?? 0}{' '}
+                      user(s) as a service update.
                     </p>
                   </div>
                 ) : (
