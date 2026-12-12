@@ -19,6 +19,11 @@ const RoomModel = Room as any;
 
 export interface CreateNotificationOptions extends INotificationCreate {
   senderId?: string;
+  /**
+   * Opt-in for individual targets only: allow delivery to accounts that were
+   * just deactivated (for example, checkout confirmation notifications).
+   */
+  includeInactive?: boolean;
 }
 
 const NOTIFICATION_BATCH_CHUNK = 500;
@@ -42,6 +47,7 @@ export type ListNotificationOptions = {
 async function resolveTargetUsers(
   targetType: string,
   targetIds: string[],
+  includeInactive = false,
 ): Promise<IUserDocument[]> {
   switch (targetType) {
     case 'all': {
@@ -49,9 +55,11 @@ async function resolveTargetUsers(
       return UserModel.find({ isActive: true, role: 'tenant' }).select('_id +ntfyTopic').exec();
     }
     case 'individual': {
-      return UserModel.find({ _id: { $in: targetIds }, isActive: true })
-        .select('_id +ntfyTopic')
-        .exec();
+      const filter: Record<string, any> = { _id: { $in: targetIds } };
+      if (!includeInactive) {
+        filter.isActive = true;
+      }
+      return UserModel.find(filter).select('_id +ntfyTopic').exec();
     }
     case 'floor': {
       const rooms = await RoomModel.find({ floorId: { $in: targetIds } })
@@ -86,9 +94,18 @@ async function resolveTargetUsers(
 export async function createNotification(
   options: CreateNotificationOptions,
 ): Promise<INotificationDocument> {
-  const { targetType, targetIds = [], title, body, type, data = {}, sendPush = true } = options;
+  const {
+    targetType,
+    targetIds = [],
+    title,
+    body,
+    type,
+    data = {},
+    sendPush = true,
+    includeInactive = false,
+  } = options;
 
-  const targetUsers = await resolveTargetUsers(targetType, targetIds);
+  const targetUsers = await resolveTargetUsers(targetType, targetIds, includeInactive);
   const recipientIds = targetUsers.map((u) => u._id);
 
   const doc = await NotifModel.create({

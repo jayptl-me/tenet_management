@@ -6,6 +6,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
+import 'guardian_sign_out.dart';
 import 'ward_screen.dart';
 import '../../../core/utils/user_error_message.dart';
 import '../../../core/widgets/toast.dart';
@@ -112,32 +113,6 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
     }
   }
 
-  Future<void> _confirmSignOut(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Sign out?'),
-        content: const Text(
-          'Are you sure you want to sign out of the guardian portal?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && context.mounted) {
-      await ref.read(authProvider.notifier).logout();
-      if (context.mounted) context.go('/login');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final authUser = ref.watch(authProvider).user;
@@ -167,7 +142,7 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
-            onPressed: () => _confirmSignOut(context),
+            onPressed: () => confirmGuardianSignOut(context, ref),
           ),
         ],
       ),
@@ -375,7 +350,7 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
 
                   // Sign out button
                   OutlinedButton.icon(
-                    onPressed: () => _confirmSignOut(context),
+                    onPressed: () => confirmGuardianSignOut(context, ref),
                     icon: const Icon(Icons.logout, color: AppTheme.danger),
                     label: const Text(
                       'Sign out',

@@ -1,5 +1,14 @@
 import React from 'react';
 import { Document, Page, View, Text, StyleSheet } from '@react-pdf/renderer';
+import {
+  formatCurrencyAmount,
+  formatRegionalDate,
+  formatRegionalMonth,
+  resolvePaymentRail,
+  resolveRegionalProfile,
+  type IPaymentRailConfig,
+  type IRegionalProfile,
+} from '@pg/types';
 
 // ── Styles ──────────────────────────────────────────────
 const styles = StyleSheet.create({
@@ -195,41 +204,17 @@ const styles = StyleSheet.create({
 
 // ── Helpers ─────────────────────────────────────────────
 
-function formatINR(amount: number): string {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 2,
-  }).format(amount);
+function formatAmount(amount: number, regional: IRegionalProfile): string {
+  return formatCurrencyAmount(amount, regional, { alwaysShowDecimals: true });
 }
 
-function formatDate(dateStr: string | Date): string {
+function formatDate(dateStr: string | Date, regional: IRegionalProfile): string {
   if (!dateStr) return '--';
-  const d = typeof dateStr === 'string' ? new Date(dateStr) : dateStr;
-  return d.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  return formatRegionalDate(dateStr, regional);
 }
 
-function getMonthLabel(month: string): string {
-  const [y, m] = month.split('-');
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  return `${months[parseInt(m ?? '1', 10) - 1]} ${y}`;
+function getMonthLabel(month: string, regional: IRegionalProfile): string {
+  return formatRegionalMonth(month, regional);
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -259,6 +244,13 @@ export function InvoicePdf({ invoice, appConfig }: InvoicePdfProps) {
   const isCancelled = invoice.status === 'cancelled';
 
   const pgName = (appConfig.pgName as string) ?? 'PG Management';
+  const regional = resolveRegionalProfile(
+    appConfig.regional as Partial<IRegionalProfile> | undefined,
+  );
+  const paymentRail = resolvePaymentRail(
+    appConfig.paymentRail as Partial<IPaymentRailConfig> | undefined,
+    regional,
+  );
   const address = appConfig.address as Record<string, unknown> | undefined;
   const addressLine = address
     ? [address.line1, address.line2, address.city, address.state, address.pincode]
@@ -269,6 +261,49 @@ export function InvoicePdf({ invoice, appConfig }: InvoicePdfProps) {
   const pgEmail = (appConfig.email as string) ?? '';
   const upiId = (appConfig.upiId as string) ?? '';
   const upiPayeeName = (appConfig.upiPayeeName as string) ?? pgName;
+
+  const paymentLines: string[] = [];
+  if (!isPaid && !isCancelled) {
+    if (paymentRail.upiEnabled && paymentRail.type === 'upi') {
+      if (upiId) {
+        paymentLines.push(`UPI ID: ${upiId}`);
+        paymentLines.push(`Payee: ${upiPayeeName}`);
+        paymentLines.push(
+          paymentRail.paymentInstructions ||
+            'Pay using any UPI app. After payment, submit the transaction reference in the portal.',
+        );
+      }
+    } else if (paymentRail.type === 'payment_link') {
+      if (paymentRail.paymentLinkUrl) {
+        paymentLines.push(`Payment Link: ${paymentRail.paymentLinkUrl}`);
+      }
+      if (paymentRail.paymentInstructions) {
+        paymentLines.push(paymentRail.paymentInstructions);
+      }
+      if (paymentLines.length > 0) {
+        paymentLines.push(`Reference: ${(invoice.invoiceNumber as string) ?? ''}`);
+      }
+    } else if (paymentRail.type === 'bank_transfer') {
+      if (paymentRail.bankName) paymentLines.push(`Bank: ${paymentRail.bankName}`);
+      if (paymentRail.bankAccountName || pgName) {
+        paymentLines.push(`Account Name: ${paymentRail.bankAccountName || pgName}`);
+      }
+      if (paymentRail.bankAccountNumber) {
+        paymentLines.push(`Account Number: ${paymentRail.bankAccountNumber}`);
+      }
+      if (paymentRail.bankRoutingCode) {
+        const routingLabel = paymentRail.bankRoutingLabel || 'Routing / Sort Code';
+        paymentLines.push(`${routingLabel}: ${paymentRail.bankRoutingCode}`);
+      }
+      if (paymentRail.bankIban) paymentLines.push(`IBAN: ${paymentRail.bankIban}`);
+      if (paymentRail.paymentInstructions) {
+        paymentLines.push(paymentRail.paymentInstructions);
+      }
+      if (paymentLines.length > 0) {
+        paymentLines.push(`Reference: ${(invoice.invoiceNumber as string) ?? ''}`);
+      }
+    }
+  }
 
   return React.createElement(
     Document,
@@ -336,13 +371,13 @@ export function InvoicePdf({ invoice, appConfig }: InvoicePdfProps) {
           React.createElement(
             Text,
             { style: styles.infoValue },
-            getMonthLabel(invoice.month as string),
+            getMonthLabel(invoice.month as string, regional),
           ),
           React.createElement(Text, { style: styles.infoLabel }, 'Date Generated'),
           React.createElement(
             Text,
             { style: styles.infoValue },
-            formatDate(invoice.generatedAt as string),
+            formatDate(invoice.generatedAt as string, regional),
           ),
           React.createElement(Text, { style: styles.infoLabel }, 'Status'),
           React.createElement(
@@ -381,7 +416,7 @@ export function InvoicePdf({ invoice, appConfig }: InvoicePdfProps) {
             React.createElement(
               Text,
               { style: styles.amountText },
-              formatINR((item.amount as number) ?? 0),
+              formatAmount((item.amount as number) ?? 0, regional),
             ),
           ),
         ),
@@ -396,7 +431,7 @@ export function InvoicePdf({ invoice, appConfig }: InvoicePdfProps) {
           React.createElement(
             Text,
             { style: styles.totalValue },
-            formatINR((invoice.rentAmount as number) ?? 0),
+            formatAmount((invoice.rentAmount as number) ?? 0, regional),
           ),
         ),
         React.createElement(
@@ -406,7 +441,7 @@ export function InvoicePdf({ invoice, appConfig }: InvoicePdfProps) {
           React.createElement(
             Text,
             { style: styles.totalValue },
-            formatINR((invoice.electricityAmount as number) ?? 0),
+            formatAmount((invoice.electricityAmount as number) ?? 0, regional),
           ),
         ),
         React.createElement(
@@ -416,7 +451,7 @@ export function InvoicePdf({ invoice, appConfig }: InvoicePdfProps) {
           React.createElement(
             Text,
             { style: styles.totalValue },
-            formatINR((invoice.otherCharges as number) ?? 0),
+            formatAmount((invoice.otherCharges as number) ?? 0, regional),
           ),
         ),
         React.createElement(
@@ -426,21 +461,21 @@ export function InvoicePdf({ invoice, appConfig }: InvoicePdfProps) {
           React.createElement(
             Text,
             { style: styles.grandTotalValue },
-            formatINR((invoice.totalAmount as number) ?? 0),
+            formatAmount((invoice.totalAmount as number) ?? 0, regional),
           ),
         ),
       ),
-      !isPaid && !isCancelled && upiId
+      paymentLines.length > 0
         ? React.createElement(
             View,
             { style: styles.paymentSection },
             React.createElement(Text, { style: styles.paymentTitle }, 'Payment Information'),
-            React.createElement(Text, { style: styles.paymentInfo }, `UPI ID: ${upiId}`),
-            React.createElement(Text, { style: styles.paymentInfo }, `Payee: ${upiPayeeName}`),
-            React.createElement(
-              Text,
-              { style: styles.paymentInfo },
-              'Pay using any UPI app (GPay, PhonePe, Paytm). After payment, submit the UTR reference number in the app or portal.',
+            ...paymentLines.map((line, index) =>
+              React.createElement(
+                Text,
+                { key: `pay-line-${index}`, style: styles.paymentInfo },
+                line,
+              ),
             ),
           )
         : null,

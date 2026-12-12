@@ -296,9 +296,10 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     });
     const voidOps = voidCounter.stop();
 
-    // Background reversal notifications & badge broadcast run asynchronously after void response.
+    // Background reversal notifications (regional profile lookup + batch insert) & badge broadcast run asynchronously after void response.
     const voidSyncOps = voidOps.filter(
       (op) =>
+        op !== 'appconfigs.findOne' &&
         op !== 'users.find' &&
         op !== 'notifications.insertMany' &&
         op !== 'notifications.countDocuments' &&

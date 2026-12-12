@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/open_bytes.dart';
-import '../../../core/network/open_bytes_web.dart'
-    if (dart.library.io) '../../../core/network/open_bytes_web_stub.dart';
+import '../../../core/network/open_bytes_web_stub.dart'
+    if (dart.library.js_interop) '../../../core/network/open_bytes_web.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';

@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { Suspense, useState, useEffect } from 'react';
 import { ScrollText, Eye, X, Download, Loader2, Search, RotateCcw } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -378,7 +379,7 @@ function AuditLogsContent() {
       header: 'Timestamp',
       accessor: (row) => (
         <span className="text-xs whitespace-nowrap text-(--color-text-secondary)">
-          {new Date(row.timestamp).toLocaleString('en-IN', {
+          {new Date(row.timestamp).toLocaleString(getActiveRegionalProfile().locale, {
             day: '2-digit',
             month: 'short',
             year: 'numeric',
@@ -525,7 +526,7 @@ function AuditLogsContent() {
             <div className="flex items-center justify-between">
               <ActionWord action={row.action} label={formatAction(row.action)} />
               <span className="text-2xs font-mono text-(--color-text-muted)">
-                {new Date(row.timestamp).toLocaleDateString('en-IN', {
+                {new Date(row.timestamp).toLocaleDateString(getActiveRegionalProfile().locale, {
                   day: '2-digit',
                   month: 'short',
                   hour: '2-digit',
@@ -625,14 +626,17 @@ function AuditLogsContent() {
                 <div>
                   <span className="text-xs text-(--color-text-muted)">Timestamp</span>
                   <p className="text-xs text-(--color-text-secondary)">
-                    {new Date(selectedLog.timestamp).toLocaleString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      second: '2-digit',
-                    })}
+                    {new Date(selectedLog.timestamp).toLocaleString(
+                      getActiveRegionalProfile().locale,
+                      {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      },
+                    )}
                   </p>
                 </div>
 
