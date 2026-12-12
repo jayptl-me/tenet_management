@@ -462,8 +462,8 @@ describe('guardian notifications, leave consent alerts, lifecycle notices, and d
     expect(checkoutRes.status).toBe(200);
     gNotifs = await Notification.find({ recipientUserIds: guardianUserId }).lean();
     tNotifs = await Notification.find({ recipientUserIds: tenantUser._id }).lean();
-    expect(gNotifs.some((n) => (n as AnyDoc).title === 'Guardian access ended')).toBe(true);
-    expect(tNotifs.some((n) => (n as AnyDoc).title === 'Guardian access ended')).toBe(true);
+    expect(gNotifs.some((n) => (n as AnyDoc).title === 'Checkout confirmed')).toBe(true);
+    expect(tNotifs.some((n) => (n as AnyDoc).title === 'Checkout confirmed')).toBe(true);
 
     // DELETE /guardians/:id notifies guardian and resident
     const pair2 = await seedTenantWithGuardian({ roomId: room1._id, bedId: 'B' });

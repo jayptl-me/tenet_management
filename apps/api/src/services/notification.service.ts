@@ -21,6 +21,10 @@ const GuardianModel = Guardian as any;
 
 interface CreateNotificationOptions extends INotificationCreate {
   senderId?: string;
+  /**
+   * Opt-in for individual targets only: allow delivery to accounts that were
+   * just deactivated (for example, checkout confirmation notifications).
+   */
   includeInactive?: boolean;
 }
 
