@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { confirmAdminIdentity, shouldRenderAdminShell } from '@/lib/admin-auth';
 import type { IUser } from '@pg/types';
 
 const memoryStorage = new Map<string, string>();
@@ -37,13 +38,26 @@ const { useAuthStore } =
 const LAYOUT_SOURCE = readFileSync(join(__dirname, 'layout.tsx'), 'utf8');
 const BADGES_SOURCE = readFileSync(join(__dirname, '../../hooks/useSidebarBadges.ts'), 'utf8');
 
-function adminUser(id = 'admin-1'): IUser {
+function adminUser(id = 'admin-1', name = 'Admin User'): IUser {
   return {
     id,
-    name: 'Admin User',
+    name,
     email: `${id}@example.com`,
     phone: '+919999999999',
     role: 'admin',
+    isActive: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+}
+
+function tenantUser(id = 'tenant-1'): IUser {
+  return {
+    id,
+    name: 'Tenant One',
+    email: `${id}@example.com`,
+    phone: '+919999999999',
+    role: 'tenant',
     isActive: true,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -72,6 +86,7 @@ describe('useAuthStore in-memory session confirmation', () => {
   beforeEach(() => {
     memoryStorage.clear();
     useAuthStore.getState().logout();
+    useAuthStore.setState({ isHydrating: false });
   });
 
   it('starts unconfirmed, marks confirmed on login, preserves confirmation on setTokens, and resets on logout', () => {
@@ -121,31 +136,198 @@ describe('useAuthStore in-memory session confirmation', () => {
 });
 
 describe('AdminLayout auth guard decoupling regression tests', () => {
+  beforeEach(() => {
+    memoryStorage.clear();
+    useAuthStore.getState().logout();
+    useAuthStore.setState({ isHydrating: false });
+  });
+
   it('depends on hydration, auth presence, and confirmation state rather than token strings', () => {
     const deps = extractAuthEffectDeps(LAYOUT_SOURCE);
     expect(deps).toContain('authHydrated');
     expect(deps).toContain('hasAccessToken');
     expect(deps).toContain('isSessionConfirmed');
+    expect(deps).toContain('setUser');
     expect(deps).not.toContain('accessToken');
     expect(deps).not.toContain('refreshToken');
+    expect(LAYOUT_SOURCE).not.toContain('const accessToken = useAuthStore((s) => s.accessToken);');
+    expect(LAYOUT_SOURCE).not.toContain(
+      'const refreshToken = useAuthStore((s) => s.refreshToken);',
+    );
   });
 
   it('fails the dependency check if accessToken or refreshToken is re-added (negative control)', () => {
     const regressedSource = LAYOUT_SOURCE.replace(
-      '[authHydrated, hasAccessToken, isSessionConfirmed, login, logout, router]',
-      '[accessToken, authHydrated, hasAccessToken, isSessionConfirmed, login, logout, refreshToken, router]',
+      '[authHydrated, hasAccessToken, isSessionConfirmed, logout, router, setUser]',
+      '[accessToken, authHydrated, hasAccessToken, isSessionConfirmed, logout, refreshToken, router, setUser]',
     );
     const deps = extractAuthEffectDeps(regressedSource);
     expect(deps).toContain('accessToken');
     expect(deps).toContain('refreshToken');
   });
 
-  it('gates shell rendering on store isSessionConfirmed instead of local state reset on token rotation', () => {
+  it('gates shell rendering on store isSessionConfirmed and shouldRenderAdminShell with setUser instead of local state reset', () => {
     expect(LAYOUT_SOURCE).toContain(
       'const isSessionConfirmed = useAuthStore((s) => s.isSessionConfirmed);',
     );
-    expect(LAYOUT_SOURCE).toContain('if (!authHydrated || !isSessionConfirmed)');
+    expect(LAYOUT_SOURCE).toContain('shouldRenderAdminShell({');
+    expect(LAYOUT_SOURCE).toContain('const setUser = useAuthStore((s) => s.setUser);');
+    expect(LAYOUT_SOURCE).toContain('if (active) setUser(confirmedUser);');
     expect(LAYOUT_SOURCE).not.toContain('setIdentityConfirmed');
+  });
+
+  it('keeps the shell mounted when setTokens rotates tokens during an active session', () => {
+    useAuthStore.getState().login(adminUser(), 'access-v1', 'refresh-v1');
+    useAuthStore.getState().setHydrated();
+
+    const before = useAuthStore.getState();
+    const beforeHasToken = Boolean(before.accessToken);
+    expect(
+      shouldRenderAdminShell({
+        authHydrated: !before.isHydrating,
+        isAuthenticated: before.isAuthenticated,
+        hasAccessToken: beforeHasToken,
+        userRole: before.user?.role ?? null,
+        identityConfirmed: before.isSessionConfirmed,
+      }),
+    ).toBe(true);
+
+    // Simulate 15-minute background token rotation via refreshAuthTokens
+    useAuthStore.getState().setTokens('access-v2', 'refresh-v2');
+
+    const after = useAuthStore.getState();
+    expect(Boolean(after.accessToken)).toBe(beforeHasToken);
+    expect(after.accessToken).toBe('access-v2');
+    expect(after.refreshToken).toBe('refresh-v2');
+    expect(after.isSessionConfirmed).toBe(true);
+    expect(
+      shouldRenderAdminShell({
+        authHydrated: !after.isHydrating,
+        isAuthenticated: after.isAuthenticated,
+        hasAccessToken: Boolean(after.accessToken),
+        userRole: after.user?.role ?? null,
+        identityConfirmed: after.isSessionConfirmed,
+      }),
+    ).toBe(true);
+  });
+
+  it('mounts the shell optimistically for a returning admin before auth/me resolves', () => {
+    useAuthStore.setState({
+      user: adminUser(),
+      accessToken: 'access-v1',
+      refreshToken: 'refresh-v1',
+      isAuthenticated: true,
+      isHydrating: false,
+      isSessionConfirmed: false,
+    });
+
+    const state = useAuthStore.getState();
+    expect(
+      shouldRenderAdminShell({
+        authHydrated: !state.isHydrating,
+        isAuthenticated: state.isAuthenticated,
+        hasAccessToken: Boolean(state.accessToken),
+        userRole: state.user?.role ?? null,
+        identityConfirmed: state.isSessionConfirmed,
+      }),
+    ).toBe(true);
+  });
+
+  it('holds the loading gate when a token exists without a persisted admin user until auth/me confirms', async () => {
+    useAuthStore.setState({
+      user: null,
+      accessToken: 'access-v1',
+      refreshToken: 'refresh-v1',
+      isAuthenticated: false,
+      isHydrating: false,
+      isSessionConfirmed: false,
+    });
+
+    const before = useAuthStore.getState();
+    expect(
+      shouldRenderAdminShell({
+        authHydrated: !before.isHydrating,
+        isAuthenticated: before.isAuthenticated,
+        hasAccessToken: Boolean(before.accessToken),
+        userRole: before.user?.role ?? null,
+        identityConfirmed: before.isSessionConfirmed,
+      }),
+    ).toBe(false);
+
+    const confirmed = await confirmAdminIdentity({
+      storedUser: before.user,
+      accessToken: before.accessToken!,
+      refreshToken: before.refreshToken,
+      fetchMe: async () => adminUser('admin-1', 'Verified Admin'),
+      refreshTokens: async () => ({ accessToken: 'unused', refreshToken: 'unused' }),
+      setUser: useAuthStore.getState().setUser,
+      logout: useAuthStore.getState().logout,
+      goLogin: () => {},
+    });
+
+    expect(confirmed).toBe(true);
+    const after = useAuthStore.getState();
+    expect(after.user?.name).toBe('Verified Admin');
+    expect(after.isAuthenticated).toBe(true);
+    expect(after.isSessionConfirmed).toBe(true);
+    expect(
+      shouldRenderAdminShell({
+        authHydrated: !after.isHydrating,
+        isAuthenticated: after.isAuthenticated,
+        hasAccessToken: Boolean(after.accessToken),
+        userRole: after.user?.role ?? null,
+        identityConfirmed: after.isSessionConfirmed,
+      }),
+    ).toBe(true);
+  });
+
+  it('evicts an optimistically mounted admin session when background auth/me detects a mismatch', async () => {
+    useAuthStore.setState({
+      user: adminUser('admin-1'),
+      accessToken: 'tampered-token',
+      refreshToken: 'refresh-v1',
+      isAuthenticated: true,
+      isHydrating: false,
+      isSessionConfirmed: false,
+    });
+
+    let redirectedToLogin = false;
+    const warnings: unknown[] = [];
+
+    const confirmed = await confirmAdminIdentity({
+      storedUser: useAuthStore.getState().user,
+      accessToken: 'tampered-token',
+      refreshToken: 'refresh-v1',
+      fetchMe: async () => tenantUser('tenant-99'),
+      refreshTokens: async () => ({ accessToken: 'unused', refreshToken: 'unused' }),
+      setUser: useAuthStore.getState().setUser,
+      logout: useAuthStore.getState().logout,
+      goLogin: () => {
+        redirectedToLogin = true;
+      },
+      log: (message, details) => {
+        warnings.push({ message, details });
+      },
+    });
+
+    expect(confirmed).toBe(false);
+    expect(redirectedToLogin).toBe(true);
+    expect(warnings.length).toBe(1);
+
+    const after = useAuthStore.getState();
+    expect(after.accessToken).toBeNull();
+    expect(after.user).toBeNull();
+    expect(after.isAuthenticated).toBe(false);
+    expect(after.isSessionConfirmed).toBe(false);
+    expect(
+      shouldRenderAdminShell({
+        authHydrated: !after.isHydrating,
+        isAuthenticated: after.isAuthenticated,
+        hasAccessToken: Boolean(after.accessToken),
+        userRole: after.user?.role ?? null,
+        identityConfirmed: after.isSessionConfirmed,
+      }),
+    ).toBe(false);
   });
 });
 
