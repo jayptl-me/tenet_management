@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Ban, CalendarClock, Check, Download, Plus, Search, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { sanitizeCSVValue } from '@/lib/csv';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
@@ -146,15 +147,6 @@ function residentPlace(row: LeaveRow): string {
   const floor = row.tenant?.room?.floor?.label;
   if (floor) parts.push(floor);
   return parts.length > 0 ? parts.join(' · ') : 'No room on the record';
-}
-
-function sanitizeCSVValue(val: unknown): string {
-  if (val === null || val === undefined) return '""';
-  let str = String(val);
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  return `"${str.replace(/"/g, '""')}"`;
 }
 
 // ── The queue card ────────────────────────────────────────────────────────────
