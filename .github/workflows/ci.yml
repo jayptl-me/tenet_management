@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dj/features]
   pull_request:
-    branches: [main]
+    branches: [main, dj/features]
 
 # Every job pins bun to the version in .bun-version, so a CI run and a local
 # run use the same runtime. The file is the single source of truth: change it
@@ -71,11 +71,6 @@ jobs:
   test-api:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    services:
-      mongodb:
-        image: mongo:7
-        ports:
-          - 27017:27017
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -84,13 +79,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun --filter '@pg/api' test
         env:
-          MONGODB_URI: mongodb://localhost:27017/pg_test
           JWT_ACCESS_SECRET: test-access-secret-minimum-32-chars
           JWT_REFRESH_SECRET: test-refresh-secret-minimum-32-chars
-          CLOUDINARY_CLOUD_NAME: test
-          CLOUDINARY_API_KEY: test
-          CLOUDINARY_API_SECRET: test
-          RESEND_API_KEY: re_test
           ADMIN_EMAIL: admin@test.com
           ADMIN_PASSWORD: Test1234!
 
