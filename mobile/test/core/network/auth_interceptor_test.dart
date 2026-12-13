@@ -141,4 +141,195 @@ void main() {
       ),
     );
   });
+
+  test('ApiClient stops after one 401 refresh retry when retry still returns 401',
+      () async {
+    when(() => mockStorage.readAccessToken())
+        .thenAnswer((_) async => 'expired_token');
+
+    var refreshCalls = 0;
+    Future<String?> mockRefresh() async {
+      refreshCalls++;
+      if (refreshCalls > 1) return null;
+      when(() => mockStorage.readAccessToken())
+          .thenAnswer((_) async => 'still_invalid_token');
+      return 'still_invalid_token';
+    }
+
+    final client = ApiClient(
+      storage: mockStorage,
+      onRefresh: mockRefresh,
+    );
+
+    final dioAdapter = DioAdapter(dio: client.dio);
+    dioAdapter.onGet(
+      '/protected',
+      (server) => server.reply(401, {
+        'success': false,
+        'error': {'code': 'UNAUTHORIZED', 'message': 'Token invalid'},
+      }),
+    );
+    dioAdapter.onGet(
+      '/protected',
+      (server) => server.reply(401, {
+        'success': false,
+        'error': {'code': 'UNAUTHORIZED', 'message': 'Token still invalid'},
+      }),
+      headers: {'Authorization': 'Bearer still_invalid_token'},
+    );
+
+    await expectLater(
+      client.getJson<String>('/protected', parse: (data) => data as String),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.statusCode, 'statusCode', 401)
+            .having(
+              (error) => error.message,
+              'message',
+              'Your session has expired. Please sign in again.',
+            ),
+      ),
+    );
+
+    expect(refreshCalls, 1);
+  });
+
+  test('ApiClient handles onRefresh returning null, empty, or throwing without looping',
+      () async {
+    for (final mode in ['null', 'empty', 'throw']) {
+      when(() => mockStorage.readAccessToken())
+          .thenAnswer((_) async => 'expired_token');
+
+      var refreshCalls = 0;
+      Future<String?> mockRefresh() async {
+        refreshCalls++;
+        if (mode == 'null') return null;
+        if (mode == 'empty') return '';
+        throw Exception('refresh endpoint unreachable');
+      }
+
+      final client = ApiClient(
+        storage: mockStorage,
+        onRefresh: mockRefresh,
+      );
+      final dioAdapter = DioAdapter(dio: client.dio);
+      dioAdapter.onGet(
+        '/protected-$mode',
+        (server) => server.reply(401, {
+          'success': false,
+          'error': {'code': 'UNAUTHORIZED', 'message': 'Unauthorized'},
+        }),
+      );
+
+      await expectLater(
+        client.getJson<String>(
+          '/protected-$mode',
+          parse: (data) => data as String,
+        ),
+        throwsA(
+          isA<ApiException>()
+              .having((error) => error.statusCode, 'statusCode', 401)
+              .having(
+                (error) => error.message,
+                'message',
+                'Your session has expired. Please sign in again.',
+              ),
+        ),
+      );
+      expect(refreshCalls, 1, reason: 'mode=$mode should call onRefresh once');
+    }
+  });
+
+  test('ApiClient _unwrap sanitizes non-allowlisted 2xx success: false errors',
+      () async {
+    when(() => mockStorage.readAccessToken()).thenAnswer((_) async => 'token');
+
+    final client = ApiClient(storage: mockStorage);
+    final dioAdapter = DioAdapter(dio: client.dio);
+    dioAdapter.onGet(
+      '/soft-error',
+      (server) => server.reply(200, {
+        'success': false,
+        'error': {
+          'code': 'INTERNAL_ERROR',
+          'message': 'MongooseError: Cast to ObjectId failed for value "abc"',
+        },
+      }),
+    );
+
+    await expectLater(
+      client.getJson<String>('/soft-error', parse: (data) => data as String),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.code, 'code', 'INTERNAL_ERROR')
+            .having(
+              (error) => error.message,
+              'message',
+              'The request could not be completed. Please try again.',
+            )
+            .having(
+              (error) => error.message.contains('MongooseError'),
+              'contains backend internals',
+              false,
+            ),
+      ),
+    );
+  });
+
+  test('ApiClient _unwrap preserves allowlisted 2xx success: false messages',
+      () async {
+    when(() => mockStorage.readAccessToken()).thenAnswer((_) async => 'token');
+
+    final client = ApiClient(storage: mockStorage);
+    final dioAdapter = DioAdapter(dio: client.dio);
+    dioAdapter.onGet(
+      '/validation-error',
+      (server) => server.reply(200, {
+        'success': false,
+        'error': {
+          'code': 'VALIDATION_ERROR',
+          'message': 'Phone number must be 10 digits.',
+        },
+      }),
+    );
+
+    await expectLater(
+      client.getJson<String>(
+        '/validation-error',
+        parse: (data) => data as String,
+      ),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.code, 'code', 'VALIDATION_ERROR')
+            .having(
+              (error) => error.message,
+              'message',
+              'Phone number must be 10 digits.',
+            ),
+      ),
+    );
+  });
+
+  test('ApiClient _unwrap returns safe fallback when 2xx success: false omits error map',
+      () async {
+    when(() => mockStorage.readAccessToken()).thenAnswer((_) async => 'token');
+
+    final client = ApiClient(storage: mockStorage);
+    final dioAdapter = DioAdapter(dio: client.dio);
+    dioAdapter.onGet(
+      '/empty-error',
+      (server) => server.reply(200, {'success': false}),
+    );
+
+    await expectLater(
+      client.getJson<String>('/empty-error', parse: (data) => data as String),
+      throwsA(
+        isA<ApiException>().having(
+          (error) => error.message,
+          'message',
+          'The request could not be completed. Please try again.',
+        ),
+      ),
+    );
+  });
 }
