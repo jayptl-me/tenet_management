@@ -1,4 +1,4 @@
-import { afterEach } from 'bun:test';
+import { createRequire } from 'node:module';
 import { Window } from 'happy-dom';
 
 type MediaListener = (event: MediaQueryListEvent) => void;
@@ -6,7 +6,6 @@ type MediaListener = (event: MediaQueryListEvent) => void;
 let activeWindow: Window | null = null;
 let reducedMotionEnabled = false;
 const reducedMotionListeners = new Set<MediaListener>();
-let cleanupRegistered = false;
 
 class StubResizeObserver {
   observe(): void {}
@@ -142,23 +141,25 @@ export function setupDom(options: { url?: string } = {}): Window {
     }
   }
 
-  if (!cleanupRegistered) {
-    cleanupRegistered = true;
-    afterEach(async () => {
-      const { cleanup } = await import('@testing-library/react');
-      cleanup();
-      reducedMotionEnabled = false;
-      reducedMotionListeners.clear();
-      if (activeWindow) {
-        activeWindow.document.body.innerHTML = '';
-        activeWindow.document.documentElement.removeAttribute('data-theme');
-        activeWindow.document.documentElement.removeAttribute('data-mode');
-        activeWindow.document.documentElement.removeAttribute('style');
-        activeWindow.localStorage.clear();
-        activeWindow.sessionStorage.clear();
-      }
-    });
-  }
-
   return activeWindow;
+}
+
+setupDom();
+
+const require = createRequire(import.meta.url);
+const rtl = require('@testing-library/react') as typeof import('@testing-library/react');
+export const { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } = rtl;
+
+export function resetDom(): void {
+  rtl.cleanup();
+  reducedMotionEnabled = false;
+  reducedMotionListeners.clear();
+  if (activeWindow) {
+    activeWindow.document.body.innerHTML = '';
+    activeWindow.document.documentElement.removeAttribute('data-theme');
+    activeWindow.document.documentElement.removeAttribute('data-mode');
+    activeWindow.document.documentElement.removeAttribute('style');
+    activeWindow.localStorage.clear();
+    activeWindow.sessionStorage.clear();
+  }
 }

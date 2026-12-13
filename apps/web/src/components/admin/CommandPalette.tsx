@@ -381,6 +381,7 @@ function buildCommands(
       href: '/menus/new',
       keywords: ['food', 'breakfast', 'lunch', 'dinner'],
       icon: Utensils,
+      featureFlag: 'messEnabled',
     },
     {
       id: 'create-meal',
@@ -601,11 +602,10 @@ export function CommandPalette({
 
   // Scroll selected into view
   useEffect(() => {
-    if (listRef.current) {
-      const el = listRef.current.children[selectedIdx] as HTMLElement | undefined;
-      el?.scrollIntoView({ block: 'nearest' });
-    }
-  }, [selectedIdx]);
+    if (!open || !listRef.current) return;
+    const el = listRef.current.querySelector<HTMLElement>(`[data-command-index="${selectedIdx}"]`);
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [open, selectedIdx]);
 
   // Group results by category
   const groupedResults = useMemo(() => {
@@ -684,6 +684,7 @@ export function CommandPalette({
                     return (
                       <button
                         key={item.id}
+                        data-command-index={flatIndex}
                         onClick={() => {
                           if (item.href) {
                             router.push(item.href);
