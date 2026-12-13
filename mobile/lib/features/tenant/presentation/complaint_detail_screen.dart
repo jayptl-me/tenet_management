@@ -69,6 +69,7 @@ class _TenantComplaintDetailScreenState
       );
       if (picked == null || !mounted) return;
       final bytes = await picked.readAsBytes();
+      if (!mounted) return;
       final repository = ref.read(tenantRepositoryProvider);
       final url = await repository.uploadComplaintPhoto(
         filename: picked.name,
