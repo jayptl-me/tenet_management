@@ -64,10 +64,11 @@ export function formatCsvRow(values: readonly unknown[]): string {
 }
 
 /**
- * Formats a header row with RFC-4180 quoting and CRLF terminator.
+ * Formats a header row with RFC-4180 quoting, CWE-1236 formula-injection
+ * neutralization, and CRLF terminator.
  */
 export function formatCsvHeader(headers: readonly string[]): string {
-  return `${headers.map((h) => `"${h.replace(/"/g, '""')}"`).join(',')}\r\n`;
+  return `${headers.map(sanitizeCsvCell).join(',')}\r\n`;
 }
 
 function isObjectIdLike(val: unknown): val is { toHexString: () => string } {
@@ -81,25 +82,45 @@ function isObjectIdLike(val: unknown): val is { toHexString: () => string } {
 
 /**
  * Recursively strips sensitive keys from an arbitrary nested value (for
- * array serialization inside flattened records).
+ * array, Map, and JSON serialization inside exports). Guards against circular
+ * references with a WeakSet and fails closed past depth 5.
  */
-function stripSensitiveDeep(value: unknown, depth = 0): unknown {
+export function stripSensitiveDeep(
+  value: unknown,
+  depth = 0,
+  seen: WeakSet<object> = new WeakSet(),
+): unknown {
   if (value === null || value === undefined) return value;
   if (value instanceof Date) return value.toISOString();
   if (isObjectIdLike(value)) return value.toHexString();
-  if (depth > 5) return value;
-  if (Array.isArray(value)) {
-    return value.map((item) => stripSensitiveDeep(item, depth + 1));
-  }
-  if (typeof value === 'object') {
+  if (typeof value !== 'object') return value;
+
+  if (seen.has(value)) return '[Circular]';
+  if (depth > 5) return '[MaxDepth]';
+
+  seen.add(value);
+  try {
+    if (Array.isArray(value)) {
+      return value.map((item) => stripSensitiveDeep(item, depth + 1, seen));
+    }
+    if (value instanceof Map) {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of value.entries()) {
+        const keyStr = String(k);
+        if (isSensitiveKey(keyStr)) continue;
+        out[keyStr] = stripSensitiveDeep(v, depth + 1, seen);
+      }
+      return out;
+    }
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (isSensitiveKey(k)) continue;
-      out[k] = stripSensitiveDeep(v, depth + 1);
+      out[k] = stripSensitiveDeep(v, depth + 1, seen);
     }
     return out;
+  } finally {
+    seen.delete(value);
   }
-  return value;
 }
 
 /**
@@ -124,7 +145,7 @@ export function flattenRecord(
     } else if (isObjectIdLike(value)) {
       target[path] = value.toHexString();
     } else if (value instanceof Map) {
-      target[path] = JSON.stringify(stripSensitiveDeep(Object.fromEntries(value.entries())));
+      target[path] = JSON.stringify(stripSensitiveDeep(value));
     } else if (Array.isArray(value)) {
       target[path] = JSON.stringify(stripSensitiveDeep(value));
     } else if (typeof value === 'object') {

@@ -5,7 +5,7 @@ import { EXPORT_RESOURCES, type ExportProfile, type ExportResource } from '@pg/t
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { badRequest, safeFilter } from '../lib/routeUtils.js';
-import { flattenRecord, formatCsvHeader, formatCsvRow } from '../lib/csv.js';
+import { flattenRecord, formatCsvHeader, formatCsvRow, stripSensitiveDeep } from '../lib/csv.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { logger } from '../lib/logger.js';
 import { redactTenantPhoto } from '../lib/tenant-documents.js';
@@ -109,8 +109,8 @@ function inclusiveDays(from: string, to: string): string {
 
 function formatKycLabel(tenant: Record<string, unknown>): string {
   const docs = asRec(tenant.documents);
-  const hasPhoto = Boolean(docs?.photo || docs?.photoAccess === 'private');
-  const hasId = Boolean(docs?.idProof || docs?.aadhaar || docs?.idProofAccess === 'private');
+  const hasPhoto = Boolean(docs?.photoAvailable || docs?.photoReuploadRequired);
+  const hasId = Boolean(docs?.idAvailable || docs?.idReuploadRequired);
   if (hasPhoto && hasId) return 'Complete';
   if (hasPhoto || hasId) return 'Partial';
   return 'Pending';
@@ -846,7 +846,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
         user?.email ?? '',
         user?.role ?? '',
         row.ip ?? '',
-        JSON.stringify(row.details ?? {}),
+        JSON.stringify(stripSensitiveDeep(row.details ?? {})),
       ];
     },
     filenamePrefix: 'audit-logs',
