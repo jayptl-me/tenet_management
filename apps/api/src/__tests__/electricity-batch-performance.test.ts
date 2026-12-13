@@ -234,9 +234,11 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     const distRes = await req('POST', `/api/v1/electricity/${bill._id}/distribute`, token);
     const distOps = distCounter.stop();
 
-    // Filter out any async badge-count queries that may have started right at the end.
+    // Filter out any async SSE fanout and badge-count queries that may have started right at the end.
+    const distSseOps = distOps.filter((op) => op.startsWith('sseevents.'));
     const distSyncOps = distOps.filter(
       (op) =>
+        !op.startsWith('sseevents.') &&
         op !== 'notifications.countDocuments' &&
         op !== 'complaints.countDocuments' &&
         op !== 'enquiries.countDocuments',
@@ -253,6 +255,11 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     expect(distSyncOps.length, `distSyncOps=${JSON.stringify(distSyncOps)}`).toBeLessThanOrEqual(
       12,
     );
+    expect(distSseOps.length, `distSseOps=${JSON.stringify(distSseOps)}`).toBeLessThanOrEqual(2);
+    expect(
+      distSseOps.filter((op) => op === 'sseevents.insertOne').length,
+      `distSseOps=${JSON.stringify(distSseOps)}`,
+    ).toBeLessThanOrEqual(1);
 
     // Allow background badge broadcast to settle and confirm it ran once.
     await vi.waitFor(
@@ -296,9 +303,11 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     });
     const voidOps = voidCounter.stop();
 
-    // Background reversal notifications (regional profile lookup + batch insert) & badge broadcast run asynchronously after void response.
+    // Background reversal notifications (regional profile lookup + batch insert), SSE fanout & badge broadcast run asynchronously after void response.
+    const voidSseOps = voidOps.filter((op) => op.startsWith('sseevents.'));
     const voidSyncOps = voidOps.filter(
       (op) =>
+        !op.startsWith('sseevents.') &&
         op !== 'appconfigs.findOne' &&
         op !== 'users.find' &&
         op !== 'notifications.insertMany' &&
@@ -311,6 +320,11 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     expect(voidRes.json.success).toBe(true);
     expect((voidRes.json.data as AnyDoc).reversedInvoices).toBe(300);
     expect(voidSyncOps.length, `voidSyncOps=${JSON.stringify(voidSyncOps)}`).toBeLessThanOrEqual(8);
+    expect(voidSseOps.length, `voidSseOps=${JSON.stringify(voidSseOps)}`).toBeLessThanOrEqual(2);
+    expect(
+      voidSseOps.filter((op) => op === 'sseevents.insertOne').length,
+      `voidSseOps=${JSON.stringify(voidSseOps)}`,
+    ).toBeLessThanOrEqual(1);
 
     // Wait for background reversal notifications + single badge broadcast to complete.
     await vi.waitFor(
