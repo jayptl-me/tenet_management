@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_provider.dart';
+import '../../shared/widgets/portal_widgets.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -10,7 +11,10 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(themePreferenceProvider).id;
     return Scaffold(
-        appBar: AppBar(title: const Text('Settings')),
+        appBar: AppBar(
+          leading: const TenantBackButton(),
+          title: const Text('Settings'),
+        ),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           Text('Theme', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
