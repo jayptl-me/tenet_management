@@ -66,6 +66,7 @@ export function VerifyPaymentModal({
   const [zoom, setZoom] = useState(false);
   const [prevTarget, setPrevTarget] = useState(target);
   const panelRef = useModalFocusTrap<HTMLDivElement>(target != null);
+  const zoomRef = useModalFocusTrap<HTMLDivElement>(zoom && Boolean(target?.screenshotUrl));
 
   // Reset evidence/notes state when a new payment is targeted (render-time
   // adjustment instead of an effect).
@@ -82,7 +83,13 @@ export function VerifyPaymentModal({
   useEffect(() => {
     if (!target) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !loading && !zoom) onClose();
+      if (e.key !== 'Escape') return;
+      if (zoom) {
+        e.preventDefault();
+        setZoom(false);
+        return;
+      }
+      if (!loading) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -283,12 +290,14 @@ export function VerifyPaymentModal({
           <AnimatePresence>
             {zoom && target.screenshotUrl && (
               <motion.div
+                ref={zoomRef}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-6"
                 onClick={() => setZoom(false)}
                 role="dialog"
+                aria-modal="true"
                 aria-label="Payment screenshot full size"
               >
                 <Image
@@ -301,7 +310,10 @@ export function VerifyPaymentModal({
                 />
                 <button
                   type="button"
-                  onClick={() => setZoom(false)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setZoom(false);
+                  }}
                   className="absolute top-4 right-4 rounded-full bg-white/10 p-2 text-white transition-colors hover:bg-white/20"
                   aria-label="Close screenshot"
                 >
