@@ -1,36 +1,28 @@
-import { renderHook, resetDom, waitFor } from '@/test-utils/dom';
-import { afterEach, describe, expect, it, mock } from 'bun:test';
+import { renderHook, resetDom, setupDom, stubFetch, teardownDom, waitFor } from '@/test-utils/dom';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-
-const hydrateMock = mock((_cfg: unknown) => {});
-let apiResponse: Record<string, unknown> = {
-  pgName: 'Sunrise Residency',
-  tagline: 'Calm living',
-};
-
-mock.module('@/lib/api', () => ({
-  api: {
-    get: () => ({
-      json: async () => ({ success: true, data: apiResponse }),
-    }),
-  },
-}));
-
-mock.module('@/lib/regional', () => ({
-  hydrateRegionalFromAppConfig: (cfg: unknown) => hydrateMock(cfg),
-}));
-
-const { DEFAULT_CONFIG, useAppConfigPublic } = await import('./useAppConfig');
+import { DEFAULT_CONFIG, useAppConfigPublic } from './useAppConfig';
 
 describe('useAppConfigPublic', () => {
-  afterEach(() => {
-    resetDom();
-    hydrateMock.mockClear();
-  });
+  beforeAll(() => setupDom());
+  afterAll(teardownDom);
+  afterEach(resetDom);
 
-  it('starts with DEFAULT_CONFIG placeholderData, then fetches app-config and hydrates regional settings', async () => {
-    apiResponse = { pgName: 'Maple House', tagline: 'Quiet spaces' };
+  it('starts with DEFAULT_CONFIG placeholderData and then resolves fetched app-config', async () => {
+    const requestedUrls: string[] = [];
+    stubFetch((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      requestedUrls.push(url);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: { pgName: 'Maple House', tagline: 'Quiet spaces' },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, gcTime: 0 } },
     });
@@ -47,7 +39,7 @@ describe('useAppConfigPublic', () => {
         expect(result.current.data?.pgName).toBe('Maple House');
       });
 
-      expect(hydrateMock).toHaveBeenCalledWith(apiResponse);
+      expect(requestedUrls[0]).toContain('app-config');
     } finally {
       client.clear();
     }

@@ -1,21 +1,15 @@
-import { act, renderHook, resetDom, waitFor } from '@/test-utils/dom';
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
-
-let authToken: string | null = 'token-abc';
-let initialBadges = { unreadNotifications: 2, openComplaints: 4, pendingEnquiries: 1 };
-
-mock.module('@/store/auth', () => ({
-  useAuthStore: (selector: (s: { accessToken: string | null }) => unknown) =>
-    selector({ accessToken: authToken }),
-}));
-
-mock.module('@/lib/api', () => ({
-  api: {
-    get: () => ({
-      json: async () => ({ success: true, data: initialBadges }),
-    }),
-  },
-}));
+import {
+  act,
+  renderHook,
+  resetDom,
+  setupDom,
+  stubFetch,
+  teardownDom,
+  waitFor,
+} from '@/test-utils/dom';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
+import { useAuthStore } from '@/store/auth';
+import { useSidebarBadges } from './useSidebarBadges';
 
 class MockEventSource {
   static instances: MockEventSource[] = [];
@@ -46,15 +40,25 @@ class MockEventSource {
   }
 }
 
-const { useSidebarBadges } = await import('./useSidebarBadges');
-
 describe('useSidebarBadges', () => {
   const originalEventSource = globalThis.EventSource;
 
+  beforeAll(() => setupDom());
+  afterAll(teardownDom);
+
   beforeEach(() => {
     MockEventSource.instances = [];
-    authToken = 'token-abc';
-    initialBadges = { unreadNotifications: 2, openComplaints: 4, pendingEnquiries: 1 };
+    useAuthStore.setState({ isAuthenticated: true, accessToken: 'token-abc' });
+    stubFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: { unreadNotifications: 2, openComplaints: 4, pendingEnquiries: 1 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+    );
     Object.defineProperty(globalThis, 'EventSource', {
       configurable: true,
       writable: true,
@@ -63,6 +67,7 @@ describe('useSidebarBadges', () => {
   });
 
   afterEach(() => {
+    useAuthStore.setState({ isAuthenticated: false, accessToken: null });
     resetDom();
     Object.defineProperty(globalThis, 'EventSource', {
       configurable: true,
@@ -108,7 +113,7 @@ describe('useSidebarBadges', () => {
   });
 
   it('returns empty counts when unauthenticated', () => {
-    authToken = null;
+    useAuthStore.setState({ isAuthenticated: false, accessToken: null });
     const { result } = renderHook(() => useSidebarBadges());
     expect(result.current).toEqual({
       unreadNotifications: 0,

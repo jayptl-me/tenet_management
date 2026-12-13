@@ -1,5 +1,13 @@
-import { fireEvent, render, resetDom, screen, waitFor } from '@/test-utils/dom';
-import { afterEach, describe, expect, it } from 'bun:test';
+import {
+  fireEvent,
+  render,
+  resetDom,
+  screen,
+  setupDom,
+  teardownDom,
+  waitFor,
+} from '@/test-utils/dom';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import { useState } from 'react';
 
 const { useModalFocusTrap } = await import('./useModalFocusTrap');
@@ -38,6 +46,8 @@ function ModalHarness() {
 }
 
 describe('useModalFocusTrap', () => {
+  beforeAll(() => setupDom());
+  afterAll(teardownDom);
   afterEach(resetDom);
 
   it('moves focus inside modal, wraps Tab and Shift+Tab, supports nested traps, and restores focus on close', async () => {

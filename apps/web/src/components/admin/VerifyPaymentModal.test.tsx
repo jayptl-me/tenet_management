@@ -1,46 +1,14 @@
-import { fireEvent, render, resetDom, screen, waitFor } from '@/test-utils/dom';
-import { afterEach, describe, expect, it, mock } from 'bun:test';
-import { createElement, type ReactNode } from 'react';
-
-mock.module('next/image', () => ({
-  default: ({
-    src,
-    alt,
-    unoptimized: _u,
-    ...rest
-  }: {
-    src: string;
-    alt: string;
-    unoptimized?: boolean;
-    [key: string]: unknown;
-  }) => createElement('img', { src, alt, ...rest }),
-}));
-
-mock.module('motion/react', () => ({
-  AnimatePresence: ({ children }: { children: ReactNode }) => children,
-  motion: {
-    div: ({
-      children,
-      variants: _v,
-      initial: _i,
-      animate: _a,
-      exit: _e,
-      transition: _t,
-      ...rest
-    }: Record<string, unknown> & { children?: ReactNode }) => <div {...rest}>{children}</div>,
-    button: ({
-      children,
-      variants: _v,
-      initial: _i,
-      animate: _a,
-      exit: _e,
-      transition: _t,
-      whileHover: _wh,
-      whileTap: _wt,
-      ...rest
-    }: Record<string, unknown> & { children?: ReactNode }) => <button {...rest}>{children}</button>,
-  },
-}));
+import {
+  fireEvent,
+  render,
+  resetDom,
+  screen,
+  setupDom,
+  teardownDom,
+  waitFor,
+} from '@/test-utils/dom';
+import '@/test-utils/mocks';
+import { afterAll, afterEach, beforeAll, describe, expect, it, mock } from 'bun:test';
 
 const { VerifyPaymentModal } = await import('./VerifyPaymentModal');
 
@@ -57,6 +25,8 @@ const sampleTarget = {
 };
 
 describe('VerifyPaymentModal', () => {
+  beforeAll(() => setupDom());
+  afterAll(teardownDom);
   afterEach(resetDom);
 
   it('closes only the zoom overlay on first Escape, restores focus to zoom trigger, and closes modal on second Escape', async () => {

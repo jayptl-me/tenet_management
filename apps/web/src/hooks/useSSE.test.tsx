@@ -1,11 +1,7 @@
-import { renderHook, resetDom } from '@/test-utils/dom';
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
-
-let authState = { isAuthenticated: true, accessToken: 'tok-123' as string | null };
-
-mock.module('@/store/auth', () => ({
-  useAuthStore: () => authState,
-}));
+import { renderHook, resetDom, setupDom, teardownDom } from '@/test-utils/dom';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock } from 'bun:test';
+import { useAuthStore } from '@/store/auth';
+import { useSSE } from './useSSE';
 
 class MockEventSource {
   static instances: MockEventSource[] = [];
@@ -38,14 +34,15 @@ class MockEventSource {
   }
 }
 
-const { useSSE } = await import('./useSSE');
-
 describe('useSSE', () => {
   const originalEventSource = globalThis.EventSource;
 
+  beforeAll(() => setupDom());
+  afterAll(teardownDom);
+
   beforeEach(() => {
     MockEventSource.instances = [];
-    authState = { isAuthenticated: true, accessToken: 'tok-123' };
+    useAuthStore.setState({ isAuthenticated: true, accessToken: 'tok-123' });
     Object.defineProperty(globalThis, 'EventSource', {
       configurable: true,
       writable: true,
@@ -54,6 +51,7 @@ describe('useSSE', () => {
   });
 
   afterEach(() => {
+    useAuthStore.setState({ isAuthenticated: false, accessToken: null });
     resetDom();
     Object.defineProperty(globalThis, 'EventSource', {
       configurable: true,
@@ -84,7 +82,7 @@ describe('useSSE', () => {
   });
 
   it('does not connect when unauthenticated', () => {
-    authState = { isAuthenticated: false, accessToken: null };
+    useAuthStore.setState({ isAuthenticated: false, accessToken: null });
     const onEvent = mock(() => {});
     renderHook(() => useSSE(onEvent));
     expect(MockEventSource.instances.length).toBe(0);
