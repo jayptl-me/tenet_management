@@ -29,6 +29,7 @@ class ThemePreferenceNotifier extends StateNotifier<ThemePreferenceState> {
 
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
+    if (!mounted) return;
     final raw = p.getString('tenet_theme') ?? 'softClay';
     state = state.copyWith(id: _parse(raw));
   }
