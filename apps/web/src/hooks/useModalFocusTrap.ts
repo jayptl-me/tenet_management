@@ -19,6 +19,7 @@ function visibleFocusableElements(container: HTMLElement): HTMLElement[] {
 
 let lastInvoker: HTMLElement | null = null;
 let lastInvokerAt = 0;
+const activeTrapStack: symbol[] = [];
 
 if (typeof document !== 'undefined') {
   document.addEventListener(
@@ -45,6 +46,9 @@ export function useModalFocusTrap<T extends HTMLElement>(active: boolean) {
 
   useEffect(() => {
     if (!active) return;
+
+    const trapId = Symbol('modal-focus-trap');
+    activeTrapStack.push(trapId);
 
     const panelAtOpen = panelRef.current;
     const activeAtOpen =
@@ -74,6 +78,7 @@ export function useModalFocusTrap<T extends HTMLElement>(active: boolean) {
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return;
+      if (activeTrapStack[activeTrapStack.length - 1] !== trapId) return;
       const panel = panelRef.current;
       if (!panel) return;
 
@@ -105,6 +110,8 @@ export function useModalFocusTrap<T extends HTMLElement>(active: boolean) {
 
     document.addEventListener('keydown', onKeyDown, true);
     return () => {
+      const idx = activeTrapStack.lastIndexOf(trapId);
+      if (idx !== -1) activeTrapStack.splice(idx, 1);
       window.clearTimeout(focusInitial);
       document.removeEventListener('keydown', onKeyDown, true);
       const restoreTarget = restoreFocusRef.current;
