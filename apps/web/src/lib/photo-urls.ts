@@ -17,9 +17,11 @@ export function parsePhotoUrls(value: string | undefined): string[] {
  * Returns the 1-based line number of the first non-http(s) URL, or -1 when all lines are valid.
  */
 export function findInvalidPhotoLine(value: string | undefined): number {
-  const lines = parsePhotoUrls(value);
+  if (!value) return -1;
+  const lines = value.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? '';
+    const line = (lines[i] ?? '').trim();
+    if (line.length === 0) continue;
     try {
       const url = new URL(line);
       if (url.protocol !== 'http:' && url.protocol !== 'https:') return i + 1;
