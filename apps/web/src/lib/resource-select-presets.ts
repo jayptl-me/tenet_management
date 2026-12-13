@@ -34,9 +34,22 @@ export function roomLabel(item: {
   return share ? `${num} (${share})` : num;
 }
 
-export function roomSublabel(item: { monthlyRent?: number; floor?: { label?: string } }): string {
+export function roomSublabel(item: {
+  monthlyRent?: number;
+  floor?: { label?: string; floorNumber?: number } | null;
+  floorId?: string | { label?: string; floorNumber?: number } | null;
+  floorNumber?: number;
+}): string {
   const parts: string[] = [];
-  if (item.floor?.label) parts.push(item.floor.label);
+  const populatedFloor = item.floor ?? (typeof item.floorId === 'object' ? item.floorId : null);
+  const floorText =
+    populatedFloor?.label ||
+    (populatedFloor?.floorNumber != null
+      ? `Floor ${populatedFloor.floorNumber}`
+      : item.floorNumber != null
+        ? `Floor ${item.floorNumber}`
+        : '');
+  if (floorText) parts.push(floorText);
   if (item.monthlyRent != null) parts.push(`${formatCurrency(item.monthlyRent)}/mo`);
   return parts.join(' · ');
 }
