@@ -1,75 +1,38 @@
 import { test, expect } from '@playwright/test';
+import { apiSuccess, fulfillJson, mockApi, setupAdminPage } from './fixtures/admin';
 
 /**
- * The tenant directory and the tenant onboarding form.
+ * The tenant directory, onboarding form, detail page, and edit page.
  *
- * The session is seeded into the persisted zustand store
- * (apps/web/src/store/auth.ts) under its real key, "pg-auth-storage", and the
- * API calls are stubbed with the envelope the API returns. The suite needs no
- * API server and no database.
+ * Uses the shared admin fixture to seed pg-auth-storage and stub shell routes,
+ * with per-test page.route interception using the standard { success, data, meta }
+ * API envelope.
  */
-const AUTH_STORAGE_KEY = 'pg-auth-storage';
-
-const adminSession = {
-  state: {
-    user: {
-      id: 'admin-001',
-      name: 'Super Admin',
-      email: 'admin@sunrisepg.in',
-      role: 'admin',
-      isActive: true,
-    },
-    accessToken: 'mock_valid_admin_token',
-    refreshToken: 'mock_valid_refresh_token',
-    isAuthenticated: true,
-  },
-  version: 0,
-};
-
 const tenantRow = {
   _id: 'tenant-1',
   user: { name: 'Amit Verma', email: 'amit@example.com', phone: '+919876543210' },
-  room: { roomNumber: '101', floor: { label: '1st Floor' } },
+  userId: { _id: 'user-1', name: 'Amit Verma', email: 'amit@example.com', phone: '+919876543210' },
+  room: { _id: 'room-101', roomNumber: '101', floor: { _id: 'floor-1', label: '1st Floor' } },
+  roomId: { _id: 'room-101', roomNumber: '101', floor: { _id: 'floor-1', label: '1st Floor' } },
   bedId: 'A',
   status: 'active',
   monthlyRent: 8000,
   depositPaid: 16000,
+  depositAmount: 16000,
   moveInDate: '2026-01-01T00:00:00.000Z',
+  emergencyContact: { name: 'Ramesh Verma', phone: '+919876543211', relation: 'Father' },
+  kycVerified: false,
+  isActive: true,
 };
 
 test.describe('Admin Tenant Management & Onboarding Flow', () => {
   test.beforeEach(async ({ page }) => {
-    await page.route('**/auth/refresh', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          data: { accessToken: 'mock_valid_admin_token', refreshToken: 'mock_valid_refresh_token' },
-        }),
-      });
-    });
-
-    // Seed the authenticated admin state in the persisted auth store.
-    await page.addInitScript(
-      (payload: { key: string; value: string }) => {
-        localStorage.setItem(payload.key, payload.value);
-      },
-      { key: AUTH_STORAGE_KEY, value: JSON.stringify(adminSession) },
-    );
+    await setupAdminPage(page);
   });
 
   test('displays tenant list with search and filters', async ({ page }) => {
-    await page.route('**/tenants?**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          data: [tenantRow],
-          meta: { total: 1, page: 1, limit: 25, totalPages: 1 },
-        }),
-      });
+    await mockApi(page, 'tenants?*', async (route) => {
+      await fulfillJson(route, apiSuccess([tenantRow], { total: 1 }));
     });
 
     await page.goto('/tenants');
@@ -85,12 +48,8 @@ test.describe('Admin Tenant Management & Onboarding Flow', () => {
   });
 
   test('validates required fields on tenant onboarding form', async ({ page }) => {
-    await page.route('**/rooms?isActive=true', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ success: true, data: [] }),
-      });
+    await mockApi(page, 'rooms?isActive=true', async (route) => {
+      await fulfillJson(route, apiSuccess([]));
     });
 
     await page.goto('/tenants/new');
@@ -110,5 +69,75 @@ test.describe('Admin Tenant Management & Onboarding Flow', () => {
     await expect(page.getByText('Name must be at least 2 characters')).toBeVisible();
     await expect(page.getByText('Invalid email')).toBeVisible();
     await expect(page.getByText('Phone is required')).toBeVisible();
+  });
+
+  test('renders tenant detail page with resident profile and dues', async ({ page }) => {
+    await mockApi(page, 'tenants/tenant-1', async (route) => {
+      await fulfillJson(route, apiSuccess(tenantRow));
+    });
+    await mockApi(page, 'tenants/tenant-1/dues', async (route) => {
+      await fulfillJson(route, apiSuccess({ totalDue: 8000, unpaidInvoices: [] }));
+    });
+
+    await page.goto('/tenants/tenant-1');
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Amit Verma' })).toBeVisible();
+    await expect(page.getByText('What the resident owes')).toBeVisible();
+    await expect(page.getByText('Documents and KYC')).toBeVisible();
+  });
+
+  test('hydrates tenant edit form and submits updates', async ({ page }) => {
+    let submittedPayload: Record<string, unknown> | null = null;
+
+    await mockApi(page, 'tenants/tenant-1', async (route) => {
+      if (route.request().method() === 'PUT') {
+        submittedPayload = route.request().postDataJSON() as Record<string, unknown>;
+        await fulfillJson(route, apiSuccess({ ...tenantRow, ...submittedPayload }));
+        return;
+      }
+      await fulfillJson(route, apiSuccess(tenantRow));
+    });
+    await mockApi(page, 'rooms?*', async (route) => {
+      await fulfillJson(
+        route,
+        apiSuccess([
+          {
+            _id: 'room-101',
+            roomNumber: '101',
+            floor: { label: '1st Floor' },
+            sharingType: 2,
+            monthlyRent: 8000,
+            beds: [
+              { bedId: 'A', isOccupied: true },
+              { bedId: 'B', isOccupied: false },
+            ],
+          },
+        ]),
+      );
+    });
+    await mockApi(page, 'rooms/room-101', async (route) => {
+      await fulfillJson(
+        route,
+        apiSuccess({
+          _id: 'room-101',
+          roomNumber: '101',
+          beds: [
+            { bedId: 'A', isOccupied: true },
+            { bedId: 'B', isOccupied: false },
+          ],
+        }),
+      );
+    });
+
+    await page.goto('/tenants/tenant-1/edit');
+
+    await expect(page.getByRole('heading', { name: 'Edit Tenant' })).toBeVisible();
+    await expect(page.locator('input[name="name"]')).toHaveValue('Amit Verma');
+    await expect(page.locator('input[name="email"]')).toHaveValue('amit@example.com');
+
+    await page.locator('input[name="name"]').fill('Amit K. Verma');
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+
+    await expect.poll(() => submittedPayload).not.toBeNull();
   });
 });
