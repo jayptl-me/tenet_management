@@ -15,6 +15,7 @@ import { AuditLog } from '../models/auditLog.js';
 import { signAccessToken } from '../lib/jwt.js';
 import { todayInTZ } from '../lib/dates.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
+import { createHealthHandler } from '../index.js';
 
 import authRoutes from '../routes/auth.js';
 import floorRoutes from '../routes/floors.js';
@@ -46,11 +47,9 @@ function buildApp() {
   const app = new Hono();
   app.onError(globalErrorHandler);
   const api = new Hono().basePath('/api/v1');
-  api.get('/health', (c) =>
-    c.json({
-      status: 'ok',
-      mongodb: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-    }),
+  api.get(
+    '/health',
+    createHealthHandler(() => mongoose.connection.readyState === 1),
   );
   api.route('/auth', authRoutes);
   api.route('/floors', floorRoutes);
