@@ -32,6 +32,22 @@ class _TenantElectricityScreenState
     Future.microtask(_load);
   }
 
+  @override
+  void didUpdateWidget(covariant TenantElectricityScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialMonth != widget.initialMonth && _readings.isNotEmpty) {
+      final requestedMonth = widget.initialMonth;
+      final requestedIndex = requestedMonth == null
+          ? 0
+          : _readings.indexWhere(
+              (reading) => reading['month']?.toString() == requestedMonth,
+            );
+      if (requestedIndex >= 0 && requestedIndex != _selectedIndex) {
+        setState(() => _selectedIndex = requestedIndex);
+      }
+    }
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -105,29 +121,31 @@ class _TenantElectricityScreenState
           padding: const EdgeInsets.all(16),
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _roomNumber != null && _roomNumber!.isNotEmpty
-                          ? 'Room $_roomNumber electricity share'
-                          : 'Your electricity share',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'What your room used and what you owe.',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _roomNumber != null && _roomNumber!.isNotEmpty
+                            ? 'Room $_roomNumber electricity share'
+                            : 'Your electricity share',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        'What your room used and what you owe.',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 12),
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
@@ -197,20 +215,23 @@ class _TenantElectricityScreenState
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              formatMonthLabel(selectedReading['month']
-                                              ?.toString() ??
-                                          '') ==
-                                      ''
-                                  ? 'Bill'
-                                  : formatMonthLabel(
-                                      selectedReading['month']?.toString() ??
-                                          ''),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            Expanded(
+                              child: Text(
+                                formatMonthLabel(selectedReading['month']
+                                                ?.toString() ??
+                                            '') ==
+                                        ''
+                                    ? 'Bill'
+                                    : formatMonthLabel(
+                                        selectedReading['month']?.toString() ??
+                                            ''),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             StatusChip(
                               label: selectedReading['status']?.toString() ??
                                   'finalized',
@@ -332,10 +353,12 @@ class _TenantElectricityScreenState
                             children: [
                               Icon(Icons.info_outline,
                                   size: 16, color: AppTheme.mutedFor(context)),
-                              SizedBox(width: 6),
-                              Text(
-                                'Why this bill needs attention',
-                                style: TextStyle(fontWeight: FontWeight.w800),
+                              const SizedBox(width: 6),
+                              const Expanded(
+                                child: Text(
+                                  'Why this bill needs attention',
+                                  style: TextStyle(fontWeight: FontWeight.w800),
+                                ),
                               ),
                             ],
                           ),
