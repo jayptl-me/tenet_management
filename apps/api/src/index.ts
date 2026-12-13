@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { compress } from 'hono/compress';
 import { logger as honoLogger } from 'hono/logger';
@@ -78,20 +78,26 @@ const api = new Hono().basePath('/api/v1');
 // Apply mutation rate limiter to all API routes (30 req/min for POST/PUT/DELETE)
 api.use('*', generalMutationLimiter);
 
-api.get('/health', (c) => {
-  const dbOk = isDatabaseConnected();
-  return c.json(
-    {
-      status: dbOk ? 'ok' : 'degraded',
-      timestamp: new Date().toISOString(),
-      mongodb: dbOk ? 'connected' : 'disconnected',
-      uptime: process.uptime(),
-      bunVersion: Bun.version,
-      memory: process.memoryUsage(),
-    },
-    dbOk ? 200 : 503,
-  );
-});
+export function createHealthHandler(checkDb: () => boolean = isDatabaseConnected) {
+  return (c: Context) => {
+    const dbOk = checkDb();
+    return c.json(
+      {
+        status: dbOk ? 'ok' : 'degraded',
+        timestamp: new Date().toISOString(),
+        mongodb: dbOk ? 'connected' : 'disconnected',
+        uptime: process.uptime(),
+        bunVersion: typeof Bun !== 'undefined' ? Bun.version : 'node',
+        memory: process.memoryUsage(),
+      },
+      dbOk ? 200 : 503,
+    );
+  };
+}
+
+export const healthHandler = createHealthHandler();
+
+api.get('/health', healthHandler);
 
 api.route('/auth', authRoutes);
 api.route('/floors', floorRoutes);
@@ -137,59 +143,57 @@ api.all('*', (c) =>
 app.route('/', api);
 
 // ── Server Start ────────────────────────────────────────
-const server = Bun.serve({
-  fetch: app.fetch,
-  port: env.PORT,
-  idleTimeout: 120,
-});
+if (typeof Bun !== 'undefined' && env.NODE_ENV !== 'test') {
+  const server = Bun.serve({
+    fetch: app.fetch,
+    port: env.PORT,
+    idleTimeout: 120,
+  });
 
-logger.info({ port: env.PORT }, `Server running on http://localhost:${env.PORT}`);
+  logger.info({ port: env.PORT }, `Server running on http://localhost:${env.PORT}`);
 
-try {
-  await connectDatabase();
-  await startEventBusFanout();
-  if (env.ENABLE_IN_PROCESS_CRON) {
-    startScheduler();
-  } else {
-    logger.info('In-process cron scheduler disabled via ENABLE_IN_PROCESS_CRON=false');
+  try {
+    await connectDatabase();
+    await startEventBusFanout();
+    if (env.ENABLE_IN_PROCESS_CRON) {
+      startScheduler();
+    } else {
+      logger.info('In-process cron scheduler disabled via ENABLE_IN_PROCESS_CRON=false');
+    }
+  } catch (error) {
+    logger.fatal({ err: error }, 'Failed to start server — database offline');
+    process.exit(1);
   }
-} catch (error) {
-  logger.fatal({ err: error }, 'Failed to start server — database offline');
-  process.exit(1);
+
+  // ── Graceful Shutdown ───────────────────────────────────
+  const shutdown = async (signal: string): Promise<void> => {
+    logger.info(`${signal} — shutting down`);
+    server.stop(true);
+    stopScheduler();
+    await stopEventBusFanout();
+    await disconnectDatabase();
+    process.exit(0);
+  };
+
+  process.on('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
+  process.on('SIGINT', () => {
+    void shutdown('SIGINT');
+  });
+
+  // ── Self-Ping (Render free tier keep-alive) ─────────────
+  if (env.NODE_ENV === 'production') {
+    setInterval(
+      () => {
+        fetch(`http://localhost:${env.PORT}/api/v1/health`)
+          .then(() => {})
+          .catch(() => {});
+      },
+      4 * 60 * 1000,
+    );
+  }
 }
-
-// ── Graceful Shutdown ───────────────────────────────────
-async function shutdown(signal: string): Promise<void> {
-  logger.info(`${signal} — shutting down`);
-  server.stop(true);
-  stopScheduler();
-  await stopEventBusFanout();
-  await disconnectDatabase();
-  process.exit(0);
-}
-
-process.on('SIGTERM', () => {
-  void shutdown('SIGTERM');
-});
-process.on('SIGINT', () => {
-  void shutdown('SIGINT');
-});
-
-// ── Self-Ping (Render free tier keep-alive) ─────────────
-function setupSelfPing(): void {
-  if (env.NODE_ENV !== 'production') return;
-
-  setInterval(
-    () => {
-      fetch(`http://localhost:${env.PORT}/api/v1/health`)
-        .then(() => {})
-        .catch(() => {});
-    },
-    4 * 60 * 1000,
-  );
-}
-
-setupSelfPing();
 
 // No default export — Bun auto-starts if it finds `export default { fetch }`.
 // We call Bun.serve() explicitly above, so no default export here.

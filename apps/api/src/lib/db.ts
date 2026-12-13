@@ -13,7 +13,7 @@ import { env } from './env.js';
 
 let isConnected = false;
 
-async function removeAuditLogTtlIndex(): Promise<void> {
+export async function removeAuditLogTtlIndex(): Promise<void> {
   try {
     const { AuditLog } = await import('../models/auditLog.js');
     const indexes = (await AuditLog.collection.indexes()) as Array<{
@@ -98,7 +98,7 @@ function sameIndexKey(left: Record<string, unknown> = {}, right: Record<string, 
  * from being reused; equality-null partial filters include older rows where
  * archivedAt is absent as well as new rows where it is explicitly null.
  */
-async function ensureArchiveAwareUniqueIndexes(): Promise<void> {
+export async function ensureArchiveAwareUniqueIndexes(): Promise<void> {
   for (const spec of ARCHIVE_UNIQUE_INDEXES) {
     try {
       const mod = (await import(spec.modelPath)) as Record<string, unknown>;
@@ -137,7 +137,7 @@ export function isDatabaseConnected(): boolean {
   return isConnected && mongoose.connection.readyState === 1;
 }
 
-async function ensurePaymentUtrIndex(): Promise<void> {
+export async function ensurePaymentUtrIndex(): Promise<void> {
   try {
     const { Payment } = await import('../models/payment.js');
     const collection = Payment.collection;
