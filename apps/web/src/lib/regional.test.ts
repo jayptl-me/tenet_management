@@ -126,4 +126,30 @@ describe('web regional profile store & formatters', () => {
     );
     expect((payload.paymentRail as { upiEnabled: boolean }).upiEnabled).toBe(false);
   });
+
+  it('handles currency edge cases without coercing blanks to zero or throwing on fraction bounds', () => {
+    // Web formatCurrency intentionally maps null/undefined to 0
+    expect(formatCurrency(null)).toBe('₹0');
+    expect(formatCurrency(0)).toBe('₹0');
+    expect(formatCurrency('0')).toBe('₹0');
+    // Blank strings and booleans must not coerce to 0
+    expect(formatCurrency('')).toBe('₹--');
+    expect(formatCurrency('   ')).toBe('₹--');
+    expect(formatCurrency(false)).toBe('₹--');
+    // Explicit fraction digit bounds must never throw RangeError
+    expect(formatCurrency(100, { minimumFractionDigits: 2 })).toBe('₹100.00');
+    expect(formatCurrency(100.5, { maximumFractionDigits: 0 })).toBe('₹101');
+  });
+
+  it('rejects overlong Indian phone numbers and out-of-range months', () => {
+    expect(isValidPhone('9876543210')).toBe(true);
+    expect(isValidPhone('09876543210')).toBe(true);
+    expect(isValidPhone('919876543210')).toBe(true);
+    expect(isValidPhone('+91 98765 43210')).toBe(true);
+    expect(isValidPhone('9198765432109')).toBe(false);
+    expect(isValidPhone('+91987654321099')).toBe(false);
+
+    expect(formatMonthLabel('2026-00')).toBe('2026-00');
+    expect(formatMonthLabel('2026-13')).toBe('2026-13');
+  });
 });

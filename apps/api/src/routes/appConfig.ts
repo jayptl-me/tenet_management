@@ -337,14 +337,18 @@ appConfig.get('/', async (c) => {
 appConfig.put('/', authGuard, adminOnly, zValidator('json', appConfigUpdateSchema), async (c) => {
   const body = c.req.valid('json');
 
-  // Resolve effective regional profile (incoming overrides existing) for validating phone & postal code
+  // Resolve effective regional profile (reset to new preset defaults on preset change; otherwise merge incoming over existing)
   const existingForRegion = await AppConfig.findOne().select('regional paymentRail').lean();
+  const isPresetChange =
+    Boolean(body.regional?.preset) && body.regional?.preset !== existingForRegion?.regional?.preset;
   const effectiveRegional = resolveRegionalProfile(
     body.regional
-      ? {
-          ...existingForRegion?.regional,
-          ...(body.regional as Record<string, unknown>),
-        }
+      ? isPresetChange
+        ? (body.regional as Partial<typeof DEFAULT_REGIONAL_PROFILE>)
+        : {
+            ...existingForRegion?.regional,
+            ...(body.regional as Record<string, unknown>),
+          }
       : existingForRegion?.regional,
   );
 
