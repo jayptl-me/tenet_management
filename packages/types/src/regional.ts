@@ -333,10 +333,6 @@ export function normalizePhoneNumber(
   const digits = trimmed.replace(/\D/g, '');
 
   if (trimmed.startsWith('+')) {
-    if (resolved.countryCode === 'IN' && ccDigits === '91' && trimmed.startsWith('+91')) {
-      if (digits.length === 12) return `+${digits}`;
-      if (digits.length > 12) return `+91${digits.slice(-10)}`;
-    }
     return digits.length > 0 ? `+${digits}` : trimmed;
   }
 
@@ -350,9 +346,6 @@ export function normalizePhoneNumber(
     }
     if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
       return `+${digits}`;
-    }
-    if (digits.length === 13 && digits.startsWith('91')) {
-      return `+${digits.slice(0, 12)}`;
     }
     return trimmed;
   }
@@ -459,16 +452,29 @@ export function formatCurrencyAmount(
   options?: CurrencyFormatOptions,
 ): string {
   const resolved = resolveRegionalProfile(profile);
+  if (
+    value == null ||
+    typeof value === 'boolean' ||
+    (typeof value === 'string' && value.trim() === '')
+  ) {
+    return `${getCurrencySymbol(resolved)}--`;
+  }
   const amount = Number(value);
   if (!Number.isFinite(amount)) {
     return `${getCurrencySymbol(resolved)}--`;
   }
   const rounded = Math.round(amount * 100) / 100;
   const hasFraction = Math.abs(rounded % 1) > 0.001;
-  const minFrac =
-    options?.minimumFractionDigits ?? (options?.alwaysShowDecimals || hasFraction ? 2 : 0);
-  const maxFrac =
-    options?.maximumFractionDigits ?? (options?.alwaysShowDecimals || hasFraction ? 2 : 0);
+  const defaultFrac = options?.alwaysShowDecimals || hasFraction ? 2 : 0;
+  let minFrac = options?.minimumFractionDigits ?? defaultFrac;
+  let maxFrac = options?.maximumFractionDigits ?? defaultFrac;
+  if (minFrac > maxFrac) {
+    if (options?.maximumFractionDigits === undefined) {
+      maxFrac = minFrac;
+    } else {
+      minFrac = maxFrac;
+    }
+  }
 
   return new Intl.NumberFormat(resolved.locale, {
     style: 'currency',
@@ -507,9 +513,10 @@ export function formatRegionalMonth(
   const text = String(value ?? '');
   const match = /^(\d{4})-(\d{2})$/.exec(text);
   if (!match) return text || '--';
-  const resolved = resolveRegionalProfile(profile);
   const year = Number(match[1]);
   const month = Number(match[2]);
+  if (month < 1 || month > 12) return text;
+  const resolved = resolveRegionalProfile(profile);
   return new Intl.DateTimeFormat(resolved.locale, {
     month: 'long',
     year: 'numeric',
