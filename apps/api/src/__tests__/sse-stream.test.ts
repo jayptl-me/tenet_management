@@ -7,13 +7,15 @@
  * 4. Real-time event broadcasting via publishEvent().
  * 5. Clean disconnect and subscriber unregistration on abort signal (preventing memory leaks).
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Hono } from 'hono';
+import type { SSEMessage } from '@pg/types';
 import { User } from '../models/user.js';
 import { signAccessToken } from '../lib/jwt.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
 import {
   publishEvent,
+  broadcastBatch,
   getClientCount,
   clearAll,
   createEventBus,
@@ -43,6 +45,7 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await stopEventBusFanout();
     clearAll();
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -298,6 +301,125 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
       unsubscribe();
       await replicaB.stopFanout();
       expect(replicaB.getFanoutMode()).toBe('stopped');
+    }
+  });
+
+  it('broadcastBatch delivers locally in order, persists via insertMany, and fans out across replicas', async () => {
+    const replicaB = createEventBus({
+      instanceId: 'replica-b-batch-polling',
+      pollIntervalMs: 40,
+      forcePolling: true,
+    });
+    const replicaA = createEventBus({ instanceId: 'replica-a-batch-polling' });
+
+    const localReceived: SSEMessage[] = [];
+    const remoteReceived: SSEMessage[] = [];
+    const unsubA = replicaA.subscribe('local-client', (msg) => localReceived.push(msg));
+    const unsubB = replicaB.subscribe('remote-client', (msg) => remoteReceived.push(msg));
+
+    const insertManySpy = vi.spyOn(SseEvent, 'insertMany');
+    const createSpy = vi.spyOn(SseEvent, 'create');
+
+    const timestamp = new Date().toISOString();
+    const messages: SSEMessage[] = [
+      { event: 'notification_created', data: { id: 'n1', seq: 1 }, timestamp },
+      { event: 'notification_created', data: { id: 'n2', seq: 2 }, timestamp },
+      { event: 'notification_created', data: { id: 'n3', seq: 3 }, timestamp },
+    ];
+
+    try {
+      await replicaB.startFanout();
+
+      replicaA.broadcastBatch(messages);
+
+      expect(localReceived).toEqual(messages);
+      expect(insertManySpy).toHaveBeenCalledTimes(1);
+      expect(createSpy).not.toHaveBeenCalled();
+
+      await vi.waitFor(
+        () => {
+          expect(remoteReceived).toHaveLength(3);
+        },
+        { timeout: 3000 },
+      );
+
+      expect(remoteReceived).toEqual(messages);
+    } finally {
+      unsubA();
+      unsubB();
+      await replicaB.stopFanout();
+    }
+  });
+
+  it('broadcastBatch skips database writes for empty batches', () => {
+    const insertManySpy = vi.spyOn(SseEvent, 'insertMany');
+    const createSpy = vi.spyOn(SseEvent, 'create');
+
+    broadcastBatch([]);
+
+    expect(insertManySpy).not.toHaveBeenCalled();
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('broadcastBatch chunks batches larger than 500 messages into 500-document insertMany writes', async () => {
+    const insertManySpy = vi.spyOn(SseEvent, 'insertMany');
+    const timestamp = new Date().toISOString();
+    const messages: SSEMessage[] = Array.from({ length: 505 }, (_, i) => ({
+      event: 'notification_created',
+      data: { id: `batch-${i}` },
+      timestamp,
+    }));
+
+    const bus = createEventBus({ instanceId: 'replica-chunk-test' });
+    const received: SSEMessage[] = [];
+    const unsub = bus.subscribe('chunk-client', (msg) => received.push(msg));
+
+    try {
+      bus.broadcastBatch(messages);
+
+      expect(received).toHaveLength(505);
+      expect(insertManySpy).toHaveBeenCalledTimes(2);
+      expect(insertManySpy.mock.calls[0]?.[0]).toHaveLength(500);
+      expect(insertManySpy.mock.calls[0]?.[1]).toEqual({ ordered: false });
+      expect(insertManySpy.mock.calls[1]?.[0]).toHaveLength(5);
+      expect(insertManySpy.mock.calls[1]?.[1]).toEqual({ ordered: false });
+
+      await vi.waitFor(
+        async () => {
+          const persisted = await SseEvent.countDocuments({
+            sourceInstanceId: 'replica-chunk-test',
+          });
+          expect(persisted).toBe(505);
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      unsub();
+    }
+  });
+
+  it('broadcastBatch catches persistence errors without throwing', async () => {
+    const insertManySpy = vi
+      .spyOn(SseEvent, 'insertMany')
+      .mockRejectedValueOnce(new Error('Simulated DB error'));
+
+    const bus = createEventBus({ instanceId: 'replica-error-test' });
+    const received: SSEMessage[] = [];
+    const unsub = bus.subscribe('error-client', (msg) => received.push(msg));
+
+    const msg: SSEMessage = {
+      event: 'notification_created',
+      data: { id: 'err-1' },
+      timestamp: new Date().toISOString(),
+    };
+
+    try {
+      expect(() => bus.broadcastBatch([msg])).not.toThrow();
+      expect(received).toEqual([msg]);
+      expect(insertManySpy).toHaveBeenCalledTimes(1);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    } finally {
+      unsub();
     }
   });
 });
