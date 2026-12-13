@@ -1,36 +1,20 @@
-import { render, resetDom, screen } from '@/test-utils/dom';
-import { afterEach, describe, expect, it, mock } from 'bun:test';
-import type { ReactNode } from 'react';
-
-let mockPathname = '/washing-machines/507f1f77bcf86cd799439011/edit';
-
-mock.module('next/navigation', () => ({
-  usePathname: () => mockPathname,
-}));
-
-mock.module('next/link', () => ({
-  default: ({
-    href,
-    children,
-    ...rest
-  }: {
-    href: string;
-    children?: ReactNode;
-    [key: string]: unknown;
-  }) => (
-    <a href={href} {...rest}>
-      {children}
-    </a>
-  ),
-}));
+import { render, resetDom, screen, setupDom, teardownDom } from '@/test-utils/dom';
+import { resetNavigationMocks, setMockPathname } from '@/test-utils/mocks';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 
 const { Breadcrumbs } = await import('./Breadcrumbs');
 
 describe('Breadcrumbs', () => {
-  afterEach(resetDom);
+  beforeAll(() => setupDom());
+  afterAll(teardownDom);
+
+  afterEach(() => {
+    resetDom();
+    resetNavigationMocks();
+  });
 
   it('renders "Washing machines" and "Washing machine" on /washing-machines/[id]/edit', () => {
-    mockPathname = '/washing-machines/507f1f77bcf86cd799439011/edit';
+    setMockPathname('/washing-machines/507f1f77bcf86cd799439011/edit');
     render(<Breadcrumbs />);
 
     expect(Boolean(screen.queryByText('Washing machines'))).toBe(true);
@@ -40,11 +24,11 @@ describe('Breadcrumbs', () => {
   });
 
   it('returns null on /dashboard and /', () => {
-    mockPathname = '/dashboard';
+    setMockPathname('/dashboard');
     const { container, rerender } = render(<Breadcrumbs />);
     expect(container.innerHTML).toBe('');
 
-    mockPathname = '/';
+    setMockPathname('/');
     rerender(<Breadcrumbs />);
     expect(container.innerHTML).toBe('');
   });

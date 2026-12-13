@@ -2,10 +2,14 @@ import { createRequire } from 'node:module';
 import { Window } from 'happy-dom';
 
 type MediaListener = (event: MediaQueryListEvent) => void;
+type FetchHandler = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> | Response;
 
 let activeWindow: Window | null = null;
+let domInstalled = false;
 let reducedMotionEnabled = false;
 const reducedMotionListeners = new Set<MediaListener>();
+const savedDescriptors = new Map<string, PropertyDescriptor | undefined>();
+let savedFetch: typeof globalThis.fetch | null = null;
 
 class StubResizeObserver {
   observe(): void {}
@@ -47,6 +51,10 @@ function createMatchMedia() {
   };
 }
 
+export function getReducedMotion(): boolean {
+  return reducedMotionEnabled;
+}
+
 /**
  * Toggles the mocked `prefers-reduced-motion: reduce` media query and notifies
  * subscribed listeners (such as motion/react's `useReducedMotion`).
@@ -63,13 +71,40 @@ export function setReducedMotion(enabled: boolean): void {
 }
 
 /**
+ * Stubs `globalThis.fetch` (used by `ky` / `@/lib/api`) for the duration of a test.
+ * Automatically restored by `resetDom()` or by calling the returned restore function.
+ */
+export function stubFetch(handler: FetchHandler): () => void {
+  if (savedFetch === null) {
+    savedFetch = globalThis.fetch;
+  }
+  const wrapped = ((input: RequestInfo | URL, init?: RequestInit) =>
+    Promise.resolve(handler(input, init))) as typeof globalThis.fetch;
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: wrapped,
+  });
+  return () => {
+    if (savedFetch !== null) {
+      Object.defineProperty(globalThis, 'fetch', {
+        configurable: true,
+        writable: true,
+        value: savedFetch,
+      });
+      savedFetch = null;
+    }
+  };
+}
+
+/**
  * Opt-in happy-dom environment setup for interactive React component and hook tests.
- * Call at the top of a DOM test file (before rendering components).
- * Does not affect SSR or source-text test files that do not call it.
+ * Pair with `afterEach(resetDom)` and `afterAll(teardownDom)` so non-DOM test files
+ * see an untouched global environment.
  */
 export function setupDom(options: { url?: string } = {}): Window {
   if (!activeWindow) {
-    const win = new Window({ url: options.url ?? 'http://localhost:3000/' });
+    const win = new Window({ url: options.url ?? 'http://tenet.test/' });
     activeWindow = win;
 
     const matchMedia = createMatchMedia();
@@ -82,7 +117,6 @@ export function setupDom(options: { url?: string } = {}): Window {
     if (typeof win.HTMLElement.prototype.scrollIntoView !== 'function') {
       win.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
     }
-
     if (typeof win.Element.prototype.hasPointerCapture !== 'function') {
       win.Element.prototype.hasPointerCapture = () => false;
     }
@@ -92,7 +126,11 @@ export function setupDom(options: { url?: string } = {}): Window {
     if (typeof win.Element.prototype.releasePointerCapture !== 'function') {
       win.Element.prototype.releasePointerCapture = () => {};
     }
+  }
 
+  if (!domInstalled) {
+    const win = activeWindow;
+    const matchMedia = win.matchMedia;
     const globals: Record<string, unknown> = {
       window: win,
       self: win,
@@ -133,12 +171,16 @@ export function setupDom(options: { url?: string } = {}): Window {
     };
 
     for (const [key, value] of Object.entries(globals)) {
+      if (!savedDescriptors.has(key)) {
+        savedDescriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      }
       Object.defineProperty(globalThis, key, {
         configurable: true,
         writable: true,
         value,
       });
     }
+    domInstalled = true;
   }
 
   return activeWindow;
@@ -151,9 +193,19 @@ const rtl = require('@testing-library/react') as typeof import('@testing-library
 export const { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } = rtl;
 
 export function resetDom(): void {
-  rtl.cleanup();
+  if (domInstalled) {
+    rtl.cleanup();
+  }
   reducedMotionEnabled = false;
   reducedMotionListeners.clear();
+  if (savedFetch !== null) {
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      writable: true,
+      value: savedFetch,
+    });
+    savedFetch = null;
+  }
   if (activeWindow) {
     activeWindow.document.body.innerHTML = '';
     activeWindow.document.documentElement.removeAttribute('data-theme');
@@ -162,4 +214,18 @@ export function resetDom(): void {
     activeWindow.localStorage.clear();
     activeWindow.sessionStorage.clear();
   }
+}
+
+export function teardownDom(): void {
+  resetDom();
+  if (!domInstalled) return;
+  for (const [key, descriptor] of savedDescriptors.entries()) {
+    if (descriptor) {
+      Object.defineProperty(globalThis, key, descriptor);
+    } else {
+      delete (globalThis as Record<string, unknown>)[key];
+    }
+  }
+  savedDescriptors.clear();
+  domInstalled = false;
 }

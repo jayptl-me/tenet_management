@@ -1,43 +1,13 @@
-import { fireEvent, render, resetDom, screen } from '@/test-utils/dom';
-import { afterEach, describe, expect, it, mock } from 'bun:test';
-import { createElement, type ReactNode } from 'react';
+import { fireEvent, render, resetDom, screen, setupDom, teardownDom } from '@/test-utils/dom';
+import '@/test-utils/mocks';
+import { afterAll, afterEach, beforeAll, describe, expect, it, mock } from 'bun:test';
 
-const motionCache = new Map<
-  string,
-  (props: Record<string, unknown> & { children?: ReactNode }) => ReactNode
->();
-const motionProxy = new Proxy(
-  {},
-  {
-    get(_target, tag: string) {
-      let comp = motionCache.get(tag);
-      if (!comp) {
-        comp = ({
-          children,
-          variants: _v,
-          initial: _i,
-          animate: _a,
-          exit: _e,
-          transition: _t,
-          whileHover: _wh,
-          whileTap: _wt,
-          ...rest
-        }: Record<string, unknown> & { children?: ReactNode }) =>
-          createElement(tag, rest, children);
-        motionCache.set(tag, comp);
-      }
-      return comp;
-    },
-  },
-);
-
-mock.module('motion/react', () => ({
-  motion: motionProxy,
-}));
-
+setupDom();
 const { ActionMenu } = await import('./ActionMenu');
 
 describe('ActionMenu (DOM behavioral)', () => {
+  beforeAll(() => setupDom());
+  afterAll(teardownDom);
   afterEach(resetDom);
 
   it('opens on trigger click, invokes selected item, skips disabled items, and stops row click propagation', async () => {

@@ -1,50 +1,53 @@
-import { fireEvent, render, resetDom, screen } from '@/test-utils/dom';
-import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
-import type { ReactNode } from 'react';
-
-const pushMock = mock(() => {});
-let mockFeatures: Record<string, boolean> = {};
-
-mock.module('next/navigation', () => ({
-  useRouter: () => ({
-    push: pushMock,
-    replace: mock(() => {}),
-    back: mock(() => {}),
-    prefetch: mock(() => {}),
-  }),
-}));
-
-mock.module('@/hooks/useAppConfig', () => ({
-  useAppConfigPublic: () => ({
-    data: {
-      features: mockFeatures,
-    },
-  }),
-}));
-
-mock.module('motion/react', () => ({
-  AnimatePresence: ({ children }: { children: ReactNode }) => children,
-  motion: {
-    div: ({
-      children,
-      variants: _v,
-      initial: _i,
-      animate: _a,
-      exit: _e,
-      transition: _t,
-      ...rest
-    }: Record<string, unknown> & { children?: ReactNode }) => <div {...rest}>{children}</div>,
-  },
-}));
+import { fireEvent, render, resetDom, screen, setupDom, teardownDom } from '@/test-utils/dom';
+import { resetNavigationMocks, routerPushMock } from '@/test-utils/mocks';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  mock,
+  spyOn,
+} from 'bun:test';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { IAppConfigPublic } from '@pg/types';
 
 const { CommandPalette } = await import('./CommandPalette');
 
+function renderPalette(features: Record<string, boolean> = {}, onClose = mock(() => {})) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0, staleTime: Infinity } },
+  });
+  client.setQueryData(['appConfig', 'public'], { features } as unknown as IAppConfigPublic);
+
+  const utils = render(
+    <QueryClientProvider client={client}>
+      <CommandPalette
+        open={true}
+        onClose={onClose}
+        isDark={false}
+        onToggleTheme={() => {}}
+        onLogout={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+
+  return { client, onClose, ...utils };
+}
+
 describe('CommandPalette', () => {
-  afterEach(resetDom);
+  beforeAll(() => setupDom());
+  afterAll(teardownDom);
+
+  afterEach(() => {
+    resetDom();
+    resetNavigationMocks();
+  });
 
   beforeEach(() => {
-    pushMock.mockClear();
-    mockFeatures = {};
+    resetNavigationMocks();
   });
 
   it('scrolls the active command button into view across categories on ArrowDown', () => {
@@ -55,17 +58,8 @@ describe('CommandPalette', () => {
       scrolledElements.push(this);
     });
 
+    const { client } = renderPalette({});
     try {
-      render(
-        <CommandPalette
-          open={true}
-          onClose={() => {}}
-          isDark={false}
-          onToggleTheme={() => {}}
-          onLogout={() => {}}
-        />,
-      );
-
       // Pages has 4 items (0: Dashboard, 1: Tenants, 2: Rooms, 3: Floors).
       // Pressing ArrowDown 4 times moves to index 4 ("Payments" in the Financial category).
       scrolledElements.length = 0;
@@ -79,46 +73,34 @@ describe('CommandPalette', () => {
       expect(lastScrolled?.textContent).toContain('Payments');
     } finally {
       scrollSpy.mockRestore();
+      client.clear();
     }
   });
 
   it('hides create-menu ("New Daily Menu") when messEnabled is false', () => {
-    mockFeatures = { messEnabled: false };
-
-    render(
-      <CommandPalette
-        open={true}
-        onClose={() => {}}
-        isDark={false}
-        onToggleTheme={() => {}}
-        onLogout={() => {}}
-      />,
-    );
-
-    expect(Boolean(screen.queryByText('Menus'))).toBe(false);
-    expect(Boolean(screen.queryByText('New Daily Menu'))).toBe(false);
+    const { client } = renderPalette({ messEnabled: false });
+    try {
+      expect(Boolean(screen.queryByText('Menus'))).toBe(false);
+      expect(Boolean(screen.queryByText('New Daily Menu'))).toBe(false);
+    } finally {
+      client.clear();
+    }
   });
 
   it('navigates on Enter and closes on Escape', () => {
     const onClose = mock(() => {});
+    const { client } = renderPalette({}, onClose);
+    try {
+      fireEvent.keyDown(window, { key: 'ArrowDown' });
+      fireEvent.keyDown(window, { key: 'Enter' });
 
-    render(
-      <CommandPalette
-        open={true}
-        onClose={onClose}
-        isDark={false}
-        onToggleTheme={() => {}}
-        onLogout={() => {}}
-      />,
-    );
+      expect(routerPushMock).toHaveBeenCalledWith('/tenants');
+      expect(onClose).toHaveBeenCalledTimes(1);
 
-    fireEvent.keyDown(window, { key: 'ArrowDown' });
-    fireEvent.keyDown(window, { key: 'Enter' });
-
-    expect(pushMock).toHaveBeenCalledWith('/tenants');
-    expect(onClose).toHaveBeenCalledTimes(1);
-
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(2);
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(2);
+    } finally {
+      client.clear();
+    }
   });
 });

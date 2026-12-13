@@ -1,24 +1,36 @@
-import { act, renderHook, resetDom } from '@/test-utils/dom';
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
-
-const putMock = mock(() => Promise.resolve());
-
-mock.module('@/lib/api', () => ({
-  api: {
-    put: (...args: unknown[]) => putMock(...args),
-  },
-}));
-
-const { applyThemeToDOM, useTheme } = await import('./useTheme');
+import {
+  act,
+  renderHook,
+  resetDom,
+  setupDom,
+  stubFetch,
+  teardownDom,
+  waitFor,
+} from '@/test-utils/dom';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
+import { applyThemeToDOM, useTheme } from './useTheme';
 
 describe('useTheme & applyThemeToDOM', () => {
+  const putRequests: string[] = [];
+
+  beforeAll(() => setupDom());
+  afterAll(teardownDom);
+
   beforeEach(() => {
-    putMock.mockClear();
+    putRequests.length = 0;
+    stubFetch((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      putRequests.push(url);
+      return new Response(JSON.stringify({ success: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
   });
 
   afterEach(resetDom);
 
-  it('reads initial theme from DOM, toggles mode, changes preset, and persists to localStorage and API', () => {
+  it('reads initial theme from DOM, toggles mode, changes preset, and persists to localStorage and API', async () => {
     document.documentElement.setAttribute('data-theme', 'teal');
     document.documentElement.setAttribute('data-mode', 'light');
 
@@ -34,7 +46,9 @@ describe('useTheme & applyThemeToDOM', () => {
     expect(result.current.theme.mode).toBe('dark');
     expect(document.documentElement.getAttribute('data-mode')).toBe('dark');
     expect(JSON.parse(localStorage.getItem('tenet-theme') ?? '{}').mode).toBe('dark');
-    expect(putMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(putRequests.length).toBe(1);
+    });
 
     act(() => {
       result.current.setPreset('editorial');
@@ -42,7 +56,9 @@ describe('useTheme & applyThemeToDOM', () => {
 
     expect(result.current.theme.preset).toBe('editorial');
     expect(document.documentElement.getAttribute('data-theme')).toBe('editorial');
-    expect(putMock).toHaveBeenCalledTimes(2);
+    await waitFor(() => {
+      expect(putRequests.length).toBe(2);
+    });
   });
 
   it('reacts to external theme-update events and applies custom fonts via applyThemeToDOM', () => {

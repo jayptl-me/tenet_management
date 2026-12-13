@@ -1,25 +1,21 @@
-import { act, renderHook, resetDom } from '@/test-utils/dom';
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
-
-const pushMock = mock((_target: string) => {});
-
-mock.module('next/navigation', () => ({
-  useRouter: () => ({
-    push: pushMock,
-    replace: mock(() => {}),
-    back: mock(() => {}),
-    prefetch: mock(() => {}),
-  }),
-}));
+import { act, renderHook, resetDom, setupDom, teardownDom } from '@/test-utils/dom';
+import { resetNavigationMocks, routerPushMock } from '@/test-utils/mocks';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock } from 'bun:test';
 
 const { useUnsavedGuard, useUnsavedGuardState } = await import('./useUnsavedGuard');
 
 describe('useUnsavedGuard & useUnsavedGuardState', () => {
+  beforeAll(() => setupDom());
+  afterAll(teardownDom);
+
   beforeEach(() => {
-    pushMock.mockClear();
+    resetNavigationMocks();
   });
 
-  afterEach(resetDom);
+  afterEach(() => {
+    resetDom();
+    resetNavigationMocks();
+  });
 
   it('prevents beforeunload only when isDirty is true', () => {
     const { rerender } = renderHook(({ dirty }) => useUnsavedGuard(dirty), {
@@ -45,16 +41,16 @@ describe('useUnsavedGuard & useUnsavedGuardState', () => {
     act(() => {
       result.current.requestLeave('/rooms');
     });
-    expect(pushMock).toHaveBeenCalledWith('/rooms');
+    expect(routerPushMock).toHaveBeenCalledWith('/rooms');
     expect(result.current.guardOpen).toBe(false);
 
     rerender({ dirty: true });
-    pushMock.mockClear();
+    routerPushMock.mockClear();
 
     act(() => {
       result.current.requestLeave('/tenants');
     });
-    expect(pushMock).toHaveBeenCalledTimes(0);
+    expect(routerPushMock).toHaveBeenCalledTimes(0);
     expect(result.current.guardOpen).toBe(true);
 
     act(() => {

@@ -1,5 +1,14 @@
-import { act, fireEvent, render, resetDom, screen, waitFor } from '@/test-utils/dom';
-import { afterEach, describe, expect, it, mock } from 'bun:test';
+import {
+  act,
+  fireEvent,
+  render,
+  resetDom,
+  screen,
+  setupDom,
+  teardownDom,
+  waitFor,
+} from '@/test-utils/dom';
+import { afterAll, afterEach, beforeAll, describe, expect, it, mock } from 'bun:test';
 import { StatusTabs } from './StatusTabs';
 
 const sampleTabs = [
@@ -9,6 +18,8 @@ const sampleTabs = [
 ];
 
 describe('StatusTabs (DOM behavioral)', () => {
+  beforeAll(() => setupDom());
+  afterAll(teardownDom);
   afterEach(resetDom);
 
   it('invokes onChange with the clicked tab key including empty string for All', () => {
