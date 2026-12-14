@@ -343,7 +343,3 @@ export function startEventBusFanout(): Promise<FanoutMode> {
 export function stopEventBusFanout(): Promise<void> {
   return defaultEventBus.stopFanout();
 }
-
-export function getEventBusFanoutMode(): FanoutMode {
-  return defaultEventBus.getFanoutMode();
-}

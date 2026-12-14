@@ -5,9 +5,7 @@ import {
   isValidPhoneNumber,
   isValidPostalCode,
   normalizePhoneNumber,
-  resolvePaymentRail,
   resolveRegionalProfile,
-  type IPaymentRailConfig,
   type IRegionalProfile,
 } from '@pg/types';
 import { AppConfig } from '../models/appConfig.js';
@@ -19,47 +17,6 @@ export async function getActiveRegionalProfile(): Promise<IRegionalProfile> {
     return resolveRegionalProfile(config?.regional);
   } catch {
     return DEFAULT_REGIONAL_PROFILE;
-  }
-}
-
-export async function getActiveRegionalAndPaymentConfig(): Promise<{
-  regional: IRegionalProfile;
-  paymentRail: IPaymentRailConfig;
-  pgName: string;
-  upiId?: string;
-  upiPayeeName?: string;
-  address?: {
-    line1?: string;
-    line2?: string;
-    city?: string;
-    state?: string;
-    pincode?: string;
-  };
-  phone?: string;
-  email?: string;
-}> {
-  try {
-    const config = await AppConfig.findOne()
-      .select('regional paymentRail pgName upiId upiPayeeName address phone email')
-      .lean();
-    const regional = resolveRegionalProfile(config?.regional);
-    const paymentRail = resolvePaymentRail(config?.paymentRail, regional);
-    return {
-      regional,
-      paymentRail,
-      pgName: config?.pgName ?? 'PG Management',
-      upiId: config?.upiId,
-      upiPayeeName: config?.upiPayeeName,
-      address: config?.address,
-      phone: config?.phone,
-      email: config?.email,
-    };
-  } catch {
-    return {
-      regional: DEFAULT_REGIONAL_PROFILE,
-      paymentRail: resolvePaymentRail(null, DEFAULT_REGIONAL_PROFILE),
-      pgName: 'PG Management',
-    };
   }
 }
 

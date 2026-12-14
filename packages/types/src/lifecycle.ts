@@ -77,11 +77,6 @@ const raw = lifecycleJson as unknown as Record<LifecycleDomain, LifecycleSpec>;
 /** Every lifecycle, keyed by domain. */
 export const DOMAINS: Readonly<Record<LifecycleDomain, LifecycleSpec>> = raw;
 
-/** Narrows an arbitrary string to a domain that has a lifecycle. */
-export function isLifecycleDomain(value: string): value is LifecycleDomain {
-  return Object.prototype.hasOwnProperty.call(DOMAINS, value);
-}
-
 /**
  * The lifecycle of one domain.
  *

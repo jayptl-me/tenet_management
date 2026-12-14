@@ -13,7 +13,7 @@ export type {
 
 // ── Tokens (has runtime export) ────────────────────────
 export type { IBrandTokens, StatusVariant } from './tokens';
-export { DEFAULT_BRAND_TOKENS, STATUS_COLOR_MAP } from './tokens';
+export { STATUS_COLOR_MAP } from './tokens';
 
 // ── User ───────────────────────────────────────────────
 export type {
@@ -285,7 +285,6 @@ export {
 // ── Lifecycle vocabulary ─────────────────────────────────
 export {
   DOMAINS,
-  isLifecycleDomain,
   lifecycleAnchorIndex,
   lifecycleBranches,
   lifecycleFor,
