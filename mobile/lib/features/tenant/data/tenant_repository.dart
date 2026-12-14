@@ -8,12 +8,13 @@ final tenantRepositoryProvider = Provider<TenantRepository>(
   (ref) => TenantRepository(ref.watch(apiClientProvider)),
 );
 
-String? _imageContentTypeForFilename(String filename) {
+String? _contentTypeForFilename(String filename) {
   final ext = filename.split('.').last.toLowerCase();
   return switch (ext) {
     'jpg' || 'jpeg' => 'image/jpeg',
     'png' => 'image/png',
     'webp' => 'image/webp',
+    'pdf' => 'application/pdf',
     _ => null,
   };
 }
@@ -115,7 +116,7 @@ class TenantRepository {
     String? contentType,
   }) async {
     final type =
-        contentType ?? _imageContentTypeForFilename(filename) ?? 'image/jpeg';
+        contentType ?? _contentTypeForFilename(filename) ?? 'image/jpeg';
     final data = await _api.postMultipartBytes(
       'complaints/upload-photo',
       fieldName: 'file',
@@ -391,18 +392,27 @@ class TenantRepository {
   /// There is no `consentGiven` flag here on purpose: the server reads the stored
   /// consent record, which [recordIdentityConsent] writes. A body boolean never
   /// counted and the server ignores one.
-  Future<String?> uploadKycDocument(
-    String filePath,
-    String docType, {
+  Future<String?> uploadKycDocument({
+    required List<int> bytes,
+    required String filename,
+    required String docType,
+    String? contentType,
     String? idNumberMasked,
   }) async {
     final fields = <String, String>{'docType': docType};
     if (idNumberMasked != null && idNumberMasked.trim().isNotEmpty) {
       fields['idNumberMasked'] = idNumberMasked.trim();
     }
-    final data = await _api.postMultipart(
+    final resolvedContentType =
+        (contentType != null && contentType.trim().isNotEmpty)
+            ? contentType.trim()
+            : _contentTypeForFilename(filename);
+    final data = await _api.postMultipartBytes(
       'tenants/me/documents',
-      files: [('file', filePath)],
+      fieldName: 'file',
+      filename: filename,
+      bytes: bytes,
+      contentType: resolvedContentType,
       fields: fields,
     );
     if (data is Map) {
