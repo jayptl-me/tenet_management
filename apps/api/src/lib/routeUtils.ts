@@ -2,9 +2,14 @@ import type { Context } from 'hono';
 import { ResourceNotFoundError, ValidationError, ConflictError } from './errors.js';
 
 // ── Pagination Parser ───────────────────────────────────
-export function parsePagination(c: Context) {
+export function parsePagination(
+  c: Context,
+  options?: { defaultLimit?: number; maxLimit?: number },
+) {
+  const defaultLimit = options?.defaultLimit ?? 20;
+  const maxLimit = options?.maxLimit ?? 100;
   const page = Math.max(1, Number(c.req.query('page')) || 1);
-  const limit = Math.min(100, Math.max(1, Number(c.req.query('limit')) || 20));
+  const limit = Math.min(maxLimit, Math.max(1, Number(c.req.query('limit')) || defaultLimit));
   const sort = c.req.query('sort') || 'createdAt';
   const order = c.req.query('order') === 'asc' ? 'asc' : 'desc';
 
