@@ -35,6 +35,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { VisitorLifecycleActions } from '@/components/ui/VisitorLifecycleActions';
 import { StatusStepper } from '@/components/ui/StatusStepper';
 import { VisitorGatePassCard, visitorPassCode } from '@/components/ui/VisitorGatePassCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
@@ -164,39 +165,6 @@ function statusToDisplayLabel(status: string): string {
 }
 
 /**
- * One line of the write trail of a pass.
- *
- * The audit entry is the proof of what the office did, and the details the
- * server wrote with it are what the office is told.
- */
-function auditSummary(entry: AuditEntry): string {
-  const details = entry.details ?? {};
-  const transition = typeof details.transition === 'string' ? details.transition : null;
-  if (entry.action === 'visitor_approve') {
-    return 'The pass was put back to expected and the approver was recorded on it.';
-  }
-  if (transition === 'arrive') {
-    return 'The arrival time was stamped.';
-  }
-  if (transition === 'depart') {
-    return 'The departure time was stamped.';
-  }
-  if (transition === 'cancel') {
-    return 'The visit was cancelled.';
-  }
-  if (entry.action === 'create') {
-    return 'The pass was registered.';
-  }
-  if (entry.action === 'archive') {
-    return 'The pass was archived.';
-  }
-  if (entry.action === 'update') {
-    return 'The details of the pass changed (name, phone, purpose or the expected hour).';
-  }
-  return 'The record was written.';
-}
-
-/**
  * What the resident was told, one line per thing that happened to this pass.
  *
  * The resident is told only what the office sends; hears, and it decides it per route:
@@ -306,6 +274,7 @@ export default function VisitorDetailPage() {
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: VISITOR_KEY(id) });
     queryClient.invalidateQueries({ queryKey: VISITOR_AUDIT_KEY(id) });
+    queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('visitor', id) });
     queryClient.invalidateQueries({ queryKey: ['visitors', 'list'] });
     queryClient.invalidateQueries({ queryKey: ['visitors', 'count'] });
   };
@@ -467,62 +436,12 @@ export default function VisitorDetailPage() {
               {/* The write trail of the pass: the proof of what the office did
                   to it, and the only place a change that reached nobody shows
                   up. */}
-              <DetailCard title="Office actions on this pass" icon={<FileText />}>
-                {auditPending ? (
-                  <p className="text-2xs font-medium text-(--color-text-secondary)">loading...</p>
-                ) : auditErrorMessage ? (
-                  <p className="text-2xs font-medium text-(--color-danger-700)">
-                    {auditErrorMessage}
-                  </p>
-                ) : trail.length === 0 ? (
-                  <p className="text-2xs font-medium text-(--color-text-secondary)">
-                    No office action is recorded for this pass in the audit trail.
-                  </p>
-                ) : (
-                  <ul className="space-y-2">
-                    {trail.map((entry) => (
-                      <li
-                        key={entry._id}
-                        className="flex flex-col gap-0.5 border-b border-(--border-color) pb-2 last:border-0 last:pb-0"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <StatusBadge
-                            variant={
-                              entry.action === 'archive'
-                                ? 'danger'
-                                : entry.action === 'visitor_approve'
-                                  ? 'success'
-                                  : 'neutral'
-                            }
-                            label={entry.action.replace(/_/g, ' ')}
-                            size="xs"
-                          />
-                          <span className="text-2xs font-semibold text-(--color-text-primary)">
-                            {entry.userId?.name ?? 'The office'}
-                          </span>
-                          <span className="text-2xs font-medium text-(--color-text-muted)">
-                            {entry.timestamp
-                              ? new Date(entry.timestamp).toLocaleString(
-                                  getActiveRegionalProfile().locale,
-                                  {
-                                    day: '2-digit',
-                                    month: 'short',
-                                    year: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  },
-                                )
-                              : 'no timestamp'}
-                          </span>
-                        </div>
-                        <p className="text-2xs font-medium text-(--color-text-secondary)">
-                          {auditSummary(entry)}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </DetailCard>
+              <RecordAuditCard
+                resource="visitor"
+                resourceId={id}
+                title="Office actions on this pass"
+                emptyMessage="No office action is recorded for this pass in the audit trail."
+              />
 
               {/* The facts of the record. */}
               <DetailCard title="The record" icon={<FileText />}>

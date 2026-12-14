@@ -9,7 +9,6 @@ import {
   Boxes,
   CalendarClock,
   FileText,
-  History,
   MapPin,
   Package,
   Pencil,
@@ -25,6 +24,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { FormPage } from '@/components/ui/FormPage';
 import { Input } from '@/components/ui/Input';
@@ -92,17 +92,6 @@ interface AssetsListBody {
   meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
-/** One entry of the write trail of an asset. */
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { name?: string } | null;
-}
-
 // ── Vocabulary ─────────────────────────────────────────────────────────
 
 const STATUS_OPTIONS = [
@@ -114,7 +103,6 @@ const STATUS_OPTIONS = [
 ];
 
 const ASSET_KEY = (id: string | undefined) => ['assets', id] as const;
-const ASSET_AUDIT_KEY = (id: string | undefined) => ['assets', id, 'audit'] as const;
 // The assets list, the band and this record all live under the same
 // `['assets']` prefix, so one invalidation re-reads every asset view.
 const ASSETS_PREFIX = ['assets'] as const;
@@ -202,48 +190,6 @@ function serviceHealth(
   return { label: formatShortDate(nextServiceDate), variant: 'success' };
 }
 
-/**
- * One line of the write trail of an asset.
- *
- * The audit entry is the proof of what the office did, and the details the
- * server wrote with it are what the office is told.
- */
-const AUDIT_FIELD_LABELS: Record<string, string> = {
-  name: 'name',
-  category: 'category',
-  status: 'state',
-  roomId: 'room',
-  floorId: 'floor',
-  quantity: 'count',
-  lowStockThreshold: 'low stock threshold',
-  lastServicedDate: 'last service date',
-  nextServiceDate: 'next service date',
-  notes: 'notes',
-};
-
-function auditSummary(entry: AuditEntry): string {
-  const details: Record<string, unknown> = entry.details ?? {};
-  if (entry.action === 'create') {
-    const name = typeof details.name === 'string' ? details.name : null;
-    const quantity = typeof details.quantity === 'number' ? details.quantity : null;
-    const held = name ? ` as "${name}"` : '';
-    const count = quantity !== null ? ` with a count of ${quantity}` : '';
-    return `The asset was registered${held}${count}.`;
-  }
-  if (details.retired === true) {
-    return 'The asset was retired. The record stays and the service schedule closes.';
-  }
-  if (Array.isArray(details.updatedFields)) {
-    const fields = details.updatedFields.filter(
-      (field): field is string => typeof field === 'string',
-    );
-    return fields.length > 0
-      ? `Changed ${fields.map((field) => AUDIT_FIELD_LABELS[field] ?? 'details').join(', ')}.`
-      : 'The record was written.';
-  }
-  return 'The record was written.';
-}
-
 export default function AssetDetailPage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
@@ -271,20 +217,6 @@ export default function AssetDetailPage() {
     error: queryError,
   } = useApiQuery<AssetDetail>(ASSET_KEY(id), `assets/${id}`, { enabled: Boolean(id) });
   const queryErrorMessage = errorMessage(queryError);
-
-  /**
-   * The write trail of this asset.
-   *
-   * The audit route filters by the record, so this is the trail of this asset
-   * and not of every asset (apps/api/src/routes/audit.ts:13-52). The office
-   * keeps the entries for 90 days.
-   */
-  const { data: auditTrail, error: auditError } = useApiQuery<AuditEntry[]>(
-    ASSET_AUDIT_KEY(id),
-    `audit-logs?resource=asset&resourceId=${id}&limit=20`,
-    { enabled: Boolean(id) },
-  );
-  const auditErrorMessage = errorMessage(auditError);
 
   /**
    * The register, to show what lives where this asset lives.
@@ -348,7 +280,10 @@ export default function AssetDetailPage() {
 
   const refresh = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: ASSETS_PREFIX });
-  }, [queryClient]);
+    if (id) {
+      await queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('asset', id) });
+    }
+  }, [queryClient, id]);
 
   /**
    * One office write.
@@ -1011,58 +946,12 @@ export default function AssetDetailPage() {
             </p>
           </DetailCard>
 
-          {/* The write trail of this asset: the proof of what the office did to
-              it, and the only place a change that reached nobody shows up. */}
-          <DetailCard
+          <RecordAuditCard
+            resource="asset"
+            resourceId={id}
             title="What the office did to this asset"
-            icon={<History />}
-            action={
-              <span className="text-2xs font-semibold text-(--color-text-muted)">
-                the newest {auditTrail?.length ?? 0} entries
-              </span>
-            }
-          >
-            {auditErrorMessage ? (
-              <p className="text-2xs font-medium text-(--color-danger-700)">
-                The write entries could not be read: {auditErrorMessage}
-              </p>
-            ) : !auditTrail || auditTrail.length === 0 ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">
-                {'No write entry is recorded for this asset.'}
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {auditTrail.map((entry) => (
-                  <li
-                    key={entry._id}
-                    className="flex flex-col gap-0.5 border-b border-(--border-color) pb-2 last:border-0 last:pb-0"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge
-                        variant={
-                          entry.action === 'delete'
-                            ? 'danger'
-                            : entry.action === 'create'
-                              ? 'success'
-                              : 'neutral'
-                        }
-                        label={entry.action.replace(/_/g, ' ')}
-                      />
-                      <span className="text-2xs font-semibold text-(--color-text-primary)">
-                        {entry.userId?.name ?? 'The office'}
-                      </span>
-                      <span className="text-2xs font-medium text-(--color-text-muted)">
-                        {entry.timestamp ? formatDateTime(entry.timestamp) : 'no timestamp'}
-                      </span>
-                    </div>
-                    <p className="text-2xs font-medium text-(--color-text-secondary)">
-                      {auditSummary(entry)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </DetailCard>
+            emptyMessage="No write entry is recorded for this asset."
+          />
         </ContentFrame>
       )}
 

@@ -33,6 +33,7 @@ import { Button } from '@/components/ui/Button';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { TenantStayCalendar, type StayCalendarEvent } from '@/components/ui/TenantStayCalendar';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -270,6 +271,7 @@ export default function GuardianDetailPage() {
       queryClient.invalidateQueries({ queryKey: WARD_INVOICES_KEY }),
       queryClient.invalidateQueries({ queryKey: WARD_CONTACTS_KEY }),
       queryClient.invalidateQueries({ queryKey: ['guardians', 'list'] }),
+      queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('guardian', id) }),
     ]);
   };
 
@@ -850,6 +852,8 @@ export default function GuardianDetailPage() {
               resident&apos;s dues in the portal, it does not pay from the portal.
             </p>
           </DetailCard>
+
+          <RecordAuditCard resource="guardian" resourceId={guardian._id} />
         </div>
       )}
 

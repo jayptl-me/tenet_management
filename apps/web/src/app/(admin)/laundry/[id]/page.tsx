@@ -11,7 +11,6 @@ import {
   Clock,
   User,
   Home,
-  FileText,
   Pencil,
   BedDouble,
   Building2,
@@ -31,6 +30,7 @@ import { Button } from '@/components/ui/Button';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { ContentFrame } from '@/components/ui/ContentFrame';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -73,17 +73,6 @@ interface NotificationBody {
   success: boolean;
   data: INotification[];
   meta: { total: number };
-}
-
-/** One entry of the write trail of a slot. */
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { name?: string } | null;
 }
 
 // ── The rules the office holds ─────────────────────────────────────────
@@ -191,33 +180,9 @@ async function serverMessage(err: unknown): Promise<string> {
   return (await parseApiError(err)).message;
 }
 
-/** One line of the write trail of a slot. */
-function auditSummary(entry: AuditEntry): string {
-  const details = entry.details ?? {};
-  const status = typeof details.status === 'string' ? details.status : null;
-  const day = typeof details.slotDate === 'string' ? details.slotDate : null;
-  const time = typeof details.slotTime === 'string' ? details.slotTime : null;
-  const when = day && time ? ` on ${day} at ${time}` : day ? ` on ${day}` : '';
-  if (entry.action === 'create') {
-    return `The slot was booked${when}. The record landed with the status booked and the resident was not told.`;
-  }
-  if (entry.action === 'delete') {
-    return `The slot${when ? ` of ${day} at ${time}` : ''} was removed from the records for good.`;
-  }
-  if (status === 'cancelled') {
-    const by = typeof details.cancelledBy === 'string' ? details.cancelledBy : 'the office';
-    return `The slot was given up${when} by ${by}. The resident was not told.`;
-  }
-  if (status) {
-    return `The slot was written${when} and its status set to ${status}.`;
-  }
-  return `The slot${when ? ` of ${day} at ${time}` : ''} was written.`;
-}
-
 const LAUNDRY_SLOT_KEY = (id: string) => ['laundry-slots', id] as const;
 const LAUNDRY_DAY_KEY = (day: string) => ['laundry-slots', 'day', day] as const;
 const LAUNDRY_TOLD_KEY = (id: string) => ['laundry-slots', 'told', id] as const;
-const LAUNDRY_AUDIT_KEY = (id: string) => ['laundry-slots', id, 'audit'] as const;
 
 export default function LaundryDetailPage() {
   const params = useParams();
@@ -267,24 +232,6 @@ export default function LaundryDetailPage() {
     { enabled: Boolean(id) },
   );
 
-  /**
-   * The write trail of this slot.
-   *
-   * The audit route filters by the record, so this is the trail of this slot
-   * and not of every slot (apps/api/src/routes/audit.ts:13-52). The office
-   * keeps the entries for 90 days.
-   */
-  const {
-    data: auditTrail,
-    isPending: auditPending,
-    error: auditError,
-  } = useApiQuery<AuditEntry[]>(
-    LAUNDRY_AUDIT_KEY(id),
-    `audit-logs?resource=laundry_slot&resourceId=${id}&limit=20`,
-    { enabled: Boolean(id) },
-  );
-  const auditErrorMessage = errorMessage(auditError);
-
   const queue = useMemo(
     () => (dayBody?.data ?? []).filter((row) => row.slotTime === slot?.slotTime),
     [dayBody, slot],
@@ -304,6 +251,7 @@ export default function LaundryDetailPage() {
     // The slot, the queue of its day, the message and the write trail all
     // hang off the same prefix, so one invalidation re-reads the lot.
     queryClient.invalidateQueries({ queryKey: ['laundry-slots'] });
+    queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('laundry_slot', id) });
   };
 
   /**
@@ -701,62 +649,12 @@ export default function LaundryDetailPage() {
             </p>
           </DetailCard>
 
-          {/* The write trail of this slot: the proof of what the office did to
-              it, and the only place a change that reached nobody shows up. */}
-          <DetailCard
+          <RecordAuditCard
+            resource="laundry_slot"
+            resourceId={id}
             title="What the office did to this slot"
-            icon={<FileText />}
-            action={
-              <span className="text-2xs font-semibold text-(--color-text-muted)">
-                the newest {auditTrail?.length ?? 0} entries
-              </span>
-            }
-          >
-            {auditPending ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">
-                Loading the write trail...
-              </p>
-            ) : auditErrorMessage ? (
-              <p className="text-2xs font-semibold text-(--color-danger-700)">
-                {auditErrorMessage}
-              </p>
-            ) : !auditTrail || auditTrail.length === 0 ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">
-                No write entry is recorded for this slot.
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {auditTrail.map((entry) => (
-                  <li
-                    key={entry._id}
-                    className="flex flex-col gap-0.5 border-b border-(--border-color) pb-2 last:border-0 last:pb-0"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge
-                        variant={
-                          entry.action === 'delete'
-                            ? 'danger'
-                            : entry.action === 'create'
-                              ? 'success'
-                              : 'neutral'
-                        }
-                        label={entry.action.replace(/_/g, ' ')}
-                      />
-                      <span className="text-2xs font-semibold text-(--color-text-primary)">
-                        {entry.userId?.name ?? 'The office'}
-                      </span>
-                      <span className="text-2xs font-medium text-(--color-text-muted)">
-                        {formatStamp(entry.timestamp)}
-                      </span>
-                    </div>
-                    <p className="text-2xs font-medium text-(--color-text-secondary)">
-                      {auditSummary(entry)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </DetailCard>
+            emptyMessage="No write entry is recorded for this slot."
+          />
 
           {/* The truth about the write the office wants to make. */}
           <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-muted)">

@@ -14,7 +14,6 @@ import {
   Check,
   MessageSquare,
   Bell,
-  UtensilsCrossed,
   Info,
   TriangleAlert,
 } from 'lucide-react';
@@ -27,6 +26,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { ContentFrame } from '@/components/ui/ContentFrame';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { StarRating } from '@/components/ui/StarRating';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 
@@ -55,17 +55,6 @@ interface MealFeedbackDetail {
       floor?: { _id?: string; label?: string } | null;
     } | null;
   } | null;
-}
-
-/** One entry of the write trail of this rating. */
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { name?: string } | null;
 }
 
 const MEAL_LABELS: Record<string, string> = {
@@ -127,42 +116,7 @@ function residentMessage(mealType: string, day: string, next: 'acknowledged' | '
     : `We have read your feedback about the ${mealType} on ${writtenDay}.`;
 }
 
-/**
- * One line of the write trail of a rating.
- *
- * The audit entry is the proof of what the office did, and the details the
- * server wrote with it are what the office is told.
- */
-function auditSummary(entry: AuditEntry): string {
-  const details = entry.details ?? {};
-  if (entry.action === 'create') {
-    const rating = typeof details.rating === 'number' ? details.rating : null;
-    return `The office recorded this rating on the resident's behalf${
-      rating !== null ? `, with ${rating} of 5 stars` : ''
-    }. The office wrote a create entry in the audit log.`;
-  }
-  if (entry.action === 'archive' || entry.action === 'delete') {
-    return 'The rating was archived. It stays on file with the day, the meal and the rating.';
-  }
-
-  const moved: string[] = [];
-  if (typeof details.status === 'string') moved.push(`the status became ${details.status}`);
-  if (typeof details.rating === 'number') moved.push(`the rating became ${details.rating}`);
-  if (typeof details.mealType === 'string') moved.push(`the meal became ${details.mealType}`);
-  if (Array.isArray(details.categories)) {
-    const cats = details.categories.filter((entryValue): entryValue is string => {
-      return typeof entryValue === 'string';
-    });
-    moved.push(`the categories became ${cats.join(', ')}`);
-  }
-  if (typeof details.comment === 'string') moved.push('the comment was rewritten');
-  return moved.length > 0
-    ? `The office wrote this rating: ${moved.join(', ')}.`
-    : 'The office wrote this rating.';
-}
-
 const MEAL_KEY = (id: string) => ['meals', id] as const;
-const MEAL_AUDIT_KEY = (id: string) => ['meals', id, 'audit'] as const;
 
 export default function MealFeedbackDetailPage() {
   const params = useParams();
@@ -188,24 +142,6 @@ export default function MealFeedbackDetailPage() {
   const feedback = rawFeedback && !Array.isArray(rawFeedback) ? rawFeedback : null;
 
   /**
-   * The write trail of this rating.
-   *
-   * The audit route filters by the record, so this is the trail of this rating
-   * and not of every rating (apps/api/src/routes/audit.ts:19-20). The office
-   * keeps the entries for 90 days.
-   */
-  const {
-    data: auditTrail,
-    isPending: auditPending,
-    error: auditError,
-  } = useApiQuery<AuditEntry[]>(
-    MEAL_AUDIT_KEY(id),
-    `audit-logs?resource=meal_feedback&resourceId=${id}&limit=20`,
-    { enabled: Boolean(id) },
-  );
-  const auditErrorMessage = errorMessage(auditError);
-
-  /**
    * Answer the rating from where it stands.
    *
    * The office writes the new status, writes an update entry in the audit log
@@ -224,7 +160,7 @@ export default function MealFeedbackDetailPage() {
         .put(`meals/${id}`, { json: { status: next } })
         .json<{ success: boolean; data: MealFeedbackDetail }>();
       await queryClient.invalidateQueries({ queryKey: MEAL_KEY(id) });
-      await queryClient.invalidateQueries({ queryKey: MEAL_AUDIT_KEY(id) });
+      await queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('meal_feedback', id) });
       const committed = res.data?.status ?? 'unknown';
       const message = residentMessage(
         feedback?.mealType ?? 'meal',
@@ -468,67 +404,12 @@ export default function MealFeedbackDetailPage() {
             )}
           </DetailCard>
 
-          {/* What the office did. The write trail of this record, and the only
-              place a change that reached nobody shows up. */}
-          <DetailCard
+          <RecordAuditCard
+            resource="meal_feedback"
+            resourceId={id}
             title="What the office did to this rating"
-            icon={<UtensilsCrossed />}
-            action={
-              <span className="text-2xs font-semibold text-(--color-text-muted)">
-                the newest {auditTrail?.length ?? 0} entries
-              </span>
-            }
-          >
-            {auditPending ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The office is reading the write trail...
-              </p>
-            ) : auditErrorMessage ? (
-              <p className="text-2xs font-semibold text-(--color-danger-700)">
-                {auditErrorMessage}
-              </p>
-            ) : !auditTrail || auditTrail.length === 0 ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The office holds no write entry for this rating in the entries it keeps (the entries
-                expire after 90 days). A rating the resident left in the portal writes no entry at
-                all, so the trail starts with the office&apos;s first write.
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {auditTrail.map((entry) => (
-                  <li
-                    key={entry._id}
-                    className="flex flex-col gap-0.5 border-b border-(--border-color) pb-2 last:border-0 last:pb-0"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge
-                        variant={
-                          entry.action === 'archive' || entry.action === 'delete'
-                            ? 'danger'
-                            : entry.action === 'create'
-                              ? 'success'
-                              : 'neutral'
-                        }
-                        label={
-                          entry.action === 'delete' ? 'archive' : entry.action.replace(/_/g, ' ')
-                        }
-                        size="xs"
-                      />
-                      <span className="text-2xs font-semibold text-(--color-text-primary)">
-                        {entry.userId?.name ?? 'The office'}
-                      </span>
-                      <span className="text-2xs font-medium text-(--color-text-muted)">
-                        {formatStamp(entry.timestamp)}
-                      </span>
-                    </div>
-                    <p className="text-2xs font-medium text-(--color-text-secondary)">
-                      {auditSummary(entry)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </DetailCard>
+            emptyMessage="No write entry is recorded for this rating yet."
+          />
 
           {/* The next step, and the truth about what it commits. */}
           <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-muted)">

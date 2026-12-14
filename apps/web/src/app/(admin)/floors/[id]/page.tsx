@@ -10,8 +10,6 @@ import {
   BedDouble,
   Building2,
   DoorOpen,
-  History,
-  Info,
   Pencil,
   Plus,
   ShieldCheck,
@@ -33,6 +31,7 @@ import { FloorServiceGrid } from '@/components/ui/FloorServiceGrid';
 import { FormPage } from '@/components/ui/FormPage';
 import { OccupancyBar } from '@/components/ui/BedMiniGrid';
 import { PageBand } from '@/components/ui/PageBand';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
@@ -112,17 +111,6 @@ interface MachineListing {
   status: string;
 }
 
-/** One entry of the write trail of a floor. */
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { name?: string } | null;
-}
-
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function fmtMoney(n: number): string {
@@ -150,58 +138,15 @@ function serviceLabel(key: string, label?: string): string {
   return label !== undefined && label.trim() !== '' ? label : amenityLabel(key);
 }
 
-/**
- * One line of the write trail of a floor.
- *
- * The audit entry is the proof of what the office did. The details the office
- * wrote with it are what the office is told.
- */
-const FLOOR_FIELD_LABELS: Record<string, string> = {
-  label: 'label',
-  floorNumber: 'level',
-  totalRooms: 'room count',
-};
-
-function auditSummary(entry: AuditEntry): string {
-  const details = entry.details ?? {};
-  if (entry.action === 'create') {
-    const level = typeof details.floorNumber === 'number' ? details.floorNumber : null;
-    const rooms = typeof details.totalRooms === 'number' ? details.totalRooms : null;
-    return `The floor was created${level !== null ? ` as level ${level}` : ''}${
-      rooms !== null ? ` with a room count of ${rooms}` : ''
-    }. Service tracking was set up for the floor.`;
-  }
-  if (entry.action === 'update') {
-    const fields = Array.isArray(details.updatedFields) ? details.updatedFields : [];
-    const reseeded = details.reseededServices === true;
-    if (reseeded) {
-      const touched = typeof details.floorsTouched === 'number' ? details.floorsTouched : 0;
-      const created = typeof details.rowsCreated === 'number' ? details.rowsCreated : 0;
-      return `Missing service rows were added across the building: ${created} row(s) across ${touched} floor(s). This entry is written against every floor.`;
-    }
-    return `The floor was updated${
-      fields.length > 0
-        ? `: changed ${fields.map((field) => FLOOR_FIELD_LABELS[String(field)] ?? 'details').join(', ')}`
-        : ''
-    }. Room counts were refreshed.`;
-  }
-  if (entry.action === 'archive' || entry.action === 'delete') {
-    return 'The floor was archived. It stays on file with its service history.';
-  }
-  return `A ${entry.action} entry was written for this floor.`;
-}
-
 const FLOOR_KEY = (id: string) => ['floors', id] as const;
 const FLOOR_ROOMS_KEY = (id: string) => ['floors', id, 'rooms'] as const;
 const FLOOR_SERVICES_KEY = (id: string) => ['floors', id, 'services'] as const;
-const FLOOR_AUDIT_KEY = (id: string) => ['floors', id, 'audit'] as const;
 const MACHINES_KEY = (id: string) => ['washing-machines', 'by-floor', id] as const;
 const APP_CONFIG_KEY = ['app-config'] as const;
 
 /** A stable empty fallback, so the memos that read it do not churn. */
 const EMPTY_ROOMS: FloorRoom[] = [];
 const EMPTY_SERVICES: FloorServiceRow[] = [];
-const EMPTY_AUDIT: AuditEntry[] = [];
 const EMPTY_MACHINES: MachineListing[] = [];
 
 export default function FloorDetailPage() {
@@ -252,17 +197,6 @@ export default function FloorDetailPage() {
   );
   const servicesErrorMessage = errorMessage(servicesError);
 
-  const {
-    data: auditEntries,
-    isPending: auditPending,
-    error: auditError,
-  } = useApiQuery<AuditEntry[]>(
-    FLOOR_AUDIT_KEY(id),
-    `audit-logs?resource=floor&resourceId=${encodeURIComponent(id)}&limit=20`,
-    { enabled: Boolean(id) },
-  );
-  const auditErrorMessage = errorMessage(auditError);
-
   const { data: machines } = useApiQuery<MachineListing[]>(
     MACHINES_KEY(id),
     `washing-machines?floorId=${encodeURIComponent(id)}`,
@@ -273,7 +207,6 @@ export default function FloorDetailPage() {
 
   const rooms = roomsData?.rooms ?? EMPTY_ROOMS;
   const services = servicesData?.services ?? EMPTY_SERVICES;
-  const audit = auditEntries ?? EMPTY_AUDIT;
   const machineList = machines ?? EMPTY_MACHINES;
 
   const queryErrorMessage = errorMessage(queryError);
@@ -282,7 +215,7 @@ export default function FloorDetailPage() {
     void queryClient.invalidateQueries({ queryKey: FLOOR_KEY(id) });
     void queryClient.invalidateQueries({ queryKey: FLOOR_ROOMS_KEY(id) });
     void queryClient.invalidateQueries({ queryKey: FLOOR_SERVICES_KEY(id) });
-    void queryClient.invalidateQueries({ queryKey: FLOOR_AUDIT_KEY(id) });
+    void queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('floor', id) });
     void queryClient.invalidateQueries({ queryKey: ['floors', 'overview'] });
     void queryClient.invalidateQueries({ queryKey: MACHINES_KEY(id) });
   }, [queryClient, id]);
@@ -833,61 +766,13 @@ export default function FloorDetailPage() {
               )}
             </DetailCard>
 
-            {/* The write trail: the proof of what the office did to this floor. */}
-            <DetailCard
+            <RecordAuditCard
+              resource="floor"
+              resourceId={id}
               title="The write trail"
-              icon={<History />}
-              action={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    router.push(`/audit-logs?resource=floor&resourceId=${encodeURIComponent(id)}`)
-                  }
-                >
-                  Open the audit log
-                </Button>
-              }
-            >
-              {auditPending ? (
-                <p className="text-sm font-semibold text-(--color-text-muted)">loading...</p>
-              ) : auditErrorMessage ? (
-                <p className="text-sm font-semibold text-(--color-danger-700)">
-                  {auditErrorMessage}
-                </p>
-              ) : audit.length === 0 ? (
-                <p className="text-sm font-semibold text-(--color-text-muted)">
-                  No entry exists for this floor yet. Every floor write creates one.
-                </p>
-              ) : (
-                <ol className="space-y-2.5">
-                  {audit.map((entry) => (
-                    <li
-                      key={entry._id}
-                      className="rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) px-3.5 py-3"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-xs font-bold text-(--color-text-primary)">
-                          {entry.action}
-                        </span>
-                        <span className="text-2xs font-medium text-(--color-text-muted)">
-                          {formatDate(entry.timestamp)}
-                          {entry.userId?.name ? ` · ${entry.userId.name}` : ''}
-                        </span>
-                      </div>
-                      <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                        {auditSummary(entry)}
-                      </p>
-                    </li>
-                  ))}
-                </ol>
-              )}
-              <p className="text-2xs mt-3 flex items-start gap-1.5 font-medium text-(--color-text-muted)">
-                <Info className="mt-0.5 h-3 w-3 shrink-0" />
-                The trail holds entries about this floor. Service changes appear on the service
-                board, and room retirements appear on the room record.
-              </p>
-            </DetailCard>
+              emptyMessage="No entry exists for this floor yet. Every floor write creates one."
+              footnote="The trail holds entries about this floor. Service changes appear on the service board, and room retirements appear on the room record."
+            />
 
             <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-muted)">
               <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0" />

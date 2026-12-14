@@ -22,7 +22,6 @@ import {
   MapPin,
   Phone,
   Mail,
-  History,
   ExternalLink,
   Zap,
   Ban,
@@ -38,8 +37,8 @@ import { Button } from '@/components/ui/Button';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusStepper } from '@/components/ui/StatusStepper';
-import { Timeline } from '@/components/ui/Timeline';
 import { StatCard } from '@/components/ui/StatCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
 import { FormPage } from '@/components/ui/FormPage';
 import { ContentFrame } from '@/components/ui/ContentFrame';
@@ -163,16 +162,6 @@ interface TenantDues {
   }>;
 }
 
-/** One audit entry of the invoice (GET /audit-logs). */
-interface AuditEvent {
-  _id?: string;
-  id?: string;
-  action: string;
-  resourceId?: string;
-  timestamp?: string;
-  details?: Record<string, unknown>;
-}
-
 /**
  * A money number the office may not have reported.
  *
@@ -229,37 +218,7 @@ function daysUntilDue(dueDate: string): number {
   return Math.ceil((new Date(dueDate).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
 }
 
-/** The title of an audit entry, in the language of the office. */
-function auditTitle(event: AuditEvent): string {
-  switch (event.action) {
-    case 'create':
-      return 'Invoice issued';
-    case 'update':
-      return 'Invoice updated';
-    case 'delete':
-      return 'Invoice deleted';
-    case 'export':
-      return 'Invoice exported';
-    default:
-      return event.action.replace(/_/g, ' ');
-  }
-}
-
-/** The detail of an audit entry, read from what the office wrote. */
-function auditDescription(event: AuditEvent): string | undefined {
-  const details = event.details;
-  if (!details) return undefined;
-  const parts: string[] = [];
-  if (typeof details.status === 'string') parts.push(`status ${details.status}`);
-  if (typeof details.totalAmount === 'number') parts.push(formatCurrency(details.totalAmount));
-  if (typeof details.month === 'string') parts.push(details.month);
-  if (typeof details.invoiceNumber === 'string') parts.push(details.invoiceNumber);
-  return parts.length > 0 ? parts.join(' · ') : undefined;
-}
-
 const INVOICE_KEY = (id: string) => ['invoices', id] as const;
-
-const INVOICE_EVENTS_KEY = (id: string) => ['invoices', id, 'audit-logs'] as const;
 
 const INVOICES_PREFIX = ['invoices'] as const;
 
@@ -357,26 +316,13 @@ export default function InvoiceDetailPage() {
   );
 
   /**
-   * The trail of this invoice.
-   *
-   * The audit route cannot filter by record id, so the newest invoice entries
-   * are read and the ones of this invoice are picked out here. The card says
-   * so, because a trail that is silently incomplete is a lie.
-   */
-  const { data: auditRows = [] } = useApiQuery<AuditEvent[]>(
-    INVOICE_EVENTS_KEY(params.id),
-    `audit-logs?resource=invoice&limit=100`,
-  );
-  const events = auditRows.filter((event) => event.resourceId === params.id);
-
-  /**
    * Re-read the invoice and everything that hangs off it, so the page renders
    * the office state instead of a locally asserted outcome.
    */
   const refreshAfterMutation = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: INVOICE_KEY(params.id) }),
-      queryClient.invalidateQueries({ queryKey: INVOICE_EVENTS_KEY(params.id) }),
+      queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('invoice', params.id) }),
       queryClient.invalidateQueries({ queryKey: INVOICES_PREFIX }),
       queryClient.invalidateQueries({ queryKey: PAYMENTS_SUMMARY_PREFIX }),
       ...(tenantId ? [queryClient.invalidateQueries({ queryKey: TENANT_DUES_KEY(tenantId) })] : []),
@@ -1162,34 +1108,11 @@ export default function InvoiceDetailPage() {
               </DetailCard>
             )}
 
-            {/* The trail of the record. The audit route cannot filter by
-                record, so the card says what it holds. */}
-            <DetailCard title="Activity" icon={<History />}>
-              {events.length > 0 ? (
-                <Timeline
-                  events={events.map((event, index) => ({
-                    id: event.id ?? event._id ?? `audit-${index}`,
-                    date: event.timestamp ?? '',
-                    title: auditTitle(event),
-                    description: auditDescription(event),
-                    status:
-                      event.action === 'create'
-                        ? ('success' as const)
-                        : event.action === 'delete'
-                          ? ('danger' as const)
-                          : ('info' as const),
-                  }))}
-                />
-              ) : (
-                <p className="text-xs font-medium text-(--color-text-muted)">
-                  No audit entry for this invoice in the newest invoice entries the office keeps.
-                </p>
-              )}
-              <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-                The audit route cannot filter by record, so this is the trail of this invoice inside
-                the newest 100 invoice entries.
-              </p>
-            </DetailCard>
+            <RecordAuditCard
+              resource="invoice"
+              resourceId={params.id}
+              emptyMessage="No audit entries recorded for this invoice yet."
+            />
           </ContentFrame>
 
           {invoice.updatedAt && (

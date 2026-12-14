@@ -31,6 +31,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { ContentFrame } from '@/components/ui/ContentFrame';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
@@ -287,6 +288,7 @@ export default function ElectricityBillDetailPage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: BILL_KEY(params.id) }),
       queryClient.invalidateQueries({ queryKey: ELECTRICITY_PREFIX }),
+      queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('electricity', params.id) }),
     ]);
   };
 
@@ -1010,6 +1012,8 @@ export default function ElectricityBillDetailPage() {
                 <p className="text-sm text-(--color-text-primary)">{bill.notes}</p>
               </DetailCard>
             )}
+
+            <RecordAuditCard resource="electricity" resourceId={bill._id} />
           </ContentFrame>
         </div>
       )}

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard } from '@/components/ui/RecordAuditCard';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
 import { floorLabel, roomLabel, tenantLabel } from '@/lib/resource-select-presets';
 import { toast } from '@/components/ui/Toast';
@@ -273,6 +274,8 @@ export default function NoticeDetailPage() {
               </Button>
             </div>
           </DetailCard>
+
+          <RecordAuditCard resource="notice" resourceId={notice._id} />
         </div>
       )}
     </FormPage>
