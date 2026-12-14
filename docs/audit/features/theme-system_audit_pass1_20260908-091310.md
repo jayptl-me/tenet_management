@@ -110,7 +110,7 @@ theme-system (preset token coverage, dead token references, custom preset, Appea
 | Custom preset base (teal, light+dark) + import wiring                              | themes/custom.css, app/globals.css                | WORKING |
 | Dead token refs replaced with semantic tokens                                      | audit-logs/payments/floors pages, Select.tsx      | WORKING |
 | Instant-apply + swatches + real preview + stale-state + real scale                 | components/admin/AppearanceTab.tsx                | WORKING |
-| Codebase index preset list                                                         | .sixthrules + .claude mirrors                     | WORKING |
+| Codebase index preset list                                                         | legacy workflow index (removed)                   | WORKING |
 
 Verification: bun run lint clean; bun run typecheck clean across types/web/api; no tests executed; no emojis; portal boundaries respected.
 
@@ -132,4 +132,4 @@ Verification: bun run lint clean; bun run typecheck clean across types/web/api; 
 | Custom preset base (teal, light+dark) + import wiring                              | FIXED - WORKING - themes/custom.css, app/globals.css                |
 | Dead token refs replaced with semantic tokens                                      | FIXED - WORKING - audit-logs/payments/floors pages, Select.tsx      |
 | Instant-apply + swatches + real preview + stale-state + real scale                 | FIXED - WORKING - components/admin/AppearanceTab.tsx                |
-| Codebase index preset list                                                         | FIXED - WORKING - .sixthrules + .claude mirrors                     |
+| Codebase index preset list                                                         | FIXED - WORKING - legacy workflow index (removed)                   |

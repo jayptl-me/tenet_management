@@ -6,7 +6,7 @@ ASCII only. No emojis. Code is truth; re-verify against the repository before im
 
 | Document                                         | Purpose                                                            |
 | ------------------------------------------------ | ------------------------------------------------------------------ |
-| [../AGENTS.md](../AGENTS.md)                     | Root steering: commands, architecture, portal boundaries           |
+| [../README.md](../README.md)                     | Root onboarding: prerequisites, env setup, local dev commands      |
 | [AGENT_CONTEXT.md](AGENT_CONTEXT.md)             | Full future-agent context load (product split, paths, gates)       |
 | [PORTAL_CONNECTIVITY.md](PORTAL_CONNECTIVITY.md) | Admin vs Flutter Web/iOS/Android connectivity, CORS, auth, API map |
 | [audit/README.md](audit/README.md)               | Live gap matrix / remediation backlog                              |
@@ -34,18 +34,16 @@ ASCII only. No emojis. Code is truth; re-verify against the repository before im
 | -------------------------------------------------------------- | -------------------------------------------- |
 | [THEMING_ARCHITECTURE.md](THEMING_ARCHITECTURE.md)             | Admin theme tokens (Next.js)                 |
 | [TENANT_LIFECYCLE_UX_DESIGN.md](TENANT_LIFECYCLE_UX_DESIGN.md) | UX design notes (may predate Flutter portal) |
-| [CREDENTIALS.md](CREDENTIALS.md)                               | Local seed credentials (if present)          |
+| [../apps/api/.env.example](../apps/api/.env.example)           | API environment template (safe placeholders) |
+| [../apps/web/.env.example](../apps/web/.env.example)           | Admin web environment template               |
 
-## Workflow engines
+## Verification and gates
 
-`.sixthrules/workflows/` (and `.claude/rules/` mirrors):
+All static audits, builds, and tests are registered in [../scripts/verify.ts](../scripts/verify.ts):
 
-- master.md
-- codebase-index.md
-- monorepo-boundaries.md
-- automation-loop.md
-- deployment-verification.md
-- database-schema-protocol.md
+- `bun run verify:fast` -- typecheck, lint, format check, and static audits (including `bun run check:onboarding` and `bun run check:verify-parity`)
+- `bun run verify:ci` -- full non-E2E CI gate suite
+- `bun run test` -- unit tests across `@pg/api` and `@pg/web`
 
 ## Product split reminder
 

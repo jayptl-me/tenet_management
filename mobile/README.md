@@ -66,12 +66,12 @@ See `apps/api/src/lib/cors-origins.ts` and monorepo `apps/api/.env.example`.
 
 ## Roles & routes
 
-| Role (JWT)            | Shell          | Main routes                                                                  |
-| --------------------- | -------------- | ---------------------------------------------------------------------------- |
-| `tenant`              | Tenant shell   | `/tenant`, invoices, payments, visitors, complaints, meals, laundry, notices |
-| `guardian`            | Guardian shell | `/guardian` (ward), `/guardian/attendance`                                   |
-| tenant → visitor desk | Visitor portal | `/visitor`, `/visitor/register`, `/visitor/status`                           |
-| `admin`               | **Rejected**   | Use `apps/web` admin login                                                   |
+| Role (JWT)             | Shell          | Main routes                                                                  |
+| ---------------------- | -------------- | ---------------------------------------------------------------------------- |
+| `tenant`               | Tenant shell   | `/tenant`, invoices, payments, visitors, complaints, meals, laundry, notices |
+| `guardian`             | Guardian shell | `/guardian` (ward), `/guardian/attendance`                                   |
+| tenant -> visitor desk | Visitor portal | `/visitor`, `/visitor/register`, `/visitor/status`                           |
+| `admin`                | **Rejected**   | Use `apps/web` admin login                                                   |
 
 ## Architecture
 
@@ -116,7 +116,7 @@ lib/
 
 ## Seed credentials
 
-Use sample tenants/guardians from `bun run seed:sample` (see `docs/CREDENTIALS.md` if present).
+Use sample tenants/guardians created by `bun run seed:sample` (see `apps/api/src/scripts/seed.ts` for local development defaults).
 
 ## Notes
 

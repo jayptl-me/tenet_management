@@ -60,4 +60,4 @@ ServiceStatus (per floor) | ElectricityBill | DailyMenu | Asset | Enquiry | Noti
 | [docs/audit/](../audit/README.md)                          | Gap matrix                            |
 | [docs/THEMING_ARCHITECTURE.md](../THEMING_ARCHITECTURE.md) | Admin theme tokens                    |
 | [PRODUCT.md](../../PRODUCT.md)                             | Product principles                    |
-| [AGENTS.md](../../AGENTS.md)                               | Build commands and conventions        |
+| [README.md](../../README.md)                               | Onboarding, setup, and commands       |

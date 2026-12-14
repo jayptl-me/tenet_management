@@ -2,7 +2,7 @@
 
 Updated **2026-07-16** after full FE page-by-page re-audit + worktree reconcile. Historical Batches A-E closed all **P0** integrity items. Remaining work is **open P1/P2** from [LIVE_GAP_INVENTORY.md](./LIVE_GAP_INVENTORY.md) queues A-E.
 
-**Always load:** [AGENTS.md](../../AGENTS.md), [docs/AGENT_CONTEXT.md](../AGENT_CONTEXT.md), [LIVE_GAP_INVENTORY.md](./LIVE_GAP_INVENTORY.md), matching `docs/audit/features/<module>.md`.
+**Always load:** [README.md](../../README.md), [docs/AGENT_CONTEXT.md](../AGENT_CONTEXT.md), [LIVE_GAP_INVENTORY.md](./LIVE_GAP_INVENTORY.md), matching `docs/audit/features/<module>.md`.
 
 **Theme priority:** Admin UI work targets **`saas`** preset + CSS tokens + shared Form/DataTable components. No emojis. Portal UI only in `mobile/`.
 

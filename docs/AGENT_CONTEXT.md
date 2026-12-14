@@ -1,6 +1,6 @@
 # Agent Context -- Permanent Reference
 
-> Load this file (and [AGENTS.md](../AGENTS.md)) at the start of multi-step work.
+> Load this file (and [README.md](../README.md)) at the start of multi-step work.
 > Code is truth. Specs and audits can lag; re-verify against source before implementing.
 > **No emojis** in code, commits, comments, or documentation.
 
@@ -45,30 +45,58 @@
 
 ## 2. Where to look first
 
-| Need                              | Open                                                                                            |
-| --------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Build commands, conventions       | [AGENTS.md](../AGENTS.md)                                                                       |
-| Connectivity, CORS, auth, API map | [PORTAL_CONNECTIVITY.md](PORTAL_CONNECTIVITY.md)                                                |
-| Live gap backlog                  | [audit/README.md](audit/README.md), [audit/LIVE_GAP_INVENTORY.md](audit/LIVE_GAP_INVENTORY.md)  |
-| File map                          | [.sixthrules/workflows/codebase-index.md](../.sixthrules/workflows/codebase-index.md)           |
-| Package boundaries                | [.sixthrules/workflows/monorepo-boundaries.md](../.sixthrules/workflows/monorepo-boundaries.md) |
-| Domain entities                   | [specs/README.md](specs/README.md)                                                              |
-| Flutter setup                     | [mobile/README.md](../mobile/README.md)                                                         |
-| Deploy / env                      | [deployment-verification](../.sixthrules/workflows/deployment-verification.md), `render.yaml`   |
+| Need                              | Open                                                                                           |
+| --------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Onboarding, prerequisites, env    | [README.md](../README.md)                                                                      |
+| Connectivity, CORS, auth, API map | [PORTAL_CONNECTIVITY.md](PORTAL_CONNECTIVITY.md)                                               |
+| Live gap backlog                  | [audit/README.md](audit/README.md), [audit/LIVE_GAP_INVENTORY.md](audit/LIVE_GAP_INVENTORY.md) |
+| Domain entities                   | [specs/README.md](specs/README.md)                                                             |
+| Flutter setup                     | [mobile/README.md](../mobile/README.md)                                                        |
+| Verification manifest             | [scripts/verify.ts](../scripts/verify.ts)                                                      |
+| Deploy / env                      | [render.yaml](../render.yaml), `apps/api/.env.example`, `apps/web/.env.example`                |
 
 ---
 
 ## 3. Commands
 
-### API + admin web (Bun)
+### Root workspace scripts (Bun)
 
-```bash
-bun run dev              # API + Next admin
-bun run typecheck
-bun run lint
-bun run test             # API unit tests
-bun run seed:sample
-```
+All 32 root scripts from `package.json`:
+
+| Script                          | Purpose                                                                                  |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| `bun run dev`                   | Start `apps/api` and `apps/web` dev servers in parallel                                  |
+| `bun run build`                 | Build all JS workspaces (`bun --filter '*' build`)                                       |
+| `bun run lint`                  | Run workspace `oxlint --deny-warnings`                                                   |
+| `bun run typecheck`             | Typecheck all JS workspaces (`bun --filter '*' typecheck`)                               |
+| `bun run test`                  | Run unit tests across both `@pg/api` and `@pg/web` (alias for `bun run test:unit`)       |
+| `bun run test:unit`             | Run `@pg/api` Vitest unit tests followed by `@pg/web` Bun unit tests                     |
+| `bun run test:e2e`              | Run `@pg/web` Playwright end-to-end suite                                                |
+| `bun run clean`                 | Remove build outputs across all JS workspaces                                            |
+| `bun run format`                | Format repository files in place with Prettier                                           |
+| `bun run format:check`          | Check repository formatting with Prettier                                                |
+| `bun run check:contracts`       | Verify module contracts against live API routes and admin pages                          |
+| `bun run check:layout`          | Audit admin layout frame consistency                                                     |
+| `bun run check:type-scale`      | Audit admin type scale tokens and minimum font size floor                                |
+| `bun run check:copy`            | Audit product copy rules across admin screens                                            |
+| `bun run gen:lifecycle`         | Regenerate Dart lifecycle statuses from `packages/types/src/lifecycle.json`              |
+| `bun run check:lifecycle`       | Verify generated Dart lifecycle matches `packages/types/src/lifecycle.json`              |
+| `bun run seed`                  | Seed base admin account and default config in `@pg/api`                                  |
+| `bun run seed:sample`           | Seed sample rooms, tenants, guardians, and operational records in `@pg/api`              |
+| `bun run seed:dashboard`        | Seed dashboard telemetry data in `@pg/api`                                               |
+| `bun run seo`                   | Generate SEO assets (`scripts/generate-seo-files.ts`)                                    |
+| `bun run mobile:setup`          | Fetch Flutter packages (`cd mobile && flutter pub get`)                                  |
+| `bun run check:archive-actions` | Verify archive-only screens use Archive copy rather than delete                          |
+| `bun run check:theme-tokens`    | Audit admin theme CSS token parity                                                       |
+| `bun run check:regex-escape`    | Verify API search routes escape user regex inputs via `buildSearchRegex`                 |
+| `bun run check:onboarding`      | Audit active doc links, API/web `.env.example` templates, and root script documentation  |
+| `bun run check:verify-parity`   | Verify `scripts/verify.ts`, `scripts/grade.sh`, and `.github/workflows/ci.yml` alignment |
+| `bun run audit:visual`          | Run visual capture/audit CLI (`scripts/audit/cli.mjs`)                                   |
+| `bun run verify`                | Run shared verification runner (`scripts/verify.ts`, defaults to `--ci`)                 |
+| `bun run verify:fast`           | Run fast static gates (typecheck, lint, format, and all static audits)                   |
+| `bun run verify:ci`             | Run every non-E2E CI gate locally                                                        |
+| `bun run grade`                 | Run exact-SHA grading script (`scripts/grade.sh`)                                        |
+| `bun run prepare`               | Install Husky git hooks                                                                  |
 
 ### Flutter resident portal
 
@@ -152,7 +180,7 @@ No `(tenant)` or `(guardian)` route groups.
 | Auth/CORS/API contracts         | `apps/api` (+ clients)                | --                            |
 | Shared TS DTOs                  | `packages/types` then API + admin web | Flutter uses Dart models/HTTP |
 
-After structural file adds/renames: update [codebase-index.md](../.sixthrules/workflows/codebase-index.md).
+After adding root scripts or env variables: update `docs/AGENT_CONTEXT.md`, `apps/api/.env.example`, or `apps/web/.env.example` and verify with `bun run check:onboarding`.
 
 ---
 
@@ -160,9 +188,12 @@ After structural file adds/renames: update [codebase-index.md](../.sixthrules/wo
 
 ### JS monorepo
 
+- `bun run verify:fast` (typecheck, lint, format:check, and all static audits including `check:onboarding` and `check:verify-parity`)
 - `bun run typecheck`
 - `bun run lint`
-- Relevant tests: `bun run test` / `bun run test:e2e`
+- `bun run format:check`
+- Unit tests (runs both `@pg/api` and `@pg/web` unit tests): `bun run test` (or `bun run test:unit`)
+- End-to-end tests: `bun run test:e2e`
 
 ### Flutter
 
@@ -191,13 +222,11 @@ After structural file adds/renames: update [codebase-index.md](../.sixthrules/wo
 
 ---
 
-## 10. Related workflow files
+## 10. Related tracked references
 
-Load as needed from `.sixthrules/workflows/` (mirrored under `.claude/rules/`):
-
-- master.md -- turn router
-- automation-loop.md -- research-plan-execute-verify
-- monorepo-boundaries.md -- client boundaries
-- database-schema-protocol.md -- Mongoose safety
-- deployment-verification.md -- Render / env
-- code-quality-verification-gates.md -- completion checks
+- [README.md](../README.md) -- root onboarding, prerequisites, and local setup
+- [docs/README.md](README.md) -- documentation index
+- [docs/PORTAL_CONNECTIVITY.md](PORTAL_CONNECTIVITY.md) -- client boundaries, auth, and CORS
+- [docs/specs/README.md](specs/README.md) -- domain specifications
+- [scripts/verify.ts](../scripts/verify.ts) -- canonical verification gate manifest
+- [render.yaml](../render.yaml) -- deployment service definitions

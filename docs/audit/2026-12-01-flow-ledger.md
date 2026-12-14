@@ -8,7 +8,7 @@ Method: one row is one feature x one flow x one state on one surface. A row star
 
 Stop conditions: merge, GitHub write beyond pushing this lane branch, deletion, money, production change, no grade-capable box, product conflict, or the same row failing three times.
 
-Never-touch list: main, staging, testing, merges, force-push, branch/file/data deletion, secrets and `.env` files, production writes, Render, payments and paid services, `.claude/`, `.sixthrules/`.
+Never-touch list: main, staging, testing, merges, force-push, branch/file/data deletion, secrets and `.env` files, production writes, Render, payments and paid services, legacy workflow folders (removed).
 
 Prior evidence note: `docs/audit/2026-11-30-ui-flow-fixing-list.md` covered a subset of auth, dashboard, invoices, payments, tenants, attendance, leaves, visitors, complaints, rooms, settings and resident portal screens. Those captures are useful history but rows here stay RED until re-walked or covered by a new automated proof on this branch.
 
