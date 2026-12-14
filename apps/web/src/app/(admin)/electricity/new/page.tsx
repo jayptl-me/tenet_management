@@ -19,9 +19,9 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
-import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -69,12 +69,45 @@ const formSchema = z.object({
 type FormData = z.infer<typeof formSchema>;
 
 /** The active rooms with their active occupant counts for the preview. */
+interface RoomSummaryRow {
+  _id: string;
+  roomNumber?: string;
+  activeOccupantCount?: number;
+}
+
 interface RoomsListBody {
   success: boolean;
-  data: Array<{ _id: string; roomNumber?: string; activeOccupantCount?: number }>;
+  data: RoomSummaryRow[];
+  meta?: {
+    total?: number;
+    page?: number;
+    limit?: number;
+    totalPages?: number;
+  };
 }
 
 const ROOMS_KEY = ['rooms', 'list', 'occupantCounts'] as const;
+
+/**
+ * Fetch every active room across all pages (up to 100 per page) so large
+ * properties never drop rooms past record 100 when populating readings.
+ */
+async function fetchAllActiveRooms(): Promise<RoomSummaryRow[]> {
+  const allRooms: RoomSummaryRow[] = [];
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const res = await api
+      .get(`rooms?page=${page}&limit=100&isActive=true&include=occupantCounts&compact=true`)
+      .json<RoomsListBody>();
+    const rows = res.data ?? [];
+    allRooms.push(...rows);
+    totalPages = res.meta?.totalPages ?? page;
+    if (rows.length === 0) break;
+    page += 1;
+  } while (page <= totalPages);
+  return allRooms;
+}
 
 function currentMonth(): string {
   const d = new Date();
@@ -141,31 +174,23 @@ export default function NewElectricityPage() {
    * The count below is the residents the office lists for the room today, so
    * it is a preview and not the split the office will make.
    */
-  const { data: roomsBody } = useApiBodyQuery<RoomsListBody>(
-    ROOMS_KEY,
-    'rooms?limit=100&isActive=true&include=occupantCounts',
-    {
-      staleTime: 300_000,
-    },
-  );
+  const { data: allActiveRooms } = useQuery<RoomSummaryRow[]>({
+    queryKey: ROOMS_KEY,
+    queryFn: fetchAllActiveRooms,
+    staleTime: 300_000,
+  });
   const roomNameById = new Map(
-    (roomsBody?.data ?? []).map((room) => [room._id, room.roomNumber ?? 'Room']),
+    (allActiveRooms ?? []).map((room) => [room._id, room.roomNumber ?? 'Room']),
   );
   const occupantsByRoom = new Map(
-    (roomsBody?.data ?? []).map((room) => [room._id, room.activeOccupantCount ?? 0]),
+    (allActiveRooms ?? []).map((room) => [room._id, room.activeOccupantCount ?? 0]),
   );
 
   const populateAllRooms = async () => {
     setPopulatingRooms(true);
     try {
       const rooms =
-        roomsBody?.data && roomsBody.data.length > 0
-          ? roomsBody.data
-          : (
-              await api
-                .get('rooms?limit=100&isActive=true&include=occupantCounts')
-                .json<RoomsListBody>()
-            ).data;
+        allActiveRooms && allActiveRooms.length > 0 ? allActiveRooms : await fetchAllActiveRooms();
       if (rooms && rooms.length > 0) {
         replace(
           rooms.map((r) => ({

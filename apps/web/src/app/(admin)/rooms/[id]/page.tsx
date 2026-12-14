@@ -2,7 +2,7 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { formatCurrency } from '@/lib/format';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useParams, useRouter } from 'next/navigation';
@@ -249,24 +249,36 @@ export default function RoomDetailPage() {
     return map;
   }, [residents]);
 
+  const [debouncedAssignSearch, setDebouncedAssignSearch] = useState('');
+  const [selectedCandidateCache, setSelectedCandidateCache] = useState<TenantRow | null>(null);
+
+  useEffect(() => {
+    const trimmed = assignSearch.trim();
+    const timer = setTimeout(() => {
+      setDebouncedAssignSearch(trimmed);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [assignSearch]);
+
   /**
-   * The active residents a bed can be given to.
-   *
-   * The office serves at most 100 residents in one page, so this is the first
-   * hundred and the picker says so.
+   * The active residents a bed can be given to, searched on the server so
+   * properties with more than 100 residents never truncate candidates.
    */
+  const candidateQueryPath = useMemo(() => {
+    const params = new URLSearchParams({ isActive: 'true', limit: '50' });
+    if (debouncedAssignSearch) {
+      params.set('search', debouncedAssignSearch);
+    }
+    return `tenants?${params.toString()}`;
+  }, [debouncedAssignSearch]);
+
   const { data: candidates } = useApiQuery<TenantRow[]>(
-    ['rooms', id, 'candidates'],
-    'tenants?isActive=true&limit=100',
+    ['rooms', id, 'candidates', debouncedAssignSearch],
+    candidateQueryPath,
     { enabled: Boolean(id) && assignBed !== null },
   );
 
-  const filteredCandidates = useMemo(() => {
-    const list = candidates ?? [];
-    const needle = assignSearch.trim().toLowerCase();
-    if (needle === '') return list;
-    return list.filter((candidate) => (candidate.user?.name ?? '').toLowerCase().includes(needle));
-  }, [candidates, assignSearch]);
+  const filteredCandidates = candidates ?? [];
 
   const beds = room?.beds ?? EMPTY_BEDS;
   const occupiedBeds = beds.filter((bed) => bed.isOccupied);
@@ -291,8 +303,10 @@ export default function RoomDetailPage() {
   const auditErrorMessage = errorMessage(auditError);
 
   const selectedCandidate = useMemo(
-    () => (candidates ?? []).find((candidate) => candidate._id === assignTenantId) ?? null,
-    [candidates, assignTenantId],
+    () =>
+      (candidates ?? []).find((candidate) => candidate._id === assignTenantId) ??
+      (selectedCandidateCache?._id === assignTenantId ? selectedCandidateCache : null),
+    [candidates, assignTenantId, selectedCandidateCache],
   );
 
   const sharingPreview = useMemo(
@@ -778,8 +792,8 @@ export default function RoomDetailPage() {
 
               <div className="mt-3 max-w-sm">
                 <Input
-                  placeholder="Search the resident by name..."
-                  aria-label="Search the resident by name"
+                  placeholder="Search resident by name or room..."
+                  aria-label="Search resident by name or room"
                   value={assignSearch}
                   onChange={(e) => setAssignSearch(e.target.value)}
                   leftIcon={<Search className="h-4 w-4" />}
@@ -792,8 +806,7 @@ export default function RoomDetailPage() {
                 </p>
               ) : filteredCandidates.length === 0 ? (
                 <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                  No active resident matches that name. At most 100 active residents in one page, so
-                  a resident further down the list is not here.
+                  No active resident matches that search.
                 </p>
               ) : (
                 <div className="mt-3 max-h-72 space-y-1.5 overflow-y-auto">
@@ -803,7 +816,10 @@ export default function RoomDetailPage() {
                       <button
                         key={candidate._id}
                         type="button"
-                        onClick={() => setAssignTenantId(candidate._id)}
+                        onClick={() => {
+                          setAssignTenantId(candidate._id);
+                          setSelectedCandidateCache(candidate);
+                        }}
                         className={`flex w-full flex-col gap-0.5 rounded-(--radius-md) border px-3 py-2 text-left transition-colors ${
                           isChosen
                             ? 'border-(--color-brand-400) bg-(--color-brand-50)'

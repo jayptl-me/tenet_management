@@ -51,6 +51,80 @@ function getByPath(obj: unknown, path: string): unknown {
 }
 
 /**
+ * Strip query parameters and any leading slash from an endpoint path so
+ * fallback ID lookups never corrupt query strings into path segments.
+ */
+export function stripEndpointQuery(endpoint: string): string {
+  const trimmed = endpoint.trim();
+  if (!trimmed) return '';
+  const url = new URL(trimmed, 'http://localhost/');
+  return url.pathname.replace(/^\/+/, '');
+}
+
+/**
+ * Safely append a `search` query parameter to an API endpoint while preserving
+ * any existing query parameters (such as `isActive=true`). Requests to `rooms`
+ * also opt into `compact=true` unless already specified.
+ */
+export function buildSearchEndpoint(endpoint: string, search: string): string {
+  const trimmed = endpoint.trim();
+  if (!trimmed) return '';
+  const url = new URL(trimmed, 'http://localhost/');
+  const basePath = url.pathname.replace(/^\/+/, '');
+  const params = new URLSearchParams(url.search);
+  const cleanSearch = search.trim();
+  if (cleanSearch) {
+    params.set('search', cleanSearch);
+  } else {
+    params.delete('search');
+  }
+  if (basePath === 'rooms' && !params.has('compact')) {
+    params.set('compact', 'true');
+  }
+  const qs = params.toString();
+  return qs ? `${basePath}?${qs}` : basePath;
+}
+
+/**
+ * Build a safe single-record fallback lookup URL for pre-selected values that
+ * sit outside the first loaded page. Strips query parameters before appending
+ * `/${value}`, and queries `?userIds=...` when `valueKey` is `"userId"`.
+ */
+export function buildFallbackEndpoint(endpoint: string, value: string, valueKey: string): string {
+  const basePath = stripEndpointQuery(endpoint);
+  if (!basePath || !value) return '';
+  if (valueKey === 'userId') {
+    const params = new URLSearchParams({ userIds: value, limit: '1' });
+    return `${basePath}?${params.toString()}`;
+  }
+  return `${basePath}/${encodeURIComponent(value)}`;
+}
+
+function mapRecordToOption<T extends Record<string, unknown>>(
+  record: T,
+  valueKey: string,
+  labelKey: ((item: T) => string) | string,
+  sublabelFn?: (item: T) => string,
+): SearchableOption | null {
+  const rawVal = record[valueKey];
+  let val = '';
+  if (typeof rawVal === 'string' || typeof rawVal === 'number') {
+    val = String(rawVal);
+  } else if (rawVal && typeof rawVal === 'object') {
+    const obj = rawVal as Record<string, unknown>;
+    if (obj._id != null) val = String(obj._id);
+    else if (obj.id != null) val = String(obj.id);
+  }
+  if (!val) return null;
+  const lbl =
+    typeof labelKey === 'function'
+      ? labelKey(record)
+      : String(record[labelKey] ?? record.name ?? record.roomNumber ?? val);
+  const sub = sublabelFn ? sublabelFn(record) : undefined;
+  return { value: val, label: lbl, sublabel: sub };
+}
+
+/**
  * The combobox keyboard model, as data: one key plus where the active option
  * sits, and what the control should do. Kept pure so the model can be tested
  * without a DOM, and so the component cannot quietly drift from it.
@@ -117,11 +191,15 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
   const [activeIndex, setActiveIndex] = useState(-1);
   const [search, setSearch] = useState('');
   const [options, setOptions] = useState<SearchableOption[]>([]);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(() => !staticOptions && !!endpoint);
+  const [isSearching, setIsSearching] = useState(false);
   const [fetchError, setFetchError] = useState('');
+  const [selectedCache, setSelectedCache] = useState<SearchableOption | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const hasLoadedOnceRef = useRef(false);
   // A readable prefix plus `useId`: two same-labelled selects on one page must not share the ids
   // the panel's ARIA points at.
   const {
@@ -150,115 +228,136 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
   // resets inside the effect).
   if (prevStaticOptions !== staticOptions) {
     setPrevStaticOptions(staticOptions);
-    if (staticOptions) setOptions(staticOptions);
+    if (staticOptions) {
+      setOptions(staticOptions);
+      setTotalCount(null);
+    }
   }
   if (fetchInputs.some((input, index) => input !== prevFetchInputs[index])) {
     setPrevFetchInputs(fetchInputs);
     if (endpoint && !staticOptions) {
       setIsLoading(true);
+      setIsSearching(false);
       setFetchError('');
+      setTotalCount(null);
     }
   }
 
-  // Fetch from endpoint if provided, otherwise static options are used as-is
+  // Fetch from endpoint with 250ms debounced server-side search and AbortController
   useEffect(() => {
     if (staticOptions) return;
     if (!endpoint) return;
 
     let cancelled = false;
+    const controller = new AbortController();
+    const delayMs = hasLoadedOnceRef.current ? 250 : 0;
 
-    api
-      .get(endpoint)
-      .json<unknown>()
-      .then((res) => {
-        if (cancelled) return;
-        const raw = getByPath(res, dataPath);
-        const items = Array.isArray(raw) ? raw : [];
+    const runFetch = () => {
+      const requestUrl = buildSearchEndpoint(endpoint, search);
+      api
+        .get(requestUrl, { signal: controller.signal })
+        .json<unknown>()
+        .then((res) => {
+          if (cancelled || controller.signal.aborted) return;
+          const raw = getByPath(res, dataPath);
+          const items = Array.isArray(raw) ? raw : [];
 
-        const mapped: SearchableOption[] = items
-          .map((item) => {
-            const record = item as T;
-            const rawVal = record[valueKey];
-            let val = '';
-            if (typeof rawVal === 'string' || typeof rawVal === 'number') {
-              val = String(rawVal);
-            } else if (rawVal && typeof rawVal === 'object') {
-              const obj = rawVal as Record<string, unknown>;
-              if (obj._id != null) val = String(obj._id);
-              else if (obj.id != null) val = String(obj.id);
-            }
-            const lbl =
-              typeof labelKey === 'function'
-                ? labelKey(record)
-                : String(record[labelKey] ?? record.name ?? record.roomNumber ?? val);
-            const sub = sublabelFn ? sublabelFn(record) : undefined;
-            return { value: val, label: lbl, sublabel: sub };
-          })
-          .filter((opt) => opt.value !== '');
+          const mapped = items
+            .map((item) => mapRecordToOption(item as T, valueKey, labelKey, sublabelFn))
+            .filter((opt): opt is SearchableOption => opt !== null);
 
-        setOptions(mapped);
-        setIsLoading(false);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setFetchError('Failed to load options');
-        setIsLoading(false);
-      });
+          const meta = getByPath(res, 'meta') as { total?: unknown } | undefined;
+          const nextTotal = typeof meta?.total === 'number' ? meta.total : null;
+
+          hasLoadedOnceRef.current = true;
+          setOptions(mapped);
+          setTotalCount(nextTotal);
+          setFetchError('');
+          setIsLoading(false);
+          setIsSearching(false);
+        })
+        .catch((err: unknown) => {
+          if (cancelled || controller.signal.aborted) return;
+          if (err instanceof Error && err.name === 'AbortError') return;
+          hasLoadedOnceRef.current = true;
+          setFetchError('Failed to load options');
+          setIsLoading(false);
+          setIsSearching(false);
+        });
+    };
+
+    const timer = delayMs > 0 ? setTimeout(runFetch, delayMs) : null;
+    if (delayMs === 0) runFetch();
 
     return () => {
       cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+      controller.abort();
     };
-  }, [endpoint, valueKey, dataPath, staticOptions, labelKey, sublabelFn]);
+  }, [endpoint, search, valueKey, dataPath, staticOptions, labelKey, sublabelFn]);
 
   // A record can predate the current list page or sit outside the options the
-  // endpoint returns. Fetch the selected row itself once so the stored value
-  // renders as its real label instead of an empty control.
+  // endpoint returns. Fetch the selected row itself once using a query-stripped
+  // path so the stored value renders as its real label instead of an empty control.
   useEffect(() => {
     if (staticOptions || !endpoint || !value || isLoading) return;
     if (options.some((opt) => opt.value === value)) return;
-    const attemptKey = `${endpoint}/${value}`;
+    if (selectedCache?.value === value) return;
+    const fallbackUrl = buildFallbackEndpoint(endpoint, value, valueKey);
+    if (!fallbackUrl) return;
+    const attemptKey = `${fallbackUrl}::${valueKey}`;
     if (attemptedSelectedFetch.current === attemptKey) return;
     attemptedSelectedFetch.current = attemptKey;
     let cancelled = false;
+    const controller = new AbortController();
     api
-      .get(attemptKey)
+      .get(fallbackUrl, { signal: controller.signal })
       .json<unknown>()
       .then((res) => {
-        if (cancelled) return;
-        const record = getByPath(res, dataPath) as T | undefined;
+        if (cancelled || controller.signal.aborted) return;
+        const payload = getByPath(res, dataPath);
+        const record = (Array.isArray(payload) ? payload[0] : payload) as T | undefined;
         if (!record || typeof record !== 'object') return;
-        const rawVal = (record as Record<string, unknown>)[valueKey];
-        const val = typeof rawVal === 'string' || typeof rawVal === 'number' ? String(rawVal) : '';
-        if (!val) return;
-        const lbl =
-          typeof labelKey === 'function'
-            ? labelKey(record)
-            : String(
-                (record as Record<string, unknown>)[labelKey] ??
-                  (record as Record<string, unknown>).name ??
-                  val,
-              );
+        const mapped = mapRecordToOption(record, valueKey, labelKey, sublabelFn);
+        if (!mapped) return;
+        setSelectedCache(mapped);
         setOptions((current) =>
-          current.some((opt) => opt.value === val)
-            ? current
-            : [...current, { value: val, label: lbl }],
+          current.some((opt) => opt.value === mapped.value) ? current : [...current, mapped],
         );
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [staticOptions, endpoint, value, isLoading, options, dataPath, valueKey, labelKey]);
+  }, [
+    staticOptions,
+    endpoint,
+    value,
+    isLoading,
+    options,
+    selectedCache,
+    dataPath,
+    valueKey,
+    labelKey,
+    sublabelFn,
+  ]);
 
-  // Filter options based on search
-  const filtered = options.filter(
-    (opt) =>
-      opt.label.toLowerCase().includes(search.toLowerCase()) ||
-      opt.sublabel?.toLowerCase().includes(search.toLowerCase()),
-  );
+  // Filter options client-side for static lists and unpaginated endpoints;
+  // paginated endpoints are filtered on the server via `?search=`.
+  const filtered =
+    staticOptions || totalCount === null
+      ? options.filter(
+          (opt) =>
+            opt.label.toLowerCase().includes(search.toLowerCase()) ||
+            opt.sublabel?.toLowerCase().includes(search.toLowerCase()),
+        )
+      : options;
 
-  // Find selected label
-  const selectedOption = options.find((opt) => opt.value === value);
+  // Find selected label (checking current options first, then cached selection)
+  const selectedOption =
+    options.find((opt) => opt.value === value) ??
+    (selectedCache?.value === value ? selectedCache : undefined);
   const selectedLabel = selectedOption?.label ?? '';
 
   const listboxId = `${selectId}-listbox`;
@@ -310,26 +409,35 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
 
   const handleSelect = useCallback(
     (val: string) => {
+      const chosen = options.find((opt) => opt.value === val);
+      if (chosen) setSelectedCache(chosen);
       onChange(val);
       setIsClosing(true);
       setSearch('');
       setActiveIndex(-1);
     },
-    [onChange],
+    [onChange, options],
   );
 
   const handleClear = useCallback(() => {
+    setSelectedCache(null);
     onChange('');
     setSearch('');
     setActiveIndex(-1);
   }, [onChange]);
 
-  const handleSearchChange = useCallback((next: string) => {
-    setSearch(next);
-    // A shorter list makes the old index meaningless; the next arrow key starts
-    // from the top of the new results.
-    setActiveIndex(-1);
-  }, []);
+  const handleSearchChange = useCallback(
+    (next: string) => {
+      setSearch(next);
+      if (endpoint && !staticOptions) {
+        setIsSearching(true);
+      }
+      // A shorter list makes the old index meaningless; the next arrow key starts
+      // from the top of the new results.
+      setActiveIndex(-1);
+    },
+    [endpoint, staticOptions],
+  );
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
@@ -461,14 +569,20 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
                 aria-activedescendant={filtered[activeIndex] ? optionId(activeIndex) : undefined}
                 aria-labelledby={label ? labelId : undefined}
                 aria-label={label ? undefined : placeholder}
-                className="w-full border-0 bg-transparent py-2.5 pr-3 pl-9 text-sm text-(--color-text-primary) placeholder:text-(--color-text-muted) focus:outline-none"
+                className="w-full border-0 bg-transparent py-2.5 pr-9 pl-9 text-sm text-(--color-text-primary) placeholder:text-(--color-text-muted) focus:outline-none"
               />
+              {isSearching && (
+                <Loader2
+                  aria-label="Searching"
+                  className="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-(--color-brand-600) motion-safe:animate-spin"
+                />
+              )}
             </div>
 
             {/* Options */}
             <div
               id={listboxId}
-              className="max-h-60 overflow-y-auto"
+              className="max-h-60 divide-y divide-(--border-color) overflow-y-auto"
               role="listbox"
               aria-label={label ?? 'Options'}
             >
@@ -478,7 +592,11 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
                 </div>
               ) : filtered.length === 0 ? (
                 <div className="px-3 py-6 text-center text-xs font-medium text-(--color-text-muted)">
-                  {search ? 'No matching options' : 'No options available'}
+                  {isSearching
+                    ? 'Searching...'
+                    : search
+                      ? 'No matching options'
+                      : 'No options available'}
                 </div>
               ) : (
                 filtered.map((opt, index) => (
@@ -500,12 +618,28 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
                   >
                     <span className="font-medium">{opt.label}</span>
                     {opt.sublabel && (
-                      <span className="text-xs text-(--color-text-muted)">{opt.sublabel}</span>
+                      <span className="font-mono text-xs text-(--color-text-muted) tabular-nums">
+                        {opt.sublabel}
+                      </span>
                     )}
                   </button>
                 ))
               )}
             </div>
+
+            {totalCount !== null && totalCount > filtered.length && (
+              <div className="border-t border-(--border-color) bg-(--color-field-bg) px-3 py-2 text-xs text-(--color-text-muted)">
+                Showing{' '}
+                <span className="font-mono font-medium text-(--color-text-primary) tabular-nums">
+                  {filtered.length}
+                </span>{' '}
+                of{' '}
+                <span className="font-mono font-medium text-(--color-text-primary) tabular-nums">
+                  {totalCount}
+                </span>
+                . {search.trim() ? 'Type to narrow results.' : 'Type to search.'}
+              </div>
+            )}
           </div>
         )}
       </div>

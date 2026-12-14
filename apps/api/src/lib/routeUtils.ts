@@ -16,6 +16,25 @@ export function parseId(id: string): string | null {
   return /^[a-f\d]{24}$/i.test(id) ? id : null;
 }
 
+// ── Bounded Batch ObjectId List Parser ──────────────────
+export function parseIdList(
+  raw: string | undefined,
+  max = 100,
+): { provided: boolean; ids: string[] } {
+  if (raw === undefined) return { provided: false, ids: [] };
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const part of raw.split(',')) {
+    const parsed = parseId(part.trim());
+    if (parsed && !seen.has(parsed)) {
+      seen.add(parsed);
+      ids.push(parsed);
+      if (ids.length >= max) break;
+    }
+  }
+  return { provided: true, ids };
+}
+
 // ── Safe Regex Escaper ──────────────────────────────────
 export function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
