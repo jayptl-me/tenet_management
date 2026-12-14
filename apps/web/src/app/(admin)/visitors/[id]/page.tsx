@@ -23,6 +23,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import type { AuditEntry } from '@/lib/auditResourceLinks';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -61,17 +62,6 @@ interface VisitorDetail {
   status: string;
   createdAt: string;
   updatedAt?: string;
-}
-
-/** One entry of the write trail of a visitor pass. */
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { name?: string } | null;
 }
 
 /** The answer of a gate write: the record the office returns after the write. */
