@@ -7,6 +7,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/network/open_bytes.dart';
 import '../../../core/network/open_bytes_web_stub.dart'
     if (dart.library.js_interop) '../../../core/network/open_bytes_web.dart';
+import '../../shared/widgets/portal_info_widgets.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
@@ -247,8 +248,20 @@ class _TenantInvoiceDetailScreenState
                   ],
                 ),
                 const SizedBox(height: 8),
-                _kv(context, 'Month', formatMonthLabel(inv['month'])),
-                _kv(context, 'Due date', formatDate(inv['dueDate'])),
+                PortalKeyValueRow(
+                  label: 'Month',
+                  value: formatMonthLabel(inv['month']),
+                  labelFontSize: 14,
+                  labelFontWeight: null,
+                  flexibleValue: false,
+                ),
+                PortalKeyValueRow(
+                  label: 'Due date',
+                  value: formatDate(inv['dueDate']),
+                  labelFontSize: 14,
+                  labelFontWeight: null,
+                  flexibleValue: false,
+                ),
               ],
             ),
           ),
@@ -269,16 +282,29 @@ class _TenantInvoiceDetailScreenState
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _sectionTitle(context, 'Billed Resident'),
+              const PortalSectionTitle('Billed Resident'),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     children: [
-                      if (name.isNotEmpty) _kv(context, 'Tenant', name),
+                      if (name.isNotEmpty)
+                        PortalKeyValueRow(
+                          label: 'Tenant',
+                          value: name,
+                          labelFontSize: 14,
+                          labelFontWeight: null,
+                          flexibleValue: false,
+                        ),
                       if (roomNo.isNotEmpty)
-                        _kv(context, 'Room',
-                            bed.isNotEmpty ? '$roomNo · Bed $bed' : roomNo),
+                        PortalKeyValueRow(
+                          label: 'Room',
+                          value:
+                              bed.isNotEmpty ? '$roomNo · Bed $bed' : roomNo,
+                          labelFontSize: 14,
+                          labelFontWeight: null,
+                          flexibleValue: false,
+                        ),
                     ],
                   ),
                 ),
@@ -287,7 +313,7 @@ class _TenantInvoiceDetailScreenState
             ],
           );
         }),
-        _sectionTitle(context, 'Line Items'),
+        const PortalSectionTitle('Line Items'),
         Card(
           child: Column(
             children: [
@@ -332,18 +358,34 @@ class _TenantInvoiceDetailScreenState
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
-                _kv(context, 'Total amount',
-                    formatMoney(inv['totalAmount'] as num?)),
-                _kv(context, 'Paid amount',
-                    formatMoney(inv['paidAmount'] as num?)),
-                _kv(context, 'Balance', invoiceBalanceText(inv)),
+                PortalKeyValueRow(
+                  label: 'Total amount',
+                  value: formatMoney(inv['totalAmount'] as num?),
+                  labelFontSize: 14,
+                  labelFontWeight: null,
+                  flexibleValue: false,
+                ),
+                PortalKeyValueRow(
+                  label: 'Paid amount',
+                  value: formatMoney(inv['paidAmount'] as num?),
+                  labelFontSize: 14,
+                  labelFontWeight: null,
+                  flexibleValue: false,
+                ),
+                PortalKeyValueRow(
+                  label: 'Balance',
+                  value: invoiceBalanceText(inv),
+                  labelFontSize: 14,
+                  labelFontWeight: null,
+                  flexibleValue: false,
+                ),
               ],
             ),
           ),
         ),
         if (_electricityReading != null) ...[
           const SizedBox(height: 16),
-          _sectionTitle(context, 'Electricity Meter Breakdown'),
+          const PortalSectionTitle('Electricity Meter Breakdown'),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -361,50 +403,73 @@ class _TenantInvoiceDetailScreenState
                     ],
                   ),
                   const Divider(height: 16),
-                  _kv(
-                    context,
-                    'Previous reading',
-                    '${_electricityReading!['previousReading'] ?? '--'} kWh',
+                  PortalKeyValueRow(
+                    label: 'Previous reading',
+                    value:
+                        '${_electricityReading!['previousReading'] ?? '--'} kWh',
+                    labelFontSize: 14,
+                    labelFontWeight: null,
+                    flexibleValue: false,
                   ),
-                  _kv(
-                    context,
-                    'Current reading',
-                    '${_electricityReading!['currentReading'] ?? '--'} kWh',
+                  PortalKeyValueRow(
+                    label: 'Current reading',
+                    value:
+                        '${_electricityReading!['currentReading'] ?? '--'} kWh',
+                    labelFontSize: 14,
+                    labelFontWeight: null,
+                    flexibleValue: false,
                   ),
-                  _kv(
-                    context,
-                    'Units consumed',
-                    '${_electricityReading!['unitsConsumed'] ?? '--'} units',
+                  PortalKeyValueRow(
+                    label: 'Units consumed',
+                    value:
+                        '${_electricityReading!['unitsConsumed'] ?? '--'} units',
+                    labelFontSize: 14,
+                    labelFontWeight: null,
+                    flexibleValue: false,
                   ),
-                  _kv(
-                    context,
-                    'Rate per unit',
-                    formatMoney(_electricityReading!['ratePerUnit'] as num?),
+                  PortalKeyValueRow(
+                    label: 'Rate per unit',
+                    value:
+                        formatMoney(_electricityReading!['ratePerUnit'] as num?),
+                    labelFontSize: 14,
+                    labelFontWeight: null,
+                    flexibleValue: false,
                   ),
-                  _kv(
-                    context,
-                    'Room total',
-                    formatMoney(
-                        _electricityReading!['roomTotalAmount'] as num?),
+                  PortalKeyValueRow(
+                    label: 'Room total',
+                    value: formatMoney(
+                      _electricityReading!['roomTotalAmount'] as num?,
+                    ),
+                    labelFontSize: 14,
+                    labelFontWeight: null,
+                    flexibleValue: false,
                   ),
-                  _kv(
-                    context,
-                    'Room occupants',
-                    '${_electricityReading!['occupantCount'] ?? 1}',
+                  PortalKeyValueRow(
+                    label: 'Room occupants',
+                    value: '${_electricityReading!['occupantCount'] ?? 1}',
+                    labelFontSize: 14,
+                    labelFontWeight: null,
+                    flexibleValue: false,
                   ),
                   const Divider(height: 16),
-                  _kv(
-                    context,
-                    'Your calculated share',
-                    formatMoney(_electricityReading!['tenantShare'] as num?),
+                  PortalKeyValueRow(
+                    label: 'Your calculated share',
+                    value:
+                        formatMoney(_electricityReading!['tenantShare'] as num?),
+                    labelFontSize: 14,
+                    labelFontWeight: null,
+                    flexibleValue: false,
                   ),
                   if (((_electricityReading!['variance'] as num?)?.abs() ?? 0) >
                       0.5) ...[
                     const Divider(height: 16),
-                    _kv(
-                      context,
-                      'Bill variance',
-                      formatMoney(_electricityReading!['variance'] as num?),
+                    PortalKeyValueRow(
+                      label: 'Bill variance',
+                      value:
+                          formatMoney(_electricityReading!['variance'] as num?),
+                      labelFontSize: 14,
+                      labelFontWeight: null,
+                      flexibleValue: false,
                     ),
                     if (((_electricityReading!['varianceReason']?.toString() ??
                             '')
@@ -425,7 +490,7 @@ class _TenantInvoiceDetailScreenState
         ],
         if (payments != null && payments.isNotEmpty) ...[
           const SizedBox(height: 16),
-          _sectionTitle(context, 'Payment History'),
+          const PortalSectionTitle('Payment History'),
           ...payments.map((p) {
             final m = p is Map ? Map<String, dynamic>.from(p) : {};
             return ListCard(
@@ -437,36 +502,6 @@ class _TenantInvoiceDetailScreenState
           }),
         ],
       ],
-    );
-  }
-
-  Widget _sectionTitle(BuildContext context, String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        title,
-        style: Theme.of(context)
-            .textTheme
-            .titleMedium
-            ?.copyWith(fontWeight: FontWeight.w800),
-      ),
-    );
-  }
-
-  Widget _kv(BuildContext context, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 14,
-              )),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
-        ],
-      ),
     );
   }
 }

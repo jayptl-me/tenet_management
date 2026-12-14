@@ -10,6 +10,7 @@ import '../../../core/utils/user_error_message.dart';
 import '../../../core/widgets/toast.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/payment_receipt_card.dart';
+import '../../shared/widgets/portal_info_widgets.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 
@@ -554,7 +555,11 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                                 ),
                               ),
                             const SizedBox(height: 12),
-                            _kv('Amount', formatMoney(_qr!['amount'] as num?)),
+                            PortalKeyValueRow(
+                              label: 'Amount',
+                              value: formatMoney(_qr!['amount'] as num?),
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                            ),
                             if (_invoices.any(
                               (i) => i['_id']?.toString() == _invoiceId,
                             )) ...[
@@ -581,11 +586,20 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                                 },
                               ),
                             ],
-                            _kv('Payee', _qr!['payeeName']?.toString() ?? '--'),
-                            _kv('UPI ID', _qr!['upiId']?.toString() ?? '--'),
-                            _kv(
-                              'Invoice',
-                              _qr!['invoiceNumber']?.toString() ?? '--',
+                            PortalKeyValueRow(
+                              label: 'Payee',
+                              value: _qr!['payeeName']?.toString() ?? '--',
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                            ),
+                            PortalKeyValueRow(
+                              label: 'UPI ID',
+                              value: _qr!['upiId']?.toString() ?? '--',
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                            ),
+                            PortalKeyValueRow(
+                              label: 'Invoice',
+                              value: _qr!['invoiceNumber']?.toString() ?? '--',
+                              padding: const EdgeInsets.symmetric(vertical: 2),
                             ),
                             const SizedBox(height: 12),
                             Row(
@@ -749,11 +763,11 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              _sheetKv(ctx, 'Method', method),
-              _sheetKv(ctx, 'Category', type),
-              _sheetKv(ctx, 'Date', date),
+              PortalKeyValueRow(label: 'Method', value: method),
+              PortalKeyValueRow(label: 'Category', value: type),
+              PortalKeyValueRow(label: 'Date', value: date),
               if (invoiceId != null && invoiceId.isNotEmpty)
-                _sheetKv(ctx, 'Invoice', invoiceId),
+                PortalKeyValueRow(label: 'Invoice', value: invoiceId),
               if (utr != null && utr.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
@@ -882,56 +896,6 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget _sheetKv(BuildContext ctx, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _kv(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
