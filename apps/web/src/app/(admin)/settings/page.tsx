@@ -1531,7 +1531,11 @@ export default function SettingsPage() {
                 </div>
                 <form onSubmit={handlePasswordChange} className="max-w-md space-y-4">
                   {passwordError && (
-                    <div className="rounded-(--radius-md) border border-(--color-danger-300) bg-(--color-danger-50) p-3 text-sm font-medium text-(--color-danger-800)">
+                    <div
+                      id="settings-password-error"
+                      role="alert"
+                      className="rounded-(--radius-md) border border-(--color-danger-300) bg-(--color-danger-50) p-3 text-sm font-medium text-(--color-danger-800)"
+                    >
                       {passwordError}
                     </div>
                   )}
@@ -1547,6 +1551,8 @@ export default function SettingsPage() {
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     placeholder="Enter your current password"
                     autoComplete="current-password"
+                    aria-invalid={passwordError ? true : undefined}
+                    aria-describedby={passwordError ? 'settings-password-error' : undefined}
                     required
                   />
                   <Input
@@ -1557,6 +1563,8 @@ export default function SettingsPage() {
                     placeholder="At least 8 characters"
                     autoComplete="new-password"
                     helperText={passwordStrengthHint(newPassword)}
+                    aria-invalid={passwordError ? true : undefined}
+                    aria-describedby={passwordError ? 'settings-password-error' : undefined}
                     required
                   />
                   <Input
@@ -1566,6 +1574,8 @@ export default function SettingsPage() {
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter new password"
                     autoComplete="new-password"
+                    aria-invalid={passwordError ? true : undefined}
+                    aria-describedby={passwordError ? 'settings-password-error' : undefined}
                     required
                   />
                   <div className="pt-2">
