@@ -1,21 +1,17 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
+import { useCallback, useMemo, useState, Suspense } from 'react';
 import type { ChangeEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, CheckCircle, XCircle, Shirt, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
 import { useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
@@ -204,8 +200,6 @@ function LaundryContent() {
   const [busyId, setBusyId] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<LaundryRow | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
 
   /**
    * The parameters of the set, without the status.
@@ -390,44 +384,26 @@ function LaundryContent() {
     }
   };
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
   /**
    * Streams the filtered laundry slots as CSV in one authenticated request.
    */
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    setError('');
-    setWriteResult('');
-    try {
+  const { exporting, handleExportCsv, handleCancelExport } = useCsvExport({
+    resource: 'laundry-slots',
+    nounPlural: 'slots',
+    getParams: () => {
       const exportParams = new URLSearchParams(setParams.toString());
       if (statusFilter) exportParams.set('status', statusFilter);
-
-      const result = await downloadCsvExport({
-        resource: 'laundry-slots',
-        profile: 'summary',
-        params: exportParams,
-        signal: controller.signal,
-      });
-
-      setWriteResult(formatExportResultMessage(result, 'slots'));
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        setWriteResult('CSV export cancelled.');
-      } else {
-        setError(await serverMessage(err));
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+      return exportParams;
+    },
+    parseError: serverMessage,
+    onStart: () => {
+      setError('');
+      setWriteResult('');
+    },
+    onSuccess: (_result, message) => setWriteResult(message),
+    onCancel: (message) => setWriteResult(message),
+    onError: (message) => setError(message),
+  });
 
   const clearAllFilters = () => {
     writeUrl({ status: null, slotDate: null, tenantId: null });

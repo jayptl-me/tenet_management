@@ -1,8 +1,8 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useState, useCallback, useMemo, useRef, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useState, useCallback, useMemo, Suspense } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import {
   Plus,
@@ -14,15 +14,12 @@ import {
   Search,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
 import { formatMonthLabel, formatCurrency, formatCompactCurrency } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
+import { useStatusTabCounts } from '@/hooks/useStatusTabCounts';
 import {
   useUrlSearch,
   useUrlState,
@@ -250,8 +247,6 @@ function PaymentsContent() {
   const [error, setError] = useState('');
   // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
   const [verifyTarget, setVerifyTarget] = useState<VerifyPaymentTarget | null>(null);
   const [verifying, setVerifying] = useState(false);
 
@@ -319,23 +314,12 @@ function PaymentsContent() {
    * the rows under a date, method or type filter, and a number that
    * disagrees with the rows is a number nobody trusts.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<PaymentsListBody, Error> => {
-      const params = filterParams(filters);
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('status', key);
-      return {
-        queryKey: [...PAYMENTS_PREFIX, 'count', scope, key],
-        queryFn: () => queryJson<PaymentsListBody>(`payments?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
-  const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta.total ?? null;
+  const { counts } = useStatusTabCounts({
+    keys: COUNT_KEYS,
+    endpoint: 'payments',
+    queryKeyPrefix: [...PAYMENTS_PREFIX, 'count'],
+    queryKeyDeps: [scope],
+    baseParams: filterParams(filters),
   });
 
   // Month summaries for the money cards (non-blocking).
@@ -373,43 +357,22 @@ function PaymentsContent() {
     filters.toDate !== '';
   const countScopeHint = hasFilters ? 'in the filtered set' : 'all payments';
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
   /**
    * Streams the filtered payments ledger as CSV in one authenticated request.
    */
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    setError('');
-    try {
+  const { exporting, handleExportCsv, handleCancelExport } = useCsvExport({
+    resource: 'payments',
+    nounPlural: 'payments',
+    getParams: () => {
       const exportParams = filterParams(filters);
       if (statusFilter) exportParams.set('status', statusFilter);
-
-      const result = await downloadCsvExport({
-        resource: 'payments',
-        profile: 'summary',
-        params: exportParams,
-        signal: controller.signal,
-      });
-
-      setWriteResult(formatExportResultMessage(result, 'payments'));
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        setWriteResult('CSV export cancelled.');
-      } else {
-        setError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+      return exportParams;
+    },
+    onStart: () => setError(''),
+    onSuccess: (_result, message) => setWriteResult(message),
+    onCancel: (message) => setWriteResult(message),
+    onError: (message) => setError(message),
+  });
 
   const delta = (
     cur: number,

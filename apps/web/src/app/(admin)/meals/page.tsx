@@ -1,20 +1,17 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, Utensils, Search, MessageSquare, Check, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
+import { useStatusTabCounts } from '@/hooks/useStatusTabCounts';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
@@ -209,8 +206,6 @@ function MealsContent() {
   const [writingId, setWritingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MealFeedbackRow | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
 
   /** The filters of the ledger, in one place, so every read sends the same set. */
   const filters = useMemo(
@@ -278,26 +273,13 @@ function MealsContent() {
    * so a tab count is exactly the number of rows the operator gets after
    * clicking it.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<MealsListBody, Error> => {
-      const params = new URLSearchParams(filterParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('status', key);
-      return {
-        queryKey: [...MEALS_COUNT_PREFIX, filters, key],
-        queryFn: () => queryJson<MealsListBody>(`meals/feedback?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
+  const { counts, countErrorMessage } = useStatusTabCounts({
+    keys: COUNT_KEYS,
+    endpoint: 'meals/feedback',
+    queryKeyPrefix: MEALS_COUNT_PREFIX,
+    queryKeyDeps: [filters],
+    baseParams: filterParams,
   });
-
-  const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta?.total ?? null;
-  });
-  const countErrorMessage =
-    countQueries.map((query) => errorMessage(query.error)).find((message) => message !== '') ?? '';
 
   /**
    * The rollup of the office: one row per day and meal service, with the
@@ -410,40 +392,18 @@ function MealsContent() {
     }
   };
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
   /**
    * Streams the filtered meal feedback ratings as CSV in one authenticated request.
    */
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    setError('');
-    try {
-      const result = await downloadCsvExport({
-        resource: 'meals',
-        profile: 'summary',
-        params: filterParams,
-        signal: controller.signal,
-      });
-
-      setWriteResult(formatExportResultMessage(result, 'ratings'));
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        setWriteResult('CSV export cancelled.');
-      } else {
-        setError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+  const { exporting, handleExportCsv, handleCancelExport } = useCsvExport({
+    resource: 'meals',
+    nounPlural: 'ratings',
+    getParams: () => filterParams,
+    onStart: () => setError(''),
+    onSuccess: (_result, message) => setWriteResult(message),
+    onCancel: (message) => setWriteResult(message),
+    onError: (message) => setError(message),
+  });
 
   /**
    * Delete a rating.
