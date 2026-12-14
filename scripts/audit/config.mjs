@@ -60,14 +60,23 @@ export function parsePortFromUrl(rawUrl, fallbackPort) {
   }
 }
 
+export const VALID_SURFACE_NAMES = ['admin', 'portal', 'web', 'all'];
+
 export function normalizeSurfaces(raw) {
-  if (!raw || raw === 'all') return ['admin', 'portal'];
+  if (raw === undefined || raw === null || raw === '') return ['admin', 'portal'];
   const list = (Array.isArray(raw) ? raw : String(raw).split(','))
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
+  if (list.length === 0) return ['admin', 'portal'];
+  const invalid = list.filter((item) => !VALID_SURFACE_NAMES.includes(item));
+  if (invalid.length > 0) {
+    throw new Error(
+      `Invalid surface "${invalid.join(', ')}". Allowed values: ${VALID_SURFACE_NAMES.join(', ')}.`,
+    );
+  }
   if (list.includes('all')) return ['admin', 'portal'];
   const normalized = list.map((item) => (item === 'web' ? 'admin' : item));
-  return normalized.length ? [...new Set(normalized)] : ['admin', 'portal'];
+  return [...new Set(normalized)];
 }
 
 export function resolveAuditConfig(overrides = {}, env = process.env) {
