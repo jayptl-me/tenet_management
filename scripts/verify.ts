@@ -50,6 +50,24 @@ export const VERIFY_GATES: readonly VerifyGate[] = [
     gradePatterns: ['bun run --cwd packages/types typecheck'],
   },
   {
+    id: 'types-build',
+    label: 'Shared types build (@pg/types)',
+    group: 'build',
+    modes: ['fast', 'ci', 'all'],
+    command: ['bun', 'run', '--cwd', 'packages/types', 'build'],
+    gradeKey: 'TYPES_BUILD',
+    ciPatterns: [
+      "bun run --filter '@pg/types' build",
+      "bun --filter '@pg/types' build",
+      'bun run --cwd packages/types build',
+    ],
+    gradePatterns: [
+      'bun run --cwd packages/types build',
+      "bun run --filter '@pg/types' build",
+      "bun --filter '@pg/types' build",
+    ],
+  },
+  {
     id: 'api-typecheck',
     label: 'API typecheck',
     group: 'typecheck',
@@ -158,6 +176,16 @@ export const VERIFY_GATES: readonly VerifyGate[] = [
     gradeKey: 'LIFECYCLE',
     ciPatterns: ['bun run check:lifecycle'],
     gradePatterns: ['bun run check:lifecycle'],
+  },
+  {
+    id: 'check-regional',
+    label: 'Regional parity audit',
+    group: 'audits',
+    modes: ['fast', 'ci', 'all'],
+    command: ['bun', 'run', 'check:regional'],
+    gradeKey: 'REGIONAL',
+    ciPatterns: ['bun run check:regional'],
+    gradePatterns: ['bun run check:regional'],
   },
   {
     id: 'font-licences',

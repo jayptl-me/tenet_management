@@ -225,7 +225,33 @@ export type {
 export type { HealthDbStatus, HealthOverallStatus, IHealthResponse } from './health';
 
 // ── Module contracts ───────────────────────────────────
-export { LAYOUT_ARCHETYPES } from './contracts/module';
+export {
+  LAYOUT_ARCHETYPES,
+  PAYMENTS_CONTRACT,
+  INVOICES_CONTRACT,
+  TENANTS_CONTRACT,
+  COMPLAINTS_CONTRACT,
+  LEAVES_CONTRACT,
+  VISITORS_CONTRACT,
+  ENQUIRIES_CONTRACT,
+  ELECTRICITY_CONTRACT,
+  ROOMS_CONTRACT,
+  ATTENDANCE_CONTRACT,
+  ASSETS_CONTRACT,
+  SERVICES_CONTRACT,
+  NOTIFICATIONS_CONTRACT,
+  NOTICES_CONTRACT,
+  MEALS_CONTRACT,
+  MENUS_CONTRACT,
+  LAUNDRY_CONTRACT,
+  WASHING_MACHINES_CONTRACT,
+  GUARDIANS_CONTRACT,
+  FLOORS_CONTRACT,
+  AUDIT_LOGS_CONTRACT,
+  EXPORT_CONTRACT,
+  DASHBOARD_CONTRACT,
+  KNOWN_BASELINE,
+} from './contracts/index';
 export type {
   CanonicalLoop,
   ContractLayout,
@@ -236,14 +262,12 @@ export type {
   ContractStateMachine,
   ContractStatus,
   ContractTruthEntry,
+  KnownBaselineEntry,
   LayoutArchetype,
   ModuleContract,
   NextBestAction,
   StatusEntryPoint,
-} from './contracts/module';
-export { PAYMENTS_CONTRACT } from './contracts/payments';
-export { KNOWN_BASELINE } from './contracts/baseline';
-export type { KnownBaselineEntry } from './contracts/baseline';
+} from './contracts/index';
 
 // ── Regional Profile & Formatters ────────────────────────
 export type {

@@ -1,17 +1,12 @@
-export type RegionalPresetKey = 'IN' | 'US' | 'GB' | 'INTL';
+import regionalJson from './regional.json';
+
+export type RegionalPresetKey = keyof typeof regionalJson.presets;
 
 export type PhoneValidationMode = 'country' | 'e164';
 
 export type PaymentRailType = 'upi' | 'bank_transfer' | 'payment_link';
 
-export type IdentityDocType =
-  | 'aadhaar'
-  | 'passport'
-  | 'voter_id'
-  | 'driving_license'
-  | 'national_id'
-  | 'residence_permit'
-  | 'ssn_last4';
+export type IdentityDocType = keyof typeof regionalJson.identityDocLabels;
 
 export interface ITaxIdLabels {
   primary: string;
@@ -53,121 +48,18 @@ export interface IPaymentRailConfig {
   paymentInstructions?: string;
 }
 
-export const ALL_IDENTITY_DOC_TYPES: readonly IdentityDocType[] = [
-  'aadhaar',
-  'passport',
-  'voter_id',
-  'driving_license',
-  'national_id',
-  'residence_permit',
-  'ssn_last4',
-] as const;
+export const ALL_IDENTITY_DOC_TYPES: readonly IdentityDocType[] = Object.keys(
+  regionalJson.identityDocLabels,
+) as IdentityDocType[];
 
-export const IDENTITY_DOC_LABELS: Record<IdentityDocType, string> = {
-  aadhaar: 'Masked Aadhaar Card',
-  passport: 'Passport',
-  voter_id: 'Voter ID',
-  driving_license: 'Driving License',
-  national_id: 'National ID',
-  residence_permit: 'Residence Permit',
-  ssn_last4: 'SSN (Last 4)',
-};
+export const IDENTITY_DOC_LABELS: Record<IdentityDocType, string> = regionalJson.identityDocLabels;
 
 export function getIdentityDocLabel(docType: string): string {
   return IDENTITY_DOC_LABELS[docType as IdentityDocType] ?? docType.replace(/_/g, ' ');
 }
 
-export const REGIONAL_PRESETS: Record<RegionalPresetKey, IRegionalProfile> = {
-  IN: {
-    preset: 'IN',
-    countryCode: 'IN',
-    locale: 'en-IN',
-    currency: 'INR',
-    callingCode: '+91',
-    phoneValidationMode: 'country',
-    postalCodeLabel: 'PIN Code',
-    postalCodePattern: '^\\d{6}$',
-    postalCodePlaceholder: '560001',
-    taxIdLabels: {
-      primary: 'GST Number',
-      secondary: 'PAN Number',
-    },
-    allowedIdentityDocTypes: ['aadhaar', 'passport', 'voter_id', 'driving_license'],
-    defaultIdentityDocType: 'aadhaar',
-    localAuthority: {
-      label: 'Local Police Jurisdiction',
-      authorityName: '',
-      statutoryNote:
-        'For Mandatory Police Submission (Under Sec 223 BNS & State Police Tenant Directives)',
-    },
-  },
-  US: {
-    preset: 'US',
-    countryCode: 'US',
-    locale: 'en-US',
-    currency: 'USD',
-    callingCode: '+1',
-    phoneValidationMode: 'e164',
-    postalCodeLabel: 'ZIP Code',
-    postalCodePattern: '^\\d{5}(-\\d{4})?$',
-    postalCodePlaceholder: '94107',
-    taxIdLabels: {
-      primary: 'EIN / Tax ID',
-      secondary: 'State Tax ID',
-    },
-    allowedIdentityDocTypes: ['driving_license', 'passport', 'national_id', 'residence_permit'],
-    defaultIdentityDocType: 'driving_license',
-    localAuthority: {
-      label: 'Local Authority',
-      authorityName: '',
-      statutoryNote: 'Resident Registration & Verification Record',
-    },
-  },
-  GB: {
-    preset: 'GB',
-    countryCode: 'GB',
-    locale: 'en-GB',
-    currency: 'GBP',
-    callingCode: '+44',
-    phoneValidationMode: 'e164',
-    postalCodeLabel: 'Postcode',
-    postalCodePattern: '^[A-Za-z]{1,2}\\d[A-Za-z\\d]?\\s?\\d[A-Za-z]{2}$',
-    postalCodePlaceholder: 'SW1A 1AA',
-    taxIdLabels: {
-      primary: 'VAT Number',
-      secondary: 'Company Registration / UTR',
-    },
-    allowedIdentityDocTypes: ['passport', 'driving_license', 'residence_permit', 'national_id'],
-    defaultIdentityDocType: 'passport',
-    localAuthority: {
-      label: 'Local Council / Authority',
-      authorityName: '',
-      statutoryNote: 'Right to Rent & Resident Verification Record',
-    },
-  },
-  INTL: {
-    preset: 'INTL',
-    countryCode: 'ZZ',
-    locale: 'en-GB',
-    currency: 'EUR',
-    callingCode: '+44',
-    phoneValidationMode: 'e164',
-    postalCodeLabel: 'Postal Code',
-    postalCodePattern: '^[A-Za-z0-9\\s-]{3,12}$',
-    postalCodePlaceholder: '10115',
-    taxIdLabels: {
-      primary: 'Tax ID',
-      secondary: 'Registration ID',
-    },
-    allowedIdentityDocTypes: ['passport', 'national_id', 'driving_license', 'residence_permit'],
-    defaultIdentityDocType: 'passport',
-    localAuthority: {
-      label: 'Local Authority',
-      authorityName: '',
-      statutoryNote: 'Resident Registration & Verification Record',
-    },
-  },
-};
+export const REGIONAL_PRESETS: Record<RegionalPresetKey, IRegionalProfile> =
+  regionalJson.presets as Record<RegionalPresetKey, IRegionalProfile>;
 
 export const DEFAULT_REGIONAL_PROFILE: IRegionalProfile = REGIONAL_PRESETS.IN;
 
@@ -398,10 +290,10 @@ export function getPhoneErrorMessage(profile?: Partial<IRegionalProfile> | null)
 
 export function getPhonePlaceholder(profile?: Partial<IRegionalProfile> | null): string {
   const resolved = resolveRegionalProfile(profile);
-  if (resolved.countryCode === 'IN') return '+91 98765 43210';
-  if (resolved.countryCode === 'US') return '+1 415 555 0199';
-  if (resolved.countryCode === 'GB') return '+44 7700 900123';
-  return `${resolved.callingCode} 7000 000000`;
+  const hints: Record<string, string> = regionalJson.phoneHints;
+  return (
+    hints[resolved.countryCode] ?? `${resolved.callingCode} ${regionalJson.defaultPhoneHintSuffix}`
+  );
 }
 
 // ── Postal Code Validation ───────────────────────────────
