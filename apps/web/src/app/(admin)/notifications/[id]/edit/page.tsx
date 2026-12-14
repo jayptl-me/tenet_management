@@ -23,13 +23,7 @@ import {
   tenantLabel,
   tenantSublabel,
 } from '@/lib/resource-select-presets';
-
-function parseTargetIds(raw: string | undefined): string[] {
-  return (raw ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
+import { parseTargetIds } from '@/lib/target-ids';
 
 const schema = z
   .object({
