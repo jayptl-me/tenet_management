@@ -161,6 +161,26 @@ export function buildErrorResponse(c: Context, err: unknown): Response {
     );
   }
 
+  // BSON errors (e.g. invalid ObjectId passed to mongoose.Types.ObjectId)
+  if (
+    err &&
+    typeof err === 'object' &&
+    'name' in err &&
+    (err.name === 'BSONError' || err.name === 'BSONTypeError')
+  ) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'INVALID_INPUT',
+          message: 'Invalid identifier provided. Please provide a valid identifier.',
+          requestId,
+        },
+      },
+      400,
+    );
+  }
+
   // Unknown/unhandled errors
   if (isProduction) {
     return c.json(
