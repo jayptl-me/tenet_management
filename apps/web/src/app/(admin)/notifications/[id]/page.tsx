@@ -2,9 +2,11 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowUpRight,
   Bell,
   Calendar,
   Target,
@@ -25,7 +27,7 @@ import { archiveReasonQuery } from '@/lib/archive';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { parseApiError } from '@/lib/errorParser';
-import { notificationTargetHref } from '@/lib/notificationLinks';
+import { notificationDataKeyHref, notificationTarget } from '@/lib/notificationLinks';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
@@ -106,6 +108,7 @@ export default function NotificationDetailPage() {
     type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
   const notifId = notification?.id || (notification as unknown as { _id?: string })?._id || id;
+  const target = notification ? notificationTarget(notification) : null;
   const recipientCount = notification?.recipientUserIds?.length ?? 0;
   const unreadCount = notification?.unreadBy?.length ?? 0;
   const readCount = Math.max(0, recipientCount - unreadCount);
@@ -120,14 +123,15 @@ export default function NotificationDetailPage() {
       maxWidth="full"
       actions={
         notification ? (
-          <div className="flex items-center gap-2">
-            {notificationTargetHref(notification) && (
-              <Button
-                variant="primary"
-                onClick={() => router.push(notificationTargetHref(notification)!)}
-              >
-                <FileSearch className="h-4 w-4" />
-                Review Document
+          <div className="flex flex-wrap items-center gap-2">
+            {target && (
+              <Button variant="primary" onClick={() => router.push(target.href)}>
+                {notification.type === 'kyc_uploaded' ? (
+                  <FileSearch className="h-4 w-4" />
+                ) : (
+                  <ArrowUpRight className="h-4 w-4" />
+                )}
+                {target.label}
               </Button>
             )}
             <Button variant="outline" onClick={() => router.push(`/notifications/${notifId}/edit`)}>
@@ -298,28 +302,39 @@ export default function NotificationDetailPage() {
           {notification.data && Object.keys(notification.data).length > 0 && (
             <DetailCard title="Payload" icon={<Info />}>
               <DetailList>
-                {Object.entries(notification.data).map(([key, value]) => (
-                  <DetailRow
-                    key={key}
-                    label={key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())}
-                    value={
-                      key === 'url' && typeof value === 'string' ? (
-                        <a
-                          href={value}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-mono text-xs break-all text-(--color-brand-600) underline underline-offset-2"
-                        >
-                          {value}
-                        </a>
-                      ) : (
-                        <span className="font-mono text-xs break-all">
-                          {humanizeMonthText(value)}
-                        </span>
-                      )
-                    }
-                  />
-                ))}
+                {Object.entries(notification.data).map(([key, value]) => {
+                  const entityHref = notificationDataKeyHref(key, value);
+                  return (
+                    <DetailRow
+                      key={key}
+                      label={key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())}
+                      value={
+                        key === 'url' && typeof value === 'string' ? (
+                          <a
+                            href={value}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-mono text-xs break-all text-(--color-brand-600) underline underline-offset-2"
+                          >
+                            {value}
+                          </a>
+                        ) : entityHref ? (
+                          <Link
+                            href={entityHref}
+                            className="inline-flex max-w-full items-center gap-1 font-mono text-xs break-all text-(--color-brand-600) underline underline-offset-2"
+                          >
+                            <span>{value.trim()}</span>
+                            <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden />
+                          </Link>
+                        ) : (
+                          <span className="font-mono text-xs break-all">
+                            {humanizeMonthText(value)}
+                          </span>
+                        )
+                      }
+                    />
+                  );
+                })}
               </DetailList>
             </DetailCard>
           )}
