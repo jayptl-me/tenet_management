@@ -4,7 +4,15 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  parseIncludeParam,
+  computeStatusCounts,
+} from '../lib/routeUtils.js';
 import { AppError, ValidationError } from '../lib/errors.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import { env } from '../lib/env.js';
@@ -338,16 +346,17 @@ export function buildElectricityFilter(c: Context): {
   return { filter };
 }
 
+const ELECTRICITY_STATUSES = ['draft', 'finalized', 'distributed', 'voided'] as const;
+
 // ── GET /electricity ────────────────────────────────────
 electricity.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit, sort, order, skip } = parsePagination(c);
   const { filter } = buildElectricityFilter(c);
-  const includeLinkedInvoices = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('linkedInvoices');
+  const includes = parseIncludeParam(c);
+  const includeLinkedInvoices = includes.has('linkedInvoices');
+  const includeCounts = includes.has('counts');
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     ElectricityBill.find(safeFilter(filter))
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -359,6 +368,9 @@ electricity.get('/', authGuard, adminOnly, async (c) => {
       })
       .lean() as unknown,
     billCountDocs(safeFilter(filter)),
+    includeCounts
+      ? computeStatusCounts(ElectricityBill, filter, ELECTRICITY_STATUSES)
+      : Promise.resolve(null),
   ]);
 
   const projected = await projectElectricityBillsForCaller(c.get('user'), data as unknown[]);
@@ -441,14 +453,26 @@ electricity.get('/', authGuard, adminOnly, async (c) => {
     return c.json({
       success: true,
       data: enriched,
-      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+        ...(statusCounts ? { statusCounts } : {}),
+      },
     });
   }
 
   return c.json({
     success: true,
     data: projected,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 

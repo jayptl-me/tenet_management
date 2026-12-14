@@ -10,6 +10,8 @@ import {
   parsePagination,
   safeFilter,
   buildSearchRegex,
+  parseIncludeParam,
+  computeStatusCounts,
 } from '../lib/routeUtils.js';
 import { Visitor } from '../models/visitor.js';
 import { Tenant } from '../models/tenant.js';
@@ -224,13 +226,16 @@ export function buildVisitorFilter(c: Context): {
   return { filter };
 }
 
+const VISITOR_STATUSES = ['expected', 'arrived', 'departed', 'cancelled'] as const;
+
 visitors.get('/', authGuard, adminOnly, async (c) => {
   const { filter } = buildVisitorFilter(c);
+  const includeCounts = parseIncludeParam(c).has('counts');
 
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
 
-  const [raw, total] = await Promise.all([
+  const [raw, total, statusCounts] = await Promise.all([
     Visitor.find(safeFilter(filter))
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -238,6 +243,7 @@ visitors.get('/', authGuard, adminOnly, async (c) => {
       .populate(visitorTenantPopulate)
       .lean(),
     Visitor.countDocuments(safeFilter(filter)),
+    includeCounts ? computeStatusCounts(Visitor, filter, VISITOR_STATUSES) : Promise.resolve(null),
   ]);
 
   const data = (raw as unknown[]).map((d) => mapVisitor(d as Record<string, unknown>));
@@ -250,6 +256,7 @@ visitors.get('/', authGuard, adminOnly, async (c) => {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
     },
   });
 });

@@ -10,6 +10,8 @@ import {
   parsePagination,
   safeFilter,
   buildSearchRegex,
+  parseIncludeParam,
+  computeStatusCounts,
 } from '../lib/routeUtils.js';
 import { Asset } from '../models/asset.js';
 import { Floor } from '../models/floor.js';
@@ -202,12 +204,21 @@ export function buildAssetFilter(c: Context): {
   return { filter };
 }
 
+const ASSET_STATUSES = ['available', 'in_use', 'under_maintenance', 'damaged', 'retired'] as const;
+
 // ── GET /assets ─────────────────────────────────────────
 assets.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit, skip } = parsePagination(c);
   const { filter } = buildAssetFilter(c);
+  const includeCounts = parseIncludeParam(c).has('counts');
+  const view = c.req.query('view');
+  const countFilter: Record<string, unknown> = { ...filter };
+  delete countFilter.status;
+  if (view === 'service' || view === 'due') {
+    countFilter.status = { $ne: 'retired' };
+  }
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     Asset.find(filter)
       .sort({ category: 1, name: 1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -216,6 +227,11 @@ assets.get('/', authGuard, adminOnly, async (c) => {
       .populate('roomId', 'roomNumber')
       .lean(),
     Asset.countDocuments(filter as Record<string, unknown>),
+    includeCounts
+      ? computeStatusCounts(Asset, countFilter, ASSET_STATUSES, 'status', {
+          preserveFieldFilter: true,
+        })
+      : Promise.resolve(null),
   ]);
 
   return c.json({
@@ -226,6 +242,7 @@ assets.get('/', authGuard, adminOnly, async (c) => {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
     },
   });
 });
