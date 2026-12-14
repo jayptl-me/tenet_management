@@ -88,11 +88,100 @@ export const statementDownloadLimiter = rateLimiter(30, 15 * 60 * 1000);
 
 const _mutationLimiter = rateLimiter(30, 60 * 1000);
 
+export interface ApiKeyRateLimitResult {
+  allowed: boolean;
+  limit: number;
+  remaining: number;
+  resetAt: number;
+  retryAfterSeconds: number;
+}
+
+/**
+ * Checks and increments the rate-limit bucket for a specific API key.
+ * Uses `rate:apikey:<apiKeyId>` so programmatic traffic never shares IP
+ * buckets with interactive login or general mutation limits.
+ */
+export function checkApiKeyRateLimit(
+  apiKeyId: string,
+  maxRequests = 120,
+  windowMs = 60 * 1000,
+  options: { enforceInDevOrTest?: boolean } = {},
+): ApiKeyRateLimitResult {
+  const now = Date.now();
+  const skip =
+    !options.enforceInDevOrTest &&
+    (env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test') &&
+    !env.RATE_LIMIT_ENABLED_IN_DEV;
+
+  if (skip) {
+    return {
+      allowed: true,
+      limit: maxRequests,
+      remaining: maxRequests,
+      resetAt: now + windowMs,
+      retryAfterSeconds: 0,
+    };
+  }
+
+  const key = `rate:apikey:${apiKeyId}`;
+  let entry = store.get(key);
+
+  if (!entry || entry.resetAt <= now) {
+    entry = { count: 1, resetAt: now + windowMs };
+    store.set(key, entry);
+    return {
+      allowed: true,
+      limit: maxRequests,
+      remaining: Math.max(0, maxRequests - 1),
+      resetAt: entry.resetAt,
+      retryAfterSeconds: 0,
+    };
+  }
+
+  entry.count++;
+
+  if (entry.count > maxRequests) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+    return {
+      allowed: false,
+      limit: maxRequests,
+      remaining: 0,
+      resetAt: entry.resetAt,
+      retryAfterSeconds,
+    };
+  }
+
+  return {
+    allowed: true,
+    limit: maxRequests,
+    remaining: Math.max(0, maxRequests - entry.count),
+    resetAt: entry.resetAt,
+    retryAfterSeconds: 0,
+  };
+}
+
+/**
+ * Clears the in-memory rate-limit store (used in tests).
+ */
+export function resetRateLimitStore(): void {
+  store.clear();
+}
+
+function hasApiKeyCredentials(c: Parameters<MiddlewareHandler>[0]): boolean {
+  if (c.req.header('X-API-Key')?.trim()) return true;
+  const auth = c.req.header('Authorization');
+  return Boolean(auth && /^ApiKey\s+\S+/i.test(auth));
+}
+
 /**
  * Rate limiter that only applies to mutation methods (POST, PUT, DELETE, PATCH).
- * Allows 30 requests per minute per IP address.
+ * Allows 30 requests per minute per IP address for interactive/JWT traffic.
+ * API key requests are bucketed separately per key in authGuard.
  */
 export const generalMutationLimiter: MiddlewareHandler = async (c, next) => {
+  if (hasApiKeyCredentials(c)) {
+    return next();
+  }
   if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(c.req.method)) {
     return _mutationLimiter(c, next);
   }

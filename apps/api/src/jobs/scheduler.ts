@@ -9,6 +9,10 @@ import { WashingMachine } from '../models/washingMachine.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanMonth } from '../lib/presentation.js';
 import { withJobLease } from '../lib/jobLease.js';
+import {
+  dispatchPendingWebhooks,
+  type WebhookDispatchOptions,
+} from '../services/webhook.service.js';
 
 // ── Whether cron jobs are running ───────────────────────
 let isRunning = false;
@@ -332,6 +336,39 @@ export async function runScheduledWashingMachineExpiry(
   return outcome.executed;
 }
 
+export async function runScheduledWebhookDispatch(
+  options: ScheduledJobRunOptions & WebhookDispatchOptions = {},
+): Promise<boolean> {
+  const now = options.now ?? new Date();
+  const windowKey = minuteWindowKey(now);
+
+  const outcome = await withJobLease(
+    {
+      jobName: 'webhook-dispatch',
+      windowKey,
+      leaseDurationMs: 50 * 1000,
+      completedRetentionMs: 60 * 1000,
+      ownerId: options.ownerId,
+      now,
+    },
+    async () => {
+      const summary = await dispatchPendingWebhooks({
+        now,
+        batchSize: options.batchSize,
+        timeoutMs: options.timeoutMs,
+        baseBackoffMs: options.baseBackoffMs,
+        fetchFn: options.fetchFn,
+        dnsLookup: options.dnsLookup,
+        isProduction: options.isProduction,
+      });
+      if (summary.processed > 0) {
+        logger.info(summary, 'Scheduled webhook dispatch batch complete');
+      }
+    },
+  );
+  return outcome.executed;
+}
+
 /**
  * Starts all scheduled cron jobs. Called once at server startup when
  * ENABLE_IN_PROCESS_CRON is true.
@@ -393,6 +430,17 @@ export function startScheduler(): void {
         await runScheduledWashingMachineExpiry();
       } catch (err) {
         logger.error({ err }, 'Washing machine timer expiry job failed');
+      }
+    }),
+  );
+
+  // ── Every minute: Dispatch pending webhook outbox deliveries ─
+  scheduledTasks.push(
+    cron.schedule('* * * * *', async () => {
+      try {
+        await runScheduledWebhookDispatch();
+      } catch (err) {
+        logger.error({ err }, 'Scheduled webhook dispatch job failed');
       }
     }),
   );

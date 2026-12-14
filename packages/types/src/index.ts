@@ -198,7 +198,23 @@ export type {
 } from './attendance';
 
 // ── SSE ────────────────────────────────────────────────
+export { SSE_EVENT_TYPES } from './sse';
 export type { SSEEventType, SSEMessage } from './sse';
+
+// ── API Keys ───────────────────────────────────────────
+export { API_KEY_SCOPES } from './apiKey';
+export type { ApiKeyScope, IApiKey, IApiKeyCreate, IApiKeyCreateResponse } from './apiKey';
+
+// ── Webhooks ───────────────────────────────────────────
+export { WEBHOOK_DELIVERY_STATUSES } from './webhook';
+export type {
+  WebhookDeliveryStatus,
+  IWebhookSubscription,
+  IWebhookSubscriptionCreate,
+  IWebhookSubscriptionCreateResponse,
+  IWebhookAttempt,
+  IWebhookDelivery,
+} from './webhook';
 
 // ── Asset ──────────────────────────────────────────────
 export type { AssetCategory, AssetStatus, IAsset, IAssetCreate, IAssetUpdate } from './asset';

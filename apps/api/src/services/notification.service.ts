@@ -172,6 +172,13 @@ export async function createNotification(
   };
 
   broadcast(sseMessage);
+  if (type === 'emergency') {
+    broadcast({
+      event: 'emergency_alert',
+      data: sseMessage.data,
+      timestamp: sseMessage.timestamp,
+    });
+  }
   // D2: refresh admin sidebar badges after notification mutations
   void broadcastBadgesUpdate();
   return doc;
@@ -335,6 +342,13 @@ export async function createNotificationsBatch(
     };
 
     broadcast(sseMessage);
+    if (type === 'emergency') {
+      broadcast({
+        event: 'emergency_alert',
+        data: sseMessage.data,
+        timestamp: broadcastTimestamp,
+      });
+    }
   }
 
   // Refresh admin sidebar badges once for the entire batch.

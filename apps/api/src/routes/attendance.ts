@@ -20,6 +20,7 @@ import { requireFeature } from '../middleware/featureFlags.js';
 import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
 import { residentClassForTenant, type ResidentClass } from '../lib/resident-age.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { publishEvent } from '../lib/eventBus.js';
 import type mongoose from 'mongoose';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
@@ -344,10 +345,15 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
     existing.verifiedAt = authUser?.role === 'admin' ? new Date() : null;
     if (locationProof) existing.locationProof = locationProof as typeof existing.locationProof;
     await existing.save();
-    return c.json(
-      { success: true, data: mapRecord(existing as unknown as Record<string, unknown>) },
-      200,
-    );
+    const mapped = mapRecord(existing as unknown as Record<string, unknown>);
+    publishEvent('tenant_checkin', {
+      attendanceId: mapped.id,
+      tenantId: body.tenantId,
+      date,
+      method: body.method,
+      checkIn: returnedAt.toISOString(),
+    });
+    return c.json({ success: true, data: mapped }, 200);
   }
 
   try {
@@ -374,10 +380,16 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
       ],
     });
 
-    return c.json(
-      { success: true, data: mapRecord(record as unknown as Record<string, unknown>) },
-      201,
-    );
+    const mapped = mapRecord(record as unknown as Record<string, unknown>);
+    publishEvent('tenant_checkin', {
+      attendanceId: mapped.id,
+      tenantId: body.tenantId,
+      date,
+      method: body.method,
+      checkIn: firstCheckIn.toISOString(),
+    });
+
+    return c.json({ success: true, data: mapped }, 201);
   } catch (err: unknown) {
     const code = (err as { code?: number }).code;
     if (code === 11000) {
@@ -496,7 +508,16 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
     .populate('recordedBy', 'name')
     .lean();
 
-  return c.json({ success: true, data: mapRecord(updated as unknown as Record<string, unknown>) });
+  const mapped = mapRecord(updated as unknown as Record<string, unknown>);
+  publishEvent('tenant_checkout', {
+    kind: 'attendance',
+    attendanceId: mapped.id,
+    tenantId: body.tenantId,
+    date,
+    checkOut: checkedOutAt.toISOString(),
+  });
+
+  return c.json({ success: true, data: mapped });
 });
 
 // ── POST /attendance/manual — admin manual marking ──────
