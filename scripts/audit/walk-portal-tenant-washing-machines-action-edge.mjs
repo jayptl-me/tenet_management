@@ -8,9 +8,9 @@ import {
   semantics,
   capturePortal,
   finishPortal,
+  API,
 } from './portal-edge-lib.mjs';
 
-const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
 const result = portalResult();
 const browser = await chromium.launch({ headless: true });
 const state = await portalLoginState(browser);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const S = '6b0f46e863af74ae04e0c2db',
   M = '6b0f00000000000000000982';
 const result = spineResult();
@@ -13,7 +13,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = S, wait = 3800) {
-  await page.goto(`http://localhost:3000/services/${id}/edit`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/services/${id}/edit`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // delayed record read never renders a false missing-service form
@@ -78,7 +78,7 @@ await open();
 await page.getByLabel(/^Note/i).fill(note);
 await page.getByRole('button', { name: /Save the changes/i }).click();
 await page.waitForURL('**/services**', { timeout: 10000 }).catch(() => {});
-await page.goto(`http://localhost:3000/services/${S}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/services/${S}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(2500);
 text = await textOf(page);
 check(

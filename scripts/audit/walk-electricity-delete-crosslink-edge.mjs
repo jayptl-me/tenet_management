@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 
 const BILL = '6b0efc286451557b52b3e407';
 const result = spineResult();
@@ -18,7 +18,7 @@ const bodyText = (page) =>
 const { browser, page } = await adminPage();
 
 // Cross-link empty before distribution, then a real finalize+distribute walk.
-await page.goto(`http://localhost:3000/electricity/${BILL}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/electricity/${BILL}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(2800);
 let text = await bodyText(page);
 check(
@@ -87,7 +87,7 @@ await page.route(`**/api/v1/electricity/${BILL}`, async (route) => {
     body: JSON.stringify(body),
   });
 });
-await page.goto(`http://localhost:3000/electricity/${BILL}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/electricity/${BILL}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3000);
 text = await bodyText(page);
 check('crosslink-partial-safe', /No share/.test(text), text.slice(0, 900));
@@ -95,7 +95,7 @@ await captureBoth(page, 'money-admin-electricity-crosslink-partial');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 // A distributed bill has no destructive delete control.
-await page.goto('http://localhost:3000/electricity?status=distributed', {
+await page.goto(`${WEB}/electricity?status=distributed`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(2800);
@@ -113,7 +113,7 @@ check(
 await captureBoth(page, 'money-admin-electricity-delete-impossible');
 
 // Delete loading on a disposable draft: hold the DELETE before it reaches the server.
-await page.goto('http://localhost:3000/electricity?status=draft', {
+await page.goto(`${WEB}/electricity?status=draft`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(2800);
@@ -140,7 +140,7 @@ await captureBoth(page, 'money-admin-electricity-delete-loading');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 // Delete error on the same disposable draft: server failure is explicit and no row is removed.
-await page.goto('http://localhost:3000/electricity?status=draft', {
+await page.goto(`${WEB}/electricity?status=draft`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(2800);

@@ -16,6 +16,7 @@ import {
   DEFAULT_WEB_URL,
   REPO_ROOT,
   getDefaultCaptureDir,
+  normalizeSurfaces,
   resolveAuditConfig,
 } from './config.mjs';
 import { indexAuditScripts } from './cli.mjs';
@@ -29,6 +30,7 @@ import {
   envWithoutNodeEnv,
   getSurfacesStatus,
   isPortOpen,
+  moveDirSafe,
   startSurfaces,
   stopSurfaces,
   waitForPortFree,
@@ -115,9 +117,52 @@ describe('Unified visual audit CLI', () => {
     assert.match(config.captureDir, /^docs\/audit\/captures\/\d{4}-\d{2}-\d{2}-[a-f0-9]+$/);
   });
 
-  it('has no conflicting ports, stale capture dates, fuser, or ImageMagick calls in audit scripts', () => {
-    const { capture } = indexAuditScripts();
-    const filesToCheck = [
+  it('rejects unsupported flags per subcommand with exit code 1', () => {
+    const invalidCases = [
+      ['list', '--skip-build'],
+      ['list', '--allow-dirty'],
+      ['list', '--web-url', 'http://localhost:3100'],
+      ['validate', '--ephemeral'],
+      ['manifest', '--filter', 'assets'],
+      ['walk', 'assets-spine', '--skip-build'],
+      ['capture', 'screen-sweep', '--batches', 'admin'],
+      ['surfaces', 'status', '--filter', 'assets'],
+    ];
+    for (const args of invalidCases) {
+      const res = runCli(args);
+      assert.equal(res.status, 1, `expected exit code 1 for: ${args.join(' ')}`);
+      assert.match(res.stderr, /Unknown option/i, `expected error message for: ${args.join(' ')}`);
+    }
+  });
+
+  it('validates --type in list subcommand against walk, capture, and all', () => {
+    const bogus = runCli(['list', '--type', 'bogus']);
+    assert.equal(bogus.status, 1);
+    assert.match(bogus.stderr, /walk, capture, all/);
+
+    for (const validType of ['walk', 'capture', 'all']) {
+      const res = runCli(['list', '--type', validType, '--json']);
+      assert.equal(res.status, 0, `list --type ${validType} should exit 0`);
+    }
+  });
+
+  it('validates surface names in normalizeSurfaces and rejects unknown --surface in CLI', () => {
+    assert.deepEqual(normalizeSurfaces('web'), ['admin']);
+    assert.deepEqual(normalizeSurfaces('admin,portal'), ['admin', 'portal']);
+    assert.deepEqual(normalizeSurfaces('all'), ['admin', 'portal']);
+    assert.throws(() => normalizeSurfaces('bogus'), /Invalid surface.*bogus/i);
+    assert.throws(() => normalizeSurfaces('all,bogus'), /Invalid surface.*bogus/i);
+
+    const res = runCli(['surfaces', 'status', '--surface', 'bogus']);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /Invalid surface.*bogus/i);
+    assert.match(res.stderr, /admin, portal, web, all/);
+  });
+
+  it('has no conflicting ports, hardcoded localhost URLs, stale capture dates, fuser, or ImageMagick calls in audit scripts', () => {
+    const { walk, capture } = indexAuditScripts();
+    assert.equal(walk.length, 217, 'expected all 217 walk-*.mjs scripts to be scanned');
+    const sharedFiles = [
       ...capture,
       'spine-lib.mjs',
       'portal-edge-lib.mjs',
@@ -126,20 +171,36 @@ describe('Unified visual audit CLI', () => {
       'surfaces.mjs',
       'rebuild-capture-surfaces.sh',
     ];
-    for (const file of filesToCheck) {
+    const stripComments = (source) =>
+      source
+        .split('\n')
+        .filter((line) => !/^\s*(?:\/\/|\*|\/\*)/.test(line))
+        .join('\n');
+
+    for (const file of [...sharedFiles, ...walk]) {
       const text = readFileSync(join(AUDIT_DIR, file), 'utf8');
-      assert.doesNotMatch(text, /localhost:3001/, `${file} should not hardcode port 3001`);
-      assert.doesNotMatch(text, /localhost:8081/, `${file} should not hardcode port 8081`);
+      const code = stripComments(text);
+      assert.doesNotMatch(code, /localhost:3001/, `${file} should not hardcode port 3001`);
+      assert.doesNotMatch(code, /localhost:8081/, `${file} should not hardcode port 8081`);
       assert.doesNotMatch(
-        text,
+        code,
         /docs\/audit\/captures\/2026-12-0[1-4]/,
         `${file} should not hardcode stale 2026-12-01..04 capture paths`,
       );
-      assert.doesNotMatch(text, /\bfuser\b/, `${file} should not call Linux-only fuser`);
+      assert.doesNotMatch(code, /\bfuser\b/, `${file} should not call Linux-only fuser`);
       assert.doesNotMatch(
-        text,
+        code,
         /execSync\([^)]*(?:identify|convert)/,
         `${file} should not shell out to ImageMagick`,
+      );
+    }
+
+    for (const file of walk) {
+      const code = stripComments(readFileSync(join(AUDIT_DIR, file), 'utf8'));
+      assert.doesNotMatch(
+        code,
+        /localhost:(?:3000|8000|8080)\b/,
+        `${file} should not hardcode localhost:3000, 8000, or 8080`,
       );
     }
   });
@@ -228,6 +289,87 @@ describe('Cross-platform surface manager', () => {
     assert.equal('NODE_ENV' in cleaned, false);
     assert.equal(cleaned.PORT, '3000');
     assert.equal(cleaned.PATH, '/bin');
+  });
+
+  it('moves directories safely across mounts via EXDEV fallback and cleans up partial backups on copy failure', () => {
+    const root = mkdtempSync(join(tmpdir(), 'tenet-audit-movedir-'));
+    try {
+      // 1. Normal same-filesystem rename
+      const src1 = join(root, 'src-rename');
+      const dst1 = join(root, 'dst-rename');
+      mkdirSync(join(src1, 'nested'), { recursive: true });
+      writeFileSync(join(src1, 'nested', 'BUILD_ID'), 'build-1');
+      const res1 = moveDirSafe(src1, dst1);
+      assert.equal(res1.method, 'rename');
+      assert.equal(existsSync(src1), false);
+      assert.equal(readFileSync(join(dst1, 'nested', 'BUILD_ID'), 'utf8'), 'build-1');
+
+      // 2. Cross-device EXDEV fallback (cpSync + rmSync)
+      const src2 = join(root, 'src-exdev');
+      const dst2 = join(root, 'dst-exdev');
+      mkdirSync(join(src2, 'static'), { recursive: true });
+      writeFileSync(join(src2, 'static', 'chunk.js'), 'console.log(1);');
+      const exdevError = Object.assign(new Error('cross-device link not permitted'), {
+        code: 'EXDEV',
+      });
+      const res2 = moveDirSafe(src2, dst2, {
+        renameSync: () => {
+          throw exdevError;
+        },
+        cpSync: (s, d, opts) => {
+          assert.deepEqual(opts, { recursive: true });
+          mkdirSync(join(d, 'static'), { recursive: true });
+          writeFileSync(join(d, 'static', 'chunk.js'), readFileSync(join(s, 'static', 'chunk.js')));
+        },
+        rmSync,
+      });
+      assert.equal(res2.method, 'copy-remove');
+      assert.equal(existsSync(src2), false);
+      assert.equal(readFileSync(join(dst2, 'static', 'chunk.js'), 'utf8'), 'console.log(1);');
+
+      // 3. Partial backup cleanup when cpSync fails during EXDEV fallback
+      const src3 = join(root, 'src-partial');
+      const dst3 = join(root, 'dst-partial');
+      mkdirSync(src3, { recursive: true });
+      writeFileSync(join(src3, 'BUILD_ID'), 'build-3');
+      assert.throws(
+        () =>
+          moveDirSafe(src3, dst3, {
+            renameSync: () => {
+              throw exdevError;
+            },
+            cpSync: (_s, d) => {
+              mkdirSync(d, { recursive: true });
+              writeFileSync(join(d, 'partial.tmp'), 'incomplete');
+              throw new Error('ENOSPC: no space left on device');
+            },
+            rmSync,
+          }),
+        /ENOSPC/,
+      );
+      assert.equal(existsSync(dst3), false, 'partial backup should be cleaned up on copy failure');
+      assert.equal(existsSync(src3), true, 'source directory should remain intact on copy failure');
+
+      // 4. Non-EXDEV errors propagate directly without fallback
+      const permError = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+      let cpCalled = false;
+      assert.throws(
+        () =>
+          moveDirSafe(src3, join(root, 'dst-eacces'), {
+            renameSync: () => {
+              throw permError;
+            },
+            cpSync: () => {
+              cpCalled = true;
+            },
+            rmSync,
+          }),
+        /permission denied/,
+      );
+      assert.equal(cpCalled, false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('starts, tracks status, clears NODE_ENV, and stops servers cleanly with port verification', async () => {

@@ -1,6 +1,13 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, loginToken, spineResult } from './spine-lib.mjs';
-const API = 'http://localhost:8000/api/v1';
+import {
+  adminPage,
+  captureBoth,
+  finishSpine,
+  loginToken,
+  spineResult,
+  WEB,
+  API,
+} from './spine-lib.mjs';
 const RICH = '6b0ee20436b9fb7376debe86';
 const RICH_TENANT = '6b0ee20236b9fb7376debe64';
 const MISSING = '6b0f00000000000000000999';
@@ -64,7 +71,7 @@ const EMPTY = gRes._id ?? gRes.id ?? gRes.guardian?._id;
 if (!EMPTY) throw new Error('empty fixture guardian missing');
 const { browser, page } = await adminPage();
 async function open(id, wait = 3600) {
-  await page.goto(`http://localhost:3000/guardians/${id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/guardians/${id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // empty related-record state on a fresh ward with one contact and no bills

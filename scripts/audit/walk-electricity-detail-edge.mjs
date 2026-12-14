@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const BILL = '6b0efc286451557b52b3e407';
 const result = spineResult();
 const check = (name, ok, notes = '') => {
@@ -15,9 +15,7 @@ await page.route(`**/api/v1/electricity/${BILL}`, async (route) => {
   await new Promise((r) => setTimeout(r, 10000));
   await route.continue();
 });
-await page
-  .goto(`http://localhost:3000/electricity/${BILL}`, { waitUntil: 'domcontentloaded' })
-  .catch(() => {});
+await page.goto(`${WEB}/electricity/${BILL}`, { waitUntil: 'domcontentloaded' }).catch(() => {});
 await page.waitForTimeout(1600);
 const loadingText = await page
   .locator('body')
@@ -43,7 +41,7 @@ await page.route(`**/api/v1/electricity/${BILL}`, (route) =>
     }),
   }),
 );
-await page.goto(`http://localhost:3000/electricity/${BILL}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/electricity/${BILL}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6500);
 const errorText = await page
   .locator('body')
@@ -70,7 +68,7 @@ await page.route(`**/api/v1/electricity/${BILL}`, async (route) => {
     body: JSON.stringify(body),
   });
 });
-await page.goto(`http://localhost:3000/electricity/${BILL}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/electricity/${BILL}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3500);
 const partialText = await page
   .locator('body')
@@ -84,7 +82,7 @@ check(
 await captureBoth(page, 'money-admin-electricity-detail-partial');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // Impossible: a well-formed id that does not exist lands on the not-found state, not a crash.
-await page.goto('http://localhost:3000/electricity/64f000000000000000000000', {
+await page.goto(`${WEB}/electricity/64f000000000000000000000`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(3500);

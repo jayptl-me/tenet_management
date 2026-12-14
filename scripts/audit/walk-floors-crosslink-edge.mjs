@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const G = '6b0ee20236b9fb7376debe42',
   E = '6b0f46e863af74ae04e0c2d9',
   MISSING = '6b0f00000000000000000984';
@@ -14,7 +14,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = G, wait = 4300) {
-  await page.goto(`http://localhost:3000/floors/${id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/floors/${id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // empty floor relation still exposes the correct create handoff

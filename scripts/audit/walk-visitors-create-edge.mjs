@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
   ok ? result.passed++ : (result.failed++, result.notes.push(`${n}: ${notes}`));
@@ -15,7 +15,7 @@ function stamp(delta) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 async function fillValid() {
-  await page.goto('http://localhost:3000/visitors/new', { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/visitors/new`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(2200);
   await page.getByRole('button', { name: /^Tenant$/i }).click();
   await page.getByRole('option').first().click();

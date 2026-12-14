@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const A = '6b0f188bde1a9f0078a1e62f';
 const MISSING = '6b0f00000000000000000997';
 const result = spineResult();
@@ -13,7 +13,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = A, wait = 4300) {
-  await page.goto(`http://localhost:3000/attendance/${id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/attendance/${id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // loading the detail does not render false content

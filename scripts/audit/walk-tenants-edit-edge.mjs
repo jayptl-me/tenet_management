@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const TENANT = '6b0ee20236b9fb7376debe64';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
@@ -21,7 +21,7 @@ await page.route(`**/api/v1/tenants/${TENANT}`, (r) =>
       })
     : r.continue(),
 );
-await page.goto(`http://localhost:3000/tenants/${TENANT}/edit`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${TENANT}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3600);
 await page.getByRole('button', { name: /Save Changes/i }).click();
 await page.waitForTimeout(2800);
@@ -44,7 +44,7 @@ await page.route(`**/api/v1/tenants/${TENANT}`, async (r) => {
     });
   } else await r.continue();
 });
-await page.goto(`http://localhost:3000/tenants/${TENANT}/edit`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${TENANT}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3600);
 await page.getByRole('button', { name: /Save Changes/i }).click();
 await page.waitForTimeout(1000);
@@ -57,7 +57,7 @@ check(
 await captureBoth(page, 'people-admin-tenants-edit-loading');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // Impossible validation: impossible rent is blocked before write.
-await page.goto(`http://localhost:3000/tenants/${TENANT}/edit`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${TENANT}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3600);
 await page.getByLabel(/Monthly rent/i).fill('0');
 await captureBoth(page, 'people-admin-tenants-edit-filled');
@@ -71,7 +71,7 @@ check(
 );
 await captureBoth(page, 'people-admin-tenants-edit-impossible');
 // Real success: update only a non-money verification field and re-read the detail.
-await page.goto(`http://localhost:3000/tenants/${TENANT}/edit`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${TENANT}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3600);
 const mark = `Edge audit mark ${Date.now() % 100000}`;
 await page.getByLabel(/Identification Mark/i).fill(mark);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const V = '6b0eff636451557b52b3e434';
 const SEARCH = 'Farah Khan';
 const result = spineResult();
@@ -13,7 +13,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function openConfirm() {
-  await page.goto(`http://localhost:3000/visitors?search=${encodeURIComponent(SEARCH)}`, {
+  await page.goto(`${WEB}/visitors?search=${encodeURIComponent(SEARCH)}`, {
     waitUntil: 'domcontentloaded',
   });
   await page.waitForTimeout(4200);

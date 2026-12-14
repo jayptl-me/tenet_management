@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
+import { resolveAuditConfig } from './config.mjs';
 const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
   '@playwright/test',
 );
-const OUT = 'docs/audit/captures/2026-12-01';
+const { portalBaseUrl: base, apiBaseUrl: API, captureDir: OUT } = resolveAuditConfig();
 mkdirSync(OUT, { recursive: true });
-const base = 'http://localhost:8080',
-  API = 'http://localhost:8000/api/v1';
 async function loginApi() {
   const login = await fetch(`${API}/auth/login`, {
     method: 'POST',

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const TENANT = '6b0ee20236b9fb7376debe64';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
@@ -13,7 +13,7 @@ const textOf = (p) =>
 const { browser, page } = await adminPage();
 const stamp = Date.now();
 async function fill(email, phone = `+917${String(stamp).slice(-9)}`) {
-  await page.goto(`http://localhost:3000/guardians/new?tenantId=${TENANT}`, {
+  await page.goto(`${WEB}/guardians/new?tenantId=${TENANT}`, {
     waitUntil: 'domcontentloaded',
   });
   await page.waitForTimeout(3000);

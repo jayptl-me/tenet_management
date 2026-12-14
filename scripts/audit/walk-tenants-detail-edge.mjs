@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 
 const TENANT = '6b0ee20236b9fb7376debe64';
 const MISSING = '6b0ee20236b9fb7376deffff';
@@ -28,7 +28,7 @@ await page.route(`**/api/v1/tenants/${TENANT}`, async (route) => {
     body: JSON.stringify({ success: false, error: { message: 'late loading probe failure' } }),
   });
 });
-await page.goto(`http://localhost:3000/tenants/${TENANT}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${TENANT}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 let text = await bodyText(page);
 check(
@@ -48,7 +48,7 @@ await page.route(`**/api/v1/tenants/${TENANT}`, (route) => {
     body: JSON.stringify({ success: false, error: { message: 'forced tenant detail failure' } }),
   });
 });
-await page.goto(`http://localhost:3000/tenants/${TENANT}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${TENANT}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(5600);
 text = await bodyText(page);
 check(
@@ -74,7 +74,7 @@ await page.route(`**/api/v1/tenants/${TENANT}/payments*`, (route) =>
     body: JSON.stringify({ success: false, error: { message: 'forced tenant payments failure' } }),
   }),
 );
-await page.goto(`http://localhost:3000/tenants/${TENANT}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${TENANT}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6200);
 text = await bodyText(page);
 check(
@@ -86,7 +86,7 @@ await captureBoth(page, 'people-admin-tenants-detail-partial');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 // Valid-shaped but nonexistent resident id.
-await page.goto(`http://localhost:3000/tenants/${MISSING}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${MISSING}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(5600);
 text = await bodyText(page);
 check(

@@ -7,6 +7,7 @@ import {
   loginToken,
   apiData,
   API,
+  WEB,
 } from './spine-lib.mjs';
 const MISSING = '6b0f00000000000000000986';
 const result = spineResult();
@@ -34,7 +35,7 @@ if (!emptyFloor) {
 const F = emptyFloor._id || emptyFloor.id;
 const { browser, page } = await adminPage();
 async function open(id = F, wait = 4300) {
-  await page.goto(`http://localhost:3000/floors/${id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/floors/${id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // empty rooms relation is explicit on a floor with capacity but no room records

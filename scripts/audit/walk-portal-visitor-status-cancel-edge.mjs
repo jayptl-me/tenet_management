@@ -9,9 +9,9 @@ import {
   openPortal,
   portalLoginState,
   semantics,
+  API,
 } from './portal-edge-lib.mjs';
 
-const API = 'http://localhost:8000/api/v1';
 async function api(path, options = {}, token) {
   const res = await fetch(`${API}/${path}`, {
     ...options,

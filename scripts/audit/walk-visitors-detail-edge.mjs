@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const V = '6b0eff636451557b52b3e434';
 const MISSING = '6b0f00000000000000000998';
 const result = spineResult();
@@ -13,7 +13,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = V, wait = 4200) {
-  await page.goto(`http://localhost:3000/visitors/${id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/visitors/${id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // main detail loading

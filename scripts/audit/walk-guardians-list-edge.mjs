@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
   ok ? result.passed++ : (result.failed++, result.notes.push(`${n}: ${notes}`));
@@ -10,7 +10,7 @@ const textOf = (p) =>
     .innerText()
     .catch(() => '');
 const { browser, page } = await adminPage();
-await page.goto('http://localhost:3000/guardians?search=no-such-guardian-20261202', {
+await page.goto(`${WEB}/guardians?search=no-such-guardian-20261202`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(3200);
@@ -29,7 +29,7 @@ await page.route('**/api/v1/guardians?*', async (r) => {
     body: JSON.stringify({ success: false, error: { message: 'late guardians loading probe' } }),
   });
 });
-await page.goto('http://localhost:3000/guardians', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/guardians`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 text = await textOf(page);
 check(
@@ -46,7 +46,7 @@ await page.route('**/api/v1/guardians?*', (r) =>
     body: JSON.stringify({ success: false, error: { message: 'forced guardians list failure' } }),
   }),
 );
-await page.goto('http://localhost:3000/guardians?search=error-edge', {
+await page.goto(`${WEB}/guardians?search=error-edge`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(5600);
@@ -65,7 +65,7 @@ await page.route('**/api/v1/tenants/*/dues*', (r) =>
     body: JSON.stringify({ success: false, error: { message: 'forced ward dues failure' } }),
   }),
 );
-await page.goto('http://localhost:3000/guardians', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/guardians`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6200);
 text = await textOf(page);
 check(
@@ -75,7 +75,7 @@ check(
 );
 await captureBoth(page, 'people-admin-guardians-list-partial');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
-await page.goto('http://localhost:3000/guardians?state=not-a-real-state', {
+await page.goto(`${WEB}/guardians?state=not-a-real-state`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(4200);

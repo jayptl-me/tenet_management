@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 
 const result = spineResult();
 const check = (name, ok, notes = '') => {
@@ -17,7 +17,7 @@ const bodyText = (page) =>
 const { browser, page } = await adminPage();
 
 // Empty filtered roster.
-await page.goto('http://localhost:3000/tenants?search=no-such-resident-20261202', {
+await page.goto(`${WEB}/tenants?search=no-such-resident-20261202`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(3200);
@@ -38,7 +38,7 @@ await page.route('**/api/v1/tenants?*', async (route) => {
     body: JSON.stringify({ success: false, error: { message: 'late loading probe failure' } }),
   });
 });
-await page.goto('http://localhost:3000/tenants', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 text = await bodyText(page);
 check('tenants-list-loading-visible', !/No residents yet/.test(text), text.slice(0, 500));
@@ -53,7 +53,7 @@ await page.route('**/api/v1/tenants?*', (route) =>
     body: JSON.stringify({ success: false, error: { message: 'forced tenants list failure' } }),
   }),
 );
-await page.goto('http://localhost:3000/tenants?search=error-edge', {
+await page.goto(`${WEB}/tenants?search=error-edge`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(5600);
@@ -74,7 +74,7 @@ await page.route('**/api/v1/tenants/*/dues*', (route) =>
     body: JSON.stringify({ success: false, error: { message: 'forced dues read failure' } }),
   }),
 );
-await page.goto('http://localhost:3000/tenants?isActive=true', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants?isActive=true`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6200);
 text = await bodyText(page);
 check(
@@ -88,7 +88,7 @@ await captureBoth(page, 'people-admin-tenants-list-partial');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 // Impossible deep-link filter value is clamped safely.
-await page.goto('http://localhost:3000/tenants?status=not-a-real-state', {
+await page.goto(`${WEB}/tenants?status=not-a-real-state`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(4200);
