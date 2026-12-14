@@ -139,7 +139,14 @@ const invoiceSchema = new Schema<IInvoiceDocument>(
 invoiceSchema.index({ tenantId: 1 });
 invoiceSchema.index({ month: 1 });
 invoiceSchema.index({ status: 1 });
-invoiceSchema.index({ tenantId: 1, month: 1 }, { unique: true });
+invoiceSchema.index(
+  { tenantId: 1, month: 1 },
+  {
+    unique: true,
+    name: 'active_tenant_month_invoice_unique',
+    partialFilterExpression: { archivedAt: null },
+  },
+);
 
 // ── Virtual ────────────────────────────────────────────
 invoiceSchema.virtual('tenant', {

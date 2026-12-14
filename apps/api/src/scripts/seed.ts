@@ -108,8 +108,8 @@ async function seedSampleData(adminId: string): Promise<void> {
   ]);
   if (floorCount > 0 || roomCount > 0 || tenantCount > 0) {
     logger.info(
-      { floorCount, roomCount, tenantCount },
-      'Sample data already present, skipping (use a fresh DB to reseed)',
+      { floorCount, roomCount, tenantCount, exitCode: 0 },
+      'Sample data already present; seed:sample skips existing data and exits with code 0 (use a fresh DB to reseed)',
     );
     return;
   }
@@ -715,7 +715,7 @@ async function seed(): Promise<void> {
   const adminId = await seedAdmin();
   await seedAppConfig();
 
-  const args = Bun.argv.slice(2);
+  const args = process.argv.slice(2);
   if (args.includes('--with-sample-data')) {
     logger.info('Seeding sample data...');
     await seedSampleData(adminId);
