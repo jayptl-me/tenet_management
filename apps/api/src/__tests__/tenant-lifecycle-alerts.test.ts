@@ -302,7 +302,8 @@ describe('Tenant lifecycle alerts, rent audit logs, and signed statement links',
         'statementUrl' in (call[0] as Record<string, unknown>),
     );
     expect(loggedStatementCall).toBeDefined();
-    const statementUrl = String((loggedStatementCall?.[0] as Record<string, unknown>).statementUrl);
+    const statementPayload = loggedStatementCall?.[0] as Record<string, unknown> | undefined;
+    const statementUrl = String(statementPayload?.statementUrl);
     expect(statementUrl).toContain('/api/v1/tenants/statement.pdf?token=');
 
     // Opening the signed statement link works WITHOUT Bearer auth and returns a PDF
