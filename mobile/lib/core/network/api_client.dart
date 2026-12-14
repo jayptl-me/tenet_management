@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import '../config/env.dart';
 import '../storage/token_storage.dart';
 import 'api_exception.dart';
+import 'paginated_response.dart';
 
 typedef TokenRefresher = Future<String?> Function();
 
@@ -129,6 +130,23 @@ class ApiClient {
     try {
       final res = await _dio.get(_normalizePath(path), queryParameters: query);
       return parse(_unwrap(res.data));
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  /// Fetches a paginated endpoint while preserving top-level `meta`.
+  ///
+  /// When a route omits `meta` (for example, an empty-floor branch), falls back
+  /// to single-page metadata derived from the returned items.
+  Future<PaginatedResponse<T>> getPaginatedJson<T>(
+    String path, {
+    Map<String, dynamic>? query,
+    required T Function(dynamic item) parseItem,
+  }) async {
+    try {
+      final res = await _dio.get(_normalizePath(path), queryParameters: query);
+      return _unwrapPaginated(res.data, parseItem: parseItem, query: query);
     } on DioException catch (e) {
       throw _mapError(e);
     }
@@ -299,6 +317,73 @@ class ApiClient {
       return body.containsKey('data') ? body['data'] : body;
     }
     return body;
+  }
+
+  PaginatedResponse<T> _unwrapPaginated<T>(
+    dynamic body, {
+    required T Function(dynamic item) parseItem,
+    Map<String, dynamic>? query,
+  }) {
+    final requestedPage = _queryInt(query?['page']) ?? 1;
+    final requestedLimit = _queryInt(query?['limit']) ?? 20;
+
+    if (body is Map) {
+      final map = Map<String, dynamic>.from(body);
+      if (map['success'] == false) {
+        final err = map['error'];
+        if (err is Map) {
+          throw ApiException(
+            message: err['message']?.toString() ?? 'Request failed',
+            code: err['code']?.toString(),
+          );
+        }
+        throw ApiException(message: 'Request failed');
+      }
+
+      final rawData = map['data'];
+      final List<dynamic> rawItems;
+      if (rawData is List) {
+        rawItems = rawData;
+      } else if (rawData is Map && rawData['data'] is List) {
+        rawItems = rawData['data'] as List;
+      } else {
+        rawItems = const [];
+      }
+
+      final items = rawItems.map(parseItem).toList(growable: false);
+      final rawMeta = map['meta'];
+      final meta = rawMeta is Map
+          ? PaginationMeta.fromJson(
+              Map<String, dynamic>.from(rawMeta),
+              fallbackCount: items.length,
+              fallbackPage: requestedPage,
+              fallbackLimit: requestedLimit,
+            )
+          : PaginationMeta.singlePage(
+              items.length,
+              page: requestedPage,
+              limit: requestedLimit,
+            );
+      return PaginatedResponse<T>(items: items, meta: meta);
+    }
+
+    if (body is List) {
+      final items = body.map(parseItem).toList(growable: false);
+      return PaginatedResponse<T>.singlePage(
+        items,
+        page: requestedPage,
+        limit: requestedLimit,
+      );
+    }
+
+    return const PaginatedResponse.empty();
+  }
+
+  int? _queryInt(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value.trim());
+    return null;
   }
 
   ApiException _mapError(DioException e) {

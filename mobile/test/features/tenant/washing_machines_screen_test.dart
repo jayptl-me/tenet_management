@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tenet_pg_portal/core/models/user.dart';
 import 'package:tenet_pg_portal/core/network/api_exception.dart';
+import 'package:tenet_pg_portal/core/network/paginated_response.dart';
 import 'package:tenet_pg_portal/features/auth/providers/auth_provider.dart';
 import 'package:tenet_pg_portal/features/shared/widgets/portal_widgets.dart';
 import 'package:tenet_pg_portal/features/tenant/data/tenant_repository.dart';
@@ -71,9 +72,9 @@ void main() {
       final fixedNow = DateTime.utc(2026, 12, 10, 5, 0, 0);
       final expiredAt = fixedNow.subtract(const Duration(minutes: 5));
       var loadCount = 0;
-      Completer<List<Map<String, dynamic>>>? secondLoadCompleter;
+      Completer<PaginatedResponse<Map<String, dynamic>>>? secondLoadCompleter;
 
-      final expiredMachines = [
+      final expiredMachines = PaginatedResponse.singlePage([
         {
           '_id': 'm-expired',
           'machineNumber': '1',
@@ -83,14 +84,16 @@ void main() {
           'timerEndsAt': expiredAt.toIso8601String(),
           'currentUser': {'id': 'tenant-204', 'room': '204'},
         },
-      ];
+      ]);
 
       when(() => repo.myAuthProfile())
           .thenAnswer((_) async => {'tenantId': 'tenant-100'});
-      when(() => repo.myWashingMachines()).thenAnswer((_) {
+      when(() => repo.myWashingMachines(page: any(named: 'page')))
+          .thenAnswer((_) {
         loadCount++;
         if (loadCount == 2) {
-          secondLoadCompleter = Completer<List<Map<String, dynamic>>>();
+          secondLoadCompleter =
+              Completer<PaginatedResponse<Map<String, dynamic>>>();
           return secondLoadCompleter!.future;
         }
         return Future.value(expiredMachines);
@@ -137,10 +140,11 @@ void main() {
 
       when(() => repo.myAuthProfile())
           .thenAnswer((_) async => {'tenantId': 'tenant-100'});
-      when(() => repo.myWashingMachines()).thenAnswer((_) async {
+      when(() => repo.myWashingMachines(page: any(named: 'page')))
+          .thenAnswer((_) async {
         loadCount++;
         if (loadCount == 1) {
-          return [
+          return PaginatedResponse.singlePage([
             {
               '_id': 'm-1',
               'machineNumber': '1',
@@ -150,9 +154,9 @@ void main() {
               'timerEndsAt': firstEnd.toIso8601String(),
               'currentUser': {'id': 'tenant-204', 'room': '204'},
             },
-          ];
+          ]);
         }
-        return [
+        return PaginatedResponse.singlePage([
           {
             '_id': 'm-1',
             'machineNumber': '1',
@@ -162,7 +166,7 @@ void main() {
             'timerEndsAt': secondEnd.toIso8601String(),
             'currentUser': {'id': 'tenant-204', 'room': '204'},
           },
-        ];
+        ]);
       });
 
       await pumpWashingMachinesScreen(tester, repo, now: () => currentNow);
@@ -195,14 +199,16 @@ void main() {
 
       when(() => repo.myAuthProfile())
           .thenAnswer((_) async => {'tenantId': 'tenant-100'});
-      when(() => repo.myWashingMachines()).thenAnswer((_) async => [
-            {
-              '_id': 'm-free',
-              'machineNumber': '1',
-              'floorLabel': 'Floor 2',
-              'status': 'available',
-            },
-          ]);
+      when(() => repo.myWashingMachines(page: any(named: 'page'))).thenAnswer(
+        (_) async => PaginatedResponse.singlePage([
+          {
+            '_id': 'm-free',
+            'machineNumber': '1',
+            'floorLabel': 'Floor 2',
+            'status': 'available',
+          },
+        ]),
+      );
 
       await pumpWashingMachinesScreen(
         tester,
@@ -233,9 +239,10 @@ void main() {
 
       when(() => repo.myAuthProfile())
           .thenAnswer((_) async => {'tenantId': 'tenant-100'});
-      when(() => repo.myWashingMachines()).thenAnswer((_) async {
+      when(() => repo.myWashingMachines(page: any(named: 'page')))
+          .thenAnswer((_) async {
         loadCount++;
-        return [
+        return PaginatedResponse.singlePage([
           {
             '_id': 'm-expired',
             'machineNumber': '1',
@@ -245,7 +252,7 @@ void main() {
             'timerEndsAt': expiredAt.toIso8601String(),
             'currentUser': {'id': 'tenant-204', 'room': '204'},
           },
-        ];
+        ]);
       });
 
       await pumpWashingMachinesScreen(tester, repo, now: () => fixedNow);
@@ -278,28 +285,30 @@ void main() {
       final fixedNow = DateTime.utc(2026, 12, 10, 3, 30, 0);
       when(() => repo.myAuthProfile())
           .thenAnswer((_) async => {'tenantId': 'tenant-100'});
-      when(() => repo.myWashingMachines()).thenAnswer((_) async => [
-            {
-              '_id': 'm-ist-1',
-              'machineNumber': '1',
-              'floorLabel': 'Floor 2',
-              'status': 'in_use',
-              'timerDuration': 45,
-              // 04:00 UTC == 09:30 IST
-              'timerEndsAt': '2026-12-10T04:00:00Z',
-              'currentUser': {'id': 'tenant-100', 'room': '201'},
-            },
-            {
-              '_id': 'm-ist-2',
-              'machineNumber': '2',
-              'floorLabel': 'Floor 2',
-              'status': 'in_use',
-              'timerDuration': 45,
-              // 20:45 UTC == 02:15 IST (next day wraparound)
-              'timerEndsAt': '2026-12-10T20:45:00Z',
-              'currentUser': {'id': 'tenant-204', 'room': '204'},
-            },
-          ]);
+      when(() => repo.myWashingMachines(page: any(named: 'page'))).thenAnswer(
+        (_) async => PaginatedResponse.singlePage([
+          {
+            '_id': 'm-ist-1',
+            'machineNumber': '1',
+            'floorLabel': 'Floor 2',
+            'status': 'in_use',
+            'timerDuration': 45,
+            // 04:00 UTC == 09:30 IST
+            'timerEndsAt': '2026-12-10T04:00:00Z',
+            'currentUser': {'id': 'tenant-100', 'room': '201'},
+          },
+          {
+            '_id': 'm-ist-2',
+            'machineNumber': '2',
+            'floorLabel': 'Floor 2',
+            'status': 'in_use',
+            'timerDuration': 45,
+            // 20:45 UTC == 02:15 IST (next day wraparound)
+            'timerEndsAt': '2026-12-10T20:45:00Z',
+            'currentUser': {'id': 'tenant-204', 'room': '204'},
+          },
+        ]),
+      );
 
       await pumpWashingMachinesScreen(tester, repo, now: () => fixedNow);
 
@@ -316,43 +325,45 @@ void main() {
       final tenMinsLater = fixedNow.add(const Duration(minutes: 10));
       when(() => repo.myAuthProfile())
           .thenAnswer((_) async => {'tenantId': 'tenant-100'});
-      when(() => repo.myWashingMachines()).thenAnswer((_) async => [
-            {
-              '_id': 'm-zero',
-              'machineNumber': '1',
-              'floorLabel': 'Floor 2',
-              'status': 'in_use',
-              'timerDuration': 0,
-              'timerEndsAt': fixedNow.toIso8601String(),
-              'currentUser': {'id': 'tenant-100', 'room': '201'},
-            },
-            {
-              '_id': 'm-neg',
-              'machineNumber': '2',
-              'floorLabel': 'Floor 2',
-              'status': 'in_use',
-              'timerDuration': -15,
-              'timerEndsAt': tenMinsLater.toIso8601String(),
-              'currentUser': {'id': 'tenant-204', 'room': '204'},
-            },
-            {
-              '_id': 'm-missing',
-              'machineNumber': '3',
-              'floorLabel': 'Floor 2',
-              'status': 'in_use',
-              'timerEndsAt': tenMinsLater.toIso8601String(),
-              'currentUser': {'id': 'tenant-205', 'room': '205'},
-            },
-            {
-              '_id': 'm-valid',
-              'machineNumber': '4',
-              'floorLabel': 'Floor 2',
-              'status': 'in_use',
-              'timerDuration': 20,
-              'timerEndsAt': tenMinsLater.toIso8601String(),
-              'currentUser': {'id': 'tenant-206', 'room': '206'},
-            },
-          ]);
+      when(() => repo.myWashingMachines(page: any(named: 'page'))).thenAnswer(
+        (_) async => PaginatedResponse.singlePage([
+          {
+            '_id': 'm-zero',
+            'machineNumber': '1',
+            'floorLabel': 'Floor 2',
+            'status': 'in_use',
+            'timerDuration': 0,
+            'timerEndsAt': fixedNow.toIso8601String(),
+            'currentUser': {'id': 'tenant-100', 'room': '201'},
+          },
+          {
+            '_id': 'm-neg',
+            'machineNumber': '2',
+            'floorLabel': 'Floor 2',
+            'status': 'in_use',
+            'timerDuration': -15,
+            'timerEndsAt': tenMinsLater.toIso8601String(),
+            'currentUser': {'id': 'tenant-204', 'room': '204'},
+          },
+          {
+            '_id': 'm-missing',
+            'machineNumber': '3',
+            'floorLabel': 'Floor 2',
+            'status': 'in_use',
+            'timerEndsAt': tenMinsLater.toIso8601String(),
+            'currentUser': {'id': 'tenant-205', 'room': '205'},
+          },
+          {
+            '_id': 'm-valid',
+            'machineNumber': '4',
+            'floorLabel': 'Floor 2',
+            'status': 'in_use',
+            'timerDuration': 20,
+            'timerEndsAt': tenMinsLater.toIso8601String(),
+            'currentUser': {'id': 'tenant-206', 'room': '206'},
+          },
+        ]),
+      );
 
       await pumpWashingMachinesScreen(tester, repo, now: () => fixedNow);
       expect(tester.takeException(), isNull);
@@ -396,7 +407,7 @@ void main() {
 
       when(() => repo.myAuthProfile())
           .thenAnswer((_) async => {'tenantId': 'tenant-100'});
-      when(() => repo.myWashingMachines())
+      when(() => repo.myWashingMachines(page: any(named: 'page')))
           .thenThrow(ApiException(message: 'Not found', statusCode: 404));
       when(() => repo.myFloorId('tenant-100'))
           .thenAnswer((_) async => 'floor-2');

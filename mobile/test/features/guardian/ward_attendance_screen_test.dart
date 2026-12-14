@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tenet_pg_portal/core/network/api_exception.dart';
+import 'package:tenet_pg_portal/core/network/paginated_response.dart';
 import 'package:tenet_pg_portal/features/guardian/data/guardian_repository.dart';
 import 'package:tenet_pg_portal/features/guardian/presentation/ward_attendance_screen.dart';
 import 'package:tenet_pg_portal/features/guardian/presentation/ward_screen.dart';
@@ -17,22 +18,25 @@ void main() {
     repo = _MockGuardianRepository();
     when(
       () => repo.wardAttendance(
+        page: any(named: 'page'),
         limit: any(named: 'limit'),
         fromDate: any(named: 'fromDate'),
         toDate: any(named: 'toDate'),
       ),
-    ).thenAnswer((_) async => [
-          {
-            'date': '2026-12-05T00:00:00.000Z',
-            'status': 'present',
-            'checkInTime': '2026-12-05T09:05:00.000Z',
-            'checkOutTime': '2026-12-05T21:15:00.000Z',
-          },
-          {
-            'date': '2026-12-04T00:00:00.000Z',
-            'status': 'absent',
-          },
-        ]);
+    ).thenAnswer(
+      (_) async => PaginatedResponse.singlePage([
+        {
+          'date': '2026-12-05T00:00:00.000Z',
+          'status': 'present',
+          'checkInTime': '2026-12-05T09:05:00.000Z',
+          'checkOutTime': '2026-12-05T21:15:00.000Z',
+        },
+        {
+          'date': '2026-12-04T00:00:00.000Z',
+          'status': 'absent',
+        },
+      ]),
+    );
   });
 
   Widget buildSubject() {
@@ -113,6 +117,7 @@ void main() {
     var calls = 0;
     when(
       () => repo.wardAttendance(
+        page: any(named: 'page'),
         limit: any(named: 'limit'),
         fromDate: any(named: 'fromDate'),
         toDate: any(named: 'toDate'),
@@ -122,7 +127,7 @@ void main() {
       if (calls == 1) {
         throw ApiException(message: 'Could not fetch attendance');
       }
-      return [];
+      return const PaginatedResponse.empty();
     });
 
     await tester.pumpWidget(buildSubject());
@@ -145,6 +150,7 @@ void main() {
     var calls = 0;
     when(
       () => repo.wardAttendance(
+        page: any(named: 'page'),
         limit: any(named: 'limit'),
         fromDate: any(named: 'fromDate'),
         toDate: any(named: 'toDate'),

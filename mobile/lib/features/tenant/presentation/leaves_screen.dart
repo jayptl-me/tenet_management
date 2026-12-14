@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/paginated_response.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../shared/widgets/pagination_footer.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
@@ -17,13 +19,17 @@ class TenantLeavesScreen extends ConsumerStatefulWidget {
 }
 
 class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
-  List<Map<String, dynamic>> _leaves = [];
+  PaginatedListState<Map<String, dynamic>> _pageState =
+      const PaginatedListState.initial();
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
   String? _privacyError;
   String _privacy = 'hidden';
   bool _privacySaving = false;
+  int _loadGeneration = 0;
+
+  List<Map<String, dynamic>> get _leaves => _pageState.items;
 
   @override
   void initState() {
@@ -32,6 +38,7 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
       _error = null;
@@ -44,11 +51,11 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
     var featureDisabled = false;
     final leavesFuture = () async {
       try {
-        return await repo.myLeaves();
+        return await repo.myLeaves(page: 1);
       } catch (e) {
         leavesError = userErrorMessage(e);
         if (e is ApiException && e.isFeatureDisabled) featureDisabled = true;
-        return <Map<String, dynamic>>[];
+        return const PaginatedResponse<Map<String, dynamic>>.empty();
       }
     }();
     final privacyFuture = () async {
@@ -60,15 +67,44 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
       }
     }();
     final results = await Future.wait([leavesFuture, privacyFuture]);
-    if (!mounted) return;
+    if (!mounted || generation != _loadGeneration) return;
     setState(() {
-      _leaves = results[0] as List<Map<String, dynamic>>;
+      _pageState = _pageState.withFirstPage(
+        results[0] as PaginatedResponse<Map<String, dynamic>>,
+      );
       _privacy = results[1] as String;
       _error = leavesError;
       _privacyError = privacyError;
       _featureDisabled = featureDisabled;
       _loading = false;
     });
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _pageState.isLoadingMore || !_pageState.hasMore) return;
+    final generation = _loadGeneration;
+    final nextPage = _pageState.nextPage;
+    setState(() {
+      _pageState = _pageState.startingLoadMore();
+    });
+    try {
+      final response =
+          await ref.read(tenantRepositoryProvider).myLeaves(page: nextPage);
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withAppendedPage(response);
+      });
+    } on ApiException catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(e.message);
+      });
+    } catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(userErrorMessage(e));
+      });
+    }
   }
 
   Future<void> _updatePrivacy(String value) async {
@@ -285,6 +321,15 @@ class _TenantLeavesScreenState extends ConsumerState<TenantLeavesScreen> {
                             ),
                           );
                         }),
+                      if (_leaves.isNotEmpty)
+                        PaginationFooter(
+                          loadedCount: _pageState.loadedCount,
+                          totalCount: _pageState.totalCount,
+                          hasMore: _pageState.hasMore,
+                          isLoadingMore: _pageState.isLoadingMore,
+                          error: _pageState.loadMoreError,
+                          onLoadMore: _loadMore,
+                        ),
                     ],
                   ),
       ),
