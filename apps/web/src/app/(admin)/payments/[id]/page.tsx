@@ -28,6 +28,7 @@ import {
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
+import { INVOICE_MONEY_KEY, TENANT_DUES_KEY } from '@/lib/query-keys';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
@@ -239,10 +240,6 @@ const PAYMENT_KEY = (id: string) => ['payments', id] as const;
 const PAYMENT_EVENTS_KEY = (id: string) => ['payments', id, 'audit-logs'] as const;
 
 const INVOICES_PREFIX = ['invoices'] as const;
-
-const TENANT_DUES_KEY = (tenantId: string) => ['tenants', tenantId, 'dues'] as const;
-
-const INVOICE_MONEY_KEY = (invoiceId: string) => ['invoices', invoiceId, 'money'] as const;
 
 export default function PaymentDetailPage() {
   const router = useRouter();

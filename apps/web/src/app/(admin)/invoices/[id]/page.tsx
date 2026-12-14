@@ -32,6 +32,7 @@ import { api } from '@/lib/api';
 import { humanizeMonthText, formatMonthLabel, formatCurrency } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
+import { TENANT_DUES_KEY } from '@/lib/query-keys';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
@@ -264,8 +265,6 @@ const INVOICE_EVENTS_KEY = (id: string) => ['invoices', id, 'audit-logs'] as con
 const INVOICES_PREFIX = ['invoices'] as const;
 
 const PAYMENTS_SUMMARY_PREFIX = ['payments', 'summary'] as const;
-
-const TENANT_DUES_KEY = (tenantId: string) => ['tenants', tenantId, 'dues'] as const;
 
 /**
  * The columns of the payment history.
