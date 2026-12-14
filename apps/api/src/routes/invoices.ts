@@ -11,6 +11,7 @@ import {
   badRequest,
   parseId,
   parsePagination,
+  parseOptionalLimit,
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
@@ -336,14 +337,20 @@ invoices.get('/preview-bulk', authGuard, adminOnly, async (c) => {
 // ── GET /invoices/my ────────────────────────────────────
 invoices.get('/my', authGuard, tenantOnly, async (c) => {
   const userId = c.get('user').sub;
+  const limit = parseOptionalLimit(c);
   const tenantRaw = await tenantFindOne(safeFilter({ userId }));
   if (!tenantRaw) return notFound(c, 'Tenant profile');
 
   const tenant = tenantRaw as Record<string, unknown>;
-  const data = (await (Invoice.find(safeFilter({ tenantId: tenant._id, status: { $ne: 'draft' } }))
-    .sort({ month: -1 } as Record<string, -1>)
-    .populate('tenantId')
-    .lean() as unknown)) as Array<Record<string, unknown>>;
+  let query = Invoice.find(safeFilter({ tenantId: tenant._id, status: { $ne: 'draft' } })).sort({
+    month: -1,
+  } as Record<string, -1>);
+  if (limit !== undefined) {
+    query = query.limit(limit);
+  }
+  const data = (await (query.populate('tenantId').lean() as unknown)) as Array<
+    Record<string, unknown>
+  >;
 
   // Same money fields as the admin list: the resident sees the real balance,
   // not the gross total, on the same screen as the UPI QR.

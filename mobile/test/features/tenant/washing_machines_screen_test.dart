@@ -394,12 +394,12 @@ void main() {
       final fixedNow = DateTime.utc(2026, 12, 10, 4, 0, 0);
       var claimed = false;
 
-      when(() => repo.myAuthProfile())
-          .thenAnswer((_) async => {'tenantId': 'tenant-100'});
       when(() => repo.myWashingMachines())
           .thenThrow(ApiException(message: 'Not found', statusCode: 404));
-      when(() => repo.myFloorId('tenant-100'))
-          .thenAnswer((_) async => 'floor-2');
+      when(() => repo.tenantProfile('tenant-100')).thenAnswer((_) async => {
+            '_id': 'tenant-100',
+            'room': {'_id': 'room-201', 'floorId': 'floor-2'},
+          });
       when(() => repo.floorWashingMachines('floor-2')).thenAnswer((_) async => {
             'floor': {'label': 'Floor 2', 'floorNumber': 2},
             'machines': [
@@ -440,6 +440,57 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       verify(() => repo.releaseWashingMachine('m-1')).called(1);
       expect(find.text('Claim'), findsOneWidget);
+
+      // Zero auth/me calls and floorId cached after initial 404 resolution.
+      verifyNever(() => repo.myAuthProfile());
+      verify(() => repo.tenantProfile('tenant-100')).called(1);
+    },
+  );
+
+  testWidgets(
+    'mount, claim, and release refresh in 1 GET /washing-machines request without calling auth/me',
+    (tester) async {
+      final repo = MockTenantRepository();
+      final fixedNow = DateTime.utc(2026, 12, 10, 4, 0, 0);
+      var claimed = false;
+
+      when(() => repo.myWashingMachines()).thenAnswer((_) async => [
+            {
+              '_id': 'm-1',
+              'machineNumber': '1',
+              'floorLabel': 'Floor 2',
+              'status': claimed ? 'in_use' : 'available',
+              if (claimed) 'timerDuration': 45,
+              if (claimed)
+                'timerEndsAt': fixedNow
+                    .add(const Duration(minutes: 45))
+                    .toIso8601String(),
+              if (claimed) 'currentUser': {'id': 'tenant-100', 'room': '201'},
+            },
+          ]);
+      when(() => repo.claimWashingMachine('m-1')).thenAnswer((_) async {
+        claimed = true;
+      });
+      when(() => repo.releaseWashingMachine('m-1')).thenAnswer((_) async {
+        claimed = false;
+      });
+
+      await pumpWashingMachinesScreen(tester, repo, now: () => fixedNow);
+      verify(() => repo.myWashingMachines()).called(1);
+
+      await tester.tap(find.text('Claim'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      verify(() => repo.myWashingMachines()).called(1);
+
+      await tester.tap(find.text('Release'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      verify(() => repo.myWashingMachines()).called(1);
+
+      verifyNever(() => repo.myAuthProfile());
+      verifyNever(() => repo.tenantProfile(any()));
+      verifyNever(() => repo.myFloorId(any()));
     },
   );
 }

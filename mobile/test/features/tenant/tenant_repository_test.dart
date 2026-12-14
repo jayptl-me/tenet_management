@@ -306,4 +306,107 @@ void main() {
       await expectLater(repository.markAllNotificationsRead(), completes);
     });
   });
+
+  group('TenantRepository Bounded Queries and Context Helpers', () {
+    test('myInvoices passes limit query parameter when provided', () async {
+      dioAdapter.onGet(
+        '/invoices/my',
+        queryParameters: {'limit': 5},
+        (server) => server.reply(200, {
+          'success': true,
+          'data': [
+            {'_id': 'inv-1', 'month': '2026-12'},
+          ],
+        }),
+      );
+
+      final rows = await repository.myInvoices(limit: 5);
+      expect(rows, hasLength(1));
+      expect(rows.first['_id'], 'inv-1');
+    });
+
+    test('myComplaints passes limit query parameter when provided', () async {
+      dioAdapter.onGet(
+        '/complaints/my',
+        queryParameters: {'limit': 5},
+        (server) => server.reply(200, {
+          'success': true,
+          'data': [
+            {'_id': 'cmp-1', 'title': 'Fan'},
+          ],
+        }),
+      );
+
+      final rows = await repository.myComplaints(limit: 5);
+      expect(rows, hasLength(1));
+      expect(rows.first['_id'], 'cmp-1');
+    });
+
+    test('laundrySlots passes slotDate and limit query parameters', () async {
+      dioAdapter.onGet(
+        '/laundry-slots',
+        queryParameters: {'slotDate': '2026-12-14', 'limit': 5},
+        (server) => server.reply(200, {
+          'success': true,
+          'data': [
+            {'_id': 'ls-1', 'slotDate': '2026-12-14', 'slotTime': '18:00'},
+          ],
+        }),
+      );
+
+      final rows = await repository.laundrySlots(
+        slotDate: '2026-12-14',
+        limit: 5,
+      );
+      expect(rows, hasLength(1));
+      expect(rows.first['slotTime'], '18:00');
+    });
+
+    test('myFloorId extracts floorId from populated room without calling rooms/:id',
+        () async {
+      dioAdapter.onGet(
+        '/tenants/tenant-100',
+        (server) => server.reply(200, {
+          'success': true,
+          'data': {
+            '_id': 'tenant-100',
+            'roomId': 'room-201',
+            'room': {
+              '_id': 'room-201',
+              'floorId': 'floor-2',
+            },
+          },
+        }),
+      );
+
+      final floorId = await repository.myFloorId('tenant-100');
+      expect(floorId, 'floor-2');
+    });
+
+    test('roomDetails fetches rooms/:id directly and attaches stay metadata',
+        () async {
+      dioAdapter.onGet(
+        '/rooms/room-201',
+        (server) => server.reply(200, {
+          'success': true,
+          'data': {
+            '_id': 'room-201',
+            'roomNumber': '201',
+          },
+        }),
+      );
+
+      final room = await repository.roomDetails(
+        'room-201',
+        tenantId: 'tenant-100',
+        bedId: 'A',
+        monthlyRent: 8500,
+      );
+      expect(room, isNotNull);
+      expect(room!['roomNumber'], '201');
+      expect(room['myBedId'], 'A');
+      expect(room['myMonthlyRent'], 8500);
+      expect(room['myTenantId'], 'tenant-100');
+    });
+  });
 }
