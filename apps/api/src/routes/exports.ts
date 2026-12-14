@@ -1005,7 +1005,11 @@ export function createExportsRouter(options: ExportsRouterOptions = {}): Hono {
         return;
       }
 
-      let query = config.model.find(safeFilter(filter)).sort(config.sort).limit(maxRows);
+      let query = config.model
+        .find(safeFilter(filter))
+        .sort(config.sort)
+        .limit(maxRows)
+        .allowDiskUse(true);
       if (config.populate) {
         for (const pop of config.populate) {
           query = query.populate(pop as PopulateOptions);
