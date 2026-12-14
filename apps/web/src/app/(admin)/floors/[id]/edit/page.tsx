@@ -36,6 +36,7 @@ import { FloorStackPreview } from '@/components/ui/FloorStackPreview';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { clsx } from 'clsx';
 import type { IAppConfig } from '@pg/types';
+import type { ExistingFloor, FloorFormValues, FloorRecord } from '../../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -43,22 +44,6 @@ import type { IAppConfig } from '@pg/types';
 //   GET /floors           the floors of the building
 //   GET /floors/:id/rooms apps/api/src/routes/floors.ts:188-260
 //   PUT /floors/:id       apps/api/src/routes/floors.ts:299-334
-
-interface FloorRecord {
-  _id: string;
-  label: string;
-  floorNumber: number;
-  totalRooms: number;
-  amenityCounts?: Array<{ amenityKey: string; count: number }>;
-}
-
-interface ExistingFloor {
-  id: string;
-  _id?: string;
-  floorNumber: number;
-  label: string;
-  totalRooms: number;
-}
 
 interface FloorRoomsStats {
   activeRooms: number;
@@ -70,12 +55,6 @@ interface FloorRoomsStats {
   potentialRent: number;
   rentRoomCount?: number;
   rentBedCount?: number;
-}
-
-interface FloorFormValues {
-  label: string;
-  floorNumber: number;
-  [key: string]: number | string | undefined;
 }
 
 const APP_CONFIG_KEY = ['app-config'] as const;

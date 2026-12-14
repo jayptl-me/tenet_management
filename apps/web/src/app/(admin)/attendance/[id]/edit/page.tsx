@@ -25,6 +25,7 @@ import { FormSection, FormGrid, FormFullWidth } from '@/components/ui/FormSectio
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { toTimeInputValue } from '@/lib/api-shapes';
+import type { AttendanceDetail } from '../../types';
 
 const schema = z
   .object({
@@ -62,32 +63,6 @@ const STATUS_LABELS: Record<string, string> = {
   on_leave: 'on leave',
   not_returned: 'not returned',
 };
-
-interface AttendanceDetail {
-  _id: string;
-  date: string;
-  status: string;
-  checkInTime?: string | null;
-  checkOutTime?: string | null;
-  checkIn?: string | null;
-  checkOut?: string | null;
-  notes?: string;
-  bedId?: string;
-  recordedBy?: { _id?: string; name?: string } | null;
-  createdAt: string;
-  updatedAt?: string;
-  tenant?: {
-    _id?: string;
-    user?: { name?: string } | null;
-    room?: { roomNumber?: string } | null;
-  } | null;
-  tenantId?: {
-    _id?: string;
-    userId?: { name?: string };
-    roomId?: { roomNumber?: string };
-    bedId?: string;
-  };
-}
 
 interface ClashRow {
   _id: string;

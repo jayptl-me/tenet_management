@@ -42,6 +42,7 @@ import {
   isLowStock,
 } from '@/components/ui/AssetVisuals';
 import type { IPaginatedResponse } from '@pg/types';
+import type { AssetDetail, AssetRow, PopulatedRef } from '../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -50,42 +51,6 @@ import type { IPaginatedResponse } from '@pg/types';
 //   PUT  /assets/:id       apps/api/src/routes/assets.ts:293-354
 //   DELETE /assets/:id     apps/api/src/routes/assets.ts:357-384
 //   GET /audit-logs        apps/api/src/routes/audit.ts:13-52
-
-interface PopulatedRef {
-  _id?: string;
-  label?: string;
-  floorNumber?: number;
-  roomNumber?: string;
-}
-
-interface AssetDetail {
-  _id: string;
-  name: string;
-  category: string;
-  location?: string;
-  floorId?: PopulatedRef | string | null;
-  roomId?: PopulatedRef | string | null;
-  quantity?: number;
-  lowStockThreshold?: number;
-  status: string;
-  purchasedDate?: string | null;
-  lastServicedDate?: string | null;
-  nextServiceDate?: string | null;
-  notes?: string;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-interface AssetRow {
-  _id: string;
-  name: string;
-  category: string;
-  status: string;
-  quantity?: number;
-  location?: string;
-  floorId?: PopulatedRef | string | null;
-  roomId?: PopulatedRef | string | null;
-}
 
 /** One entry of the write trail of an asset. */
 interface AuditEntry {

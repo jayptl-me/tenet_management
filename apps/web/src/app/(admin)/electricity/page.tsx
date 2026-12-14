@@ -31,27 +31,12 @@ import { TableActions } from '@/components/ui/TableActions';
 import { clsx } from 'clsx';
 import { formatMonthLabel, formatCurrency } from '@/lib/format';
 import type { IPaginatedResponse } from '@pg/types';
+import type { LinkedInvoice, RoomEntry } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /electricity      apps/api/src/routes/electricity.ts:149-177
 //   GET /electricity/:id  apps/api/src/routes/electricity.ts:384-488
-
-interface RoomEntry {
-  roomId?:
-    | string
-    | {
-        _id?: string;
-        roomNumber?: string;
-        sharingType?: number;
-        floorId?: { label?: string; floorNumber?: number } | null;
-      };
-  previousReading: number;
-  currentReading: number;
-  unitsConsumed: number;
-  ratePerUnit: number;
-  amount: number;
-}
 
 interface ElectricityBillRow {
   _id: string;
@@ -70,19 +55,6 @@ interface ElectricityBillRow {
 }
 
 /** One invoice the bill produced, with the share the office wrote on it. */
-interface LinkedInvoice {
-  _id: string;
-  invoiceNumber: string;
-  tenantId: string;
-  tenantName: string;
-  roomNumber: string;
-  /** The share the office put on the invoice. */
-  electricityAmount: number;
-  totalAmount: number;
-  status: string;
-  dueDate?: string;
-}
-
 // ── Vocabulary ─────────────────────────────────────────────────────────
 
 /**

@@ -30,6 +30,7 @@ import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { QuickResolveModal } from '@/components/admin/QuickResolveModal';
 import { toast } from '@/components/ui/Toast';
+import type { ComplaintDetail } from '../types';
 
 const complaintUpdateSchema = z.object({
   status: z.enum(['open', 'in_progress', 'resolved', 'dismissed']),
@@ -37,26 +38,6 @@ const complaintUpdateSchema = z.object({
 });
 
 type ComplaintUpdateForm = z.infer<typeof complaintUpdateSchema>;
-
-interface ComplaintDetail {
-  _id: string;
-  tenant?: {
-    _id: string;
-    bedId?: string | null;
-    user?: { name: string; email?: string; phone?: string };
-    room?: { roomNumber: string; floor?: { label?: string } | null };
-  };
-  title: string;
-  description: string;
-  priority: string;
-  status: string;
-  category: string;
-  adminNotes?: string;
-  photos?: string[];
-  resolvedAt?: string;
-  createdAt: string;
-  updatedAt?: string;
-}
 
 const STATUS_OPTIONS = [
   { value: 'open', label: 'Open' },

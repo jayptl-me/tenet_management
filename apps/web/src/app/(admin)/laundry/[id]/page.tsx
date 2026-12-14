@@ -35,6 +35,7 @@ import { ContentFrame } from '@/components/ui/ContentFrame';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import type { INotification, IPaginatedResponse } from '@pg/types';
+import type { LaundryTenant } from '../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -44,13 +45,6 @@ import type { INotification, IPaginatedResponse } from '@pg/types';
 //   POST /laundry-slots/:id/cancel   apps/api/src/routes/laundry.ts:464-554
 //   GET  /notifications?type=        apps/api/src/routes/notifications.ts:26-54
 //   GET  /audit-logs?resource=       apps/api/src/routes/audit.ts:13-52
-
-interface LaundryTenant {
-  _id: string;
-  bedId?: string | null;
-  user?: { name?: string; phone?: string };
-  room?: { roomNumber?: string; floor?: { label?: string } | null };
-}
 
 interface LaundrySlotDetail {
   _id: string;

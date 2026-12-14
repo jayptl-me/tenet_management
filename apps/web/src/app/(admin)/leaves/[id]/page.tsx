@@ -39,6 +39,8 @@ import { Textarea } from '@/components/ui/Textarea';
 import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
 import type { IPaginatedResponse } from '@pg/types';
 import type { TenantRow } from '@/lib/api-shapes';
+import type { LeaveDetail } from '../types';
+import type { AttendanceRow } from '../../attendance/types';
 
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -47,42 +49,6 @@ import type { TenantRow } from '@/lib/api-shapes';
 //   GET  /notifications?type=service_update apps/api/src/routes/notifications.ts:26-54
 //   GET  /audit-logs?resource=leave_application apps/api/src/routes/audit.ts:13-52
 //   GET  /tenants/:id                     apps/api/src/routes/tenants.ts:486-500
-
-interface LeaveTenant {
-  _id?: string;
-  bedId?: string | null;
-  user?: { _id?: string; name?: string; email?: string; phone?: string } | null;
-  room?: { _id?: string; roomNumber?: string; floor?: { label?: string } | null } | null;
-}
-
-interface LeaveDetail {
-  _id: string;
-  tenant?: LeaveTenant | null;
-  fromDate?: string;
-  toDate?: string;
-  startDate?: string;
-  endDate?: string;
-  reason?: string;
-  status?: string;
-  adminNotes?: string;
-  approvedByName?: string | null;
-  approvedAt?: string | null;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-interface AttendanceRow {
-  _id?: string;
-  date?: string;
-  status?: string;
-  method?: string;
-  checkIn?: string | null;
-  checkOut?: string | null;
-  checkInTime?: string | null;
-  checkOutTime?: string | null;
-  notes?: string;
-  recordedBy?: { _id?: string; name?: string } | null;
-}
 
 interface NotificationRow {
   _id?: string;
