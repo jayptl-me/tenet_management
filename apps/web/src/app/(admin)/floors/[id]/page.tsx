@@ -20,6 +20,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import type { AuditEntry } from '@/lib/auditResourceLinks';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -110,17 +111,6 @@ interface MachineListing {
   machineNumber: number;
   label?: string;
   status: string;
-}
-
-/** One entry of the write trail of a floor. */
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { name?: string } | null;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────

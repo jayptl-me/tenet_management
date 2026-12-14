@@ -19,6 +19,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import type { AuditEntry } from '@/lib/auditResourceLinks';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -55,17 +56,6 @@ interface MealFeedbackDetail {
       floor?: { _id?: string; label?: string } | null;
     } | null;
   } | null;
-}
-
-/** One entry of the write trail of this rating. */
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { name?: string } | null;
 }
 
 const MEAL_LABELS: Record<string, string> = {

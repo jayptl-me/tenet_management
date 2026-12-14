@@ -20,6 +20,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import type { AuditEntry } from '@/lib/auditResourceLinks';
 import { parseApiError } from '@/lib/errorParser';
 import { ApiQueryError, errorMessage, queryJson } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -60,17 +61,6 @@ interface MenuDayRecord {
   isActive: boolean;
   createdAt?: string;
   updatedAt?: string;
-}
-
-/** One entry of the write trail of a day. */
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { name?: string } | null;
 }
 
 const MEAL_SLOTS = [

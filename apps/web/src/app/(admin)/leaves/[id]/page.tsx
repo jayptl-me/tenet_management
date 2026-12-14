@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import type { AuditEntry } from '@/lib/auditResourceLinks';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
@@ -99,16 +100,6 @@ interface NotificationsBody {
   success: boolean;
   data: NotificationRow[];
   meta?: { total: number; page: number; limit: number; totalPages: number };
-}
-
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { _id?: string; name?: string; role?: string } | null;
 }
 
 interface TenantRow {
