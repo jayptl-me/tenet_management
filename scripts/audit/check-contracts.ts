@@ -54,7 +54,7 @@ import {
   type ContractRuleId,
   type KnownBaselineEntry,
   type ModuleContract,
-} from '../../packages/types/src/contracts/index.ts';
+} from '@pg/types';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const API_SRC_DIR = join(REPO_ROOT, 'apps/api/src');
