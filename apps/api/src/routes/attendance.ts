@@ -20,6 +20,7 @@ import { requireFeature } from '../middleware/featureFlags.js';
 import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
 import { residentClassForTenant, type ResidentClass } from '../lib/resident-age.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { isDuplicateKeyError } from '../lib/errors.js';
 import type mongoose from 'mongoose';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
@@ -379,8 +380,7 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
       201,
     );
   } catch (err: unknown) {
-    const code = (err as { code?: number }).code;
-    if (code === 11000) {
+    if (isDuplicateKeyError(err)) {
       return badRequest(
         c,
         'Attendance already recorded for today (concurrent request).',
@@ -554,7 +554,7 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
       201,
     );
   } catch (err: unknown) {
-    if ((err as { code?: number }).code === 11000) {
+    if (isDuplicateKeyError(err)) {
       return c.json(
         {
           success: false,

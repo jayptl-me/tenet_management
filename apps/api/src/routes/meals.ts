@@ -23,6 +23,7 @@ import { logger } from '../lib/logger.js';
 import type { INotificationType } from '@pg/types';
 import { publishEvent } from '../lib/eventBus.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
+import { isDuplicateKeyError } from '../lib/errors.js';
 
 const meals = new Hono();
 meals.use('*', requireFeature('messEnabled'), requireFeature('messFeedbackEnabled'));
@@ -541,7 +542,7 @@ meals.put(
       return c.json({ success: true, data: feedback });
     } catch (err: unknown) {
       // Unique compound tenantId+date+mealType — e.g. changing mealType collides
-      if ((err as { code?: number }).code === 11000) {
+      if (isDuplicateKeyError(err)) {
         return c.json(
           {
             success: false,

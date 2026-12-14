@@ -12,6 +12,7 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
+import { isDuplicateKeyError } from '../lib/errors.js';
 import {
   parsePagination,
   parseId,
@@ -644,12 +645,7 @@ router.post('/', authGuard, adminOnly, zValidator('json', createRoomSchema), asy
     return c.json({ success: true, data: room }, 201);
   } catch (err: unknown) {
     // Duplicate key error (roomNumber unique)
-    if (
-      typeof err === 'object' &&
-      err !== null &&
-      'code' in err &&
-      (err as { code: number }).code === 11000
-    ) {
+    if (isDuplicateKeyError(err)) {
       return conflict(c, 'A room with this room number already exists', 'ROOM_NUMBER_EXISTS');
     }
     throw err;

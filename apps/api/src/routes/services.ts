@@ -15,6 +15,7 @@ import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { broadcast } from '../lib/eventBus.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
+import { isDuplicateKeyError } from '../lib/errors.js';
 
 // ── Helper: derive complaint categories from AppConfig amenity definitions ──
 async function getAmenityComplaintMap(): Promise<Record<string, string[]>> {
@@ -353,7 +354,7 @@ services.post(
       return c.json({ success: true, data: populated }, 201);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to create service status';
-      if (message.includes('duplicate') || (err as { code?: number })?.code === 11000) {
+      if (message.includes('duplicate') || isDuplicateKeyError(err)) {
         // conflict() throws AppError for globalErrorHandler (do not nest badRequest in catch)
         return conflict(c, 'Service status already exists for this floor and type');
       }

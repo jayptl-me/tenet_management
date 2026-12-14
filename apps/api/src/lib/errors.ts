@@ -189,3 +189,12 @@ export function buildErrorResponse(c: Context, err: unknown): Response {
     500,
   );
 }
+
+// ── Error Guards ────────────────────────────────────────
+
+/**
+ * Returns true when `err` is a non-null object with MongoDB duplicate-key code `11000`.
+ */
+export function isDuplicateKeyError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 11000;
+}
