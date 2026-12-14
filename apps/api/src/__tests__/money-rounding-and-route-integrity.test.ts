@@ -29,7 +29,9 @@ describe('route integrity source guards', () => {
 
   it('refuses a check-out earlier than the active session check-in', () => {
     const source = readFileSync('src/routes/attendance.ts', 'utf8');
-    expect(source).toContain('CHECKOUT_BEFORE_CHECKIN');
+    expect(source).toContain(
+      "throw new ValidationError('Check-out cannot be earlier than the active check-in.')",
+    );
     expect(source).toContain('checkedOutAt.getTime() < sessionCheckIn.getTime()');
   });
 
