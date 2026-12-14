@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/paginated_response.dart';
 import '../../auth/providers/auth_provider.dart';
 
 final tenantRepositoryProvider = Provider<TenantRepository>(
@@ -228,9 +229,17 @@ class TenantRepository {
     );
   }
 
-  Future<List<Map<String, dynamic>>> laundrySlots() async {
-    final data = await _api.getJson('laundry-slots', parse: (d) => d);
-    return _asMapList(data);
+  Future<PaginatedResponse<Map<String, dynamic>>> laundrySlots({
+    int page = 1,
+    int limit = 20,
+  }) async {
+    return _getPaginatedMaps(
+      'laundry-slots',
+      query: {
+        'page': page < 1 ? 1 : page,
+        'limit': limit.clamp(1, 100),
+      },
+    );
   }
 
   Future<void> bookLaundry({
@@ -306,9 +315,17 @@ class TenantRepository {
     );
   }
 
-  Future<List<Map<String, dynamic>>> notices() async {
-    final data = await _api.getJson('notices', parse: (d) => d);
-    return _asMapList(data);
+  Future<PaginatedResponse<Map<String, dynamic>>> notices({
+    int page = 1,
+    int limit = 20,
+  }) async {
+    return _getPaginatedMaps(
+      'notices',
+      query: {
+        'page': page < 1 ? 1 : page,
+        'limit': limit.clamp(1, 100),
+      },
+    );
   }
 
   Future<Map<String, dynamic>?> tenantProfile(String tenantId) async {
@@ -420,15 +437,31 @@ class TenantRepository {
   }
 
   // ── Meal feedback history ───────────────────────────────
-  Future<List<Map<String, dynamic>>> myMealFeedback() async {
-    final data = await _api.getJson('meals/feedback/my', parse: (d) => d);
-    return _asMapList(data);
+  Future<PaginatedResponse<Map<String, dynamic>>> myMealFeedback({
+    int page = 1,
+    int limit = 30,
+  }) async {
+    return _getPaginatedMaps(
+      'meals/feedback/my',
+      query: {
+        'page': page < 1 ? 1 : page,
+        'limit': limit.clamp(1, 50),
+      },
+    );
   }
 
   // ── Leaves ──────────────────────────────────────────────
-  Future<List<Map<String, dynamic>>> myLeaves() async {
-    final data = await _api.getJson('leaves/my', parse: (d) => d);
-    return _asMapList(data);
+  Future<PaginatedResponse<Map<String, dynamic>>> myLeaves({
+    int page = 1,
+    int limit = 20,
+  }) async {
+    return _getPaginatedMaps(
+      'leaves/my',
+      query: {
+        'page': page < 1 ? 1 : page,
+        'limit': limit.clamp(1, 100),
+      },
+    );
   }
 
   Future<void> createLeave({
@@ -459,23 +492,23 @@ class TenantRepository {
   }
 
   // ── Attendance ──────────────────────────────────────────
-  Future<List<Map<String, dynamic>>> myAttendance({
+  Future<PaginatedResponse<Map<String, dynamic>>> myAttendance({
     String? fromDate,
     String? toDate,
     String? status,
+    int page = 1,
     int limit = 100,
   }) async {
-    final data = await _api.getJson(
+    return _getPaginatedMaps(
       'attendance/my',
       query: {
-        'limit': limit,
+        'page': page < 1 ? 1 : page,
+        'limit': limit.clamp(1, 100),
         if (fromDate != null && fromDate.isNotEmpty) 'fromDate': fromDate,
         if (toDate != null && toDate.isNotEmpty) 'toDate': toDate,
         if (status != null && status.isNotEmpty) 'status': status,
       },
-      parse: (d) => d,
     );
-    return _asMapList(data);
   }
 
   Future<Map<String, dynamic>> attendanceSummary({
@@ -538,11 +571,19 @@ class TenantRepository {
   }
 
   /// Portal history (includes read). API derives [isRead] from unreadBy.
-  Future<List<Map<String, dynamic>>> myNotifications({String? userId}) async {
-    final data = await _api.getJson('notifications', parse: (d) => d);
-    return _asMapList(data)
-        .map((n) => _withNotificationReadState(n, userId))
-        .toList();
+  Future<PaginatedResponse<Map<String, dynamic>>> myNotifications({
+    String? userId,
+    int page = 1,
+    int limit = 20,
+  }) async {
+    final response = await _getPaginatedMaps(
+      'notifications',
+      query: {
+        'page': page < 1 ? 1 : page,
+        'limit': limit.clamp(1, 100),
+      },
+    );
+    return response.mapItems((n) => _withNotificationReadState(n, userId));
   }
 
   Future<void> markNotificationRead(String notificationId) async {
@@ -596,15 +637,17 @@ class TenantRepository {
 
   /// Tenant-scoped machine list. The API auto-scopes to the caller's floor,
   /// so this is a single round trip (no auth/me -> tenant -> room hops).
-  Future<List<Map<String, dynamic>>> myWashingMachines() async {
-    final data = await _api.getJson(
+  Future<PaginatedResponse<Map<String, dynamic>>> myWashingMachines({
+    int page = 1,
+    int limit = 20,
+  }) async {
+    return _getPaginatedMaps(
       'washing-machines',
-      parse: (d) => d,
+      query: {
+        'page': page < 1 ? 1 : page,
+        'limit': limit.clamp(1, 100),
+      },
     );
-    if (data is Map && data['data'] is List) {
-      return _asMapList(data['data']);
-    }
-    return _asMapList(data);
   }
 
   /// Claim a washing machine (sets timer).
@@ -716,6 +759,24 @@ class TenantRepository {
     result['myDepositPaid'] = profile['depositPaid'];
     result['myTenantId'] = tid;
     return result;
+  }
+
+  Future<PaginatedResponse<Map<String, dynamic>>> _getPaginatedMaps(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    final response = await _api.getPaginatedJson<Map<String, dynamic>?>(
+      path,
+      query: query,
+      parseItem: (item) => item is Map ? Map<String, dynamic>.from(item) : null,
+    );
+    final maps = response.items.whereType<Map<String, dynamic>>().toList(
+          growable: false,
+        );
+    return PaginatedResponse<Map<String, dynamic>>(
+      items: maps,
+      meta: response.meta,
+    );
   }
 
   List<Map<String, dynamic>> _asMapList(dynamic data) {

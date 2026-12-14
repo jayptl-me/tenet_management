@@ -65,9 +65,13 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
         repo.unreadNotificationCount().catchError((_) => 0),
         profileFuture,
         repo.todayMenu().catchError((_) => null),
-        repo.laundrySlots().catchError((_) => <Map<String, dynamic>>[]),
+        repo
+            .laundrySlots()
+            .then((r) => r.items)
+            .catchError((_) => <Map<String, dynamic>>[]),
         repo
             .myAttendance(fromDate: todayKey, toDate: todayKey, limit: 5)
+            .then((r) => r.items)
             .catchError((_) => <Map<String, dynamic>>[]),
       ]);
       if (!mounted) return;

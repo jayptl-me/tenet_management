@@ -1,4 +1,5 @@
 import '../../../core/network/api_client.dart';
+import '../../../core/network/paginated_response.dart';
 
 class GuardianRepository {
   GuardianRepository(this._api);
@@ -10,72 +11,65 @@ class GuardianRepository {
     return null;
   }
 
-  Future<List<Map<String, dynamic>>> wardAttendance({
+  Future<PaginatedResponse<Map<String, dynamic>>> wardAttendance({
     String? fromDate,
     String? toDate,
+    int page = 1,
     int limit = 100,
   }) async {
-    final data = await _api.getJson(
+    return _getPaginatedMaps(
       'guardians/me/ward/attendance',
       query: {
-        'limit': limit,
+        'page': page < 1 ? 1 : page,
+        'limit': limit.clamp(1, 100),
         if (fromDate != null && fromDate.isNotEmpty) 'fromDate': fromDate,
         if (toDate != null && toDate.isNotEmpty) 'toDate': toDate,
       },
-      parse: (d) => d,
     );
-    if (data is List) {
-      return data
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-    }
-    if (data is Map && data['data'] is List) {
-      return (data['data'] as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-    }
-    return const [];
   }
 
-  Future<List<Map<String, dynamic>>> wardLeaves({int limit = 100}) async {
-    final data = await _api.getJson(
+  Future<PaginatedResponse<Map<String, dynamic>>> wardLeaves({
+    int page = 1,
+    int limit = 100,
+  }) async {
+    return _getPaginatedMaps(
       'guardians/me/ward/leaves',
-      query: {'limit': limit},
-      parse: (d) => d,
+      query: {
+        'page': page < 1 ? 1 : page,
+        'limit': limit.clamp(1, 100),
+      },
     );
-    if (data is List) {
-      return data
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-    }
-    if (data is Map && data['data'] is List) {
-      return (data['data'] as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-    }
-    return const [];
   }
 
   /// Portal notice feed (API resolves ward floor/room for guardians).
-  /// API returns a {success, data} wrapper — unwrap the list like wardAttendance does.
-  Future<List<Map<String, dynamic>>> notices() async {
-    final data = await _api.getJson('notices', parse: (d) => d);
-    if (data is Map && data['data'] is List) {
-      return (data['data'] as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-    }
-    if (data is List) {
-      return data
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-    }
-    return const [];
+  Future<PaginatedResponse<Map<String, dynamic>>> notices({
+    int page = 1,
+    int limit = 20,
+  }) async {
+    return _getPaginatedMaps(
+      'notices',
+      query: {
+        'page': page < 1 ? 1 : page,
+        'limit': limit.clamp(1, 100),
+      },
+    );
+  }
+
+  Future<PaginatedResponse<Map<String, dynamic>>> _getPaginatedMaps(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    final response = await _api.getPaginatedJson<Map<String, dynamic>?>(
+      path,
+      query: query,
+      parseItem: (item) => item is Map ? Map<String, dynamic>.from(item) : null,
+    );
+    final maps = response.items.whereType<Map<String, dynamic>>().toList(
+          growable: false,
+        );
+    return PaginatedResponse<Map<String, dynamic>>(
+      items: maps,
+      meta: response.meta,
+    );
   }
 }

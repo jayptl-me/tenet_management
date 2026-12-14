@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/paginated_response.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/tenant_repository.dart';
+import '../../shared/widgets/pagination_footer.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../../../core/utils/user_error_message.dart';
 import '../../../core/widgets/toast.dart';
@@ -24,8 +26,12 @@ class _TenantWashingMachinesScreenState
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
-  List<Map<String, dynamic>> _machines = [];
+  PaginatedListState<Map<String, dynamic>> _pageState =
+      const PaginatedListState.initial();
+  int _loadGeneration = 0;
   Map<String, dynamic>? _floorInfo;
+
+  List<Map<String, dynamic>> get _machines => _pageState.items;
   Timer? _countdownTimer;
   Future<void>? _inFlightLoad;
   final Map<String, String> _refreshedExpiredTimers = {};
@@ -110,6 +116,7 @@ class _TenantWashingMachinesScreenState
   }
 
   Future<void> _performLoad({required bool silent}) async {
+    final generation = ++_loadGeneration;
     if (!silent) {
       _refreshedExpiredTimers.clear();
       setState(() {
@@ -130,10 +137,11 @@ class _TenantWashingMachinesScreenState
 
       // 2. Tenant-scoped list (server resolves the caller's floor in one hop).
       // Falls back to the floor route when the direct list is unavailable.
-      List<Map<String, dynamic>> machines = [];
+      PaginatedResponse<Map<String, dynamic>> machinesResponse =
+          const PaginatedResponse.empty();
       var directListUnavailable = false;
       try {
-        machines = await repo.myWashingMachines();
+        machinesResponse = await repo.myWashingMachines(page: 1);
       } on ApiException catch (e) {
         if (e.statusCode == 404) {
           directListUnavailable = true;
@@ -141,11 +149,11 @@ class _TenantWashingMachinesScreenState
           rethrow;
         }
       }
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       if (directListUnavailable) {
         final floorId =
             _myTenantId != null ? await repo.myFloorId(_myTenantId!) : null;
-        if (!mounted) return;
+        if (!mounted || generation != _loadGeneration) return;
         if (floorId == null || floorId.isEmpty) {
           setState(() {
             _error = 'Could not determine your floor. Contact the PG manager.';
@@ -154,9 +162,9 @@ class _TenantWashingMachinesScreenState
           return;
         }
 
-        // 3. Fallback: fetch machines for this floor
+        // 3. Fallback: fetch machines for this floor as a single complete page
         final data = await repo.floorWashingMachines(floorId);
-        if (!mounted) return;
+        if (!mounted || generation != _loadGeneration) return;
 
         final rawMachines = data?['machines'];
         final nextMachines = rawMachines is List
@@ -169,7 +177,9 @@ class _TenantWashingMachinesScreenState
 
         setState(() {
           _floorInfo = data?['floor'] as Map<String, dynamic>?;
-          _machines = nextMachines;
+          _pageState = _pageState.withFirstPage(
+            PaginatedResponse.singlePage(nextMachines),
+          );
           _error = null;
           _featureDisabled = false;
           _loading = false;
@@ -179,9 +189,9 @@ class _TenantWashingMachinesScreenState
         return;
       }
 
-      _pruneRefreshedExpiredTimers(machines);
+      _pruneRefreshedExpiredTimers(machinesResponse.items);
       setState(() {
-        _machines = machines;
+        _pageState = _pageState.withFirstPage(machinesResponse);
         _floorInfo = null;
         _error = null;
         _featureDisabled = false;
@@ -190,17 +200,53 @@ class _TenantWashingMachinesScreenState
 
       _startCountdown();
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _featureDisabled = e.isFeatureDisabled;
         _error = e.message;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = userErrorMessage(e);
         _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading ||
+        _floorInfo != null ||
+        _pageState.isLoadingMore ||
+        !_pageState.hasMore) {
+      return;
+    }
+    final generation = _loadGeneration;
+    final nextPage = _pageState.nextPage;
+    setState(() {
+      _pageState = _pageState.startingLoadMore();
+    });
+    try {
+      final response = await ref
+          .read(tenantRepositoryProvider)
+          .myWashingMachines(page: nextPage);
+      if (!mounted || generation != _loadGeneration) return;
+      final nextState = _pageState.withAppendedPage(response);
+      _pruneRefreshedExpiredTimers(nextState.items);
+      setState(() {
+        _pageState = nextState;
+      });
+      _startCountdown();
+    } on ApiException catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(e.message);
+      });
+    } catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(userErrorMessage(e));
       });
     }
   }
@@ -338,8 +384,18 @@ class _TenantWashingMachinesScreenState
                         ErrorBanner(message: _error!, onRetry: _load),
                       if (_machines.isEmpty && _error == null)
                         _buildEmptyUtilityRoom(context)
-                      else
+                      else ...[
                         _buildMachineRoom(context, theme),
+                        if (_machines.isNotEmpty)
+                          PaginationFooter(
+                            loadedCount: _pageState.loadedCount,
+                            totalCount: _pageState.totalCount,
+                            hasMore: _pageState.hasMore,
+                            isLoadingMore: _pageState.isLoadingMore,
+                            error: _pageState.loadMoreError,
+                            onLoadMore: _loadMore,
+                          ),
+                      ],
                     ],
                   ),
       ),

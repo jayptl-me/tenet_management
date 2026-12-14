@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/config/app_features.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../shared/widgets/pagination_footer.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
@@ -33,7 +34,11 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   int _rating = 4;
   final _comment = TextEditingController();
   final Set<String> _selectedCategories = {'taste'};
-  List<Map<String, dynamic>> _feedbackHistory = [];
+  PaginatedListState<Map<String, dynamic>> _feedbackPageState =
+      const PaginatedListState.initial();
+  int _feedbackGeneration = 0;
+
+  List<Map<String, dynamic>> get _feedbackHistory => _feedbackPageState.items;
 
   @override
   void initState() {
@@ -136,22 +141,57 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
   }
 
   Future<void> _loadFeedbackHistory() async {
+    final generation = ++_feedbackGeneration;
     try {
-      final rows = await ref.read(tenantRepositoryProvider).myMealFeedback();
-      if (!mounted) return;
+      final response =
+          await ref.read(tenantRepositoryProvider).myMealFeedback(page: 1);
+      if (!mounted || generation != _feedbackGeneration) return;
       setState(() {
-        _feedbackHistory = rows;
+        _feedbackPageState = _feedbackPageState.withFirstPage(response);
         _feedbackError = null;
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _feedbackGeneration) return;
       if (e.isFeatureDisabled) {
         setState(() => _featureDisabled = true);
       } else {
         setState(() => _feedbackError = userErrorMessage(e));
       }
     } catch (e) {
-      if (mounted) setState(() => _feedbackError = userErrorMessage(e));
+      if (mounted && generation == _feedbackGeneration) {
+        setState(() => _feedbackError = userErrorMessage(e));
+      }
+    }
+  }
+
+  Future<void> _loadMoreFeedback() async {
+    if (_feedbackPageState.isLoadingMore || !_feedbackPageState.hasMore) {
+      return;
+    }
+    final generation = _feedbackGeneration;
+    final nextPage = _feedbackPageState.nextPage;
+    setState(() {
+      _feedbackPageState = _feedbackPageState.startingLoadMore();
+    });
+    try {
+      final response = await ref
+          .read(tenantRepositoryProvider)
+          .myMealFeedback(page: nextPage);
+      if (!mounted || generation != _feedbackGeneration) return;
+      setState(() {
+        _feedbackPageState = _feedbackPageState.withAppendedPage(response);
+      });
+    } on ApiException catch (e) {
+      if (!mounted || generation != _feedbackGeneration) return;
+      setState(() {
+        _feedbackPageState = _feedbackPageState.withLoadMoreError(e.message);
+      });
+    } catch (e) {
+      if (!mounted || generation != _feedbackGeneration) return;
+      setState(() {
+        _feedbackPageState =
+            _feedbackPageState.withLoadMoreError(userErrorMessage(e));
+      });
     }
   }
 
@@ -566,6 +606,15 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                           'Rating: ${f['rating']}/5${f['comment'] != null && f['comment'].toString().isNotEmpty ? ' - ${f['comment']}' : ''}',
                     );
                   }),
+                if (_feedbackHistory.isNotEmpty)
+                  PaginationFooter(
+                    loadedCount: _feedbackPageState.loadedCount,
+                    totalCount: _feedbackPageState.totalCount,
+                    hasMore: _feedbackPageState.hasMore,
+                    isLoadingMore: _feedbackPageState.isLoadingMore,
+                    error: _feedbackPageState.loadMoreError,
+                    onLoadMore: _loadMoreFeedback,
+                  ),
               ],
             ] else ...[
               Card(

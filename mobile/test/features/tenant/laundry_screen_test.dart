@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tenet_pg_portal/core/models/user.dart';
+import 'package:tenet_pg_portal/core/network/paginated_response.dart';
 import 'package:tenet_pg_portal/features/auth/providers/auth_provider.dart';
 import 'package:tenet_pg_portal/features/shared/widgets/portal_widgets.dart';
 import 'package:tenet_pg_portal/features/tenant/data/tenant_repository.dart';
@@ -67,26 +68,28 @@ void main() {
     String date(DateTime value) =>
         '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
-    when(() => repo.laundrySlots()).thenAnswer((_) async => [
-          {
-            '_id': 'past-slot',
-            'slotDate': date(past),
-            'slotTime': '09:00',
-            'cancelCutoff': DateTime(past.year, past.month, past.day, 9)
-                .toUtc()
-                .toIso8601String(),
-            'status': 'confirmed',
-          },
-          {
-            '_id': 'next-slot',
-            'slotDate': date(future),
-            'slotTime': '09:00',
-            'cancelCutoff': DateTime(future.year, future.month, future.day, 9)
-                .toUtc()
-                .toIso8601String(),
-            'status': 'booked',
-          },
-        ]);
+    when(() => repo.laundrySlots(page: any(named: 'page'))).thenAnswer(
+      (_) async => PaginatedResponse.singlePage([
+        {
+          '_id': 'past-slot',
+          'slotDate': date(past),
+          'slotTime': '09:00',
+          'cancelCutoff': DateTime(past.year, past.month, past.day, 9)
+              .toUtc()
+              .toIso8601String(),
+          'status': 'confirmed',
+        },
+        {
+          '_id': 'next-slot',
+          'slotDate': date(future),
+          'slotTime': '09:00',
+          'cancelCutoff': DateTime(future.year, future.month, future.day, 9)
+              .toUtc()
+              .toIso8601String(),
+          'status': 'booked',
+        },
+      ]),
+    );
 
     await pumpLaundryScreen(tester, repo);
 
@@ -109,16 +112,18 @@ void main() {
       (tester) async {
     final repo = MockTenantRepository();
     final now = DateTime(2026, 12, 10, 9);
-    when(() => repo.laundrySlots()).thenAnswer((_) async => [
-          {
-            '_id': 'range-slot',
-            'slotDate': '2026-12-10',
-            'slotTime': '08:00-10:00',
-            'cancelCutoff':
-                DateTime(2026, 12, 10, 10).toUtc().toIso8601String(),
-            'status': 'booked',
-          },
-        ]);
+    when(() => repo.laundrySlots(page: any(named: 'page'))).thenAnswer(
+      (_) async => PaginatedResponse.singlePage([
+        {
+          '_id': 'range-slot',
+          'slotDate': '2026-12-10',
+          'slotTime': '08:00-10:00',
+          'cancelCutoff':
+              DateTime(2026, 12, 10, 10).toUtc().toIso8601String(),
+          'status': 'booked',
+        },
+      ]),
+    );
 
     await pumpLaundryScreen(tester, repo, now: () => now);
 
@@ -130,16 +135,18 @@ void main() {
       (tester) async {
     final repo = MockTenantRepository();
     final now = DateTime(2026, 12, 10, 10, 1);
-    when(() => repo.laundrySlots()).thenAnswer((_) async => [
-          {
-            '_id': 'range-slot',
-            'slotDate': '2026-12-10',
-            'slotTime': '08:00-10:00',
-            'cancelCutoff':
-                DateTime(2026, 12, 10, 10).toUtc().toIso8601String(),
-            'status': 'booked',
-          },
-        ]);
+    when(() => repo.laundrySlots(page: any(named: 'page'))).thenAnswer(
+      (_) async => PaginatedResponse.singlePage([
+        {
+          '_id': 'range-slot',
+          'slotDate': '2026-12-10',
+          'slotTime': '08:00-10:00',
+          'cancelCutoff':
+              DateTime(2026, 12, 10, 10).toUtc().toIso8601String(),
+          'status': 'booked',
+        },
+      ]),
+    );
 
     await pumpLaundryScreen(tester, repo, now: () => now);
 
@@ -151,15 +158,17 @@ void main() {
       (tester) async {
     final repo = MockTenantRepository();
     final now = DateTime(2026, 12, 10, 9);
-    when(() => repo.laundrySlots()).thenAnswer((_) async => [
-          {
-            '_id': 'unreadable-slot',
-            'slotDate': 'not-a-readable-date',
-            'slotTime': '08:00-10:00',
-            'cancelCutoff': null,
-            'status': 'booked',
-          },
-        ]);
+    when(() => repo.laundrySlots(page: any(named: 'page'))).thenAnswer(
+      (_) async => PaginatedResponse.singlePage([
+        {
+          '_id': 'unreadable-slot',
+          'slotDate': 'not-a-readable-date',
+          'slotTime': '08:00-10:00',
+          'cancelCutoff': null,
+          'status': 'booked',
+        },
+      ]),
+    );
 
     await pumpLaundryScreen(tester, repo, now: () => now);
 
@@ -176,16 +185,18 @@ void main() {
       (tester) async {
     final repo = MockTenantRepository();
     final now = DateTime(2026, 12, 10, 10, 1);
-    when(() => repo.laundrySlots()).thenAnswer((_) async => [
-          {
-            '_id': 'closed-slot',
-            'slotDate': '2026-12-10',
-            'slotTime': '08:00-10:00',
-            'cancelCutoff':
-                DateTime(2026, 12, 10, 10).toUtc().toIso8601String(),
-            'status': 'booked',
-          },
-        ]);
+    when(() => repo.laundrySlots(page: any(named: 'page'))).thenAnswer(
+      (_) async => PaginatedResponse.singlePage([
+        {
+          '_id': 'closed-slot',
+          'slotDate': '2026-12-10',
+          'slotTime': '08:00-10:00',
+          'cancelCutoff':
+              DateTime(2026, 12, 10, 10).toUtc().toIso8601String(),
+          'status': 'booked',
+        },
+      ]),
+    );
 
     await pumpLaundryScreen(tester, repo, now: () => now);
 
@@ -201,16 +212,18 @@ void main() {
   testWidgets('a laundry range renders both window ends', (tester) async {
     final repo = MockTenantRepository();
     final now = DateTime(2026, 12, 10, 9);
-    when(() => repo.laundrySlots()).thenAnswer((_) async => [
-          {
-            '_id': 'range-slot',
-            'slotDate': '2026-12-10',
-            'slotTime': '08:00-10:00',
-            'cancelCutoff':
-                DateTime(2026, 12, 10, 10).toUtc().toIso8601String(),
-            'status': 'booked',
-          },
-        ]);
+    when(() => repo.laundrySlots(page: any(named: 'page'))).thenAnswer(
+      (_) async => PaginatedResponse.singlePage([
+        {
+          '_id': 'range-slot',
+          'slotDate': '2026-12-10',
+          'slotTime': '08:00-10:00',
+          'cancelCutoff':
+              DateTime(2026, 12, 10, 10).toUtc().toIso8601String(),
+          'status': 'booked',
+        },
+      ]),
+    );
 
     await pumpLaundryScreen(tester, repo, now: () => now);
 
@@ -231,15 +244,17 @@ void main() {
   testWidgets('a single laundry time grows no fake window end', (tester) async {
     final repo = MockTenantRepository();
     final now = DateTime(2026, 12, 10, 8);
-    when(() => repo.laundrySlots()).thenAnswer((_) async => [
-          {
-            '_id': 'single-slot',
-            'slotDate': '2026-12-10',
-            'slotTime': '09:00',
-            'cancelCutoff': DateTime(2026, 12, 10, 9).toUtc().toIso8601String(),
-            'status': 'booked',
-          },
-        ]);
+    when(() => repo.laundrySlots(page: any(named: 'page'))).thenAnswer(
+      (_) async => PaginatedResponse.singlePage([
+        {
+          '_id': 'single-slot',
+          'slotDate': '2026-12-10',
+          'slotTime': '09:00',
+          'cancelCutoff': DateTime(2026, 12, 10, 9).toUtc().toIso8601String(),
+          'status': 'booked',
+        },
+      ]),
+    );
 
     await pumpLaundryScreen(tester, repo, now: () => now);
 
@@ -265,16 +280,18 @@ void main() {
       (tester) async {
     final repo = MockTenantRepository();
     final now = DateTime(2026, 12, 10, 9);
-    when(() => repo.laundrySlots()).thenAnswer((_) async => [
-          {
-            '_id': 'only-slot',
-            'slotDate': '2026-12-11',
-            'slotTime': '08:00-10:00',
-            'cancelCutoff':
-                DateTime(2026, 12, 11, 10).toUtc().toIso8601String(),
-            'status': 'booked',
-          },
-        ]);
+    when(() => repo.laundrySlots(page: any(named: 'page'))).thenAnswer(
+      (_) async => PaginatedResponse.singlePage([
+        {
+          '_id': 'only-slot',
+          'slotDate': '2026-12-11',
+          'slotTime': '08:00-10:00',
+          'cancelCutoff':
+              DateTime(2026, 12, 11, 10).toUtc().toIso8601String(),
+          'status': 'booked',
+        },
+      ]),
+    );
 
     await pumpLaundryScreen(tester, repo, now: () => now);
 
@@ -289,7 +306,8 @@ void main() {
   testWidgets('the time sheet opens on the booked time instead of throwing',
       (tester) async {
     final repo = MockTenantRepository();
-    when(() => repo.laundrySlots()).thenAnswer((_) async => []);
+    when(() => repo.laundrySlots(page: any(named: 'page')))
+        .thenAnswer((_) async => PaginatedResponse.empty());
 
     await pumpLaundryScreen(tester, repo);
 
@@ -320,7 +338,8 @@ void main() {
   testWidgets('zero slots still renders the no-slots empty state',
       (tester) async {
     final repo = MockTenantRepository();
-    when(() => repo.laundrySlots()).thenAnswer((_) async => []);
+    when(() => repo.laundrySlots(page: any(named: 'page')))
+        .thenAnswer((_) async => PaginatedResponse.empty());
 
     await pumpLaundryScreen(tester, repo);
 

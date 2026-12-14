@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../shared/widgets/pagination_footer.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
@@ -21,9 +22,13 @@ class TenantNotificationsScreen extends ConsumerStatefulWidget {
 
 class _TenantNotificationsScreenState
     extends ConsumerState<TenantNotificationsScreen> {
-  List<Map<String, dynamic>> _notifications = [];
+  PaginatedListState<Map<String, dynamic>> _pageState =
+      const PaginatedListState.initial();
   bool _loading = true;
   String? _error;
+  int _loadGeneration = 0;
+
+  List<Map<String, dynamic>> get _notifications => _pageState.items;
 
   @override
   void initState() {
@@ -38,31 +43,61 @@ class _TenantNotificationsScreenState
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final userId = ref.read(authProvider).user?.id;
-      final rows = await ref
+      final response = await ref
           .read(tenantRepositoryProvider)
-          .myNotifications(userId: userId);
-      if (!mounted) return;
+          .myNotifications(userId: userId, page: 1);
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        _notifications = rows;
+        _pageState = _pageState.withFirstPage(response);
         _loading = false;
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = e.message;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = userErrorMessage(e);
         _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _pageState.isLoadingMore || !_pageState.hasMore) return;
+    final generation = _loadGeneration;
+    final nextPage = _pageState.nextPage;
+    setState(() {
+      _pageState = _pageState.startingLoadMore();
+    });
+    try {
+      final userId = ref.read(authProvider).user?.id;
+      final response = await ref
+          .read(tenantRepositoryProvider)
+          .myNotifications(userId: userId, page: nextPage);
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withAppendedPage(response);
+      });
+    } on ApiException catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(e.message);
+      });
+    } catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(userErrorMessage(e));
       });
     }
   }
@@ -74,12 +109,12 @@ class _TenantNotificationsScreenState
       // Optimistic: keep history row, mark read locally (F1/F2)
       if (!mounted) return;
       setState(() {
-        _notifications = _notifications.map((n) {
+        _pageState = _pageState.mapItems((n) {
           if (_notificationId(n) == id) {
             return {...n, 'isRead': true};
           }
           return n;
-        }).toList();
+        });
       });
     } catch (_) {
       if (mounted) {
@@ -98,8 +133,7 @@ class _TenantNotificationsScreenState
       await ref.read(tenantRepositoryProvider).markAllNotificationsRead();
       if (!mounted) return;
       setState(() {
-        _notifications =
-            _notifications.map((n) => {...n, 'isRead': true}).toList();
+        _pageState = _pageState.mapItems((n) => {...n, 'isRead': true});
       });
       Toast.show(
         context,
@@ -358,6 +392,15 @@ class _TenantNotificationsScreenState
                         ),
                       );
                     }),
+                  if (_notifications.isNotEmpty)
+                    PaginationFooter(
+                      loadedCount: _pageState.loadedCount,
+                      totalCount: _pageState.totalCount,
+                      hasMore: _pageState.hasMore,
+                      isLoadingMore: _pageState.isLoadingMore,
+                      error: _pageState.loadMoreError,
+                      onLoadMore: _loadMore,
+                    ),
                 ],
               ),
       ),

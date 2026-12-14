@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../shared/widgets/notice_detail_dialog.dart';
+import '../../shared/widgets/pagination_footer.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'guardian_sign_out.dart';
 import 'ward_screen.dart';
@@ -20,7 +21,11 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
-  List<Map<String, dynamic>> _rows = [];
+  PaginatedListState<Map<String, dynamic>> _pageState =
+      const PaginatedListState.initial();
+  int _loadGeneration = 0;
+
+  List<Map<String, dynamic>> get _rows => _pageState.items;
 
   @override
   void initState() {
@@ -29,30 +34,59 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
       _error = null;
       _featureDisabled = false;
     });
     try {
-      final rows = await ref.read(guardianRepositoryProvider).notices();
-      if (!mounted) return;
+      final response =
+          await ref.read(guardianRepositoryProvider).notices(page: 1);
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        _rows = rows;
+        _pageState = _pageState.withFirstPage(response);
         _loading = false;
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _featureDisabled = e.isFeatureDisabled;
         _error = e.message;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = userErrorMessage(e);
         _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _pageState.isLoadingMore || !_pageState.hasMore) return;
+    final generation = _loadGeneration;
+    final nextPage = _pageState.nextPage;
+    setState(() {
+      _pageState = _pageState.startingLoadMore();
+    });
+    try {
+      final response =
+          await ref.read(guardianRepositoryProvider).notices(page: nextPage);
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withAppendedPage(response);
+      });
+    } on ApiException catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(e.message);
+      });
+    } catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(userErrorMessage(e));
       });
     }
   }
@@ -122,6 +156,15 @@ class _GuardianNoticesScreenState extends ConsumerState<GuardianNoticesScreen> {
                             ),
                             onTap: () => showNoticeDetailDialog(context, n),
                           ),
+                        ),
+                      if (_rows.isNotEmpty)
+                        PaginationFooter(
+                          loadedCount: _pageState.loadedCount,
+                          totalCount: _pageState.totalCount,
+                          hasMore: _pageState.hasMore,
+                          isLoadingMore: _pageState.isLoadingMore,
+                          error: _pageState.loadMoreError,
+                          onLoadMore: _loadMore,
                         ),
                     ],
                   ),
