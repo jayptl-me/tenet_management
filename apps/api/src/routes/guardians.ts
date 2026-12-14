@@ -27,6 +27,7 @@ import { getInvoiceBalance } from '../services/payment-status.service.js';
 import { tenantIsMinor } from '../lib/resident-age.js';
 import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
 import { buildDuesSummariesForTenants } from './tenants.js';
+import { TENANT_DUES_SELECT, tenantSummaryPopulate } from '../lib/projections.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -179,18 +180,7 @@ guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchem
     // Re-fetch with populates outside transaction
     const guardian = result as { _id: mongoose.Types.ObjectId };
     const populated = await Guardian.findById(guardian._id)
-      .populate({
-        path: 'tenantId',
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        populate: {
-          path: 'roomId',
-          select: 'roomNumber floorId',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      })
+      .populate(tenantSummaryPopulate({ floorPath: 'floor' }))
       .lean();
 
     const authUser = c.get('user');
@@ -281,18 +271,7 @@ guardians.get('/', authGuard, adminOnly, async (c) => {
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
-      .populate({
-        path: 'tenantId',
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        populate: {
-          path: 'roomId',
-          select: 'roomNumber floorId',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      })
+      .populate(tenantSummaryPopulate({ select: TENANT_DUES_SELECT, floorPath: 'floor' }))
       .lean(),
     Guardian.countDocuments(safeFilter(filter)),
   ]);
@@ -346,18 +325,7 @@ guardians.get('/me/ward', authGuard, async (c) => {
   }
 
   const guardian = await Guardian.findOne(safeFilter({ userId: authUser.sub, isActive: true }))
-    .populate({
-      path: 'tenantId',
-      populate: { path: 'userId', select: 'name email phone' },
-    })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floorId',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
+    .populate(tenantSummaryPopulate({ floorPath: 'floor' }))
     .lean();
 
   if (!guardian) return notFound(c, 'Guardian record');
@@ -567,18 +535,7 @@ guardians.get('/:id', authGuard, adminOnly, async (c) => {
   if (!id) return badRequest(c, 'Invalid guardian ID');
 
   const guardian = await Guardian.findById(id)
-    .populate({
-      path: 'tenantId',
-      populate: { path: 'userId', select: 'name email phone' },
-    })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floorId',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
+    .populate(tenantSummaryPopulate({ floorPath: 'floor' }))
     .lean();
 
   if (!guardian) return notFound(c, 'Guardian');
@@ -604,18 +561,7 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
     returnDocument: 'after',
     runValidators: true,
   })
-    .populate({
-      path: 'tenantId',
-      populate: { path: 'userId', select: 'name email phone' },
-    })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floorId',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
+    .populate(tenantSummaryPopulate({ floorPath: 'floor' }))
     .lean();
 
   if (!guardian) return notFound(c, 'Guardian');

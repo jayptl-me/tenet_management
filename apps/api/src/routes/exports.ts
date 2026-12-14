@@ -9,6 +9,12 @@ import { flattenRecord, formatCsvHeader, formatCsvRow } from '../lib/csv.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { logger } from '../lib/logger.js';
 import { redactTenantPhoto } from '../lib/tenant-documents.js';
+import {
+  invoiceSummaryPopulate,
+  roomSummaryPopulate,
+  tenantSummaryPopulate,
+  userContactPopulate,
+} from '../lib/projections.js';
 import { getInvoiceSettlements } from '../services/payment-status.service.js';
 import { serializeNotification } from '../services/notification.service.js';
 import type { INotificationDocument } from '../models/notification.js';
@@ -136,7 +142,10 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Tenant,
     buildFilter: (c) => buildTenantFilter(c),
     sort: { createdAt: -1 },
-    populate: ['user', { path: 'room', populate: { path: 'floor', select: 'label floorNumber' } }],
+    populate: [
+      userContactPopulate('user'),
+      roomSummaryPopulate({ path: 'room', floorPath: 'floor' }),
+    ],
     transformDoc: (doc) => redactTenantPhoto(doc) ?? doc,
     summaryHeaders: [
       'Name',
@@ -176,18 +185,8 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     buildFilter: (c) => buildPaymentFilter(c),
     sort: { createdAt: -1 },
     populate: [
-      {
-        path: 'tenantId',
-        populate: [
-          { path: 'userId', select: 'name email phone' },
-          {
-            path: 'roomId',
-            select: 'roomNumber floor',
-            populate: { path: 'floor', select: 'label floorNumber' },
-          },
-        ],
-      },
-      'invoiceId',
+      tenantSummaryPopulate({ floorPath: 'floor' }),
+      invoiceSummaryPopulate(),
       { path: 'voidedBy', select: 'name' },
     ],
     summaryHeaders: [
@@ -227,19 +226,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Invoice,
     buildFilter: (c) => buildInvoiceFilter(c),
     sort: { createdAt: -1 },
-    populate: [
-      {
-        path: 'tenantId',
-        populate: [
-          { path: 'userId', select: 'name email phone' },
-          {
-            path: 'roomId',
-            select: 'roomNumber floorId',
-            populate: { path: 'floorId', select: 'label floorNumber' },
-          },
-        ],
-      },
-    ],
+    populate: [tenantSummaryPopulate({ floorPath: 'floorId' })],
     enrichBatch: async (rows) => {
       const ids: string[] = [];
       const totals: Record<string, number | undefined> = {};
@@ -638,20 +625,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Guardian,
     buildFilter: (c) => buildGuardianFilter(c),
     sort: { createdAt: -1 },
-    populate: [
-      {
-        path: 'tenantId',
-        populate: { path: 'userId', select: 'name email phone' },
-      },
-      {
-        path: 'tenantId',
-        populate: {
-          path: 'roomId',
-          select: 'roomNumber floorId',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      },
-    ],
+    populate: [tenantSummaryPopulate({ floorPath: 'floor' })],
     transformDoc: (doc) => mapGuardian(doc),
     summaryHeaders: [
       'Name',
@@ -730,17 +704,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: LaundrySlot,
     buildFilter: (c) => buildLaundryFilter(c),
     sort: { slotDate: -1, slotTime: -1 },
-    populate: [
-      { path: 'tenantId', populate: { path: 'userId', select: 'name' } },
-      {
-        path: 'tenantId',
-        populate: {
-          path: 'roomId',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      },
-    ],
+    populate: [tenantSummaryPopulate({ userSelect: 'name', floorPath: 'floor' })],
     transformDoc: (doc) => mapLaundrySlot(doc),
     summaryHeaders: [
       'Resident',
@@ -857,17 +821,12 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     buildFilter: (c) => buildMealFeedbackFilter(c),
     sort: { createdAt: -1 },
     populate: [
-      {
+      tenantSummaryPopulate({
         path: 'tenant',
-        populate: [
-          { path: 'user', select: 'name email phone' },
-          {
-            path: 'room',
-            select: 'roomNumber floorId',
-            populate: { path: 'floor', select: 'label floorNumber' },
-          },
-        ],
-      },
+        userPath: 'user',
+        roomPath: 'room',
+        floorPath: 'floor',
+      }),
     ],
     transformDoc: (doc) => mapMealFeedback(doc),
     summaryHeaders: [
