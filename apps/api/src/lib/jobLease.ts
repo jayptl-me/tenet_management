@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { JobLease } from '../models/jobLease.js';
 import { logger } from './logger.js';
+import { isDuplicateKeyError } from './errors.js';
 
 export const DEFAULT_LEASE_OWNER_ID = `api-${process.pid}-${randomUUID().slice(0, 8)}`;
 
@@ -15,12 +16,6 @@ export interface AcquireJobLeaseOptions {
 export interface JobLeaseHandle {
   leaseKey: string;
   ownerId: string;
-}
-
-function isDuplicateKeyError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const code = (err as { code?: unknown }).code;
-  return code === 11000;
 }
 
 /**

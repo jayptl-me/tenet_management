@@ -9,6 +9,7 @@ import { todayInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
+import { isDuplicateKeyError } from '../lib/errors.js';
 
 const menus = new Hono();
 // Menus are the mess surface: honor the mess feedback flag like meals routes do.
@@ -165,12 +166,7 @@ menus.post('/', authGuard, adminOnly, zValidator('json', menuDaySchema), async (
     });
     return c.json({ success: true, data: withMenuFlags(menu.toObject()) }, 201);
   } catch (err: unknown) {
-    if (
-      typeof err === 'object' &&
-      err !== null &&
-      'code' in err &&
-      (err as { code: number }).code === 11000
-    ) {
+    if (isDuplicateKeyError(err)) {
       return conflict(c, 'A menu for this date already exists', 'DUPLICATE_MENU');
     }
     throw err;
@@ -243,12 +239,7 @@ menus.put('/:id', authGuard, adminOnly, zValidator('json', menuDaySchema), async
     });
     return c.json({ success: true, data: withMenuFlags(menu as { date?: string }) });
   } catch (err: unknown) {
-    if (
-      typeof err === 'object' &&
-      err !== null &&
-      'code' in err &&
-      (err as { code: number }).code === 11000
-    ) {
+    if (isDuplicateKeyError(err)) {
       return conflict(c, 'A menu for this date already exists', 'DUPLICATE_MENU');
     }
     throw err;

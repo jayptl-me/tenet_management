@@ -14,6 +14,7 @@ import { ServiceStatus } from '../models/serviceStatus.js';
 import { Complaint } from '../models/complaint.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
+import { isDuplicateKeyError } from '../lib/errors.js';
 
 const floors = new Hono();
 
@@ -323,8 +324,7 @@ floors.post('/', authGuard, adminOnly, zValidator('json', createFloorSchema), as
 
     return c.json({ success: true, data: floor }, 201);
   } catch (err: unknown) {
-    const code = (err as { code?: number }).code;
-    if (code === 11000) {
+    if (isDuplicateKeyError(err)) {
       return conflict(c, 'A floor with this number or label already exists', 'DUPLICATE_FLOOR');
     }
     throw err;
@@ -361,8 +361,7 @@ floors.put('/:id', authGuard, adminOnly, zValidator('json', updateFloorSchema), 
 
     return c.json({ success: true, data: floor });
   } catch (err: unknown) {
-    const code = (err as { code?: number }).code;
-    if (code === 11000) {
+    if (isDuplicateKeyError(err)) {
       return conflict(c, 'Floor number already taken', 'DUPLICATE_FLOOR');
     }
     throw err;

@@ -22,6 +22,7 @@ import { AppConfig } from '../models/appConfig.js';
 import { generateTransactionRef, getPaymentInstructions } from '../lib/upi.js';
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { logger } from '../lib/logger.js';
+import { isDuplicateKeyError } from '../lib/errors.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { formatHumanMonth, formatMoney } from '../lib/presentation.js';
 import { getActiveRegionalProfile } from '../lib/regional.js';
@@ -84,18 +85,6 @@ const tenantFindOne = Tenant.findOne.bind(Tenant) as unknown as FindOneFn;
 
 /** Longest idempotency key the payment model accepts. */
 const MAX_IDEMPOTENCY_KEY_LENGTH = 100;
-
-/**
- * True when a write was refused because a unique index already holds the
- * value.
- *
- * Two requests carrying the same idempotency key can race: both look the key
- * up before either one writes. The unique index refuses the second write, and
- * that refusal is the race being closed, not a failure.
- */
-function isDuplicateKeyError(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 11000;
-}
 
 // ── Resident notifications ────────────────────────────────
 // The resident waits on their own money: a UTR they submitted, an invoice they
