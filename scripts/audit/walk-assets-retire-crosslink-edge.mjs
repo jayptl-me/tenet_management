@@ -1,5 +1,13 @@
 #!/usr/bin/env node
-import { API, adminPage, captureBoth, finishSpine, loginToken, spineResult } from './spine-lib.mjs';
+import {
+  API,
+  adminPage,
+  captureBoth,
+  finishSpine,
+  loginToken,
+  spineResult,
+  WEB,
+} from './spine-lib.mjs';
 
 const ROOM = '6b0ee20236b9fb7376debe45';
 const FLOOR = '6b0ee20236b9fb7376debe42';
@@ -43,7 +51,7 @@ const retireName = `Edge Retire Asset ${stamp}`;
 const { browser, page } = await adminPage();
 
 // Retire loading: the soft-delete write is held before it reaches the server.
-await page.goto(`http://localhost:3000/assets/${retireId}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${retireId}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(2800);
 await page.getByRole('button', { name: /^Retire$/i }).click();
 await page.waitForTimeout(700);
@@ -66,7 +74,7 @@ await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 // Retire error: failure is explicit and the record remains available.
 const retireErrorId = await createAsset(`Edge Retire Error ${stamp}`);
-await page.goto(`http://localhost:3000/assets/${retireErrorId}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${retireErrorId}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(2800);
 await page.getByRole('button', { name: /^Retire$/i }).click();
 await page.waitForTimeout(700);
@@ -92,7 +100,7 @@ await captureBoth(page, 'money-admin-assets-retire-error');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 // Real retire success: soft-delete keeps the record and the server-read banner proves retired.
-await page.goto(`http://localhost:3000/assets/${retireErrorId}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${retireErrorId}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(2800);
 await page.getByRole('button', { name: /^Retire$/i }).click();
 await page.waitForTimeout(700);
@@ -107,7 +115,7 @@ check(
 await captureBoth(page, 'money-admin-assets-retire-success');
 
 // Impossible repeated retire: a retired row must not offer the destructive action again.
-await page.goto(`http://localhost:3000/assets?search=${encodeURIComponent(retireName)}`, {
+await page.goto(`${WEB}/assets?search=${encodeURIComponent(retireName)}`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(3200);
@@ -125,7 +133,7 @@ check(
 await captureBoth(page, 'money-admin-assets-retire-impossible');
 
 // Cross-link empty: an unassigned asset truthfully says there is no place link.
-await page.goto('http://localhost:3000/assets/6b0efc8c6451557b52b3e40d', {
+await page.goto(`${WEB}/assets/6b0efc8c6451557b52b3e40d`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(2800);
@@ -138,7 +146,7 @@ check(
 await captureBoth(page, 'money-admin-assets-crosslink-empty');
 
 // Cross-link success: open the room link of a room-linked asset.
-await page.goto(`http://localhost:3000/assets/${linkedId}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${linkedId}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(2800);
 text = await bodyText(page);
 check('asset-crosslink-success-links', /Room R01|Ground Floor/.test(text), text.slice(0, 900));
@@ -157,7 +165,7 @@ check(
 await captureBoth(page, 'money-admin-assets-crosslink-room-success');
 
 // Partial cross-link shape: floor linked, room absent.
-await page.goto(`http://localhost:3000/assets/${floorOnlyId}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${floorOnlyId}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(2800);
 text = await bodyText(page);
 check(

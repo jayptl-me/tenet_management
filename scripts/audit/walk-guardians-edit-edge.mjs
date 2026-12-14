@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const G = '6b0eff156451557b52b3e42f';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
@@ -24,7 +24,7 @@ await page.route(`**/api/v1/guardians/${G}`, (r) =>
       })
     : r.continue(),
 );
-await page.goto(`http://localhost:3000/guardians/${G}/edit`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/guardians/${G}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3400);
 await page.getByRole('button', { name: /Save Changes/i }).click();
 await page.waitForTimeout(2600);
@@ -47,7 +47,7 @@ await page.route(`**/api/v1/guardians/${G}`, async (r) => {
     });
   } else await r.continue();
 });
-await page.goto(`http://localhost:3000/guardians/${G}/edit`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/guardians/${G}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3400);
 await page.getByRole('button', { name: /Save Changes/i }).click();
 await page.waitForTimeout(1000);
@@ -60,7 +60,7 @@ check(
 await captureBoth(page, 'people-admin-guardians-edit-loading');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // impossible invalid phone
-await page.goto(`http://localhost:3000/guardians/${G}/edit`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/guardians/${G}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3400);
 await page.getByLabel(/^Phone/i).fill('123');
 await captureBoth(page, 'people-admin-guardians-edit-filled');
@@ -74,7 +74,7 @@ check(
 );
 await captureBoth(page, 'people-admin-guardians-edit-impossible');
 // real non-money success edit
-await page.goto(`http://localhost:3000/guardians/${G}/edit`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/guardians/${G}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3400);
 const marker = `Rohan Kapoor`;
 await page.getByLabel(/^Name/i).fill(marker);

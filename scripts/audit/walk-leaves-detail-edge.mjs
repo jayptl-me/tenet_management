@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const L = '6b0f00f96451557b52b3e446';
 const MISSING = '6b0f00000000000000000995';
 const result = spineResult();
@@ -13,7 +13,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = L, wait = 3800) {
-  await page.goto(`http://localhost:3000/leaves/${id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/leaves/${id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // delayed detail read: no false missing state

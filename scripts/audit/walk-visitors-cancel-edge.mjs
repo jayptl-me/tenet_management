@@ -1,5 +1,13 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, loginToken, spineResult } from './spine-lib.mjs';
+import {
+  adminPage,
+  captureBoth,
+  finishSpine,
+  loginToken,
+  spineResult,
+  WEB,
+  API,
+} from './spine-lib.mjs';
 const V = '6b0eff636451557b52b3e434';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
@@ -12,7 +20,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(wait = 3600) {
-  await page.goto(`http://localhost:3000/visitors/${V}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/visitors/${V}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 async function cancel() {
@@ -78,7 +86,7 @@ await captureBoth(page, 'people-admin-visitors-cancel-impossible');
 // restore the reversible fixture to expected after proof
 try {
   const token = await loginToken();
-  await fetch(`http://localhost:8000/api/v1/visitors/${V}/approve`, {
+  await fetch(`${API}/visitors/${V}/approve`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: '{}',

@@ -6,6 +6,7 @@ import {
   finishSpine,
   loginToken,
   spineResult,
+  WEB,
 } from './spine-lib.mjs';
 
 const result = spineResult();
@@ -43,7 +44,7 @@ await page.route('**/api/v1/tenants', async (route) => {
     });
   } else await route.continue();
 });
-await page.goto(`http://localhost:3000/tenants/new?${qs}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/new?${qs}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3200);
 await page.getByRole('button', { name: /Save Tenant/i }).click();
 await page.waitForTimeout(1000);
@@ -64,7 +65,7 @@ const duplicateQs = new URLSearchParams({
   roomId: room._id,
   bedId: bed,
 });
-await page.goto(`http://localhost:3000/tenants/new?${duplicateQs}`, {
+await page.goto(`${WEB}/tenants/new?${duplicateQs}`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(3200);
@@ -79,7 +80,7 @@ check(
 await captureBoth(page, 'people-admin-tenants-create-error');
 
 // Impossible input: rent below the product minimum is visibly blocked before a write.
-await page.goto(`http://localhost:3000/tenants/new?${qs}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/new?${qs}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3200);
 await page.getByLabel(/Monthly rent/i).fill('0');
 await page.getByRole('button', { name: /Save Tenant/i }).click();

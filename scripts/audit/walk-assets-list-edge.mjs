@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 
 const result = spineResult();
 const check = (name, ok, notes = '') => {
@@ -17,7 +17,7 @@ const bodyText = (page) =>
 const { browser, page } = await adminPage();
 
 // Empty state for a real filtered view.
-await page.goto('http://localhost:3000/assets?search=no-such-asset-20261201', {
+await page.goto(`${WEB}/assets?search=no-such-asset-20261201`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(2800);
@@ -34,7 +34,7 @@ await page.route('**/api/v1/assets?*', async (route) => {
   await new Promise((resolve) => setTimeout(resolve, 10000));
   await route.continue();
 });
-await page.goto('http://localhost:3000/assets', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 text = await bodyText(page);
 check('assets-list-loading-visible', !/No assets yet/.test(text), text.slice(0, 500));
@@ -49,7 +49,7 @@ await page.route('**/api/v1/assets?*', (route) =>
     body: JSON.stringify({ success: false, error: { message: 'forced assets list failure' } }),
   }),
 );
-await page.goto('http://localhost:3000/assets?search=error-edge', {
+await page.goto(`${WEB}/assets?search=error-edge`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(5200);
@@ -70,7 +70,7 @@ await page.route('**/api/v1/assets/low-stock*', (route) =>
     body: JSON.stringify({ success: false, error: { message: 'forced low stock clock failure' } }),
   }),
 );
-await page.goto('http://localhost:3000/assets', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(5200);
 text = await bodyText(page);
 check(
@@ -82,7 +82,7 @@ await captureBoth(page, 'money-admin-assets-list-partial');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 // Impossible filter state in a shared/deep link is clamped rather than crashing.
-await page.goto('http://localhost:3000/assets?status=not-a-real-state', {
+await page.goto(`${WEB}/assets?status=not-a-real-state`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(3600);

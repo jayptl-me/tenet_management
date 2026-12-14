@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const R = '6b0f069c070838d64cc7bf58',
   M = '6b0f00000000000000000979';
 const result = spineResult();
@@ -13,7 +13,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = R, wait = 4200) {
-  await page.goto(`http://localhost:3000/meals/${id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/meals/${id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // populated feedback exposes resident and room handoffs

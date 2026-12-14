@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const R = '6b0ee20236b9fb7376debe45';
 const EMPTY = '6b0ee20236b9fb7376debe47';
 const MISSING = '6b0f00000000000000000989';
@@ -14,7 +14,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = R, wait = 4300) {
-  await page.goto(`http://localhost:3000/rooms/${id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/rooms/${id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // empty resident relation is explicit on a vacant room

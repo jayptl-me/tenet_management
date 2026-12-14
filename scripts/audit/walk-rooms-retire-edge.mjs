@@ -1,5 +1,13 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult, loginToken, API } from './spine-lib.mjs';
+import {
+  adminPage,
+  captureBoth,
+  finishSpine,
+  spineResult,
+  loginToken,
+  API,
+  WEB,
+} from './spine-lib.mjs';
 const R = '6b0ee20236b9fb7376debe47';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
@@ -12,7 +20,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(wait = 4200) {
-  await page.goto(`http://localhost:3000/rooms/${R}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/rooms/${R}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 async function openConfirm() {

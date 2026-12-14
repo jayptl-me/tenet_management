@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const E = '6b0f017f6451557b52b3e44b';
 const MISSING = '6b0f00000000000000000991';
 const result = spineResult();
@@ -13,7 +13,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = E, wait = 3600) {
-  await page.goto(`http://localhost:3000/enquiries/${id}/edit`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/enquiries/${id}/edit`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // delayed read never becomes a false error/form
@@ -80,7 +80,7 @@ await captureBoth(page, 'people-admin-enquiries-edit-filled');
 await page.getByRole('button', { name: /Save Changes/i }).click();
 await page.waitForURL('**/enquiries', { timeout: 12000 }).catch(() => {});
 await page.waitForTimeout(1800);
-await page.goto(`http://localhost:3000/enquiries/${E}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/enquiries/${E}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(2800);
 text = await textOf(page);
 check(

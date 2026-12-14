@@ -1,6 +1,13 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult, loginToken } from './spine-lib.mjs';
-const API = 'http://localhost:8000/api/v1';
+import {
+  adminPage,
+  captureBoth,
+  finishSpine,
+  spineResult,
+  loginToken,
+  WEB,
+  API,
+} from './spine-lib.mjs';
 const FLOOR = '6b0ee20236b9fb7376debe42';
 const TITLE = 'Audit notice audience link 2026';
 const result = spineResult();
@@ -37,7 +44,7 @@ async function fixture() {
 }
 const ID = await fixture();
 async function open(wait = 4200) {
-  await page.goto(`http://localhost:3000/notices/${ID}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/notices/${ID}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 await page.route('**/api/v1/floors*', async (r) => {

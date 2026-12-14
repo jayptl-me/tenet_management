@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const E = '6b0f017f6451557b52b3e44b';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
@@ -12,7 +12,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function openConfirm() {
-  await page.goto('http://localhost:3000/enquiries', { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/enquiries`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(4200);
   const row = page.locator('tr', { hasText: 'Ishita Verma' }).first();
   await row.getByRole('button', { name: /^Delete$/i }).click();

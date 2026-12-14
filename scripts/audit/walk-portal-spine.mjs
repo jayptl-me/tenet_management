@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import { createRequire } from 'node:module';
 import { mkdirSync, statSync } from 'node:fs';
+import { resolveAuditConfig } from './config.mjs';
 
 const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
   '@playwright/test',
 );
-const OUT = 'docs/audit/captures/2026-12-01';
+const { portalBaseUrl: base, captureDir: OUT } = resolveAuditConfig();
 mkdirSync(OUT, { recursive: true });
-const base = process.env.PORTAL_BASE_URL ?? 'http://localhost:8080';
 const routes = [
   ['home', '/tenant', '#/tenant'],
   ['invoices', '/tenant/invoices', '#/tenant/invoices'],

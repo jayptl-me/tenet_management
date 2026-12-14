@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 
 const ASSET = '6b0efc8c6451557b52b3e40d';
 const MISSING = '6b0efc8c6451557b52b3ffff';
@@ -24,7 +24,7 @@ await page.route(`**/api/v1/assets/${ASSET}`, async (route) => {
   await new Promise((resolve) => setTimeout(resolve, 10000));
   await route.continue();
 });
-await page.goto(`http://localhost:3000/assets/${ASSET}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${ASSET}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 let text = await bodyText(page);
 check('asset-detail-loading-visible', !/not found|No asset/i.test(text), text.slice(0, 500));
@@ -40,7 +40,7 @@ await page.route(`**/api/v1/assets/${ASSET}`, (route) => {
     body: JSON.stringify({ success: false, error: { message: 'forced asset detail failure' } }),
   });
 });
-await page.goto(`http://localhost:3000/assets/${ASSET}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${ASSET}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(5600);
 text = await bodyText(page);
 check(
@@ -59,7 +59,7 @@ await page.route('**/api/v1/audit-logs?*', (route) =>
     body: JSON.stringify({ success: false, error: { message: 'forced asset audit failure' } }),
   }),
 );
-await page.goto(`http://localhost:3000/assets/${ASSET}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${ASSET}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(5200);
 text = await bodyText(page);
 check(
@@ -71,7 +71,7 @@ await captureBoth(page, 'money-admin-assets-detail-partial');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 // Impossible state: a valid-shaped but nonexistent id gets a truthful not-found outcome.
-await page.goto(`http://localhost:3000/assets/${MISSING}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${MISSING}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(5200);
 text = await bodyText(page);
 check(

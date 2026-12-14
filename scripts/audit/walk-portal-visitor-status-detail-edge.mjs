@@ -6,9 +6,9 @@ import {
   captureBothModes,
   finishPortal,
   portalLoginState,
+  API,
 } from './portal-edge-lib.mjs';
 
-const API = 'http://localhost:8000/api/v1';
 async function login() {
   const res = await fetch(`${API}/auth/login`, {
     method: 'POST',

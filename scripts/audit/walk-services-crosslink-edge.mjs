@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const R = '6b0ee20236b9fb7376debe52',
   E = '6b0f46e863af74ae04e0c2db',
   M = '6b0f00000000000000000981';
@@ -14,7 +14,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = R, wait = 4200) {
-  await page.goto(`http://localhost:3000/services/${id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/services/${id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // empty resident relation keeps the floor/room handoffs truthful

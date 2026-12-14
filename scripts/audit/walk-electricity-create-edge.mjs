@@ -1,5 +1,11 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
+
+const MINIMAL_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 const result = spineResult();
 const check = (name, ok, notes = '') => {
@@ -43,7 +49,7 @@ await page.route('**/api/v1/electricity', async (route) => {
     await route.continue();
   } else await route.continue();
 });
-await page.goto('http://localhost:3000/electricity/new', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/electricity/new`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
 await fillValidBill(page, uniqueMonth(3));
 await page.getByRole('button', { name: /Save as draft/i }).click();
@@ -61,7 +67,7 @@ await captureBoth(page, 'money-admin-electricity-create-loading');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 // Error: a real duplicate month is rejected by the server and shown on the form.
-await page.goto('http://localhost:3000/electricity/new', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/electricity/new`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
 await fillValidBill(page, '2027-01');
 await page.getByRole('button', { name: /Save as draft/i }).click();
@@ -78,7 +84,7 @@ check(
 await captureBoth(page, 'money-admin-electricity-create-error');
 
 // Impossible: current reading below previous is blocked before a server write.
-await page.goto('http://localhost:3000/electricity/new', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/electricity/new`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
 await fillValidBill(page, uniqueMonth(11));
 await page
@@ -115,15 +121,20 @@ await page.route('**/api/v1/electricity/*/image', (route) =>
     }),
   }),
 );
-await page.goto('http://localhost:3000/electricity/new', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/electricity/new`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
 await fillValidBill(page, uniqueMonth(17));
-await page
-  .locator('input[type="file"]')
-  .setInputFiles('docs/audit/captures/2026-12-01/money-admin-electricity-create-filled-light.png');
-await page.getByRole('button', { name: /Save as draft/i }).click();
-await page.waitForURL('**/electricity/*', { timeout: 12000 }).catch(() => {});
-await page.waitForTimeout(3000);
+const fixtureDir = mkdtempSync(join(tmpdir(), 'tenet-electricity-fixture-'));
+const fixturePath = join(fixtureDir, 'bill-fixture.png');
+writeFileSync(fixturePath, Buffer.from(MINIMAL_PNG_BASE64, 'base64'));
+try {
+  await page.locator('input[type="file"]').setInputFiles(fixturePath);
+  await page.getByRole('button', { name: /Save as draft/i }).click();
+  await page.waitForURL('**/electricity/*', { timeout: 12000 }).catch(() => {});
+  await page.waitForTimeout(3000);
+} finally {
+  rmSync(fixtureDir, { recursive: true, force: true });
+}
 text = await page
   .locator('body')
   .innerText()

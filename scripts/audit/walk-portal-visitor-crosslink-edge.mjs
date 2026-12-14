@@ -8,9 +8,10 @@ import {
   openPortal,
   portalLoginState,
   semantics,
+  API,
+  PORTAL,
 } from './portal-edge-lib.mjs';
 
-const API = 'http://localhost:8000/api/v1';
 async function realVisitorId() {
   const login = await fetch(`${API}/auth/login`, {
     method: 'POST',
@@ -83,7 +84,7 @@ for (const mode of ['light', 'dark']) {
     shot: await capturePortal(page, 'portal-visitor-crosslink-home', mode),
   };
   if (id) {
-    await page.goto(`http://localhost:8080/#/visitor/status?id=${id}`);
+    await page.goto(`${PORTAL}/#/visitor/status?id=${id}`);
     await page.waitForTimeout(4200);
     await clickLabel(page, 'All visitors');
     await page.waitForTimeout(2600);
@@ -92,7 +93,7 @@ for (const mode of ['light', 'dark']) {
       text: await semantics(page),
       shot: await capturePortal(page, 'portal-visitor-crosslink-all-visitors', mode),
     };
-    await page.goto(`http://localhost:8080/#/visitor/status?id=${id}`);
+    await page.goto(`${PORTAL}/#/visitor/status?id=${id}`);
     await page.waitForTimeout(4200);
     await clickLabel(page, 'Register another visitor');
     await page.waitForTimeout(2600);

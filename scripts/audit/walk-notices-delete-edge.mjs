@@ -1,6 +1,13 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult, loginToken } from './spine-lib.mjs';
-const API = 'http://localhost:8000/api/v1';
+import {
+  adminPage,
+  captureBoth,
+  finishSpine,
+  spineResult,
+  loginToken,
+  WEB,
+  API,
+} from './spine-lib.mjs';
 const TITLE = 'Audit notice delete boundary 2026';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
@@ -33,7 +40,7 @@ async function ensureFixture() {
   }).then((r) => r.json());
 }
 async function open() {
-  await page.goto('http://localhost:3000/notices', { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/notices`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(3500);
   await page.getByPlaceholder(/Search by title/i).fill(TITLE);
   await page.waitForTimeout(1300);

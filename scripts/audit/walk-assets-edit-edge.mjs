@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 
 const ASSET = '6b0efc8c6451557b52b3e40d';
 const result = spineResult();
@@ -23,7 +23,7 @@ await page.route(`**/api/v1/assets/${ASSET}`, async (route) => {
   await new Promise((resolve) => setTimeout(resolve, 10000));
   await route.continue();
 });
-await page.goto(`http://localhost:3000/assets/${ASSET}/edit`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${ASSET}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 let text = await bodyText(page);
 check(
@@ -35,7 +35,7 @@ await captureBoth(page, 'money-admin-assets-edit-loading');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 // Server error on save, with the operator kept on the form.
-await page.goto(`http://localhost:3000/assets/${ASSET}/edit`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${ASSET}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(2600);
 await page.getByLabel(/Notes/i).fill(`Forced-error edit note ${Date.now()}`);
 await page.route(`**/api/v1/assets/${ASSET}`, (route) => {
@@ -63,7 +63,7 @@ await captureBoth(page, 'money-admin-assets-edit-error');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 // Real successful edit: write only the notes field and land on the server-truth detail.
-await page.goto(`http://localhost:3000/assets/${ASSET}/edit`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${ASSET}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(2600);
 const note = `Edge edit note ${new Date().toISOString()}`;
 await page.getByLabel(/Notes/i).fill(note);
@@ -82,7 +82,7 @@ check(
 await captureBoth(page, 'money-admin-assets-edit-success');
 
 // Impossible input: negative count is visibly rejected before a write.
-await page.goto(`http://localhost:3000/assets/${ASSET}/edit`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/${ASSET}/edit`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(2600);
 await page.getByLabel(/Count on hand/i).fill('-1');
 await page
