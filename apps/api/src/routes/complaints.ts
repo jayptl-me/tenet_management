@@ -3,14 +3,8 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import {
-  notFound,
-  badRequest,
-  parseId,
-  parsePagination,
-  safeFilter,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
+import { parseId, parsePagination, safeFilter, buildSearchRegex } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { complaintStatusPatch, type ComplaintStatus } from '../lib/complaint-status.js';
 import { Complaint } from '../models/complaint.js';
 import { Room } from '../models/room.js';
@@ -202,7 +196,7 @@ complaints.get('/my', authGuard, tenantOnly, async (c) => {
 
   const tenant = await Tenant.findOne(safeFilter({ userId })).lean();
   if (!tenant) {
-    return notFound(c, 'Tenant profile');
+    throw new ResourceNotFoundError('Tenant profile');
   }
 
   const data = await Complaint.find({ tenantId: tenant._id, archivedAt: null } as Record<
@@ -239,24 +233,20 @@ complaints.post('/upload-photo', authGuard, async (c) => {
       .select('_id')
       .lean();
     if (!tenant) {
-      return badRequest(c, 'No tenant profile found for this user.', 'TENANT_REQUIRED');
+      throw new ValidationError('No tenant profile found for this user.');
     }
   }
 
   const body = await c.req.parseBody();
   const file = body?.file as File | undefined;
   if (!file || !(file instanceof File)) {
-    return badRequest(c, 'Choose a photo file to upload', 'FILE_REQUIRED');
+    throw new ValidationError('Choose a photo file to upload');
   }
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    return badRequest(
-      c,
-      'The evidence photo must be a JPEG, PNG or WebP image',
-      'INVALID_FILE_TYPE',
-    );
+    throw new ValidationError('The evidence photo must be a JPEG, PNG or WebP image');
   }
   if (file.size > 5 * 1024 * 1024) {
-    return badRequest(c, 'The evidence photo must be under 5MB', 'FILE_TOO_LARGE');
+    throw new ValidationError('The evidence photo must be under 5MB');
   }
   const uploaded = await uploadEvidenceImage('complaints', file);
   return c.json({ success: true, data: { url: uploaded.secure_url } }, 201);
@@ -280,10 +270,10 @@ complaints.post('/', authGuard, zValidator('json', createComplaintSchema), async
 
   // Validate room exists
   const roomId = parseId(body.roomId);
-  if (!roomId) return badRequest(c, 'Invalid room ID');
+  if (!roomId) throw new ValidationError('Invalid room ID');
 
   const room = await Room.findById(roomId).lean();
-  if (!room) return notFound(c, 'Room');
+  if (!room) throw new ResourceNotFoundError('Room');
 
   // Resolve tenant: admin may pass tenantId; tenants always use their own profile
   // and their own room (server-authoritative; prevents wrong-room filings).
@@ -291,31 +281,25 @@ complaints.post('/', authGuard, zValidator('json', createComplaintSchema), async
   let effectiveRoomId = roomId;
   if (authUser.role === 'admin') {
     if (!body.tenantId) {
-      return badRequest(
-        c,
-        'Tenant is required when filing a complaint as admin.',
-        'TENANT_REQUIRED',
-      );
+      throw new ValidationError('Tenant is required when filing a complaint as admin.');
     }
     const tid = parseId(body.tenantId);
-    if (!tid) return badRequest(c, 'Invalid tenant ID');
+    if (!tid) throw new ValidationError('Invalid tenant ID');
     const adminTenant = await Tenant.findById(tid).lean();
-    if (!adminTenant) return notFound(c, 'Tenant');
+    if (!adminTenant) throw new ResourceNotFoundError('Tenant');
     tenant = adminTenant;
   } else {
     const selfTenant = await Tenant.findOne(safeFilter({ userId })).lean();
     if (!selfTenant) {
-      return badRequest(
-        c,
+      throw new ValidationError(
         'No tenant profile found for this user. Only tenants can create complaints.',
-        'TENANT_REQUIRED',
       );
     }
     tenant = selfTenant;
     const ownRoomId = parseId(
       String((selfTenant as unknown as Record<string, unknown>).roomId ?? ''),
     );
-    if (!ownRoomId) return badRequest(c, 'Tenant has no room assigned', 'ROOM_REQUIRED');
+    if (!ownRoomId) throw new ValidationError('Tenant has no room assigned');
     effectiveRoomId = ownRoomId;
   }
 
@@ -390,7 +374,7 @@ export async function buildComplaintFilter(c: Context): Promise<{
   const status = c.req.query('status');
   if (status) {
     if (!(COMPLAINT_STATUSES as readonly string[]).includes(status)) {
-      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      throw new ValidationError('Invalid status filter');
     }
     filter.status = status;
   }
@@ -398,7 +382,7 @@ export async function buildComplaintFilter(c: Context): Promise<{
   const category = c.req.query('category');
   if (category) {
     if (!(COMPLAINT_CATEGORIES as readonly string[]).includes(category)) {
-      badRequest(c, 'Invalid category filter', 'INVALID_CATEGORY');
+      throw new ValidationError('Invalid category filter');
     }
     filter.category = category;
   }
@@ -406,7 +390,7 @@ export async function buildComplaintFilter(c: Context): Promise<{
   const priority = c.req.query('priority');
   if (priority) {
     if (!(COMPLAINT_PRIORITIES as readonly string[]).includes(priority)) {
-      badRequest(c, 'Invalid priority filter', 'INVALID_PRIORITY');
+      throw new ValidationError('Invalid priority filter');
     }
     filter.priority = priority;
   }
@@ -414,7 +398,7 @@ export async function buildComplaintFilter(c: Context): Promise<{
   const roomIdQ = c.req.query('roomId');
   if (roomIdQ) {
     const parsed = parseId(roomIdQ);
-    if (!parsed) badRequest(c, 'Invalid roomId');
+    if (!parsed) throw new ValidationError('Invalid roomId');
     filter.roomId = parsed;
   }
 
@@ -492,12 +476,12 @@ complaints.get('/', authGuard, adminOnly, async (c) => {
 // ── GET /complaints/:id ─────────────────────────────────
 complaints.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid complaint ID');
+  if (!id) throw new ValidationError('Invalid complaint ID');
 
   const authUser = c.get('user');
 
   const complaint = await Complaint.findById(id).populate(complaintStayPopulate).lean();
-  if (!complaint) return notFound(c, 'Complaint');
+  if (!complaint) throw new ResourceNotFoundError('Complaint');
 
   // CMP-authz: tenants may only read their own complaints; reject non-tenant/non-admin roles
   if (authUser.role === 'tenant') {
@@ -513,10 +497,10 @@ complaints.get('/:id', authGuard, async (c) => {
         '',
     );
     if (!tenant || complaintTenantId !== String(tenant._id)) {
-      return notFound(c, 'Complaint');
+      throw new ResourceNotFoundError('Complaint');
     }
   } else if (authUser.role !== 'admin') {
-    return notFound(c, 'Complaint');
+    throw new ResourceNotFoundError('Complaint');
   }
 
   return c.json({
@@ -533,12 +517,12 @@ complaints.put(
   zValidator('json', updateStatusSchema),
   async (c) => {
     const id = parseId(c.req.param('id'));
-    if (!id) return badRequest(c, 'Invalid complaint ID');
+    if (!id) throw new ValidationError('Invalid complaint ID');
 
     const body = c.req.valid('json');
 
     const existingComplaint = await Complaint.findById(id).lean();
-    if (!existingComplaint) return notFound(c, 'Complaint');
+    if (!existingComplaint) throw new ResourceNotFoundError('Complaint');
 
     const transitionError = assertComplaintTransition(existingComplaint.status, body.status);
     if (transitionError) {
@@ -561,7 +545,7 @@ complaints.put(
       runValidators: true,
     }).lean();
 
-    if (!complaint) return notFound(c, 'Complaint');
+    if (!complaint) throw new ResourceNotFoundError('Complaint');
 
     const adminId = c.get('user').sub;
     await writeAuditLog({
@@ -616,13 +600,13 @@ const appendPhotosSchema = z.strictObject({
 
 complaints.post('/:id/photos', authGuard, zValidator('json', appendPhotosSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid complaint ID');
+  if (!id) throw new ValidationError('Invalid complaint ID');
 
   const authUser = c.get('user');
   const body = c.req.valid('json');
 
   const complaint = await Complaint.findById(id);
-  if (!complaint) return notFound(c, 'Complaint');
+  if (!complaint) throw new ResourceNotFoundError('Complaint');
 
   if (authUser.role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
@@ -663,11 +647,11 @@ complaints.put(
   zValidator('json', updateComplaintSchema),
   async (c) => {
     const id = parseId(c.req.param('id'));
-    if (!id) return badRequest(c, 'Invalid complaint ID');
+    if (!id) throw new ValidationError('Invalid complaint ID');
 
     const body = c.req.valid('json');
     const existingComplaint = await Complaint.findById(id).lean();
-    if (!existingComplaint) return notFound(c, 'Complaint');
+    if (!existingComplaint) throw new ResourceNotFoundError('Complaint');
 
     if (body.status !== undefined) {
       const transitionError = assertComplaintTransition(
@@ -693,7 +677,7 @@ complaints.put(
       runValidators: true,
     }).lean();
 
-    if (!complaint) return notFound(c, 'Complaint');
+    if (!complaint) throw new ResourceNotFoundError('Complaint');
 
     const adminId = c.get('user').sub;
     await writeAuditLog({
@@ -741,10 +725,10 @@ complaints.put(
 // ── DELETE /complaints/:id ───────────────────────────────
 complaints.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid complaint ID');
+  if (!id) throw new ValidationError('Invalid complaint ID');
 
   const complaint = await Complaint.findById(id);
-  if (!complaint) return notFound(c, 'Complaint');
+  if (!complaint) throw new ResourceNotFoundError('Complaint');
 
   const adminId = c.get('user').sub;
   await archiveOrDelete(complaint, {

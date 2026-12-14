@@ -8,14 +8,8 @@ import { Guardian } from '../models/guardian.js';
 import { User } from '../models/user.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import {
-  parsePagination,
-  parseId,
-  notFound,
-  badRequest,
-  safeFilter,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
+import { parsePagination, parseId, safeFilter, buildSearchRegex } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
@@ -268,9 +262,9 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
 
   // Validate tenant exists and is active
   const tenant = await Tenant.findById(body.tenantId).lean();
-  if (!tenant) return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+  if (!tenant) throw new ValidationError('Tenant not found');
   if (!(tenant as unknown as Record<string, unknown>).isActive) {
-    return badRequest(c, 'Tenant is not active', 'TENANT_INACTIVE');
+    throw new ValidationError('Tenant is not active');
   }
 
   // Check for overlapping leave applications
@@ -482,14 +476,14 @@ function forbiddenLeaveAccess(message = 'You cannot view this leave application.
 // ── GET /leaves/:id — single leave application ──────────
 leaves.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid leave ID');
+  if (!id) throw new ValidationError('Invalid leave ID');
 
   const leave = await LeaveApplication.findById(id)
     .populate(leaveTenantPopulate)
     .populate('approvedBy', 'name')
     .lean();
 
-  if (!leave) return notFound(c, 'Leave application');
+  if (!leave) throw new ResourceNotFoundError('Leave application');
 
   const authUser = c.get('user');
   if (authUser.role === 'tenant') {
@@ -515,7 +509,7 @@ leaves.get('/:id', authGuard, async (c) => {
     const tenant = await Tenant.findById(leaveTenantId)
       .select('verificationProfile privacy')
       .lean();
-    if (!tenant) return notFound(c, 'Tenant');
+    if (!tenant) throw new ResourceNotFoundError('Tenant');
     const sharingLevel = guardianLeaveSharingLevel(tenant as unknown as Record<string, unknown>);
     if (sharingLevel === 'hidden') {
       return c.json(
@@ -538,11 +532,11 @@ leaves.get('/:id', authGuard, async (c) => {
 // ── POST /leaves/:id/cancel — tenant owner or admin withdraws pending leave
 leaves.post('/:id/cancel', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid leave ID');
+  if (!id) throw new ValidationError('Invalid leave ID');
 
   const authUser = c.get('user');
   const leave = await LeaveApplication.findById(id);
-  if (!leave) return notFound(c, 'Leave application');
+  if (!leave) throw new ResourceNotFoundError('Leave application');
   if (leave.status !== 'pending') {
     return c.json(
       {
@@ -618,12 +612,12 @@ leaves.post('/:id/cancel', authGuard, async (c) => {
 // ── DELETE /leaves/:id — admin withdraws pending leave ────
 leaves.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid leave ID');
+  if (!id) throw new ValidationError('Invalid leave ID');
 
   const leave = await LeaveApplication.findById(id);
-  if (!leave) return notFound(c, 'Leave application');
+  if (!leave) throw new ResourceNotFoundError('Leave application');
   if (leave.status !== 'pending' && leave.status !== 'cancelled') {
-    return badRequest(c, `Leave is already ${leave.status}`, 'LEAVE_NOT_PENDING');
+    throw new ValidationError(`Leave is already ${leave.status}`);
   }
 
   const previousStatus = leave.status;
@@ -661,14 +655,14 @@ leaves.delete('/:id', authGuard, adminOnly, async (c) => {
 // ── PUT /leaves/:id/approve — admin approves ───────────
 leaves.put('/:id/approve', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid leave ID');
+  if (!id) throw new ValidationError('Invalid leave ID');
 
   const authUser = c.get('user');
 
   const leave = await LeaveApplication.findById(id);
-  if (!leave) return notFound(c, 'Leave application');
+  if (!leave) throw new ResourceNotFoundError('Leave application');
   if (leave.status !== 'pending') {
-    return badRequest(c, `Leave is already ${leave.status}`, 'LEAVE_NOT_PENDING');
+    throw new ValidationError(`Leave is already ${leave.status}`);
   }
 
   // Re-check overlap at decision time: a sibling pending leave may have been
@@ -749,15 +743,15 @@ leaves.put(
   ),
   async (c) => {
     const id = parseId(c.req.param('id'));
-    if (!id) return badRequest(c, 'Invalid leave ID');
+    if (!id) throw new ValidationError('Invalid leave ID');
 
     const authUser = c.get('user');
     const body = c.req.valid('json');
 
     const leave = await LeaveApplication.findById(id);
-    if (!leave) return notFound(c, 'Leave application');
+    if (!leave) throw new ResourceNotFoundError('Leave application');
     if (leave.status !== 'pending') {
-      return badRequest(c, `Leave is already ${leave.status}`, 'LEAVE_NOT_PENDING');
+      throw new ValidationError(`Leave is already ${leave.status}`);
     }
 
     leave.status = 'rejected';
