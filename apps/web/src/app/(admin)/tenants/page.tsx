@@ -34,6 +34,7 @@ import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { useRouter } from 'next/navigation';
 import type { IPaginatedResponse } from '@pg/types';
+import type { FloorRow, RoomsStats, TenantDues, TenantRow } from '@/lib/api-shapes';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -41,7 +42,7 @@ import type { IPaginatedResponse } from '@pg/types';
 //   GET /tenants/:id/dues            apps/api/src/routes/tenants.ts:1920-1929
 //   GET /rooms (stats)               apps/api/src/routes/rooms.ts:214-335
 
-interface TenantRow {
+interface TenantListRow extends TenantRow {
   _id: string;
   user?: { name: string; email: string; phone: string; _id: string };
   room?: {
@@ -73,38 +74,8 @@ interface TenantRow {
  * The same shape the resident page reads under the same query key, so the two
  * screens share one cache entry instead of overwriting each other.
  */
-interface TenantDues {
-  totalDue?: number;
-  unpaidInvoices?: Array<{
-    _id: string;
-    invoiceNumber?: string;
-    month?: string;
-    totalAmount?: number;
-    paidAmount?: number;
-    remaining?: number | null;
-    status?: string;
-    dueDate?: string | null;
-  }>;
-  electricityDues?: number;
-  depositHeld?: number;
-  pendingPayments?: number;
-  checkedOut?: boolean;
-}
-
 /** The bed statistics the rooms route computes over the whole filtered set. */
-interface RoomsStats {
-  totalBeds: number;
-  occupiedBeds: number;
-  vacantBeds: number;
-}
-
 /** One floor of the building, for the name of the floor filter. */
-interface FloorRow {
-  _id: string;
-  label?: string;
-  floorNumber?: number;
-}
-
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function fmtMoney(n: number): string {
@@ -122,7 +93,7 @@ function formatDate(d: string | null | undefined): string {
   });
 }
 
-function tenantRoomLabel(t: TenantRow): string {
+function tenantRoomLabel(t: TenantListRow): string {
   const room = t.room?.roomNumber ?? 'N/A';
   const floor = t.room?.floor?.label;
   return floor ? `${floor} - ${room}` : room;
@@ -136,7 +107,7 @@ function tenantRoomLabel(t: TenantRow): string {
  * all is not "pending", it is "not started", and the office must be able to
  * tell the two apart.
  */
-function kycState(t: TenantRow): {
+function kycState(t: TenantListRow): {
   label: string;
   variant: 'success' | 'warning' | 'neutral';
   detail: string;
@@ -194,7 +165,7 @@ function DuesCell({
   dues,
   loading,
 }: {
-  row: TenantRow;
+  row: TenantListRow;
   dues: TenantDues | null;
   loading: boolean;
 }) {
@@ -249,7 +220,7 @@ const FLOORS_KEY = ['floors', 'list'] as const;
  * pending, and the memo that reads the active rows would then recompute on
  * every render.
  */
-const EMPTY_TENANTS: TenantRow[] = [];
+const EMPTY_TENANTS: TenantListRow[] = [];
 
 export default function TenantsPage() {
   return (
@@ -291,7 +262,7 @@ function TenantsContent() {
   const [perPage, setPerPage] = useState(25);
   const [error, setError] = useState('');
   const [writeResult, setWriteResult] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<TenantRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TenantListRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const exportAbortRef = useRef<AbortController | null>(null);
@@ -325,7 +296,7 @@ function TenantsContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchTenants,
-  } = useApiBodyQuery<IPaginatedResponse<TenantRow>>(
+  } = useApiBodyQuery<IPaginatedResponse<TenantListRow>>(
     [...TENANTS_LIST_KEY, page, perPage, search, statusFilter, floorFilter],
     `tenants?${listParams.toString()}`,
   );
@@ -341,14 +312,14 @@ function TenantsContent() {
    * clicking it.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<IPaginatedResponse<TenantRow>, Error> => {
+    queries: COUNT_KEYS.map((key): UseQueryOptions<IPaginatedResponse<TenantListRow>, Error> => {
       const params = new URLSearchParams(filterParams.toString());
       params.set('page', '1');
       params.set('limit', '1');
       if (key) params.set('isActive', key);
       return {
         queryKey: [...TENANTS_COUNT_KEY, search, floorFilter, key],
-        queryFn: () => queryJson<IPaginatedResponse<TenantRow>>(`tenants?${params.toString()}`),
+        queryFn: () => queryJson<IPaginatedResponse<TenantListRow>>(`tenants?${params.toString()}`),
         staleTime: 15_000,
       };
     }),
@@ -520,7 +491,7 @@ function TenantsContent() {
       : []),
   ];
 
-  const columns: DataTableColumn<TenantRow>[] = [
+  const columns: DataTableColumn<TenantListRow>[] = [
     {
       header: 'Resident',
       accessor: (row) => (
@@ -755,7 +726,7 @@ function TenantsContent() {
         <DataTable
           columns={columns}
           data={tenants}
-          keyExtractor={(row: TenantRow) => row._id}
+          keyExtractor={(row: TenantListRow) => row._id}
           isLoading={isLoading}
           readFailed={Boolean(queryError)}
           onRetry={queryError ? () => void refetchTenants() : undefined}

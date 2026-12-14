@@ -46,6 +46,7 @@ import { StatusTabs } from '@/components/ui/StatusTabs';
 import { BedOccupancyGrid, type RoomGridItem } from '@/components/ui/BedOccupancyGrid';
 import { floorLabel } from '@/lib/resource-select-presets';
 import type { IPaginatedResponse } from '@pg/types';
+import type { FloorRow, RoomsStats } from '@/lib/api-shapes';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -77,16 +78,6 @@ interface RoomRow {
  * The bed statistics the rooms route computes over the WHOLE filtered set,
  * not over the page (apps/api/src/routes/rooms.ts:240-269).
  */
-interface RoomsStats {
-  totalRooms: number;
-  activeRooms: number;
-  totalBeds: number;
-  occupiedBeds: number;
-  vacantBeds: number;
-  occupancyPct: number;
-  potentialRent: number;
-}
-
 interface ReconcileReport {
   dryRun: boolean;
   scannedRooms: number;
@@ -118,12 +109,6 @@ interface ReconcileReport {
 }
 
 /** One floor of the building, for the name of the floor filter. */
-interface FloorRow {
-  _id: string;
-  label?: string;
-  floorNumber?: number;
-}
-
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function fmtMoney(n: number): string {

@@ -175,14 +175,14 @@ const PAYMENTS_SUMMARY_PREFIX = ['payments', 'summary'] as const;
 const PAYMENTS_TREND_KEY = ['payments', 'trend', 6] as const;
 
 /** The filters of the ledger, in one place, so every read sends the same set. */
-interface LedgerFilters {
+interface InvoiceLedgerFilters {
   status: string;
   month: string;
   tenantId: string;
   search: string;
 }
 
-const INVOICES_LIST_KEY = (page: number, perPage: number, filters: LedgerFilters) => [
+const INVOICES_LIST_KEY = (page: number, perPage: number, filters: InvoiceLedgerFilters) => [
   ...INVOICES_PREFIX,
   'list',
   page,
@@ -216,7 +216,7 @@ function summaryMonths(): { thisMonth: string; prevMonth: string } {
  * the status tabs and the CSV export. A number that answers a different
  * question than the rows would be a number the operator cannot trust.
  */
-function filterParams(filters: LedgerFilters): URLSearchParams {
+function filterParams(filters: InvoiceLedgerFilters): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.status) params.set('status', filters.status);
   if (filters.month) params.set('month', filters.month);
@@ -226,7 +226,7 @@ function filterParams(filters: LedgerFilters): URLSearchParams {
 }
 
 /** The identity of a filter set: it changes whenever the filtered set changes. */
-function filterScope(filters: LedgerFilters): string {
+function filterScope(filters: InvoiceLedgerFilters): string {
   return [filters.status, filters.month, filters.tenantId, filters.search].join('|');
 }
 
@@ -262,7 +262,7 @@ function InvoicesContent() {
   // Bulk Actions
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
-  const filters = useMemo<LedgerFilters>(
+  const filters = useMemo<InvoiceLedgerFilters>(
     () => ({
       status: statusState.value,
       // A month that is not YYYY-MM is not sent to the office.

@@ -53,6 +53,7 @@ import { StatCard } from '@/components/ui/StatCard';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
 import { clsx } from 'clsx';
+import type { TenantDues } from '@/lib/api-shapes';
 
 interface PaymentDetail {
   _id: string;
@@ -124,12 +125,6 @@ interface AuditEvent {
 }
 
 /** The money of the tenant, as the office computes it (GET /tenants/:id/dues). */
-interface TenantDues {
-  totalDue: number;
-  depositHeld?: number;
-  unpaidInvoices?: Array<{ _id: string; invoiceNumber: string; remaining?: number | null }>;
-}
-
 /** The money of the linked invoice, as the office computes it (GET /invoices/:id). */
 interface InvoiceMoney {
   _id: string;
@@ -709,7 +704,7 @@ export default function PaymentDetailPage() {
                 <DetailRow
                   label="Tenant owes in total"
                   value={
-                    tenantDues ? (
+                    tenantDues?.totalDue != null ? (
                       <span
                         className={clsx(
                           'tabular-nums',

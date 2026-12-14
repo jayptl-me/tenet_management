@@ -31,6 +31,7 @@ import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Timeline } from '@/components/ui/Timeline';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
+import type { IMenuItem } from '@pg/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -41,20 +42,14 @@ import { generateWhatsAppUrl } from '@/lib/whatsapp';
 // The menu model carries no status field (apps/api/src/models/dailyMenu.ts):
 // a day is planned or it is not, and the date decides whether it is past.
 
-interface MenuMealItem {
-  name: string;
-  description?: string;
-  category?: string;
-}
-
 interface MenuDayRecord {
   _id: string;
   date: string;
   meals: {
-    breakfast?: MenuMealItem[];
-    lunch?: MenuMealItem[];
-    snacks?: MenuMealItem[];
-    dinner?: MenuMealItem[];
+    breakfast?: IMenuItem[];
+    lunch?: IMenuItem[];
+    snacks?: IMenuItem[];
+    dinner?: IMenuItem[];
   };
   /** Derived by the office: the date is today or later (menus.ts:33-41). */
   isActive: boolean;
@@ -105,7 +100,7 @@ function longDate(dateStr: string): string {
 }
 
 /** The dishes of a slot, the way the office holds them. */
-function dishesOf(menu: MenuDayRecord, slot: keyof MenuDayRecord['meals']): MenuMealItem[] {
+function dishesOf(menu: MenuDayRecord, slot: keyof MenuDayRecord['meals']): IMenuItem[] {
   return menu.meals?.[slot] ?? [];
 }
 
@@ -300,7 +295,7 @@ export default function MenuDetailPage() {
               size="sm"
               onClick={() => {
                 const phone = process.env.NEXT_PUBLIC_PG_PHONE ?? '';
-                const formatItems = (items: MenuMealItem[]) =>
+                const formatItems = (items: IMenuItem[]) =>
                   items.length === 0 ? 'Not set' : items.map((item) => item.name).join(', ');
                 const text = [
                   `Menu for ${longDate(menu.date)}:`,

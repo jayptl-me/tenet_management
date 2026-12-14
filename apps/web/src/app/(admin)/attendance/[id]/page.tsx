@@ -36,6 +36,7 @@ import {
   type AttendanceDayMap,
 } from '@/components/ui/AttendanceMonthCalendar';
 import type { IAttendanceSummaryResponse } from '@pg/types';
+import type { TenantRow } from '@/lib/api-shapes';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of an API response, never invented:
@@ -83,16 +84,6 @@ interface AttendanceDetail {
   notes?: string;
   createdAt: string;
   updatedAt: string;
-}
-
-interface TenantRow {
-  _id: string;
-  user?: { name?: string } | null;
-  room?: { roomNumber?: string } | null;
-  bedId?: string | null;
-  isActive?: boolean;
-  moveInDate?: string | null;
-  moveOutDate?: string | null;
 }
 
 interface AuditEntry {

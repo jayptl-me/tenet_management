@@ -38,7 +38,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { PageNotes } from '@/components/ui/PageNotes';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
-import type { IPaginatedResponse } from '@pg/types';
+import type { IPaginatedResponse, IMenuItem } from '@pg/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -48,21 +48,15 @@ import type { IPaginatedResponse } from '@pg/types';
 // a day is planned or it is not, and the date decides whether it is past.
 
 /** One dish of one slot. */
-interface MenuMealItem {
-  name: string;
-  description?: string;
-  category?: string;
-}
-
 /** One day of the plan, as the office sends it. */
 interface MenuDayRecord {
   _id: string;
   date: string;
   meals: {
-    breakfast?: MenuMealItem[];
-    lunch?: MenuMealItem[];
-    snacks?: MenuMealItem[];
-    dinner?: MenuMealItem[];
+    breakfast?: IMenuItem[];
+    lunch?: IMenuItem[];
+    snacks?: IMenuItem[];
+    dinner?: IMenuItem[];
   };
   /** Derived by the office: the date is today or later (menus.ts:33-41). */
   isActive: boolean;
@@ -177,7 +171,7 @@ interface DayView {
   isToday: boolean;
   isPast: boolean;
   /** The dishes of each slot, empty when the slot holds none. */
-  items: Record<SlotKey, MenuMealItem[]>;
+  items: Record<SlotKey, IMenuItem[]>;
   /** How many of the four slots hold no dish. */
   emptySlots: number;
   /** How many dishes the day carries. */

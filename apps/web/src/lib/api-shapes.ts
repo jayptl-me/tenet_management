@@ -27,6 +27,57 @@ export interface PopulatedTenantRef {
   room?: PopulatedRoom;
 }
 
+export interface TenantDuesInvoice {
+  _id: string;
+  invoiceNumber?: string;
+  month?: string;
+  totalAmount?: number;
+  paidAmount?: number;
+  remaining?: number | null;
+  status?: string;
+  dueDate?: string | null;
+}
+
+export interface TenantDues {
+  totalDue?: number;
+  unpaidInvoices?: TenantDuesInvoice[];
+  electricityDues?: number;
+  depositHeld?: number;
+  pendingPayments?: number;
+  checkedOut?: boolean;
+}
+
+export interface FloorRow {
+  _id: string;
+  label?: string;
+  floorNumber?: number;
+}
+
+export interface RoomsStats {
+  totalRooms: number;
+  activeRooms: number;
+  totalBeds: number;
+  occupiedBeds: number;
+  vacantBeds: number;
+  occupancyPct: number;
+  potentialRent: number;
+}
+
+export interface TenantRow {
+  _id: string;
+  user?: { _id?: string; name?: string; email?: string; phone?: string } | null;
+  room?: {
+    _id?: string;
+    roomNumber?: string;
+    floor?: { label?: string; floorNumber?: number } | null;
+  } | null;
+  bedId?: string | null;
+  monthlyRent?: number;
+  isActive?: boolean;
+  moveInDate?: string | null;
+  moveOutDate?: string | null;
+}
+
 export function tenantDisplayName(tenant: PopulatedTenantRef | string | null | undefined): string {
   if (!tenant || typeof tenant === 'string') return 'N/A';
   return tenant.userId?.name ?? tenant.user?.name ?? 'N/A';
