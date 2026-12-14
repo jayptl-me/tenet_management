@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { Ban, Building2, Check, DoorOpen, ExternalLink, Info, UserRound, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { fromOf, inclusiveDays, toOf } from '@/lib/leave-dates';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
@@ -44,22 +45,6 @@ interface LeaveDetail {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function fromOf(leave: LeaveDetail): string {
-  return leave.fromDate ?? leave.startDate ?? '';
-}
-
-function toOf(leave: LeaveDetail): string {
-  return leave.toDate ?? leave.endDate ?? '';
-}
-
-/** The days of the window, counted the way the office counts them. */
-function inclusiveDays(from: string, to: string): number {
-  const start = new Date(`${from}T00:00:00.000Z`);
-  const end = new Date(`${to}T00:00:00.000Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return 0;
-  return Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
-}
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return '-';
