@@ -22,8 +22,7 @@ import mongoose from 'mongoose';
 // mock the storage call so the suite proves the route, not Cloudinary.
 vi.mock('../services/storage.service.js', () => ({
   uploadEvidenceImage: vi.fn(async () => ({
-    secure_url:
-      'https://res.cloudinary.com/demo/image/upload/v1700000000/tenet_pg/payments/proof.jpg',
+    secure_url: `https://res.cloudinary.com/${env.CLOUDINARY_CLOUD_NAME}/image/upload/v1700000000/tenet_pg/payments/proof.jpg`,
     public_id: 'tenet_pg/payments/proof',
     format: 'jpg',
   })),
@@ -31,6 +30,8 @@ vi.mock('../services/storage.service.js', () => ({
   deleteKycDocument: vi.fn(),
   generatePrivateDocumentUrl: vi.fn(() => ''),
 }));
+
+import { env } from '../lib/env.js';
 
 import { User } from '../models/user.js';
 import { Tenant } from '../models/tenant.js';
@@ -174,10 +175,8 @@ async function seedPaymentWithUtr(
   });
 }
 
-const OWN_SCREENSHOT =
-  'https://res.cloudinary.com/demo/image/upload/v1700000000/tenet_pg/payments/proof.jpg';
-const OWN_PHOTO =
-  'https://res.cloudinary.com/demo/image/upload/v1700000000/tenet_pg/tenants/photo.jpg';
+const OWN_SCREENSHOT = `https://res.cloudinary.com/${env.CLOUDINARY_CLOUD_NAME}/image/upload/v1700000000/tenet_pg/payments/proof.jpg`;
+const OWN_PHOTO = `https://res.cloudinary.com/${env.CLOUDINARY_CLOUD_NAME}/image/upload/v1700000000/tenet_pg/tenants/photo.jpg`;
 
 /** A floor + room with a free bed, as POST /tenants needs. */
 async function seedRoomBed(): Promise<{ roomId: string; bedId: string }> {
