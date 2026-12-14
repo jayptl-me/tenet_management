@@ -37,7 +37,7 @@ export function checkServiceAvailability(): ServiceStatus[] {
   });
 
   // Resend (email)
-  const resendConfigured = env.RESEND_API_KEY !== 're_demo';
+  const resendConfigured = env.RESEND_API_KEY !== 're_demo' && env.RESEND_API_KEY !== 're_test';
   statuses.push({
     name: 'resend',
     available: resendConfigured,
