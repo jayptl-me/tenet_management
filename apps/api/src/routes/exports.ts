@@ -75,12 +75,101 @@ interface ExportResourceConfig {
   model: Model<any>;
   buildFilter: (c: Context, adminUserId: string) => Promise<FilterResult> | FilterResult;
   sort: Record<string, 1 | -1>;
+  summarySelect?: string;
   populate?: PopulateSpec[];
   transformDoc?: (doc: Record<string, unknown>, adminUserId: string) => Record<string, unknown>;
   enrichBatch?: (rows: Record<string, unknown>[]) => Promise<Record<string, unknown>[]>;
   summaryHeaders: readonly string[];
   summaryRow: (doc: Record<string, unknown>) => unknown[];
   filenamePrefix: string;
+}
+
+const VIRTUAL_LOCAL_FIELDS: Record<string, string> = {
+  floor: 'floorId',
+  user: 'userId',
+  room: 'roomId',
+  tenant: 'tenantId',
+  invoice: 'invoiceId',
+  author: 'authorId',
+  currentUser: 'currentUserId',
+};
+
+function ensureVirtualLocalFields(
+  select: unknown,
+  nested: PopulateOptions | PopulateOptions[] | undefined,
+): unknown {
+  if (typeof select !== 'string' || !nested) return select;
+  const tokens = select.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0 || tokens.some((t) => t.startsWith('-'))) return select;
+  const nestedList = Array.isArray(nested) ? nested : [nested];
+  const tokenSet = new Set(tokens);
+  for (const child of nestedList) {
+    const localField = VIRTUAL_LOCAL_FIELDS[child.path];
+    if (localField && !tokenSet.has(localField)) {
+      tokens.push(localField);
+      tokenSet.add(localField);
+    }
+  }
+  return tokens.join(' ');
+}
+
+function normalizeLeanPopulateSpec(spec: PopulateSpec): PopulateOptions {
+  if (typeof spec === 'string') {
+    return { path: spec, options: { lean: true } };
+  }
+  const nested = spec.populate;
+  let normalizedNested: PopulateOptions | PopulateOptions[] | undefined;
+  if (Array.isArray(nested)) {
+    normalizedNested = buildLeanPopulateSpecs(nested as PopulateSpec[]);
+  } else if (nested) {
+    normalizedNested = normalizeLeanPopulateSpec(nested as PopulateSpec);
+  }
+  const select = ensureVirtualLocalFields(spec.select, normalizedNested);
+  return {
+    ...spec,
+    ...(select !== undefined ? { select } : {}),
+    options: { ...spec.options, lean: true },
+    ...(normalizedNested ? { populate: normalizedNested } : {}),
+  };
+}
+
+function buildLeanPopulateSpecs(specs: PopulateSpec[]): PopulateOptions[] {
+  const byPath = new Map<string, PopulateOptions>();
+  const ordered: PopulateOptions[] = [];
+
+  for (const raw of specs) {
+    const normalized = normalizeLeanPopulateSpec(raw);
+    const existing = byPath.get(normalized.path);
+    if (!existing) {
+      byPath.set(normalized.path, normalized);
+      ordered.push(normalized);
+      continue;
+    }
+
+    const existingNested = existing.populate
+      ? Array.isArray(existing.populate)
+        ? existing.populate
+        : [existing.populate]
+      : [];
+    const incomingNested = normalized.populate
+      ? Array.isArray(normalized.populate)
+        ? normalized.populate
+        : [normalized.populate]
+      : [];
+    const mergedNested = buildLeanPopulateSpecs([
+      ...(existingNested as PopulateSpec[]),
+      ...(incomingNested as PopulateSpec[]),
+    ]);
+
+    if (mergedNested.length > 0) {
+      existing.populate = mergedNested;
+    }
+    if (!existing.select && normalized.select) {
+      existing.select = normalized.select;
+    }
+  }
+
+  return ordered;
 }
 
 function asRec(val: unknown): Record<string, unknown> | undefined {
@@ -136,6 +225,8 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Tenant,
     buildFilter: (c) => buildTenantFilter(c),
     sort: { createdAt: -1 },
+    summarySelect:
+      'userId roomId bedId monthlyRent depositPaid moveInDate moveOutDate isActive documents',
     populate: ['user', { path: 'room', populate: { path: 'floor', select: 'label floorNumber' } }],
     transformDoc: (doc) => redactTenantPhoto(doc) ?? doc,
     summaryHeaders: [
@@ -175,6 +266,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Payment,
     buildFilter: (c) => buildPaymentFilter(c),
     sort: { createdAt: -1 },
+    summarySelect: 'tenantId invoiceId amount method type status utrNumber paidAt createdAt',
     populate: [
       {
         path: 'tenantId',
@@ -227,6 +319,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Invoice,
     buildFilter: (c) => buildInvoiceFilter(c),
     sort: { createdAt: -1 },
+    summarySelect: 'tenantId invoiceNumber month rentAmount totalAmount status dueDate createdAt',
     populate: [
       {
         path: 'tenantId',
@@ -301,6 +394,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Complaint,
     buildFilter: (c) => buildComplaintFilter(c),
     sort: { createdAt: -1 },
+    summarySelect: 'tenantId roomId title category priority status adminNotes createdAt resolvedAt',
     populate: complaintStayPopulate as PopulateSpec[],
     transformDoc: (doc) => mapComplaint(doc),
     summaryHeaders: [
@@ -344,6 +438,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Enquiry,
     buildFilter: (c) => buildEnquiryFilter(c),
     sort: { createdAt: -1 },
+    summarySelect: 'name phone email preferredSharing source status message notes createdAt',
     populate: [convertedTenantPopulate],
     summaryHeaders: [
       'Name',
@@ -374,6 +469,8 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Visitor,
     buildFilter: (c) => buildVisitorFilter(c),
     sort: { createdAt: -1 },
+    summarySelect:
+      'tenantId visitorName visitorPhone purpose expectedArrival actualArrival actualDeparture status createdAt',
     populate: [visitorTenantPopulate],
     transformDoc: (doc) => mapVisitor(doc),
     summaryHeaders: [
@@ -419,6 +516,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: AttendanceRecord,
     buildFilter: (c) => buildAttendanceFilter(c),
     sort: { date: -1, createdAt: -1 },
+    summarySelect: 'tenantId recordedBy date status method checkIn checkOut',
     populate: [
       {
         path: 'tenantId',
@@ -467,6 +565,8 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: ElectricityBill,
     buildFilter: (c) => buildElectricityFilter(c),
     sort: { createdAt: -1 },
+    summarySelect:
+      'month totalBillAmount computedRoomTotal variance roomEntries.unitsConsumed status varianceReason notes',
     populate: [
       {
         path: 'roomEntries.roomId',
@@ -509,6 +609,8 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Asset,
     buildFilter: (c) => buildAssetFilter(c),
     sort: { category: 1, name: 1 },
+    summarySelect:
+      'floorId roomId name category location quantity lowStockThreshold status nextServiceDate',
     populate: [
       { path: 'floorId', select: 'label floorNumber' },
       { path: 'roomId', select: 'roomNumber' },
@@ -547,6 +649,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: LeaveApplication,
     buildFilter: (c) => buildLeaveFilter(c),
     sort: { createdAt: -1 },
+    summarySelect: 'tenantId approvedBy fromDate toDate reason status adminNotes createdAt',
     populate: [...(leaveTenantPopulate as PopulateSpec[]), { path: 'approvedBy', select: 'name' }],
     transformDoc: (doc) => mapLeave(doc),
     summaryHeaders: [
@@ -592,6 +695,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Floor,
     buildFilter: () => buildFloorFilter(),
     sort: { floorNumber: 1 },
+    summarySelect: 'floorNumber label totalRooms createdAt',
     summaryHeaders: ['Floor Number', 'Label', 'Total Rooms', 'Created At'],
     summaryRow: (row) => [
       row.floorNumber ?? '',
@@ -606,6 +710,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Room,
     buildFilter: (c) => buildRoomFilter(c),
     sort: { createdAt: -1 },
+    summarySelect: 'floorId roomNumber sharingType beds.isOccupied monthlyRent isActive',
     populate: ['floor'],
     summaryHeaders: [
       'Room',
@@ -638,6 +743,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Guardian,
     buildFilter: (c) => buildGuardianFilter(c),
     sort: { createdAt: -1 },
+    summarySelect: 'tenantId name phone email relation isActive createdAt',
     populate: [
       {
         path: 'tenantId',
@@ -685,6 +791,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: NoticePost,
     buildFilter: (c) => buildNoticeFilter(c),
     sort: { pinned: -1, createdAt: -1 },
+    summarySelect: 'title content targetType targetIds pinned createdAt',
     populate: [{ path: 'author', select: 'name email' }],
     summaryHeaders: ['Title', 'Content', 'Audience', 'Targets', 'Pinned', 'Created Date'],
     summaryRow: (n) => [
@@ -702,6 +809,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: DailyMenu,
     buildFilter: (c) => buildMenuFilter(c),
     sort: { date: 1 },
+    summarySelect: 'date meals',
     transformDoc: (doc) => withMenuFlags(doc as { date?: string }) as Record<string, unknown>,
     summaryHeaders: ['Date', 'Breakfast', 'Lunch', 'Snacks', 'Dinner', 'Dishes'],
     summaryRow: (row) => {
@@ -730,6 +838,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: LaundrySlot,
     buildFilter: (c) => buildLaundryFilter(c),
     sort: { slotDate: -1, slotTime: -1 },
+    summarySelect: 'tenantId slotDate slotTime items status notes createdAt',
     populate: [
       { path: 'tenantId', populate: { path: 'userId', select: 'name' } },
       {
@@ -779,6 +888,8 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: WashingMachine,
     buildFilter: (c) => buildWashingMachineFilter(c),
     sort: { machineNumber: 1 },
+    summarySelect:
+      'floorId currentUserId machineNumber label name status timerEndsAt lastUsedAt notes',
     populate: [
       { path: 'floor', select: 'label floorNumber' },
       {
@@ -823,6 +934,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: AuditLog,
     buildFilter: (c) => buildAuditLogFilter(c),
     sort: { timestamp: -1 },
+    summarySelect: 'timestamp action resource resourceId userId ip details',
     populate: [{ path: 'userId', select: 'name email role' }],
     summaryHeaders: [
       'Timestamp',
@@ -856,6 +968,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: MealFeedback,
     buildFilter: (c) => buildMealFeedbackFilter(c),
     sort: { createdAt: -1 },
+    summarySelect: 'tenantId mealType date rating status categories comment createdAt',
     populate: [
       {
         path: 'tenant',
@@ -906,6 +1019,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     model: Notification,
     buildFilter: (c, adminUserId) => buildNotificationFilter(c, adminUserId),
     sort: { sentAt: -1 },
+    summarySelect: 'title type targetType recipientUserIds unreadBy targetIds sentAt',
     transformDoc: (doc, adminUserId) =>
       serializeNotification(doc as unknown as INotificationDocument, adminUserId),
     summaryHeaders: [
@@ -969,22 +1083,16 @@ export function createExportsRouter(options: ExportsRouterOptions = {}): Hono {
     const config = RESOURCE_CONFIGS[resourceParam];
     const { filter, empty } = await config.buildFilter(c, user.sub);
 
-    const totalMatching = empty ? 0 : await config.model.countDocuments(safeFilter(filter));
-    const cappedCount = Math.min(totalMatching, maxRows);
-    const truncated = totalMatching > maxRows;
-
     const dateStamp = new Date().toISOString().slice(0, 10);
     const filename = `${config.filenamePrefix}_export_${dateStamp}.csv`;
 
     c.header('Content-Type', 'text/csv; charset=utf-8');
     c.header('Content-Disposition', `attachment; filename="${filename}"`);
-    c.header('X-Export-Row-Count', String(cappedCount));
-    c.header('X-Export-Truncated', truncated ? 'true' : 'false');
     c.header('X-Export-Limit', String(maxRows));
     c.header('Cache-Control', 'no-store');
 
     return stream(c, async (s) => {
-      if (empty || cappedCount === 0) {
+      if (empty) {
         if (profile === 'summary') {
           await s.write(formatCsvHeader(config.summaryHeaders));
         }
@@ -1005,16 +1113,19 @@ export function createExportsRouter(options: ExportsRouterOptions = {}): Hono {
         return;
       }
 
-      let query = config.model.find(safeFilter(filter)).sort(config.sort).limit(maxRows);
-      if (config.populate) {
-        for (const pop of config.populate) {
-          query = query.populate(pop as PopulateOptions);
-        }
+      let query = config.model
+        .find(safeFilter(filter))
+        .sort(config.sort)
+        .limit(maxRows + 1);
+      if (profile === 'summary' && config.summarySelect) {
+        query = query.select(config.summarySelect);
       }
 
       const cursor = query.lean().cursor({ batchSize: CURSOR_BATCH_SIZE });
+      const leanPopulateSpecs = config.populate ? buildLeanPopulateSpecs(config.populate) : null;
       let aborted = false;
       let exportedCount = 0;
+      let truncated = false;
 
       const onAbort = () => {
         aborted = true;
@@ -1027,9 +1138,13 @@ export function createExportsRouter(options: ExportsRouterOptions = {}): Hono {
       const transformAndEnrich = async (
         batch: Record<string, unknown>[],
       ): Promise<Record<string, unknown>[]> => {
-        const mapped = config.transformDoc
-          ? batch.map((doc) => config.transformDoc!(doc, user.sub))
+        if (batch.length === 0) return [];
+        const populated = leanPopulateSpecs
+          ? ((await config.model.populate(batch, leanPopulateSpecs)) as Record<string, unknown>[])
           : batch;
+        const mapped = config.transformDoc
+          ? populated.map((doc) => config.transformDoc!(doc, user.sub))
+          : populated;
         return config.enrichBatch ? config.enrichBatch(mapped) : mapped;
       };
 
@@ -1039,21 +1154,25 @@ export function createExportsRouter(options: ExportsRouterOptions = {}): Hono {
 
           let batch: Record<string, unknown>[] = [];
           const flushSummaryBatch = async () => {
-            if (batch.length === 0 || aborted) return;
+            if (batch.length === 0 || aborted || c.req.raw.signal?.aborted) return;
             const ready = await transformAndEnrich(batch);
             batch = [];
-            for (const row of ready) {
-              if (aborted || c.req.raw.signal?.aborted) break;
-              await s.write(formatCsvRow(config.summaryRow(row)));
-              exportedCount += 1;
+            if (aborted || c.req.raw.signal?.aborted) return;
+            const chunk = ready.map((row) => formatCsvRow(config.summaryRow(row))).join('');
+            if (chunk.length > 0) {
+              await s.write(chunk);
+              exportedCount += ready.length;
             }
           };
 
           for await (const rawDoc of cursor) {
             if (aborted || c.req.raw.signal?.aborted) break;
-            if (exportedCount + batch.length >= maxRows) break;
+            if (exportedCount + batch.length >= maxRows) {
+              truncated = true;
+              break;
+            }
             batch.push(rawDoc as Record<string, unknown>);
-            if (batch.length >= CURSOR_BATCH_SIZE || !config.enrichBatch) {
+            if (batch.length >= CURSOR_BATCH_SIZE) {
               await flushSummaryBatch();
             }
           }
@@ -1067,9 +1186,17 @@ export function createExportsRouter(options: ExportsRouterOptions = {}): Hono {
           let batch: Record<string, unknown>[] = [];
 
           const writeFullHeadersAndSample = async () => {
-            if (headers !== null || sampleBuffer.length === 0 || aborted) return;
+            if (
+              headers !== null ||
+              sampleBuffer.length === 0 ||
+              aborted ||
+              c.req.raw.signal?.aborted
+            ) {
+              return;
+            }
             const ready = await transformAndEnrich(sampleBuffer);
             sampleBuffer = [];
+            if (aborted || c.req.raw.signal?.aborted) return;
             const flattened = ready.map((doc) => flattenRecord(doc));
             const headerSet = new Set<string>();
             for (const flat of flattened) {
@@ -1078,29 +1205,38 @@ export function createExportsRouter(options: ExportsRouterOptions = {}): Hono {
               }
             }
             headers = Array.from(headerSet);
-            await s.write(formatCsvHeader(headers));
-            for (const flat of flattened) {
-              if (aborted || c.req.raw.signal?.aborted) break;
-              await s.write(formatCsvRow(headers.map((h) => flat[h])));
-              exportedCount += 1;
-            }
+            const activeHeaders = headers;
+            const chunk =
+              formatCsvHeader(activeHeaders) +
+              flattened.map((flat) => formatCsvRow(activeHeaders.map((h) => flat[h]))).join('');
+            await s.write(chunk);
+            exportedCount += flattened.length;
           };
 
           const flushFullBatch = async () => {
-            if (batch.length === 0 || !headers || aborted) return;
+            if (batch.length === 0 || !headers || aborted || c.req.raw.signal?.aborted) return;
             const ready = await transformAndEnrich(batch);
             batch = [];
-            for (const doc of ready) {
-              if (aborted || c.req.raw.signal?.aborted) break;
-              const flat = flattenRecord(doc);
-              await s.write(formatCsvRow(headers.map((h) => flat[h])));
-              exportedCount += 1;
+            if (aborted || c.req.raw.signal?.aborted) return;
+            const activeHeaders = headers;
+            const chunk = ready
+              .map((doc) => {
+                const flat = flattenRecord(doc);
+                return formatCsvRow(activeHeaders.map((h) => flat[h]));
+              })
+              .join('');
+            if (chunk.length > 0) {
+              await s.write(chunk);
+              exportedCount += ready.length;
             }
           };
 
           for await (const rawDoc of cursor) {
             if (aborted || c.req.raw.signal?.aborted) break;
-            if (exportedCount + sampleBuffer.length + batch.length >= maxRows) break;
+            if (exportedCount + sampleBuffer.length + batch.length >= maxRows) {
+              truncated = true;
+              break;
+            }
 
             if (headers === null) {
               sampleBuffer.push(rawDoc as Record<string, unknown>);
@@ -1109,7 +1245,7 @@ export function createExportsRouter(options: ExportsRouterOptions = {}): Hono {
               }
             } else {
               batch.push(rawDoc as Record<string, unknown>);
-              if (batch.length >= CURSOR_BATCH_SIZE || !config.enrichBatch) {
+              if (batch.length >= CURSOR_BATCH_SIZE) {
                 await flushFullBatch();
               }
             }
