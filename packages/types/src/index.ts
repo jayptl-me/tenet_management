@@ -256,10 +256,14 @@ export type {
   IRegionalProfile,
   IPaymentRailConfig,
   CurrencyFormatOptions,
+  RegionalPhoneTestVector,
 } from './regional';
 export {
   ALL_IDENTITY_DOC_TYPES,
   IDENTITY_DOC_LABELS,
+  PHONE_PLACEHOLDERS,
+  PHONE_PLACEHOLDER_SUFFIX,
+  REGIONAL_PHONE_TEST_VECTORS,
   getIdentityDocLabel,
   REGIONAL_PRESETS,
   DEFAULT_REGIONAL_PROFILE,

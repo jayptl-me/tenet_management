@@ -105,3 +105,15 @@ final appFeaturesProvider =
     StateNotifierProvider<AppFeaturesNotifier, AsyncValue<AppFeatures>>((ref) {
   return AppFeaturesNotifier(ref.watch(apiClientProvider));
 });
+
+/// Derived regional profile provider backed by [appFeaturesProvider].
+/// Widgets should watch this provider so they rebuild when `GET /app-config`
+/// hydrates, while [RegionalProfile.active] stays synced for non-widget helpers.
+final regionalProfileProvider = Provider<RegionalProfile>((ref) {
+  final features = ref.watch(appFeaturesProvider).valueOrNull;
+  if (features != null) {
+    RegionalProfile.active = features.regional;
+    return features.regional;
+  }
+  return RegionalProfile.active;
+});

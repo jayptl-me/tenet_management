@@ -160,6 +160,16 @@ export const VERIFY_GATES: readonly VerifyGate[] = [
     gradePatterns: ['bun run check:lifecycle'],
   },
   {
+    id: 'check-regional',
+    label: 'Regional config parity audit',
+    group: 'audits',
+    modes: ['fast', 'ci', 'all'],
+    command: ['bun', 'run', 'check:regional'],
+    gradeKey: 'REGIONAL',
+    ciPatterns: ['bun run check:regional'],
+    gradePatterns: ['bun run check:regional'],
+  },
+  {
     id: 'font-licences',
     label: 'Font licence pins audit',
     group: 'audits',

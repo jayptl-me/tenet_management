@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/app_features.dart';
 import '../../../core/config/regional_profile.dart';
 import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -213,7 +214,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     String currentDocType,
     IdentityConsentState consentState,
   ) async {
-    final regional = RegionalProfile.active;
+    final regional = ref.read(regionalProfileProvider);
     final allowedDocs = regional.allowedIdentityDocTypes;
     String selectedType = currentDocType == 'photo' ||
             !allowedDocs.contains(currentDocType)
@@ -249,20 +250,25 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(6),
-                  border:
-                      Border.all(color: Colors.amber.withValues(alpha: 0.4)),
+              if (allowedDocs.contains('aadhaar')) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                    border:
+                        Border.all(color: Colors.amber.withValues(alpha: 0.4)),
+                  ),
+                  child: Text(
+                    'UIDAI Advisory: Upload a Masked Aadhaar (first 8 digits hidden, only last 4 visible: XXXX-XXXX-1234) or another accepted photo ID.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(ctx).colorScheme.onSurface,
+                    ),
+                  ),
                 ),
-                child: const Text(
-                  'UIDAI Advisory: Please upload a Masked Aadhaar (first 8 digits hidden, only last 4 visible: XXXX-XXXX-1234) or other Officially Valid Documents (Passport, Voter ID, Driving License).',
-                  style: TextStyle(fontSize: 12, color: Colors.brown),
-                ),
-              ),
+              ],
               const SizedBox(height: 14),
               const Text(
                 'Document Type',
@@ -320,7 +326,9 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                       child: Text(
                         consentState.text.isNotEmpty
                             ? consentState.text
-                            : 'I give statutory consent to store this document for police tenant verification under Section 223 BNS.',
+                            : (regional.localAuthority.statutoryNote.isNotEmpty
+                                ? regional.localAuthority.statutoryNote
+                                : 'I consent to store this document for resident verification.'),
                         style: const TextStyle(fontSize: 11),
                       ),
                     ),
@@ -760,8 +768,9 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         (emergency?['phone']?.toString() ?? '').isNotEmpty;
     final emergencyPhone = emergency?['phone']?.toString() ?? '';
 
+    final regional = ref.watch(regionalProfileProvider);
     final docType = docs?['idType']?.toString() ??
-        RegionalProfile.active.defaultIdentityDocType;
+        regional.defaultIdentityDocType;
     // `idAvailable` means a private identity document can be served by signed
     // link; `idReuploadRequired` means only a legacy URL is stored. Either one
     // means a document is on file (the stored URL itself is never sent).
@@ -1042,18 +1051,12 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                 _uploadableDocument(
                   context,
                   docType: docType,
-                  title: docType == 'passport'
-                      ? 'Passport'
-                      : docType == 'voter_id'
-                          ? 'Voter ID (EPIC)'
-                          : docType == 'driving_license'
-                              ? 'Driving License'
-                              : 'Masked Aadhaar Card',
+                  title: RegionalProfile.identityDocLabel(docType),
                   subtitle: idOnFile
                       ? (maskedId != null && maskedId.isNotEmpty
                           ? 'ID on file: $maskedId (Tap to replace)'
                           : 'Tap the pencil to replace your document')
-                      : 'Upload officially valid photo ID (Masked Aadhaar, Passport, Voter ID, DL)',
+                      : 'Upload an accepted photo ID (${regional.allowedIdentityDocTypes.map(RegionalProfile.identityDocLabel).join(', ')})',
                   isUploaded: idOnFile,
                   icon: Icons.badge_outlined,
                 ),
@@ -1101,13 +1104,31 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                       Icon(Icons.gavel_outlined, size: 18, color: cs.primary),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(
-                          'Indian Legal Compliance: Tenant verification is required under Section 223 of Bharatiya Nyaya Sanhita, 2023. Documents are securely stored with private authenticated access.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: cs.onSurfaceVariant,
-                            height: 1.3,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (regional
+                                .localAuthority.statutoryNote.isNotEmpty) ...[
+                              Text(
+                                regional.localAuthority.statutoryNote,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: cs.onSurface,
+                                  height: 1.3,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                            ],
+                            Text(
+                              'Documents are securely stored with private authenticated access.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: cs.onSurfaceVariant,
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -1274,16 +1295,16 @@ class _SheetScaffold extends StatelessWidget {
   }
 }
 
-class _PhoneSheet extends StatefulWidget {
+class _PhoneSheet extends ConsumerStatefulWidget {
   const _PhoneSheet({required this.currentPhone});
 
   final String currentPhone;
 
   @override
-  State<_PhoneSheet> createState() => _PhoneSheetState();
+  ConsumerState<_PhoneSheet> createState() => _PhoneSheetState();
 }
 
-class _PhoneSheetState extends State<_PhoneSheet> {
+class _PhoneSheetState extends ConsumerState<_PhoneSheet> {
   late final TextEditingController _controller;
   final _formKey = GlobalKey<FormState>();
 
@@ -1302,12 +1323,12 @@ class _PhoneSheetState extends State<_PhoneSheet> {
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
     Navigator.of(context)
-        .pop(RegionalProfile.active.normalizePhone(_controller.text));
+        .pop(ref.read(regionalProfileProvider).normalizePhone(_controller.text));
   }
 
   @override
   Widget build(BuildContext context) {
-    final regional = RegionalProfile.active;
+    final regional = ref.watch(regionalProfileProvider);
     return _SheetScaffold(
       title: 'Edit mobile number',
       child: Form(
@@ -1344,7 +1365,7 @@ class _PhoneSheetState extends State<_PhoneSheet> {
   }
 }
 
-class _EmergencySheet extends StatefulWidget {
+class _EmergencySheet extends ConsumerStatefulWidget {
   const _EmergencySheet({
     this.initialName,
     this.initialPhone,
@@ -1356,10 +1377,10 @@ class _EmergencySheet extends StatefulWidget {
   final String? initialRelation;
 
   @override
-  State<_EmergencySheet> createState() => _EmergencySheetState();
+  ConsumerState<_EmergencySheet> createState() => _EmergencySheetState();
 }
 
-class _EmergencySheetState extends State<_EmergencySheet> {
+class _EmergencySheetState extends ConsumerState<_EmergencySheet> {
   late final TextEditingController _nameController;
   late final TextEditingController _phoneController;
   late String _relation;
@@ -1392,14 +1413,16 @@ class _EmergencySheetState extends State<_EmergencySheet> {
     if (!_formKey.currentState!.validate()) return;
     Navigator.of(context).pop(<String, String>{
       'name': _nameController.text.trim(),
-      'phone': RegionalProfile.active.normalizePhone(_phoneController.text),
+      'phone': ref
+          .read(regionalProfileProvider)
+          .normalizePhone(_phoneController.text),
       'relation': _relation,
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final regional = RegionalProfile.active;
+    final regional = ref.watch(regionalProfileProvider);
     return _SheetScaffold(
       title: 'Emergency contact',
       child: Form(
