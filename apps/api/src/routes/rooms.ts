@@ -12,15 +12,8 @@ import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
-import {
-  parsePagination,
-  parseId,
-  notFound,
-  badRequest,
-  conflict,
-  safeFilter,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
+import { parsePagination, parseId, safeFilter, buildSearchRegex } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError, ConflictError } from '../lib/errors.js';
 
 // ── Zod Schemas ──────────────────────────────────────────
 
@@ -515,10 +508,10 @@ router.post('/reconcile-occupancy', authGuard, adminOnly, async (c) => {
 // GET /:id — single room with populated bed tenant names
 router.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid room ID');
+  if (!id) throw new ValidationError('Invalid room ID');
 
   const room = await Room.findById(id).populate('floor').lean();
-  if (!room) return notFound(c, 'Room');
+  if (!room) throw new ResourceNotFoundError('Room');
 
   const authUser = c.get('user');
   const isAdmin = authUser.role === 'admin';
@@ -608,7 +601,7 @@ router.post('/', authGuard, adminOnly, zValidator('json', createRoomSchema), asy
   // Validate floor exists
   const floor = await Floor.findById(body.floorId).lean();
   if (!floor) {
-    return badRequest(c, 'Floor not found', 'FLOOR_NOT_FOUND');
+    throw new ValidationError('Floor not found');
   }
 
   // Generate beds based on sharing type
@@ -650,7 +643,7 @@ router.post('/', authGuard, adminOnly, zValidator('json', createRoomSchema), asy
       'code' in err &&
       (err as { code: number }).code === 11000
     ) {
-      return conflict(c, 'A room with this room number already exists', 'ROOM_NUMBER_EXISTS');
+      throw new ConflictError('A room with this room number already exists');
     }
     throw err;
   }
@@ -659,7 +652,7 @@ router.post('/', authGuard, adminOnly, zValidator('json', createRoomSchema), asy
 // PUT /:id — update room (admin only)
 router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid room ID');
+  if (!id) throw new ValidationError('Invalid room ID');
 
   const body = c.req.valid('json');
   const user = c.get('user');
@@ -668,14 +661,14 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
   if (body.floorId) {
     const floor = await Floor.findById(body.floorId).lean();
     if (!floor) {
-      return badRequest(c, 'Floor not found', 'FLOOR_NOT_FOUND');
+      throw new ValidationError('Floor not found');
     }
   }
 
   // If sharingType changes, rebuild beds array to match
   if (body.sharingType !== undefined) {
     const existingRoom = await Room.findById(id);
-    if (!existingRoom) return notFound(c, 'Room');
+    if (!existingRoom) throw new ResourceNotFoundError('Room');
 
     const oldSharingType = existingRoom.sharingType;
     const newSharingType = body.sharingType;
@@ -799,24 +792,18 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
       } catch (err: unknown) {
         const e = err as { code?: string; message?: string };
         if (e?.code === 'BEDS_OCCUPIED_ON_DOWNSIZE') {
-          return conflict(
-            c,
+          throw new ConflictError(
             e.message ?? 'Cannot reduce sharing type while beds are occupied',
-            'BEDS_OCCUPIED_ON_DOWNSIZE',
           );
         }
         if (e?.code === 'CONCURRENT_MODIFICATION') {
-          return conflict(
-            c,
+          throw new ConflictError(
             'Room sharing type was changed by another admin. Please reload and try again.',
-            'CONCURRENT_MODIFICATION',
           );
         }
         if (e?.code === 'BEDS_SHARING_TYPE_MISMATCH') {
-          return conflict(
-            c,
+          throw new ConflictError(
             e.message ?? 'The rebuilt bed list does not match the new sharing type',
-            'BEDS_SHARING_TYPE_MISMATCH',
           );
         }
         throw err;
@@ -826,7 +813,7 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
 
   // No sharingType change — standard partial update
   const before = await Room.findById(id).lean();
-  if (!before) return notFound(c, 'Room');
+  if (!before) throw new ResourceNotFoundError('Room');
 
   const room = await Room.findByIdAndUpdate(id, body, {
     returnDocument: 'after',
@@ -835,7 +822,7 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
     .populate('floor')
     .lean();
 
-  if (!room) return notFound(c, 'Room');
+  if (!room) throw new ResourceNotFoundError('Room');
 
   // findByIdAndUpdate skips post-save; recount floors when floor or active flag moves.
   if (body.floorId !== undefined || body.isActive !== undefined) {
@@ -880,7 +867,7 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateRoomSchema), a
 // DELETE /:id — soft delete room (admin only)
 router.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid room ID');
+  if (!id) throw new ValidationError('Invalid room ID');
 
   const user = c.get('user');
 
@@ -891,15 +878,13 @@ router.delete('/:id', authGuard, adminOnly, async (c) => {
   } as Record<string, unknown>);
 
   if (activeCount > 0) {
-    return conflict(
-      c,
+    throw new ConflictError(
       `Cannot archive room: ${activeCount} active tenant(s) still occupy this room. Please check them out first.`,
-      'ACTIVE_TENANTS',
     );
   }
 
   const room = await Room.findById(id);
-  if (!room) return notFound(c, 'Room');
+  if (!room) throw new ResourceNotFoundError('Room');
 
   room.isActive = false;
   await room.save();
