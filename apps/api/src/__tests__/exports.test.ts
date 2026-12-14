@@ -272,8 +272,9 @@ describe('GET /api/v1/exports/:resource — streaming CSV exports', () => {
 
     const exportLog = await AuditLog.findOne({ action: 'export', resource: 'audit-logs' }).lean();
     expect(exportLog).toBeTruthy();
-    expect((exportLog?.details as Record<string, unknown>).recordCount).toBe(5);
-    expect((exportLog?.details as Record<string, unknown>).truncated).toBe(true);
+    const exportDetails = exportLog?.details as Record<string, unknown> | undefined;
+    expect(exportDetails?.recordCount).toBe(5);
+    expect(exportDetails?.truncated).toBe(true);
   });
 
   it('closes the MongoDB cursor cleanly when the client aborts mid-stream', async () => {
