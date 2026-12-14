@@ -38,6 +38,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
+import type { WardDues } from '../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -79,24 +80,6 @@ interface WardTenant {
 }
 
 /** The dues of the ward, as the office computes them. */
-interface WardDues {
-  totalDue?: number;
-  unpaidInvoices?: Array<{
-    _id: string;
-    invoiceNumber?: string;
-    month?: string;
-    totalAmount?: number;
-    paidAmount?: number;
-    remaining?: number | null;
-    status?: string;
-    dueDate?: string | null;
-  }>;
-  electricityDues?: number;
-  depositHeld?: number;
-  pendingPayments?: number;
-  checkedOut?: boolean;
-}
-
 /** One invoice of the ward, with the office-computed money fields. */
 interface WardInvoice {
   _id: string;

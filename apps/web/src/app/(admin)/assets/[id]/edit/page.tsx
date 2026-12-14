@@ -33,6 +33,7 @@ import {
   assetCategoryLabel,
   formatShortDate,
 } from '@/components/ui/AssetVisuals';
+import type { AssetDetail } from '../../types';
 
 const schema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(120),
@@ -70,22 +71,6 @@ const STATUS_OPTIONS = [
 // The assets list, the band and the asset record live under the same
 // `['assets']` prefix, so one invalidation re-reads every asset view.
 const ASSETS_PREFIX = ['assets'] as const;
-
-interface AssetDetail {
-  _id: string;
-  name: string;
-  category: string;
-  location: string;
-  floorId?: { _id?: string; label?: string; floorNumber?: number } | string | null;
-  roomId?: { _id?: string; roomNumber?: string } | string | null;
-  quantity: number;
-  lowStockThreshold: number;
-  status: string;
-  purchasedDate?: string | null;
-  lastServicedDate?: string | null;
-  nextServiceDate?: string | null;
-  notes?: string;
-}
 
 function toDateInput(value?: string | null): string {
   return value ? String(value).slice(0, 10) : '';

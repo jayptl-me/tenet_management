@@ -33,6 +33,7 @@ import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { tenantLabel } from '@/lib/resource-select-presets';
 import type { IPaginatedResponse } from '@pg/types';
+import type { LaundryTenant } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -41,13 +42,6 @@ import type { IPaginatedResponse } from '@pg/types';
 //   PUT  /laundry-slots/:id         apps/api/src/routes/laundry.ts:351-461
 //   POST /laundry-slots/:id/cancel  apps/api/src/routes/laundry.ts:464-554
 //   DELETE /laundry-slots/:id       apps/api/src/routes/laundry.ts:557-580
-
-interface LaundryTenant {
-  _id: string;
-  bedId?: string | null;
-  user?: { name?: string; phone?: string };
-  room?: { roomNumber?: string; floor?: { label?: string } | null };
-}
 
 interface LaundryRow {
   _id: string;

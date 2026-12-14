@@ -37,6 +37,8 @@ import {
 } from '@/components/ui/AttendanceMonthCalendar';
 import type { IAttendanceSummaryResponse } from '@pg/types';
 import type { TenantRow } from '@/lib/api-shapes';
+import type { AttendanceDetail } from '../types';
+import type { LeaveRow } from '../../leaves/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of an API response, never invented:
@@ -46,45 +48,6 @@ import type { TenantRow } from '@/lib/api-shapes';
 //   GET /tenants/:id        apps/api/src/routes/tenants.ts:486-502
 //   GET /audit-logs         apps/api/src/routes/audit.ts:13-52
 //   GET /leaves             apps/api/src/routes/leaves.ts
-
-interface AttendanceDetail {
-  _id: string;
-  tenant?: {
-    _id?: string;
-    user?: { _id?: string; name?: string; email?: string; phone?: string } | null;
-    room?: { _id?: string; roomNumber?: string } | null;
-  } | null;
-  tenantId?: unknown;
-  date: string;
-  status: string;
-  checkInTime?: string | null;
-  checkOutTime?: string | null;
-  checkIn?: string | null;
-  checkOut?: string | null;
-  method?: string;
-  recordedBy?: { _id?: string; name?: string } | null;
-  verificationStatus?: 'not_required' | 'pending_review' | 'verified' | 'rejected';
-  verificationNotes?: string;
-  verifiedBy?: { _id?: string; name?: string } | null;
-  verifiedAt?: string | null;
-  locationProof?: {
-    distanceMeters?: number;
-    accuracyMeters?: number;
-    insideGeofence?: boolean;
-    isMocked?: boolean;
-    capturedAt?: string;
-  };
-  checkOutLocationProof?: {
-    distanceMeters?: number;
-    accuracyMeters?: number;
-    insideGeofence?: boolean;
-    isMocked?: boolean;
-    capturedAt?: string;
-  };
-  notes?: string;
-  createdAt: string;
-  updatedAt: string;
-}
 
 interface AuditEntry {
   _id: string;
@@ -992,16 +955,6 @@ function PatternGroup({ title, empty, rows, limit }: PatternGroupProps) {
       )}
     </div>
   );
-}
-
-interface LeaveRow {
-  _id?: string;
-  id?: string;
-  fromDate?: string;
-  toDate?: string;
-  startDate?: string;
-  endDate?: string;
-  status?: string;
 }
 
 /** Leave whose range covers the given day, or null when none matches. */

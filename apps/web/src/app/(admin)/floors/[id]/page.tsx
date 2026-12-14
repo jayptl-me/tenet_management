@@ -37,6 +37,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
 import type { IAppConfig } from '@pg/types';
+import type { FloorRecord } from '../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -47,15 +48,6 @@ import type { IAppConfig } from '@pg/types';
 //   GET /washing-machines?floorId=        apps/api/src/routes/washingMachines.ts:94-98
 //   DELETE /rooms/:id                     apps/api/src/routes/rooms.ts:799-845
 //   POST /services                        apps/api/src/routes/services.ts:279-358
-
-interface FloorRecord {
-  _id: string;
-  label: string;
-  floorNumber: number;
-  totalRooms: number;
-  amenityCounts?: Array<{ amenityKey: string; count: number }>;
-  createdAt?: string;
-}
 
 interface FloorBed {
   bedId: string;

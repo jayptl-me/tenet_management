@@ -45,6 +45,7 @@ import type {
   IAttendanceTodayResponse,
   IPaginatedResponse,
 } from '@pg/types';
+import type { AttendanceRow } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of an API response, never invented:
@@ -53,42 +54,6 @@ import type {
 //   GET /attendance/summary apps/api/src/routes/attendance.ts:493-561
 //   GET /tenants            apps/api/src/routes/tenants.ts:391-483
 //   POST /attendance/manual apps/api/src/routes/attendance.ts:232-291
-
-interface AttendanceRow {
-  _id: string;
-  tenant?: {
-    _id?: string;
-    user?: { name?: string } | null;
-    room?: { roomNumber?: string } | null;
-  } | null;
-  tenantId?: unknown;
-  date: string;
-  status: string;
-  method?: string;
-  checkIn?: string | null;
-  checkOut?: string | null;
-  checkInTime?: string | null;
-  checkOutTime?: string | null;
-  notes?: string;
-  recordedBy?: { _id?: string; name?: string } | null;
-  verificationStatus?: 'not_required' | 'pending_review' | 'verified' | 'rejected';
-  verificationNotes?: string;
-  locationProof?: {
-    distanceMeters?: number;
-    accuracyMeters?: number;
-    insideGeofence?: boolean;
-    isMocked?: boolean;
-    capturedAt?: string;
-  };
-  checkOutLocationProof?: {
-    distanceMeters?: number;
-    accuracyMeters?: number;
-    insideGeofence?: boolean;
-    isMocked?: boolean;
-    capturedAt?: string;
-  };
-  createdAt: string;
-}
 
 type ResidentRow = {
   _id: string;

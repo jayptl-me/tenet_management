@@ -19,6 +19,7 @@ import { FormActions } from '@/components/ui/FormActions';
 import { FormSection, FormGrid, FormFullWidth } from '@/components/ui/FormSection';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { tenantDisplayName, tenantRoomNumber, type PopulatedTenantRef } from '@/lib/api-shapes';
+import type { ComplaintDetail } from '../../types';
 
 const CATEGORY_OPTIONS = [
   { value: 'wifi', label: 'Wi-Fi' },
@@ -73,25 +74,7 @@ const statusOptions = [
   { value: 'dismissed', label: 'Dismissed' },
 ];
 
-interface ComplaintDetail {
-  _id: string;
-  title: string;
-  description: string;
-  category: string;
-  priority: string;
-  status: string;
-  adminNotes?: string;
-  photos?: string[];
-  /** API mapComplaint shape */
-  tenant?: PopulatedTenantRef & { bedId?: string };
-  /** Legacy / dual-read shape */
-  tenantId?: PopulatedTenantRef & { bedId?: string };
-  createdAt: string;
-}
-
-function resolveTenant(
-  data: ComplaintDetail | null,
-): (PopulatedTenantRef & { bedId?: string }) | null {
+function resolveTenant(data: ComplaintDetail | null): PopulatedTenantRef | null {
   if (!data) return null;
   const t = data.tenant ?? data.tenantId;
   if (!t || typeof t === 'string') return null;
@@ -103,7 +86,7 @@ function tenantPhone(tenant: PopulatedTenantRef | null): string {
   return tenant.user?.phone ?? tenant.userId?.phone ?? 'N/A';
 }
 
-function tenantBed(tenant: (PopulatedTenantRef & { bedId?: string }) | null): string {
+function tenantBed(tenant: PopulatedTenantRef | null): string {
   if (!tenant) return 'N/A';
   return tenant.bedId ?? 'N/A';
 }
