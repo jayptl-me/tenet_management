@@ -2,7 +2,7 @@
 
 import { formatCurrency } from '@/lib/format';
 import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -23,7 +23,7 @@ import {
   isExportAbortError,
 } from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { isForbiddenQueryError } from '@/lib/access';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
@@ -95,6 +95,7 @@ interface RoomsListBody {
     limit: number;
     totalPages: number;
     stats?: RoomsStats;
+    statusCounts?: Record<string, number>;
   };
 }
 
@@ -287,7 +288,6 @@ const MAX_PAGE_SIZE = 100;
 const EMPTY_ROOMS: RoomRow[] = [];
 
 const ROOMS_LIST_PREFIX = ['rooms', 'list'] as const;
-const ROOMS_COUNT_KEY = ['rooms', 'count'] as const;
 const FLOORS_KEY = ['floors', 'list'] as const;
 
 function RoomsContent() {
@@ -358,6 +358,7 @@ function RoomsContent() {
   const listParams = new URLSearchParams(filterParams.toString());
   listParams.set('page', String(listPage));
   listParams.set('limit', String(listLimit));
+  listParams.set('include', 'statusCounts');
 
   const {
     data: listBody,
@@ -382,34 +383,11 @@ function RoomsContent() {
   const total = listBody?.meta?.total ?? 0;
   const stats = listBody?.meta?.stats ?? null;
 
-  /**
-   * The counts behind the status tabs.
-   *
-   * They are read from the office for the SAME filtered set the table shows,
-   * so a tab count is exactly the number of rows the operator gets after
-   * clicking it.
-   */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<RoomsListBody, Error> => {
-      const params = new URLSearchParams(filterParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('isActive', key);
-      return {
-        queryKey: [...ROOMS_COUNT_KEY, search, floorFilter, sharingFilter, key],
-        queryFn: () => queryJson<RoomsListBody>(`rooms?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
+  const statusCounts = listBody?.meta?.statusCounts;
   const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta?.total ?? null;
+  COUNT_KEYS.forEach((key) => {
+    counts[key] = statusCounts ? (statusCounts[key === '' ? 'all' : key] ?? 0) : null;
   });
-  const countErrorMessage = countQueries
-    .map((countQuery) => errorMessage(countQuery.error))
-    .find((message) => message.length > 0);
 
   /**
    * The name of the floor in view, so the filter chip names a place and not an
@@ -438,7 +416,6 @@ function RoomsContent() {
 
   const refreshRooms = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ROOMS_LIST_PREFIX });
-    queryClient.invalidateQueries({ queryKey: ROOMS_COUNT_KEY });
   }, [queryClient]);
 
   const handleDelete = async (reason?: string) => {
@@ -787,8 +764,6 @@ function RoomsContent() {
         message={(accessDenied ? '' : roomListError) || error}
         onRetry={roomListError && !accessDenied ? () => void refetchRooms() : undefined}
       />
-      {!roomListError && countErrorMessage ? <ErrorBanner message={countErrorMessage} /> : null}
-
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
           {writeResult}

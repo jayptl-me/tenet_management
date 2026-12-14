@@ -3,7 +3,7 @@
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { formatCurrency } from '@/lib/format';
 import { useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { Plus, Users, Search } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -14,7 +14,7 @@ import {
   isExportAbortError,
 } from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
@@ -93,7 +93,13 @@ interface TenantDues {
 interface TenantsListBody {
   success: boolean;
   data: TenantRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    statusCounts?: Record<string, number>;
+  };
 }
 
 /** The bed statistics the rooms route computes over the whole filtered set. */
@@ -249,7 +255,6 @@ const STATUS_FILTERS = STATUS_TABS.map((tab) => tab.key).filter((key) => key !==
 const COUNT_KEYS = ['', ...STATUS_FILTERS] as const;
 
 const TENANTS_LIST_KEY = ['tenants', 'list'] as const;
-const TENANTS_COUNT_KEY = ['tenants', 'count'] as const;
 const ROOMS_STATS_KEY = ['tenants', 'beds'] as const;
 const FLOORS_KEY = ['floors', 'list'] as const;
 
@@ -328,7 +333,7 @@ function TenantsContent() {
   const listParams = new URLSearchParams(filterParams.toString());
   listParams.set('page', String(page));
   listParams.set('limit', String(perPage));
-  listParams.set('include', 'dues');
+  listParams.set('include', 'dues,statusCounts');
   if (statusFilter) listParams.set('isActive', statusFilter);
 
   const {
@@ -344,30 +349,10 @@ function TenantsContent() {
   const tenants = listBody?.data ?? EMPTY_TENANTS;
   const total = listBody?.meta.total ?? 0;
 
-  /**
-   * The counts behind the status tabs.
-   *
-   * They are read from the office for the SAME filtered set the table shows,
-   * so a tab count is exactly the number of rows the operator gets after
-   * clicking it.
-   */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<TenantsListBody, Error> => {
-      const params = new URLSearchParams(filterParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('isActive', key);
-      return {
-        queryKey: [...TENANTS_COUNT_KEY, search, floorFilter, key],
-        queryFn: () => queryJson<TenantsListBody>(`tenants?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
+  const statusCounts = listBody?.meta.statusCounts;
   const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta.total ?? null;
+  COUNT_KEYS.forEach((key) => {
+    counts[key] = statusCounts ? (statusCounts[key === '' ? 'all' : key] ?? 0) : null;
   });
 
   /**

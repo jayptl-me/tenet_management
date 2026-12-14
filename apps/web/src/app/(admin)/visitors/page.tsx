@@ -2,7 +2,7 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -25,7 +25,7 @@ import {
   isExportAbortError,
 } from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
@@ -80,7 +80,13 @@ interface VisitorRow {
 interface VisitorsListBody {
   success: boolean;
   data: VisitorRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    statusCounts?: Record<string, number>;
+  };
 }
 
 /** The answer of a gate write: the record the office returns after the write. */
@@ -237,7 +243,6 @@ const STATUS_TABS = [
 const COUNT_KEYS = ['', ...VISITOR_STATUSES] as const;
 
 const VISITORS_KEY = ['visitors', 'list'] as const;
-const VISITORS_COUNT_KEY = ['visitors', 'count'] as const;
 
 /** A stable empty list, so the memos that read it do not churn. */
 const EMPTY_VISITORS: VisitorRow[] = [];
@@ -301,6 +306,7 @@ function VisitorsContent() {
   const listParams = new URLSearchParams(filterParams.toString());
   listParams.set('page', String(page));
   listParams.set('limit', String(perPage));
+  listParams.set('include', 'statusCounts');
   if (statusFilter) listParams.set('status', statusFilter);
 
   const {
@@ -316,38 +322,14 @@ function VisitorsContent() {
   const visitors = data?.data ?? EMPTY_VISITORS;
   const total = data?.meta.total ?? 0;
 
-  /**
-   * The counts behind the tabs.
-   *
-   * They are read from the office for the SAME filtered set the table shows
-   * (the search and the resident filter, without the status), so a tab count
-   * is exactly the number of rows the operator gets after clicking it.
-   */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<VisitorsListBody, Error> => {
-      const params = new URLSearchParams(filterParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('status', key);
-      return {
-        queryKey: [...VISITORS_COUNT_KEY, search, tenantFilter, key],
-        queryFn: () => queryJson<VisitorsListBody>(`visitors?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
+  const statusCounts = data?.meta.statusCounts;
   const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta?.total ?? null;
+  COUNT_KEYS.forEach((key) => {
+    counts[key] = statusCounts ? (statusCounts[key === '' ? 'all' : key] ?? 0) : null;
   });
-  const countErrorMessage = countQueries
-    .map((countQuery) => errorMessage(countQuery.error))
-    .find((message) => message.length > 0);
 
   const refreshVisitors = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: VISITORS_KEY });
-    queryClient.invalidateQueries({ queryKey: VISITORS_COUNT_KEY });
   }, [queryClient]);
 
   /**
@@ -703,8 +685,6 @@ function VisitorsContent() {
         message={errorMessage(queryError) || error}
         onRetry={queryError ? () => void refetchVisitors() : undefined}
       />
-      {!queryError && countErrorMessage ? <ErrorBanner message={countErrorMessage} /> : null}
-
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) px-4 py-3 text-xs font-semibold text-(--color-brand-900)">
           {writeResult}

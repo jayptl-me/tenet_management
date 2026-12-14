@@ -12,6 +12,12 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import {
+  aggregateStatusCounts,
+  buildZeroStatusCounts,
+  parseIncludeSet,
+  type AggregateModel,
+} from '../lib/statusCounts.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
 import { User } from '../models/user.js';
@@ -348,21 +354,24 @@ meals.get('/feedback/my', authGuard, tenantOnly, async (c) => {
   });
 });
 
+const MEAL_FEEDBACK_STATUS_KEYS = ['submitted', 'acknowledged', 'actioned'] as const;
+
 export async function buildMealFeedbackFilter(c: Context): Promise<{
   filter: Record<string, unknown>;
+  baseFilter: Record<string, unknown>;
   empty?: boolean;
 }> {
-  const filter: Record<string, unknown> = { archivedAt: null };
+  const baseFilter: Record<string, unknown> = { archivedAt: null };
 
   const date = c.req.query('date');
-  if (date) filter.date = date;
+  if (date) baseFilter.date = date;
 
   const mealType = c.req.query('mealType');
   if (mealType) {
     if (!['breakfast', 'lunch', 'dinner'].includes(mealType)) {
       badRequest(c, 'Invalid mealType filter', 'INVALID_MEAL_TYPE');
     }
-    filter.mealType = mealType;
+    baseFilter.mealType = mealType;
   }
 
   const status = c.req.query('status');
@@ -370,11 +379,10 @@ export async function buildMealFeedbackFilter(c: Context): Promise<{
     if (!['submitted', 'acknowledged', 'actioned'].includes(status)) {
       badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
-    filter.status = status;
   }
 
   const rating = c.req.query('rating');
-  if (rating) filter.rating = Number(rating);
+  if (rating) baseFilter.rating = Number(rating);
 
   const search = c.req.query('search');
 
@@ -387,34 +395,48 @@ export async function buildMealFeedbackFilter(c: Context): Promise<{
     const userIds = users.map((u) => u._id);
 
     if (userIds.length === 0) {
-      return { filter, empty: true };
+      return { filter: baseFilter, baseFilter, empty: true };
     }
 
     const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
       .select('_id')
       .lean();
-    const tenantIds = tenants.map((t) => String(t._id));
-    filter.tenantId = { $in: tenantIds };
+    const tenantIds = tenants.map((t) => t._id);
+    if (tenantIds.length === 0) {
+      return { filter: baseFilter, baseFilter, empty: true };
+    }
+    baseFilter.tenantId = { $in: tenantIds };
   }
 
-  return { filter };
+  const filter: Record<string, unknown> = status ? { ...baseFilter, status } : { ...baseFilter };
+
+  return { filter, baseFilter };
 }
 
 // ── GET /meals/feedback ─────────────────────────────────
 meals.get('/feedback', authGuard, adminOnly, async (c) => {
-  const { filter, empty } = await buildMealFeedbackFilter(c);
+  const { filter, baseFilter, empty } = await buildMealFeedbackFilter(c);
+  const includeStatusCounts = parseIncludeSet(c.req.query('include')).has('statusCounts');
   if (empty) {
     return c.json({
       success: true,
       data: [],
-      meta: { total: 0, page: 1, limit: 25, totalPages: 0 },
+      meta: {
+        total: 0,
+        page: 1,
+        limit: 25,
+        totalPages: 0,
+        ...(includeStatusCounts
+          ? { statusCounts: buildZeroStatusCounts(MEAL_FEEDBACK_STATUS_KEYS) }
+          : {}),
+      },
     });
   }
 
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     MealFeedback.find(filter)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -432,6 +454,14 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
       })
       .lean(),
     MealFeedback.countDocuments(filter),
+    includeStatusCounts
+      ? aggregateStatusCounts(
+          MealFeedback as unknown as AggregateModel,
+          baseFilter,
+          'status',
+          MEAL_FEEDBACK_STATUS_KEYS,
+        )
+      : Promise.resolve(undefined),
   ]);
 
   return c.json({
@@ -442,6 +472,7 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
     },
   });
 });
