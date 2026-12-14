@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const result = spineResult();
 const check = (name, ok, notes = '') => {
   if (ok) result.passed++;
@@ -10,7 +10,7 @@ const check = (name, ok, notes = '') => {
 };
 const { browser, page } = await adminPage();
 // Empty: a real server-filtered month with no bill.
-await page.goto('http://localhost:3000/electricity?month=1900-01', {
+await page.goto(`${WEB}/electricity?month=1900-01`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(2500);
@@ -34,7 +34,7 @@ await page.route('**/electricity?**', async (route) => {
   await new Promise((r) => setTimeout(r, 10000));
   await route.continue();
 });
-const loadingNav = page.goto('http://localhost:3000/electricity', {
+const loadingNav = page.goto(`${WEB}/electricity`, {
   waitUntil: 'domcontentloaded',
 });
 await loadingNav.catch(() => {});
@@ -58,7 +58,7 @@ await page.route('**/electricity?**', (route) =>
     body: JSON.stringify({ success: false, error: { message: 'forced electricity list failure' } }),
   }),
 );
-await page.goto('http://localhost:3000/electricity', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/electricity`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6500);
 const errText = await page
   .locator('body')
@@ -73,7 +73,7 @@ check('error-not-false-empty', !/No electricity bill yet/.test(errText), errText
 await captureBoth(page, 'money-admin-electricity-list-error');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // Impossible input: malformed filter values are ignored rather than crashing or lying.
-await page.goto('http://localhost:3000/electricity?status=bogus&month=not-a-month', {
+await page.goto(`${WEB}/electricity?status=bogus&month=not-a-month`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(3000);

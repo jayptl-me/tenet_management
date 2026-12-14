@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const APPROVED = '6b0f3e2463af74ae04e0c2af';
 const PENDING = '6b0f00f96451557b52b3e446';
 const MISSING = '6b0f00000000000000000993';
@@ -14,7 +14,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = APPROVED, wait = 4300) {
-  await page.goto(`http://localhost:3000/leaves/${id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/leaves/${id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // success: resident and generated attendance cross-links render

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const G = '6b0ee20436b9fb7376debe86';
 const MISSING = '6b0ee20436b9fb7376deffff';
 const result = spineResult();
@@ -21,7 +21,7 @@ await page.route(`**/api/v1/guardians/${G}`, async (r) => {
     body: JSON.stringify({ success: false, error: { message: 'late guardian loading probe' } }),
   });
 });
-await page.goto(`http://localhost:3000/guardians/${G}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/guardians/${G}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 let text = await textOf(page);
 check(
@@ -43,7 +43,7 @@ await page.route(`**/api/v1/guardians/${G}`, (r) =>
         }),
       }),
 );
-await page.goto(`http://localhost:3000/guardians/${G}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/guardians/${G}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(5600);
 text = await textOf(page);
 check(
@@ -60,7 +60,7 @@ await page.route('**/api/v1/tenants/*/dues*', (r) =>
     body: JSON.stringify({ success: false, error: { message: 'forced ward dues failure' } }),
   }),
 );
-await page.goto(`http://localhost:3000/guardians/${G}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/guardians/${G}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6200);
 text = await textOf(page);
 check(
@@ -70,7 +70,7 @@ check(
 );
 await captureBoth(page, 'people-admin-guardians-detail-partial');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
-await page.goto(`http://localhost:3000/guardians/${MISSING}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/guardians/${MISSING}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(5600);
 text = await textOf(page);
 check(

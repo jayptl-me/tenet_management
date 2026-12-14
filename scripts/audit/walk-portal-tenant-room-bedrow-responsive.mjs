@@ -10,11 +10,12 @@ import {
   capturePortal,
   semantics,
   finishPortal,
+  API,
+  OUT,
 } from './portal-edge-lib.mjs';
 const result = portalResult();
 const browser = await chromium.launch({ headless: true });
 const state = await portalLoginState(browser);
-const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
 async function loginToken() {
   const login = await fetch(`${API}/auth/login`, {
     method: 'POST',
@@ -94,7 +95,7 @@ const hashes = {};
 for (const theme of ['softclay', 'calmteal']) {
   for (const width of [390, 600, 900]) {
     for (const mode of ['light', 'dark']) {
-      const file = `docs/audit/captures/2026-12-01/portal-tenant-room-bedrow-${theme}-${width}-${mode}.png`;
+      const file = `${OUT}/portal-tenant-room-bedrow-${theme}-${width}-${mode}.png`;
       hashes[`${theme}-${width}-${mode}`] = createHash('sha256')
         .update(readFileSync(file))
         .digest('hex');

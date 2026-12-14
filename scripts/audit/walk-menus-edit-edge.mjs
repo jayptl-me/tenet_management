@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const R = '6b0f03296451557b52b3e463',
   M = '6b0f00000000000000000980';
 const result = spineResult();
@@ -13,7 +13,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = R, wait = 3800) {
-  await page.goto(`http://localhost:3000/menus/${id}/edit`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/menus/${id}/edit`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // held record read never renders a false editable empty form

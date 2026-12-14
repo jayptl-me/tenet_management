@@ -1,5 +1,13 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, loginToken, spineResult } from './spine-lib.mjs';
+import {
+  adminPage,
+  captureBoth,
+  finishSpine,
+  loginToken,
+  spineResult,
+  WEB,
+  API,
+} from './spine-lib.mjs';
 const A = '6b0f188bde1a9f0078a1e62f';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
@@ -12,7 +20,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(wait = 3600) {
-  await page.goto(`http://localhost:3000/attendance/${A}/edit`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/attendance/${A}/edit`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 async function submit() {
@@ -93,12 +101,12 @@ await captureBoth(page, 'people-admin-attendance-edit-success');
 try {
   const token = await loginToken();
   const cur = await (
-    await fetch(`http://localhost:8000/api/v1/attendance/${A}`, {
+    await fetch(`${API}/attendance/${A}`, {
       headers: { authorization: `Bearer ${token}` },
     })
   ).json();
   const d = cur.data;
-  await fetch(`http://localhost:8000/api/v1/attendance/${A}`, {
+  await fetch(`${API}/attendance/${A}`, {
     method: 'PUT',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const RICH = '6b0ee20236b9fb7376debe64';
 const EMPTY = '6b0f2fa163af74ae04e0c24f';
 const result = spineResult();
@@ -13,7 +13,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 // Empty related-record panels are truthful.
-await page.goto(`http://localhost:3000/tenants/${EMPTY}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${EMPTY}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(5200);
 let text = await textOf(page);
 check(
@@ -34,7 +34,7 @@ await page.route(`**/api/v1/tenants/${RICH}/payments*`, async (r) => {
     body: JSON.stringify({ success: false, error: { message: 'late related probe failure' } }),
   });
 });
-await page.goto(`http://localhost:3000/tenants/${RICH}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${RICH}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1600);
 text = await textOf(page);
 check('tenant-crosslink-loading-not-empty', !/No payments yet/.test(text), text.slice(0, 1500));
@@ -56,7 +56,7 @@ await page.route('**/api/v1/guardians?*', (r) =>
     body: JSON.stringify({ success: false, error: { message: 'forced tenant guardians failure' } }),
   }),
 );
-await page.goto(`http://localhost:3000/tenants/${RICH}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${RICH}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6800);
 text = await textOf(page);
 check(
@@ -69,7 +69,7 @@ check(
 await captureBoth(page, 'people-admin-tenants-crosslink-error');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // Success: follow a real invoice cross-link.
-await page.goto(`http://localhost:3000/tenants/${RICH}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${RICH}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(4600);
 text = await textOf(page);
 check(
@@ -101,7 +101,7 @@ await page.route(`**/api/v1/tenants/${RICH}/payments*`, (r) =>
     }),
   }),
 );
-await page.goto(`http://localhost:3000/tenants/${RICH}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${RICH}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6800);
 text = await textOf(page);
 check(

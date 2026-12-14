@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
   ok ? result.passed++ : (result.failed++, result.notes.push(`${n}: ${notes}`));
@@ -15,7 +15,7 @@ const isMain = (u) =>
 const isCount = (u) =>
   u.pathname.endsWith('/api/v1/visitors') && u.searchParams.get('limit') === '1';
 // filtered empty state
-await page.goto('http://localhost:3000/visitors?search=no-such-visitor-20261202', {
+await page.goto(`${WEB}/visitors?search=no-such-visitor-20261202`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(3600);
@@ -37,7 +37,7 @@ await page.route('**/api/v1/visitors?*', async (r) => {
     }),
   });
 });
-await page.goto('http://localhost:3000/visitors', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/visitors`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 text = await textOf(page);
 check(
@@ -61,7 +61,7 @@ await page.route('**/api/v1/visitors?*', (r) => {
       })
     : r.continue();
 });
-await page.goto('http://localhost:3000/visitors?search=error-edge', {
+await page.goto(`${WEB}/visitors?search=error-edge`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(6200);
@@ -87,7 +87,7 @@ await page.route('**/api/v1/visitors?*', (r) => {
       })
     : r.continue();
 });
-await page.goto('http://localhost:3000/visitors', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/visitors`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6800);
 text = await textOf(page);
 check(
@@ -98,7 +98,7 @@ check(
 await captureBoth(page, 'people-admin-visitors-list-partial');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // invalid impossible status in the URL is normalized safely
-await page.goto('http://localhost:3000/visitors?status=not-a-real-state', {
+await page.goto(`${WEB}/visitors?status=not-a-real-state`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(4200);

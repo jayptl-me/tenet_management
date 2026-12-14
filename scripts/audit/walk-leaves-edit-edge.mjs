@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const L = '6b0f3e2463af74ae04e0c2af';
 const MISSING = '6b0f00000000000000000994';
 const result = spineResult();
@@ -13,7 +13,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = L, wait = 3600) {
-  await page.goto(`http://localhost:3000/leaves/${id}/edit`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/leaves/${id}/edit`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // delayed decision-screen read never becomes a false missing state

@@ -7,6 +7,7 @@ import {
   loginToken,
   spineResult,
   API,
+  WEB,
 } from './spine-lib.mjs';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
@@ -44,7 +45,7 @@ const tenant = body.data?.tenant ?? body.data;
 const id = tenant?._id ?? tenant?.tenantId;
 if (!id) throw new Error('fixture tenant id missing');
 const { browser, page } = await adminPage();
-await page.goto(`http://localhost:3000/tenants/${id}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${id}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3200);
 await page
   .getByRole('button', { name: /Check Out/i })
@@ -120,7 +121,7 @@ await page.route(`**/api/v1/tenants/${id2}/checkout`, (r) =>
     body: JSON.stringify({ success: false, error: { message: 'forced checkout failure' } }),
   }),
 );
-await page.goto(`http://localhost:3000/tenants/${id2}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/tenants/${id2}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3200);
 await page
   .getByRole('button', { name: /Check Out/i })

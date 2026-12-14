@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const F = '6b0f02016451557b52b3e44f',
   MISSING = '6b0f00000000000000000985';
 const result = spineResult();
@@ -13,7 +13,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(id = F, wait = 4300) {
-  await page.goto(`http://localhost:3000/floors/${id}/edit`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/floors/${id}/edit`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // delayed record read never renders as a broken blank form

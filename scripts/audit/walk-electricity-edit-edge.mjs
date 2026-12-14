@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const BILL = '6b0efc286451557b52b3e407';
 const result = spineResult();
 const check = (name, ok, notes = '') => {
@@ -19,7 +19,7 @@ await page.route(apiDetail, async (route) => {
   } else await route.continue();
 });
 await page
-  .goto(`http://localhost:3000/electricity/${BILL}/edit`, { waitUntil: 'domcontentloaded' })
+  .goto(`${WEB}/electricity/${BILL}/edit`, { waitUntil: 'domcontentloaded' })
   .catch(() => {});
 await page.waitForTimeout(1600);
 let text = await page
@@ -46,7 +46,7 @@ await page.route(apiDetail, (route) =>
       })
     : route.continue(),
 );
-await page.goto(`http://localhost:3000/electricity/${BILL}/edit`, {
+await page.goto(`${WEB}/electricity/${BILL}/edit`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(5000);
@@ -62,7 +62,7 @@ check(
 await captureBoth(page, 'money-admin-electricity-edit-error');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // Impossible input: current reading below previous is blocked before any server write.
-await page.goto(`http://localhost:3000/electricity/${BILL}/edit`, {
+await page.goto(`${WEB}/electricity/${BILL}/edit`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(2500);
@@ -88,7 +88,7 @@ check(
 );
 await captureBoth(page, 'money-admin-electricity-edit-impossible');
 // Success: edit notes only, leaving money readings unchanged; detail is re-read from the server.
-await page.goto(`http://localhost:3000/electricity/${BILL}/edit`, {
+await page.goto(`${WEB}/electricity/${BILL}/edit`, {
   waitUntil: 'domcontentloaded',
 });
 await page.waitForTimeout(2500);

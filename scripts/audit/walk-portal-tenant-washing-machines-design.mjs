@@ -10,9 +10,10 @@ import {
   portalResult,
   check,
   finishPortal,
+  API,
+  OUT,
 } from './portal-edge-lib.mjs';
 
-const API = 'http://localhost:8000/api/v1';
 const result = portalResult();
 const browser = await chromium.launch({ headless: true });
 const state = await portalLoginState(browser);
@@ -63,8 +64,8 @@ for (const theme of ['softClay', 'calmTeal']) {
     texts.push(await semantics(page));
     const name = `portal-tenant-washing-machines-design-after-${theme}`;
     await capturePortal(page, name, mode);
-    const before = `docs/audit/captures/2026-12-01/portal-tenant-washing-machines-design-before-${theme}-${mode}.png`;
-    const after = `docs/audit/captures/2026-12-01/${name}-${mode}.png`;
+    const before = `${OUT}/portal-tenant-washing-machines-design-before-${theme}-${mode}.png`;
+    const after = `${OUT}/${name}-${mode}.png`;
     check(
       result,
       `washing-machine-design-${theme}-${mode}-repainted`,

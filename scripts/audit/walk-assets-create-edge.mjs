@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 
 const result = spineResult();
 const check = (name, ok, notes = '') => {
@@ -29,7 +29,7 @@ await page.route('**/api/v1/assets', async (route) => {
     await route.continue();
   } else await route.continue();
 });
-await page.goto('http://localhost:3000/assets/new', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/new`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
 await fillValidAsset(page, Date.now());
 await page.getByRole('button', { name: /Register it/i }).click();
@@ -54,7 +54,7 @@ await page.route('**/api/v1/assets', (route) => {
   }
   return route.continue();
 });
-await page.goto('http://localhost:3000/assets/new', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/new`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
 await fillValidAsset(page, `error-${Date.now()}`);
 await page.getByRole('button', { name: /Register it/i }).click();
@@ -69,7 +69,7 @@ await captureBoth(page, 'money-admin-assets-create-error');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 // Impossible input state: a negative count is visibly rejected before any server write.
-await page.goto('http://localhost:3000/assets/new', { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/assets/new`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1800);
 await fillValidAsset(page, `impossible-${Date.now()}`);
 await page.getByLabel(/Count on hand/i).fill('-1');

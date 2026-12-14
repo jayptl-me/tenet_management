@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
   ok ? result.passed++ : (result.failed++, result.notes.push(`${n}: ${notes}`));
@@ -12,12 +12,12 @@ const textOf = (p) =>
 const { browser, page } = await adminPage();
 const mainList = (u) =>
   u.pathname.endsWith('/api/v1/enquiries') && u.searchParams.get('limit') === '25';
-async function open(url = 'http://localhost:3000/enquiries', wait = 4000) {
+async function open(url = `${WEB}/enquiries`, wait = 4000) {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // explicit filtered empty state
-await open('http://localhost:3000/enquiries?search=NoSuchEnquiry1796161000000');
+await open(`${WEB}/enquiries?search=NoSuchEnquiry1796161000000`);
 let text = await textOf(page);
 check(
   'enquiries-list-empty-explicit',
@@ -32,7 +32,7 @@ await page.route('**/api/v1/enquiries?*', async (r) => {
   await new Promise((x) => setTimeout(x, 10000));
   await r.abort();
 });
-await open('http://localhost:3000/enquiries', 1500);
+await open(`${WEB}/enquiries`, 1500);
 text = await textOf(page);
 check(
   'enquiries-list-loading-visible',
@@ -83,7 +83,7 @@ check(
 await captureBoth(page, 'people-admin-enquiries-list-partial');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // inverted valid date range is explained by the shared control
-await open('http://localhost:3000/enquiries?fromDate=2026-12-10&toDate=2026-12-01', 2800);
+await open(`${WEB}/enquiries?fromDate=2026-12-10&toDate=2026-12-01`, 2800);
 text = await textOf(page);
 check(
   'enquiries-list-impossible-explained',

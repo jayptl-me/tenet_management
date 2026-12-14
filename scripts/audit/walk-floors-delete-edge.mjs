@@ -6,6 +6,7 @@ import {
   spineResult,
   loginToken,
   apiData,
+  WEB,
 } from './spine-lib.mjs';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
@@ -23,7 +24,7 @@ if (!emptyFloor) throw new Error('missing Edge Empty Floor fixture');
 const F = emptyFloor._id || emptyFloor.id;
 const { browser, page } = await adminPage();
 async function open(q, wait = 4300) {
-  await page.goto(`http://localhost:3000/floors?q=${encodeURIComponent(q)}`, {
+  await page.goto(`${WEB}/floors?q=${encodeURIComponent(q)}`, {
     waitUntil: 'domcontentloaded',
   });
   await page.waitForTimeout(wait);

@@ -2,13 +2,12 @@
 /* Walk payment ledger list states on the running local admin app, light and dark. */
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync } from 'node:fs';
+import { resolveAuditConfig } from './config.mjs';
 
 const { chromium } = createRequire(new URL('../../apps/web/package.json', import.meta.url))(
   '@playwright/test',
 );
-const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
-const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
-const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
+const { apiBaseUrl: API, webBaseUrl: WEB, captureDir: OUT } = resolveAuditConfig();
 mkdirSync(OUT, { recursive: true });
 const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
 const adminPassword = process.env.ADMIN_PASSWORD ?? 'Admin@123456';

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
   ok ? result.passed++ : (result.failed++, result.notes.push(`${n}: ${notes}`));
@@ -14,12 +14,12 @@ const leaveMain = (u) =>
   u.pathname.endsWith('/api/v1/leaves') &&
   u.searchParams.get('limit') === '100' &&
   u.searchParams.get('status') === 'pending';
-async function open(url = 'http://localhost:3000/leaves', wait = 4200) {
+async function open(url = `${WEB}/leaves`, wait = 4200) {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // explicit filtered empty state
-await open('http://localhost:3000/leaves?search=NoSuchResidentLeave1796160000000');
+await open(`${WEB}/leaves?search=NoSuchResidentLeave1796160000000`);
 let text = await textOf(page);
 check(
   'leaves-list-empty-explicit',
@@ -34,7 +34,7 @@ await page.route('**/api/v1/leaves?*', async (r) => {
   await new Promise((x) => setTimeout(x, 10000));
   await r.abort();
 });
-await open('http://localhost:3000/leaves', 1600);
+await open(`${WEB}/leaves`, 1600);
 text = await textOf(page);
 check(
   'leaves-list-loading-visible',
@@ -86,7 +86,7 @@ check(
 await captureBoth(page, 'people-admin-leaves-list-partial');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // impossible date order is explained by the shared range control
-await open('http://localhost:3000/leaves?fromDate=2026-12-10&toDate=2026-12-01', 2800);
+await open(`${WEB}/leaves?fromDate=2026-12-10&toDate=2026-12-01`, 2800);
 text = await textOf(page);
 check(
   'leaves-list-impossible-explained',

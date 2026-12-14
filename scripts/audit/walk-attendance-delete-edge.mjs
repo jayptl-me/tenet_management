@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const A = '6b0f188bde1a9f0078a1e62f';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
@@ -12,7 +12,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function openConfirm() {
-  await page.goto(`http://localhost:3000/attendance/${A}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/attendance/${A}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(3800);
   await page.getByRole('button', { name: /^Delete$/i }).click();
   await page.waitForTimeout(900);

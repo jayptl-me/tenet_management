@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const L = '6b0f3e8463af74ae04e0c2b5';
 const result = spineResult();
 const check = (n, ok, notes = '') => {
@@ -12,7 +12,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function openConfirm() {
-  await page.goto('http://localhost:3000/leaves?status=cancelled', {
+  await page.goto(`${WEB}/leaves?status=cancelled`, {
     waitUntil: 'domcontentloaded',
   });
   await page.waitForTimeout(4200);

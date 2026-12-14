@@ -8,9 +8,10 @@ import {
   portalLoginState,
   openPortal,
   finishPortal,
+  API,
+  OUT,
 } from './portal-edge-lib.mjs';
 
-const API = process.env.API_BASE_URL ?? 'http://localhost:8000/api/v1';
 const result = portalResult();
 const browser = await chromium.launch({ headless: true });
 const state = await portalLoginState(browser);
@@ -57,7 +58,7 @@ for (const id of themes) {
       const text = await page
         .locator('flt-semantics')
         .evaluateAll((xs) => xs.map((x) => x.textContent || '').join('\n'));
-      const file = `docs/audit/captures/2026-12-01/theme-${id}-${label}-${mode}.png`;
+      const file = `${OUT}/theme-${id}-${label}-${mode}.png`;
       await page.screenshot({ path: file, fullPage: true });
       const sha = createHash('sha256').update(readFileSync(file)).digest('hex');
       hashes[`${id}-${label}-${mode}`] = sha;
@@ -101,7 +102,7 @@ check(
   text.slice(0, 1600),
 );
 await page.screenshot({
-  path: 'docs/audit/captures/2026-12-01/theme-picker-light.png',
+  path: `${OUT}/theme-picker-light.png`,
   fullPage: true,
 });
 await context.close();

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const G = '6b0eff156451557b52b3e42f';
 const SEARCH = 'Rohan Kapoor';
 const result = spineResult();
@@ -13,7 +13,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function openList() {
-  await page.goto(`http://localhost:3000/guardians?search=${encodeURIComponent(SEARCH)}`, {
+  await page.goto(`${WEB}/guardians?search=${encodeURIComponent(SEARCH)}`, {
     waitUntil: 'domcontentloaded',
   });
   await page.waitForTimeout(3600);

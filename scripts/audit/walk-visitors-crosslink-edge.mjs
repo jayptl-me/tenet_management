@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { adminPage, captureBoth, finishSpine, spineResult } from './spine-lib.mjs';
+import { adminPage, captureBoth, finishSpine, spineResult, WEB } from './spine-lib.mjs';
 const V = '6b0eff636451557b52b3e434';
 const T = '6b0ee20236b9fb7376debe64';
 const MISSING = '6b0f00000000000000000998';
@@ -14,7 +14,7 @@ const textOf = (p) =>
     .catch(() => '');
 const { browser, page } = await adminPage();
 async function open(wait = 3600) {
-  await page.goto(`http://localhost:3000/visitors/${V}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/visitors/${V}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(wait);
 }
 // success: host-resident and room links are real, and the write trail/resident communication panels are populated
@@ -114,7 +114,7 @@ check(
 await captureBoth(page, 'people-admin-visitors-crosslink-partial');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
 // impossible id exposes no cross-links
-await page.goto(`http://localhost:3000/visitors/${MISSING}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${WEB}/visitors/${MISSING}`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3600);
 text = await textOf(page);
 check(
