@@ -106,12 +106,15 @@ const complaintSchema = new Schema<IComplaintDocument>(
   },
 );
 
-complaintSchema.index({ tenantId: 1 });
 complaintSchema.index({ roomId: 1 });
 complaintSchema.index({ status: 1 });
 complaintSchema.index({ category: 1 });
 complaintSchema.index({ priority: 1 });
 complaintSchema.index({ status: 1, priority: 1 });
+complaintSchema.index({ archivedAt: 1, createdAt: -1 });
+complaintSchema.index({ archivedAt: 1, status: 1, createdAt: -1 });
+complaintSchema.index({ archivedAt: 1, category: 1 });
+complaintSchema.index({ tenantId: 1, archivedAt: 1, createdAt: -1 });
 
 complaintSchema.virtual('tenant', {
   ref: 'Tenant',

@@ -66,6 +66,7 @@ audit.get('/', authGuard, adminOnly, async (c) => {
       .sort({ timestamp: -1 } as Record<string, -1>)
       .skip(skip)
       .limit(limit)
+      .allowDiskUse(true)
       .populate('userId', 'name email role')
       .lean(),
     AuditLog.countDocuments(safeFilter(filter)),

@@ -137,9 +137,11 @@ const invoiceSchema = new Schema<IInvoiceDocument>(
 
 // ── Indexes ─────────────────────────────────────────────
 invoiceSchema.index({ tenantId: 1 });
-invoiceSchema.index({ month: 1 });
-invoiceSchema.index({ status: 1 });
 invoiceSchema.index({ tenantId: 1, month: 1 }, { unique: true });
+invoiceSchema.index({ createdAt: -1 });
+invoiceSchema.index({ status: 1, dueDate: 1 });
+invoiceSchema.index({ month: 1, status: 1, createdAt: -1 });
+invoiceSchema.index({ electricityBillId: 1 });
 
 // ── Virtual ────────────────────────────────────────────
 invoiceSchema.virtual('tenant', {
