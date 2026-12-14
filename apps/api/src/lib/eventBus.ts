@@ -24,6 +24,7 @@ interface ChangeStreamLike {
 
 const DEFAULT_POLL_INTERVAL_MS = 500;
 const MAX_SEEN_IDS = 1000;
+const FANOUT_BATCH_CHUNK = 500;
 
 async function supportsChangeStreams(): Promise<boolean> {
   if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
@@ -114,12 +115,45 @@ export class EventBus {
     });
   }
 
+  private persistBatchForFanout(messages: SSEMessage[]): void {
+    if (messages.length === 0 || mongoose.connection.readyState !== 1) return;
+
+    const now = new Date();
+    for (let i = 0; i < messages.length; i += FANOUT_BATCH_CHUNK) {
+      const chunk = messages.slice(i, i + FANOUT_BATCH_CHUNK);
+      const docs = chunk.map((message) => ({
+        event: message.event,
+        data: message.data,
+        timestamp: message.timestamp,
+        sourceInstanceId: this.instanceId,
+        createdAt: now,
+      }));
+
+      void SseEvent.insertMany(docs, { ordered: false }).catch((err: unknown) => {
+        logger.warn({ err, count: chunk.length }, 'Failed to persist SSE event batch for fanout');
+      });
+    }
+  }
+
   /**
    * Broadcast a message to all connected SSE clients across all API replicas.
    */
   broadcast(message: SSEMessage): void {
     this.deliverLocal(message);
     this.persistForFanout(message);
+  }
+
+  /**
+   * Broadcast a batch of messages to all connected SSE clients across all API replicas,
+   * persisting them via chunked insertMany writes.
+   */
+  broadcastBatch(messages: SSEMessage[]): void {
+    if (messages.length === 0) return;
+
+    for (const message of messages) {
+      this.deliverLocal(message);
+    }
+    this.persistBatchForFanout(messages);
   }
 
   /**
@@ -319,6 +353,10 @@ export function unsubscribeAll(clientId: string): void {
 
 export function broadcast(message: SSEMessage): void {
   defaultEventBus.broadcast(message);
+}
+
+export function broadcastBatch(messages: SSEMessage[]): void {
+  defaultEventBus.broadcastBatch(messages);
 }
 
 /**
