@@ -70,6 +70,36 @@ describe('LineChart scale and geometry', () => {
     expect(path).not.toContain(' C ');
   });
 
+  // L-93 capture-proven nit: the top tick label (₹50K / 5) rendered with its
+  // baseline clamped at y=7 and glyphs clipped above the viewBox, and a
+  // series point at the axis max sat exactly on y=0. The plot must reserve
+  // top room so both the label ink and the point stroke stay inside.
+  it('keeps the top tick label and the max point inside the viewBox', () => {
+    const html = renderToStaticMarkup(
+      createElement(LineChart, {
+        data: [
+          { collected: 0, expected: 0 },
+          { collected: 0, expected: 46713 },
+        ],
+        labels: ['Nov', 'Dec'],
+        lines: [
+          { key: 'collected', color: 'green', label: 'Collected' },
+          { key: 'expected', color: 'red', label: 'Expected' },
+        ],
+        isCurrency: true,
+      }),
+    );
+    const tickTexts = (html.match(/<text[^>]*>/g) ?? []).filter((tag) =>
+      tag.includes('font-family="var(--font-mono, monospace)"'),
+    );
+    const tickYs = tickTexts.map((tag) => Number(/y="([\d.]+)"/.exec(tag)?.[1]));
+    expect(Math.min(...tickYs)).toBeGreaterThanOrEqual(10);
+
+    const curve = /<path[^>]*d="(M [^"]+)"/.exec(html)?.[1] ?? '';
+    const pathYs = [...curve.matchAll(/[\d.]+ ([-\d.]+)/g)].map((m) => Number(m[1]));
+    expect(Math.min(...pathYs)).toBeGreaterThanOrEqual(10);
+  });
+
   it('never non-uniformly squeezes a fixed-width viewBox into the rendered card', () => {
     const html = renderToStaticMarkup(
       createElement(LineChart, {

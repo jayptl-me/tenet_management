@@ -27,6 +27,8 @@ export interface StatementTotals {
   outstanding: number;
   /** Invoices whose total or balance is unavailable, excluded above. */
   unknownInvoices: number;
+  /** Draft rows excluded from the totals (D2): never issued, so not demand. */
+  draftInvoices: number;
   depositHeld: number;
 }
 
@@ -52,7 +54,15 @@ export function statementTotals(rows: StatementInvoiceRow[], depositHeld: number
   let paid = 0;
   let outstanding = 0;
   let unknownInvoices = 0;
+  let draftInvoices = 0;
   for (const row of rows) {
+    // D2: a draft was never issued, so its money is not demand and not
+    // outstanding. The row stays visible where the caller shows it (admin
+    // statement), but the totals exclude it and say so via draftInvoices.
+    if (row.status === 'draft') {
+      draftInvoices += 1;
+      continue;
+    }
     if (row.totalAmount == null || row.remaining == null) {
       unknownInvoices += 1;
     }
@@ -65,6 +75,7 @@ export function statementTotals(rows: StatementInvoiceRow[], depositHeld: number
     paid: roundMoney(paid),
     outstanding: roundMoney(outstanding),
     unknownInvoices,
+    draftInvoices,
     depositHeld,
   };
 }

@@ -77,6 +77,51 @@ void main() {
     expect(failures, isEmpty);
   });
 
+  test('constant brand fill pairs with onBrand, never onPrimary (L-94 fix-back)',
+      () {
+    // AppTheme.brand is a constant fill (not colorScheme.primary), so its
+    // foreground must be the constant onBrand. colorScheme.onPrimary pairs
+    // with primary/accent per theme and measures only ~3.1-3.5:1 against
+    // brand in dark mode (and boldAmber light) — below the 4.5 floor.
+    // The pair is theme-independent: both constants, one computation.
+    final ratio = contrast(AppTheme.onBrand, AppTheme.brand);
+    expect(ratio, greaterThanOrEqualTo(4.5),
+        reason: 'onBrand/brand contrast $ratio must clear 4.5:1');
+    expect(AppTheme.onBrand, const Color(0xFFFFFFFF),
+        reason: 'onBrand is the exact white the brand chips carried pre-L-94');
+
+    // Pairing guard: the three brand-filled chip sites must use onBrand.
+    // Flipping any of them back to onPrimary trips this source check.
+    final myRoom = File(
+            'lib/features/tenant/presentation/my_room_screen.dart')
+        .readAsStringSync();
+    expect(myRoom, contains('AppTheme.onBrand'));
+    expect(myRoom, isNot(contains('onPrimary')),
+        reason: 'my_room bed chip sits on constant AppTheme.brand');
+
+    final meals = File('lib/features/tenant/presentation/meals_screen.dart')
+        .readAsStringSync();
+    expect(meals, contains('AppTheme.onBrand'));
+    expect(meals, isNot(contains('onPrimary')),
+        reason: 'meals selected day sits on constant AppTheme.brand');
+
+    final complaints =
+        File('lib/features/tenant/presentation/complaints_screen.dart')
+            .readAsStringSync();
+    final chipStart = complaints.indexOf('_buildFilterChip');
+    final chipEnd = complaints.indexOf('String humanLabel');
+    expect(chipStart, greaterThanOrEqualTo(0));
+    expect(chipEnd, greaterThan(chipStart));
+    final chip = complaints.substring(chipStart, chipEnd);
+    expect(chip, contains('AppTheme.onBrand'));
+    expect(chip, isNot(contains('onPrimary')),
+        reason: 'complaints filter chip sits on constant AppTheme.brand');
+    // The submit spinner stays onPrimary: it sits inside a FilledButton
+    // whose background is colorScheme.primary (accent), correctly paired.
+    expect(complaints, contains('.onPrimary'),
+        reason: 'spinner onPrimary pairing is correct and must remain');
+  });
+
   test(
       'ErrorBanner reads its danger pair from the theme rather than colour literals',
       () {

@@ -163,6 +163,7 @@ class AppTheme {
       warningDark = Color(0xFFFBBF24),
       dangerDark = Color(0xFFF87171),
       info = Color(0xFF1D4ED8),
+      infoDark = Color(0xFF93C5FD),
       infoSoft = Color(0xFFEFF6FF),
       muted = Color(0xFF64748B),
       mutedSoft = Color(0xFF94A3B8),
@@ -170,6 +171,11 @@ class AppTheme {
       brandDark = Color(0xFF115E59),
       surface = Color(0xFFF3EDE6),
       card = Color(0xFFFFFFFF);
+
+  /// Foreground paired with the constant [brand] fill. NOT
+  /// `colorScheme.onPrimary`: that pairs with `primary`/accent per theme
+  /// and measures only ~3.1-3.5:1 against [brand] in dark mode.
+  static const Color onBrand = Color(0xFFFFFFFF);
 
   /// Danger copy is a brightness pair: the dark red that reads on a light
   /// card is nearly invisible on a dark one, so dark mode uses the lighter red.

@@ -261,7 +261,7 @@ class _TenantComplaintsScreenState
       labelStyle: TextStyle(
         fontSize: 12,
         fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-        color: active ? Colors.white : null,
+        color: active ? AppTheme.onBrand : null,
       ),
       selectedColor: AppTheme.brand,
     );
@@ -338,9 +338,9 @@ class _ComplaintCard extends StatelessWidget {
       case 'urgent':
         return dark ? AppTheme.dangerDark : AppTheme.danger;
       case 'high':
-        return dark ? AppTheme.warningDark : const Color(0xFF92400E);
+        return dark ? AppTheme.warningDark : AppTheme.warningText;
       case 'medium':
-        return dark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8);
+        return dark ? AppTheme.infoDark : AppTheme.info;
       default:
         return Theme.of(context).colorScheme.onSurfaceVariant;
     }
@@ -763,7 +763,9 @@ class _RaiseComplaintBottomSheetState
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
-                                      color: isSelected ? Colors.white : null,
+                                      color: isSelected
+                                          ? colorScheme.onError
+                                          : null,
                                     ),
                                   ),
                                 ),
@@ -915,12 +917,14 @@ class _RaiseComplaintBottomSheetState
                             child: FilledButton(
                               onPressed: _submitting ? null : _submit,
                               child: _submitting
-                                  ? const SizedBox(
+                                  ? SizedBox(
                                       height: 20,
                                       width: 20,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        color: Colors.white,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onPrimary,
                                       ),
                                     )
                                   : const Text('Submit Complaint'),

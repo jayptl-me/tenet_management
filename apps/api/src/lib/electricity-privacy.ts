@@ -1,5 +1,6 @@
 import { Tenant } from '../models/tenant.js';
 import { Guardian } from '../models/guardian.js';
+import { guardianDuesLevel } from './guardian-sharing.js';
 import { safeFilter } from './routeUtils.js';
 import type { AccessTokenPayload } from './jwt.js';
 
@@ -36,7 +37,14 @@ async function callerRoomIds(caller: AccessTokenPayload): Promise<Set<string>> {
       .lean();
     const tenantId = (guardian as { tenantId?: unknown } | null)?.tenantId;
     if (!tenantId) return new Set();
-    const tenant = await Tenant.findById(tenantId).select('roomId').lean();
+    const tenant = await Tenant.findById(tenantId)
+      .select('roomId privacy verificationProfile')
+      .lean();
+    // U3 row 11: the ward's electricity charges are money-shaped reads —
+    // only dues=full opens the room projection (hidden/summary get nothing).
+    if (!tenant || guardianDuesLevel(tenant as unknown as Record<string, unknown>) !== 'full') {
+      return new Set();
+    }
     const roomId = (tenant as { roomId?: unknown } | null)?.roomId;
     return roomId ? new Set([String(roomId)]) : new Set();
   }

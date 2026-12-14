@@ -318,7 +318,7 @@ auth.post(
     const user = await User.findOne({ email }).select('+passwordResetToken +passwordResetExpires');
     // Always return success to prevent email enumeration
     if (!user || !user.isActive) {
-      logger.info({ email }, 'Password reset requested for unknown/inactive user');
+      logger.info({ reason: 'unknown_or_inactive_user' }, 'Password reset requested');
       return c.json({
         success: true,
         data: {
@@ -337,10 +337,13 @@ auth.post(
     user.passwordResetExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
     await user.save();
 
-    const { sent, resetUrl } = await sendPasswordResetEmail(email, resetToken, user.name);
+    const { sent } = await sendPasswordResetEmail(email, resetToken, user.name);
 
     if (!sent) {
-      logger.info({ email, resetUrl }, 'Password reset — email unavailable, URL logged');
+      logger.info(
+        { userId: String(user._id), reason: 'email_unavailable' },
+        'Password reset — email unavailable',
+      );
     }
 
     return c.json({

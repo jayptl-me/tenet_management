@@ -43,6 +43,9 @@ export interface ITenantDocument extends Document {
   };
   privacy?: {
     guardianLeaveSharing?: 'hidden' | 'dates_status' | 'full';
+    guardianDuesSharing?: 'hidden' | 'summary' | 'full';
+    guardianAttendanceSharing?: 'hidden' | 'dates_status' | 'full';
+    legacySharingReviewNeeded?: boolean;
   };
   attendanceLocationConsent?: {
     version?: string;
@@ -173,6 +176,20 @@ const tenantSchema = new Schema<ITenantDocument>(
         type: String,
         enum: ['hidden', 'dates_status', 'full'],
         default: 'hidden',
+      },
+      guardianDuesSharing: {
+        type: String,
+        enum: ['hidden', 'summary', 'full'],
+        default: 'hidden',
+      },
+      guardianAttendanceSharing: {
+        type: String,
+        enum: ['hidden', 'dates_status', 'full'],
+        default: 'hidden',
+      },
+      legacySharingReviewNeeded: {
+        type: Boolean,
+        default: false,
       },
     },
     emergencyContact: {
