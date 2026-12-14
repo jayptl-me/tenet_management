@@ -39,7 +39,12 @@ import {
   roundMoney,
 } from '../services/payment-status.service.js';
 import { getMonthInvoiceMoney } from '../services/monthly-invoice-money.service.js';
-import { monthStringInTZ, monthKeysEndingInTZ, makeDateInTZ } from '../lib/dates.js';
+import {
+  monthStringInTZ,
+  monthKeysEndingInTZ,
+  makeDateInTZ,
+  parseDateRangeInTZ,
+} from '../lib/dates.js';
 import { createNotification } from '../services/notification.service.js';
 import type { INotificationType } from '@pg/types';
 
@@ -376,14 +381,8 @@ export async function buildPaymentFilter(c: Context): Promise<{
     filter.tenantId = { $in: tenantIds };
   }
 
-  if (fromDate || toDate) {
-    const dateFilter: Record<string, unknown> = {};
-    if (fromDate) dateFilter.$gte = new Date(fromDate);
-    if (toDate) {
-      const end = new Date(toDate);
-      end.setHours(23, 59, 59, 999);
-      dateFilter.$lte = end;
-    }
+  const dateFilter = parseDateRangeInTZ(fromDate, toDate);
+  if (dateFilter) {
     filter.createdAt = dateFilter;
   }
 
