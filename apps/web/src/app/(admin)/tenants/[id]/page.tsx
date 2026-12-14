@@ -1,7 +1,7 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -31,6 +31,7 @@ import {
   Check,
   Route,
   Archive,
+  X,
 } from 'lucide-react';
 import { toast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
@@ -177,6 +178,13 @@ type RecentInvoice = {
 type RecentComplaint = { _id: string; title: string; status: string; priority?: string };
 type ActivityEvent = { id: string; type: string; title: string; subtitle?: string; date: string };
 
+interface StatementLinkResult {
+  statementUrl: string;
+  expiresInDays: number;
+  recipientsSent: number;
+  recipientsFallback: number;
+}
+
 function formatDate(d: string | null | undefined): string {
   if (!d) return '—';
   try {
@@ -322,7 +330,18 @@ export default function TenantDetailPage() {
   const [reinstateBedId, setReinstateBedId] = useState('');
   const [reinstateError, setReinstateError] = useState('');
   const [statementLoading, setStatementLoading] = useState(false);
+  const [statementLinkLoading, setStatementLinkLoading] = useState(false);
+  const [statementLinkResult, setStatementLinkResult] = useState<StatementLinkResult | null>(null);
+  const [statementLinkError, setStatementLinkError] = useState('');
+  const [statementLinkCopied, setStatementLinkCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [verifyingKyc, setVerifyingKyc] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
   const [downloadingPolicePdf, setDownloadingPolicePdf] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<TenantDetail | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -1013,6 +1032,33 @@ export default function TenantDetailPage() {
               </Button>
               <Button
                 variant="outline"
+                loading={statementLinkLoading}
+                onClick={async () => {
+                  if (!tenant) return;
+                  setStatementLinkLoading(true);
+                  setStatementLinkError('');
+                  try {
+                    const res = await api
+                      .post(`tenants/${tenant._id}/statement-link`)
+                      .json<{ success: boolean; data: StatementLinkResult }>();
+                    setStatementLinkResult(res.data);
+                    setStatementLinkCopied(false);
+                    setWriteResult(
+                      `Statement link issued for ${res.data.expiresInDays} days (${res.data.recipientsSent} sent, ${res.data.recipientsFallback} fallback).`,
+                    );
+                  } catch (err) {
+                    const msg = (await parseApiError(err)).message;
+                    setStatementLinkError(msg);
+                    toast.error(msg);
+                  } finally {
+                    setStatementLinkLoading(false);
+                  }
+                }}
+              >
+                <Mail className="h-4 w-4" /> Reissue statement link
+              </Button>
+              <Button
+                variant="outline"
                 loading={downloadingPolicePdf}
                 onClick={handleDownloadPolicePdf}
               >
@@ -1036,10 +1082,81 @@ export default function TenantDetailPage() {
                 <Archive className="h-4 w-4" /> Archive resident
               </Button>
             </div>
+            {statementLinkError && (
+              <div className="mt-3 rounded-(--radius-md) border border-(--color-danger-200) bg-(--color-danger-50) px-3.5 py-2.5 text-xs font-semibold text-(--color-danger-700)">
+                {statementLinkError}
+              </div>
+            )}
+            {statementLinkResult && (
+              <div
+                role="status"
+                aria-label="Statement link confirmation"
+                className="mt-3 rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-(--color-text-primary)">
+                      Statement link issued
+                    </p>
+                    <p className="mt-1 font-mono text-xs text-(--color-text-secondary) tabular-nums">
+                      Valid for {statementLinkResult.expiresInDays} days ·{' '}
+                      {statementLinkResult.recipientsSent} sent by email ·{' '}
+                      {statementLinkResult.recipientsFallback} fallback
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Dismiss statement link confirmation"
+                    onClick={() => setStatementLinkResult(null)}
+                    className="shrink-0 rounded-(--radius-md) p-1 text-(--color-text-muted) transition-colors hover:bg-(--color-field-bg) hover:text-(--color-text-primary)"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div
+                    title={statementLinkResult.statementUrl}
+                    className="min-w-0 flex-1 truncate rounded-(--radius-md) border border-(--border-color) bg-(--color-card-bg) px-3 py-2 font-mono text-xs text-(--color-text-primary)"
+                  >
+                    {statementLinkResult.statementUrl}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={async () => {
+                      try {
+                        await copyToClipboard(statementLinkResult.statementUrl);
+                        setStatementLinkCopied(true);
+                        toast.success('Statement link copied to clipboard.');
+                        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+                        copyTimerRef.current = setTimeout(
+                          () => setStatementLinkCopied(false),
+                          2000,
+                        );
+                      } catch {
+                        toast.error('Could not copy the statement link.');
+                      }
+                    }}
+                  >
+                    {statementLinkCopied ? (
+                      <>
+                        <Check className="h-4 w-4" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-4 w-4" /> Copy link
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            )}
             <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-              A check out closes the stay, frees the bed and disables the portal login, and the
-              office sends no notification: the resident is not told. Use check out for a normal
-              move-out and delete only for a record that must not exist at all.
+              A check out closes the stay, frees the bed, disables portal and guardian logins,
+              notifies the resident and linked guardians, and emails a 30-day statement download
+              link. Use check out for a normal move-out and archive only for a record that must
+              leave the active list.
             </p>
             {!tenant.isActive && (showReinstatePlacement || reinstateError) && (
               <div className="mt-4 space-y-3 rounded-(--radius-lg) border border-(--border-color) bg-(--color-field-bg) p-4">
@@ -1564,8 +1681,9 @@ export default function TenantDetailPage() {
                 )}
                 <p className="text-2xs font-medium text-(--color-text-muted)">
                   Checkout is refused while an invoice carries a balance or a payment is unresolved.
-                  A completed checkout closes the stay, frees the bed and turns off the portal and
-                  guardian logins. The resident is not notified.
+                  A completed checkout closes the stay, frees the bed, turns off portal and guardian
+                  logins, notifies the resident and linked guardians, and emails a 30-day statement
+                  download link.
                 </p>
               </div>
             ) : null}

@@ -45,6 +45,11 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LineChart } from '@/components/ui/LineChart';
+import {
+  PaymentReconciliationPanel,
+  fetchPaymentReconciliation,
+  type InvoiceReconciliationReport,
+} from '@/components/admin/PaymentReconciliationPanel';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { tenantLabel } from '@/lib/resource-select-presets';
@@ -266,6 +271,21 @@ function InvoicesContent() {
 
   // Bulk Actions
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [reconciling, setReconciling] = useState(false);
+  const [reconcileReport, setReconcileReport] = useState<InvoiceReconciliationReport | null>(null);
+
+  const runReconciliation = useCallback(async () => {
+    setReconciling(true);
+    setError('');
+    try {
+      const report = await fetchPaymentReconciliation();
+      setReconcileReport(report);
+    } catch (err) {
+      setError((await parseApiError(err)).message);
+    } finally {
+      setReconciling(false);
+    }
+  }, []);
 
   const filters = useMemo<LedgerFilters>(
     () => ({
@@ -674,7 +694,14 @@ function InvoicesContent() {
         title="Invoices"
         description="Generate, track, and reconcile tenant invoices"
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              loading={reconciling}
+              onClick={() => void runReconciliation()}
+            >
+              Check ledger drift
+            </Button>
             <Button variant="outline" onClick={() => setBulkGenerateOpen(true)}>
               <Wand2 className="h-4 w-4" />
               Bulk Generate
@@ -696,6 +723,13 @@ function InvoicesContent() {
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
           {writeResult}
         </div>
+      )}
+
+      {reconcileReport && (
+        <PaymentReconciliationPanel
+          report={reconcileReport}
+          onDismiss={() => setReconcileReport(null)}
+        />
       )}
 
       {/* The compact band: numbers, status tabs and filters in one surface, so
