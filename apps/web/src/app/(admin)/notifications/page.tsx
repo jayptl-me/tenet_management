@@ -21,9 +21,11 @@ import {
   FileCheck,
   Copy,
   Download,
+  ArrowUpRight,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
+import { notificationTarget } from '@/lib/notificationLinks';
 import {
   downloadCsvExport,
   formatExportResultMessage,
@@ -355,14 +357,28 @@ function NotificationsContent() {
     },
     {
       header: 'Actions',
-      accessor: (row) => (
-        <TableActions
-          onView={() => router.push(`/notifications/${row.id}`)}
-          onEdit={() => router.push(`/notifications/${row.id}/edit`)}
-          onDelete={() => setDeleteTarget(row)}
-        />
-      ),
-      className: 'w-[130px]',
+      accessor: (row) => {
+        const target = notificationTarget(row);
+        return (
+          <TableActions
+            onView={() => router.push(`/notifications/${row.id}`)}
+            onEdit={() => router.push(`/notifications/${row.id}/edit`)}
+            onDelete={() => setDeleteTarget(row)}
+            extra={
+              target
+                ? [
+                    {
+                      label: target.label,
+                      icon: <ArrowUpRight className="h-3.5 w-3.5" />,
+                      onClick: () => router.push(target.href),
+                    },
+                  ]
+                : undefined
+            }
+          />
+        );
+      },
+      className: 'w-40',
     },
   ];
 
@@ -727,11 +743,27 @@ function NotificationsContent() {
                     </span>
                   </div>
                   <div className="flex items-center gap-1 pt-1">
-                    <TableActions
-                      onView={() => router.push(`/notifications/${row.id}`)}
-                      onEdit={() => router.push(`/notifications/${row.id}/edit`)}
-                      onDelete={() => setDeleteTarget(row)}
-                    />
+                    {(() => {
+                      const target = notificationTarget(row);
+                      return (
+                        <TableActions
+                          onView={() => router.push(`/notifications/${row.id}`)}
+                          onEdit={() => router.push(`/notifications/${row.id}/edit`)}
+                          onDelete={() => setDeleteTarget(row)}
+                          extra={
+                            target
+                              ? [
+                                  {
+                                    label: target.label,
+                                    icon: <ArrowUpRight className="h-3.5 w-3.5" />,
+                                    onClick: () => router.push(target.href),
+                                  },
+                                ]
+                              : undefined
+                          }
+                        />
+                      );
+                    })()}
                   </div>
                 </div>
               )}
