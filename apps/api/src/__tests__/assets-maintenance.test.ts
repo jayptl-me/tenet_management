@@ -116,4 +116,61 @@ describe('Assets Inventory & Maintenance Management', () => {
     expect(checkRes.status).toBe(200);
     expect((checkRes.body.data as Json).status).toBe('retired');
   });
+
+  it('returns 400 instead of 500 when POST /assets receives invalid floorId or roomId', async () => {
+    const { token: adminToken } = await setupAdmin();
+
+    const badFloorRes = await jsonReq('POST', '/api/v1/assets', adminToken, {
+      name: 'Corridor Fan',
+      category: 'appliance',
+      location: 'Floor 1',
+      quantity: 2,
+      floorId: 'not-an-object-id',
+    });
+    expect(badFloorRes.status).toBe(400);
+    expect(badFloorRes.body.success).toBe(false);
+
+    const badRoomRes = await jsonReq('POST', '/api/v1/assets', adminToken, {
+      name: 'Study Lamp',
+      category: 'electronics',
+      location: 'Room 101',
+      quantity: 1,
+      roomId: 'invalid-room-id',
+    });
+    expect(badRoomRes.status).toBe(400);
+    expect(badRoomRes.body.success).toBe(false);
+  });
+
+  it('returns 400 instead of 500 when PUT /assets/:id receives invalid floorId or roomId', async () => {
+    const { token: adminToken } = await setupAdmin();
+
+    const createRes = await jsonReq('POST', '/api/v1/assets', adminToken, {
+      name: 'Dining Table',
+      category: 'furniture',
+      location: 'Common Dining',
+      quantity: 4,
+    });
+    expect(createRes.status).toBe(201);
+    const created = createRes.body.data as Json;
+    const assetId = String(created.id ?? created._id);
+
+    const badFloorRes = await jsonReq('PUT', `/api/v1/assets/${assetId}`, adminToken, {
+      floorId: 'bad-floor-id',
+    });
+    expect(badFloorRes.status).toBe(400);
+    expect(badFloorRes.body.success).toBe(false);
+
+    const badRoomRes = await jsonReq('PUT', `/api/v1/assets/${assetId}`, adminToken, {
+      roomId: 'bad-room-id',
+    });
+    expect(badRoomRes.status).toBe(400);
+    expect(badRoomRes.body.success).toBe(false);
+
+    // Clearing floorId / roomId with empty string still succeeds
+    const clearRes = await jsonReq('PUT', `/api/v1/assets/${assetId}`, adminToken, {
+      floorId: '',
+      roomId: '',
+    });
+    expect(clearRes.status).toBe(200);
+  });
 });
