@@ -32,6 +32,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { tenantLabel } from '@/lib/resource-select-presets';
+import type { IPaginatedResponse } from '@pg/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -57,12 +58,6 @@ interface LaundryRow {
   status: string;
   notes?: string;
   createdAt: string;
-}
-
-interface LaundryListBody {
-  success: boolean;
-  data: LaundryRow[];
-  meta: { total: number; page?: number; limit?: number; totalPages?: number };
 }
 
 // ── The rules the office holds ─────────────────────────────────────────
@@ -163,7 +158,9 @@ async function fetchAllSlots(
     const pageParams = new URLSearchParams(params.toString());
     pageParams.set('page', String(page));
     pageParams.set('limit', String(MAX_PAGE_SIZE));
-    const res = await queryJson<LaundryListBody>(`laundry-slots?${pageParams.toString()}`);
+    const res = await queryJson<IPaginatedResponse<LaundryRow>>(
+      `laundry-slots?${pageParams.toString()}`,
+    );
     const pageRows = res.data ?? [];
     reportedTotal = res.meta?.total ?? reportedTotal;
     rows.push(...pageRows);
@@ -238,7 +235,7 @@ function LaundryContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchLaundry,
-  } = useApiBodyQuery<LaundryListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<LaundryRow>>(
     [...LAUNDRY_LIST_KEY, page, perPage, statusFilter, dayFilter, tenantFilter],
     `laundry-slots?${listParams.toString()}`,
   );

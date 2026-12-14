@@ -45,6 +45,7 @@ import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { BedOccupancyGrid, type RoomGridItem } from '@/components/ui/BedOccupancyGrid';
 import { floorLabel } from '@/lib/resource-select-presets';
+import type { IPaginatedResponse } from '@pg/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -84,18 +85,6 @@ interface RoomsStats {
   vacantBeds: number;
   occupancyPct: number;
   potentialRent: number;
-}
-
-interface RoomsListBody {
-  success: boolean;
-  data: RoomRow[];
-  meta?: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-    stats?: RoomsStats;
-  };
 }
 
 interface ReconcileReport {
@@ -364,7 +353,7 @@ function RoomsContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchRooms,
-  } = useApiBodyQuery<RoomsListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<RoomRow, { stats?: RoomsStats }>>(
     [
       ...ROOMS_LIST_PREFIX,
       listPage,
@@ -390,17 +379,22 @@ function RoomsContent() {
    * clicking it.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<RoomsListBody, Error> => {
-      const params = new URLSearchParams(filterParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('isActive', key);
-      return {
-        queryKey: [...ROOMS_COUNT_KEY, search, floorFilter, sharingFilter, key],
-        queryFn: () => queryJson<RoomsListBody>(`rooms?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
+    queries: COUNT_KEYS.map(
+      (key): UseQueryOptions<IPaginatedResponse<RoomRow, { stats?: RoomsStats }>, Error> => {
+        const params = new URLSearchParams(filterParams.toString());
+        params.set('page', '1');
+        params.set('limit', '1');
+        if (key) params.set('isActive', key);
+        return {
+          queryKey: [...ROOMS_COUNT_KEY, search, floorFilter, sharingFilter, key],
+          queryFn: () =>
+            queryJson<IPaginatedResponse<RoomRow, { stats?: RoomsStats }>>(
+              `rooms?${params.toString()}`,
+            ),
+          staleTime: 15_000,
+        };
+      },
+    ),
   });
 
   const counts: Record<string, number | null> = {};

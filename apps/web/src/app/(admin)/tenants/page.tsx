@@ -33,6 +33,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { useRouter } from 'next/navigation';
+import type { IPaginatedResponse } from '@pg/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -90,23 +91,11 @@ interface TenantDues {
   checkedOut?: boolean;
 }
 
-interface TenantsListBody {
-  success: boolean;
-  data: TenantRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
-}
-
 /** The bed statistics the rooms route computes over the whole filtered set. */
 interface RoomsStats {
   totalBeds: number;
   occupiedBeds: number;
   vacantBeds: number;
-}
-
-interface RoomsListBody {
-  success: boolean;
-  data: unknown[];
-  meta: { total: number; stats?: RoomsStats };
 }
 
 /** One floor of the building, for the name of the floor filter. */
@@ -336,7 +325,7 @@ function TenantsContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchTenants,
-  } = useApiBodyQuery<TenantsListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<TenantRow>>(
     [...TENANTS_LIST_KEY, page, perPage, search, statusFilter, floorFilter],
     `tenants?${listParams.toString()}`,
   );
@@ -352,14 +341,14 @@ function TenantsContent() {
    * clicking it.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<TenantsListBody, Error> => {
+    queries: COUNT_KEYS.map((key): UseQueryOptions<IPaginatedResponse<TenantRow>, Error> => {
       const params = new URLSearchParams(filterParams.toString());
       params.set('page', '1');
       params.set('limit', '1');
       if (key) params.set('isActive', key);
       return {
         queryKey: [...TENANTS_COUNT_KEY, search, floorFilter, key],
-        queryFn: () => queryJson<TenantsListBody>(`tenants?${params.toString()}`),
+        queryFn: () => queryJson<IPaginatedResponse<TenantRow>>(`tenants?${params.toString()}`),
         staleTime: 15_000,
       };
     }),
@@ -380,7 +369,7 @@ function TenantsContent() {
    * (apps/api/src/routes/tenants.ts:408-415). The search and the status
    * filter do not narrow it: a bed is a bed whatever the resident filter says.
    */
-  const { data: roomsBody } = useApiBodyQuery<RoomsListBody>(
+  const { data: roomsBody } = useApiBodyQuery<IPaginatedResponse<unknown, { stats?: RoomsStats }>>(
     [...ROOMS_STATS_KEY, floorFilter],
     `rooms?limit=1&isActive=true${floorFilter ? `&floorId=${floorFilter}` : ''}`,
   );

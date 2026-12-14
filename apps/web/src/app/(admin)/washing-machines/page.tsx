@@ -42,6 +42,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { ShimmerBlock } from '@/components/ui/Skeleton';
 import { floorLabel } from '@/lib/resource-select-presets';
+import type { IPaginatedResponse } from '@pg/types';
 
 // -- Shapes -------------------------------------------------------------
 // Every field below is read out of the API response, never invented:
@@ -67,12 +68,6 @@ interface MachineRow {
   lastUsedAt?: string | null;
   notes?: string;
   createdAt?: string;
-}
-
-interface MachinesListBody {
-  success: boolean;
-  data: MachineRow[];
-  meta?: { total: number; page: number; limit: number; totalPages: number };
 }
 
 /** One floor of the building, for the name of the floor filter. */
@@ -291,7 +286,7 @@ function WashingMachinesContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchMachines,
-  } = useApiBodyQuery<MachinesListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<MachineRow>>(
     [...WASHING_MACHINES_KEY, statusFilter, floorFilter],
     `washing-machines?${listParams.toString()}`,
   );
@@ -308,14 +303,15 @@ function WashingMachinesContent() {
    * so a tab count is exactly the number of machines that tab would show.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<MachinesListBody, Error> => {
+    queries: COUNT_KEYS.map((key): UseQueryOptions<IPaginatedResponse<MachineRow>, Error> => {
       const params = new URLSearchParams(filterParams.toString());
       params.set('page', '1');
       params.set('limit', '1');
       if (key) params.set('status', key);
       return {
         queryKey: [...WASHING_MACHINES_COUNT_KEY, floorFilter, key],
-        queryFn: () => queryJson<MachinesListBody>(`washing-machines?${params.toString()}`),
+        queryFn: () =>
+          queryJson<IPaginatedResponse<MachineRow>>(`washing-machines?${params.toString()}`),
         staleTime: 15_000,
       };
     }),

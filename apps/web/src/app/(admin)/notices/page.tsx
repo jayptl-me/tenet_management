@@ -27,6 +27,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { useRouter } from 'next/navigation';
 import { toast } from '@/components/ui/Toast';
+import type { IPaginatedResponse } from '@pg/types';
 
 interface NoticeRow {
   _id: string;
@@ -39,12 +40,6 @@ interface NoticeRow {
 }
 
 const NOTICES_KEY = ['notices', 'list'] as const;
-
-interface NoticesListBody {
-  success: boolean;
-  data: NoticeRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
-}
 
 export default function NoticesPage() {
   const router = useRouter();
@@ -70,7 +65,7 @@ export default function NoticesPage() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchNotices,
-  } = useApiBodyQuery<NoticesListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<NoticeRow>>(
     [...NOTICES_KEY, page, perPage, search, targetFilter],
     `notices?${params.toString()}`,
   );

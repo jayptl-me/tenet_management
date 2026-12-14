@@ -33,6 +33,7 @@ import { FormSection, FormGrid } from '@/components/ui/FormSection';
 import { roomLabel } from '@/lib/resource-select-presets';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
+import type { IApiSuccess } from '@pg/types';
 
 /**
  * The office refuses a bill whose room amounts and total are more than this
@@ -69,11 +70,6 @@ const formSchema = z.object({
 type FormData = z.infer<typeof formSchema>;
 
 /** The active rooms with their active occupant counts for the preview. */
-interface RoomsListBody {
-  success: boolean;
-  data: Array<{ _id: string; roomNumber?: string; activeOccupantCount?: number }>;
-}
-
 const ROOMS_KEY = ['rooms', 'list', 'occupantCounts'] as const;
 
 function currentMonth(): string {
@@ -141,13 +137,11 @@ export default function NewElectricityPage() {
    * The count below is the residents the office lists for the room today, so
    * it is a preview and not the split the office will make.
    */
-  const { data: roomsBody } = useApiBodyQuery<RoomsListBody>(
-    ROOMS_KEY,
-    'rooms?limit=100&isActive=true&include=occupantCounts',
-    {
-      staleTime: 300_000,
-    },
-  );
+  const { data: roomsBody } = useApiBodyQuery<
+    IApiSuccess<Array<{ _id: string; roomNumber?: string; activeOccupantCount?: number }>>
+  >(ROOMS_KEY, 'rooms?limit=100&isActive=true&include=occupantCounts', {
+    staleTime: 300_000,
+  });
   const roomNameById = new Map(
     (roomsBody?.data ?? []).map((room) => [room._id, room.roomNumber ?? 'Room']),
   );
@@ -164,7 +158,11 @@ export default function NewElectricityPage() {
           : (
               await api
                 .get('rooms?limit=100&isActive=true&include=occupantCounts')
-                .json<RoomsListBody>()
+                .json<
+                  IApiSuccess<
+                    Array<{ _id: string; roomNumber?: string; activeOccupantCount?: number }>
+                  >
+                >()
             ).data;
       if (rooms && rooms.length > 0) {
         replace(

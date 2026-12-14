@@ -36,7 +36,7 @@ import { Input } from '@/components/ui/Input';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { statusToVariant } from '@/components/ui/StatusBadge';
-import type { StatusVariant } from '@pg/types';
+import type { StatusVariant, IPaginatedResponse } from '@pg/types';
 import type { TableAction } from '@/components/ui/TableActions';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PageBand } from '@/components/ui/PageBand';
@@ -75,12 +75,6 @@ interface VisitorRow {
   actualDeparture?: string;
   status: string;
   createdAt: string;
-}
-
-interface VisitorsListBody {
-  success: boolean;
-  data: VisitorRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
 /** The answer of a gate write: the record the office returns after the write. */
@@ -308,7 +302,7 @@ function VisitorsContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchVisitors,
-  } = useApiBodyQuery<VisitorsListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<VisitorRow>>(
     [...VISITORS_KEY, page, perPage, statusFilter, search, tenantFilter],
     `visitors?${listParams.toString()}`,
   );
@@ -324,14 +318,14 @@ function VisitorsContent() {
    * is exactly the number of rows the operator gets after clicking it.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<VisitorsListBody, Error> => {
+    queries: COUNT_KEYS.map((key): UseQueryOptions<IPaginatedResponse<VisitorRow>, Error> => {
       const params = new URLSearchParams(filterParams.toString());
       params.set('page', '1');
       params.set('limit', '1');
       if (key) params.set('status', key);
       return {
         queryKey: [...VISITORS_COUNT_KEY, search, tenantFilter, key],
-        queryFn: () => queryJson<VisitorsListBody>(`visitors?${params.toString()}`),
+        queryFn: () => queryJson<IPaginatedResponse<VisitorRow>>(`visitors?${params.toString()}`),
         staleTime: 15_000,
       };
     }),
