@@ -3,13 +3,8 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import {
-  notFound,
-  badRequest,
-  parseId,
-  parsePagination,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
+import { parseId, parsePagination, buildSearchRegex } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { NoticePost } from '../models/noticePost.js';
 import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
@@ -207,14 +202,14 @@ notices.get('/', authGuard, async (c) => {
 // ── GET /notices/:id ────────────────────────────────────
 notices.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid notice ID');
+  if (!id) throw new ValidationError('Invalid notice ID');
 
   const notice = await NoticePost.findById(id).populate('author', 'name email').lean();
-  if (!notice) return notFound(c, 'Notice');
+  if (!notice) throw new ResourceNotFoundError('Notice');
 
   const user = c.get('user');
   if (user.role !== 'admin') {
-    if (notice.archivedAt) return notFound(c, 'Notice');
+    if (notice.archivedAt) throw new ResourceNotFoundError('Notice');
     const ctx = await resolvePortalTargetContext({ sub: user.sub, role: user.role });
     const targetIds = notice.targetIds ?? [];
     const isAudience =
@@ -222,7 +217,7 @@ notices.get('/:id', authGuard, async (c) => {
       (notice.targetType === 'floor' && ctx.floorId && targetIds.includes(ctx.floorId)) ||
       (notice.targetType === 'room' && ctx.roomId && targetIds.includes(ctx.roomId)) ||
       (notice.targetType === 'individual' && targetIds.includes(ctx.userId));
-    if (!isAudience) return notFound(c, 'Notice');
+    if (!isAudience) throw new ResourceNotFoundError('Notice');
   }
 
   return c.json({ success: true, data: notice });
@@ -267,18 +262,18 @@ notices.post('/', authGuard, adminOnly, zValidator('json', createNoticeSchema), 
 // ── PUT /notices/:id ────────────────────────────────────
 notices.put('/:id', authGuard, adminOnly, zValidator('json', updateNoticeSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid notice ID');
+  if (!id) throw new ValidationError('Invalid notice ID');
 
   const body = c.req.valid('json');
   const user = c.get('user');
 
   const existing = await NoticePost.findById(id).select('targetType targetIds').lean();
-  if (!existing) return notFound(c, 'Notice');
+  if (!existing) throw new ResourceNotFoundError('Notice');
 
   const effectiveTargetType = body.targetType ?? existing.targetType;
   const effectiveTargetIds = body.targetIds ?? existing.targetIds ?? [];
   if (effectiveTargetType !== 'all' && effectiveTargetIds.length === 0) {
-    return badRequest(c, 'At least one target ID is required when audience is not All');
+    throw new ValidationError('At least one target ID is required when audience is not All');
   }
 
   const notice = await NoticePost.findByIdAndUpdate(id, body, {
@@ -288,7 +283,7 @@ notices.put('/:id', authGuard, adminOnly, zValidator('json', updateNoticeSchema)
     .populate('author', 'name email')
     .lean();
 
-  if (!notice) return notFound(c, 'Notice');
+  if (!notice) throw new ResourceNotFoundError('Notice');
 
   await writeAuditLog({
     userId: user.sub,
@@ -304,11 +299,11 @@ notices.put('/:id', authGuard, adminOnly, zValidator('json', updateNoticeSchema)
 // ── DELETE /notices/:id ─────────────────────────────────
 notices.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid notice ID');
+  if (!id) throw new ValidationError('Invalid notice ID');
 
   const user = c.get('user');
   const notice = await NoticePost.findById(id);
-  if (!notice) return notFound(c, 'Notice');
+  if (!notice) throw new ResourceNotFoundError('Notice');
 
   await archiveOrDelete(notice, {
     everPublished: true,

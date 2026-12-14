@@ -4,13 +4,8 @@ import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { publicLimiter } from '../middleware/rateLimiter.js';
-import {
-  notFound,
-  badRequest,
-  parseId,
-  parsePagination,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
+import { parseId, parsePagination, buildSearchRegex } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { Enquiry } from '../models/enquiry.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -182,14 +177,14 @@ export function buildEnquiryFilter(c: Context): {
 
   if (status) {
     if (!['new', 'contacted', 'converted', 'lost'].includes(status)) {
-      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      throw new ValidationError('Invalid status filter');
     }
     filter.status = status;
   }
 
   if (source) {
     if (!['landing_page', 'referral', 'walk_in', 'phone_call', 'other'].includes(source)) {
-      badRequest(c, 'Invalid source filter', 'INVALID_SOURCE');
+      throw new ValidationError('Invalid source filter');
     }
     filter.source = source;
   }
@@ -243,10 +238,10 @@ enquiries.get('/', authGuard, adminOnly, async (c) => {
 // ── GET /enquiries/:id ──────────────────────────────────
 enquiries.get('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid enquiry ID');
+  if (!id) throw new ValidationError('Invalid enquiry ID');
 
   const enquiry = await Enquiry.findById(id).populate(convertedTenantPopulate).lean();
-  if (!enquiry) return notFound(c, 'Enquiry');
+  if (!enquiry) throw new ResourceNotFoundError('Enquiry');
 
   return c.json({ success: true, data: enquiry });
 });
@@ -259,12 +254,12 @@ enquiries.put(
   zValidator('json', updateStatusSchema),
   async (c) => {
     const id = parseId(c.req.param('id'));
-    if (!id) return badRequest(c, 'Invalid enquiry ID');
+    if (!id) throw new ValidationError('Invalid enquiry ID');
 
     const body = c.req.valid('json');
 
     const current = await Enquiry.findById(id).lean();
-    if (!current) return notFound(c, 'Enquiry');
+    if (!current) throw new ResourceNotFoundError('Enquiry');
 
     const transitionError = assertEnquiryTransition(
       (current as unknown as Record<string, unknown>).status as string,
@@ -285,7 +280,7 @@ enquiries.put(
       .populate(convertedTenantPopulate)
       .lean();
 
-    if (!enquiry) return notFound(c, 'Enquiry');
+    if (!enquiry) throw new ResourceNotFoundError('Enquiry');
 
     void broadcastBadgesUpdate();
 
@@ -310,7 +305,7 @@ enquiries.put(
 // ── PUT /enquiries/:id — full admin edit ─────────────────
 enquiries.put('/:id', authGuard, adminOnly, zValidator('json', updateEnquirySchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid enquiry ID');
+  if (!id) throw new ValidationError('Invalid enquiry ID');
 
   const body = c.req.valid('json');
   if (body.phone !== undefined) {
@@ -322,7 +317,7 @@ enquiries.put('/:id', authGuard, adminOnly, zValidator('json', updateEnquirySche
 
   if (body.status !== undefined) {
     const current = await Enquiry.findById(id).lean();
-    if (!current) return notFound(c, 'Enquiry');
+    if (!current) throw new ResourceNotFoundError('Enquiry');
     const transitionError = assertEnquiryTransition(
       (current as unknown as Record<string, unknown>).status as string,
       body.status,
@@ -343,7 +338,7 @@ enquiries.put('/:id', authGuard, adminOnly, zValidator('json', updateEnquirySche
     .populate(convertedTenantPopulate)
     .lean();
 
-  if (!enquiry) return notFound(c, 'Enquiry');
+  if (!enquiry) throw new ResourceNotFoundError('Enquiry');
 
   void broadcastBadgesUpdate();
 
@@ -367,10 +362,10 @@ enquiries.put('/:id', authGuard, adminOnly, zValidator('json', updateEnquirySche
 // ── DELETE /enquiries/:id ────────────────────────────────
 enquiries.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid enquiry ID');
+  if (!id) throw new ValidationError('Invalid enquiry ID');
 
   const enquiry = await Enquiry.findById(id);
-  if (!enquiry) return notFound(c, 'Enquiry');
+  if (!enquiry) throw new ResourceNotFoundError('Enquiry');
 
   void broadcastBadgesUpdate();
 

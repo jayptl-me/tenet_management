@@ -4,7 +4,8 @@ import type { Model, PopulateOptions } from 'mongoose';
 import { EXPORT_RESOURCES, type ExportProfile, type ExportResource } from '@pg/types';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { badRequest, safeFilter } from '../lib/routeUtils.js';
+import { safeFilter } from '../lib/routeUtils.js';
+import { ValidationError } from '../lib/errors.js';
 import { flattenRecord, formatCsvHeader, formatCsvRow } from '../lib/csv.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { logger } from '../lib/logger.js';
@@ -956,12 +957,12 @@ export function createExportsRouter(options: ExportsRouterOptions = {}): Hono {
   router.get('/:resource', authGuard, adminOnly, async (c) => {
     const resourceParam = c.req.param('resource');
     if (!isExportResource(resourceParam)) {
-      return badRequest(c, `Unsupported export resource: ${resourceParam}`, 'INVALID_RESOURCE');
+      throw new ValidationError(`Unsupported export resource: ${resourceParam}`);
     }
 
     const profileParam = c.req.query('profile') ?? 'full';
     if (profileParam !== 'full' && profileParam !== 'summary') {
-      return badRequest(c, 'profile must be either "full" or "summary"', 'INVALID_PROFILE');
+      throw new ValidationError('profile must be either "full" or "summary"');
     }
     const profile: ExportProfile = profileParam;
 
