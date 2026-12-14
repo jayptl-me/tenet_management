@@ -112,7 +112,9 @@ floors.get('/', authGuard, adminOnly, async (c) => {
 floors.get('/overview', authGuard, adminOnly, async (c) => {
   const [allFloors, allRooms, serviceRows] = await Promise.all([
     Floor.find({ archivedAt: null }).sort({ floorNumber: 1 }).lean(),
-    Room.find().select('floorId roomNumber sharingType monthlyRent isActive beds').lean(),
+    Room.find({ archivedAt: null })
+      .select('floorId roomNumber sharingType monthlyRent isActive beds')
+      .lean(),
     ServiceStatus.find({ archivedAt: null }).select('floorId status').lean(),
   ]);
 
@@ -219,7 +221,7 @@ floors.get('/:id/rooms', authGuard, adminOnly, async (c) => {
   const floor = await Floor.findById(id).lean();
   if (!floor) return notFound(c, 'Floor');
 
-  const rooms = await Room.find(safeFilter({ floorId: id }))
+  const rooms = await Room.find(safeFilter({ floorId: id, archivedAt: null }))
     .sort({ roomNumber: 1 })
     .lean();
 
