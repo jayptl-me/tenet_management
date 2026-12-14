@@ -71,7 +71,7 @@ code=$?
 echo "LIFECYCLE:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-bun scripts/audit/check-font-licences.mjs
+bun run check:font-licences
 code=$?
 echo "FONT_LICENCES:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
@@ -99,6 +99,11 @@ if [ "$code" -ne 0 ]; then exit "$code"; fi
 bun run --cwd apps/web test:unit
 code=$?
 echo "WEB_TEST:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+bun run test:audit
+code=$?
+echo "AUDIT_TEST:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
 (

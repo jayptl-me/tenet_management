@@ -29,10 +29,12 @@
  * Environment:
  *   ADMIN_BASE_URL  base url of a running admin app (default http://localhost:3000)
  *   START_ADMIN     1 = start `bun run start` in apps/web when the url is down (default 1)
+ *   ALLOW_SKIP      1 = exit 0 when the environment (build/server/browser) is missing (default 0)
  *   STRICT          1 = a skipped environment or a skipped page is a failure (default 0)
  *
- * Exit codes: 0 = every check passed (skips are printed and counted),
- *              1 = at least one check failed (or a skip under STRICT=1).
+ * Exit codes: 0 = every check passed (or environment skipped with ALLOW_SKIP=1),
+ *              1 = at least one check failed, or environment missing without ALLOW_SKIP=1
+ *                  (or any skip under STRICT=1).
  */
 
 import { spawn } from 'node:child_process';
@@ -50,6 +52,7 @@ const BASE_URL = (
   'http://localhost:3000'
 ).replace(/\/$/, '');
 const START_ADMIN = process.env.START_ADMIN !== '0';
+const ALLOW_SKIP = process.env.ALLOW_SKIP === '1';
 const STRICT = process.env.STRICT === '1';
 
 const VIEWPORT = { width: 1280, height: 800 };
@@ -754,6 +757,8 @@ async function main() {
   console.log(`pages in the width rule: ${PAGE_RULES.length}`);
   console.log('');
 
+  const envSkipExitCode = ALLOW_SKIP && !STRICT ? 0 : 1;
+
   let server = null;
   const status = await probe(BASE_URL);
   if (status === null) {
@@ -764,7 +769,7 @@ async function main() {
         `the admin app is not running at ${BASE_URL} and START_ADMIN=0 - nothing was measured. ` +
           'Start it with `bun --filter "@pg/web" start` (after a build) and run this again.',
       );
-      return STRICT ? 1 : 0;
+      return envSkipExitCode;
     }
     console.log(`the admin app is not running at ${BASE_URL}, starting it...`);
     server = startAdminServer((line) => console.log(line));
@@ -775,7 +780,7 @@ async function main() {
         'the admin app could not be started - build it first with `bun --filter "@pg/web" build`. ' +
           'Nothing was measured.',
       );
-      return STRICT ? 1 : 0;
+      return envSkipExitCode;
     }
     const up = await waitForServer(BASE_URL, 120_000);
     if (!up) {
@@ -785,7 +790,7 @@ async function main() {
         `the admin app did not answer at ${BASE_URL} within 120s - nothing was measured. ` +
           'Check the [admin] log lines above.',
       );
-      return STRICT ? 1 : 0;
+      return envSkipExitCode;
     }
   } else {
     console.log(`the admin app answered at ${BASE_URL} (HTTP ${status})`);
@@ -797,7 +802,7 @@ async function main() {
   } catch (err) {
     skippedEnvironment = true;
     skip('environment', `${err.message} Nothing was measured.`);
-    return STRICT ? 1 : 0;
+    return envSkipExitCode;
   }
 
   const browser = await chromium.launch({ headless: true });
