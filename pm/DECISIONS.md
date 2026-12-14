@@ -1,6 +1,6 @@
 # Decision Register
 
-Gate R / Gate P decisions for this project. Numbering is independent per project (see root `AGENTS.md` Two-Gate Law). ASCII only, no emojis.
+Gate R / Gate P decisions for this project. Numbering is independent per project (Two-Gate Law). ASCII only, no emojis.
 
 Format: `DR-<n>` -- date, decision, options considered, pick, sources.
 
