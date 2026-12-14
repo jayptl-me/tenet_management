@@ -1,8 +1,8 @@
 'use client';
 
 import { formatCurrency } from '@/lib/format';
-import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -17,15 +17,12 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { isForbiddenQueryError } from '@/lib/access';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
+import { useStatusTabCounts } from '@/hooks/useStatusTabCounts';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
@@ -327,8 +324,6 @@ function RoomsContent() {
   const [deleteTarget, setDeleteTarget] = useState<RoomRow | null>(null);
   const [deleteResult, setDeleteResult] = useState<RoomRow | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
   const [reconciling, setReconciling] = useState(false);
   const [reconcileResult, setReconcileResult] = useState<ReconcileReport | null>(null);
   const [reconcileApplied, setReconcileApplied] = useState(false);
@@ -389,27 +384,14 @@ function RoomsContent() {
    * so a tab count is exactly the number of rows the operator gets after
    * clicking it.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<RoomsListBody, Error> => {
-      const params = new URLSearchParams(filterParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('isActive', key);
-      return {
-        queryKey: [...ROOMS_COUNT_KEY, search, floorFilter, sharingFilter, key],
-        queryFn: () => queryJson<RoomsListBody>(`rooms?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
+  const { counts, countErrorMessage } = useStatusTabCounts({
+    keys: COUNT_KEYS,
+    endpoint: 'rooms',
+    queryKeyPrefix: ROOMS_COUNT_KEY,
+    queryKeyDeps: [search, floorFilter, sharingFilter],
+    baseParams: filterParams,
+    paramName: 'isActive',
   });
-
-  const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta?.total ?? null;
-  });
-  const countErrorMessage = countQueries
-    .map((countQuery) => errorMessage(countQuery.error))
-    .find((message) => message.length > 0);
 
   /**
    * The name of the floor in view, so the filter chip names a place and not an
@@ -490,40 +472,18 @@ function RoomsContent() {
     }
   };
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
   /**
    * Streams the filtered rooms list as CSV in one authenticated request.
    */
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    setError('');
-    try {
-      const result = await downloadCsvExport({
-        resource: 'rooms',
-        profile: 'summary',
-        params: filterParams,
-        signal: controller.signal,
-      });
-
-      setWriteResult(formatExportResultMessage(result, 'rooms'));
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        setWriteResult('CSV export cancelled.');
-      } else {
-        setError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+  const { exporting, handleExportCsv, handleCancelExport } = useCsvExport({
+    resource: 'rooms',
+    nounPlural: 'rooms',
+    getParams: () => filterParams,
+    onStart: () => setError(''),
+    onSuccess: (_result, message) => setWriteResult(message),
+    onCancel: (message) => setWriteResult(message),
+    onError: (message) => setError(message),
+  });
 
   const clearAllFilters = () => {
     writeUrl({

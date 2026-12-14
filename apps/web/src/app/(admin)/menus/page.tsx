@@ -1,7 +1,7 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { Suspense, useMemo, useRef, useState } from 'react';
+import { Suspense, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -17,14 +17,9 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { clsx } from 'clsx';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
-import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
 import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
@@ -328,8 +323,6 @@ function MenusContent() {
   // cited and reviewed, and a link that carries a query parameter lands on
   // the same view the sender was looking at.
   const weekState = useUrlState<string>('week', { defaultValue: '' });
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
   const statusState = useUrlState<string>('status', {
     defaultValue: 'all',
     allowed: STATUS_FILTERS,
@@ -494,50 +487,30 @@ function MenusContent() {
       : []),
   ];
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
   /**
    * Streams the menus for the week in view as CSV in one authenticated request.
    */
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    try {
+  const { exporting, handleExportCsv, handleCancelExport } = useCsvExport({
+    resource: 'menus',
+    nounPlural: 'menus',
+    fallbackFilename: `menus-week-${weekStart}.csv`,
+    getParams: () => {
       const exportParams = new URLSearchParams();
       exportParams.set('fromDate', weekStart);
       exportParams.set('toDate', weekEnd);
       if (search) exportParams.set('search', search);
-
-      const result = await downloadCsvExport({
-        resource: 'menus',
-        profile: 'summary',
-        params: exportParams,
-        fallbackFilename: `menus-week-${weekStart}.csv`,
-        signal: controller.signal,
-      });
-
-      const msg = formatExportResultMessage(result, 'menus');
+      return exportParams;
+    },
+    onSuccess: (result, message) => {
       if (result.rowCount === 0 || result.truncated) {
-        toast.info(msg);
+        toast.info(message);
       } else {
-        toast.success(msg);
+        toast.success(message);
       }
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        toast.info('CSV export cancelled.');
-      } else {
-        toast.error((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+    },
+    onCancel: (message) => toast.info(message),
+    onError: (message) => toast.error(message),
+  });
 
   // While the week is on its way the page must not claim the week is empty.
   const nothingPlannedYet =

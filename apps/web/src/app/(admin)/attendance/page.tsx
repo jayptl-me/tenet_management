@@ -1,21 +1,18 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useMemo, useState, Suspense } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CalendarDays, ClipboardCheck, ListChecks, Plus, TriangleAlert, UserX } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson, type ApiQueryError } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
+import { useStatusTabCounts } from '@/hooks/useStatusTabCounts';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -344,8 +341,6 @@ function AttendanceContent() {
   const [reviewNotes, setReviewNotes] = useState('');
   const [reviewSaving, setReviewSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
   const [bulkStatus, setBulkStatus] = useState('present');
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkRunning, setBulkRunning] = useState(false);
@@ -456,27 +451,13 @@ function AttendanceContent() {
    * so a tab count is exactly the number of rows the operator gets after
    * clicking it.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<AttendanceListBody, ApiQueryError> => {
-      const params = new URLSearchParams(ledgerFilters.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key !== '') params.set('status', key);
-      return {
-        queryKey: [...ATTENDANCE_COUNT_KEY, ledgerFilters.toString(), key],
-        queryFn: () => queryJson<AttendanceListBody>(`attendance?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
+  const { counts, countErrorMessage } = useStatusTabCounts({
+    keys: COUNT_KEYS,
+    endpoint: 'attendance',
+    queryKeyPrefix: ATTENDANCE_COUNT_KEY,
+    queryKeyDeps: [ledgerFilters.toString()],
+    baseParams: ledgerFilters,
   });
-
-  const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta.total ?? null;
-  });
-  const countErrorMessage = countQueries
-    .map((countQuery) => errorMessage(countQuery.error))
-    .find((message) => message.length > 0);
 
   /**
    * The records of the day in view, read in full.
@@ -667,43 +648,22 @@ function AttendanceContent() {
     }
   };
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
   /**
    * Streams the filtered attendance records as CSV in one authenticated request.
    */
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    setError('');
-    try {
+  const { exporting, handleExportCsv, handleCancelExport } = useCsvExport({
+    resource: 'attendance',
+    nounPlural: 'records',
+    getParams: () => {
       const exportParams = new URLSearchParams(ledgerFilters.toString());
       if (statusFilter !== '') exportParams.set('status', statusFilter);
-
-      const result = await downloadCsvExport({
-        resource: 'attendance',
-        profile: 'summary',
-        params: exportParams,
-        signal: controller.signal,
-      });
-
-      setWriteResult(formatExportResultMessage(result, 'records'));
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        setWriteResult('CSV export cancelled.');
-      } else {
-        setError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+      return exportParams;
+    },
+    onStart: () => setError(''),
+    onSuccess: (_result, message) => setWriteResult(message),
+    onCancel: (message) => setWriteResult(message),
+    onError: (message) => setError(message),
+  });
 
   /**
    * The bulk mark of the day.

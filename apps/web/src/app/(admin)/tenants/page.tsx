@@ -2,20 +2,17 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { formatCurrency } from '@/lib/format';
-import { useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useMemo, useState, Suspense } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { Plus, Users, Search } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
+import { useStatusTabCounts } from '@/hooks/useStatusTabCounts';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
@@ -304,8 +301,6 @@ function TenantsContent() {
   const [writeResult, setWriteResult] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<TenantRow | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
 
   /**
    * The query parameters of the filtered set.
@@ -351,23 +346,13 @@ function TenantsContent() {
    * so a tab count is exactly the number of rows the operator gets after
    * clicking it.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<TenantsListBody, Error> => {
-      const params = new URLSearchParams(filterParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('isActive', key);
-      return {
-        queryKey: [...TENANTS_COUNT_KEY, search, floorFilter, key],
-        queryFn: () => queryJson<TenantsListBody>(`tenants?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
-  const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta.total ?? null;
+  const { counts } = useStatusTabCounts({
+    keys: COUNT_KEYS,
+    endpoint: 'tenants',
+    queryKeyPrefix: TENANTS_COUNT_KEY,
+    queryKeyDeps: [search, floorFilter],
+    baseParams: filterParams,
+    paramName: 'isActive',
   });
 
   /**
@@ -446,43 +431,22 @@ function TenantsContent() {
     }
   };
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
   /**
    * Streams the filtered residents roster as CSV in one authenticated request.
    */
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    setError('');
-    try {
+  const { exporting, handleExportCsv, handleCancelExport } = useCsvExport({
+    resource: 'tenants',
+    nounPlural: 'residents',
+    getParams: () => {
       const exportParams = new URLSearchParams(filterParams.toString());
       if (statusFilter) exportParams.set('isActive', statusFilter);
-
-      const result = await downloadCsvExport({
-        resource: 'tenants',
-        profile: 'summary',
-        params: exportParams,
-        signal: controller.signal,
-      });
-
-      setWriteResult(formatExportResultMessage(result, 'residents'));
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        setWriteResult('CSV export cancelled.');
-      } else {
-        setError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+      return exportParams;
+    },
+    onStart: () => setError(''),
+    onSuccess: (_result, message) => setWriteResult(message),
+    onCancel: (message) => setWriteResult(message),
+    onError: (message) => setError(message),
+  });
 
   const clearAllFilters = () => {
     writeUrl({ status: null, isActive: null, floorId: null, search: null });

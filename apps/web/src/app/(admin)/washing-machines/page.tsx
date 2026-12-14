@@ -1,8 +1,8 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -18,15 +18,12 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { api } from '@/lib/api';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
+import { useStatusTabCounts } from '@/hooks/useStatusTabCounts';
 import { useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
 import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
@@ -264,8 +261,6 @@ function WashingMachinesContent() {
   const [writeResult, setWriteResult] = useState('');
   const [pending, setPending] = useState<PendingWrite | null>(null);
   const [writing, setWriting] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
 
   /**
    * The parameters of the filtered set.
@@ -307,26 +302,13 @@ function WashingMachinesContent() {
    * They are read from the office for the SAME filtered set the board draws,
    * so a tab count is exactly the number of machines that tab would show.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<MachinesListBody, Error> => {
-      const params = new URLSearchParams(filterParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('status', key);
-      return {
-        queryKey: [...WASHING_MACHINES_COUNT_KEY, floorFilter, key],
-        queryFn: () => queryJson<MachinesListBody>(`washing-machines?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
+  const { counts, countErrorMessage } = useStatusTabCounts({
+    keys: COUNT_KEYS,
+    endpoint: 'washing-machines',
+    queryKeyPrefix: WASHING_MACHINES_COUNT_KEY,
+    queryKeyDeps: [floorFilter],
+    baseParams: filterParams,
   });
-
-  const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta?.total ?? null;
-  });
-  const countErrorMessage =
-    countQueries.map((query) => errorMessage(query.error)).find((message) => message !== '') ?? '';
 
   /**
    * The name of the floor in view, so the filter chip names a place and not an
@@ -419,43 +401,26 @@ function WashingMachinesContent() {
     }
   };
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
   /**
    * Streams the filtered washing machines list as CSV in one authenticated request.
    */
-  const handleExport = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    setError('');
-    try {
+  const {
+    exporting,
+    handleExportCsv: handleExport,
+    handleCancelExport,
+  } = useCsvExport({
+    resource: 'washing-machines',
+    nounPlural: 'machines',
+    getParams: () => {
       const exportParams = new URLSearchParams(filterParams.toString());
       if (statusFilter) exportParams.set('status', statusFilter);
-
-      const result = await downloadCsvExport({
-        resource: 'washing-machines',
-        profile: 'summary',
-        params: exportParams,
-        signal: controller.signal,
-      });
-
-      setWriteResult(formatExportResultMessage(result, 'machines'));
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        setWriteResult('CSV export cancelled.');
-      } else {
-        setError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+      return exportParams;
+    },
+    onStart: () => setError(''),
+    onSuccess: (_result, message) => setWriteResult(message),
+    onCancel: (message) => setWriteResult(message),
+    onError: (message) => setError(message),
+  });
 
   const clearAllFilters = () => {
     writeUrl({ status: null, floorId: null });
