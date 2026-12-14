@@ -10,6 +10,7 @@
     "test": "bun run test:unit",
     "test:unit": "bun --filter '@pg/api' test && bun --filter '@pg/web' test:unit",
     "test:e2e": "bun --filter '@pg/web' test:e2e",
+    "test:e2e:setup": "bun --filter '@pg/web' test:e2e:setup",
     "clean": "bun --filter '*' clean",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
