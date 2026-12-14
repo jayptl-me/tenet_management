@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { REGIONAL_PRESETS } from '@pg/types';
+import {
+  ALL_IDENTITY_DOC_TYPES,
+  getIdentityDocLabel,
+  isValidPhoneNumber,
+  normalizePhoneNumber,
+  REGIONAL_PHONE_TEST_VECTORS,
+  REGIONAL_PRESETS,
+} from '@pg/types';
 import {
   formatCompactCurrency,
   formatCurrency,
@@ -125,5 +132,20 @@ describe('web regional profile store & formatters', () => {
       'bank_transfer',
     );
     expect((payload.paymentRail as { upiEnabled: boolean }).upiEnabled).toBe(false);
+  });
+
+  it('matches all canonical identity doc labels and shared phone test vectors from regional.json', () => {
+    expect(ALL_IDENTITY_DOC_TYPES).toHaveLength(7);
+    for (const docType of ALL_IDENTITY_DOC_TYPES) {
+      expect(getIdentityDocLabel(docType)).not.toContain('_');
+    }
+    expect(getIdentityDocLabel('custom_doc_key')).toBe('custom doc key');
+
+    expect(REGIONAL_PHONE_TEST_VECTORS.length).toBeGreaterThan(0);
+    for (const vector of REGIONAL_PHONE_TEST_VECTORS) {
+      const profile = REGIONAL_PRESETS[vector.preset];
+      expect(normalizePhoneNumber(vector.input, profile)).toBe(vector.expectedNormalized);
+      expect(isValidPhoneNumber(vector.input, profile)).toBe(vector.expectedValid);
+    }
   });
 });
