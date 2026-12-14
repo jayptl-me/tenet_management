@@ -13,7 +13,7 @@ import {
   formatExportResultMessage,
   isExportAbortError,
 } from '@/lib/exportDownload';
-import { parseApiError } from '@/lib/errorParser';
+import { serverMessage } from '@/lib/laundry-error';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
@@ -120,30 +120,6 @@ function formatDay(day: string): string {
     day: '2-digit',
     month: 'short',
   });
-}
-
-/**
- * The office's own words for a refusal.
- *
- * The shared parser maps every 400 to one generic sentence, and the laundry
- * route puts the reason in the message of the response (a date in the past, a
- * full slot time, a duplicate booking). The office has to read the reason, so
- * the message of the body is read first and the shared parser is the fallback.
- */
-async function serverMessage(err: unknown): Promise<string> {
-  if (err && typeof err === 'object' && 'response' in err) {
-    const res = (err as { response?: unknown }).response;
-    if (res instanceof Response) {
-      try {
-        const body = (await res.json()) as { error?: { message?: string } };
-        const message = body?.error?.message;
-        if (typeof message === 'string' && message.trim() !== '') return message;
-      } catch {
-        // The body was not a JSON envelope: the shared parser takes over.
-      }
-    }
-  }
-  return (await parseApiError(err)).message;
 }
 
 /**

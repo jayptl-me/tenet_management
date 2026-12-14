@@ -5,7 +5,7 @@ import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { UserRound, CalendarDays, Package, Info } from 'lucide-react';
 import { api } from '@/lib/api';
-import { parseApiError } from '@/lib/errorParser';
+import { serverMessage } from '@/lib/laundry-error';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { TimePicker } from '@/components/ui/TimePicker';
@@ -39,29 +39,6 @@ type FormData = z.infer<typeof schema>;
  */
 function serverToday(): string {
   return new Date().toISOString().slice(0, 10);
-}
-
-/**
- * The office's own words for a refusal.
- *
- * The shared parser maps every 400 to one generic sentence, and the laundry
- * route puts the reason in the message of the response (a date in the past, a
- * full slot time, a duplicate booking). The office has to read the reason.
- */
-async function serverMessage(err: unknown): Promise<string> {
-  if (err && typeof err === 'object' && 'response' in err) {
-    const res = (err as { response?: unknown }).response;
-    if (res instanceof Response) {
-      try {
-        const body = (await res.json()) as { error?: { message?: string } };
-        const message = body?.error?.message;
-        if (typeof message === 'string' && message.trim() !== '') return message;
-      } catch {
-        // The body was not a JSON envelope: the shared parser takes over.
-      }
-    }
-  }
-  return (await parseApiError(err)).message;
 }
 
 export default function NewLaundrySlotPage() {
