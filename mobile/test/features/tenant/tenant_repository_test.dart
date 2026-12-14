@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:mocktail/mocktail.dart';
@@ -304,6 +305,101 @@ void main() {
       );
 
       await expectLater(repository.markAllNotificationsRead(), completes);
+    });
+  });
+
+  group('TenantRepository KYC Document Upload', () {
+    late List<RequestOptions> capturedUploads;
+
+    setUp(() {
+      capturedUploads = <RequestOptions>[];
+      apiClient.dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (options.path == '/tenants/me/documents') {
+              capturedUploads.add(options);
+              handler.resolve(
+                Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'success': true,
+                    'data': {'url': 'https://cdn.tenet.test/kyc/doc-1.pdf'},
+                  },
+                ),
+              );
+              return;
+            }
+            handler.next(options);
+          },
+        ),
+      );
+    });
+
+    test('uploads PDF bytes with docType and trimmed idNumberMasked', () async {
+      final pdfBytes = <int>[0x25, 0x50, 0x44, 0x46];
+      final url = await repository.uploadKycDocument(
+        bytes: pdfBytes,
+        filename: 'aadhaar.pdf',
+        docType: 'aadhaar',
+        idNumberMasked: '  XXXX-XXXX-4321  ',
+      );
+
+      expect(url, 'https://cdn.tenet.test/kyc/doc-1.pdf');
+      expect(capturedUploads, hasLength(1));
+
+      final formData = capturedUploads.single.data as FormData;
+      expect(formData.files, hasLength(1));
+      final fileEntry = formData.files.single;
+      expect(fileEntry.key, 'file');
+      expect(fileEntry.value.filename, 'aadhaar.pdf');
+      expect(fileEntry.value.length, pdfBytes.length);
+      expect(fileEntry.value.contentType?.mimeType, 'application/pdf');
+
+      final fieldsMap = Map<String, String>.fromEntries(formData.fields);
+      expect(fieldsMap, {
+        'docType': 'aadhaar',
+        'idNumberMasked': 'XXXX-XXXX-4321',
+      });
+      expect(fieldsMap.containsKey('consentGiven'), isFalse);
+    });
+
+    test('uploads image bytes inferring MIME type and omitting blank masked ID',
+        () async {
+      final pngBytes = <int>[0x89, 0x50, 0x4E, 0x47];
+      final url = await repository.uploadKycDocument(
+        bytes: pngBytes,
+        filename: 'avatar.png',
+        docType: 'photo',
+        idNumberMasked: '   ',
+      );
+
+      expect(url, 'https://cdn.tenet.test/kyc/doc-1.pdf');
+      expect(capturedUploads, hasLength(1));
+
+      final formData = capturedUploads.single.data as FormData;
+      final fileEntry = formData.files.single;
+      expect(fileEntry.key, 'file');
+      expect(fileEntry.value.filename, 'avatar.png');
+      expect(fileEntry.value.length, pngBytes.length);
+      expect(fileEntry.value.contentType?.mimeType, 'image/png');
+
+      final fieldsMap = Map<String, String>.fromEntries(formData.fields);
+      expect(fieldsMap, {'docType': 'photo'});
+    });
+
+    test('uses explicit contentType when provided', () async {
+      final imageBytes = <int>[0x52, 0x49, 0x46, 0x46];
+      await repository.uploadKycDocument(
+        bytes: imageBytes,
+        filename: 'id_scan',
+        docType: 'passport',
+        contentType: 'image/webp',
+      );
+
+      expect(capturedUploads, hasLength(1));
+      final formData = capturedUploads.single.data as FormData;
+      expect(formData.files.single.value.contentType?.mimeType, 'image/webp');
     });
   });
 }

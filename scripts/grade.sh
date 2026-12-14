@@ -124,3 +124,11 @@ if [ "$code" -ne 0 ]; then exit "$code"; fi
 code=$?
 echo "FLUTTER_TEST:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
+
+(
+  cd mobile || exit 98
+  flutter build web
+)
+code=$?
+echo "FLUTTER_BUILD_WEB:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi

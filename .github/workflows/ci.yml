@@ -219,3 +219,30 @@ jobs:
       # resident portal unit or widget test fails.
       - name: Test the resident portal
         run: cd mobile && flutter test
+
+  flutter-build-web:
+    # Verifies the resident portal compiles for Flutter Web so dart:io imports
+    # or web-incompatible plugin usage cannot slip past mobile-only checks.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      # Pinned to a stable release, never "latest", and kept on the same version
+      # the build boxes run (3.50.1). It also satisfies the constraints in
+      # mobile/pubspec.lock (flutter >= 3.47.0 for material_ui).
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+      - name: Show the pinned Flutter SDK
+        run: flutter --version
+      - name: Resolve the portal dependencies
+        run: bun run mobile:setup
+      # Same command the developer runs locally. It exits non-zero if Flutter
+      # Web compilation fails.
+      - name: Build the resident portal for web
+        run: cd mobile && flutter build web

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -447,38 +445,54 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     final source = await _chooseSource(allowPdf: allowPdf);
     if (source == null || !mounted) return;
 
-    String? filePath;
+    PlatformFile? pickedPdf;
+    XFile? pickedImage;
     try {
       if (source == _DocSource.pdfFile) {
-        final result = await FilePicker.pickFile(
+        pickedPdf = await FilePicker.pickFile(
           type: FileType.custom,
           allowedExtensions: const ['pdf'],
         );
-        filePath = result?.path;
       } else {
-        final picked = await _picker.pickImage(
+        pickedImage = await _picker.pickImage(
           source: source == _DocSource.camera
               ? ImageSource.camera
               : ImageSource.gallery,
           imageQuality: 80,
           maxWidth: 2048,
         );
-        filePath = picked?.path;
       }
     } catch (_) {
       _showSnack('Could not access the camera, gallery, or files.',
           isError: true);
       return;
     }
-    if (filePath == null || !mounted) return;
+    if ((pickedPdf == null && pickedImage == null) || !mounted) return;
 
+    List<int> bytes;
+    String filename;
+    String? contentType;
     try {
-      if (File(filePath).lengthSync() > 5 * 1024 * 1024) {
-        _showSnack('File is too large. Maximum size is 5 MB.', isError: true);
-        return;
+      if (pickedPdf != null) {
+        bytes = await pickedPdf.readAsBytes();
+        filename =
+            pickedPdf.name.isNotEmpty ? pickedPdf.name : 'document.pdf';
+        contentType = 'application/pdf';
+      } else {
+        final image = pickedImage!;
+        bytes = await image.readAsBytes();
+        filename = image.name.isNotEmpty ? image.name : 'document.jpg';
+        contentType = image.mimeType;
       }
     } catch (_) {
+      if (!mounted) return;
       _showSnack('Could not read the selected file.', isError: true);
+      return;
+    }
+    if (!mounted) return;
+
+    if (bytes.length > 5 * 1024 * 1024) {
+      _showSnack('File is too large. Maximum size is 5 MB.', isError: true);
       return;
     }
 
@@ -491,8 +505,10 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         await ref.read(tenantRepositoryProvider).recordIdentityConsent();
       }
       final url = await ref.read(tenantRepositoryProvider).uploadKycDocument(
-            filePath,
-            finalDocType,
+            bytes: bytes,
+            filename: filename,
+            docType: finalDocType,
+            contentType: contentType,
             idNumberMasked: maskedId,
           );
       if (!mounted) return;

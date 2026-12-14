@@ -29,14 +29,25 @@ flutter run -d ios --dart-define=API_BASE_URL=http://localhost:8000/api/v1
 flutter run -d android --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
 ```
 
+## SDK requirements
+
+- **Dart SDK:** `>=3.13.0 <4.0.0` (declared in `mobile/pubspec.yaml`)
+- **Flutter SDK:** `>=3.47.0` (pinned to `3.50.1` in root `.flutter-version` and CI)
+
 ## Setup
 
 ```bash
 # From monorepo root
 bun run mobile:setup
+bun run mobile:analyze
+bun run mobile:test
+bun run mobile:build:web
 
-# Or
+# Or directly inside mobile/
 cd mobile && flutter pub get
+cd mobile && flutter analyze
+cd mobile && flutter test
+cd mobile && flutter build web
 ```
 
 ### API base URL
@@ -116,7 +127,7 @@ lib/
 
 ## Seed credentials
 
-Use sample tenants/guardians from `bun run seed:sample` (see `docs/CREDENTIALS.md` if present).
+Run `bun run seed:sample` from the monorepo root to create sample tenant and guardian accounts for local development.
 
 ## Notes
 
