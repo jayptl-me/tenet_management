@@ -27,6 +27,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { tenantLabel } from '@/lib/resource-select-presets';
 import { formatMonthLabel, formatCurrency } from '@/lib/format';
+import type { IPaginatedResponse } from '@pg/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -58,12 +59,6 @@ interface GuardianRow {
   isActive: boolean;
   createdAt: string;
   wardDues?: WardDues | null;
-}
-
-interface GuardiansListBody {
-  success: boolean;
-  data: GuardianRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
 /**
@@ -249,7 +244,7 @@ function GuardiansContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchGuardians,
-  } = useApiBodyQuery<GuardiansListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<GuardianRow>>(
     [...GUARDIANS_LIST_KEY, page, perPage, search, wardFilter],
     `guardians?${listParams.toString()}`,
   );

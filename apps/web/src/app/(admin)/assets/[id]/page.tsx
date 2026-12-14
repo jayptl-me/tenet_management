@@ -41,6 +41,7 @@ import {
   formatShortDate,
   isLowStock,
 } from '@/components/ui/AssetVisuals';
+import type { IPaginatedResponse } from '@pg/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -84,12 +85,6 @@ interface AssetRow {
   location?: string;
   floorId?: PopulatedRef | string | null;
   roomId?: PopulatedRef | string | null;
-}
-
-interface AssetsListBody {
-  success: boolean;
-  data: AssetRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
 /** One entry of the write trail of an asset. */
@@ -294,7 +289,7 @@ export default function AssetDetailPage() {
    * hundred assets of the register, narrowed to this room or this floor. The
    * card says so.
    */
-  const { data: registerBody } = useApiBodyQuery<AssetsListBody>(
+  const { data: registerBody } = useApiBodyQuery<IPaginatedResponse<AssetRow>>(
     ['assets', id, 'register'],
     `assets?limit=${REGISTER_PAGE_SIZE}`,
     { enabled: Boolean(id) },

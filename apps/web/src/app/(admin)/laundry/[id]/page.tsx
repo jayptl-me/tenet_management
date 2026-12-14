@@ -34,7 +34,7 @@ import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { ContentFrame } from '@/components/ui/ContentFrame';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
-import type { INotification } from '@pg/types';
+import type { INotification, IPaginatedResponse } from '@pg/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -61,18 +61,6 @@ interface LaundrySlotDetail {
   status: string;
   notes?: string;
   createdAt: string;
-}
-
-interface LaundryListBody {
-  success: boolean;
-  data: LaundrySlotDetail[];
-  meta: { total: number; totalPages?: number };
-}
-
-interface NotificationBody {
-  success: boolean;
-  data: INotification[];
-  meta: { total: number };
 }
 
 /** One entry of the write trail of a slot. */
@@ -247,7 +235,7 @@ export default function LaundryDetailPage() {
    * The office has no filter for a slot time, so the day is read and the
    * time is picked from it. The office serves at most 100 rows in one page.
    */
-  const { data: dayBody } = useApiBodyQuery<LaundryListBody>(
+  const { data: dayBody } = useApiBodyQuery<IPaginatedResponse<LaundrySlotDetail>>(
     LAUNDRY_DAY_KEY(slotDay),
     `laundry-slots?slotDate=${slotDay}&limit=${MAX_PAGE_SIZE}`,
     { enabled: Boolean(slotDay) },
@@ -261,7 +249,7 @@ export default function LaundryDetailPage() {
    * (apps/api/src/routes/laundry.ts:437-442). The office lists the newest
    * hundred service updates, so a confirmation older than that is not here.
    */
-  const { data: toldBody } = useApiBodyQuery<NotificationBody>(
+  const { data: toldBody } = useApiBodyQuery<IPaginatedResponse<INotification>>(
     LAUNDRY_TOLD_KEY(id),
     'notifications?type=service_update&limit=100',
     { enabled: Boolean(id) },

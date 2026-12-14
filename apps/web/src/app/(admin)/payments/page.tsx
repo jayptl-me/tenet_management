@@ -58,6 +58,7 @@ import {
   invoiceIdOf,
   type PopulatedTenantRef,
 } from '@/lib/api-shapes';
+import type { IPaginatedResponse } from '@pg/types';
 
 interface PaymentRow {
   _id: string;
@@ -142,12 +143,6 @@ function roomIdOf(tenant: PopulatedTenantRef | string | null | undefined): strin
   const room = tenant.roomId ?? tenant.room;
   if (!room) return '';
   return String(room._id ?? room.id ?? '');
-}
-
-interface PaymentsListBody {
-  success: boolean;
-  data: PaymentRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
 /** The filters the ledger reads, in one place, so every read sends the same set. */
@@ -302,7 +297,7 @@ function PaymentsContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchPayments,
-  } = useApiBodyQuery<PaymentsListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<PaymentRow>>(
     PAYMENTS_LIST_KEY(page, perPage, filters, statusFilter),
     `payments?${listParams.toString()}`,
   );
@@ -320,14 +315,14 @@ function PaymentsContent() {
    * disagrees with the rows is a number nobody trusts.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<PaymentsListBody, Error> => {
+    queries: COUNT_KEYS.map((key): UseQueryOptions<IPaginatedResponse<PaymentRow>, Error> => {
       const params = filterParams(filters);
       params.set('page', '1');
       params.set('limit', '1');
       if (key) params.set('status', key);
       return {
         queryKey: [...PAYMENTS_PREFIX, 'count', scope, key],
-        queryFn: () => queryJson<PaymentsListBody>(`payments?${params.toString()}`),
+        queryFn: () => queryJson<IPaginatedResponse<PaymentRow>>(`payments?${params.toString()}`),
         staleTime: 15_000,
       };
     }),

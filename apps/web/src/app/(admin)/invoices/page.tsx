@@ -50,6 +50,7 @@ import type { DataTableColumn } from '@/components/ui/DataTable';
 import { tenantLabel } from '@/lib/resource-select-presets';
 import { useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
+import type { IPaginatedResponse } from '@pg/types';
 
 interface InvoiceRow {
   _id: string;
@@ -168,12 +169,6 @@ function fmtCompact(n: number): string {
   return formatCompactCurrency(n);
 }
 
-interface InvoicesListBody {
-  success: boolean;
-  data: InvoiceRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
-}
-
 const INVOICES_PREFIX = ['invoices'] as const;
 const INVOICES_AGING_KEY = ['invoices', 'aging'] as const;
 const PAYMENTS_SUMMARY_PREFIX = ['payments', 'summary'] as const;
@@ -289,7 +284,7 @@ function InvoicesContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchInvoices,
-  } = useApiBodyQuery<InvoicesListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<InvoiceRow>>(
     INVOICES_LIST_KEY(page, perPage, filters),
     `invoices?${listParams.toString()}`,
   );
@@ -307,13 +302,13 @@ function InvoicesContent() {
    * that disagrees with the rows is a number nobody trusts.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<InvoicesListBody, Error> => {
+    queries: COUNT_KEYS.map((key): UseQueryOptions<IPaginatedResponse<InvoiceRow>, Error> => {
       const params = filterParams({ ...filters, status: key });
       params.set('page', '1');
       params.set('limit', '1');
       return {
         queryKey: [...INVOICES_PREFIX, 'count', scope, key],
-        queryFn: () => queryJson<InvoicesListBody>(`invoices?${params.toString()}`),
+        queryFn: () => queryJson<IPaginatedResponse<InvoiceRow>>(`invoices?${params.toString()}`),
         staleTime: 15_000,
       };
     }),

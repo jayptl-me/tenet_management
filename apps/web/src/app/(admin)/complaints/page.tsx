@@ -58,6 +58,7 @@ import {
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { QuickResolveModal, type QuickResolveTarget } from '@/components/admin/QuickResolveModal';
 import { toast } from '@/components/ui/Toast';
+import type { IPaginatedResponse } from '@pg/types';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -90,12 +91,6 @@ const COMPLAINTS_STATS_KEY = ['complaints', 'stats'] as const;
 // Stable empty fallback: `?? []` would allocate a fresh array on every render
 // while the query is pending, breaking referential stability for useMemo deps.
 const EMPTY_COMPLAINTS: ComplaintRow[] = [];
-
-interface ComplaintsListBody {
-  success: boolean;
-  data: ComplaintRow[];
-  meta: { total: number };
-}
 
 const KANBAN_STATUSES = ['open', 'in_progress', 'resolved', 'dismissed'] as const;
 
@@ -346,7 +341,7 @@ function ComplaintsContent() {
     'complaints/stats',
   );
 
-  const tableQuery = useApiBodyQuery<ComplaintsListBody>(
+  const tableQuery = useApiBodyQuery<IPaginatedResponse<ComplaintRow>>(
     [
       ...COMPLAINTS_KEY,
       'table',
@@ -373,7 +368,7 @@ function ComplaintsContent() {
     toDate,
   ] as const;
 
-  const kanbanQuery = useApiBodyQuery<ComplaintsListBody>(
+  const kanbanQuery = useApiBodyQuery<IPaginatedResponse<ComplaintRow>>(
     kanbanKey,
     `complaints?${kanbanParams.toString()}`,
     { enabled: viewMode === 'kanban' },
@@ -549,7 +544,7 @@ function ComplaintsContent() {
     if (!complaint || complaint.status === newStatus) return;
 
     // Optimistic column move on the kanban cache; reverted if the PUT fails.
-    queryClient.setQueryData<ComplaintsListBody>(kanbanKey, (old) =>
+    queryClient.setQueryData<IPaginatedResponse<ComplaintRow>>(kanbanKey, (old) =>
       old
         ? {
             ...old,
@@ -569,7 +564,7 @@ function ComplaintsContent() {
       // shows the status the office actually stored.
       void queryClient.invalidateQueries({ queryKey: COMPLAINTS_KEY });
     } catch {
-      queryClient.setQueryData<ComplaintsListBody>(kanbanKey, (old) =>
+      queryClient.setQueryData<IPaginatedResponse<ComplaintRow>>(kanbanKey, (old) =>
         old
           ? {
               ...old,

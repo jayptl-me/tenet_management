@@ -34,6 +34,7 @@ import { StatusTabs } from '@/components/ui/StatusTabs';
 import { TableActions } from '@/components/ui/TableActions';
 import { Textarea } from '@/components/ui/Textarea';
 import { tenantLabel } from '@/lib/resource-select-presets';
+import type { IPaginatedResponse } from '@pg/types';
 
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -65,12 +66,6 @@ interface LeaveRow {
   approvedByName?: string | null;
   approvedAt?: string | null;
   createdAt?: string;
-}
-
-interface LeavesListBody {
-  success: boolean;
-  data: LeaveRow[];
-  meta?: { total: number; page: number; limit: number; totalPages: number };
 }
 
 // ── Vocabulary ────────────────────────────────────────────────────────────────
@@ -468,7 +463,7 @@ function LeavesContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchLeaves,
-  } = useApiBodyQuery<LeavesListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<LeaveRow>>(
     [
       ...LEAVES_KEY,
       'list',
@@ -504,7 +499,7 @@ function LeavesContent() {
     isPending: isPendingLoading,
     error: pendingError,
     refetch: refetchPendingLeaves,
-  } = useApiBodyQuery<LeavesListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<LeaveRow>>(
     [...LEAVES_KEY, 'pending-set', search, tenantFilter, fromDate, toDate],
     `leaves?${pendingParams.toString()}`,
   );
@@ -518,14 +513,14 @@ function LeavesContent() {
    * the office gets after clicking it.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<LeavesListBody, Error> => {
+    queries: COUNT_KEYS.map((key): UseQueryOptions<IPaginatedResponse<LeaveRow>, Error> => {
       const params = new URLSearchParams(baseParams.toString());
       params.set('page', '1');
       params.set('limit', '1');
       if (key !== 'all') params.set('status', key);
       return {
         queryKey: [...LEAVES_KEY, 'count', search, tenantFilter, fromDate, toDate, key],
-        queryFn: () => queryJson<LeavesListBody>(`leaves?${params.toString()}`),
+        queryFn: () => queryJson<IPaginatedResponse<LeaveRow>>(`leaves?${params.toString()}`),
         staleTime: 15_000,
       };
     }),

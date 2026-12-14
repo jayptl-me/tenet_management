@@ -37,6 +37,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusStepper } from '@/components/ui/StatusStepper';
 import { Textarea } from '@/components/ui/Textarea';
 import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
+import type { IPaginatedResponse } from '@pg/types';
 
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -93,12 +94,6 @@ interface NotificationRow {
   createdAt?: string;
   unreadBy?: string[];
   recipientUserIds?: string[];
-}
-
-interface NotificationsBody {
-  success: boolean;
-  data: NotificationRow[];
-  meta?: { total: number; page: number; limit: number; totalPages: number };
 }
 
 interface AuditEntry {
@@ -306,7 +301,7 @@ export default function LeaveDetailPage() {
    * notification the office holds, so the office can see whether the resident
    * was told at all.
    */
-  const { data: notifications } = useApiBodyQuery<NotificationsBody>(
+  const { data: notifications } = useApiBodyQuery<IPaginatedResponse<NotificationRow>>(
     ['leaves', 'notifications', id],
     `notifications?type=service_update&limit=${NOTIFICATION_LIMIT}`,
     { enabled: !!id && !isPending },

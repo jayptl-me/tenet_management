@@ -40,7 +40,11 @@ import {
   type AttendanceDayMap,
 } from '@/components/ui/AttendanceMonthCalendar';
 import { AttendanceRangeFilter } from '@/components/ui/AttendanceRangeFilter';
-import type { IAttendanceSummaryResponse, IAttendanceTodayResponse } from '@pg/types';
+import type {
+  IAttendanceSummaryResponse,
+  IAttendanceTodayResponse,
+  IPaginatedResponse,
+} from '@pg/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of an API response, never invented:
@@ -93,12 +97,6 @@ type ResidentRow = {
   bedId?: string | null;
   isActive?: boolean;
 };
-
-interface AttendanceListBody {
-  success: boolean;
-  data: AttendanceRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
-}
 
 // ── Vocabulary ─────────────────────────────────────────────────────────
 
@@ -428,7 +426,7 @@ function AttendanceContent() {
     isPending: listLoading,
     error: listError,
     refetch: refetchAttendance,
-  } = useApiBodyQuery<AttendanceListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<AttendanceRow>>(
     [
       ...ATTENDANCE_LIST_KEY,
       page,
@@ -457,17 +455,20 @@ function AttendanceContent() {
    * clicking it.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<AttendanceListBody, ApiQueryError> => {
-      const params = new URLSearchParams(ledgerFilters.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key !== '') params.set('status', key);
-      return {
-        queryKey: [...ATTENDANCE_COUNT_KEY, ledgerFilters.toString(), key],
-        queryFn: () => queryJson<AttendanceListBody>(`attendance?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
+    queries: COUNT_KEYS.map(
+      (key): UseQueryOptions<IPaginatedResponse<AttendanceRow>, ApiQueryError> => {
+        const params = new URLSearchParams(ledgerFilters.toString());
+        params.set('page', '1');
+        params.set('limit', '1');
+        if (key !== '') params.set('status', key);
+        return {
+          queryKey: [...ATTENDANCE_COUNT_KEY, ledgerFilters.toString(), key],
+          queryFn: () =>
+            queryJson<IPaginatedResponse<AttendanceRow>>(`attendance?${params.toString()}`),
+          staleTime: 15_000,
+        };
+      },
+    ),
   });
 
   const counts: Record<string, number | null> = {};

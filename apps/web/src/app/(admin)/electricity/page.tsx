@@ -30,6 +30,7 @@ import { StatusTabs } from '@/components/ui/StatusTabs';
 import { TableActions } from '@/components/ui/TableActions';
 import { clsx } from 'clsx';
 import { formatMonthLabel, formatCurrency } from '@/lib/format';
+import type { IPaginatedResponse } from '@pg/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -80,12 +81,6 @@ interface LinkedInvoice {
   totalAmount: number;
   status: string;
   dueDate?: string;
-}
-
-interface ElectricityListBody {
-  success: boolean;
-  data: ElectricityBillRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
 // ── Vocabulary ─────────────────────────────────────────────────────────
@@ -332,7 +327,7 @@ function ElectricityContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchElectricityBills,
-  } = useApiBodyQuery<ElectricityListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<ElectricityBillRow>>(
     [...ELECTRICITY_PREFIX, 'list', page, perPage, statusFilter, monthFilter],
     `electricity?${listParams.toString()}`,
   );
@@ -349,18 +344,21 @@ function ElectricityContent() {
    * count nobody trusts.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<ElectricityListBody, Error> => {
-      const params = new URLSearchParams();
-      if (key) params.set('status', key);
-      if (monthFilter) params.set('month', monthFilter);
-      params.set('page', '1');
-      params.set('limit', '1');
-      return {
-        queryKey: [...ELECTRICITY_PREFIX, 'count', statusFilter, monthFilter, key],
-        queryFn: () => queryJson<ElectricityListBody>(`electricity?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
+    queries: COUNT_KEYS.map(
+      (key): UseQueryOptions<IPaginatedResponse<ElectricityBillRow>, Error> => {
+        const params = new URLSearchParams();
+        if (key) params.set('status', key);
+        if (monthFilter) params.set('month', monthFilter);
+        params.set('page', '1');
+        params.set('limit', '1');
+        return {
+          queryKey: [...ELECTRICITY_PREFIX, 'count', statusFilter, monthFilter, key],
+          queryFn: () =>
+            queryJson<IPaginatedResponse<ElectricityBillRow>>(`electricity?${params.toString()}`),
+          staleTime: 15_000,
+        };
+      },
+    ),
   });
 
   const counts: Record<string, number | null> = {};
