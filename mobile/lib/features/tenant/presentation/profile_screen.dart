@@ -5,12 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/regional_profile.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/phone_dialer.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/change_password_card.dart';
+import '../../shared/widgets/portal_info_widgets.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/tenant_repository.dart' show IdentityConsentState;
 import 'home_screen.dart';
@@ -177,17 +178,6 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         );
       }
     });
-  }
-
-  Future<void> _callNumber(String phone) async {
-    final uri = Uri(scheme: 'tel', path: phone);
-    try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri);
-      }
-    } catch (_) {
-      // Silent: tel links unsupported on this platform (e.g. desktop web).
-    }
   }
 
   // ── KYC document upload ──────────────────────────────────
@@ -575,7 +565,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionTitle(context, 'Change password'),
+        const PortalSectionTitle('Change password'),
         const ChangePasswordCard(),
       ],
     );
@@ -679,7 +669,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         const SizedBox(height: 16),
 
         // ── Contact ────────────────────────────────────────
-        _sectionTitle(context, 'Contact information'),
+        const PortalSectionTitle('Contact information'),
         Card(
           child: Column(
             children: [
@@ -726,24 +716,41 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         const SizedBox(height: 16),
 
         // ── Room & Rent ────────────────────────────────────
-        _sectionTitle(context, 'Room & Rent'),
+        const PortalSectionTitle('Room & Rent'),
         Card(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _infoRow(
-                  context, 'Room', room?['roomNumber']?.toString() ?? '--'),
+              PortalKeyValueRow.tile(
+                label: 'Room',
+                value: room?['roomNumber']?.toString() ?? '--',
+              ),
               if (floor != null && floor['label'] != null)
-                _infoRow(context, 'Floor', floor['label'].toString()),
-              _infoRow(context, 'Bed', p['bedId']?.toString() ?? '--'),
-              _infoRow(context, 'Monthly rent',
-                  formatMoney(p['monthlyRent'] as num?)),
-              _infoRow(context, 'Deposit paid',
-                  formatMoney(p['depositPaid'] as num?)),
-              _infoRow(context, 'Move-in date', formatDate(p['moveInDate'])),
+                PortalKeyValueRow.tile(
+                  label: 'Floor',
+                  value: floor['label'].toString(),
+                ),
+              PortalKeyValueRow.tile(
+                label: 'Bed',
+                value: p['bedId']?.toString() ?? '--',
+              ),
+              PortalKeyValueRow.tile(
+                label: 'Monthly rent',
+                value: formatMoney(p['monthlyRent'] as num?),
+              ),
+              PortalKeyValueRow.tile(
+                label: 'Deposit paid',
+                value: formatMoney(p['depositPaid'] as num?),
+              ),
+              PortalKeyValueRow.tile(
+                label: 'Move-in date',
+                value: formatDate(p['moveInDate']),
+              ),
               if (p['moveOutDate'] != null)
-                _infoRow(
-                    context, 'Move-out date', formatDate(p['moveOutDate'])),
+                PortalKeyValueRow.tile(
+                  label: 'Move-out date',
+                  value: formatDate(p['moveOutDate']),
+                ),
               if (room != null) ...[
                 const Divider(height: 1),
                 Padding(
@@ -762,7 +769,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         const SizedBox(height: 16),
 
         // ── Emergency contact ──────────────────────────────
-        _sectionTitle(context, 'Emergency contact'),
+        const PortalSectionTitle('Emergency contact'),
         Card(
           child: Column(
             children: [
@@ -817,7 +824,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                         tooltip: 'Call',
                         icon: const Icon(Icons.call_outlined, size: 20),
                         onPressed: emergencyPhone.isNotEmpty
-                            ? () => _callNumber(emergencyPhone)
+                            ? () => launchPhoneDialer(emergencyPhone)
                             : null,
                       ),
                       IconButton(
@@ -851,7 +858,7 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         const SizedBox(height: 16),
 
         // ── KYC & verification ─────────────────────────────
-        _sectionTitle(context, 'KYC & Verification'),
+        const PortalSectionTitle('KYC & Verification'),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -1020,19 +1027,6 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     );
   }
 
-  Widget _sectionTitle(BuildContext context, String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        title,
-        style: Theme.of(context)
-            .textTheme
-            .titleMedium
-            ?.copyWith(fontWeight: FontWeight.w800),
-      ),
-    );
-  }
-
   String _personLabel(String value) {
     if (value.trim().isEmpty || value == '--') return '--';
     return value
@@ -1050,22 +1044,6 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
         fontSize: 12,
         color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
-    );
-  }
-
-  Widget _infoRow(BuildContext context, String label, String value) {
-    return ListTile(
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-      title: Text(
-        label,
-        style: TextStyle(
-          fontSize: 13,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
-      trailing:
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
     );
   }
 }

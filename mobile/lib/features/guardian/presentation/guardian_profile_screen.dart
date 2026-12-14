@@ -5,6 +5,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/change_password_card.dart';
+import '../../shared/widgets/portal_info_widgets.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'guardian_sign_out.dart';
 import 'ward_screen.dart';
@@ -155,17 +156,31 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
                             ],
                           ),
                           const Divider(height: 24),
-                          _infoRow(
-                            'Relationship',
-                            relation.isNotEmpty
+                          PortalKeyValueRow(
+                            label: 'Relationship',
+                            value: relation.isNotEmpty
                                 ? relation[0].toUpperCase() +
                                     relation.substring(1)
                                 : 'Guardian',
+                            labelFontSize: 13,
+                            valueFontSize: 13,
+                            flexibleValue: false,
                           ),
                           if (guardianPhone.isNotEmpty)
-                            _infoRow('Phone', guardianPhone),
-                          _infoRow(
-                              'Linked ward', '$tenantName (Room $roomNumber)'),
+                            PortalKeyValueRow(
+                              label: 'Phone',
+                              value: guardianPhone,
+                              labelFontSize: 13,
+                              valueFontSize: 13,
+                              flexibleValue: false,
+                            ),
+                          PortalKeyValueRow(
+                            label: 'Linked ward',
+                            value: '$tenantName (Room $roomNumber)',
+                            labelFontSize: 13,
+                            valueFontSize: 13,
+                            flexibleValue: false,
+                          ),
                         ],
                       ),
                     ),
@@ -173,7 +188,7 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
                   const SizedBox(height: 16),
 
                   // Change Password Section
-                  _sectionTitle(context, 'Change password'),
+                  const PortalSectionTitle('Change password', small: true),
                   const ChangePasswordCard(),
                   const SizedBox(height: 24),
 
@@ -188,44 +203,6 @@ class _GuardianProfileScreenState extends ConsumerState<GuardianProfileScreen> {
                   ),
                 ],
               ),
-      ),
-    );
-  }
-
-  Widget _infoRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          Text(
-            value,
-            style: const TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 13,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _sectionTitle(BuildContext context, String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
       ),
     );
   }
