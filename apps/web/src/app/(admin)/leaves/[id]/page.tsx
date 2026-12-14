@@ -25,7 +25,9 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import type { AuditEntry } from '@/lib/auditResourceLinks';
 import { parseApiError } from '@/lib/errorParser';
+import { fromOf, inclusiveDays, toOf } from '@/lib/leave-dates';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { Button } from '@/components/ui/Button';
@@ -101,16 +103,6 @@ interface NotificationsBody {
   meta?: { total: number; page: number; limit: number; totalPages: number };
 }
 
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { _id?: string; name?: string; role?: string } | null;
-}
-
 interface TenantRow {
   _id: string;
   monthlyRent?: number;
@@ -127,27 +119,6 @@ const ATTENDANCE_LIMIT = 100;
 
 /** The service updates the office lists for the notification panel. */
 const NOTIFICATION_LIMIT = 100;
-
-/** The first day of the window. */
-function fromOf(leave: LeaveDetail): string {
-  return leave.fromDate ?? leave.startDate ?? '';
-}
-
-/** The last day of the window. */
-function toOf(leave: LeaveDetail): string {
-  return leave.toDate ?? leave.endDate ?? '';
-}
-
-/**
- * The days of the window, counted the way the office counts them: the first
- * day and the last day are both inside the window (leaves.ts:17-26).
- */
-function inclusiveDays(from: string, to: string): number {
-  const start = new Date(`${from}T00:00:00.000Z`);
-  const end = new Date(`${to}T00:00:00.000Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return 0;
-  return Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
-}
 
 /** Every day of the window, as the calendar strings the office stores. */
 function eachDateInclusive(from: string, to: string): string[] {

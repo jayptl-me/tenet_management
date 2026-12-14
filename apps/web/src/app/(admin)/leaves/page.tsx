@@ -13,6 +13,7 @@ import {
   isExportAbortError,
 } from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
+import { fromOf, inclusiveDays, toOf } from '@/lib/leave-dates';
 import { errorMessage, queryJson } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
@@ -110,27 +111,6 @@ const EMPTY_LEAVES: LeaveRow[] = [];
 const LEAVES_KEY = ['leaves'] as const;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-/** The first day of the window. */
-function fromOf(row: LeaveRow): string {
-  return row.fromDate ?? row.startDate ?? '';
-}
-
-/** The last day of the window. */
-function toOf(row: LeaveRow): string {
-  return row.toDate ?? row.endDate ?? '';
-}
-
-/**
- * The days of the window, counted the way the office counts them: the first
- * day and the last day are both inside the window (leaves.ts:17-26).
- */
-function inclusiveDays(from: string, to: string): number {
-  const start = new Date(`${from}T00:00:00.000Z`);
-  const end = new Date(`${to}T00:00:00.000Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return 0;
-  return Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
-}
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return '-';

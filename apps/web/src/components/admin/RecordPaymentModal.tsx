@@ -7,6 +7,7 @@ import { Wallet, Smartphone, Landmark, CircleDollarSign } from 'lucide-react';
 import { toast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { TENANT_DUES_KEY } from '@/lib/query-keys';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -59,7 +60,6 @@ const METHODS = [
  */
 const INVOICES_PREFIX = ['invoices'] as const;
 const PAYMENTS_SUMMARY_PREFIX = ['payments', 'summary'] as const;
-const TENANT_DUES_KEY = (tenantId: string) => ['tenants', tenantId, 'dues'] as const;
 
 function fmtMoney(n: number | null | undefined): string {
   if (n == null) return formatCurrency(0);

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
+import { TENANT_DUES_KEY } from '@/lib/query-keys';
 import { toast } from '@/components/ui/Toast';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
@@ -96,8 +97,6 @@ interface ElectricityShareInfo {
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const TENANT_KEY = (tenantId: string) => ['tenants', tenantId] as const;
-
-const TENANT_DUES_KEY = (tenantId: string) => ['tenants', tenantId, 'dues'] as const;
 
 const INVOICES_PREFIX = ['invoices'] as const;
 

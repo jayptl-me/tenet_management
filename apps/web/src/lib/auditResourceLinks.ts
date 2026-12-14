@@ -1,3 +1,14 @@
+/** One entry of an admin resource's write trail. */
+export interface AuditEntry {
+  _id: string;
+  action: string;
+  resource?: string;
+  resourceId?: string;
+  details?: Record<string, unknown>;
+  timestamp?: string;
+  userId?: { _id?: string; name?: string; role?: string } | null;
+}
+
 const OBJECT_ID_REGEX = /^[a-f\d]{24}$/i;
 
 /** Returns true when a value is a 24-character hexadecimal MongoDB ObjectId. */

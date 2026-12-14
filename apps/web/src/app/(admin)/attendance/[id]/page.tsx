@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
+import type { AuditEntry } from '@/lib/auditResourceLinks';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson, type ApiQueryError } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -93,14 +94,6 @@ interface TenantRow {
   isActive?: boolean;
   moveInDate?: string | null;
   moveOutDate?: string | null;
-}
-
-interface AuditEntry {
-  _id: string;
-  action: string;
-  userId?: { name?: string } | null;
-  timestamp?: string;
-  details?: Record<string, unknown>;
 }
 
 // ── Constants ──────────────────────────────────────────────────────────
