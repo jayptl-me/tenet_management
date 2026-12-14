@@ -21,6 +21,7 @@ import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { floorLabel } from '@/lib/resource-select-presets';
 import type { AmenityDefinition } from '@pg/types';
+import type { ProvisionedRow } from '../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -57,12 +58,6 @@ const DEFAULT_SERVICE_TYPES = [
 ];
 
 /** One row of the office's answer to a bulk provisioning run. */
-interface ProvisionedRow {
-  floor: string;
-  outcome: string;
-  kind: 'created' | 'exists' | 'refused';
-}
-
 function NewServiceForm() {
   const router = useRouter();
   const queryClient = useQueryClient();

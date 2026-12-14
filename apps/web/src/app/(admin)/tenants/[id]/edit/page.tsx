@@ -32,6 +32,7 @@ import { FormPage } from '@/components/ui/FormPage';
 import { FormCard } from '@/components/ui/FormCard';
 import { FormActions } from '@/components/ui/FormActions';
 import { FormSection, FormGrid } from '@/components/ui/FormSection';
+import type { RoomOption } from '../../types';
 
 const RELATION_OPTIONS = [
   { value: '', label: 'Select relation' },
@@ -92,15 +93,6 @@ const schema = z.object({
 });
 
 type FormData = z.infer<typeof schema>;
-
-interface RoomOption {
-  _id: string;
-  roomNumber: string;
-  sharingType: number;
-  monthlyRent: number;
-  floor?: { label: string; floorNumber?: number };
-  beds?: Array<{ bedId: string; isOccupied: boolean; tenantId?: string | null }>;
-}
 
 /** The resident record the office holds, read by the edit page. */
 interface TenantRecord {

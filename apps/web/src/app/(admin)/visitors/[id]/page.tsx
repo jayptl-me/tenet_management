@@ -36,6 +36,7 @@ import { VisitorLifecycleActions } from '@/components/ui/VisitorLifecycleActions
 import { StatusStepper } from '@/components/ui/StatusStepper';
 import { VisitorGatePassCard, visitorPassCode } from '@/components/ui/VisitorGatePassCard';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
+import type { GateWriteResult } from '../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -75,16 +76,6 @@ interface AuditEntry {
 }
 
 /** The answer of a gate write: the record the office returns after the write. */
-interface GateWriteResult {
-  success: boolean;
-  data?: {
-    _id?: string;
-    status?: string;
-    actualArrival?: string;
-    actualDeparture?: string;
-  };
-}
-
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function formatDateTime(dateStr: string | null | undefined): string {

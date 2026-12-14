@@ -21,24 +21,12 @@ import { FormSection, FormGrid } from '@/components/ui/FormSection';
 import { Input } from '@/components/ui/Input';
 import { surfaceNestedClass } from '@/lib/field-styles';
 import type { IMenuItem } from '@pg/types';
+import type { MenuDayRecord } from '../../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /menus/:id    apps/api/src/routes/menus.ts:169-177
 //   PUT /menus/:id    apps/api/src/routes/menus.ts:180-244
-
-interface MenuDayRecord {
-  _id: string;
-  date: string;
-  meals: {
-    breakfast?: IMenuItem[];
-    lunch?: IMenuItem[];
-    snacks?: IMenuItem[];
-    dinner?: IMenuItem[];
-  };
-  /** Derived by the office: the date is today or later (menus.ts:33-41). */
-  isActive: boolean;
-}
 
 // ── Schema ─────────────────────────────────────────────────────────────
 

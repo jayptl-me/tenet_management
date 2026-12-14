@@ -29,6 +29,7 @@ import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { TextSkeleton } from '@/components/ui/Skeleton';
 import { Timeline } from '@/components/ui/Timeline';
+import type { MachineDetail } from '../types';
 
 // -- Shapes -------------------------------------------------------------
 // Every field below is read out of the API response, never invented:
@@ -36,24 +37,6 @@ import { Timeline } from '@/components/ui/Timeline';
 //   GET /audit-logs                 apps/api/src/routes/audit.ts:13-52
 //   POST /washing-machines/:id/release  apps/api/src/routes/washingMachines.ts:437-489
 //   PUT  /washing-machines/:id      apps/api/src/routes/washingMachines.ts:273-327
-
-interface MachineDetail {
-  _id: string;
-  machineNumber: number;
-  label: string;
-  status: string;
-  floorId?: string;
-  floorLabel?: string;
-  floorNumber?: number;
-  currentUserId?: string | null;
-  currentUser?: { id?: string; name?: string; room?: string } | null;
-  claimedAt?: string | null;
-  timerDuration?: number;
-  timerEndsAt?: string | null;
-  lastUsedAt?: string | null;
-  notes?: string;
-  createdAt?: string;
-}
 
 /** One entry of the audit trail of this machine. */
 interface AuditEvent {

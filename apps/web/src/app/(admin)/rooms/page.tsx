@@ -47,19 +47,13 @@ import { BedOccupancyGrid, type RoomGridItem } from '@/components/ui/BedOccupanc
 import { floorLabel } from '@/lib/resource-select-presets';
 import type { IPaginatedResponse } from '@pg/types';
 import type { FloorRow, RoomsStats } from '@/lib/api-shapes';
+import type { RoomBed } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /rooms              apps/api/src/routes/rooms.ts:214-335
 //   GET /rooms/reconcile    apps/api/src/routes/rooms.ts:339-365
 //   DELETE /rooms/:id       apps/api/src/routes/rooms.ts:651-693
-
-interface RoomBed {
-  bedId: string;
-  isOccupied: boolean;
-  tenantId?: string | null;
-  tenantName?: string | null;
-}
 
 interface RoomRow {
   _id: string;

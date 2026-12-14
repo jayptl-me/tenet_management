@@ -39,6 +39,7 @@ import { PageNotes } from '@/components/ui/PageNotes';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import type { IPaginatedResponse, IMenuItem } from '@pg/types';
+import type { MenuDayRecord } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -49,20 +50,6 @@ import type { IPaginatedResponse, IMenuItem } from '@pg/types';
 
 /** One dish of one slot. */
 /** One day of the plan, as the office sends it. */
-interface MenuDayRecord {
-  _id: string;
-  date: string;
-  meals: {
-    breakfast?: IMenuItem[];
-    lunch?: IMenuItem[];
-    snacks?: IMenuItem[];
-    dinner?: IMenuItem[];
-  };
-  /** Derived by the office: the date is today or later (menus.ts:33-41). */
-  isActive: boolean;
-  createdAt?: string;
-}
-
 interface AttendanceTodayBody {
   success: boolean;
   data: { date: string };
