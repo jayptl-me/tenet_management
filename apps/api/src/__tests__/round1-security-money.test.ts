@@ -185,9 +185,10 @@ describe('round one resident data isolation', () => {
     expect(
       (await req('GET', `/api/v1/floors/${h.floorA._id}/rooms`, { token: h.tenantAToken })).status,
     ).toBe(403);
+    // U4 G4: a neighbour's room answers like a missing room.
     expect(
       (await req('GET', `/api/v1/rooms/${h.roomB._id}`, { token: h.tenantAToken })).status,
-    ).toBe(403);
+    ).toBe(404);
 
     const own = await req('GET', `/api/v1/rooms/${h.roomA._id}`, { token: h.tenantAToken });
     expect(own.status).toBe(200);
@@ -231,10 +232,11 @@ describe('round one resident data isolation', () => {
       (await req('GET', `/api/v1/washing-machines/${machineA._id}`, { token: h.tenantAToken }))
         .status,
     ).toBe(200);
+    // U4 G4: another floor's machine answers like a missing machine.
     expect(
       (await req('GET', `/api/v1/washing-machines/${machineB._id}`, { token: h.tenantAToken }))
         .status,
-    ).toBe(403);
+    ).toBe(404);
   });
 
   it('applies guardian leave sharing and active-link checks on detail access', async () => {
@@ -282,8 +284,9 @@ describe('round one resident data isolation', () => {
       200,
     );
     await Guardian.findByIdAndUpdate(guardian._id, { isActive: false });
+    // U4 G4: an inactive link is indistinguishable from a missing leave.
     expect((await req('GET', `/api/v1/leaves/${leave._id}`, { token: guardianToken })).status).toBe(
-      403,
+      404,
     );
   });
 

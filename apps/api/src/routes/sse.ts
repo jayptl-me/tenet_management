@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { MiddlewareHandler } from 'hono';
 import { verifyAccessToken } from '../lib/jwt.js';
+import { User } from '../models/user.js';
 import { subscribe, unsubscribeAll } from '../lib/eventBus.js';
 import { logger } from '../lib/logger.js';
 import { randomUUID } from 'node:crypto';
@@ -38,6 +39,22 @@ const sseAuthGuard: MiddlewareHandler = async (c, next) => {
 
   try {
     const payload: AccessTokenPayload = await verifyAccessToken(token);
+    // G9: same active-account re-check as authGuard (this guard duplicates
+    // verification because EventSource cannot send an Authorization header).
+    const account = await User.findById(payload.sub).select('isActive').lean();
+    const isActive = (account as unknown as { isActive?: unknown } | null)?.isActive === true;
+    if (!account || !isActive) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'UNAUTHORIZED',
+            message: 'Invalid or expired token: account is no longer active',
+          },
+        },
+        401,
+      );
+    }
     c.set('user', payload);
     await next();
   } catch (err: unknown) {
