@@ -1,6 +1,7 @@
 import { execSync, spawn } from 'node:child_process';
 import {
   closeSync,
+  cpSync,
   existsSync,
   mkdirSync,
   openSync,
@@ -18,6 +19,23 @@ export function envWithoutNodeEnv(extra = {}, baseEnv = process.env) {
   const env = { ...baseEnv, ...extra };
   delete env.NODE_ENV;
   return env;
+}
+
+export function moveDirSafe(sourceDir, destinationDir, fsOps = { renameSync, cpSync, rmSync }) {
+  try {
+    fsOps.renameSync(sourceDir, destinationDir);
+    return { method: 'rename', destination: destinationDir };
+  } catch (error) {
+    if (error?.code !== 'EXDEV') throw error;
+    try {
+      fsOps.cpSync(sourceDir, destinationDir, { recursive: true });
+    } catch (copyError) {
+      fsOps.rmSync(destinationDir, { recursive: true, force: true });
+      throw copyError;
+    }
+    fsOps.rmSync(sourceDir, { recursive: true, force: true });
+    return { method: 'copy-remove', destination: destinationDir };
+  }
 }
 
 function probeHostPort(port, host, timeoutMs = 400) {
@@ -323,7 +341,7 @@ export async function startSurfaces(options = {}) {
       if (!skipBuild) {
         const nextDir = join(adminDir, '.next');
         if (existsSync(nextDir)) {
-          renameSync(nextDir, join(tmpdir(), `tenet-next-backup-${sha}-${Date.now()}`));
+          moveDirSafe(nextDir, join(tmpdir(), `tenet-next-backup-${sha}-${Date.now()}`));
         }
         await runCommandSync('bun', ['run', 'build'], {
           cwd: adminDir,

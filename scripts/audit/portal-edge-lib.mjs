@@ -7,6 +7,7 @@ export const { chromium } = createRequire(new URL('../../apps/web/package.json',
   '@playwright/test',
 );
 const auditConfig = resolveAuditConfig();
+export const API = auditConfig.apiBaseUrl;
 export const PORTAL = auditConfig.portalBaseUrl;
 export const OUT = auditConfig.captureDir;
 export const PORTAL_VIEWPORT_WIDTH = Number(process.env.PORTAL_CAPTURE_WIDTH ?? 900);

@@ -211,21 +211,57 @@ function splitPassthroughArgs(argv) {
   };
 }
 
-const SHARED_OPTIONS = {
-  'web-url': { type: 'string' },
-  'portal-url': { type: 'string' },
-  'api-url': { type: 'string' },
-  'capture-dir': { type: 'string' },
-  'receipt-dir': { type: 'string' },
-  surface: { type: 'string' },
-  filter: { type: 'string' },
-  type: { type: 'string' },
-  batches: { type: 'string' },
-  json: { type: 'boolean', default: false },
-  ephemeral: { type: 'boolean', default: false },
-  'skip-build': { type: 'boolean', default: false },
-  'allow-dirty': { type: 'boolean', default: false },
-  help: { type: 'boolean', short: 'h', default: false },
+const HELP_OPTION = { type: 'boolean', short: 'h', default: false };
+
+const VALID_LIST_TYPES = ['walk', 'capture', 'all'];
+
+export const SUBCOMMAND_OPTIONS = {
+  list: {
+    filter: { type: 'string' },
+    type: { type: 'string' },
+    json: { type: 'boolean', default: false },
+    help: HELP_OPTION,
+  },
+  walk: {
+    'web-url': { type: 'string' },
+    'portal-url': { type: 'string' },
+    'api-url': { type: 'string' },
+    'capture-dir': { type: 'string' },
+    surface: { type: 'string' },
+    help: HELP_OPTION,
+  },
+  capture: {
+    'web-url': { type: 'string' },
+    'portal-url': { type: 'string' },
+    'api-url': { type: 'string' },
+    'capture-dir': { type: 'string' },
+    'receipt-dir': { type: 'string' },
+    surface: { type: 'string' },
+    help: HELP_OPTION,
+  },
+  validate: {
+    'capture-dir': { type: 'string' },
+    'receipt-dir': { type: 'string' },
+    json: { type: 'boolean', default: false },
+    help: HELP_OPTION,
+  },
+  manifest: {
+    'capture-dir': { type: 'string' },
+    batches: { type: 'string' },
+    help: HELP_OPTION,
+  },
+  surfaces: {
+    'web-url': { type: 'string' },
+    'portal-url': { type: 'string' },
+    'api-url': { type: 'string' },
+    'capture-dir': { type: 'string' },
+    surface: { type: 'string' },
+    ephemeral: { type: 'boolean', default: false },
+    'skip-build': { type: 'boolean', default: false },
+    'allow-dirty': { type: 'boolean', default: false },
+    json: { type: 'boolean', default: false },
+    help: HELP_OPTION,
+  },
 };
 
 async function main() {
@@ -251,7 +287,7 @@ async function main() {
   const { cliArgs, passthroughArgs } = splitPassthroughArgs(argv.slice(1));
   const parsed = parseArgs({
     args: cliArgs,
-    options: SHARED_OPTIONS,
+    options: SUBCOMMAND_OPTIONS[subcommand],
     allowPositionals: true,
     strict: true,
   });
@@ -261,19 +297,17 @@ async function main() {
     return;
   }
 
-  const config = resolveAuditConfig({
-    webUrl: parsed.values['web-url'],
-    portalUrl: parsed.values['portal-url'],
-    apiUrl: parsed.values['api-url'],
-    captureDir: parsed.values['capture-dir'],
-    receiptDir: parsed.values['receipt-dir'],
-    surface: parsed.values.surface,
-  });
-
   if (subcommand === 'list') {
     const index = indexAuditScripts();
     const filter = (parsed.values.filter ?? '').toLowerCase();
     const kind = (parsed.values.type ?? 'all').toLowerCase();
+    if (!VALID_LIST_TYPES.includes(kind)) {
+      console.error(
+        `Invalid --type value "${parsed.values.type}". Allowed values: ${VALID_LIST_TYPES.join(', ')}.`,
+      );
+      process.exitCode = 1;
+      return;
+    }
     const match = (name) => !filter || name.toLowerCase().includes(filter);
     const walk = kind === 'capture' ? [] : index.walk.filter(match);
     const capture = kind === 'walk' ? [] : index.capture.filter(match);
@@ -315,6 +349,15 @@ async function main() {
     }
     return;
   }
+
+  const config = resolveAuditConfig({
+    webUrl: parsed.values['web-url'],
+    portalUrl: parsed.values['portal-url'],
+    apiUrl: parsed.values['api-url'],
+    captureDir: parsed.values['capture-dir'],
+    receiptDir: parsed.values['receipt-dir'],
+    surface: parsed.values.surface,
+  });
 
   if (subcommand === 'walk' || subcommand === 'capture') {
     const scriptName = parsed.positionals[0];
