@@ -20,7 +20,6 @@ import {
   Utensils,
   FileCheck,
   Copy,
-  Download,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
@@ -654,15 +653,13 @@ function NotificationsContent() {
                   { value: 'all', label: 'All (incl. read)' },
                 ]}
               />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleExportCsv}
+              <ExportCsvButton
+                exporting={exporting}
+                onExport={() => void handleExportCsv()}
+                onCancel={handleCancelExport}
                 disabled={notifications.length === 0}
-              >
-                <Download className="h-3.5 w-3.5" />
-                Export CSV
-              </Button>
+                size="sm"
+              />
               <span className="ml-auto font-mono text-xs text-(--color-text-muted)">
                 {total} notification{total !== 1 ? 's' : ''}
               </span>
