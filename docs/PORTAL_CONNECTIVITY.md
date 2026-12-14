@@ -172,10 +172,9 @@ curl -s -I -X OPTIONS http://localhost:8000/api/v1/auth/login \
 
 ## Related files
 
-| File                                           | Role                                |
-| ---------------------------------------------- | ----------------------------------- |
-| `mobile/README.md`                             | Flutter setup and routes            |
-| `AGENTS.md`                                    | Agent steering + portal boundaries  |
-| `docs/specs/01-core-architecture.md`           | Architecture overview               |
-| `.sixthrules/workflows/monorepo-boundaries.md` | Package boundaries including mobile |
-| `.sixthrules/workflows/codebase-index.md`      | Path index                          |
+| File                                 | Role                             |
+| ------------------------------------ | -------------------------------- |
+| `README.md`                          | Root onboarding and local setup  |
+| `docs/AGENT_CONTEXT.md`              | Workspace layout, scripts, gates |
+| `mobile/README.md`                   | Flutter setup and routes         |
+| `docs/specs/01-core-architecture.md` | Architecture overview            |

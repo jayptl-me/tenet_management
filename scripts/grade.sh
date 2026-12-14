@@ -76,6 +76,11 @@ code=$?
 echo "FONT_LICENCES:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
+bun run check:onboarding
+code=$?
+echo "ONBOARDING:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
 bun run check:verify-parity
 code=$?
 echo "VERIFY_PARITY:${code}"

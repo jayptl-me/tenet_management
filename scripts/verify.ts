@@ -170,6 +170,16 @@ export const VERIFY_GATES: readonly VerifyGate[] = [
     gradePatterns: ['bun scripts/audit/check-font-licences.mjs'],
   },
   {
+    id: 'check-onboarding',
+    label: 'Onboarding docs and templates audit',
+    group: 'audits',
+    modes: ['fast', 'ci', 'all'],
+    command: ['bun', 'run', 'check:onboarding'],
+    gradeKey: 'ONBOARDING',
+    ciPatterns: ['bun run check:onboarding', 'bun scripts/audit/check-onboarding.ts'],
+    gradePatterns: ['bun run check:onboarding', 'bun scripts/audit/check-onboarding.ts'],
+  },
+  {
     id: 'verify-parity',
     label: 'Verification pipeline parity audit',
     group: 'audits',

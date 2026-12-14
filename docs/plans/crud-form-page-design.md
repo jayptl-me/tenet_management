@@ -520,8 +520,7 @@ Per wave (and per module commit inside a wave), from the repo root:
    submit -> lands on `redirectTo`; open edit -> skeleton then populated fields -> edit a
    field -> Cancel -> confirm dialog appears -> confirm lands on `backHref`; reload while
    dirty -> browser prompt.
-7. After any file tree change: update `.sixthrules/workflows/codebase-index.md` and its
-   `.claude/rules` mirror (AGENTS.md critical rule). Adding
+7. After any file tree change: update `docs/AGENT_CONTEXT.md` when onboarding paths or scripts change (legacy workflow index removed). Adding
    `apps/web/src/components/ui/CrudFormPage.tsx` is a file tree change (Wave 0).
 8. Content rules: ASCII only, no emojis, kebab-case files, no direct imports of `apps/api`.
 9. `flutter analyze` is not required for these waves (no `mobile/` changes), but the repo-wide
@@ -550,8 +549,7 @@ External primary sources:
   memoization ships (destructure `reset`). Basis for section 5.3 and the Wave-1 bridge effect.
 - https://react.dev/llms.txt -- sitemap used to verify the exact react.dev page URLs above.
 
-Next.js 16 (read from `apps/web/node_modules/next/dist/docs/`, resolved from
-`apps/web/AGENTS.md`, version `next@16.3.4`):
+Next.js 16 (read from `apps/web/node_modules/next/dist/docs/`, version `next@16.3.4`):
 
 - `01-app/03-api-reference/04-functions/use-router.md` -- `router.push` performs a
   client-side navigation adding a history entry, `router.replace` does not; untrusted URLs

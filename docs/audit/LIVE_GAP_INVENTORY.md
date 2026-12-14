@@ -100,7 +100,7 @@ Detail: [features/rooms.md](./features/rooms.md), [features/floors.md](./feature
 | Custom preset base (teal, light+dark) + import wiring                  | FIXED - WORKING - themes/custom.css, app/globals.css                                       |
 | Dead token refs replaced with semantic tokens                          | FIXED - WORKING - audit-logs/payments/floors pages, Select.tsx                             |
 | Instant-apply + swatches + real preview + stale-state + real scale     | FIXED - WORKING - components/admin/AppearanceTab.tsx                                       |
-| Codebase index preset list                                             | FIXED - WORKING - .sixthrules + .claude mirrors                                            |
+| Codebase index preset list                                             | FIXED - WORKING - legacy workflow index (removed)                                          |
 | USR-P1-1 - Salt rounds discrepancies between documentation and code    | **CLOSED** - Verified `SALT_ROUNDS = 12` in active model code                              |
 | USR-P2-1 - Audit log parity on password reset and change operations    | **CLOSED** - Added `writeAuditLog` for `password_reset` and `password_change` in `apps/api |
 | List/detail/create populate tenant.user + tenant.room(roomNumber floor | FIXED - WORKING - apps/api/src/routes/visitors.ts (visitorTenantPopulate)                  |

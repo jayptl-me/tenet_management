@@ -48,6 +48,7 @@ jobs:
       # Every API route search filter must use buildSearchRegex rather than raw $regex / new RegExp.
       - run: bun run check:regex-escape
       - run: bun scripts/audit/check-font-licences.mjs
+      - run: bun run check:onboarding
       - run: bun run check:verify-parity
 
   contracts:
