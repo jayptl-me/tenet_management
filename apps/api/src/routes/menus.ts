@@ -3,7 +3,14 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, parsePagination, conflict, buildSearchRegex } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  conflict,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { DailyMenu } from '../models/dailyMenu.js';
 import { todayInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -44,7 +51,7 @@ export function withMenuFlags<T extends { date?: string }>(menu: T) {
 // ── GET /menus/today ────────────────────────────────────
 menus.get('/today', authGuard, async (c) => {
   const today = todayInTZ();
-  const menu = await DailyMenu.findOne({ date: today }).lean();
+  const menu = await DailyMenu.findOne({ date: today, archivedAt: null }).lean();
   if (!menu) return notFound(c, "Today's menu");
   return c.json({ success: true, data: withMenuFlags(menu as { date?: string }) });
 });
@@ -81,15 +88,39 @@ export function buildMenuFilter(c: Context): {
       };
     }
   }
-  // Search matches an exact YYYY-MM-DD date or a dish name fragment
-  // across all four meal slots (breakfast/lunch/dinner/snacks).
+  // Search matches a YYYY-MM month range, an exact YYYY-MM-DD date, or a dish
+  // name fragment across all four meal slots (breakfast/lunch/dinner/snacks).
   if (search) {
     const trimmed = search.trim();
-    const parsed = Date.parse(trimmed);
-    if (!Number.isNaN(parsed) && /^\d{4}-\d{2}(-\d{2})?$/.test(trimmed)) {
-      const d = new Date(parsed);
-      const dateStr = d.toISOString().slice(0, 10);
-      filter.date = dateStr;
+    const monthMatch = /^(\d{4})-(\d{2})$/.exec(trimmed);
+    const dayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+
+    const mergeDateRange = (rangeStart: string, rangeEnd: string) => {
+      const existing = (filter.date as Record<string, string> | undefined) ?? {};
+      const merged: Record<string, string> = {
+        ...existing,
+        $gte: existing.$gte && existing.$gte > rangeStart ? existing.$gte : rangeStart,
+        $lte: existing.$lte && existing.$lte < rangeEnd ? existing.$lte : rangeEnd,
+      };
+      filter.date = merged;
+    };
+
+    if (monthMatch) {
+      const year = Number(monthMatch[1]);
+      const month = Number(monthMatch[2]);
+      if (month >= 1 && month <= 12) {
+        const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+        const monthStr = String(month).padStart(2, '0');
+        mergeDateRange(
+          `${year}-${monthStr}-01`,
+          `${year}-${monthStr}-${String(lastDay).padStart(2, '0')}`,
+        );
+      }
+    } else if (dayMatch) {
+      const parsed = Date.parse(trimmed);
+      if (!Number.isNaN(parsed) && new Date(parsed).toISOString().slice(0, 10) === trimmed) {
+        mergeDateRange(trimmed, trimmed);
+      }
     } else {
       const searchRegex = buildSearchRegex(trimmed);
       if (searchRegex) {
@@ -192,27 +223,25 @@ menus.get('/:id', authGuard, async (c) => {
 menus.put('/:id', authGuard, adminOnly, zValidator('json', menuDaySchema), async (c) => {
   const id = c.req.param('id');
   const body = c.req.valid('json');
-
-  // Reject edits to past dates
-  const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(id) ? id : body.date;
   const today = todayInTZ();
-  if (targetDate && targetDate < today) {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'PAST_DATE', message: 'Cannot edit menus for past dates.' },
-      },
-      422,
-    );
-  }
+  const isDateParam = /^\d{4}-\d{2}-\d{2}$/.test(id);
 
   try {
     const adminUserId = (c.get('user') as { sub?: string })?.sub ?? 'system';
-    // If param looks like a date (YYYY-MM-DD), upsert by date; otherwise find by ObjectId
-    if (/^\d{4}-\d{2}-\d{2}$/.test(id)) {
+    // If param looks like a date (YYYY-MM-DD), upsert active menu by date; otherwise find by ObjectId
+    if (isDateParam) {
+      if (id < today) {
+        return c.json(
+          {
+            success: false,
+            error: { code: 'PAST_DATE', message: 'Cannot edit menus for past dates.' },
+          },
+          422,
+        );
+      }
       const menu = await DailyMenu.findOneAndUpdate(
-        { date: id },
-        { ...body, date: id },
+        { date: id, archivedAt: null },
+        { ...body, date: id, archivedAt: null },
         { upsert: true, returnDocument: 'after', runValidators: true },
       ).lean();
       await writeAuditLog({
@@ -227,7 +256,23 @@ menus.put('/:id', authGuard, adminOnly, zValidator('json', menuDaySchema), async
       return c.json({ success: true, data: withMenuFlags(menu as { date?: string }) });
     }
 
-    const menu = await DailyMenu.findByIdAndUpdate(id, body, {
+    const validId = parseId(id);
+    if (!validId) return badRequest(c, 'Invalid menu ID');
+
+    const existing = await DailyMenu.findById(validId).lean();
+    if (!existing) return notFound(c, 'Daily menu');
+
+    if (existing.date < today || body.date < today) {
+      return c.json(
+        {
+          success: false,
+          error: { code: 'PAST_DATE', message: 'Cannot edit menus for past dates.' },
+        },
+        422,
+      );
+    }
+
+    const menu = await DailyMenu.findByIdAndUpdate(validId, body, {
       returnDocument: 'after',
       runValidators: true,
     }).lean();
@@ -236,8 +281,8 @@ menus.put('/:id', authGuard, adminOnly, zValidator('json', menuDaySchema), async
       userId: adminUserId,
       action: 'update',
       resource: 'daily_menu',
-      resourceId: id,
-      details: { date: targetDate },
+      resourceId: validId,
+      details: { date: body.date },
       ip: c.req.header('x-forwarded-for') ?? c.req.header('x-real-ip'),
       userAgent: c.req.header('user-agent'),
     });

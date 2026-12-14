@@ -6,7 +6,7 @@
  * 3. Conversion of enquiry into active tenant via POST /tenants updates enquiry status to converted.
  * 4. Admin deletion of enquiry.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Hono } from 'hono';
 import { User } from '../models/user.js';
 import { Floor } from '../models/floor.js';
@@ -14,6 +14,8 @@ import { Room } from '../models/room.js';
 import { Enquiry } from '../models/enquiry.js';
 import { signAccessToken } from '../lib/jwt.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
+import * as broadcastBadges from '../lib/broadcast-badges.js';
+import * as archiveOrDeleteMod from '../lib/archive-or-delete.js';
 import enquiryRoutes from '../routes/enquiries.js';
 import tenantRoutes from '../routes/tenants.js';
 
@@ -156,5 +158,78 @@ describe('Enquiry Management & Tenant Conversion Lifecycle', () => {
     expect(
       (listAfterArchive.body.data as Json[]).some((e) => String(e._id ?? e.id) === enquiryId),
     ).toBe(false);
+  });
+
+  it('returns 400 VALIDATION_ERROR when GET /enquiries receives invalid fromDate or toDate', async () => {
+    const { token: adminToken } = await setupAdmin();
+
+    const badFromRes = await jsonReq('GET', '/api/v1/enquiries?fromDate=not-a-date', adminToken);
+    expect(badFromRes.status).toBe(400);
+    expect(badFromRes.body.success).toBe(false);
+    expect((badFromRes.body.error as Json).code).toBe('VALIDATION_ERROR');
+
+    const badToRes = await jsonReq('GET', '/api/v1/enquiries?toDate=definitely-bad', adminToken);
+    expect(badToRes.status).toBe(400);
+    expect(badToRes.body.success).toBe(false);
+    expect((badToRes.body.error as Json).code).toBe('VALIDATION_ERROR');
+  });
+
+  it('DELETE /enquiries/:id archives the enquiry before broadcasting badge updates', async () => {
+    const { token: adminToken } = await setupAdmin();
+
+    const submitRes = await jsonReq('POST', '/api/v1/enquiries', undefined, {
+      name: 'Riya Sharma',
+      phone: '+919876543211',
+      preferredSharing: '2',
+      message: 'Enquiring about rooms.',
+    });
+    expect(submitRes.status).toBe(201);
+    const created = submitRes.body.data as Json;
+    const enquiryId = String(created._id ?? created.id);
+
+    // Wait for any in-flight badge broadcast from POST /enquiries to settle
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const callOrder: string[] = [];
+    const origArchive = archiveOrDeleteMod.archiveOrDelete;
+    const archiveSpy = vi
+      .spyOn(archiveOrDeleteMod, 'archiveOrDelete')
+      .mockImplementation(async (...args) => {
+        callOrder.push('archive:start');
+        const result = await origArchive(...args);
+        callOrder.push('archive:end');
+        return result;
+      });
+    const broadcastSpy = vi
+      .spyOn(broadcastBadges, 'broadcastBadgesUpdate')
+      .mockImplementation(async () => {
+        callOrder.push('broadcast');
+      });
+
+    try {
+      const deleteRes = await jsonReq('DELETE', `/api/v1/enquiries/${enquiryId}`, adminToken);
+      expect(deleteRes.status).toBe(200);
+      expect(callOrder).toEqual(['archive:start', 'archive:end', 'broadcast']);
+    } finally {
+      archiveSpy.mockRestore();
+      broadcastSpy.mockRestore();
+    }
+  });
+
+  it('DELETE /enquiries/:id does not silently succeed without archiving when userId is missing', async () => {
+    const submitRes = await jsonReq('POST', '/api/v1/enquiries', undefined, {
+      name: 'Aman Verma',
+      phone: '+919876543212',
+      preferredSharing: '3',
+    });
+    expect(submitRes.status).toBe(201);
+    const created = submitRes.body.data as Json;
+    const enquiryId = String(created._id ?? created.id);
+
+    // Token with empty sub (falsy userId)
+    const emptySubToken = await signAccessToken({ sub: '', role: 'admin' });
+    const deleteRes = await jsonReq('DELETE', `/api/v1/enquiries/${enquiryId}`, emptySubToken);
+    expect(deleteRes.status).toBe(400);
+    expect(deleteRes.body.success).toBe(false);
   });
 });

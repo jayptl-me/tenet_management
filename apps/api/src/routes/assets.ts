@@ -53,8 +53,14 @@ const createAssetSchema = z.strictObject({
   lastServicedDate: optionalDateString,
   nextServiceDate: optionalDateString,
   notes: z.string().max(500, 'Notes cannot exceed 500 characters').optional(),
-  floorId: z.string().min(1).optional().or(z.literal('')),
-  roomId: z.string().min(1).optional().or(z.literal('')),
+  floorId: z
+    .string()
+    .refine((v) => v === '' || parseId(v) !== null, { message: 'Invalid floor ID' })
+    .optional(),
+  roomId: z
+    .string()
+    .refine((v) => v === '' || parseId(v) !== null, { message: 'Invalid room ID' })
+    .optional(),
 });
 
 const updateAssetSchema = createAssetSchema.partial();
@@ -278,12 +284,25 @@ assets.post('/', authGuard, adminOnly, zValidator('json', createAssetSchema), as
   const body = c.req.valid('json');
   const user = c.get('user');
 
+  let floorObjectId: mongoose.Types.ObjectId | null = null;
+  if (body.floorId) {
+    const parsedFloorId = parseId(body.floorId);
+    if (!parsedFloorId) return badRequest(c, 'Invalid floor ID');
+    floorObjectId = new mongoose.Types.ObjectId(parsedFloorId);
+  }
+  let roomObjectId: mongoose.Types.ObjectId | null = null;
+  if (body.roomId) {
+    const parsedRoomId = parseId(body.roomId);
+    if (!parsedRoomId) return badRequest(c, 'Invalid room ID');
+    roomObjectId = new mongoose.Types.ObjectId(parsedRoomId);
+  }
+
   const created = await assetCreate({
     name: body.name,
     category: body.category,
     location: body.location,
-    floorId: body.floorId ? new mongoose.Types.ObjectId(body.floorId) : null,
-    roomId: body.roomId ? new mongoose.Types.ObjectId(body.roomId) : null,
+    floorId: floorObjectId,
+    roomId: roomObjectId,
     quantity: body.quantity,
     lowStockThreshold: body.lowStockThreshold,
     status: body.status,
@@ -327,10 +346,22 @@ assets.put('/:id', authGuard, adminOnly, zValidator('json', updateAssetSchema), 
 
   const update: Record<string, unknown> = { ...body };
   if (body.floorId !== undefined) {
-    update.floorId = body.floorId ? new mongoose.Types.ObjectId(body.floorId) : null;
+    if (body.floorId) {
+      const parsedFloorId = parseId(body.floorId);
+      if (!parsedFloorId) return badRequest(c, 'Invalid floor ID');
+      update.floorId = new mongoose.Types.ObjectId(parsedFloorId);
+    } else {
+      update.floorId = null;
+    }
   }
   if (body.roomId !== undefined) {
-    update.roomId = body.roomId ? new mongoose.Types.ObjectId(body.roomId) : null;
+    if (body.roomId) {
+      const parsedRoomId = parseId(body.roomId);
+      if (!parsedRoomId) return badRequest(c, 'Invalid room ID');
+      update.roomId = new mongoose.Types.ObjectId(parsedRoomId);
+    } else {
+      update.roomId = null;
+    }
   }
   if (body.purchasedDate !== undefined) {
     update.purchasedDate = toDateOrUndefined(body.purchasedDate) ?? null;

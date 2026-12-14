@@ -202,10 +202,18 @@ export function buildEnquiryFilter(c: Context): {
   if (fromDate || toDate) {
     const createdAtFilter: Record<string, unknown> = {};
     if (fromDate) {
-      createdAtFilter['$gte'] = new Date(fromDate);
+      const parsed = new Date(fromDate);
+      if (Number.isNaN(parsed.getTime())) {
+        badRequest(c, 'Invalid fromDate filter', 'INVALID_FROM_DATE');
+      }
+      createdAtFilter['$gte'] = parsed;
     }
     if (toDate) {
-      createdAtFilter['$lte'] = new Date(toDate);
+      const parsed = new Date(toDate);
+      if (Number.isNaN(parsed.getTime())) {
+        badRequest(c, 'Invalid toDate filter', 'INVALID_TO_DATE');
+      }
+      createdAtFilter['$lte'] = parsed;
     }
     filter.createdAt = createdAtFilter;
   }
@@ -372,21 +380,24 @@ enquiries.delete('/:id', authGuard, adminOnly, async (c) => {
   const enquiry = await Enquiry.findById(id);
   if (!enquiry) return notFound(c, 'Enquiry');
 
-  void broadcastBadgesUpdate();
-
   const authUser = c.get('user') as { sub?: string; id?: string } | undefined;
-  const userId = authUser?.sub ?? authUser?.id;
-  if (userId) {
-    await archiveOrDelete(enquiry, {
-      everPublished: true,
-      reason: c.req.query('reason'),
-      userId,
-      resource: 'enquiry',
-      details: { name: enquiry.name, phone: enquiry.phone },
-      ip: c.req.header('x-forwarded-for') || c.req.header('cf-connecting-ip'),
-      userAgent: c.req.header('user-agent'),
-    });
+  const rawUserId = authUser?.sub ?? authUser?.id;
+  const userId = rawUserId ? parseId(rawUserId) : null;
+  if (!userId) {
+    return badRequest(c, 'Invalid user identity');
   }
+
+  await archiveOrDelete(enquiry, {
+    everPublished: true,
+    reason: c.req.query('reason'),
+    userId,
+    resource: 'enquiry',
+    details: { name: enquiry.name, phone: enquiry.phone },
+    ip: c.req.header('x-forwarded-for') || c.req.header('cf-connecting-ip'),
+    userAgent: c.req.header('user-agent'),
+  });
+
+  void broadcastBadgesUpdate();
 
   return c.json({ success: true, data: { message: 'Enquiry archived' } });
 });

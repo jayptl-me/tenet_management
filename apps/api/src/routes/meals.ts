@@ -320,9 +320,7 @@ meals.get('/feedback/my', authGuard, tenantOnly, async (c) => {
     return notFound(c, 'Tenant profile');
   }
 
-  const page = Math.max(1, Number(c.req.query('page') ?? 1));
-  const limit = Math.min(50, Math.max(1, Number(c.req.query('limit') ?? 30)));
-  const skip = (page - 1) * limit;
+  const { page, limit, skip } = parsePagination(c, { defaultLimit: 30, maxLimit: 50 });
 
   const [data, total] = await Promise.all([
     MealFeedback.find({ tenantId: tenant._id, archivedAt: null } as Record<string, unknown>)
