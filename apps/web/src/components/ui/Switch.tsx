@@ -2,6 +2,7 @@
 
 import { forwardRef, type InputHTMLAttributes } from 'react';
 import { clsx } from 'clsx';
+import { composeDescribedBy, useFieldA11y } from '@/lib/field-a11y';
 
 export interface SwitchProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   label?: string;
@@ -13,8 +14,13 @@ export interface SwitchProps extends Omit<InputHTMLAttributes<HTMLInputElement>,
  * Uses CSS variable surfaces for consistent light/dark rendering.
  */
 export const Switch = forwardRef<HTMLInputElement, SwitchProps>(
-  ({ label, description, className, id, ...props }, ref) => {
-    const switchId = id ?? `switch-${label?.toLowerCase().replace(/\s+/g, '-')}`;
+  ({ label, description, className, id, 'aria-describedby': ariaDescribedBy, ...props }, ref) => {
+    const { fieldId: switchId, descriptionId } = useFieldA11y({
+      id,
+      label,
+      prefix: 'switch',
+    });
+    const describedBy = composeDescribedBy(description && descriptionId, ariaDescribedBy);
 
     return (
       <label
@@ -26,7 +32,14 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(
         )}
       >
         <div className="relative mt-0.5 inline-flex h-6 w-11 shrink-0">
-          <input ref={ref} id={switchId} type="checkbox" className="peer sr-only" {...props} />
+          <input
+            ref={ref}
+            id={switchId}
+            type="checkbox"
+            className="peer sr-only"
+            aria-describedby={describedBy}
+            {...props}
+          />
           <span
             className={clsx(
               'absolute inset-0 rounded-full border border-(--border-color) transition-all duration-200 ease-out',
@@ -51,7 +64,10 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(
               </span>
             )}
             {description && (
-              <span className="mt-0.5 block text-xs text-(--color-text-secondary)">
+              <span
+                id={descriptionId}
+                className="mt-0.5 block text-xs text-(--color-text-secondary)"
+              >
                 {description}
               </span>
             )}

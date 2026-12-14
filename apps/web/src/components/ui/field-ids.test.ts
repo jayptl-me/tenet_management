@@ -27,12 +27,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { AmenityCountStepper } from './AmenityCountStepper';
 import { CategoryChipSelect } from './CategoryChipSelect';
 import { Checkbox } from './Checkbox';
 import { dateFieldId } from './DatePicker';
 import { DateTimePicker } from './DateTimePicker';
+import { Input } from './Input';
 import { SearchableSelect } from './SearchableSelect';
 import { Select } from './Select';
+import { Switch } from './Switch';
 import { Textarea } from './Textarea';
 import { TimeField } from './TimeField';
 
@@ -119,6 +122,28 @@ const cases: Array<{
       createElement(CategoryChipSelect, { label: 'Categories', value: [], onChange: noop }),
     family: /^categories/,
     perInstance: 2, // group label and group container
+  },
+  {
+    name: 'Input',
+    slug: 'name',
+    element: () => createElement(Input, { label: 'Name' }),
+    family: /^name/,
+    perInstance: 1, // input
+  },
+  {
+    name: 'AmenityCountStepper',
+    slug: 'ac-units',
+    element: () =>
+      createElement(AmenityCountStepper, { label: 'AC Units', value: 1, onChange: noop }),
+    family: /^ac-units/,
+    perInstance: 2, // group label and group container
+  },
+  {
+    name: 'Switch',
+    slug: 'switch-per-floor',
+    element: () => createElement(Switch, { label: 'Per Floor', onChange: noop }),
+    family: /^switch-per-floor/,
+    perInstance: 1, // switch checkbox input
   },
 ];
 

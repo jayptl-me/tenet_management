@@ -1,8 +1,9 @@
 'use client';
 
-import { forwardRef, useState, useId, type ReactNode } from 'react';
+import { forwardRef, useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { Eye, EyeOff, X } from 'lucide-react';
+import { composeDescribedBy, useFieldA11y } from '@/lib/field-a11y';
 import {
   fieldControlBase,
   fieldControlBorderError,
@@ -43,13 +44,19 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       clearable = false,
       value,
       onChange,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       ...props
     },
     ref,
   ) => {
-    const generatedId = useId();
-    const inputId =
-      id ?? (label ? label.toLowerCase().replace(/\s+/g, '-') : `input-${generatedId}`);
+    const { fieldId: inputId, errorId, helperId } = useFieldA11y({ id, label, fallback: 'input' });
+    const describedBy = composeDescribedBy(
+      error && errorId,
+      !error && helperText && helperId,
+      ariaDescribedBy,
+    );
+    const isInvalid = Boolean(error) || ariaInvalid === true || ariaInvalid === 'true';
     const [showPassword, setShowPassword] = useState(false);
     const isPassword = type === 'password';
     const resolvedType = isPassword ? (showPassword ? 'text' : 'password') : type;
@@ -74,6 +81,11 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           <div className="flex items-center justify-between gap-2">
             <label htmlFor={inputId} className={fieldLabelClass}>
               {label}
+              {props.required ? (
+                <span aria-hidden="true" className="ml-0.5 text-(--color-danger-600)">
+                  *
+                </span>
+              ) : null}
             </label>
             {hint && <span className={fieldHintClass}>{hint}</span>}
           </div>
@@ -92,16 +104,13 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             type={resolvedType}
             className={clsx(
               fieldControlBase,
-              error ? fieldControlBorderError : fieldControlBorderOk,
+              isInvalid ? fieldControlBorderError : fieldControlBorderOk,
               leftIcon && 'pl-9',
               (rightIcon || isPassword || showClear) && 'pr-9',
               className,
             )}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={
-              error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined
-            }
-            aria-label={props['aria-label'] || (label ? undefined : props.placeholder)}
+            aria-invalid={isInvalid ? true : undefined}
+            aria-describedby={describedBy}
             value={value}
             onChange={onChange}
             {...props}
@@ -137,12 +146,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         </div>
 
         {error && (
-          <p id={`${inputId}-error`} className={fieldErrorClass} role="alert">
+          <p id={errorId} className={fieldErrorClass} role="alert">
             {error}
           </p>
         )}
         {helperText && !error && (
-          <p id={`${inputId}-helper`} className={fieldHelperClass}>
+          <p id={helperId} className={fieldHelperClass}>
             {helperText}
           </p>
         )}

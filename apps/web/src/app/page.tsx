@@ -33,6 +33,7 @@ import { motion } from 'motion/react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { Textarea } from '@/components/ui/Textarea';
 import {
   normalizePhone,
   getRegionalPhonePlaceholder,
@@ -163,6 +164,8 @@ export default function LandingPage() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [formSent, setFormSent] = useState(false);
   const [formError, setFormError] = useState('');
+  const [nameError, setNameError] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [messageText, setMessageText] = useState('');
   const [config, setConfig] = useState<IAppConfigPublic | null>(null);
@@ -224,6 +227,8 @@ export default function LandingPage() {
     e.preventDefault();
     setIsSubmitting(true);
     setFormError('');
+    setNameError('');
+    setPhoneError('');
     const form = e.currentTarget;
     const name = (form.elements.namedItem('name') as HTMLInputElement).value.trim();
     const phoneRaw = (form.elements.namedItem('phone') as HTMLInputElement).value;
@@ -234,12 +239,12 @@ export default function LandingPage() {
     const phone = normalizePhone(phoneRaw);
 
     if (!isValidPhone(phone)) {
-      setFormError(getRegionalPhoneError());
+      setPhoneError(getRegionalPhoneError());
       setIsSubmitting(false);
       return;
     }
     if (name.length < 2) {
-      setFormError('Please enter your full name.');
+      setNameError('Please enter your full name.');
       setIsSubmitting(false);
       return;
     }
@@ -813,19 +818,43 @@ export default function LandingPage() {
                   onSubmit={handleEnquiry}
                   className="space-y-4 rounded-xl border border-(--border-color) bg-(--color-surface-50) p-6 shadow-(--shadow-md)"
                 >
-                  <Input label="Full Name" name="name" placeholder="John Doe" required />
+                  <Input
+                    label="Full Name"
+                    name="name"
+                    autoComplete="name"
+                    placeholder="John Doe"
+                    error={nameError || undefined}
+                    aria-invalid={formError ? true : undefined}
+                    aria-describedby={formError ? 'enquiry-form-error' : undefined}
+                    onChange={() => {
+                      if (nameError) setNameError('');
+                      if (formError) setFormError('');
+                    }}
+                    required
+                  />
                   <Input
                     label="Phone Number"
                     name="phone"
                     type="tel"
+                    autoComplete="tel"
                     placeholder={getRegionalPhonePlaceholder()}
+                    error={phoneError || undefined}
+                    aria-invalid={formError ? true : undefined}
+                    aria-describedby={formError ? 'enquiry-form-error' : undefined}
+                    onChange={() => {
+                      if (phoneError) setPhoneError('');
+                      if (formError) setFormError('');
+                    }}
                     required
                   />
                   <Input
                     label="Email Address"
                     name="email"
                     type="email"
+                    autoComplete="email"
                     placeholder="john@example.com"
+                    aria-invalid={formError ? true : undefined}
+                    aria-describedby={formError ? 'enquiry-form-error' : undefined}
                   />
                   <Select
                     id="preferredSharing"
@@ -839,25 +868,26 @@ export default function LandingPage() {
                       { value: 'single', label: 'Single' },
                     ]}
                   />
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="message"
-                      className="text-13 font-semibold text-(--color-text-primary)"
-                    >
-                      Message
-                    </label>
-                    <textarea
-                      id="message"
-                      name="message"
-                      rows={4}
-                      value={messageText}
-                      onChange={(e) => setMessageText(e.target.value)}
-                      placeholder="Tell us about your requirements..."
-                      className="w-full resize-none rounded-lg border border-(--border-color) bg-(--color-surface-50) px-3.5 py-2 text-sm font-medium text-(--color-text-primary) transition-all duration-(--transition-duration) placeholder:text-(--color-text-muted) focus:border-(--color-brand-500) focus:ring-2 focus:ring-(--color-brand-400) focus:outline-none"
-                    />
-                  </div>
+                  <Textarea
+                    id="message"
+                    name="message"
+                    label="Message"
+                    rows={4}
+                    value={messageText}
+                    onChange={(e) => setMessageText(e.target.value)}
+                    placeholder="Tell us about your requirements..."
+                    aria-invalid={formError ? true : undefined}
+                    aria-describedby={formError ? 'enquiry-form-error' : undefined}
+                    className="resize-none"
+                  />
                   {formError && (
-                    <p className="text-12 font-medium text-(--color-danger-600)">{formError}</p>
+                    <p
+                      id="enquiry-form-error"
+                      role="alert"
+                      className="text-12 font-medium text-(--color-danger-600)"
+                    >
+                      {formError}
+                    </p>
                   )}
                   <Button type="submit" loading={isSubmitting} size="lg" className="w-full">
                     <Send className="h-4 w-4" />
