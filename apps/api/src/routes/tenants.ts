@@ -32,6 +32,7 @@ import { verifyStatementToken } from '../lib/jwt.js';
 import {
   parsePagination,
   parseId,
+  parseIdList,
   notFound,
   badRequest,
   safeFilter,
@@ -440,8 +441,22 @@ export async function buildTenantFilter(c: Context): Promise<{
   const roomId = c.req.query('roomId');
   const floorId = c.req.query('floorId');
   const searchRegex = buildSearchRegex(c.req.query('search'));
+  const idsList = parseIdList(c.req.query('ids'));
+  const userIdsList = parseIdList(c.req.query('userIds'));
 
   const filter: Record<string, unknown> = { archivedAt: null };
+  if (idsList.provided) {
+    if (idsList.ids.length === 0) {
+      return { filter, empty: true };
+    }
+    filter._id = { $in: idsList.ids };
+  }
+  if (userIdsList.provided) {
+    if (userIdsList.ids.length === 0) {
+      return { filter, empty: true };
+    }
+    filter.userId = { $in: userIdsList.ids };
+  }
   if (isActive !== undefined) filter.isActive = isActive === 'true';
 
   if (floorId) {
@@ -458,12 +473,21 @@ export async function buildTenantFilter(c: Context): Promise<{
   }
 
   if (searchRegex) {
-    const users = await User.find({ name: searchRegex }).select('_id').lean();
+    const [users, matchingRooms] = await Promise.all([
+      User.find({ name: searchRegex }).select('_id').lean(),
+      Room.find(safeFilter({ roomNumber: searchRegex, archivedAt: null }))
+        .select('_id')
+        .lean(),
+    ]);
     const userIds = users.map((u) => u._id);
-    if (userIds.length === 0) {
+    const matchingRoomIds = matchingRooms.map((r) => r._id);
+    if (userIds.length === 0 && matchingRoomIds.length === 0) {
       return { filter, empty: true };
     }
-    filter.userId = { $in: userIds };
+    const orClauses: Record<string, unknown>[] = [];
+    if (userIds.length > 0) orClauses.push({ userId: { $in: userIds } });
+    if (matchingRoomIds.length > 0) orClauses.push({ roomId: { $in: matchingRoomIds } });
+    filter.$or = orClauses;
   }
 
   return { filter };

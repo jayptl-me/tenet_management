@@ -119,33 +119,68 @@ export default function EditNotificationPage() {
 
   useEffect(() => {
     if (currentTarget === 'all') return;
+    const idsToResolve = parseTargetIds(targetIdsRaw);
+    if (currentTarget !== 'floor' && idsToResolve.length === 0) return;
+
     let cancelled = false;
-    const endpoint =
-      currentTarget === 'floor'
-        ? 'floors'
-        : currentTarget === 'room'
-          ? 'rooms?isActive=true'
-          : 'tenants?isActive=true';
-    api
-      .get(endpoint)
-      .json<{ success: boolean; data: Array<Record<string, unknown>> }>()
-      .then((res) => {
-        if (cancelled) return;
-        const names: Record<string, string> = {};
+    const resolveNames = async () => {
+      const names: Record<string, string> = {};
+      if (currentTarget === 'floor') {
+        const res = await api
+          .get('floors')
+          .json<{ success: boolean; data: Array<Record<string, unknown>> }>();
         for (const item of res.data ?? []) {
-          if (currentTarget === 'floor') names[String(item._id)] = floorLabel(item as never);
-          else if (currentTarget === 'room') names[String(item._id)] = roomLabel(item as never);
-          else names[String(item.userId)] = tenantLabel(item as never);
+          names[String(item._id)] = floorLabel(item as never);
         }
-        setTargetNamesState({ target: currentTarget, names });
-      })
-      .catch(() => {
-        if (!cancelled) setTargetNamesState({ target: currentTarget, names: {} });
-      });
+      } else {
+        for (let i = 0; i < idsToResolve.length; i += 100) {
+          const chunk = idsToResolve.slice(i, i + 100);
+          const params = new URLSearchParams({ limit: '100' });
+          let endpoint: string;
+          if (currentTarget === 'room') {
+            params.set('ids', chunk.join(','));
+            params.set('compact', 'true');
+            endpoint = `rooms?${params.toString()}`;
+          } else {
+            params.set('userIds', chunk.join(','));
+            endpoint = `tenants?${params.toString()}`;
+          }
+          const res = await api
+            .get(endpoint)
+            .json<{ success: boolean; data: Array<Record<string, unknown>> }>();
+          for (const item of res.data ?? []) {
+            if (currentTarget === 'room') {
+              names[String(item._id)] = roomLabel(item as never);
+            } else {
+              const userObj = (item.user ??
+                (typeof item.userId === 'object' ? item.userId : undefined)) as
+                { _id?: unknown } | undefined;
+              const uid = userObj?._id != null ? String(userObj._id) : String(item.userId ?? '');
+              if (uid) names[uid] = tenantLabel(item as never);
+            }
+          }
+        }
+      }
+      if (!cancelled) {
+        setTargetNamesState((prev) => ({
+          target: currentTarget,
+          names: prev.target === currentTarget ? { ...prev.names, ...names } : names,
+        }));
+      }
+    };
+
+    void resolveNames().catch(() => {
+      if (!cancelled) {
+        setTargetNamesState((prev) =>
+          prev.target === currentTarget ? prev : { target: currentTarget, names: {} },
+        );
+      }
+    });
+
     return () => {
       cancelled = true;
     };
-  }, [currentTarget]);
+  }, [currentTarget, targetIdsRaw]);
 
   useEffect(() => {
     if (!id) return;
