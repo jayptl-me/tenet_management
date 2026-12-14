@@ -9,6 +9,7 @@ import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
 import { WashingMachine } from '../models/washingMachine.js';
 import { logger } from '../lib/logger.js';
+import { TENANT_USER_ONLY_SELECT } from '../lib/projections.js';
 import { formatHumanMonth } from '../lib/presentation.js';
 
 const jobs = new Hono();
@@ -176,7 +177,8 @@ jobs.post('/send-reminders', async (c) => {
     })
       .populate({
         path: 'tenantId',
-        populate: { path: 'userId', select: 'name phone' },
+        select: TENANT_USER_ONLY_SELECT,
+        populate: { path: 'userId', select: '_id' },
       })
       .lean() as unknown as Array<Record<string, unknown>>);
 

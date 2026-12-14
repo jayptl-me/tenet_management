@@ -20,6 +20,7 @@ import { requireFeature } from '../middleware/featureFlags.js';
 import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
 import { residentClassForTenant, type ResidentClass } from '../lib/resident-age.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { TENANT_SUMMARY_SELECT, tenantSummaryPopulate } from '../lib/projections.js';
 import type mongoose from 'mongoose';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
@@ -32,7 +33,7 @@ const attendanceCreate = AttendanceRecord.create.bind(AttendanceRecord) as unkno
  * handles) and `verificationProfile`, so every attendance list, detail and export
  * shipped a resident's KYC handles to any admin screen that read it.
  */
-export const ATTENDANCE_TENANT_SELECT = 'userId roomId bedId moveInDate isActive';
+export const ATTENDANCE_TENANT_SELECT = TENANT_SUMMARY_SELECT;
 
 // ── Zod Schemas ──────────────────────────────────────────
 
@@ -491,8 +492,7 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
   await record.save();
 
   const updated = await AttendanceRecord.findById(record._id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate(tenantSummaryPopulate({ roomSelect: 'roomNumber', floorPath: null }))
     .populate('recordedBy', 'name')
     .lean();
 
@@ -677,16 +677,7 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
       .sort({ date: -1, createdAt: -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
-      .populate({
-        path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'roomId', select: 'roomNumber' },
-      })
+      .populate(tenantSummaryPopulate({ roomSelect: 'roomNumber', floorPath: null }))
       .populate('recordedBy', 'name')
       .lean(),
     AttendanceRecord.countDocuments(safeFilter(filter)),
@@ -708,8 +699,9 @@ attendance.get('/today', authGuard, adminOnly, async (c) => {
   const records = await AttendanceRecord.find(
     safeFilter({ date, isArchived: { $ne: true }, archivedAt: null }),
   )
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate(
+      tenantSummaryPopulate({ userSelect: 'name', roomSelect: 'roomNumber', floorPath: null }),
+    )
     .populate('recordedBy', 'name')
     .lean();
 
@@ -901,8 +893,7 @@ attendance.get('/:id', authGuard, async (c) => {
   if (!id) return badRequest(c, 'Invalid attendance ID');
 
   const record = await AttendanceRecord.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate(tenantSummaryPopulate({ roomSelect: 'roomNumber', floorPath: null }))
     .populate('recordedBy', 'name')
     .lean();
 
@@ -1026,16 +1017,7 @@ attendance.post(
     });
 
     const populated = await AttendanceRecord.findById(id)
-      .populate({
-        path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'roomId', select: 'roomNumber' },
-      })
+      .populate(tenantSummaryPopulate({ roomSelect: 'roomNumber', floorPath: null }))
       .populate('recordedBy', 'name')
       .populate('verifiedBy', 'name')
       .lean();
@@ -1102,16 +1084,7 @@ attendance.put(
     });
 
     const populated = await AttendanceRecord.findById(id)
-      .populate({
-        path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'roomId', select: 'roomNumber' },
-      })
+      .populate(tenantSummaryPopulate({ roomSelect: 'roomNumber', floorPath: null }))
       .populate('recordedBy', 'name')
       .lean();
 

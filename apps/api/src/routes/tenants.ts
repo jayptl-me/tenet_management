@@ -25,6 +25,11 @@ import { Enquiry } from '../models/enquiry.js';
 import { AuditLog } from '../models/auditLog.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { logger } from '../lib/logger.js';
+import {
+  TENANT_LIST_SELECT,
+  roomSummaryPopulate,
+  userContactPopulate,
+} from '../lib/projections.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { statementDownloadLimiter } from '../middleware/rateLimiter.js';
@@ -378,8 +383,8 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
     // circular Mongo session refs (c.json on a session-bound doc throws 500).
     const ids = result as { tenantId: string; userId: string };
     const populated = await Tenant.findById(ids.tenantId)
-      .populate('user')
-      .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
+      .populate(userContactPopulate('user'))
+      .populate(roomSummaryPopulate({ path: 'room', floorPath: 'floor' }))
       .lean();
 
     try {
@@ -489,11 +494,12 @@ router.get('/', authGuard, adminOnly, async (c) => {
 
   const [data, total] = await Promise.all([
     Tenant.find(safeFilter(filter))
+      .select(TENANT_LIST_SELECT)
       .sort(sortObj)
       .skip(skip)
       .limit(limit)
-      .populate('user')
-      .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
+      .populate(userContactPopulate('user'))
+      .populate(roomSummaryPopulate({ path: 'room', floorPath: 'floor' }))
       .lean(),
     Tenant.countDocuments(safeFilter(filter)),
   ]);
@@ -570,8 +576,8 @@ router.get('/:id', authGuard, async (c) => {
   if (denied) return denied;
 
   const tenant = await Tenant.findById(id)
-    .populate('user')
-    .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
+    .populate(userContactPopulate('user'))
+    .populate(roomSummaryPopulate({ path: 'room', floorPath: 'floor' }))
     .lean();
   if (!tenant) return notFound(c, 'Tenant');
 
@@ -838,7 +844,10 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
       }
     }
 
-    const populatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
+    const populatedTenant = await Tenant.findById(id)
+      .populate(userContactPopulate('user'))
+      .populate(roomSummaryPopulate({ path: 'room', floorPath: null }))
+      .lean();
 
     if (changingRoom || changingBed || changingRent) {
       const updatedRoom = (populatedTenant as { room?: { roomNumber?: string } } | null)?.room;
@@ -1047,7 +1056,10 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
       });
     }
 
-    const updatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
+    const updatedTenant = await Tenant.findById(id)
+      .populate(userContactPopulate('user'))
+      .populate(roomSummaryPopulate({ path: 'room', floorPath: null }))
+      .lean();
     return c.json({ success: true, data: redactTenantPhoto(updatedTenant) });
   } catch (err: unknown) {
     if (err instanceof AppError) {
@@ -1155,7 +1167,10 @@ router.post(
         }
       });
 
-      const updatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
+      const updatedTenant = await Tenant.findById(id)
+        .populate(userContactPopulate('user'))
+        .populate(roomSummaryPopulate({ path: 'room', floorPath: null }))
+        .lean();
 
       try {
         const { writeAuditLog } = await import('../lib/write-audit-log.js');
@@ -2319,8 +2334,8 @@ router.patch('/me/profile', authGuard, zValidator('json', selfProfileSchema), as
   }
 
   const populated = await Tenant.findById(tenant._id)
-    .populate('user')
-    .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
+    .populate(userContactPopulate('user'))
+    .populate(roomSummaryPopulate({ path: 'room', floorPath: 'floor' }))
     .lean();
 
   return c.json({ success: true, data: redactTenantPhoto(populated) });

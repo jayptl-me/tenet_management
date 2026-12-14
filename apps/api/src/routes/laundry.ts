@@ -13,6 +13,7 @@ import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType } from '@pg/types';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
+import { tenantSummaryPopulate } from '../lib/projections.js';
 
 const laundry = new Hono();
 
@@ -224,15 +225,7 @@ laundry.get('/', authGuard, adminOrTenant, async (c) => {
         .sort({ slotDate: -1, slotTime: -1 })
         .skip(skip)
         .limit(limit)
-        .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-        .populate({
-          path: 'tenantId',
-          populate: {
-            path: 'roomId',
-            select: 'roomNumber floor',
-            populate: { path: 'floor', select: 'label floorNumber' },
-          },
-        })
+        .populate(tenantSummaryPopulate({ userSelect: 'name', floorPath: 'floor' }))
         .lean(),
       LaundrySlot.countDocuments({ ...tenantFilter, archivedAt: null }),
     ]);
@@ -254,15 +247,7 @@ laundry.get('/', authGuard, adminOrTenant, async (c) => {
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
-      .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-      .populate({
-        path: 'tenantId',
-        populate: {
-          path: 'roomId',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      })
+      .populate(tenantSummaryPopulate({ userSelect: 'name', floorPath: 'floor' }))
       .lean(),
     LaundrySlot.countDocuments({ ...filter, archivedAt: null }),
   ]);
@@ -287,15 +272,7 @@ laundry.get('/:id', authGuard, adminOrTenant, async (c) => {
   if (!id) return badRequest(c, 'Invalid slot ID');
 
   const slot = await LaundrySlot.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name phone' } })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
+    .populate(tenantSummaryPopulate({ userSelect: 'name phone', floorPath: 'floor' }))
     .lean();
   if (!slot) return notFound(c, 'Laundry slot');
 
@@ -357,15 +334,7 @@ laundry.post('/', authGuard, adminOrTenant, zValidator('json', createSlotSchema)
     const slot: any = await LaundrySlot.create(body as any);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const populated = await LaundrySlot.findById(String((slot as any)._id))
-      .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-      .populate({
-        path: 'tenantId',
-        populate: {
-          path: 'roomId',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      })
+      .populate(tenantSummaryPopulate({ userSelect: 'name', floorPath: 'floor' }))
       .lean();
 
     try {
@@ -504,15 +473,7 @@ laundry.put('/:id', authGuard, adminOnly, zValidator('json', updateSlotSchema), 
   }
 
   const populated = await LaundrySlot.findById(slot._id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
+    .populate(tenantSummaryPopulate({ userSelect: 'name', floorPath: 'floor' }))
     .lean();
 
   return c.json({
@@ -616,15 +577,7 @@ laundry.post('/:id/cancel', authGuard, adminOrTenant, async (c) => {
   }
 
   const populated = await LaundrySlot.findById(slot._id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
+    .populate(tenantSummaryPopulate({ userSelect: 'name', floorPath: 'floor' }))
     .lean();
 
   return c.json({
