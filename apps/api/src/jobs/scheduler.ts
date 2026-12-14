@@ -1,13 +1,15 @@
 import cron, { type ScheduledTask } from 'node-cron';
-import { dateStringInTZ, monthStringInTZ, PG_TIMEZONE, startOfTodayInTZ } from '../lib/dates.js';
+import { dateStringInTZ, monthStringInTZ, PG_TIMEZONE } from '../lib/dates.js';
 import { generateMonthlyInvoices, getCurrentMonth } from '../services/invoice.service.js';
 import { createNotification } from '../services/notification.service.js';
-import { Payment } from '../models/payment.js';
-import { Invoice } from '../models/invoice.js';
+import {
+  runDailyOverdueCheck as runDailyOverdueCheckService,
+  runMonthlyOverdueSweep as runMonthlyOverdueSweepService,
+  runPaymentReminders as runPaymentRemindersService,
+} from '../services/billing-jobs.service.js';
 import { Tenant } from '../models/tenant.js';
 import { WashingMachine } from '../models/washingMachine.js';
 import { logger } from '../lib/logger.js';
-import { formatHumanMonth } from '../lib/presentation.js';
 import { withJobLease } from '../lib/jobLease.js';
 
 // ── Whether cron jobs are running ───────────────────────
@@ -35,119 +37,19 @@ function minuteWindowKey(at: Date): string {
 }
 
 /**
- * Tells the tenants of the invoices that just went overdue.
- *
- * The rows are captured BEFORE the bulk write, so a notification always names
- * an invoice the write really moved. The recipient is the tenant's own user,
- * resolved from the tenant record, never from a client-supplied id. Every send
- * has its own try/catch: a failed push never undoes the overdue write.
- */
-async function notifyOverdueInvoices(invoices: Array<Record<string, unknown>>): Promise<void> {
-  for (const invoice of invoices) {
-    const invoiceId = String(invoice._id ?? '');
-    try {
-      const tenantRaw = await Tenant.findById(String(invoice.tenantId ?? ''))
-        .select('userId')
-        .lean();
-      const userId = (tenantRaw as { userId?: unknown } | null)?.userId;
-      if (!tenantRaw || !userId) {
-        logger.warn(
-          { invoiceId, tenantId: String(invoice.tenantId ?? '') },
-          'Overdue invoice notification skipped: tenant has no user',
-        );
-        continue;
-      }
-
-      const invoiceNumber = String(invoice.invoiceNumber ?? '');
-      const month = String(invoice.month ?? '');
-      await createNotification({
-        targetType: 'individual',
-        targetIds: [String(userId)],
-        title: 'Invoice overdue',
-        body:
-          `Your invoice ${invoiceNumber} for ${formatHumanMonth(month)} is now overdue. ` +
-          `Please settle the pending amount.`,
-        type: 'payment_reminder',
-        data: { invoiceId, invoiceNumber, month },
-        sendPush: true,
-      });
-    } catch (err) {
-      logger.error({ err, invoiceId }, 'Failed to notify tenant about an overdue invoice');
-    }
-  }
-}
-
-/**
  * Marks the past-due invoices of one month overdue and tells the tenants.
- *
- * The rows are captured BEFORE the bulk write, so a notification always names
- * an invoice the write really moved.
  */
 export async function runMonthlyOverdueSweep(month: string): Promise<void> {
-  const now = new Date();
-  const overdueCutoff = startOfTodayInTZ(now);
-
-  // The invoices the write below is about to move: captured before the write,
-  // so the notification always names an invoice that really went overdue.
-  const invoicesGoingOverdue = (await Invoice.find({
-    status: 'sent',
-    dueDate: { $lt: overdueCutoff },
-    month,
-  })
-    .select('_id invoiceNumber month tenantId')
-    .lean()) as unknown as Array<Record<string, unknown>>;
-
-  await Payment.updateMany(
-    { status: 'pending', dueDate: { $lt: overdueCutoff }, month },
-    { status: 'overdue' },
-  );
-
-  await Invoice.updateMany(
-    { status: 'sent', dueDate: { $lt: overdueCutoff }, month },
-    { status: 'overdue' },
-  );
-
-  await notifyOverdueInvoices(invoicesGoingOverdue);
+  await runMonthlyOverdueSweepService(month);
 }
 
 /**
  * Marks every past-due invoice overdue and tells the tenants.
- *
- * The rows are captured BEFORE the bulk write, so a notification always names
- * an invoice the write really moved.
  */
 export async function runDailyOverdueCheck(): Promise<void> {
-  const now = new Date();
-  const overdueCutoff = startOfTodayInTZ(now);
+  const result = await runDailyOverdueCheckService();
 
-  // The invoices the write below is about to move: captured before the write,
-  // so the notification always names an invoice that really went overdue.
-  const invoicesGoingOverdue = (await Invoice.find({
-    status: 'sent',
-    dueDate: { $lt: overdueCutoff },
-  })
-    .select('_id invoiceNumber month tenantId')
-    .lean()) as unknown as Array<Record<string, unknown>>;
-
-  const [paymentResult, invoiceResult] = await Promise.all([
-    Payment.updateMany(
-      { status: 'pending', dueDate: { $lt: overdueCutoff } },
-      { status: 'overdue' },
-    ),
-    // Never clobber partial: partially paid past-due stays partial for UI filters.
-    Invoice.updateMany({ status: 'sent', dueDate: { $lt: overdueCutoff } }, { status: 'overdue' }),
-  ]);
-
-  await notifyOverdueInvoices(invoicesGoingOverdue);
-
-  logger.info(
-    {
-      paymentsOverdue: paymentResult.modifiedCount,
-      invoicesOverdue: invoiceResult.modifiedCount,
-      invoicesNotified: invoicesGoingOverdue.length,
-    },
-    'Daily overdue check complete',
-  );
+  logger.info(result, 'Daily overdue check complete');
 }
 
 // ── Leased Scheduled Job Runners ────────────────────────
@@ -192,44 +94,11 @@ export async function runScheduledPaymentReminders(
     },
     async () => {
       logger.info({ month }, 'Running payment reminder job');
-      const overduePayments = await (Payment.find({
-        status: { $in: ['pending', 'overdue'] },
-        month,
-      })
-        .populate({
-          path: 'tenantId',
-          populate: { path: 'userId', select: 'name phone' },
-        })
-        .lean() as unknown as Array<Record<string, unknown>>);
-
-      logger.info({ count: overduePayments.length, month }, 'Dispatching payment reminders');
-
-      const userIds = new Set<string>();
-      for (const payment of overduePayments) {
-        const t = payment.tenantId as { userId?: { _id?: unknown } } | null;
-        if (t?.userId?._id) {
-          userIds.add(String(t.userId._id));
-        }
-      }
-
-      for (const userId of userIds) {
-        try {
-          await createNotification({
-            targetType: 'individual',
-            targetIds: [userId],
-            title: 'Payment Reminder',
-            body: `You have pending or overdue dues for ${formatHumanMonth(month)}. Please settle your payment to avoid late penalties.`,
-            type: 'payment_reminder',
-            data: { month },
-            sendPush: true,
-          });
-        } catch (err) {
-          logger.error({ err, userId }, 'Failed to dispatch scheduled payment reminder');
-        }
-      }
-
-      // Mark pending as overdue if past due date
-      await runMonthlyOverdueSweep(month);
+      const result = await runPaymentRemindersService(month, now);
+      logger.info(
+        { count: result.remindersLoggedCount, month, ...result },
+        'Dispatching payment reminders complete',
+      );
     },
   );
   return outcome.executed;
