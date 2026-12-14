@@ -117,6 +117,9 @@
   --sidebar-width: 260px;
   --sidebar-collapsed-width: 64px;
   --header-height: 56px;
+  --scroll-offset-top: calc(var(--header-height) + var(--space-4));
+  --table-header-height: 44px;
+  --table-scroll-offset-top: calc(var(--scroll-offset-top) + var(--table-header-height));
 
   /* Behaviors */
   --hover-lift: translateY(-1px);
@@ -884,6 +887,10 @@
 }
 
 /* ── Base ───────────────────────────────────────────────── */
+html {
+  scroll-padding-top: var(--scroll-offset-top);
+}
+
 body {
   font-family: var(--font-body);
   background: var(--color-surface-50);
