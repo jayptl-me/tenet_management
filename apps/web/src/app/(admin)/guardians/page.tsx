@@ -27,6 +27,8 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { tenantLabel } from '@/lib/resource-select-presets';
 import { formatMonthLabel, formatCurrency } from '@/lib/format';
+import type { IPaginatedResponse } from '@pg/types';
+import type { WardDues } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -60,35 +62,12 @@ interface GuardianRow {
   wardDues?: WardDues | null;
 }
 
-interface GuardiansListBody {
-  success: boolean;
-  data: GuardianRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
-}
-
 /**
  * The dues of one ward, as the office computes them.
  *
  * The office reads the ward's summary (GET /tenants/:id/dues): the same money helper the
  * guardian reads on their phone, so the two sides cannot be shown different amounts.
  */
-interface WardDues {
-  totalDue?: number;
-  unpaidInvoices?: Array<{
-    _id: string;
-    invoiceNumber?: string;
-    month?: string;
-    totalAmount?: number;
-    remaining?: number | null;
-    status?: string;
-    dueDate?: string | null;
-  }>;
-  pendingPayments?: number;
-  depositHeld?: number;
-  electricityDues?: number;
-  checkedOut?: boolean;
-}
-
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function fmtMoney(n: number): string {
@@ -249,7 +228,7 @@ function GuardiansContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchGuardians,
-  } = useApiBodyQuery<GuardiansListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<GuardianRow>>(
     [...GUARDIANS_LIST_KEY, page, perPage, search, wardFilter],
     `guardians?${listParams.toString()}`,
   );

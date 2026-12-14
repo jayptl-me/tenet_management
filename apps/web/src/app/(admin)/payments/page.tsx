@@ -58,6 +58,7 @@ import {
   invoiceIdOf,
   type PopulatedTenantRef,
 } from '@/lib/api-shapes';
+import type { IPaginatedResponse } from '@pg/types';
 
 interface PaymentRow {
   _id: string;
@@ -144,14 +145,8 @@ function roomIdOf(tenant: PopulatedTenantRef | string | null | undefined): strin
   return String(room._id ?? room.id ?? '');
 }
 
-interface PaymentsListBody {
-  success: boolean;
-  data: PaymentRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
-}
-
 /** The filters the ledger reads, in one place, so every read sends the same set. */
-interface LedgerFilters {
+interface PaymentLedgerFilters {
   method: string;
   type: string;
   search: string;
@@ -168,7 +163,7 @@ const EMPTY_PAYMENTS: PaymentRow[] = [];
 const PAYMENTS_LIST_KEY = (
   page: number,
   perPage: number,
-  filters: LedgerFilters,
+  filters: PaymentLedgerFilters,
   status: string,
 ) => [...PAYMENTS_PREFIX, 'list', page, perPage, filters, status];
 
@@ -200,7 +195,7 @@ function previousMonth(month: string): string {
  * status tabs and the CSV export. A number that answers a different question
  * than the rows would be a number the operator cannot trust.
  */
-function filterParams(filters: LedgerFilters): URLSearchParams {
+function filterParams(filters: PaymentLedgerFilters): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.method) params.set('method', filters.method);
   if (filters.type) params.set('type', filters.type);
@@ -211,7 +206,7 @@ function filterParams(filters: LedgerFilters): URLSearchParams {
 }
 
 /** The identity of a filter set: it changes whenever the filtered set changes. */
-function filterScope(filters: LedgerFilters): string {
+function filterScope(filters: PaymentLedgerFilters): string {
   return [filters.method, filters.type, filters.search, filters.fromDate, filters.toDate].join('|');
 }
 
@@ -231,7 +226,7 @@ function PaymentsContent() {
 
   const urlDates = readUrlDateRange(searchParams);
 
-  const filters = useMemo<LedgerFilters>(
+  const filters = useMemo<PaymentLedgerFilters>(
     () => ({
       method: methodState.value,
       type: typeState.value,
@@ -302,7 +297,7 @@ function PaymentsContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchPayments,
-  } = useApiBodyQuery<PaymentsListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<PaymentRow>>(
     PAYMENTS_LIST_KEY(page, perPage, filters, statusFilter),
     `payments?${listParams.toString()}`,
   );
@@ -320,14 +315,14 @@ function PaymentsContent() {
    * disagrees with the rows is a number nobody trusts.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<PaymentsListBody, Error> => {
+    queries: COUNT_KEYS.map((key): UseQueryOptions<IPaginatedResponse<PaymentRow>, Error> => {
       const params = filterParams(filters);
       params.set('page', '1');
       params.set('limit', '1');
       if (key) params.set('status', key);
       return {
         queryKey: [...PAYMENTS_PREFIX, 'count', scope, key],
-        queryFn: () => queryJson<PaymentsListBody>(`payments?${params.toString()}`),
+        queryFn: () => queryJson<IPaginatedResponse<PaymentRow>>(`payments?${params.toString()}`),
         staleTime: 15_000,
       };
     }),

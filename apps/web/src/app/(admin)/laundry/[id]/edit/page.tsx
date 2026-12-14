@@ -17,6 +17,7 @@ import { CrudFormPage } from '@/components/ui/CrudFormPage';
 import { FormSection, FormGrid } from '@/components/ui/FormSection';
 import { DetailCard } from '@/components/ui/DetailCard';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import type { LaundryTenant } from '../../types';
 
 const schema = z.object({
   slotDate: z.string().min(1, 'Date is required'),
@@ -37,13 +38,6 @@ const STATUS_OPTIONS = [
   { value: 'completed', label: 'Completed' },
   { value: 'cancelled', label: 'Cancelled' },
 ];
-
-interface LaundryTenant {
-  _id: string;
-  bedId?: string | null;
-  user?: { name?: string; phone?: string };
-  room?: { roomNumber?: string; floor?: { label?: string } | null };
-}
 
 interface LaundryDetail {
   _id: string;

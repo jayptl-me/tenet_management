@@ -6,7 +6,7 @@ export interface IPaginationParams {
   order?: 'asc' | 'desc';
 }
 
-export interface IPaginatedResponse<T> {
+export interface IPaginatedResponse<T, TMeta extends object = Record<never, never>> {
   success: true;
   data: T[];
   meta: {
@@ -14,7 +14,7 @@ export interface IPaginatedResponse<T> {
     page: number;
     limit: number;
     totalPages: number;
-  };
+  } & TMeta;
 }
 
 // ── API Response Wrappers ──────────────────────────────

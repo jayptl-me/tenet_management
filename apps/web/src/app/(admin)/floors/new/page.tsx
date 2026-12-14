@@ -31,27 +31,13 @@ import { FloorStackPreview } from '@/components/ui/FloorStackPreview';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { clsx } from 'clsx';
 import type { IAppConfig } from '@pg/types';
+import type { CreateFloorFormValues, ExistingFloor } from '../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /app-config   the per floor amenity definitions
 //   GET /floors       the floors of the building
 //   POST /floors      apps/api/src/routes/floors.ts:262-296
-
-interface ExistingFloor {
-  id: string;
-  _id?: string;
-  floorNumber: number;
-  label: string;
-  totalRooms: number;
-}
-
-interface FloorFormValues {
-  label: string;
-  floorNumber: number;
-  totalRooms: number;
-  [key: string]: number | string | undefined;
-}
 
 const APP_CONFIG_KEY = ['app-config'] as const;
 const FLOORS_KEY = ['floors', 'list'] as const;
@@ -174,8 +160,8 @@ export default function NewFloorPage() {
    * in from the office data without a second copy of that data in a state of
    * its own.
    */
-  const formValues = useMemo<FloorFormValues>(() => {
-    const values: FloorFormValues = {
+  const formValues = useMemo<CreateFloorFormValues>(() => {
+    const values: CreateFloorFormValues = {
       label: '',
       floorNumber: nextAvailableFloorNumber,
       totalRooms: 4,
@@ -192,7 +178,7 @@ export default function NewFloorPage() {
     handleSubmit,
     setValue,
     formState: { errors, isSubmitting },
-  } = useForm<FloorFormValues>({
+  } = useForm<CreateFloorFormValues>({
     resolver: zodResolver(schema),
     defaultValues: formValues,
     values: formValues,
@@ -212,7 +198,7 @@ export default function NewFloorPage() {
     return { sameLevel, sameLabel };
   }, [existingFloors, watchedFloorNumber, watchedLabel]);
 
-  const onSubmit = async (data: FloorFormValues) => {
+  const onSubmit = async (data: CreateFloorFormValues) => {
     if (collision.sameLevel) {
       setSubmitError(
         `Level ${watchedFloorNumber} already belongs to "${collision.sameLevel.label}". The office ` +

@@ -38,6 +38,8 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { PageNotes } from '@/components/ui/PageNotes';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
+import type { IPaginatedResponse, IMenuItem } from '@pg/types';
+import type { MenuDayRecord } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -47,33 +49,7 @@ import { StatusTabs } from '@/components/ui/StatusTabs';
 // a day is planned or it is not, and the date decides whether it is past.
 
 /** One dish of one slot. */
-interface MenuMealItem {
-  name: string;
-  description?: string;
-  category?: string;
-}
-
 /** One day of the plan, as the office sends it. */
-interface MenuDayRecord {
-  _id: string;
-  date: string;
-  meals: {
-    breakfast?: MenuMealItem[];
-    lunch?: MenuMealItem[];
-    snacks?: MenuMealItem[];
-    dinner?: MenuMealItem[];
-  };
-  /** Derived by the office: the date is today or later (menus.ts:33-41). */
-  isActive: boolean;
-  createdAt?: string;
-}
-
-interface MenusListBody {
-  success: boolean;
-  data: MenuDayRecord[];
-  meta?: { total: number; page: number; limit: number; totalPages: number };
-}
-
 interface AttendanceTodayBody {
   success: boolean;
   data: { date: string };
@@ -182,7 +158,7 @@ interface DayView {
   isToday: boolean;
   isPast: boolean;
   /** The dishes of each slot, empty when the slot holds none. */
-  items: Record<SlotKey, MenuMealItem[]>;
+  items: Record<SlotKey, IMenuItem[]>;
   /** How many of the four slots hold no dish. */
   emptySlots: number;
   /** How many dishes the day carries. */
@@ -365,7 +341,7 @@ function MenusContent() {
     isPending: isLoading,
     error: weekError,
     refetch: refetchWeekMenus,
-  } = useApiBodyQuery<MenusListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<MenuDayRecord>>(
     ['menus', 'week', weekStart, weekEnd],
     `menus?fromDate=${weekStart}&toDate=${weekEnd}&sort=date&order=asc&limit=50`,
     { enabled: officeToday !== '' },
@@ -383,7 +359,7 @@ function MenusContent() {
     isPending: isSearchLoading,
     error: searchError,
     refetch: refetchMenuSearch,
-  } = useApiBodyQuery<MenusListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<MenuDayRecord>>(
     ['menus', 'search', search],
     `menus?search=${encodeURIComponent(search)}&sort=date&order=desc&limit=50`,
     { enabled: search !== '' },
@@ -395,9 +371,13 @@ function MenusContent() {
    * One row is enough: the answer is the count the office reports, and it
    * tells the page whether the office has ever planned anything.
    */
-  const { data: countBody } = useApiBodyQuery<MenusListBody>(['menus', 'count'], 'menus?limit=1', {
-    staleTime: 15_000,
-  });
+  const { data: countBody } = useApiBodyQuery<IPaginatedResponse<MenuDayRecord>>(
+    ['menus', 'count'],
+    'menus?limit=1',
+    {
+      staleTime: 15_000,
+    },
+  );
   const totalMenus = countBody?.meta?.total ?? 0;
 
   const weekMenus = weekBody?.data ?? EMPTY_MENUS;

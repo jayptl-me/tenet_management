@@ -18,30 +18,11 @@ import { LeaveAttendanceImpact } from '@/components/ui/LeaveAttendanceImpact';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { Textarea } from '@/components/ui/Textarea';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import type { LeaveDetail } from '../../types';
 
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /leaves/:id apps/api/src/routes/leaves.ts:450-494
-
-interface LeaveDetail {
-  _id: string;
-  tenant?: {
-    _id?: string;
-    bedId?: string | null;
-    user?: { _id?: string; name?: string; phone?: string } | null;
-    room?: { _id?: string; roomNumber?: string; floor?: { label?: string } | null } | null;
-  } | null;
-  fromDate?: string;
-  toDate?: string;
-  startDate?: string;
-  endDate?: string;
-  reason?: string;
-  status?: string;
-  adminNotes?: string;
-  approvedByName?: string | null;
-  approvedAt?: string | null;
-  createdAt?: string;
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

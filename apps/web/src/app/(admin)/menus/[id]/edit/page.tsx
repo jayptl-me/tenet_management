@@ -20,30 +20,13 @@ import { FormActions } from '@/components/ui/FormActions';
 import { FormSection, FormGrid } from '@/components/ui/FormSection';
 import { Input } from '@/components/ui/Input';
 import { surfaceNestedClass } from '@/lib/field-styles';
+import type { IMenuItem } from '@pg/types';
+import type { MenuDayRecord } from '../../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /menus/:id    apps/api/src/routes/menus.ts:169-177
 //   PUT /menus/:id    apps/api/src/routes/menus.ts:180-244
-
-interface MenuMealItem {
-  name: string;
-  description?: string;
-  category?: string;
-}
-
-interface MenuDayRecord {
-  _id: string;
-  date: string;
-  meals: {
-    breakfast?: MenuMealItem[];
-    lunch?: MenuMealItem[];
-    snacks?: MenuMealItem[];
-    dinner?: MenuMealItem[];
-  };
-  /** Derived by the office: the date is today or later (menus.ts:33-41). */
-  isActive: boolean;
-}
 
 // ── Schema ─────────────────────────────────────────────────────────────
 
@@ -175,7 +158,7 @@ function MenuEditForm() {
     if (hydratedId.current === menu._id) return;
     hydratedId.current = menu._id;
 
-    const rows = (items?: MenuMealItem[]) =>
+    const rows = (items?: IMenuItem[]) =>
       items && items.length > 0 ? items : [{ name: '', description: '', category: '' }];
 
     reset({

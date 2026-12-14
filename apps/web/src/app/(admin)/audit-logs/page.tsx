@@ -34,6 +34,7 @@ import { FilterChips } from '@/components/ui/FilterChips';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
+import type { IPaginatedResponse } from '@pg/types';
 
 interface AuditLogRow {
   _id: string;
@@ -44,12 +45,6 @@ interface AuditLogRow {
   details?: Record<string, unknown>;
   ip?: string;
   timestamp: string;
-}
-
-interface AuditLogsListBody {
-  success: boolean;
-  data: AuditLogRow[];
-  meta: { total: number };
 }
 
 const DEFAULT_ACTIONS = [
@@ -319,7 +314,7 @@ function AuditLogsContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchAuditLogs,
-  } = useApiBodyQuery<AuditLogsListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<AuditLogRow>>(
     [
       ...AUDIT_LOGS_LIST_KEY,
       page,

@@ -22,6 +22,7 @@ import { FormCard } from '@/components/ui/FormCard';
 import { FormActions } from '@/components/ui/FormActions';
 import { FormSection, FormGrid, FormFullWidth } from '@/components/ui/FormSection';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
+import type { TenantRow } from '@/lib/api-shapes';
 
 const schema = z
   .object({
@@ -91,13 +92,6 @@ interface ExistingRecord {
   checkIn?: string | null;
   checkOut?: string | null;
   recordedBy?: { name?: string } | null;
-}
-
-interface TenantRow {
-  _id: string;
-  user?: { name?: string } | null;
-  room?: { roomNumber?: string } | null;
-  bedId?: string | null;
 }
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;

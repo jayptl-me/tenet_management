@@ -27,6 +27,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
 import { useUnsavedGuardState } from '@/hooks/useUnsavedGuard';
 import { clsx } from 'clsx';
+import type { InvoiceMoney } from '../../types';
 
 const schema = z.object({
   amount: z.coerce.number().positive('Amount must be positive'),
@@ -61,18 +62,6 @@ interface PaymentContext {
 }
 
 /** The money of the linked invoice, as the office computes it (GET /invoices/:id). */
-interface InvoiceMoney {
-  _id: string;
-  invoiceNumber?: string;
-  month?: string;
-  status?: string;
-  totalAmount?: number;
-  /** The settled sum of the paid rows. */
-  paidAmount?: number;
-  /** The amount still due; null when the office did not report one. */
-  balance?: number | null;
-}
-
 const STATUS_HELP: Record<string, string> = {
   pending: 'Awaiting payment from the tenant.',
   pending_verification: 'UTR submitted — verify on the detail page to mark paid.',

@@ -37,6 +37,10 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusStepper } from '@/components/ui/StatusStepper';
 import { Textarea } from '@/components/ui/Textarea';
 import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
+import type { IPaginatedResponse } from '@pg/types';
+import type { TenantRow } from '@/lib/api-shapes';
+import type { LeaveDetail } from '../types';
+import type { AttendanceRow } from '../../attendance/types';
 
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -45,42 +49,6 @@ import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
 //   GET  /notifications?type=service_update apps/api/src/routes/notifications.ts:26-54
 //   GET  /audit-logs?resource=leave_application apps/api/src/routes/audit.ts:13-52
 //   GET  /tenants/:id                     apps/api/src/routes/tenants.ts:486-500
-
-interface LeaveTenant {
-  _id?: string;
-  bedId?: string | null;
-  user?: { _id?: string; name?: string; email?: string; phone?: string } | null;
-  room?: { _id?: string; roomNumber?: string; floor?: { label?: string } | null } | null;
-}
-
-interface LeaveDetail {
-  _id: string;
-  tenant?: LeaveTenant | null;
-  fromDate?: string;
-  toDate?: string;
-  startDate?: string;
-  endDate?: string;
-  reason?: string;
-  status?: string;
-  adminNotes?: string;
-  approvedByName?: string | null;
-  approvedAt?: string | null;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-interface AttendanceRow {
-  _id?: string;
-  date?: string;
-  status?: string;
-  method?: string;
-  checkIn?: string | null;
-  checkOut?: string | null;
-  checkInTime?: string | null;
-  checkOutTime?: string | null;
-  notes?: string;
-  recordedBy?: { _id?: string; name?: string } | null;
-}
 
 interface NotificationRow {
   _id?: string;
@@ -95,12 +63,6 @@ interface NotificationRow {
   recipientUserIds?: string[];
 }
 
-interface NotificationsBody {
-  success: boolean;
-  data: NotificationRow[];
-  meta?: { total: number; page: number; limit: number; totalPages: number };
-}
-
 interface AuditEntry {
   _id: string;
   action: string;
@@ -109,15 +71,6 @@ interface AuditEntry {
   details?: Record<string, unknown>;
   timestamp?: string;
   userId?: { _id?: string; name?: string; role?: string } | null;
-}
-
-interface TenantRow {
-  _id: string;
-  monthlyRent?: number;
-  isActive?: boolean;
-  bedId?: string | null;
-  room?: { roomNumber?: string; floor?: { label?: string } | null } | null;
-  user?: { name?: string; phone?: string } | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -306,7 +259,7 @@ export default function LeaveDetailPage() {
    * notification the office holds, so the office can see whether the resident
    * was told at all.
    */
-  const { data: notifications } = useApiBodyQuery<NotificationsBody>(
+  const { data: notifications } = useApiBodyQuery<IPaginatedResponse<NotificationRow>>(
     ['leaves', 'notifications', id],
     `notifications?type=service_update&limit=${NOTIFICATION_LIMIT}`,
     { enabled: !!id && !isPending },

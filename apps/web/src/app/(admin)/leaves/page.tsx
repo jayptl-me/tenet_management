@@ -34,6 +34,8 @@ import { StatusTabs } from '@/components/ui/StatusTabs';
 import { TableActions } from '@/components/ui/TableActions';
 import { Textarea } from '@/components/ui/Textarea';
 import { tenantLabel } from '@/lib/resource-select-presets';
+import type { IPaginatedResponse } from '@pg/types';
+import type { LeaveRow } from './types';
 
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -43,35 +45,6 @@ import { tenantLabel } from '@/lib/resource-select-presets';
 //   PUT  /leaves/:id/reject  apps/api/src/routes/leaves.ts:686-751
 //   POST /leaves/:id/cancel  apps/api/src/routes/leaves.ts:497-574
 //   DELETE /leaves/:id       apps/api/src/routes/leaves.ts:577-605
-
-interface LeaveTenant {
-  _id?: string;
-  bedId?: string | null;
-  user?: { _id?: string; name?: string; phone?: string } | null;
-  room?: { _id?: string; roomNumber?: string; floor?: { label?: string } | null } | null;
-}
-
-interface LeaveRow {
-  _id: string;
-  tenant?: LeaveTenant | null;
-  fromDate?: string;
-  toDate?: string;
-  /** The API also answers with fromDate/toDate aliased as startDate/endDate (leaves.ts:138-139). */
-  startDate?: string;
-  endDate?: string;
-  reason?: string;
-  status?: string;
-  adminNotes?: string;
-  approvedByName?: string | null;
-  approvedAt?: string | null;
-  createdAt?: string;
-}
-
-interface LeavesListBody {
-  success: boolean;
-  data: LeaveRow[];
-  meta?: { total: number; page: number; limit: number; totalPages: number };
-}
 
 // ── Vocabulary ────────────────────────────────────────────────────────────────
 
@@ -468,7 +441,7 @@ function LeavesContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchLeaves,
-  } = useApiBodyQuery<LeavesListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<LeaveRow>>(
     [
       ...LEAVES_KEY,
       'list',
@@ -504,7 +477,7 @@ function LeavesContent() {
     isPending: isPendingLoading,
     error: pendingError,
     refetch: refetchPendingLeaves,
-  } = useApiBodyQuery<LeavesListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<LeaveRow>>(
     [...LEAVES_KEY, 'pending-set', search, tenantFilter, fromDate, toDate],
     `leaves?${pendingParams.toString()}`,
   );
@@ -518,14 +491,14 @@ function LeavesContent() {
    * the office gets after clicking it.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<LeavesListBody, Error> => {
+    queries: COUNT_KEYS.map((key): UseQueryOptions<IPaginatedResponse<LeaveRow>, Error> => {
       const params = new URLSearchParams(baseParams.toString());
       params.set('page', '1');
       params.set('limit', '1');
       if (key !== 'all') params.set('status', key);
       return {
         queryKey: [...LEAVES_KEY, 'count', search, tenantFilter, fromDate, toDate, key],
-        queryFn: () => queryJson<LeavesListBody>(`leaves?${params.toString()}`),
+        queryFn: () => queryJson<IPaginatedResponse<LeaveRow>>(`leaves?${params.toString()}`),
         staleTime: 15_000,
       };
     }),

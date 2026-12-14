@@ -38,7 +38,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import type { DataTableColumn } from '@/components/ui/DataTable';
-import type { IEnquiryStats } from '@pg/types';
+import type { IEnquiryStats, IPaginatedResponse } from '@pg/types';
 import { toast } from '@/components/ui/Toast';
 
 interface EnquiryRow {
@@ -104,12 +104,6 @@ const SOURCE_OPTIONS = [
 const STATUS_FILTERS = STATUS_OPTIONS.map((option) => option.value).filter((v) => v !== '');
 const SOURCE_FILTERS = SOURCE_OPTIONS.map((option) => option.value).filter((v) => v !== '');
 
-interface EnquiriesListBody {
-  success: boolean;
-  data: EnquiryRow[];
-  meta: { total: number };
-}
-
 const ENQUIRIES_KEY = ['enquiries'] as const;
 const ENQUIRIES_STATS_KEY = ['enquiries', 'stats'] as const;
 
@@ -167,7 +161,7 @@ function EnquiriesContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchEnquiries,
-  } = useApiBodyQuery<EnquiriesListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<EnquiryRow>>(
     [...ENQUIRIES_KEY, 'list', page, perPage, statusFilter, sourceFilter, search, fromDate, toDate],
     `enquiries?${params.toString()}`,
   );

@@ -40,7 +40,12 @@ import {
   type AttendanceDayMap,
 } from '@/components/ui/AttendanceMonthCalendar';
 import { AttendanceRangeFilter } from '@/components/ui/AttendanceRangeFilter';
-import type { IAttendanceSummaryResponse, IAttendanceTodayResponse } from '@pg/types';
+import type {
+  IAttendanceSummaryResponse,
+  IAttendanceTodayResponse,
+  IPaginatedResponse,
+} from '@pg/types';
+import type { AttendanceRow } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of an API response, never invented:
@@ -50,42 +55,6 @@ import type { IAttendanceSummaryResponse, IAttendanceTodayResponse } from '@pg/t
 //   GET /tenants            apps/api/src/routes/tenants.ts:391-483
 //   POST /attendance/manual apps/api/src/routes/attendance.ts:232-291
 
-interface AttendanceRow {
-  _id: string;
-  tenant?: {
-    _id?: string;
-    user?: { name?: string } | null;
-    room?: { roomNumber?: string } | null;
-  } | null;
-  tenantId?: unknown;
-  date: string;
-  status: string;
-  method?: string;
-  checkIn?: string | null;
-  checkOut?: string | null;
-  checkInTime?: string | null;
-  checkOutTime?: string | null;
-  notes?: string;
-  recordedBy?: { _id?: string; name?: string } | null;
-  verificationStatus?: 'not_required' | 'pending_review' | 'verified' | 'rejected';
-  verificationNotes?: string;
-  locationProof?: {
-    distanceMeters?: number;
-    accuracyMeters?: number;
-    insideGeofence?: boolean;
-    isMocked?: boolean;
-    capturedAt?: string;
-  };
-  checkOutLocationProof?: {
-    distanceMeters?: number;
-    accuracyMeters?: number;
-    insideGeofence?: boolean;
-    isMocked?: boolean;
-    capturedAt?: string;
-  };
-  createdAt: string;
-}
-
 type ResidentRow = {
   _id: string;
   user?: { name?: string } | null;
@@ -93,12 +62,6 @@ type ResidentRow = {
   bedId?: string | null;
   isActive?: boolean;
 };
-
-interface AttendanceListBody {
-  success: boolean;
-  data: AttendanceRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
-}
 
 // ── Vocabulary ─────────────────────────────────────────────────────────
 
@@ -428,7 +391,7 @@ function AttendanceContent() {
     isPending: listLoading,
     error: listError,
     refetch: refetchAttendance,
-  } = useApiBodyQuery<AttendanceListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<AttendanceRow>>(
     [
       ...ATTENDANCE_LIST_KEY,
       page,
@@ -457,17 +420,20 @@ function AttendanceContent() {
    * clicking it.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<AttendanceListBody, ApiQueryError> => {
-      const params = new URLSearchParams(ledgerFilters.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key !== '') params.set('status', key);
-      return {
-        queryKey: [...ATTENDANCE_COUNT_KEY, ledgerFilters.toString(), key],
-        queryFn: () => queryJson<AttendanceListBody>(`attendance?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
+    queries: COUNT_KEYS.map(
+      (key): UseQueryOptions<IPaginatedResponse<AttendanceRow>, ApiQueryError> => {
+        const params = new URLSearchParams(ledgerFilters.toString());
+        params.set('page', '1');
+        params.set('limit', '1');
+        if (key !== '') params.set('status', key);
+        return {
+          queryKey: [...ATTENDANCE_COUNT_KEY, ledgerFilters.toString(), key],
+          queryFn: () =>
+            queryJson<IPaginatedResponse<AttendanceRow>>(`attendance?${params.toString()}`),
+          staleTime: 15_000,
+        };
+      },
+    ),
   });
 
   const counts: Record<string, number | null> = {};

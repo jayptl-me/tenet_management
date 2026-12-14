@@ -46,6 +46,8 @@ import {
   formatShortDate,
   isLowStock,
 } from '@/components/ui/AssetVisuals';
+import type { IPaginatedResponse } from '@pg/types';
+import type { AssetRow, PopulatedRef } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -53,34 +55,6 @@ import {
 //   GET /assets/low-stock  apps/api/src/routes/assets.ts:212-221
 //   GET /assets/service-due apps/api/src/routes/assets.ts:224-236
 //   DELETE /assets/:id     apps/api/src/routes/assets.ts:357-384
-
-interface PopulatedRef {
-  _id?: string;
-  label?: string;
-  floorNumber?: number;
-  roomNumber?: string;
-}
-
-interface AssetRow {
-  _id: string;
-  name: string;
-  category: string;
-  location?: string;
-  floorId?: PopulatedRef | string | null;
-  roomId?: PopulatedRef | string | null;
-  quantity?: number;
-  lowStockThreshold?: number;
-  nextServiceDate?: string | null;
-  status: string;
-  notes?: string;
-  createdAt?: string;
-}
-
-interface AssetsListBody {
-  success: boolean;
-  data: AssetRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
-}
 
 // ── Filter vocabulary ──────────────────────────────────────────────────
 
@@ -206,7 +180,7 @@ function AssetsContent() {
     isPending: listPending,
     error: listError,
     refetch: refetchAssets,
-  } = useApiBodyQuery<AssetsListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<AssetRow>>(
     [...ASSETS_LIST_KEY, page, perPage, statusFilter, categoryFilter, search],
     `assets?${listParams.toString()}`,
     { enabled: view === '' },
@@ -239,14 +213,14 @@ function AssetsContent() {
    * clicking it.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<AssetsListBody, Error> => {
+    queries: COUNT_KEYS.map((key): UseQueryOptions<IPaginatedResponse<AssetRow>, Error> => {
       const params = new URLSearchParams(filterParams.toString());
       params.set('page', '1');
       params.set('limit', '1');
       if (key) params.set('status', key);
       return {
         queryKey: [...ASSETS_COUNT_KEY, categoryFilter, search, key],
-        queryFn: () => queryJson<AssetsListBody>(`assets?${params.toString()}`),
+        queryFn: () => queryJson<IPaginatedResponse<AssetRow>>(`assets?${params.toString()}`),
         staleTime: 15_000,
       };
     }),

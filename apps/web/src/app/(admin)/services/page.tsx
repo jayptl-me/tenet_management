@@ -47,7 +47,8 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { Textarea } from '@/components/ui/Textarea';
 import { floorLabel } from '@/lib/resource-select-presets';
-import type { AmenityDefinition, IAppConfig } from '@pg/types';
+import type { AmenityDefinition, IAppConfig, IPaginatedResponse } from '@pg/types';
+import type { ProvisionedRow } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -81,12 +82,6 @@ interface FloorOverview {
     potentialRent: number;
     services: { operational: number; degraded: number; down: number; openComplaints: number };
   };
-}
-
-interface ServiceListBody {
-  success: boolean;
-  data: ServiceStatusRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
 /** The whole service set, read in one pass over the pages the API clamps. */
@@ -168,14 +163,18 @@ const APP_CONFIG_KEY = ['app-config'] as const;
  */
 async function fetchServiceSet(floorId: string): Promise<ServiceSet> {
   const filter = floorId ? `&floorId=${encodeURIComponent(floorId)}` : '';
-  const first = await queryJson<ServiceListBody>(`services?page=1&limit=${PAGE_SIZE}${filter}`);
+  const first = await queryJson<IPaginatedResponse<ServiceStatusRow>>(
+    `services?page=1&limit=${PAGE_SIZE}${filter}`,
+  );
   const rows: ServiceStatusRow[] = [...(first.data ?? [])];
   const total = first.meta?.total ?? rows.length;
   const totalPages = first.meta?.totalPages ?? 1;
   if (totalPages > 1) {
     const rest = await Promise.all(
       Array.from({ length: totalPages - 1 }, (_, index) =>
-        queryJson<ServiceListBody>(`services?page=${index + 2}&limit=${PAGE_SIZE}${filter}`),
+        queryJson<IPaginatedResponse<ServiceStatusRow>>(
+          `services?page=${index + 2}&limit=${PAGE_SIZE}${filter}`,
+        ),
       ),
     );
     for (const page of rest) rows.push(...(page.data ?? []));
@@ -187,12 +186,6 @@ async function fetchServiceSet(floorId: string): Promise<ServiceSet> {
  * The per-floor answer of a bulk provisioning run, as the create page wrote it
  * into the address bar. A malformed payload renders nothing rather than a guess.
  */
-interface ProvisionedRow {
-  floor: string;
-  outcome: string;
-  kind: 'created' | 'exists' | 'refused';
-}
-
 function parseProvisionedRows(raw: string | null): ProvisionedRow[] {
   if (!raw) return [];
   let parsed: unknown;

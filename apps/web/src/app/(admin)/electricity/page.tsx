@@ -30,27 +30,13 @@ import { StatusTabs } from '@/components/ui/StatusTabs';
 import { TableActions } from '@/components/ui/TableActions';
 import { clsx } from 'clsx';
 import { formatMonthLabel, formatCurrency } from '@/lib/format';
+import type { IPaginatedResponse } from '@pg/types';
+import type { LinkedInvoice, RoomEntry } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /electricity      apps/api/src/routes/electricity.ts:149-177
 //   GET /electricity/:id  apps/api/src/routes/electricity.ts:384-488
-
-interface RoomEntry {
-  roomId?:
-    | string
-    | {
-        _id?: string;
-        roomNumber?: string;
-        sharingType?: number;
-        floorId?: { label?: string; floorNumber?: number } | null;
-      };
-  previousReading: number;
-  currentReading: number;
-  unitsConsumed: number;
-  ratePerUnit: number;
-  amount: number;
-}
 
 interface ElectricityBillRow {
   _id: string;
@@ -69,25 +55,6 @@ interface ElectricityBillRow {
 }
 
 /** One invoice the bill produced, with the share the office wrote on it. */
-interface LinkedInvoice {
-  _id: string;
-  invoiceNumber: string;
-  tenantId: string;
-  tenantName: string;
-  roomNumber: string;
-  /** The share the office put on the invoice. */
-  electricityAmount: number;
-  totalAmount: number;
-  status: string;
-  dueDate?: string;
-}
-
-interface ElectricityListBody {
-  success: boolean;
-  data: ElectricityBillRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
-}
-
 // ── Vocabulary ─────────────────────────────────────────────────────────
 
 /**
@@ -332,7 +299,7 @@ function ElectricityContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchElectricityBills,
-  } = useApiBodyQuery<ElectricityListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<ElectricityBillRow>>(
     [...ELECTRICITY_PREFIX, 'list', page, perPage, statusFilter, monthFilter],
     `electricity?${listParams.toString()}`,
   );
@@ -349,18 +316,21 @@ function ElectricityContent() {
    * count nobody trusts.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<ElectricityListBody, Error> => {
-      const params = new URLSearchParams();
-      if (key) params.set('status', key);
-      if (monthFilter) params.set('month', monthFilter);
-      params.set('page', '1');
-      params.set('limit', '1');
-      return {
-        queryKey: [...ELECTRICITY_PREFIX, 'count', statusFilter, monthFilter, key],
-        queryFn: () => queryJson<ElectricityListBody>(`electricity?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
+    queries: COUNT_KEYS.map(
+      (key): UseQueryOptions<IPaginatedResponse<ElectricityBillRow>, Error> => {
+        const params = new URLSearchParams();
+        if (key) params.set('status', key);
+        if (monthFilter) params.set('month', monthFilter);
+        params.set('page', '1');
+        params.set('limit', '1');
+        return {
+          queryKey: [...ELECTRICITY_PREFIX, 'count', statusFilter, monthFilter, key],
+          queryFn: () =>
+            queryJson<IPaginatedResponse<ElectricityBillRow>>(`electricity?${params.toString()}`),
+          staleTime: 15_000,
+        };
+      },
+    ),
   });
 
   const counts: Record<string, number | null> = {};

@@ -45,19 +45,15 @@ import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { BedOccupancyGrid, type RoomGridItem } from '@/components/ui/BedOccupancyGrid';
 import { floorLabel } from '@/lib/resource-select-presets';
+import type { IPaginatedResponse } from '@pg/types';
+import type { FloorRow, RoomsStats } from '@/lib/api-shapes';
+import type { RoomBed } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /rooms              apps/api/src/routes/rooms.ts:214-335
 //   GET /rooms/reconcile    apps/api/src/routes/rooms.ts:339-365
 //   DELETE /rooms/:id       apps/api/src/routes/rooms.ts:651-693
-
-interface RoomBed {
-  bedId: string;
-  isOccupied: boolean;
-  tenantId?: string | null;
-  tenantName?: string | null;
-}
 
 interface RoomRow {
   _id: string;
@@ -76,28 +72,6 @@ interface RoomRow {
  * The bed statistics the rooms route computes over the WHOLE filtered set,
  * not over the page (apps/api/src/routes/rooms.ts:240-269).
  */
-interface RoomsStats {
-  totalRooms: number;
-  activeRooms: number;
-  totalBeds: number;
-  occupiedBeds: number;
-  vacantBeds: number;
-  occupancyPct: number;
-  potentialRent: number;
-}
-
-interface RoomsListBody {
-  success: boolean;
-  data: RoomRow[];
-  meta?: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-    stats?: RoomsStats;
-  };
-}
-
 interface ReconcileReport {
   dryRun: boolean;
   scannedRooms: number;
@@ -129,12 +103,6 @@ interface ReconcileReport {
 }
 
 /** One floor of the building, for the name of the floor filter. */
-interface FloorRow {
-  _id: string;
-  label?: string;
-  floorNumber?: number;
-}
-
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function fmtMoney(n: number): string {
@@ -364,7 +332,7 @@ function RoomsContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchRooms,
-  } = useApiBodyQuery<RoomsListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<RoomRow, { stats?: RoomsStats }>>(
     [
       ...ROOMS_LIST_PREFIX,
       listPage,
@@ -390,17 +358,22 @@ function RoomsContent() {
    * clicking it.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<RoomsListBody, Error> => {
-      const params = new URLSearchParams(filterParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('isActive', key);
-      return {
-        queryKey: [...ROOMS_COUNT_KEY, search, floorFilter, sharingFilter, key],
-        queryFn: () => queryJson<RoomsListBody>(`rooms?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
+    queries: COUNT_KEYS.map(
+      (key): UseQueryOptions<IPaginatedResponse<RoomRow, { stats?: RoomsStats }>, Error> => {
+        const params = new URLSearchParams(filterParams.toString());
+        params.set('page', '1');
+        params.set('limit', '1');
+        if (key) params.set('isActive', key);
+        return {
+          queryKey: [...ROOMS_COUNT_KEY, search, floorFilter, sharingFilter, key],
+          queryFn: () =>
+            queryJson<IPaginatedResponse<RoomRow, { stats?: RoomsStats }>>(
+              `rooms?${params.toString()}`,
+            ),
+          staleTime: 15_000,
+        };
+      },
+    ),
   });
 
   const counts: Record<string, number | null> = {};

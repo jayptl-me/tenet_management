@@ -34,6 +34,7 @@ import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { StarRating } from '@/components/ui/StarRating';
 import { toast } from '@/components/ui/Toast';
+import type { IPaginatedResponse } from '@pg/types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -61,12 +62,6 @@ interface MealFeedbackRow {
   status: string;
   date?: string;
   createdAt: string;
-}
-
-interface MealsListBody {
-  success: boolean;
-  data: MealFeedbackRow[];
-  meta?: { total: number; page: number; limit: number; totalPages: number };
 }
 
 /** One rollup row of the office: a day, a meal service, its average and its count. */
@@ -263,7 +258,7 @@ function MealsContent() {
     isPending: isLoading,
     error: queryError,
     refetch: refetchMeals,
-  } = useApiBodyQuery<MealsListBody>(
+  } = useApiBodyQuery<IPaginatedResponse<MealFeedbackRow>>(
     [...MEALS_LIST_PREFIX, page, perPage, filters],
     `meals/feedback?${listParams.toString()}`,
   );
@@ -279,14 +274,15 @@ function MealsContent() {
    * clicking it.
    */
   const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<MealsListBody, Error> => {
+    queries: COUNT_KEYS.map((key): UseQueryOptions<IPaginatedResponse<MealFeedbackRow>, Error> => {
       const params = new URLSearchParams(filterParams.toString());
       params.set('page', '1');
       params.set('limit', '1');
       if (key) params.set('status', key);
       return {
         queryKey: [...MEALS_COUNT_PREFIX, filters, key],
-        queryFn: () => queryJson<MealsListBody>(`meals/feedback?${params.toString()}`),
+        queryFn: () =>
+          queryJson<IPaginatedResponse<MealFeedbackRow>>(`meals/feedback?${params.toString()}`),
         staleTime: 15_000,
       };
     }),

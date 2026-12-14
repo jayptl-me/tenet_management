@@ -29,33 +29,13 @@ import { ContentFrame } from '@/components/ui/ContentFrame';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { StarRating } from '@/components/ui/StarRating';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import type { MealFeedbackDetail } from '../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /meals/:id           apps/api/src/routes/meals.ts:404-428
 //   PUT /meals/:id           apps/api/src/routes/meals.ts:431-513
 //   GET /audit-logs          apps/api/src/routes/audit.ts:13-52
-
-interface MealFeedbackDetail {
-  _id: string;
-  date: string;
-  mealType: string;
-  rating: number;
-  status: string;
-  comment?: string;
-  categories?: string[];
-  createdAt: string;
-  tenant?: {
-    _id?: string;
-    bedId?: string | null;
-    user?: { _id?: string; name?: string; email?: string; phone?: string } | null;
-    room?: {
-      _id?: string;
-      roomNumber?: string;
-      floor?: { _id?: string; label?: string } | null;
-    } | null;
-  } | null;
-}
 
 /** One entry of the write trail of this rating. */
 interface AuditEntry {
