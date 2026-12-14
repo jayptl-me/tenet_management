@@ -13,6 +13,7 @@ import { api } from '@/lib/api';
 import { formatMonthLabel, formatCurrency, getActiveCurrencySymbol } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
+import { INVOICE_MONEY_KEY } from '@/lib/query-keys';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -83,9 +84,6 @@ const STATUS_HELP: Record<string, string> = {
 const PAYMENT_KEY = (id: string) => ['payments', id] as const;
 
 const PAYMENT_EVENTS_KEY = (id: string) => ['payments', id, 'audit-logs'] as const;
-
-/** The money of one invoice, read from the office. */
-const INVOICE_MONEY_KEY = (invoiceId: string) => ['invoices', invoiceId, 'money'] as const;
 
 const INVOICES_PREFIX = ['invoices'] as const;
 

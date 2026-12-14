@@ -23,6 +23,7 @@ import {
 import { api } from '@/lib/api';
 import { formatMonthLabel, formatCurrency, getActiveCurrencySymbol } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
+import { INVOICE_MONEY_KEY, TENANT_DUES_KEY } from '@/lib/query-keys';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { Input } from '@/components/ui/Input';
 import { DateTimePicker } from '@/components/ui/DateTimePicker';
@@ -158,12 +159,7 @@ function fmtMoney(n: number | null | undefined): string {
 
 const TENANT_KEY = (tenantId: string) => ['tenants', tenantId] as const;
 
-const TENANT_DUES_KEY = (tenantId: string) => ['tenants', tenantId, 'dues'] as const;
-
 const PAYABLE_INVOICES_KEY = (tenantId: string) => ['invoices', 'payable', tenantId] as const;
-
-/** The money of one invoice, read from the office (GET /invoices/:id). */
-const INVOICE_MONEY_KEY = (invoiceId: string) => ['invoices', invoiceId, 'money'] as const;
 
 const INVOICES_PREFIX = ['invoices'] as const;
 
