@@ -13,6 +13,7 @@ import {
 } from '../lib/routeUtils.js';
 import { Enquiry } from '../models/enquiry.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
+import { publishEvent } from '../lib/eventBus.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
@@ -106,6 +107,15 @@ enquiries.post('/', publicLimiter, zValidator('json', createEnquirySchema), asyn
   });
 
   void broadcastBadgesUpdate();
+  publishEvent('new_enquiry', {
+    enquiryId: enquiry.id,
+    name: enquiry.name,
+    phone: enquiry.phone,
+    email: enquiry.email,
+    preferredSharing: enquiry.preferredSharing,
+    source: enquiry.source,
+    status: enquiry.status,
+  });
 
   const authUser = c.get('user') as { sub?: string; id?: string } | undefined;
   const userId = authUser?.sub ?? authUser?.id;

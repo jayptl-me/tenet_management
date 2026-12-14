@@ -1,7 +1,7 @@
 import { Tenant } from '../models/tenant.js';
 import { Guardian } from '../models/guardian.js';
 import { safeFilter } from './routeUtils.js';
-import type { AccessTokenPayload } from './jwt.js';
+import type { AuthenticatedUser } from '../middleware/auth.js';
 
 type BillObject = Record<string, unknown>;
 
@@ -21,7 +21,7 @@ function objectIdString(value: unknown): string {
   return String(value ?? '');
 }
 
-async function callerRoomIds(caller: AccessTokenPayload): Promise<Set<string>> {
+async function callerRoomIds(caller: AuthenticatedUser): Promise<Set<string>> {
   if (caller.role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: caller.sub, isActive: true }))
       .select('roomId')
@@ -52,7 +52,7 @@ async function callerRoomIds(caller: AccessTokenPayload): Promise<Set<string>> {
  * roles, missing tenant records and missing rooms receive nothing.
  */
 export async function projectElectricityBillForCaller(
-  caller: AccessTokenPayload,
+  caller: AuthenticatedUser,
   bill: unknown,
 ): Promise<BillObject | null> {
   const source = plainBill(bill);
@@ -72,7 +72,7 @@ export async function projectElectricityBillForCaller(
 }
 
 export async function projectElectricityBillsForCaller(
-  caller: AccessTokenPayload,
+  caller: AuthenticatedUser,
   bills: unknown[],
 ): Promise<BillObject[]> {
   const projected: BillObject[] = [];
