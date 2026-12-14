@@ -17,7 +17,6 @@ import {
   CheckCircle2,
   XCircle,
   MessageCircle,
-  History,
   Hash,
   Pencil,
   Copy,
@@ -28,16 +27,19 @@ import {
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
-import { useApiQuery } from '@/hooks/useApiQuery';
+import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { toast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusStepper } from '@/components/ui/StatusStepper';
-import { TextSkeleton } from '@/components/ui/Skeleton';
-import { Timeline } from '@/components/ui/Timeline';
 import { FormPage } from '@/components/ui/FormPage';
 import { ContentFrame } from '@/components/ui/ContentFrame';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import {
+  RecordAuditCard,
+  recordAuditQueryKey,
+  type RecordAuditEntry,
+} from '@/components/ui/RecordAuditCard';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import {
@@ -50,7 +52,7 @@ import {
   type VerifyPaymentTarget,
 } from '@/components/admin/VerifyPaymentModal';
 import { StatCard } from '@/components/ui/StatCard';
-import { surfaceCardClass, surfaceNestedClass } from '@/lib/field-styles';
+import { surfaceCardClass } from '@/lib/field-styles';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
 import { clsx } from 'clsx';
 
@@ -113,14 +115,6 @@ interface PaymentDetail {
   voidedBy?: { name?: string } | string;
   voidedAt?: string;
   voidReason?: string;
-}
-
-interface AuditEvent {
-  id: string;
-  action: string;
-  userId?: { name?: string } | string;
-  timestamp: string;
-  details?: Record<string, unknown>;
 }
 
 /** The money of the tenant, as the office computes it (GET /tenants/:id/dues). */
@@ -202,41 +196,7 @@ function personName(value: { name?: string } | string | undefined): string | nul
   return value.name ?? null;
 }
 
-function auditTitle(event: AuditEvent): string {
-  switch (event.action) {
-    case 'payment_verify':
-      return event.details?.approved === true || event.details?.status === 'paid'
-        ? 'Payment verified'
-        : event.details?.source === 'offline'
-          ? 'Offline payment recorded'
-          : 'Verification updated';
-    case 'update':
-      return 'Payment updated';
-    case 'delete':
-      return 'Payment deleted';
-    case 'create':
-      return 'Payment created';
-    default:
-      return formatStatusLabel(event.action);
-  }
-}
-
-function auditDescription(event: AuditEvent): string | undefined {
-  const d = event.details;
-  if (!d) return undefined;
-  const parts: string[] = [];
-  if (typeof d.amount === 'number') parts.push(formatCurrency(d.amount));
-  if (typeof d.method === 'string') parts.push(String(d.method).replace(/_/g, ' '));
-  if (typeof d.status === 'string') parts.push(String(d.status).replace(/_/g, ' '));
-  if (typeof d.approved === 'boolean') parts.push(d.approved ? 'approved' : 'rejected');
-  if (typeof d.notes === 'string' && d.notes) parts.push(`"${d.notes}"`);
-  if (d.source) parts.push(`via ${String(d.source)}`);
-  return parts.length > 0 ? parts.join(' · ') : undefined;
-}
-
 const PAYMENT_KEY = (id: string) => ['payments', id] as const;
-
-const PAYMENT_EVENTS_KEY = (id: string) => ['payments', id, 'audit-logs'] as const;
 
 const INVOICES_PREFIX = ['invoices'] as const;
 
@@ -268,14 +228,6 @@ export default function PaymentDetailPage() {
   } = useApiQuery<PaymentDetail>(PAYMENT_KEY(id), `payments/${id}`, { enabled: Boolean(id) });
   const queryErrorMessage = errorMessage(queryError);
 
-  // Real activity trail from audit logs (falls back silently)
-  const { data: eventsData, isPending: eventsLoading } = useApiQuery<AuditEvent[]>(
-    PAYMENT_EVENTS_KEY(id),
-    `audit-logs?resource=payment&resourceId=${id}&limit=25`,
-    { enabled: Boolean(id) },
-  );
-  const events = Array.isArray(eventsData) ? eventsData : [];
-
   // The resident and the invoice this payment belongs to, read out of the
   // record the office sent.
   const tenantRaw = payment?.tenantId ?? payment?.tenant;
@@ -306,6 +258,12 @@ export default function PaymentDetailPage() {
     `invoices/${invoiceId}`,
     { enabled: Boolean(invoiceId) },
   );
+  const { data: auditBody } = useApiBodyQuery<{ data?: RecordAuditEntry[] }>(
+    recordAuditQueryKey('payment', id),
+    `audit-logs?resource=payment&resourceId=${encodeURIComponent(id)}&limit=20`,
+    { enabled: Boolean(id) },
+  );
+  const events = Array.isArray(auditBody?.data) ? auditBody.data : [];
 
   const loadReceipt = async () => {
     if (!payment) return;
@@ -332,7 +290,7 @@ export default function PaymentDetailPage() {
   const refreshAfterMutation = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: PAYMENT_KEY(id) }),
-      queryClient.invalidateQueries({ queryKey: PAYMENT_EVENTS_KEY(id) }),
+      queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('payment', id) }),
       queryClient.invalidateQueries({ queryKey: INVOICES_PREFIX }),
       ...(tenantId ? [queryClient.invalidateQueries({ queryKey: TENANT_DUES_KEY(tenantId) })] : []),
     ]);
@@ -857,37 +815,11 @@ export default function PaymentDetailPage() {
             </div>
           </DetailCard>
 
-          <DetailCard title="Activity" icon={<History />}>
-            {eventsLoading ? (
-              <TextSkeleton lines={3} />
-            ) : events.length > 0 ? (
-              <Timeline
-                events={events.map((e) => ({
-                  id: e.id,
-                  date: e.timestamp,
-                  title: auditTitle(e),
-                  description: auditDescription(e),
-                  status:
-                    (e.action === 'payment_verify' &&
-                      (e.details?.approved === true || e.details?.status === 'paid')) ||
-                    e.action === 'create'
-                      ? ('success' as const)
-                      : e.action === 'delete'
-                        ? ('danger' as const)
-                        : ('info' as const),
-                }))}
-              />
-            ) : (
-              <div
-                className={clsx(
-                  surfaceNestedClass,
-                  'p-4 text-sm font-medium text-(--color-text-muted)',
-                )}
-              >
-                No audit events recorded for this payment yet.
-              </div>
-            )}
-          </DetailCard>
+          <RecordAuditCard
+            resource="payment"
+            resourceId={id}
+            emptyMessage="No audit events recorded for this payment yet."
+          />
 
           <p className="text-right text-xs font-semibold text-(--color-text-muted)">
             Last updated: {formatDateTime(payment.paidAt || payment.createdAt)}

@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/Button';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import {
@@ -95,14 +96,6 @@ interface TenantRow {
   moveOutDate?: string | null;
 }
 
-interface AuditEntry {
-  _id: string;
-  action: string;
-  userId?: { name?: string } | null;
-  timestamp?: string;
-  details?: Record<string, unknown>;
-}
-
 // ── Constants ──────────────────────────────────────────────────────────
 
 /** The page size the API allows (parsePagination clamps the limit to 100). */
@@ -120,7 +113,6 @@ const STATUS_LABELS: Record<string, string> = {
 const ATTENDANCE_DETAIL_KEY = ['attendance', 'detail'] as const;
 const ATTENDANCE_HISTORY_KEY = ['attendance', 'history'] as const;
 const ATTENDANCE_SUMMARY_KEY = ['attendance', 'summary'] as const;
-const ATTENDANCE_AUDIT_KEY = ['attendance', 'audit'] as const;
 const LEAVES_BY_TENANT_KEY = ['leaves', 'by-tenant'] as const;
 
 const EMPTY_ROWS: AttendanceDetail[] = [];
@@ -375,19 +367,6 @@ export default function AttendanceDetailPage() {
   });
   const historyRows = useMemo(() => historyQuery.data?.rows ?? EMPTY_ROWS, [historyQuery.data]);
 
-  /**
-   * The write trail of this record.
-   *
-   * The audit route filters by the record (apps/api/src/routes/audit.ts:19-24),
-   * so this is the trail of this record and not of every record. The office
-   * keeps the entries for ninety days.
-   */
-  const auditQuery = useApiQuery<AuditEntry[]>(
-    [...ATTENDANCE_AUDIT_KEY, id],
-    `audit-logs?resource=attendance&resourceId=${id}&limit=20`,
-    { enabled: id !== '' },
-  );
-
   const leaveQuery = useApiQuery<LeaveRow[]>(
     [...LEAVES_BY_TENANT_KEY, tenantId],
     `leaves?tenantId=${tenantId}&limit=50`,
@@ -450,6 +429,9 @@ export default function AttendanceDetailPage() {
       await api.delete(`attendance/${id}${archiveReasonQuery(reason)}`).json();
       // The day, the month calendar and the resident history all lose the day.
       queryClient.invalidateQueries({ queryKey: ['attendance'] });
+      if (id) {
+        queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('attendance', id) });
+      }
       router.push('/attendance');
     } catch (err) {
       setError((await parseApiError(err)).message);
@@ -851,59 +833,12 @@ export default function AttendanceDetailPage() {
             </div>
           </div>
 
-          {/* The write trail of this record: the proof of what the office did. */}
-          <DetailCard
+          <RecordAuditCard
+            resource="attendance"
+            resourceId={id}
             title="What the office did to this record"
-            icon={<FileText />}
-            action={
-              <span className="text-2xs font-semibold text-(--color-text-muted)">
-                the newest {auditQuery.data?.length ?? 0} entries
-              </span>
-            }
-          >
-            {auditQuery.isPending ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">Loading...</p>
-            ) : errorMessage(auditQuery.error) ? (
-              <p className="text-2xs font-medium text-(--color-danger-700)">
-                {errorMessage(auditQuery.error)}
-              </p>
-            ) : !auditQuery.data || auditQuery.data.length === 0 ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">
-                No audit entry was found for this record.
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {auditQuery.data.map((entry) => (
-                  <li
-                    key={entry._id}
-                    className="flex flex-col gap-0.5 border-b border-(--border-color) pb-2 last:border-0 last:pb-0"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge
-                        variant={
-                          entry.action === 'delete'
-                            ? 'danger'
-                            : entry.action === 'create'
-                              ? 'success'
-                              : 'neutral'
-                        }
-                        label={entry.action.replace(/_/g, ' ')}
-                      />
-                      <span className="text-2xs font-semibold text-(--color-text-primary)">
-                        {entry.userId?.name ?? 'The office'}
-                      </span>
-                      <span className="text-2xs font-medium text-(--color-text-muted)">
-                        {formatDateTime(entry.timestamp)}
-                      </span>
-                    </div>
-                    <p className="text-2xs font-medium text-(--color-text-secondary)">
-                      {auditSummary(entry)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </DetailCard>
+            emptyMessage="No audit entry was found for this record."
+          />
 
           <p className="text-right text-xs font-semibold text-(--color-text-muted)">
             <Timer className="mr-1 inline h-3.5 w-3.5" />
@@ -1022,25 +957,4 @@ function findCoveringLeave(rows: LeaveRow[], ymd: string): LeaveRow | null {
       return from !== '' && to !== '' && from <= ymd && ymd <= to;
     }) ?? null
   );
-}
-
-/** What one write entry of the audit log says. */
-function auditSummary(entry: AuditEntry): string {
-  const details = entry.details ?? {};
-  const status = typeof details.status === 'string' ? details.status : '';
-  const date = typeof details.date === 'string' ? details.date : '';
-  if (entry.action === 'create') {
-    return `A record was written${status !== '' ? ` with the status ${status}` : ''}${
-      date !== '' ? ` for ${date}` : ''
-    }. No message was sent to the resident.`;
-  }
-  if (entry.action === 'update') {
-    return `The record was corrected${status !== '' ? ` to the status ${status}` : ''}${
-      date !== '' ? ` for ${date}` : ''
-    }. No message was sent to the resident.`;
-  }
-  if (entry.action === 'delete') {
-    return `The record was archived${date !== '' ? ` for ${date}` : ''}. No message was sent to the resident.`;
-  }
-  return 'The office wrote this record. No message was sent to the resident.';
 }
