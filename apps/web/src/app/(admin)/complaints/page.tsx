@@ -13,6 +13,7 @@ import {
   Clock,
   CheckCircle2,
   RotateCcw,
+  GripVertical,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import {
@@ -52,10 +53,17 @@ import {
   useSensor,
   useSensors,
   PointerSensor,
+  KeyboardSensor,
+  KeyboardCode,
+  useDraggable,
+  useDroppable,
   type DragStartEvent,
   type DragEndEvent,
+  type KeyboardCoordinateGetter,
+  type Announcements,
+  type ScreenReaderInstructions,
 } from '@dnd-kit/core';
-import { useDraggable, useDroppable } from '@dnd-kit/core';
+import { ActionMenu, type ActionMenuItem } from '@/components/ui/ActionMenu';
 import { QuickResolveModal, type QuickResolveTarget } from '@/components/admin/QuickResolveModal';
 import { toast } from '@/components/ui/Toast';
 
@@ -98,6 +106,65 @@ interface ComplaintsListBody {
 }
 
 const KANBAN_STATUSES = ['open', 'in_progress', 'resolved', 'dismissed'] as const;
+type KanbanStatus = (typeof KANBAN_STATUSES)[number];
+
+const KANBAN_SCREEN_READER_INSTRUCTIONS: ScreenReaderInstructions = {
+  draggable:
+    'To move a complaint card, press Space or Enter on the drag handle, use arrow keys to choose a status column, and press Space or Enter to drop. You can also use the Move menu on each card.',
+};
+
+const kanbanKeyboardCoordinates: KeyboardCoordinateGetter = (
+  event,
+  { currentCoordinates, context },
+) => {
+  const direction = event.code;
+  const isForward = direction === KeyboardCode.Right || direction === KeyboardCode.Down;
+  const isBackward = direction === KeyboardCode.Left || direction === KeyboardCode.Up;
+  if (!isForward && !isBackward) return undefined;
+
+  const columnEntries = KANBAN_STATUSES.map((status) => ({
+    status,
+    rect: context.droppableRects.get(status),
+  })).filter((entry): entry is { status: KanbanStatus; rect: NonNullable<typeof entry.rect> } =>
+    Boolean(entry.rect),
+  );
+
+  if (columnEntries.length === 0) return undefined;
+
+  const activeWidth = context.collisionRect?.width ?? 0;
+  const activeHeight = context.collisionRect?.height ?? 0;
+  const currentCenterX = currentCoordinates.x + activeWidth / 2;
+  const currentCenterY = currentCoordinates.y + activeHeight / 2;
+
+  let currentIndex = context.over
+    ? columnEntries.findIndex((entry) => entry.status === String(context.over?.id))
+    : -1;
+
+  if (currentIndex === -1) {
+    let bestDistance = Number.POSITIVE_INFINITY;
+    columnEntries.forEach((entry, index) => {
+      const centerX = entry.rect.left + entry.rect.width / 2;
+      const centerY = entry.rect.top + entry.rect.height / 2;
+      const distance = Math.hypot(centerX - currentCenterX, centerY - currentCenterY);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        currentIndex = index;
+      }
+    });
+  }
+
+  const nextIndex = isForward
+    ? Math.min(columnEntries.length - 1, currentIndex + 1)
+    : Math.max(0, currentIndex - 1);
+  const targetRect = columnEntries[nextIndex]?.rect;
+  if (!targetRect) return undefined;
+
+  event.preventDefault();
+  return {
+    x: targetRect.left + targetRect.width / 2 - activeWidth / 2,
+    y: targetRect.top + targetRect.height / 2 - activeHeight / 2,
+  };
+};
 
 const kanbanMeta: Record<string, { label: string; color: string }> = {
   open: {
@@ -165,11 +232,15 @@ function KanbanColumn({
   status,
   complaints,
   onComplaintClick,
+  onStatusMove,
+  isUpdatingStatus,
   onQuickResolve,
 }: {
   status: string;
   complaints: ComplaintRow[];
   onComplaintClick: (row: ComplaintRow) => void;
+  onStatusMove: (row: ComplaintRow, newStatus: KanbanStatus) => void;
+  isUpdatingStatus: boolean;
   onQuickResolve?: (row: ComplaintRow) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
@@ -181,7 +252,7 @@ function KanbanColumn({
   return (
     <div
       ref={setNodeRef}
-      className={`min-h-50 rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) shadow-(--shadow-card) transition-all duration-(--transition-duration) ${isOver ? 'scale-[1.01] ring-2 ring-(--color-brand-500) ring-offset-2 ring-offset-(--focus-ring-offset-bg)' : ''}`}
+      className={`min-h-50 rounded-(--radius-xl) border border-(--border-color) bg-(--color-card-bg) shadow-(--shadow-card) transition-all duration-(--transition-duration) motion-reduce:transform-none motion-reduce:transition-none ${isOver ? 'scale-[1.01] ring-2 ring-(--color-brand-500) ring-offset-2 ring-offset-(--focus-ring-offset-bg)' : ''}`}
     >
       <div
         className={`border-b-[length:var(--bw-strong)] border-b-(--border-color) px-4 py-3 ${meta.color} rounded-t-md`}
@@ -204,6 +275,8 @@ function KanbanColumn({
               key={complaint._id}
               complaint={complaint}
               onClick={() => onComplaintClick(complaint)}
+              onStatusMove={onStatusMove}
+              isUpdatingStatus={isUpdatingStatus}
               onQuickResolve={onQuickResolve}
             />
           ))
@@ -216,33 +289,65 @@ function KanbanColumn({
 function KanbanCard({
   complaint,
   onClick,
+  onStatusMove,
+  isUpdatingStatus,
   onQuickResolve,
 }: {
   complaint: ComplaintRow;
   onClick: () => void;
+  onStatusMove: (row: ComplaintRow, newStatus: KanbanStatus) => void;
+  isUpdatingStatus: boolean;
   onQuickResolve?: (row: ComplaintRow) => void;
 }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: complaint._id,
   });
 
   const canQuickResolve =
     (complaint.status === 'open' || complaint.status === 'in_progress') && Boolean(onQuickResolve);
 
+  const moveItems: ActionMenuItem[] = KANBAN_STATUSES.filter(
+    (status) => status !== complaint.status,
+  ).map((status) => ({
+    label: `Move to ${kanbanMeta[status]?.label ?? status}`,
+    disabled: isUpdatingStatus,
+    onClick: () => onStatusMove(complaint, status),
+  }));
+
+  if (canQuickResolve) {
+    moveItems.push({
+      label: 'Quick Resolve',
+      icon: <CheckCircle2 className="h-3.5 w-3.5 text-(--color-success-600)" aria-hidden="true" />,
+      disabled: isUpdatingStatus,
+      onClick: () => onQuickResolve?.(complaint),
+    });
+  }
+
   return (
     <div
       ref={setNodeRef}
-      {...listeners}
-      {...attributes}
       onClick={onClick}
-      className={`group cursor-grab rounded-md border-[length:var(--bw-default)] border-(--border-color) bg-(--color-card-bg) p-3 shadow-sm transition-all duration-(--transition-duration) hover:border-(--color-brand-500) active:cursor-grabbing ${
+      className={`group cursor-pointer rounded-md border-[length:var(--bw-default)] border-(--border-color) bg-(--color-card-bg) p-3 shadow-sm transition-all duration-(--transition-duration) hover:border-(--color-brand-500) motion-reduce:transition-none ${
         isDragging ? 'opacity-40 shadow-none' : 'hover:shadow-(--shadow-card)'
       }`}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="font-display line-clamp-2 text-xs font-bold text-(--color-text-primary) group-hover:text-(--color-brand-600)">
-          {complaint.title}
-        </p>
+        <div className="flex min-w-0 items-start gap-1.5">
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            {...listeners}
+            {...attributes}
+            onClick={(e) => e.stopPropagation()}
+            aria-label={`Drag complaint ${complaint.title}`}
+            className="mt-0.5 shrink-0 cursor-grab rounded-(--radius-sm) p-0.5 text-(--color-text-muted) transition-colors duration-(--transition-duration) hover:bg-(--color-field-bg) hover:text-(--color-text-primary) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-brand-500) active:cursor-grabbing motion-reduce:transition-none"
+          >
+            <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <p className="font-display line-clamp-2 text-xs font-bold text-(--color-text-primary) group-hover:text-(--color-brand-600)">
+            {complaint.title}
+          </p>
+        </div>
         <StatusBadge
           variant={statusToVariant(complaint.priority)}
           label={complaint.priority}
@@ -250,28 +355,23 @@ function KanbanCard({
           className="shrink-0"
         />
       </div>
-      <div className="text-2xs mt-2 flex items-center justify-between text-(--color-text-muted)">
-        <span className="truncate">
-          {complaint.tenant?.user?.name ?? 'Unknown'}
-          {complaint.tenant?.room?.roomNumber ? ` · R-${complaint.tenant.room.roomNumber}` : ''}
-        </span>
-        <div className="flex items-center gap-1.5">
-          <span className="capitalize">{complaint.category.replace(/_/g, ' ')}</span>
-          {canQuickResolve && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onQuickResolve?.(complaint);
-              }}
-              className="rounded p-0.5 text-(--color-text-muted) transition-colors hover:bg-(--color-success-50) hover:text-(--color-success-600)"
-              title="Quick Resolve"
-              aria-label="Quick Resolve"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-            </button>
-          )}
+      <div className="text-2xs mt-2.5 flex items-center justify-between gap-2 text-(--color-text-muted)">
+        <div className="min-w-0">
+          <div className="truncate">
+            {complaint.tenant?.user?.name ?? 'Unknown'}
+            {complaint.tenant?.room?.roomNumber ? ` · R-${complaint.tenant.room.roomNumber}` : ''}
+          </div>
+          <div className="mt-0.5 truncate capitalize">{complaint.category.replace(/_/g, ' ')}</div>
         </div>
+        <ActionMenu
+          items={moveItems}
+          label="Move"
+          triggerAriaLabel={`Move status for ${complaint.title}`}
+          triggerSize="xs"
+          triggerVariant="outline"
+          align="end"
+          className="shrink-0"
+        />
       </div>
     </div>
   );
@@ -418,6 +518,9 @@ function ComplaintsContent() {
     useSensor(PointerSensor, {
       activationConstraint: { distance: 8 },
     }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: kanbanKeyboardCoordinates,
+    }),
   );
 
   // Real-time SSE listener
@@ -531,22 +634,13 @@ function ComplaintsContent() {
     return { heatmapYear: fallbackNow.getFullYear(), heatmapMonth: fallbackNow.getMonth() };
   }, [fromDate, toDate, fallbackNow]);
 
-  const handleDragStart = (event: DragStartEvent) => {
-    setActiveDragId(String(event.active.id));
-  };
+  const handleStatusMove = async (complaint: ComplaintRow, newStatus: string) => {
+    if (isUpdatingStatus) return;
+    if (!KANBAN_STATUSES.includes(newStatus as KanbanStatus)) return;
+    if (complaint.status === newStatus) return;
 
-  const handleDragEnd = async (event: DragEndEvent) => {
-    setActiveDragId(null);
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-
-    const complaintId = String(active.id);
-    const newStatus = String(over.id);
-
-    if (!KANBAN_STATUSES.includes(newStatus as (typeof KANBAN_STATUSES)[number])) return;
-
-    const complaint = complaints.find((c) => c._id === complaintId);
-    if (!complaint || complaint.status === newStatus) return;
+    const complaintId = complaint._id;
+    const previousStatus = complaint.status;
 
     // Optimistic column move on the kanban cache; reverted if the PUT fails.
     queryClient.setQueryData<ComplaintsListBody>(kanbanKey, (old) =>
@@ -560,28 +654,78 @@ function ComplaintsContent() {
 
     setIsUpdatingStatus(true);
     try {
-      await api
+      const res = await api
         .put(`complaints/${complaintId}/status`, {
           json: { status: newStatus },
         })
-        .json();
+        .json<{ success: boolean; data?: { status?: string } }>();
+      setError('');
       // The optimistic move is provisional: re-read the office so the board
       // shows the status the office actually stored.
       void queryClient.invalidateQueries({ queryKey: COMPLAINTS_KEY });
-    } catch {
+      const serverStatus = res.data?.status ?? newStatus;
+      const targetLabel = kanbanMeta[serverStatus]?.label ?? serverStatus.replace(/_/g, ' ');
+      setWriteResult(`Moved "${complaint.title}" to ${targetLabel}.`);
+    } catch (err) {
       queryClient.setQueryData<ComplaintsListBody>(kanbanKey, (old) =>
         old
           ? {
               ...old,
               data: old.data.map((c) =>
-                c._id === complaintId ? { ...c, status: complaint.status } : c,
+                c._id === complaintId ? { ...c, status: previousStatus } : c,
               ),
             }
           : old,
       );
+      toast.error((await parseApiError(err)).message);
     } finally {
       setIsUpdatingStatus(false);
     }
+  };
+
+  const dndAnnouncements = useMemo<Announcements>(() => {
+    const getTitle = (id: string | number) =>
+      complaints.find((c) => c._id === String(id))?.title ?? 'complaint';
+    const getColumnLabel = (id: string | number) =>
+      kanbanMeta[String(id)]?.label ?? String(id).replace(/_/g, ' ');
+
+    return {
+      onDragStart({ active }) {
+        return `Picked up complaint "${getTitle(active.id)}". Use arrow keys to choose a status column, Space or Enter to drop, or Escape to cancel.`;
+      },
+      onDragOver({ active, over }) {
+        if (over) {
+          return `Complaint "${getTitle(active.id)}" is over the ${getColumnLabel(over.id)} column.`;
+        }
+        return `Complaint "${getTitle(active.id)}" is no longer over a status column.`;
+      },
+      onDragEnd({ active, over }) {
+        if (over) {
+          return `Dropped complaint "${getTitle(active.id)}" into the ${getColumnLabel(over.id)} column.`;
+        }
+        return `Dropped complaint "${getTitle(active.id)}" without changing status.`;
+      },
+      onDragCancel({ active }) {
+        return `Cancelled moving complaint "${getTitle(active.id)}".`;
+      },
+    };
+  }, [complaints]);
+
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveDragId(String(event.active.id));
+  };
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    setActiveDragId(null);
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const complaintId = String(active.id);
+    const newStatus = String(over.id);
+    const complaint = complaints.find((c) => c._id === complaintId);
+    if (!complaint) return;
+
+    await handleStatusMove(complaint, newStatus);
   };
 
   const hasActiveFilters = Boolean(
@@ -749,7 +893,10 @@ function ComplaintsContent() {
       />
 
       {writeResult && (
-        <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
+        <div
+          role="status"
+          className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)"
+        >
           {writeResult}
         </div>
       )}
@@ -1039,7 +1186,15 @@ function ComplaintsContent() {
               <div className="h-8 w-8 animate-spin rounded-full border-[length:var(--bw-strong)] border-(--border-color) border-t-(--color-brand-500)" />
             </div>
           ) : (
-            <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+            <DndContext
+              sensors={sensors}
+              accessibility={{
+                announcements: dndAnnouncements,
+                screenReaderInstructions: KANBAN_SCREEN_READER_INSTRUCTIONS,
+              }}
+              onDragStart={handleDragStart}
+              onDragEnd={handleDragEnd}
+            >
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {KANBAN_STATUSES.map((status) => (
                   <KanbanColumn
@@ -1047,6 +1202,8 @@ function ComplaintsContent() {
                     status={status}
                     complaints={kanbanColumns[status] ?? []}
                     onComplaintClick={(row) => router.push(`/complaints/${row._id}`)}
+                    onStatusMove={(row, newStatus) => void handleStatusMove(row, newStatus)}
+                    isUpdatingStatus={isUpdatingStatus}
                     onQuickResolve={(row) =>
                       setQuickResolveTarget({
                         _id: row._id,
@@ -1064,7 +1221,7 @@ function ComplaintsContent() {
               </div>
               <DragOverlay>
                 {activeComplaint ? (
-                  <div className="w-64 rotate-2 rounded-md border-[length:var(--bw-strong)] border-(--border-color) bg-(--color-brand-50) p-3 shadow-(--shadow-card)">
+                  <div className="w-64 rotate-2 rounded-md border-[length:var(--bw-strong)] border-(--border-color) bg-(--color-brand-50) p-3 shadow-(--shadow-card) motion-reduce:rotate-0">
                     <p className="font-display truncate text-sm font-bold text-(--color-text-primary)">
                       {activeComplaint.title}
                     </p>
