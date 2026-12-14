@@ -239,7 +239,7 @@ export function DataTable<T>({
       {/* Desktop Table (hidden on mobile when card view is active) */}
       <div
         className={clsx(
-          'overflow-x-auto rounded-[var(--radius-xl)] border border-(--border-color) bg-(--color-card-bg) shadow-[var(--shadow-card)]',
+          'scroll-pt-(--table-header-height) overflow-x-auto rounded-[var(--radius-xl)] border border-(--border-color) bg-(--color-card-bg) shadow-[var(--shadow-card)]',
           mobileCardRenderer && 'hidden md:block',
         )}
       >
@@ -306,7 +306,7 @@ export function DataTable<T>({
                     key={rowKey}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     className={clsx(
-                      'border-b border-b-(--border-color) transition-colors duration-[var(--transition-duration)] last:border-b-0',
+                      'scroll-mt-(--table-scroll-offset-top) border-b border-b-(--border-color) transition-colors duration-[var(--transition-duration)] last:border-b-0',
                       isSelected
                         ? 'bg-(--color-brand-50)'
                         : 'bg-(--color-card-bg) hover:bg-(--color-field-bg-hover)',
