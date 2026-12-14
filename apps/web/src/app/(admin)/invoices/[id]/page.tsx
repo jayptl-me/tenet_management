@@ -149,6 +149,7 @@ interface InvoiceDetail {
   whatsAppUrl?: string;
   pgBranding?: PgBranding;
   electricityDetails?: ElectricityDetails | null;
+  dues?: TenantDues | null;
 }
 
 /** The money the resident owes across every open invoice (GET /tenants/:id/dues). */
@@ -336,7 +337,7 @@ export default function InvoiceDetailPage() {
     data: invoice = null,
     isPending: isLoading,
     error: queryError,
-  } = useApiQuery<InvoiceDetail>(INVOICE_KEY(params.id), `invoices/${params.id}`);
+  } = useApiQuery<InvoiceDetail>(INVOICE_KEY(params.id), `invoices/${params.id}?include=dues`);
   const queryErrorMessage = errorMessage(queryError);
 
   const tenantRaw = invoice?.tenantId;
@@ -346,28 +347,18 @@ export default function InvoiceDetailPage() {
   /**
    * The resident's own picture of what they owe.
    *
-   * The dues summary is the office's: the total across every open invoice and
-   * the balance each one still carries. The page never adds up the invoices
-   * itself.
+   * Returned alongside the invoice via `include=dues` using the same office
+   * dues helper as `GET /tenants/:id/dues`, eliminating the sequential dues
+   * waterfall.
    */
-  const { data: tenantDues = null, isPending: duesPending } = useApiQuery<TenantDues>(
-    TENANT_DUES_KEY(tenantId ?? ''),
-    `tenants/${tenantId}/dues`,
-    { enabled: Boolean(tenantId) },
-  );
+  const tenantDues = invoice?.dues ?? null;
+  const duesPending = isLoading;
 
-  /**
-   * The trail of this invoice.
-   *
-   * The audit route cannot filter by record id, so the newest invoice entries
-   * are read and the ones of this invoice are picked out here. The card says
-   * so, because a trail that is silently incomplete is a lie.
-   */
-  const { data: auditRows = [] } = useApiQuery<AuditEvent[]>(
+  /** The server-filtered audit trail for this invoice. */
+  const { data: events = [] } = useApiQuery<AuditEvent[]>(
     INVOICE_EVENTS_KEY(params.id),
-    `audit-logs?resource=invoice&limit=100`,
+    `audit-logs?resource=invoice&resourceId=${params.id}&limit=50`,
   );
-  const events = auditRows.filter((event) => event.resourceId === params.id);
 
   /**
    * Re-read the invoice and everything that hangs off it, so the page renders

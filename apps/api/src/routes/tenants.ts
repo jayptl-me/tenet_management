@@ -36,6 +36,9 @@ import {
   badRequest,
   safeFilter,
   buildSearchRegex,
+  parseIncludeParam,
+  computeStatusCounts,
+  emptyStatusCounts,
 } from '../lib/routeUtils.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import {
@@ -469,6 +472,8 @@ export async function buildTenantFilter(c: Context): Promise<{
   return { filter };
 }
 
+const TENANT_ACTIVE_STATUSES = ['true', 'false'] as const;
+
 // ── GET / — paginated list with filters (admin only)
 router.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
@@ -479,15 +484,24 @@ router.get('/', authGuard, adminOnly, async (c) => {
   const skip = (page - 1) * limit;
 
   const { filter, empty } = await buildTenantFilter(c);
-  const includeDues = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('dues');
+  const includes = parseIncludeParam(c);
+  const includeDues = includes.has('dues');
+  const includeCounts = includes.has('counts');
   if (empty) {
-    return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
+    return c.json({
+      success: true,
+      data: [],
+      meta: {
+        total: 0,
+        page,
+        limit,
+        totalPages: 0,
+        ...(includeCounts ? { statusCounts: emptyStatusCounts(TENANT_ACTIVE_STATUSES) } : {}),
+      },
+    });
   }
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     Tenant.find(safeFilter(filter))
       .sort(sortObj)
       .skip(skip)
@@ -496,6 +510,9 @@ router.get('/', authGuard, adminOnly, async (c) => {
       .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
       .lean(),
     Tenant.countDocuments(safeFilter(filter)),
+    includeCounts
+      ? computeStatusCounts(Tenant, filter, TENANT_ACTIVE_STATUSES, 'isActive')
+      : Promise.resolve(null),
   ]);
 
   // Every row carries a signed photo link (private photos) or no photo URL at
@@ -503,6 +520,13 @@ router.get('/', authGuard, adminOnly, async (c) => {
   const rows = data
     .map((row) => redactTenantPhoto(row as unknown as Record<string, unknown>))
     .filter((row): row is Record<string, unknown> => row != null);
+  const meta = {
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+    ...(statusCounts ? { statusCounts } : {}),
+  };
   if (includeDues && rows.length > 0) {
     const duesById = await buildDuesSummariesForTenants(rows);
     const enrichedRows = rows.map((row) =>
@@ -511,13 +535,13 @@ router.get('/', authGuard, adminOnly, async (c) => {
     return c.json({
       success: true,
       data: enrichedRows,
-      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      meta,
     });
   }
   return c.json({
     success: true,
     data: rows,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta,
   });
 });
 
@@ -569,6 +593,8 @@ router.get('/:id', authGuard, async (c) => {
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
 
+  const includeSummary = parseIncludeParam(c).has('summary');
+
   const tenant = await Tenant.findById(id)
     .populate('user')
     .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
@@ -577,9 +603,84 @@ router.get('/:id', authGuard, async (c) => {
 
   // Replace the stored photo URL with a fresh signed link, or nothing when the
   // photo is a legacy public asset. The stored URL never leaves the server.
+  const tenantRecord = tenant as unknown as Record<string, unknown>;
+  const redacted = redactTenantPhoto(tenantRecord);
+
+  if (!includeSummary) {
+    return c.json({
+      success: true,
+      data: redacted,
+    });
+  }
+
+  const user = c.get('user');
+  const invoiceFilter =
+    user?.role === 'admin' ? { tenantId: id } : { tenantId: id, status: { $ne: 'draft' } };
+
+  const [dues, guardians, payments, invoicesRaw, complaints, leaves, notifications] =
+    await Promise.all([
+      buildDuesSummary(tenantRecord),
+      Guardian.find(safeFilter({ tenantId: id, archivedAt: null }))
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .lean(),
+      Payment.find(safeFilter({ tenantId: id }))
+        .sort({ createdAt: -1 })
+        .lean(),
+      Invoice.find(safeFilter(invoiceFilter)).sort({ month: -1, createdAt: -1 }).lean(),
+      Complaint.find(safeFilter({ tenantId: id, archivedAt: null }))
+        .sort({ createdAt: -1 })
+        .lean(),
+      LeaveApplication.find(safeFilter({ tenantId: id }))
+        .select('fromDate toDate status createdAt')
+        .sort({ createdAt: -1 })
+        .lean(),
+      Notification.find({
+        $or: [{ targetType: 'all' }, { targetIds: id }],
+        type: { $in: ['announcement', 'welcome'] },
+      })
+        .select('title body sentAt type')
+        .sort({ sentAt: -1 })
+        .limit(20)
+        .lean(),
+    ]);
+
+  const invoiceRows = invoicesRaw as unknown as Array<Record<string, unknown>>;
+  const invoiceIds = invoiceRows
+    .map((inv) => (inv._id ? String(inv._id) : ''))
+    .filter((value) => value.length > 0);
+  const invoiceTotals: Record<string, number | undefined> = {};
+  for (const inv of invoiceRows) {
+    const key = inv._id ? String(inv._id) : '';
+    if (!key) continue;
+    const rawTotal = inv.totalAmount;
+    invoiceTotals[key] =
+      typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : undefined;
+  }
+  const settlements = await getInvoiceSettlements(invoiceIds, invoiceTotals);
+  const invoices = withInvoiceMoneyFields(invoiceRows, settlements);
+
+  const activity = buildTenantActivityEvents(
+    tenantRecord,
+    payments as unknown as Array<Record<string, unknown>>,
+    complaints as unknown as Array<Record<string, unknown>>,
+    leaves as unknown as Array<Record<string, unknown>>,
+    notifications as unknown as Array<Record<string, unknown>>,
+  );
+
   return c.json({
     success: true,
-    data: redactTenantPhoto(tenant as unknown as Record<string, unknown>),
+    data: {
+      ...redacted,
+      summary: {
+        dues,
+        guardians,
+        payments,
+        invoices,
+        complaints,
+        activity,
+      },
+    },
   });
 });
 
@@ -2808,20 +2909,15 @@ router.post('/:id/statement-link', authGuard, adminOnly, async (c) => {
   return c.json({ success: true, data: result });
 });
 
-// ── GET /:id/activity — aggregated tenant activity timeline
-router.get('/:id/activity', authGuard, async (c) => {
-  const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
-
-  const denied = await assertAdminOrTenantOwner(c, id);
-  if (denied) return denied;
-
+function buildTenantActivityEvents(
+  tenant: Record<string, unknown> | null,
+  payments: Array<Record<string, unknown>>,
+  complaints: Array<Record<string, unknown>>,
+  leaves: Array<Record<string, unknown>>,
+  notifications: Array<Record<string, unknown>>,
+): Array<Record<string, unknown>> {
   const events: Array<Record<string, unknown>> = [];
 
-  // 1. Tenant move-in event
-  const tenant = await Tenant.findById(id)
-    .select('moveInDate createdAt isActive moveOutDate')
-    .lean();
   if (tenant) {
     events.push({
       id: `movein-${String(tenant._id)}`,
@@ -2840,84 +2936,98 @@ router.get('/:id/activity', authGuard, async (c) => {
     }
   }
 
-  // 2. Payments made
-  const payments = await Payment.find(safeFilter({ tenantId: id }))
-    .select('amount type status paidAt createdAt method')
-    .sort({ createdAt: -1 })
-    .lean();
-
   for (const p of payments) {
     events.push({
       id: `payment-${String(p._id)}`,
       type: p.status === 'paid' ? 'payment_verified' : 'payment',
       title: `Payment ${p.status === 'paid' ? 'verified' : 'received'}`,
-      subtitle: `Via ${p.method}`,
+      subtitle: `Via ${String(p.method ?? '')}`,
       amount: p.amount,
       date: p.paidAt || p.createdAt,
       status: p.status,
     });
   }
 
-  // 3. Complaints filed
-  const complaints = await Complaint.find(safeFilter({ tenantId: id, archivedAt: null }))
-    .select('title status createdAt')
-    .sort({ createdAt: -1 })
-    .lean();
-
-  for (const c of complaints) {
+  for (const complaint of complaints) {
     events.push({
-      id: `complaint-${String(c._id)}`,
-      type: c.status === 'resolved' ? 'complaint_resolved' : 'complaint_filed',
-      title: c.title || 'Complaint',
-      subtitle: c.status === 'resolved' ? 'Resolved' : c.status,
-      date: c.createdAt,
-      status: c.status,
+      id: `complaint-${String(complaint._id)}`,
+      type: complaint.status === 'resolved' ? 'complaint_resolved' : 'complaint_filed',
+      title: complaint.title || 'Complaint',
+      subtitle: complaint.status === 'resolved' ? 'Resolved' : complaint.status,
+      date: complaint.createdAt,
+      status: complaint.status,
     });
   }
 
-  // 4. Leaves taken (if attendance feature enabled)
-  const leaves = await LeaveApplication.find(safeFilter({ tenantId: id }))
-    .select('fromDate toDate status createdAt')
-    .sort({ createdAt: -1 })
-    .lean();
-
-  for (const l of leaves) {
+  for (const leave of leaves) {
     events.push({
-      id: `leave-${String(l._id)}`,
+      id: `leave-${String(leave._id)}`,
       type: 'leave',
-      title: `Leave: ${l.fromDate} → ${l.toDate}`,
-      subtitle: l.status,
-      date: l.createdAt,
-      status: l.status,
+      title: `Leave: ${String(leave.fromDate ?? '')} → ${String(leave.toDate ?? '')}`,
+      subtitle: leave.status,
+      date: leave.createdAt,
+      status: leave.status,
     });
   }
-
-  // 5. Notifications received (notices/announcements targeted)
-  const notifications = await Notification.find({
-    $or: [{ targetType: 'all' }, { targetIds: id }],
-    type: { $in: ['announcement', 'welcome'] },
-  })
-    .select('title body sentAt type')
-    .sort({ sentAt: -1 })
-    .limit(20)
-    .lean();
 
   for (const n of notifications) {
     events.push({
       id: `notice-${String(n._id)}`,
       type: 'notice',
       title: n.title || 'Notice',
-      subtitle: n.body?.slice(0, 80),
+      subtitle: typeof n.body === 'string' ? n.body.slice(0, 80) : undefined,
       date: n.sentAt,
     });
   }
 
-  // Sort all events by date descending
   events.sort((a, b) => {
     const da = new Date(a.date as string).getTime();
     const db = new Date(b.date as string).getTime();
     return db - da;
   });
+
+  return events;
+}
+
+// ── GET /:id/activity — aggregated tenant activity timeline
+router.get('/:id/activity', authGuard, async (c) => {
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid tenant ID');
+
+  const denied = await assertAdminOrTenantOwner(c, id);
+  if (denied) return denied;
+
+  const [tenant, payments, complaints, leaves, notifications] = await Promise.all([
+    Tenant.findById(id).select('moveInDate createdAt isActive moveOutDate').lean(),
+    Payment.find(safeFilter({ tenantId: id }))
+      .select('amount type status paidAt createdAt method')
+      .sort({ createdAt: -1 })
+      .lean(),
+    Complaint.find(safeFilter({ tenantId: id, archivedAt: null }))
+      .select('title status createdAt')
+      .sort({ createdAt: -1 })
+      .lean(),
+    LeaveApplication.find(safeFilter({ tenantId: id }))
+      .select('fromDate toDate status createdAt')
+      .sort({ createdAt: -1 })
+      .lean(),
+    Notification.find({
+      $or: [{ targetType: 'all' }, { targetIds: id }],
+      type: { $in: ['announcement', 'welcome'] },
+    })
+      .select('title body sentAt type')
+      .sort({ sentAt: -1 })
+      .limit(20)
+      .lean(),
+  ]);
+
+  const events = buildTenantActivityEvents(
+    tenant as unknown as Record<string, unknown> | null,
+    payments as unknown as Array<Record<string, unknown>>,
+    complaints as unknown as Array<Record<string, unknown>>,
+    leaves as unknown as Array<Record<string, unknown>>,
+    notifications as unknown as Array<Record<string, unknown>>,
+  );
 
   return c.json({ success: true, data: events });
 });

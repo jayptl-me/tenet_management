@@ -11,6 +11,9 @@ import {
   parsePagination,
   safeFilter,
   buildSearchRegex,
+  parseIncludeParam,
+  computeStatusCounts,
+  emptyStatusCounts,
 } from '../lib/routeUtils.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
@@ -400,21 +403,30 @@ export async function buildMealFeedbackFilter(c: Context): Promise<{
   return { filter };
 }
 
+const MEAL_FEEDBACK_STATUSES = ['submitted', 'acknowledged', 'actioned'] as const;
+
 // ── GET /meals/feedback ─────────────────────────────────
 meals.get('/feedback', authGuard, adminOnly, async (c) => {
   const { filter, empty } = await buildMealFeedbackFilter(c);
+  const includeCounts = parseIncludeParam(c).has('counts');
   if (empty) {
     return c.json({
       success: true,
       data: [],
-      meta: { total: 0, page: 1, limit: 25, totalPages: 0 },
+      meta: {
+        total: 0,
+        page: 1,
+        limit: 25,
+        totalPages: 0,
+        ...(includeCounts ? { statusCounts: emptyStatusCounts(MEAL_FEEDBACK_STATUSES) } : {}),
+      },
     });
   }
 
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     MealFeedback.find(filter)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -432,6 +444,9 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
       })
       .lean(),
     MealFeedback.countDocuments(filter),
+    includeCounts
+      ? computeStatusCounts(MealFeedback, filter, MEAL_FEEDBACK_STATUSES)
+      : Promise.resolve(null),
   ]);
 
   return c.json({
@@ -442,6 +457,7 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
     },
   });
 });

@@ -13,7 +13,10 @@ import {
   parsePagination,
   safeFilter,
   buildSearchRegex,
+  parseIncludeParam,
+  computeStatusCounts,
 } from '../lib/routeUtils.js';
+import { buildDuesSummary, type DuesSummary } from './tenants.js';
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';
@@ -224,12 +227,15 @@ export async function buildInvoiceFilter(c: Context): Promise<{
   return { filter };
 }
 
+const INVOICE_STATUSES = ['draft', 'sent', 'paid', 'partial', 'overdue', 'cancelled'] as const;
+
 // ── GET /invoices ───────────────────────────────────────
 invoices.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit, sort, order, skip } = parsePagination(c);
   const { filter } = await buildInvoiceFilter(c);
+  const includeCounts = parseIncludeParam(c).has('counts');
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     Invoice.find(filter as Record<string, unknown>)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -247,6 +253,7 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
       })
       .lean() as unknown,
     invoiceCountDocs(filter as Record<string, unknown>),
+    includeCounts ? computeStatusCounts(Invoice, filter, INVOICE_STATUSES) : Promise.resolve(null),
   ]);
 
   // Additive money fields: every row carries the server-computed settled
@@ -260,7 +267,13 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
   return c.json({
     success: true,
     data: rows,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 
@@ -559,34 +572,43 @@ invoices.get('/:id', authGuard, async (c) => {
     return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
   }
 
-  // All non-cancelled payment rows for history (pending UTR, partial residual, paid).
-  const payments = (await Payment.find(
-    safeFilter({
-      invoiceId: new mongoose.Types.ObjectId(id),
-      status: { $ne: 'cancelled' },
-    }),
-  )
-    .sort({ createdAt: 1 })
-    .lean()) as unknown as Array<Record<string, unknown>>;
+  const includeDues = parseIncludeParam(c).has('dues');
+  const tenantInfo = invoice.tenantId as Record<string, unknown> | null;
 
   const rawTotal = invoice.totalAmount;
   const invoiceTotal =
     typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : undefined;
+
+  // All non-cancelled payment rows for history (pending UTR, partial residual, paid).
   // One balance definition everywhere: the same helper the invoice list, the
   // payment routes and the dues summary use. `paidAmount` is the REAL settled
   // sum of the paid rows, never a number capped at the invoice total, and
   // `balance` is null when the total is unknown (still outstanding, never
   // settled).
-  const { paidAmount, balance } = await getInvoiceSettlement(id, invoiceTotal);
+  const [paymentsRaw, settlement, config, regional, dues] = await Promise.all([
+    Payment.find(
+      safeFilter({
+        invoiceId: new mongoose.Types.ObjectId(id),
+        status: { $ne: 'cancelled' },
+      }),
+    )
+      .sort({ createdAt: 1 })
+      .lean() as unknown,
+    getInvoiceSettlement(id, invoiceTotal),
+    AppConfig.findOne().lean(),
+    getActiveRegionalProfile(),
+    includeDues && tenantInfo
+      ? buildDuesSummary(tenantInfo)
+      : Promise.resolve<DuesSummary | null>(null),
+  ]);
+  const payments = paymentsRaw as Array<Record<string, unknown>>;
+  const { paidAmount, balance } = settlement;
 
-  const config = await AppConfig.findOne().lean();
-  const regional = await getActiveRegionalProfile();
   const paymentInstructions = await getPaymentInstructions({
     amount: balance ?? (invoice.totalAmount as number),
     invoiceNumber: (invoice.invoiceNumber as string) ?? '',
     config,
   });
-  const tenantInfo = invoice.tenantId as Record<string, unknown> | null;
   const userInfo = tenantInfo?.userId as Record<string, unknown> | null;
   const roomInfo = tenantInfo?.roomId as Record<string, unknown> | null;
 
@@ -666,6 +688,7 @@ invoices.get('/:id', authGuard, async (c) => {
       shareText,
       pgBranding,
       electricityDetails,
+      ...(includeDues ? { dues } : {}),
     },
   });
 });

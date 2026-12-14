@@ -20,6 +20,8 @@ import {
   conflict,
   safeFilter,
   buildSearchRegex,
+  parseIncludeParam,
+  computeStatusCounts,
 } from '../lib/routeUtils.js';
 
 // ── Zod Schemas ──────────────────────────────────────────
@@ -326,14 +328,15 @@ export function buildRoomFilter(c: Context): {
   return { filter };
 }
 
+const ROOM_ACTIVE_STATUSES = ['true', 'false'] as const;
+
 // GET / — paginated list with filters
 router.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
   const { filter } = buildRoomFilter(c);
-  const includeOccupantCounts = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('occupantCounts');
+  const includes = parseIncludeParam(c);
+  const includeOccupantCounts = includes.has('occupantCounts');
+  const includeCounts = includes.has('counts');
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const orderParam = c.req.query('order') ?? 'desc';
@@ -343,7 +346,7 @@ router.get('/', authGuard, adminOnly, async (c) => {
 
   const skip = (page - 1) * limit;
 
-  const [data, total, statsRows] = await Promise.all([
+  const [data, total, statsRows, statusCounts] = await Promise.all([
     Room.find(filter).sort(sort).skip(skip).limit(limit).populate('floor').lean(),
     Room.countDocuments(filter as Record<string, unknown>),
     // Aggregate over the FULL filtered set (not just this page) so the UI's
@@ -388,6 +391,9 @@ router.get('/', authGuard, adminOnly, async (c) => {
         },
       },
     ]),
+    includeCounts
+      ? computeStatusCounts(Room, filter, ROOM_ACTIVE_STATUSES, 'isActive')
+      : Promise.resolve(null),
   ]);
 
   const s = (statsRows[0] ?? {}) as Partial<{
@@ -478,7 +484,14 @@ router.get('/', authGuard, adminOnly, async (c) => {
   return c.json({
     success: true,
     data: enriched,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit), stats },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      stats,
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 

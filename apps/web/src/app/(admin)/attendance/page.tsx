@@ -2,7 +2,7 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CalendarDays, ClipboardCheck, ListChecks, Plus, TriangleAlert, UserX } from 'lucide-react';
@@ -97,7 +97,13 @@ type ResidentRow = {
 interface AttendanceListBody {
   success: boolean;
   data: AttendanceRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    statusCounts?: Record<string, number>;
+  };
 }
 
 // ── Vocabulary ─────────────────────────────────────────────────────────
@@ -175,7 +181,6 @@ const UNROSTERED_WINDOW_DAYS = 14;
 const NAMES_IN_MESSAGE = 8;
 
 const ATTENDANCE_LIST_KEY = ['attendance', 'list'] as const;
-const ATTENDANCE_COUNT_KEY = ['attendance', 'count'] as const;
 const ATTENDANCE_DAY_KEY = ['attendance', 'day'] as const;
 const ATTENDANCE_ROSTER_KEY = ['attendance', 'roster'] as const;
 const ATTENDANCE_SUMMARY_KEY = ['attendance', 'summary'] as const;
@@ -421,6 +426,7 @@ function AttendanceContent() {
   const listParams = new URLSearchParams(ledgerFilters.toString());
   listParams.set('page', String(page));
   listParams.set('limit', String(perPage));
+  listParams.set('include', 'counts');
   if (statusFilter !== '') listParams.set('status', statusFilter);
 
   const {
@@ -452,31 +458,18 @@ function AttendanceContent() {
   /**
    * The counts behind the tab strip.
    *
-   * They are read from the office for the SAME filtered set the table shows,
-   * so a tab count is exactly the number of rows the operator gets after
-   * clicking it.
+   * Returned in `meta.statusCounts` by the same list request over the active
+   * non-status filters.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<AttendanceListBody, ApiQueryError> => {
-      const params = new URLSearchParams(ledgerFilters.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key !== '') params.set('status', key);
-      return {
-        queryKey: [...ATTENDANCE_COUNT_KEY, ledgerFilters.toString(), key],
-        queryFn: () => queryJson<AttendanceListBody>(`attendance?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
+  const statusCounts = listBody?.meta?.statusCounts;
   const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta.total ?? null;
+  COUNT_KEYS.forEach((key) => {
+    counts[key] = statusCounts
+      ? key === ''
+        ? (statusCounts.all ?? 0)
+        : (statusCounts[key] ?? 0)
+      : null;
   });
-  const countErrorMessage = countQueries
-    .map((countQuery) => errorMessage(countQuery.error))
-    .find((message) => message.length > 0);
 
   /**
    * The records of the day in view, read in full.
@@ -996,7 +989,6 @@ function AttendanceContent() {
         message={errorMessage(listError) || error}
         onRetry={listError ? () => void refetchAttendance() : undefined}
       />
-      {!listError && countErrorMessage ? <ErrorBanner message={countErrorMessage} /> : null}
       {boardErrorMessage ? <ErrorBanner message={boardErrorMessage} /> : null}
 
       {writeResult !== '' && (

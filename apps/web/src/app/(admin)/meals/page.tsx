@@ -2,7 +2,7 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, Utensils, Search, MessageSquare, Check, TriangleAlert } from 'lucide-react';
@@ -13,7 +13,7 @@ import {
   isExportAbortError,
 } from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
@@ -66,7 +66,13 @@ interface MealFeedbackRow {
 interface MealsListBody {
   success: boolean;
   data: MealFeedbackRow[];
-  meta?: { total: number; page: number; limit: number; totalPages: number };
+  meta?: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    statusCounts?: Record<string, number>;
+  };
 }
 
 /** One rollup row of the office: a day, a meal service, its average and its count. */
@@ -130,7 +136,6 @@ const EMPTY_ROWS: MealFeedbackRow[] = [];
 const EMPTY_SUMMARY: SummaryRow[] = [];
 
 const MEALS_LIST_PREFIX = ['meals', 'list'] as const;
-const MEALS_COUNT_PREFIX = ['meals', 'count'] as const;
 const MEALS_SUMMARY_PREFIX = ['meals', 'summary'] as const;
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -257,6 +262,7 @@ function MealsContent() {
   const listParams = new URLSearchParams(filterParams.toString());
   listParams.set('page', String(page));
   listParams.set('limit', String(perPage));
+  listParams.set('include', 'counts');
 
   const {
     data: listBody,
@@ -274,30 +280,18 @@ function MealsContent() {
   /**
    * The counts behind the status tabs.
    *
-   * They are read from the office for the SAME filtered set the table shows,
-   * so a tab count is exactly the number of rows the operator gets after
-   * clicking it.
+   * Returned in `meta.statusCounts` by the same list request over the active
+   * non-status filters so switching tabs triggers zero extra count queries.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<MealsListBody, Error> => {
-      const params = new URLSearchParams(filterParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('status', key);
-      return {
-        queryKey: [...MEALS_COUNT_PREFIX, filters, key],
-        queryFn: () => queryJson<MealsListBody>(`meals/feedback?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
+  const statusCounts = listBody?.meta?.statusCounts;
   const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta?.total ?? null;
+  COUNT_KEYS.forEach((key) => {
+    counts[key] = statusCounts
+      ? key === ''
+        ? (statusCounts.all ?? 0)
+        : (statusCounts[key] ?? 0)
+      : null;
   });
-  const countErrorMessage =
-    countQueries.map((query) => errorMessage(query.error)).find((message) => message !== '') ?? '';
 
   /**
    * The rollup of the office: one row per day and meal service, with the
@@ -338,7 +332,6 @@ function MealsContent() {
   const refresh = useCallback(async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: MEALS_LIST_PREFIX }),
-      queryClient.invalidateQueries({ queryKey: MEALS_COUNT_PREFIX }),
       queryClient.invalidateQueries({ queryKey: MEALS_SUMMARY_PREFIX }),
     ]);
   }, [queryClient]);
@@ -695,7 +688,7 @@ function MealsContent() {
       />
 
       <ErrorBanner
-        message={errorMessage(queryError) || summaryErrorMessage || countErrorMessage || error}
+        message={errorMessage(queryError) || summaryErrorMessage || error}
         onRetry={queryError ? () => void refetchMeals() : undefined}
       />
 
