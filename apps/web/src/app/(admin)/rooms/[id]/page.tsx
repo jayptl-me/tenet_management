@@ -37,6 +37,7 @@ import { FloorServiceGrid } from '@/components/ui/FloorServiceGrid';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Input } from '@/components/ui/Input';
 import type { TenantRow } from '@/lib/api-shapes';
+import type { RoomBed } from '../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -45,13 +46,6 @@ import type { TenantRow } from '@/lib/api-shapes';
 //   PUT /rooms/:id          apps/api/src/routes/rooms.ts:474-648
 //   DELETE /rooms/:id       apps/api/src/routes/rooms.ts:651-693
 //   PUT /tenants/:id        apps/api/src/routes/tenants.ts:503-730
-
-interface RoomBed {
-  bedId: string;
-  isOccupied: boolean;
-  tenantId?: string | null;
-  tenantName?: string | null;
-}
 
 interface RoomDetail {
   _id: string;

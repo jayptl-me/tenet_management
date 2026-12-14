@@ -48,6 +48,7 @@ import { StatusTabs } from '@/components/ui/StatusTabs';
 import { Textarea } from '@/components/ui/Textarea';
 import { floorLabel } from '@/lib/resource-select-presets';
 import type { AmenityDefinition, IAppConfig, IPaginatedResponse } from '@pg/types';
+import type { ProvisionedRow } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -185,12 +186,6 @@ async function fetchServiceSet(floorId: string): Promise<ServiceSet> {
  * The per-floor answer of a bulk provisioning run, as the create page wrote it
  * into the address bar. A malformed payload renders nothing rather than a guess.
  */
-interface ProvisionedRow {
-  floor: string;
-  outcome: string;
-  kind: 'created' | 'exists' | 'refused';
-}
-
 function parseProvisionedRows(raw: string | null): ProvisionedRow[] {
   if (!raw) return [];
   let parsed: unknown;

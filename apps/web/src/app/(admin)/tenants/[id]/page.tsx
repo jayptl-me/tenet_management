@@ -53,6 +53,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
 import { formatMonthLabel, formatCurrency } from '@/lib/format';
+import type { RoomOption } from '../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -82,14 +83,6 @@ interface CheckoutDues {
   depositHeld?: number;
   pendingPayments?: number;
   checkedOut?: boolean;
-}
-
-interface RoomOption {
-  _id: string;
-  roomNumber: string;
-  sharingType: number;
-  monthlyRent: number;
-  floor?: { label: string; floorNumber?: number };
 }
 
 interface TenantDetail {

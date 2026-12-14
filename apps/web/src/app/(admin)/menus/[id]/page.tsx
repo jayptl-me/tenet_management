@@ -32,6 +32,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Timeline } from '@/components/ui/Timeline';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
 import type { IMenuItem } from '@pg/types';
+import type { MenuDayRecord } from '../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -41,21 +42,6 @@ import type { IMenuItem } from '@pg/types';
 //   GET /audit-logs       apps/api/src/routes/audit.ts:13-52
 // The menu model carries no status field (apps/api/src/models/dailyMenu.ts):
 // a day is planned or it is not, and the date decides whether it is past.
-
-interface MenuDayRecord {
-  _id: string;
-  date: string;
-  meals: {
-    breakfast?: IMenuItem[];
-    lunch?: IMenuItem[];
-    snacks?: IMenuItem[];
-    dinner?: IMenuItem[];
-  };
-  /** Derived by the office: the date is today or later (menus.ts:33-41). */
-  isActive: boolean;
-  createdAt?: string;
-  updatedAt?: string;
-}
 
 /** One entry of the write trail of a day. */
 interface AuditEntry {

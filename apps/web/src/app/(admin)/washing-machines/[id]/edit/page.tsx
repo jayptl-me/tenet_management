@@ -14,6 +14,7 @@ import { CrudFormPage } from '@/components/ui/CrudFormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { FormSection, FormGrid } from '@/components/ui/FormSection';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import type { MachineDetail } from '../../types';
 
 const schema = z.object({
   label: z.string().max(80).optional(),
@@ -57,20 +58,6 @@ const STATUS_OPTIONS_IN_USE = [
   { value: 'under_maintenance', label: 'In maintenance (releases the claim)' },
   { value: 'down', label: 'Down (releases the claim)' },
 ];
-
-interface MachineDetail {
-  _id: string;
-  machineNumber: number;
-  label: string;
-  status: string;
-  floorLabel?: string;
-  floorNumber?: number;
-  timerDuration: number;
-  notes?: string;
-  currentUser?: { name?: string; room?: string } | null;
-  claimedAt?: string;
-  timerEndsAt?: string;
-}
 
 /**
  * Entity -> form values.

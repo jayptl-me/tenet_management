@@ -45,6 +45,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { tenantLabel } from '@/lib/resource-select-presets';
+import type { GateWriteResult } from './types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -78,17 +79,6 @@ interface VisitorRow {
 }
 
 /** The answer of a gate write: the record the office returns after the write. */
-interface GateWriteResult {
-  success: boolean;
-  data?: {
-    _id?: string;
-    status?: string;
-    actualArrival?: string;
-    actualDeparture?: string;
-    expectedArrival?: string;
-  };
-}
-
 // ── Row actions ───────────────────────────────────────────────────────
 
 function VisitorActionsMenu({ actions }: { actions: TableAction[] }) {

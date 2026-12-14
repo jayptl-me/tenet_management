@@ -21,27 +21,11 @@ import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { StarRating } from '@/components/ui/StarRating';
 import { CategoryChipSelect } from '@/components/ui/CategoryChipSelect';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
+import type { MealFeedbackDetail } from '../../types';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 //   GET /meals/:id   apps/api/src/routes/meals.ts:404-428
 //   PUT /meals/:id   apps/api/src/routes/meals.ts:431-513
-
-interface MealFeedbackDetail {
-  _id: string;
-  date: string;
-  mealType: string;
-  rating: number;
-  status: string;
-  comment?: string;
-  categories?: string[];
-  createdAt: string;
-  tenant?: {
-    _id?: string;
-    bedId?: string | null;
-    user?: { name?: string } | null;
-    room?: { roomNumber?: string } | null;
-  } | null;
-}
 
 const schema = z.object({
   mealType: z.enum(['breakfast', 'lunch', 'dinner']),
