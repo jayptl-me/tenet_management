@@ -14,7 +14,8 @@ import {
   serializeNotification,
 } from '../services/notification.service.js';
 import { Notification } from '../models/notification.js';
-import { parsePagination, parseId, notFound, badRequest } from '../lib/routeUtils.js';
+import { parsePagination, parseId } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
 const notifRoutes = new Hono();
@@ -202,10 +203,10 @@ const updateSchema = z.strictObject({
 notifRoutes.get('/:id', async (c) => {
   const user = c.get('user');
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid notification ID');
+  if (!id) throw new ValidationError('Invalid notification ID');
 
   const notification = await Notification.findById(id);
-  if (!notification) return notFound(c, 'Notification');
+  if (!notification) throw new ResourceNotFoundError('Notification');
 
   // IDOR protection: non-admin must be a designated recipient or in unreadBy
   if (user.role !== 'admin') {
@@ -234,7 +235,7 @@ notifRoutes.get('/:id', async (c) => {
 notifRoutes.put('/:id', adminOnly, zValidator('json', updateSchema), async (c) => {
   const user = c.get('user');
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid notification ID');
+  if (!id) throw new ValidationError('Invalid notification ID');
 
   const body = c.req.valid('json');
   const notification = await Notification.findByIdAndUpdate(id, body, {
@@ -242,7 +243,7 @@ notifRoutes.put('/:id', adminOnly, zValidator('json', updateSchema), async (c) =
     runValidators: true,
   });
 
-  if (!notification) return notFound(c, 'Notification');
+  if (!notification) throw new ResourceNotFoundError('Notification');
 
   await writeAuditLog({
     userId: user.sub,
@@ -286,13 +287,13 @@ notifRoutes.patch('/:id/read', async (c) => {
 notifRoutes.delete('/:id', adminOnly, async (c) => {
   const user = c.get('user');
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid notification ID');
+  if (!id) throw new ValidationError('Invalid notification ID');
 
   const archiveReason = c.req.query('reason')?.trim();
   const result = await archiveNotification(id, user.sub, archiveReason);
 
   if (!result.found) {
-    return notFound(c, 'Notification');
+    throw new ResourceNotFoundError('Notification');
   }
 
   await writeAuditLog({

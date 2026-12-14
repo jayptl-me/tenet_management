@@ -3,14 +3,8 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import {
-  notFound,
-  badRequest,
-  parseId,
-  parsePagination,
-  safeFilter,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
+import { parseId, parsePagination, safeFilter, buildSearchRegex } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { Asset } from '../models/asset.js';
 import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
@@ -174,13 +168,13 @@ export function buildAssetFilter(c: Context): {
   const filter: Record<string, unknown> = { archivedAt: null };
   if (category) {
     if (!['furniture', 'appliance', 'electronics', 'cleaning', 'other'].includes(category)) {
-      badRequest(c, 'Invalid category filter', 'INVALID_CATEGORY');
+      throw new ValidationError('Invalid category filter');
     }
     filter.category = category;
   }
   if (status) {
     if (!['available', 'in_use', 'under_maintenance', 'damaged', 'retired'].includes(status)) {
-      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      throw new ValidationError('Invalid status filter');
     }
     filter.status = status;
   }
@@ -262,13 +256,13 @@ assets.get('/service-due', authGuard, adminOnly, async (c) => {
 // ── GET /assets/:id ─────────────────────────────────────
 assets.get('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid asset ID');
+  if (!id) throw new ValidationError('Invalid asset ID');
 
   const asset = await Asset.findById(id)
     .populate('floorId', 'label floorNumber')
     .populate('roomId', 'roomNumber')
     .lean();
-  if (!asset) return notFound(c, 'Asset');
+  if (!asset) throw new ResourceNotFoundError('Asset');
 
   return c.json({ success: true, data: asset });
 });
@@ -316,14 +310,14 @@ assets.post('/', authGuard, adminOnly, zValidator('json', createAssetSchema), as
 // ── PUT /assets/:id ─────────────────────────────────────
 assets.put('/:id', authGuard, adminOnly, zValidator('json', updateAssetSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid asset ID');
+  if (!id) throw new ValidationError('Invalid asset ID');
 
   const body = c.req.valid('json');
   const user = c.get('user');
   // The status before the edit: only a status that actually moved is a
   // decision the residents have to hear about.
   const before = await Asset.findById(id).lean();
-  if (!before) return notFound(c, 'Asset');
+  if (!before) throw new ResourceNotFoundError('Asset');
 
   const update: Record<string, unknown> = { ...body };
   if (body.floorId !== undefined) {
@@ -347,7 +341,7 @@ assets.put('/:id', authGuard, adminOnly, zValidator('json', updateAssetSchema), 
     runValidators: true,
   }).lean();
 
-  if (!asset) return notFound(c, 'Asset');
+  if (!asset) throw new ResourceNotFoundError('Asset');
 
   await writeAuditLog({
     userId: user.sub,
@@ -380,11 +374,11 @@ assets.put('/:id', authGuard, adminOnly, zValidator('json', updateAssetSchema), 
 // ── DELETE /assets/:id ──────────────────────────────────
 assets.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid asset ID');
+  if (!id) throw new ValidationError('Invalid asset ID');
   const user = c.get('user');
 
   const asset = await Asset.findById(id);
-  if (!asset) return notFound(c, 'Asset');
+  if (!asset) throw new ResourceNotFoundError('Asset');
 
   asset.status = 'retired';
   await asset.save();
