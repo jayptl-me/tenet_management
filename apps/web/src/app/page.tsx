@@ -279,7 +279,7 @@ export default function LandingPage() {
     <div className="min-h-screen bg-(--color-surface-50) text-(--color-text-primary) transition-colors duration-(--transition-duration)">
       {/* ── Nav ──────────────────────────────────── */}
       <header
-        className={`sticky top-0 z-50 border-b transition-all duration-(--transition-duration-slow) ${
+        className={`sticky top-0 z-50 min-h-(--header-height) border-b transition-all duration-(--transition-duration-slow) ${
           scrolled
             ? 'border-b-(--border-color) bg-(--glass-bg-strong) shadow-(--shadow-sm) backdrop-blur-(--glass-blur-strong)'
             : 'border-b-transparent bg-(--glass-bg) backdrop-blur-(--glass-blur)'
@@ -458,7 +458,10 @@ export default function LandingPage() {
       </section>
 
       {/* ── Amenities ─────────────────────────────── */}
-      <Section id="amenities" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
+      <Section
+        id="amenities"
+        className="mx-auto max-w-6xl scroll-mt-(--scroll-offset-top) px-4 py-20 md:py-28"
+      >
         <motion.div variants={fadeInUp} className="mb-12 text-center">
           <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
             Amenities
@@ -488,7 +491,7 @@ export default function LandingPage() {
       {/* ── Room Pricing ──────────────────────────── */}
       <Section
         id="rooms"
-        className="border-y border-y-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
+        className="scroll-mt-(--scroll-offset-top) border-y border-y-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
       >
         <div className="mx-auto max-w-6xl px-4">
           <motion.div variants={fadeInUp} className="mb-12 text-center">
@@ -583,7 +586,10 @@ export default function LandingPage() {
       </Section>
 
       {/* ── Gallery ──────────────────────────────── */}
-      <Section id="gallery" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
+      <Section
+        id="gallery"
+        className="mx-auto max-w-6xl scroll-mt-(--scroll-offset-top) px-4 py-20 md:py-28"
+      >
         <motion.div variants={fadeInUp} className="mb-12 text-center">
           <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
             Gallery
@@ -707,7 +713,10 @@ export default function LandingPage() {
 
       {/* ── Testimonials ──────────────────────────── */}
       {hasTestimonials && (
-        <Section id="testimonials" className="mx-auto max-w-6xl px-4 py-20 md:py-28">
+        <Section
+          id="testimonials"
+          className="mx-auto max-w-6xl scroll-mt-(--scroll-offset-top) px-4 py-20 md:py-28"
+        >
           <motion.div variants={fadeInUp} className="mb-12 text-center">
             <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
               Testimonials
@@ -750,7 +759,7 @@ export default function LandingPage() {
       {/* ── Contact ───────────────────────────────── */}
       <Section
         id="contact"
-        className="border-t border-t-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
+        className="scroll-mt-(--scroll-offset-top) border-t border-t-(--border-color) bg-(--color-surface-100) py-20 md:py-28"
       >
         <div className="mx-auto max-w-6xl px-4">
           <div className="grid grid-cols-1 gap-12 md:grid-cols-2">
