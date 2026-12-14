@@ -1,12 +1,38 @@
 import { describe, expect, it } from 'bun:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import {
   isObjectId,
+  NON_LINKABLE_RESOURCES,
   resolveAuditDetailKeyHref,
   resolveAuditResourceHref,
 } from './auditResourceLinks';
 
 const VALID_ID = '507f1f77bcf86cd799439011';
 const UPPER_ID = '507F1F77BCF86CD799439011';
+
+function extractWriteAuditLogResources(source: string): string[] {
+  const resources: string[] = [];
+  const callRegex = /writeAuditLog\(\s*\{[\s\S]*?\}\s*\)/g;
+  for (const match of source.matchAll(callRegex)) {
+    const resourceMatch = match[0].match(/\bresource\s*:\s*['"]([a-z0-9_]+)['"]/);
+    if (resourceMatch?.[1]) {
+      resources.push(resourceMatch[1]);
+    }
+  }
+  return resources;
+}
+
+function findUnmappedAuditResources(resources: Iterable<string>): string[] {
+  const unmapped: string[] = [];
+  for (const resource of resources) {
+    if (NON_LINKABLE_RESOURCES.has(resource)) continue;
+    if (resolveAuditResourceHref(resource, VALID_ID) === null) {
+      unmapped.push(resource);
+    }
+  }
+  return unmapped.sort();
+}
 
 describe('isObjectId', () => {
   it('accepts valid 24-character hex ObjectIds', () => {
@@ -54,6 +80,19 @@ describe('resolveAuditResourceHref', () => {
     expect(resolveAuditResourceHref('enquiry', VALID_ID)).toBe(`/enquiries/${VALID_ID}`);
   });
 
+  it('maps compliance resources to their parent tenant or attendance detail routes', () => {
+    expect(resolveAuditResourceHref('tenant_identity_consent', VALID_ID)).toBe(
+      `/tenants/${VALID_ID}`,
+    );
+    expect(resolveAuditResourceHref('tenant_attendance_location_consent', VALID_ID)).toBe(
+      `/tenants/${VALID_ID}`,
+    );
+    expect(resolveAuditResourceHref('tenant_privacy', VALID_ID)).toBe(`/tenants/${VALID_ID}`);
+    expect(resolveAuditResourceHref('attendance_verification', VALID_ID)).toBe(
+      `/attendance/${VALID_ID}`,
+    );
+  });
+
   it('maps singleton resources to their static admin routes', () => {
     expect(resolveAuditResourceHref('settings', VALID_ID)).toBe('/settings');
     expect(resolveAuditResourceHref('settings', 'app_config')).toBe('/settings');
@@ -86,5 +125,37 @@ describe('resolveAuditDetailKeyHref', () => {
     expect(resolveAuditDetailKeyHref('userId', VALID_ID)).toBeNull();
     expect(resolveAuditDetailKeyHref('tenantId', 'not-an-id')).toBeNull();
     expect(resolveAuditDetailKeyHref('amount', 5000)).toBeNull();
+  });
+});
+
+describe('API writeAuditLog resource parity', () => {
+  it('maps every writeAuditLog resource literal in apps/api/src/routes/ or lists it in NON_LINKABLE_RESOURCES', () => {
+    const apiRoutesDir = resolve(import.meta.dir, '../../../api/src/routes');
+    const routeFiles = readdirSync(apiRoutesDir).filter((file) => file.endsWith('.ts'));
+    const discovered = new Set<string>();
+
+    for (const file of routeFiles) {
+      const content = readFileSync(join(apiRoutesDir, file), 'utf8');
+      for (const resource of extractWriteAuditLogResources(content)) {
+        discovered.add(resource);
+      }
+    }
+
+    expect(discovered.size).toBeGreaterThanOrEqual(26);
+    expect(findUnmappedAuditResources(discovered)).toEqual([]);
+  });
+
+  it('fails when an unmapped resource literal is introduced (negative control)', () => {
+    const fakeRoute = `
+      await writeAuditLog({
+        userId: user.sub,
+        action: 'update',
+        resource: 'unmapped_future_resource',
+        resourceId: id,
+      });
+    `;
+    const extracted = extractWriteAuditLogResources(fakeRoute);
+    expect(extracted).toEqual(['unmapped_future_resource']);
+    expect(findUnmappedAuditResources(extracted)).toEqual(['unmapped_future_resource']);
   });
 });

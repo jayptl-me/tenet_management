@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { toast } from '@/components/ui/Toast';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
@@ -80,7 +81,10 @@ export default function NotificationDetailPage() {
       await api.delete(`notifications/${id}${archiveReasonQuery(reason)}`).json();
       // Invalidate before the navigation: the destination history must show
       // the office's list, and a navigation unmounts this page.
-      await queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_PREFIX });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_PREFIX }),
+        queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('notification', id) }),
+      ]);
       router.push('/notifications?tab=history');
     } catch (err) {
       toast.error((await parseApiError(err)).message);
@@ -323,6 +327,8 @@ export default function NotificationDetailPage() {
               </DetailList>
             </DetailCard>
           )}
+
+          <RecordAuditCard resource="notification" resourceId={notifId} />
         </div>
       )}
 

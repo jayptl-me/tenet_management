@@ -6,7 +6,6 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Clock,
-  History,
   Pencil,
   RefreshCw,
   Timer,
@@ -25,10 +24,9 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { ContentFrame } from '@/components/ui/ContentFrame';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
-import { TextSkeleton } from '@/components/ui/Skeleton';
-import { Timeline } from '@/components/ui/Timeline';
 
 // -- Shapes -------------------------------------------------------------
 // Every field below is read out of the API response, never invented:
@@ -55,17 +53,6 @@ interface MachineDetail {
   createdAt?: string;
 }
 
-/** One entry of the audit trail of this machine. */
-interface AuditEvent {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details: Record<string, unknown>;
-  timestamp: string;
-  userId?: { name?: string; email?: string; role?: string } | null;
-}
-
 // -- Vocabulary ---------------------------------------------------------
 
 const STATUS_LABELS: Record<string, string> = {
@@ -88,7 +75,6 @@ const TIMER_MIN = 10;
 const TIMER_MAX = 180;
 
 const MACHINE_KEY = (id: string) => ['washing-machines', 'detail', id] as const;
-const MACHINE_EVENTS_KEY = (id: string) => ['washing-machines', id, 'audit-logs'] as const;
 
 // -- Helpers ------------------------------------------------------------
 
@@ -119,18 +105,6 @@ function formatDateTime(value: string | null | undefined): string {
   });
 }
 
-/** A string field of the audit details, read without trusting its type. */
-function detailString(details: Record<string, unknown> | undefined, key: string): string | null {
-  const value = details?.[key];
-  return typeof value === 'string' ? value : null;
-}
-
-/** A number field of the audit details, read without trusting its type. */
-function detailNumber(details: Record<string, unknown> | undefined, key: string): number | null {
-  const value = details?.[key];
-  return typeof value === 'number' ? value : null;
-}
-
 /** The timer of the current claim, in the words of the office. */
 function timerLine(machine: MachineDetail): { label: string; overdue: boolean } {
   if (machine.status !== 'in_use') return { label: 'No timer on this machine', overdue: false };
@@ -147,59 +121,6 @@ function timerLine(machine: MachineDetail): { label: string; overdue: boolean } 
   );
   if (minutes <= 0) return { label: `The timer ran out (was due at ${clock})`, overdue: true };
   return { label: `Held until ${clock} (${minutes} min left)`, overdue: false };
-}
-
-/** One line of the claim history, read out of the audit entry. */
-function eventTitle(event: AuditEvent): string {
-  const action = detailString(event.details, 'action');
-  if (action === 'claim') return 'Claimed by a resident';
-  if (action === 'release') return 'The claim was released';
-  const status = detailString(event.details, 'status');
-  if (status !== null) return `The state was set to ${statusLabel(status)}`;
-  if (event.action === 'create') return 'The machine was registered';
-  if (event.action === 'archive') return 'The machine was archived';
-  return 'The machine was written';
-}
-
-/** The second line of the claim history: who did it and what the office wrote. */
-function eventDescription(event: AuditEvent): string {
-  const actor = event.userId?.name ?? 'Someone';
-  const action = detailString(event.details, 'action');
-  const duration = detailNumber(event.details, 'duration');
-  if (action === 'claim') {
-    const minutes = duration === null ? '' : ` for ${duration} minutes`;
-    return `${actor} claimed the machine${minutes}.`;
-  }
-  if (action === 'release') {
-    return `${actor} released the claim. The machine is free to claim.`;
-  }
-  const status = detailString(event.details, 'status');
-  if (status !== null) {
-    return `${actor} set the state to ${statusLabel(status)}. The claim was cleared.`;
-  }
-  if (event.action === 'create') {
-    return `${actor} registered the machine on its floor.`;
-  }
-  if (event.action === 'archive') {
-    return `${actor} removed the machine from the register.`;
-  }
-  return `${actor} wrote the machine.`;
-}
-
-/** The tone of one entry of the claim history. */
-function eventTone(event: AuditEvent): 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
-  const action = detailString(event.details, 'action');
-  if (action === 'claim') return 'info';
-  if (action === 'release') return 'success';
-  const status = detailString(event.details, 'status');
-  if (status !== null) {
-    if (status === 'down') return 'danger';
-    if (status === 'under_maintenance') return 'warning';
-    if (status === 'available') return 'success';
-  }
-  if (event.action === 'create') return 'success';
-  if (event.action === 'archive') return 'danger';
-  return 'neutral';
 }
 
 /** The write the office is about to make, and the machine it is about. */
@@ -224,30 +145,12 @@ export default function WashingMachineDetailPage() {
     enabled: Boolean(id),
   });
 
-  /**
-   * The claims of this machine, in order.
-   *
-   * The record holds the claim that is running now. The history of the claims
-   * that came before it lives in the audit trail of the record, and the office
-   * keeps that trail for 90 days.
-   */
-  const {
-    data: eventsData,
-    isPending: eventsLoading,
-    error: eventsError,
-  } = useApiQuery<AuditEvent[]>(
-    MACHINE_EVENTS_KEY(id),
-    `audit-logs?resource=washing_machine&resourceId=${id}&limit=25`,
-    { enabled: Boolean(id) },
-  );
-  const eventsErrorMessage = errorMessage(eventsError);
-  const events = Array.isArray(eventsData) ? eventsData : [];
-
   const error = errorMessage(queryError) || actionError;
 
   const refresh = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['washing-machines'] });
-  }, [queryClient]);
+    queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('washing_machine', id) });
+  }, [queryClient, id]);
 
   /**
    * The write the office asked for.
@@ -602,36 +505,13 @@ export default function WashingMachineDetailPage() {
               </div>
             </DetailCard>
 
-            {/* The claims of this machine: the one that runs now and the ones
-                that came before it. */}
-            <DetailCard title="The claims of this machine" icon={<History />}>
-              {eventsLoading ? (
-                <TextSkeleton lines={3} />
-              ) : eventsErrorMessage ? (
-                <p className="text-sm font-semibold text-(--color-danger-700)">
-                  {eventsErrorMessage}
-                </p>
-              ) : events.length > 0 ? (
-                <Timeline
-                  events={events.map((event) => ({
-                    id: event._id,
-                    date: event.timestamp,
-                    title: eventTitle(event),
-                    description: eventDescription(event),
-                    status: eventTone(event),
-                  }))}
-                />
-              ) : (
-                <p className="text-sm font-medium text-(--color-text-muted)">
-                  No entry exists for this machine yet. Claims, releases and state changes appear
-                  here as they happen.
-                </p>
-              )}
-              <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                The audit trail is kept deliberately. The machine record holds the active claim;
-                everything before it is here.
-              </p>
-            </DetailCard>
+            <RecordAuditCard
+              resource="washing_machine"
+              resourceId={id}
+              title="The claims of this machine"
+              emptyMessage="No entry exists for this machine yet. Claims, releases and state changes appear here as they happen."
+              footnote="The audit trail is kept deliberately. The machine record holds the active claim; everything before it is here."
+            />
 
             {/* The machine itself. */}
             <DetailCard title="The machine record" icon={<WashingMachine />}>

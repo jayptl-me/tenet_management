@@ -28,6 +28,7 @@ import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { Button } from '@/components/ui/Button';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { ContentFrame } from '@/components/ui/ContentFrame';
@@ -75,17 +76,6 @@ interface TenantRow {
   monthlyRent?: number;
   moveInDate?: string;
   isActive?: boolean;
-}
-
-/** One entry of the write trail of a room. */
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { name?: string } | null;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -146,56 +136,9 @@ function repackPreview(
 
 const ROOM_KEY = (id: string) => ['rooms', id] as const;
 const ROOM_RESIDENTS_KEY = (id: string) => ['rooms', id, 'residents'] as const;
-const ROOM_AUDIT_KEY = (id: string) => ['rooms', id, 'audit'] as const;
 
 /** A stable empty bed list, so the memos that read it do not churn. */
 const EMPTY_BEDS: RoomBed[] = [];
-
-/**
- * One line of the write trail of a room.
- *
- * The audit entry is the proof of what the office did, and the details the
- * server wrote with it are what the office is told.
- */
-const ROOM_FIELD_LABELS: Record<string, string> = {
-  roomNumber: 'room number',
-  floorId: 'floor',
-  sharingType: 'sharing type',
-  monthlyRent: 'monthly rent',
-  status: 'state',
-};
-
-function auditSummary(entry: AuditEntry): string {
-  const details = entry.details ?? {};
-  if (entry.action === 'create') {
-    const sharing = typeof details.sharingType === 'number' ? details.sharingType : null;
-    const rent = typeof details.monthlyRent === 'number' ? details.monthlyRent : null;
-    return `The room was created${sharing !== null ? ` as a ${sharing} sharing room` : ''}${
-      rent !== null ? ` with a rent of ${fmtMoney(rent)}` : ''
-    }.`;
-  }
-  if (entry.action === 'delete') {
-    return 'The room was taken out of service. The record stays.';
-  }
-  if (entry.action === 'reconcile') {
-    const fixed = typeof details.fixedRooms === 'number' ? details.fixedRooms : 0;
-    const freed = typeof details.freedBeds === 'number' ? details.freedBeds : 0;
-    return `The bed map of the building was rebuilt: ${fixed} room(s) repaired and ${freed} stale bed(s) freed.`;
-  }
-  if (typeof details.oldSharingType === 'number' && typeof details.newSharingType === 'number') {
-    const remaps = typeof details.remapsCount === 'number' ? details.remapsCount : 0;
-    return `The sharing type moved from ${details.oldSharingType} to ${details.newSharingType}, and ${remaps} resident(s) changed bed.`;
-  }
-  if (Array.isArray(details.updatedFields)) {
-    const fields = details.updatedFields.filter(
-      (field): field is string => typeof field === 'string',
-    );
-    return fields.length > 0
-      ? `Changed ${fields.map((field) => ROOM_FIELD_LABELS[field] ?? field).join(', ')}.`
-      : 'The record was written.';
-  }
-  return 'The record was written.';
-}
 
 export default function RoomDetailPage() {
   const params = useParams();
@@ -272,24 +215,6 @@ export default function RoomDetailPage() {
   const occupiedBeds = beds.filter((bed) => bed.isOccupied);
   const freeBeds = beds.filter((bed) => !bed.isOccupied);
 
-  /**
-   * The write trail of this room.
-   *
-   * The audit route filters by the record, so this is the trail of this room
-   * and not of every room (apps/api/src/routes/audit.ts:13-52). The office
-   * keeps the entries for 90 days.
-   */
-  const {
-    data: auditTrail,
-    isPending: auditPending,
-    error: auditError,
-  } = useApiQuery<AuditEntry[]>(
-    ROOM_AUDIT_KEY(id),
-    `audit-logs?resource=room&resourceId=${id}&limit=20`,
-    { enabled: Boolean(id) },
-  );
-  const auditErrorMessage = errorMessage(auditError);
-
   const selectedCandidate = useMemo(
     () => (candidates ?? []).find((candidate) => candidate._id === assignTenantId) ?? null,
     [candidates, assignTenantId],
@@ -316,7 +241,7 @@ export default function RoomDetailPage() {
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ROOM_KEY(id) });
     queryClient.invalidateQueries({ queryKey: ROOM_RESIDENTS_KEY(id) });
-    queryClient.invalidateQueries({ queryKey: ROOM_AUDIT_KEY(id) });
+    queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('room', id) });
     queryClient.invalidateQueries({ queryKey: ['rooms', 'list'] });
   };
 
@@ -925,72 +850,12 @@ export default function RoomDetailPage() {
             </DetailCard>
           )}
 
-          {/* The write trail of this room: the proof of what the office did to
-              it, and the only place a change that reached nobody shows up. */}
-          <DetailCard
+          <RecordAuditCard
+            resource="room"
+            resourceId={id}
             title="What the office did to this room"
-            icon={<FileText />}
-            action={
-              <span className="text-2xs font-semibold text-(--color-text-muted)">
-                the newest {auditTrail?.length ?? 0} entries
-              </span>
-            }
-          >
-            {auditPending ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">loading...</p>
-            ) : auditErrorMessage ? (
-              <p className="text-2xs font-semibold text-(--color-danger-700)">
-                {auditErrorMessage}
-              </p>
-            ) : !auditTrail || auditTrail.length === 0 ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">
-                No write entry is recorded for this room in the entries kept (the entries expire
-                after 90 days).
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {auditTrail.map((entry) => (
-                  <li
-                    key={entry._id}
-                    className="flex flex-col gap-0.5 border-b border-(--border-color) pb-2 last:border-0 last:pb-0"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge
-                        variant={
-                          entry.action === 'delete'
-                            ? 'danger'
-                            : entry.action === 'create'
-                              ? 'success'
-                              : 'neutral'
-                        }
-                        label={entry.action.replace(/_/g, ' ')}
-                      />
-                      <span className="text-2xs font-semibold text-(--color-text-primary)">
-                        {entry.userId?.name ?? 'The office'}
-                      </span>
-                      <span className="text-2xs font-medium text-(--color-text-muted)">
-                        {entry.timestamp
-                          ? new Date(entry.timestamp).toLocaleString(
-                              getActiveRegionalProfile().locale,
-                              {
-                                day: '2-digit',
-                                month: 'short',
-                                year: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              },
-                            )
-                          : 'no timestamp'}
-                      </span>
-                    </div>
-                    <p className="text-2xs font-medium text-(--color-text-secondary)">
-                      {auditSummary(entry)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </DetailCard>
+            emptyMessage="No write entry is recorded for this room yet."
+          />
 
           {room.photos && room.photos.length > 0 && (
             <DetailCard title="Photos" icon={<Building />}>

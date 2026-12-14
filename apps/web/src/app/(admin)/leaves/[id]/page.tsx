@@ -32,6 +32,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { ContentFrame } from '@/components/ui/ContentFrame';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusStepper } from '@/components/ui/StatusStepper';
@@ -99,16 +100,6 @@ interface NotificationsBody {
   success: boolean;
   data: NotificationRow[];
   meta?: { total: number; page: number; limit: number; totalPages: number };
-}
-
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { _id?: string; name?: string; role?: string } | null;
 }
 
 interface TenantRow {
@@ -320,17 +311,6 @@ export default function LeaveDetailPage() {
     return rows.find((row) => row?.data?.leaveId === id) ?? null;
   }, [notifications, id]);
 
-  /** The write trail of this leave. The office keeps the entries for 90 days. */
-  const {
-    data: auditTrail,
-    isPending: auditPending,
-    error: auditError,
-  } = useApiQuery<AuditEntry[]>(
-    ['leaves', 'audit', id],
-    `audit-logs?resource=leave_application&resourceId=${encodeURIComponent(id)}&limit=20`,
-    { enabled: !!id },
-  );
-
   /** The resident on the record: the rent is raised from this record. */
   const { data: tenant } = useApiQuery<TenantRow>(
     ['leaves', 'tenant', tenantId],
@@ -342,6 +322,7 @@ export default function LeaveDetailPage() {
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['leaves'] });
+    queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('leave_application', id) });
   };
 
   const runDecision = async (action: 'approve' | 'reject' | 'cancel') => {
@@ -621,38 +602,13 @@ export default function LeaveDetailPage() {
                 )}
               </DetailCard>
 
-              <DetailCard title="The write trail" icon={<ListChecks />}>
-                {auditPending ? (
-                  <p className="text-sm font-medium text-(--color-text-secondary)">Loading...</p>
-                ) : errorMessage(auditError) ? (
-                  <p className="text-sm font-medium text-(--color-danger-700)">
-                    {errorMessage(auditError)}
-                  </p>
-                ) : auditTrail && auditTrail.length > 0 ? (
-                  <ol className="space-y-2">
-                    {auditTrail.map((entry) => (
-                      <li
-                        key={entry._id}
-                        className="rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) px-3 py-2"
-                      >
-                        <p className="text-xs font-bold text-(--color-text-primary)">
-                          {entry.action} · {entry.userId?.name ?? 'the office'}
-                        </p>
-                        <p className="text-2xs font-medium text-(--color-text-muted)">
-                          {formatDateTime(entry.timestamp)}
-                        </p>
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="text-sm font-medium text-(--color-text-secondary)">
-                    No audit entry was found for this leave.
-                  </p>
-                )}
-                <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-                  Audit entries are retained as the office record of the decision.
-                </p>
-              </DetailCard>
+              <RecordAuditCard
+                resource="leave_application"
+                resourceId={id}
+                title="The write trail"
+                emptyMessage="No audit entry was found for this leave."
+                footnote="Audit entries are retained as the office record of the decision."
+              />
             </>
           }
         >

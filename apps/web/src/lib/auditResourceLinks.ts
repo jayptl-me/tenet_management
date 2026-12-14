@@ -12,11 +12,14 @@ const SINGLETON_RESOURCE_ROUTES: Record<string, string> = {
 };
 
 /** Audit resources that never map to an admin detail route. */
-const NON_LINKABLE_RESOURCES = new Set(['user', 'auth']);
+export const NON_LINKABLE_RESOURCES = new Set(['user', 'auth']);
 
 /** Audit resource names mapped to their admin detail route prefix. */
 const ENTITY_ROUTE_PREFIXES: Record<string, string> = {
   tenant: '/tenants',
+  tenant_identity_consent: '/tenants',
+  tenant_attendance_location_consent: '/tenants',
+  tenant_privacy: '/tenants',
   payment: '/payments',
   invoice: '/invoices',
   complaint: '/complaints',
@@ -30,6 +33,7 @@ const ENTITY_ROUTE_PREFIXES: Record<string, string> = {
   room: '/rooms',
   floor: '/floors',
   attendance: '/attendance',
+  attendance_verification: '/attendance',
   electricity: '/electricity',
   leave_application: '/leaves',
   leave: '/leaves',

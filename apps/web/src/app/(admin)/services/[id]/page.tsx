@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { ContentFrame } from '@/components/ui/ContentFrame';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { FormPage } from '@/components/ui/FormPage';
 import { Select } from '@/components/ui/Select';
@@ -64,16 +65,6 @@ interface FloorRooms {
   };
 }
 
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { name?: string } | null;
-}
-
 /** One resident of the floor, as the office holds them. */
 interface Resident {
   key: string;
@@ -85,7 +76,6 @@ interface Resident {
 
 const SERVICE_KEY = (id: string) => ['services', id] as const;
 const SERVICE_FLOOR_KEY = (id: string) => ['services', id, 'floor'] as const;
-const SERVICE_AUDIT_KEY = (id: string) => ['services', id, 'audit'] as const;
 
 /** The status vocabulary of the model. */
 const STATUS_OPTIONS = [
@@ -109,38 +99,6 @@ function formatDateTime(dateStr: string | null | undefined): string {
 
 function formatServiceType(serviceType: string): string {
   return serviceType.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-/**
- * One line of the write trail of a service.
- *
- * The audit entry is the proof of what the office did, and the details the
- * server wrote with it say whether the state moved, which is the moment the
- * server pushes the residents of the floor.
- */
-function auditSummary(entry: AuditEntry): string {
-  const details = entry.details ?? {};
-  const serviceType =
-    typeof details.serviceType === 'string'
-      ? formatServiceType(details.serviceType)
-      : 'the service';
-  if (entry.action === 'create') {
-    const status = typeof details.status === 'string' ? details.status : 'operational';
-    return `The row was created for ${serviceType} in state ${status}.`;
-  }
-  if (entry.action === 'archive') {
-    return `The row of ${serviceType} was archived. The record and its audit line stay readable, and the floor loses the service until the office provisions it again.`;
-  }
-  const previous = typeof details.previousStatus === 'string' ? details.previousStatus : null;
-  const status = typeof details.status === 'string' ? details.status : null;
-  const noteChanged = details.noteChanged === true;
-  if (previous && status && previous !== status) {
-    return `The state moved from ${previous} to ${status}, so the office pushed a service update to the active residents of the floor.${noteChanged ? ' The note changed with it.' : ''}`;
-  }
-  if (noteChanged) {
-    return 'The note changed. The state did not move, so no message went to the residents.';
-  }
-  return `The row of ${serviceType} was written.`;
 }
 
 /**
@@ -266,24 +224,6 @@ export default function ServiceDetailPage() {
   );
   const floorErrorMessage = errorMessage(floorError);
 
-  /**
-   * The write trail of this service.
-   *
-   * The audit route filters by the record, so this is the trail of this
-   * service and not of every service (apps/api/src/routes/audit.ts:19-24). The
-   * server keeps the entries for 90 days.
-   */
-  const {
-    data: auditTrail,
-    isPending: auditPending,
-    error: auditError,
-  } = useApiQuery<AuditEntry[]>(
-    SERVICE_AUDIT_KEY(id),
-    `audit-logs?resource=service&resourceId=${id}&limit=20`,
-    { enabled: Boolean(id) },
-  );
-  const auditErrorMessage = errorMessage(auditError);
-
   const residents = useMemo<Resident[]>(() => {
     const list: Resident[] = [];
     for (const room of floorData?.rooms ?? []) {
@@ -304,7 +244,7 @@ export default function ServiceDetailPage() {
   const refresh = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: SERVICE_KEY(id) });
     queryClient.invalidateQueries({ queryKey: SERVICE_FLOOR_KEY(id) });
-    queryClient.invalidateQueries({ queryKey: SERVICE_AUDIT_KEY(id) });
+    queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('service', id) });
     queryClient.invalidateQueries({ queryKey: ['services', 'set'] });
     queryClient.invalidateQueries({ queryKey: ['floors', 'overview'] });
   }, [queryClient, id]);
@@ -557,73 +497,12 @@ export default function ServiceDetailPage() {
             </DetailCard>
           ) : null}
 
-          {/* The write trail of this service. */}
-          <DetailCard
+          <RecordAuditCard
+            resource="service"
+            resourceId={id}
             title="What the office did to this service"
-            icon={<FileText />}
-            action={
-              <span className="text-2xs font-semibold text-(--color-text-muted)">
-                the newest {auditTrail?.length ?? 0} entries
-              </span>
-            }
-          >
-            {auditPending ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">
-                reading the office...
-              </p>
-            ) : auditErrorMessage ? (
-              <p className="text-2xs font-semibold text-(--color-danger-700)">
-                {auditErrorMessage}
-              </p>
-            ) : !auditTrail || auditTrail.length === 0 ? (
-              <p className="text-2xs font-medium text-(--color-text-secondary)">
-                The office holds no write entry for this service in the entries it keeps (the
-                entries expire after 90 days).
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {auditTrail.map((entry) => (
-                  <li
-                    key={entry._id}
-                    className="flex flex-col gap-0.5 border-b border-(--border-color) pb-2 last:border-0 last:pb-0"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge
-                        variant={
-                          entry.action === 'archive'
-                            ? 'danger'
-                            : entry.action === 'create'
-                              ? 'success'
-                              : 'neutral'
-                        }
-                        label={entry.action.replace(/_/g, ' ')}
-                      />
-                      <span className="text-2xs font-semibold text-(--color-text-primary)">
-                        {entry.userId?.name ?? 'The office'}
-                      </span>
-                      <span className="text-2xs font-medium text-(--color-text-muted)">
-                        {entry.timestamp
-                          ? new Date(entry.timestamp).toLocaleString(
-                              getActiveRegionalProfile().locale,
-                              {
-                                day: '2-digit',
-                                month: 'short',
-                                year: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              },
-                            )
-                          : 'no timestamp'}
-                      </span>
-                    </div>
-                    <p className="text-2xs font-medium text-(--color-text-secondary)">
-                      {auditSummary(entry)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </DetailCard>
+            emptyMessage="No write entry is recorded for this service yet."
+          />
 
           <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-muted)">
             <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />A

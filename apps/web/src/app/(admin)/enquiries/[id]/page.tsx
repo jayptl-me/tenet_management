@@ -31,6 +31,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { toast } from '@/components/ui/Toast';
 
 const enquiryUpdateSchema = z.object({
@@ -153,7 +154,10 @@ export default function EnquiryDetailPage() {
    * and the list and stats keys, so every enquiry view re-reads the office.
    */
   const refreshAfterMutation = async () => {
-    await queryClient.invalidateQueries({ queryKey: ENQUIRIES_PREFIX });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ENQUIRIES_PREFIX }),
+      queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('enquiry', id) }),
+    ]);
   };
 
   const onSubmit = async (data: EnquiryUpdateForm) => {
@@ -460,6 +464,8 @@ export default function EnquiryDetailPage() {
               </div>
             )}
           </DetailCard>
+
+          <RecordAuditCard resource="enquiry" resourceId={enquiry._id} />
 
           {enquiry.updatedAt && (
             <p className="text-right text-xs font-semibold text-(--color-text-muted)">

@@ -46,6 +46,7 @@ import { DocumentUpload } from '@/components/ui/DocumentUpload';
 import { InfoHint } from '@/components/ui/InfoHint';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { ResourceSelect } from '@/components/ui/ResourceSelect';
 import { OccupancyBedPicker } from '@/components/ui/OccupancyBedPicker';
 import { Modal } from '@/components/ui/Modal';
@@ -436,6 +437,9 @@ export default function TenantDetailPage() {
       queryClient.invalidateQueries({ queryKey: TENANT_INVOICES_KEY }),
       queryClient.invalidateQueries({ queryKey: TENANT_ACTIVITY_KEY }),
       queryClient.invalidateQueries({ queryKey: TENANT_GUARDIANS_KEY }),
+      ...(tenant?._id
+        ? [queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('tenant', tenant._id) })]
+        : []),
     ]);
   };
 
@@ -1598,6 +1602,8 @@ export default function TenantDetailPage() {
           <DetailCard title="Activity Timeline" icon={<Activity />}>
             <TenantActivityTimeline tenantId={tenant._id} />
           </DetailCard>
+
+          <RecordAuditCard resource="tenant" resourceId={tenant._id} />
         </div>
       )}
     </FormPage>

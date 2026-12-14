@@ -27,9 +27,9 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { Timeline } from '@/components/ui/Timeline';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
@@ -60,17 +60,6 @@ interface MenuDayRecord {
   isActive: boolean;
   createdAt?: string;
   updatedAt?: string;
-}
-
-/** One entry of the write trail of a day. */
-interface AuditEntry {
-  _id: string;
-  action: string;
-  resource: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  timestamp?: string;
-  userId?: { name?: string } | null;
 }
 
 const MEAL_SLOTS = [
@@ -153,23 +142,6 @@ export default function MenuDetailPage() {
   } = useApiQuery<MenuDayRecord>(['menus', 'detail', id], `menus/${id}`, { enabled: Boolean(id) });
   const queryErrorMessage = errorMessage(queryError);
 
-  /**
-   * The write trail of this day.
-   *
-   * The audit route filters by the record, so this is the trail of this day
-   * and not of every day (apps/api/src/routes/audit.ts:13-52).
-   */
-  const {
-    data: auditTrail,
-    isPending: auditPending,
-    error: auditError,
-  } = useApiQuery<AuditEntry[]>(
-    ['menus', 'audit', menu?._id ?? id],
-    `audit-logs?resource=daily_menu&resourceId=${menu?._id ?? id}&limit=20`,
-    { enabled: Boolean(menu?._id) },
-  );
-  const auditErrorMessage = errorMessage(auditError);
-
   const isPast = menu ? menu.isActive === false : false;
   const emptySlots = menu ? emptySlotCount(menu) : 0;
   const stateLabel = !menu ? '' : emptySlots === 0 ? 'Planned' : 'Partly planned';
@@ -177,6 +149,9 @@ export default function MenuDetailPage() {
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['menus'] });
+    if (menu?._id) {
+      queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('daily_menu', menu._id) });
+    }
   };
 
   const handleDelete = async () => {
@@ -503,48 +478,12 @@ export default function MenuDetailPage() {
             </DetailList>
           </DetailCard>
 
-          {/* The write trail. */}
-          <DetailCard title="The write trail of this day" icon={<CalendarDays />}>
-            {auditPending ? (
-              <p className="text-sm font-medium text-(--color-text-muted)">
-                The office is reading the write trail...
-              </p>
-            ) : auditErrorMessage ? (
-              <p className="text-sm font-semibold text-(--color-danger-700)">{auditErrorMessage}</p>
-            ) : auditTrail && auditTrail.length > 0 ? (
-              <Timeline
-                events={auditTrail.map((entry) => {
-                  const who = entry.userId?.name ? `by ${entry.userId.name}` : null;
-                  const detailsDate =
-                    entry.details && typeof entry.details['date'] === 'string'
-                      ? String(entry.details['date'])
-                      : null;
-                  const title =
-                    entry.action === 'create'
-                      ? 'The day was planned'
-                      : entry.action === 'update'
-                        ? 'The day was changed'
-                        : entry.action === 'archive'
-                          ? 'The day was archived'
-                          : `The day was ${entry.action}`;
-                  return {
-                    id: entry._id,
-                    date: entry.timestamp ?? '',
-                    title,
-                    description: [who, detailsDate ? `for ${detailsDate}` : null]
-                      .filter((part): part is string => part !== null)
-                      .join(' '),
-                    status: entry.action === 'archive' ? 'danger' : 'info',
-                  };
-                })}
-              />
-            ) : (
-              <p className="text-sm text-(--color-text-muted)">
-                The office holds no write trail for this day yet. The entries it keeps expire after
-                90 days.
-              </p>
-            )}
-          </DetailCard>
+          <RecordAuditCard
+            resource="daily_menu"
+            resourceId={menu._id}
+            title="The write trail of this day"
+            emptyMessage="No write trail is recorded for this day yet."
+          />
 
           <p className="text-2xs flex items-start gap-1.5 font-medium text-(--color-text-muted)">
             <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--color-warning-600)" />A

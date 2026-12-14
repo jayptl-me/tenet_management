@@ -28,6 +28,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
+import { RecordAuditCard, recordAuditQueryKey } from '@/components/ui/RecordAuditCard';
 import { QuickResolveModal } from '@/components/admin/QuickResolveModal';
 import { toast } from '@/components/ui/Toast';
 
@@ -125,7 +126,10 @@ export default function ComplaintDetailPage() {
    * and the list and stats keys, so every complaint view re-reads the office.
    */
   const refreshAfterMutation = async () => {
-    await queryClient.invalidateQueries({ queryKey: COMPLAINTS_PREFIX });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: COMPLAINTS_PREFIX }),
+      queryClient.invalidateQueries({ queryKey: recordAuditQueryKey('complaint', id) }),
+    ]);
   };
 
   const handleQuickResolve = async (
@@ -392,6 +396,8 @@ export default function ComplaintDetailPage() {
                 </div>
               </form>
             </DetailCard>
+
+            <RecordAuditCard resource="complaint" resourceId={complaint._id} />
 
             {complaint.updatedAt && (
               <p className="text-right text-xs font-semibold text-(--color-text-muted)">
