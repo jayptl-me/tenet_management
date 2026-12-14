@@ -377,7 +377,11 @@ export default function AdminLoginPage() {
                   </p>
 
                   {forgotError && (
-                    <div className="flex items-start gap-2 rounded-xl border border-(--color-danger-200) bg-(--color-danger-50) p-3 text-xs text-(--color-danger-700)">
+                    <div
+                      id="forgot-password-error"
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xl border border-(--color-danger-200) bg-(--color-danger-50) p-3 text-xs text-(--color-danger-700)"
+                    >
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-(--color-danger-500)" />
                       <span>{forgotError}</span>
                     </div>
@@ -386,9 +390,12 @@ export default function AdminLoginPage() {
                   <Input
                     label="Administrator Email"
                     type="email"
+                    autoComplete="email"
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
                     placeholder="admin@pgmanagement.local"
+                    aria-invalid={forgotError ? true : undefined}
+                    aria-describedby={forgotError ? 'forgot-password-error' : undefined}
                     autoFocus
                     required
                   />

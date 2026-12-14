@@ -2,11 +2,13 @@
 
 import { clsx } from 'clsx';
 import { Minus, Plus } from 'lucide-react';
+import { composeDescribedBy, useFieldA11y } from '@/lib/field-a11y';
 import { fieldLabelClass, fieldErrorClass } from '@/lib/field-styles';
 
 // ── Types ──────────────────────────────────────────────
 
 export interface AmenityCountStepperProps {
+  id?: string;
   label: string;
   value: number;
   onChange: (value: number) => void;
@@ -21,6 +23,7 @@ export interface AmenityCountStepperProps {
 // ── Component ──────────────────────────────────────────
 
 export function AmenityCountStepper({
+  id,
   label,
   value,
   onChange,
@@ -31,6 +34,12 @@ export function AmenityCountStepper({
   disabled = false,
   className,
 }: AmenityCountStepperProps) {
+  const {
+    fieldId: groupId,
+    labelId,
+    errorId,
+  } = useFieldA11y({ id, label, fallback: 'amenity-stepper' });
+  const describedBy = composeDescribedBy(error && errorId);
   const clamp = (v: number) => Math.max(min, Math.min(max, v));
 
   const stepBtn =
@@ -44,15 +53,19 @@ export function AmenityCountStepper({
   return (
     <div className={clsx('flex flex-col gap-1.5', className)}>
       <div className="flex items-center justify-between gap-2">
-        <label className={clsx(fieldLabelClass, 'inline-flex items-center gap-1.5')}>
+        <span id={labelId} className={clsx(fieldLabelClass, 'inline-flex items-center gap-1.5')}>
           {icon && (
             <span className="text-(--color-text-muted) [&_svg]:h-3.5 [&_svg]:w-3.5">{icon}</span>
           )}
           {label}
-        </label>
+        </span>
       </div>
 
       <div
+        id={groupId}
+        role="group"
+        aria-labelledby={labelId}
+        aria-describedby={describedBy}
         className={clsx(
           'flex items-center justify-between gap-2 rounded-[var(--radius-md)] border px-2 py-1.5',
           'bg-(--color-field-bg) shadow-[var(--shadow-xs)] transition-colors duration-[var(--transition-duration)]',
@@ -93,7 +106,7 @@ export function AmenityCountStepper({
       </div>
 
       {error && (
-        <p className={fieldErrorClass} role="alert">
+        <p id={errorId} className={fieldErrorClass} role="alert">
           {error}
         </p>
       )}

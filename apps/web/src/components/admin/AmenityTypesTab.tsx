@@ -342,6 +342,7 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
                           value={iconSearch}
                           onChange={(e) => setIconSearch(e.target.value)}
                           placeholder="Search icons..."
+                          aria-label="Search icons"
                           className="w-full rounded-[var(--radius-sm)] border-[length:var(--bw-default)] border-(--border-color) bg-(--color-surface-50) py-1.5 pr-3 pl-8 text-xs focus:border-(--color-brand-500) focus:outline-none"
                         />
                       </div>
@@ -438,25 +439,19 @@ export default function AmenityTypesTab({ definitions, onChange }: AmenityTypesT
             )}
 
             {/* Complaint categories */}
-            <div>
-              <label className="font-body mb-1.5 block text-sm font-semibold text-(--color-text-primary)">
-                Applicable Complaint Categories
-              </label>
-              <Input
-                value={(formData.applicableComplaintCategories ?? []).join(', ')}
-                onChange={(e) => {
-                  const cats = e.target.value
-                    .split(',')
-                    .map((s) => s.trim().toLowerCase())
-                    .filter(Boolean);
-                  updateField('applicableComplaintCategories', cats.length > 0 ? cats : undefined);
-                }}
-                placeholder="e.g. wifi, internet (comma-separated)"
-              />
-              <p className="mt-1 text-xs text-(--color-text-muted)">
-                Complaints with these categories will be linked to this amenity status
-              </p>
-            </div>
+            <Input
+              label="Applicable Complaint Categories"
+              value={(formData.applicableComplaintCategories ?? []).join(', ')}
+              onChange={(e) => {
+                const cats = e.target.value
+                  .split(',')
+                  .map((s) => s.trim().toLowerCase())
+                  .filter(Boolean);
+                updateField('applicableComplaintCategories', cats.length > 0 ? cats : undefined);
+              }}
+              placeholder="e.g. wifi, internet (comma-separated)"
+              helperText="Complaints with these categories will be linked to this amenity status"
+            />
 
             {/* Save button */}
             <div className="flex items-center gap-3 pt-2">

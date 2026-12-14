@@ -409,6 +409,8 @@ export function RecordPaymentModal({
             value={amountInput}
             onChange={(e) => setAmountInput(decimalInputValue(e.target.value))}
             placeholder="0.00"
+            aria-invalid={isOverpay ? true : undefined}
+            aria-describedby={isOverpay ? 'modal-payment-overpay-error' : undefined}
             required
           />
 
@@ -433,7 +435,11 @@ export function RecordPaymentModal({
           )}
 
           {isOverpay && balance != null && (
-            <p className="text-11 mt-1 font-semibold text-(--color-danger-700)">
+            <p
+              id="modal-payment-overpay-error"
+              role="alert"
+              className="text-11 mt-1 font-semibold text-(--color-danger-700)"
+            >
               The office reports a balance of {fmtMoney(balance)} for this invoice, so an amount
               above that would be rejected. Record {fmtMoney(balance)} or less.
             </p>

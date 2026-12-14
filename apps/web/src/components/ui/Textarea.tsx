@@ -37,6 +37,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
       id,
       rows = 3,
       'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       ...props
     },
     ref,
@@ -51,6 +52,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
       !error && helperText && helperId,
       ariaDescribedBy,
     );
+    const isInvalid = Boolean(error) || ariaInvalid === true || ariaInvalid === 'true';
 
     return (
       <div className="flex flex-col gap-1.5">
@@ -58,6 +60,11 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           <div className="flex items-center justify-between gap-2">
             <label htmlFor={textareaId} className={fieldLabelClass}>
               {label}
+              {props.required ? (
+                <span aria-hidden="true" className="ml-0.5 text-(--color-danger-600)">
+                  *
+                </span>
+              ) : null}
             </label>
             {hint && <span className={fieldHintClass}>{hint}</span>}
           </div>
@@ -77,10 +84,10 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
               fieldControlBase,
               'min-h-22 resize-y py-2.5',
               leftIcon && 'pl-9',
-              error ? fieldControlBorderError : fieldControlBorderOk,
+              isInvalid ? fieldControlBorderError : fieldControlBorderOk,
               className,
             )}
-            aria-invalid={error ? true : undefined}
+            aria-invalid={isInvalid ? true : undefined}
             aria-describedby={describedBy}
             {...props}
           />
