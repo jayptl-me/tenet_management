@@ -5,7 +5,7 @@ import { User, type IUserDocument } from '../models/user.js';
 import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
 import { publishToNtfy, buildClickUrl } from '../lib/ntfy.js';
-import { broadcast } from '../lib/eventBus.js';
+import { broadcast, broadcastBatch } from '../lib/eventBus.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType, SSEMessage, INotificationCreate } from '@pg/types';
@@ -277,6 +277,7 @@ export async function createNotificationsBatch(
 
   const clickUrl = buildClickUrl('/notifications');
   const broadcastTimestamp = new Date().toISOString();
+  const sseMessages: SSEMessage[] = [];
 
   for (let i = 0; i < insertedDocs.length; i++) {
     const doc = insertedDocs[i];
@@ -316,7 +317,7 @@ export async function createNotificationsBatch(
       }
     }
 
-    const sseMessage: SSEMessage = {
+    sseMessages.push({
       event: 'notification_created',
       data: {
         id: String(doc._id),
@@ -332,9 +333,11 @@ export async function createNotificationsBatch(
         createdAt: doc.createdAt.toISOString(),
       },
       timestamp: broadcastTimestamp,
-    };
+    });
+  }
 
-    broadcast(sseMessage);
+  if (sseMessages.length > 0) {
+    broadcastBatch(sseMessages);
   }
 
   // Refresh admin sidebar badges once for the entire batch.

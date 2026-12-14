@@ -114,12 +114,41 @@ export class EventBus {
     });
   }
 
+  private persistBatchForFanout(messages: SSEMessage[]): void {
+    if (messages.length === 0 || mongoose.connection.readyState !== 1) return;
+
+    const createdAt = new Date();
+    const docs = messages.map((message) => ({
+      event: message.event,
+      data: message.data,
+      timestamp: message.timestamp,
+      sourceInstanceId: this.instanceId,
+      createdAt,
+    }));
+
+    void SseEvent.insertMany(docs, { ordered: false }).catch((err: unknown) => {
+      logger.warn({ err, count: messages.length }, 'Failed to persist SSE event batch for fanout');
+    });
+  }
+
   /**
    * Broadcast a message to all connected SSE clients across all API replicas.
    */
   broadcast(message: SSEMessage): void {
     this.deliverLocal(message);
     this.persistForFanout(message);
+  }
+
+  /**
+   * Broadcast a batch of messages to all connected SSE clients across all API replicas,
+   * persisting all fanout records in a single bulk insert.
+   */
+  broadcastBatch(messages: SSEMessage[]): void {
+    if (messages.length === 0) return;
+    for (const message of messages) {
+      this.deliverLocal(message);
+    }
+    this.persistBatchForFanout(messages);
   }
 
   /**
@@ -319,6 +348,10 @@ export function unsubscribeAll(clientId: string): void {
 
 export function broadcast(message: SSEMessage): void {
   defaultEventBus.broadcast(message);
+}
+
+export function broadcastBatch(messages: SSEMessage[]): void {
+  defaultEventBus.broadcastBatch(messages);
 }
 
 /**

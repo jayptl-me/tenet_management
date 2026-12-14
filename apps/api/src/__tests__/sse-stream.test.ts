@@ -7,7 +7,7 @@
  * 4. Real-time event broadcasting via publishEvent().
  * 5. Clean disconnect and subscriber unregistration on abort signal (preventing memory leaks).
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Hono } from 'hono';
 import { User } from '../models/user.js';
 import { signAccessToken } from '../lib/jwt.js';
@@ -298,6 +298,58 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
       unsubscribe();
       await replicaB.stopFanout();
       expect(replicaB.getFanoutMode()).toBe('stopped');
+    }
+  });
+
+  it('delivers broadcastBatch events across replicas using a single SseEvent.insertMany call', async () => {
+    const replicaB = createEventBus({
+      instanceId: 'replica-b-batch',
+      pollIntervalMs: 40,
+      forcePolling: true,
+    });
+    const replicaA = createEventBus({ instanceId: 'replica-a-batch' });
+
+    const localReceived: Array<{ event: string; data: unknown }> = [];
+    const remoteReceived: Array<{ event: string; data: unknown }> = [];
+    const unsubLocal = replicaA.subscribe('local-client', (msg) => {
+      localReceived.push({ event: msg.event, data: msg.data });
+    });
+    const unsubRemote = replicaB.subscribe('remote-client', (msg) => {
+      remoteReceived.push({ event: msg.event, data: msg.data });
+    });
+
+    const insertManySpy = vi.spyOn(SseEvent, 'insertMany');
+
+    try {
+      await replicaB.startFanout();
+
+      const timestamp = new Date().toISOString();
+      replicaA.broadcastBatch([
+        { event: 'notification_created', data: { id: 'notif-1', title: 'Bill 1' }, timestamp },
+        { event: 'notification_created', data: { id: 'notif-2', title: 'Bill 2' }, timestamp },
+        { event: 'notification_created', data: { id: 'notif-3', title: 'Bill 3' }, timestamp },
+      ]);
+
+      expect(localReceived).toHaveLength(3);
+      expect(insertManySpy).toHaveBeenCalledTimes(1);
+
+      await vi.waitFor(
+        () => {
+          expect(remoteReceived).toHaveLength(3);
+        },
+        { timeout: 2000 },
+      );
+
+      expect(remoteReceived.map((m) => (m.data as { id: string }).id)).toEqual([
+        'notif-1',
+        'notif-2',
+        'notif-3',
+      ]);
+    } finally {
+      insertManySpy.mockRestore();
+      unsubLocal();
+      unsubRemote();
+      await replicaB.stopFanout();
     }
   });
 });
