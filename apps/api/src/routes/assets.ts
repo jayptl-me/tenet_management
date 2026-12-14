@@ -11,6 +11,11 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import {
+  aggregateStatusCounts,
+  parseIncludeSet,
+  type AggregateModel,
+} from '../lib/statusCounts.js';
 import { Asset } from '../models/asset.js';
 import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
@@ -162,8 +167,17 @@ async function notifyAssetOutOfService(asset: {
   }
 }
 
+const ASSET_STATUS_KEYS = [
+  'available',
+  'in_use',
+  'under_maintenance',
+  'damaged',
+  'retired',
+] as const;
+
 export function buildAssetFilter(c: Context): {
   filter: Record<string, unknown>;
+  baseFilter: Record<string, unknown>;
   empty?: boolean;
 } {
   const category = c.req.query('category');
@@ -171,43 +185,43 @@ export function buildAssetFilter(c: Context): {
   const search = c.req.query('search');
   const view = c.req.query('view');
 
-  const filter: Record<string, unknown> = { archivedAt: null };
+  const baseFilter: Record<string, unknown> = { archivedAt: null };
   if (category) {
     if (!['furniture', 'appliance', 'electronics', 'cleaning', 'other'].includes(category)) {
       badRequest(c, 'Invalid category filter', 'INVALID_CATEGORY');
     }
-    filter.category = category;
+    baseFilter.category = category;
   }
   if (status) {
     if (!['available', 'in_use', 'under_maintenance', 'damaged', 'retired'].includes(status)) {
       badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
-    filter.status = status;
   }
   const searchRegex = buildSearchRegex(search);
   if (searchRegex) {
-    filter.$or = [{ name: searchRegex }, { location: searchRegex }, { notes: searchRegex }];
+    baseFilter.$or = [{ name: searchRegex }, { location: searchRegex }, { notes: searchRegex }];
   }
   if (view === 'low') {
-    filter.lowStockThreshold = { $gt: 0 };
-    filter.$expr = { $lte: ['$quantity', '$lowStockThreshold'] };
+    baseFilter.lowStockThreshold = { $gt: 0 };
+    baseFilter.$expr = { $lte: ['$quantity', '$lowStockThreshold'] };
   } else if (view === 'service' || view === 'due') {
     const thirtyDaysFromNow = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-    filter.nextServiceDate = { $ne: null, $lte: thirtyDaysFromNow };
-    if (!status) {
-      filter.status = { $ne: 'retired' };
-    }
+    baseFilter.nextServiceDate = { $ne: null, $lte: thirtyDaysFromNow };
+    baseFilter.status = { $ne: 'retired' };
   }
 
-  return { filter };
+  const filter: Record<string, unknown> = status ? { ...baseFilter, status } : { ...baseFilter };
+
+  return { filter, baseFilter };
 }
 
 // ── GET /assets ─────────────────────────────────────────
 assets.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit, skip } = parsePagination(c);
-  const { filter } = buildAssetFilter(c);
+  const { filter, baseFilter } = buildAssetFilter(c);
+  const includeStatusCounts = parseIncludeSet(c.req.query('include')).has('statusCounts');
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     Asset.find(filter)
       .sort({ category: 1, name: 1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -216,6 +230,14 @@ assets.get('/', authGuard, adminOnly, async (c) => {
       .populate('roomId', 'roomNumber')
       .lean(),
     Asset.countDocuments(filter as Record<string, unknown>),
+    includeStatusCounts
+      ? aggregateStatusCounts(
+          Asset as unknown as AggregateModel,
+          baseFilter,
+          'status',
+          ASSET_STATUS_KEYS,
+        )
+      : Promise.resolve(undefined),
   ]);
 
   return c.json({
@@ -226,6 +248,7 @@ assets.get('/', authGuard, adminOnly, async (c) => {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
     },
   });
 });

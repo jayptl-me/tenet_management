@@ -37,6 +37,12 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import {
+  aggregateStatusCounts,
+  buildZeroStatusCounts,
+  parseIncludeSet,
+  type AggregateModel,
+} from '../lib/statusCounts.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import {
   IDENTITY_CONSENT_TEXT,
@@ -432,8 +438,11 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
   }
 });
 
+const TENANT_ACTIVE_KEYS = ['true', 'false'] as const;
+
 export async function buildTenantFilter(c: Context): Promise<{
   filter: Record<string, unknown>;
+  baseFilter: Record<string, unknown>;
   empty?: boolean;
 }> {
   const isActive = c.req.query('isActive');
@@ -441,32 +450,36 @@ export async function buildTenantFilter(c: Context): Promise<{
   const floorId = c.req.query('floorId');
   const searchRegex = buildSearchRegex(c.req.query('search'));
 
-  const filter: Record<string, unknown> = { archivedAt: null };
-  if (isActive !== undefined) filter.isActive = isActive === 'true';
+  const baseFilter: Record<string, unknown> = { archivedAt: null };
 
   if (floorId) {
     const floorRooms = await Room.find(safeFilter({ floorId, isActive: true }))
       .select('_id')
       .lean();
-    const roomIds = floorRooms.map((r) => r._id.toString());
+    const roomIds = floorRooms.map((r) => r._id);
     if (roomIds.length === 0) {
-      return { filter, empty: true };
+      return { filter: baseFilter, baseFilter, empty: true };
     }
-    filter.roomId = { $in: roomIds };
+    baseFilter.roomId = { $in: roomIds };
   } else if (roomId) {
-    filter.roomId = roomId;
+    baseFilter.roomId = mongoose.Types.ObjectId.isValid(roomId)
+      ? new mongoose.Types.ObjectId(roomId)
+      : roomId;
   }
 
   if (searchRegex) {
     const users = await User.find({ name: searchRegex }).select('_id').lean();
     const userIds = users.map((u) => u._id);
     if (userIds.length === 0) {
-      return { filter, empty: true };
+      return { filter: baseFilter, baseFilter, empty: true };
     }
-    filter.userId = { $in: userIds };
+    baseFilter.userId = { $in: userIds };
   }
 
-  return { filter };
+  const filter: Record<string, unknown> =
+    isActive !== undefined ? { ...baseFilter, isActive: isActive === 'true' } : { ...baseFilter };
+
+  return { filter, baseFilter };
 }
 
 // ── GET / — paginated list with filters (admin only)
@@ -478,16 +491,25 @@ router.get('/', authGuard, adminOnly, async (c) => {
   const sortObj: Record<string, 1 | -1> = { [sortField]: order };
   const skip = (page - 1) * limit;
 
-  const { filter, empty } = await buildTenantFilter(c);
-  const includeDues = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('dues');
+  const { filter, baseFilter, empty } = await buildTenantFilter(c);
+  const includes = parseIncludeSet(c.req.query('include'));
+  const includeDues = includes.has('dues');
+  const includeStatusCounts = includes.has('statusCounts');
   if (empty) {
-    return c.json({ success: true, data: [], meta: { total: 0, page, limit, totalPages: 0 } });
+    return c.json({
+      success: true,
+      data: [],
+      meta: {
+        total: 0,
+        page,
+        limit,
+        totalPages: 0,
+        ...(includeStatusCounts ? { statusCounts: buildZeroStatusCounts(TENANT_ACTIVE_KEYS) } : {}),
+      },
+    });
   }
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     Tenant.find(safeFilter(filter))
       .sort(sortObj)
       .skip(skip)
@@ -496,7 +518,23 @@ router.get('/', authGuard, adminOnly, async (c) => {
       .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
       .lean(),
     Tenant.countDocuments(safeFilter(filter)),
+    includeStatusCounts
+      ? aggregateStatusCounts(
+          Tenant as unknown as AggregateModel,
+          baseFilter,
+          'isActive',
+          TENANT_ACTIVE_KEYS,
+        )
+      : Promise.resolve(undefined),
   ]);
+
+  const meta = {
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+    ...(statusCounts ? { statusCounts } : {}),
+  };
 
   // Every row carries a signed photo link (private photos) or no photo URL at
   // all (legacy public assets awaiting re-upload), never the stored URL.
@@ -511,13 +549,13 @@ router.get('/', authGuard, adminOnly, async (c) => {
     return c.json({
       success: true,
       data: enrichedRows,
-      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      meta,
     });
   }
   return c.json({
     success: true,
     data: rows,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta,
   });
 });
 

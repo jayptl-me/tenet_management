@@ -14,6 +14,7 @@ export interface IPaginatedResponse<T> {
     page: number;
     limit: number;
     totalPages: number;
+    statusCounts?: Record<string, number>;
   };
 }
 

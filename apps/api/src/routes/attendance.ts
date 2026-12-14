@@ -16,11 +16,17 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import {
+  aggregateStatusCounts,
+  buildZeroStatusCounts,
+  parseIncludeSet,
+  type AggregateModel,
+} from '../lib/statusCounts.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
 import { residentClassForTenant, type ResidentClass } from '../lib/resident-age.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
-import type mongoose from 'mongoose';
+import mongoose from 'mongoose';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateOneFn = (doc: Record<string, unknown>) => Promise<unknown>;
@@ -572,8 +578,11 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
 
 const ymdRegex = /^\d{4}-\d{2}-\d{2}$/;
 
+const ATTENDANCE_STATUS_KEYS = ['present', 'absent', 'on_leave', 'not_returned'] as const;
+
 export async function buildAttendanceFilter(c: Context): Promise<{
   filter: Record<string, unknown>;
+  baseFilter: Record<string, unknown>;
   empty?: boolean;
 }> {
   const status = c.req.query('status');
@@ -592,36 +601,39 @@ export async function buildAttendanceFilter(c: Context): Promise<{
     badRequest(c, 'toDate must be YYYY-MM-DD');
   }
 
-  const filter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
+  const baseFilter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
   if (status) {
     if (!['present', 'absent', 'on_leave', 'not_returned'].includes(status)) {
       badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
-    filter.status = status;
   }
   if (method) {
     if (!['manual', 'qr', 'app'].includes(method)) {
       badRequest(c, 'Invalid method filter', 'INVALID_METHOD');
     }
-    filter.method = method;
+    baseFilter.method = method;
   }
   if (verificationStatus) {
     if (!['not_required', 'pending_review', 'verified', 'rejected'].includes(verificationStatus)) {
       badRequest(c, 'Invalid verification status filter', 'INVALID_VERIFICATION_STATUS');
     }
-    filter.verificationStatus = verificationStatus;
+    baseFilter.verificationStatus = verificationStatus;
   }
   if (date) {
     if (!ymdRegex.test(date)) badRequest(c, 'date must be YYYY-MM-DD');
-    filter.date = date;
+    baseFilter.date = date;
   }
   if (!date && (fromDate !== undefined || toDate !== undefined)) {
     const range: Record<string, string> = {};
     if (fromDate !== undefined) range.$gte = fromDate;
     if (toDate !== undefined) range.$lte = toDate;
-    filter.date = range;
+    baseFilter.date = range;
   }
-  if (tenantId) filter.tenantId = tenantId;
+  if (tenantId) {
+    baseFilter.tenantId = mongoose.Types.ObjectId.isValid(tenantId)
+      ? new mongoose.Types.ObjectId(tenantId)
+      : tenantId;
+  }
 
   // Resolve search by tenant name (same pattern as meals feedback / tenants)
   const searchRegex = buildSearchRegex(search);
@@ -632,47 +644,60 @@ export async function buildAttendanceFilter(c: Context): Promise<{
     const userIds = users.map((u) => u._id);
 
     if (userIds.length === 0) {
-      return { filter, empty: true };
+      return { filter: baseFilter, baseFilter, empty: true };
     }
 
     const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
       .select('_id')
       .lean();
-    const tenantIds = tenants.map((t) => String(t._id));
+    const tenantIdStrings = tenants.map((t) => String(t._id));
 
-    if (tenantIds.length === 0) {
-      return { filter, empty: true };
+    if (tenantIdStrings.length === 0) {
+      return { filter: baseFilter, baseFilter, empty: true };
     }
 
     if (tenantId) {
       // Intersect explicit tenantId with name matches
-      if (!tenantIds.includes(tenantId)) {
-        return { filter, empty: true };
+      if (!tenantIdStrings.includes(tenantId)) {
+        return { filter: baseFilter, baseFilter, empty: true };
       }
-      filter.tenantId = tenantId;
+      baseFilter.tenantId = mongoose.Types.ObjectId.isValid(tenantId)
+        ? new mongoose.Types.ObjectId(tenantId)
+        : tenantId;
     } else {
-      filter.tenantId = { $in: tenantIds };
+      baseFilter.tenantId = { $in: tenants.map((t) => t._id) };
     }
   }
 
-  return { filter };
+  const filter: Record<string, unknown> = status ? { ...baseFilter, status } : { ...baseFilter };
+
+  return { filter, baseFilter };
 }
 
 // ── GET /attendance — admin paginated list ──────────────
 attendance.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
-  const { filter, empty } = await buildAttendanceFilter(c);
+  const { filter, baseFilter, empty } = await buildAttendanceFilter(c);
+  const includeStatusCounts = parseIncludeSet(c.req.query('include')).has('statusCounts');
   if (empty) {
     return c.json({
       success: true,
       data: [],
-      meta: { total: 0, page, limit, totalPages: 0 },
+      meta: {
+        total: 0,
+        page,
+        limit,
+        totalPages: 0,
+        ...(includeStatusCounts
+          ? { statusCounts: buildZeroStatusCounts(ATTENDANCE_STATUS_KEYS) }
+          : {}),
+      },
     });
   }
 
   const skip = (page - 1) * limit;
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     AttendanceRecord.find(safeFilter(filter))
       .sort({ date: -1, createdAt: -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -690,6 +715,14 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
       .populate('recordedBy', 'name')
       .lean(),
     AttendanceRecord.countDocuments(safeFilter(filter)),
+    includeStatusCounts
+      ? aggregateStatusCounts(
+          AttendanceRecord as unknown as AggregateModel,
+          baseFilter,
+          'status',
+          ATTENDANCE_STATUS_KEYS,
+        )
+      : Promise.resolve(undefined),
   ]);
 
   const mapped = (data as unknown[]).map((doc) => mapRecord(doc as Record<string, unknown>));
@@ -697,7 +730,13 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
   return c.json({
     success: true,
     data: mapped,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 
