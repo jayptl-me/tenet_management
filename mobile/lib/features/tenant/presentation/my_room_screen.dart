@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/bed_line_illustration.dart';
 import '../../shared/widgets/portal_widgets.dart';
+import '../providers/tenant_context_provider.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
 import '../../../core/widgets/toast.dart';
@@ -27,26 +29,74 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
     Future.microtask(_load);
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final repo = ref.read(tenantRepositoryProvider);
-      final data = await repo.myRoomDetails();
+      final contextNotifier = ref.read(tenantContextProvider.notifier);
+      final hadCachedRoom =
+          !forceRefresh && ref.read(tenantContextProvider).hasRoom;
+      var ctx = await contextNotifier.resolve(
+        forceRefresh: forceRefresh,
+        requireRoom: true,
+      );
       if (!mounted) return;
-      if (data == null) {
+
+      var roomId = ctx.roomId;
+      if (roomId == null || roomId.isEmpty) {
         setState(() {
           _room = null;
           _loading = false;
         });
-      } else {
-        setState(() {
-          _room = data;
-          _loading = false;
-        });
+        return;
       }
+
+      Map<String, dynamic>? data;
+      try {
+        data = await repo.roomDetails(
+          roomId,
+          tenantId: ctx.tenantId,
+          bedId: ctx.bedId,
+          moveInDate: ctx.moveInDate,
+          monthlyRent: ctx.monthlyRent,
+          depositPaid: ctx.depositPaid,
+        );
+      } on ApiException catch (e) {
+        if (hadCachedRoom && (e.statusCode == 403 || e.statusCode == 404)) {
+          contextNotifier.clear();
+          ctx = await contextNotifier.resolve(
+            forceRefresh: true,
+            requireRoom: true,
+          );
+          if (!mounted) return;
+          roomId = ctx.roomId;
+          if (roomId == null || roomId.isEmpty) {
+            setState(() {
+              _room = null;
+              _loading = false;
+            });
+            return;
+          }
+          data = await repo.roomDetails(
+            roomId,
+            tenantId: ctx.tenantId,
+            bedId: ctx.bedId,
+            moveInDate: ctx.moveInDate,
+            monthlyRent: ctx.monthlyRent,
+            depositPaid: ctx.depositPaid,
+          );
+        } else {
+          rethrow;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _room = data;
+        _loading = false;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -138,12 +188,12 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
-            onPressed: _load,
+            onPressed: () => _load(forceRefresh: true),
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(forceRefresh: true),
         child: _loading
             ? const Padding(
                 padding: EdgeInsets.all(16),

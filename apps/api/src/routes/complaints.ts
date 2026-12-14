@@ -8,6 +8,7 @@ import {
   badRequest,
   parseId,
   parsePagination,
+  parseOptionalLimit,
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
@@ -199,19 +200,21 @@ complaints.get('/stats', authGuard, adminOnly, async (c) => {
 // ── GET /complaints/my ─────────────────────────────────
 complaints.get('/my', authGuard, tenantOnly, async (c) => {
   const userId = c.get('user').sub;
+  const limit = parseOptionalLimit(c);
 
   const tenant = await Tenant.findOne(safeFilter({ userId })).lean();
   if (!tenant) {
     return notFound(c, 'Tenant profile');
   }
 
-  const data = await Complaint.find({ tenantId: tenant._id, archivedAt: null } as Record<
+  let query = Complaint.find({ tenantId: tenant._id, archivedAt: null } as Record<
     string,
     unknown
-  >)
-    .sort({ createdAt: -1 })
-    .populate(complaintStayPopulate)
-    .lean();
+  >).sort({ createdAt: -1 });
+  if (limit !== undefined) {
+    query = query.limit(limit);
+  }
+  const data = await query.populate(complaintStayPopulate).lean();
 
   return c.json({
     success: true,
