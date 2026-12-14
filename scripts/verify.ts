@@ -32,6 +32,8 @@ export interface VerifyGate {
   readonly gradeKey?: string;
   /** Explicitly opt-in for local runs and omitted from scripts/grade.sh. */
   readonly gradeOptIn?: boolean;
+  /** Explicitly opt-in and omitted from default .github/workflows/ci.yml. */
+  readonly ciOptIn?: boolean;
   /** Command snippets that satisfy this gate in .github/workflows/ci.yml. */
   readonly ciPatterns: readonly string[];
   /** Command snippets that satisfy this gate in scripts/grade.sh. */
@@ -164,10 +166,10 @@ export const VERIFY_GATES: readonly VerifyGate[] = [
     label: 'Font licence pins audit',
     group: 'audits',
     modes: ['fast', 'ci', 'all'],
-    command: ['bun', 'scripts/audit/check-font-licences.mjs'],
+    command: ['bun', 'run', 'check:font-licences'],
     gradeKey: 'FONT_LICENCES',
-    ciPatterns: ['bun scripts/audit/check-font-licences.mjs'],
-    gradePatterns: ['bun scripts/audit/check-font-licences.mjs'],
+    ciPatterns: ['bun run check:font-licences'],
+    gradePatterns: ['bun run check:font-licences'],
   },
   {
     id: 'verify-parity',
@@ -220,6 +222,16 @@ export const VERIFY_GATES: readonly VerifyGate[] = [
     gradePatterns: ['bun run --cwd apps/web test:unit', "bun --filter '@pg/web' test:unit"],
   },
   {
+    id: 'audit-test',
+    label: 'Visual audit CLI tests',
+    group: 'test',
+    modes: ['ci', 'all'],
+    command: ['bun', 'run', 'test:audit'],
+    gradeKey: 'AUDIT_TEST',
+    ciPatterns: ['bun run test:audit', 'bun test scripts/audit/cli.test.mjs'],
+    gradePatterns: ['bun run test:audit', 'bun test scripts/audit/cli.test.mjs'],
+  },
+  {
     id: 'flutter-pub',
     label: 'Flutter pub get',
     group: 'flutter',
@@ -260,6 +272,17 @@ export const VERIFY_GATES: readonly VerifyGate[] = [
     command: ['bun', 'run', 'test:e2e'],
     gradeOptIn: true,
     ciPatterns: ['bun run test:e2e'],
+    gradePatterns: [],
+  },
+  {
+    id: 'check-layout',
+    label: 'Layout frame measurement audit (opt-in)',
+    group: 'e2e',
+    modes: ['all'],
+    command: ['bun', 'run', 'check:layout'],
+    gradeOptIn: true,
+    ciOptIn: true,
+    ciPatterns: ['bun run check:layout'],
     gradePatterns: [],
   },
 ];
