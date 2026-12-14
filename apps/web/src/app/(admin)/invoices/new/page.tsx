@@ -39,6 +39,7 @@ import {
   formatCurrency,
   getActiveCurrencySymbol,
 } from '@/lib/format';
+import type { TenantDues } from '@/lib/api-shapes';
 
 interface LineItemInput {
   id: string;
@@ -66,18 +67,6 @@ interface ExistingInvoice {
 }
 
 /** The money the resident owes across every open invoice. */
-interface TenantDues {
-  totalDue?: number;
-  unpaidInvoices?: Array<{
-    _id: string;
-    invoiceNumber?: string;
-    month?: string;
-    remaining?: number | null;
-    status?: string;
-  }>;
-  pendingPayments?: number;
-}
-
 interface ElectricityShareInfo {
   billId: string;
   month: string;

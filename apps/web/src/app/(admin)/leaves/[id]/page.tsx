@@ -38,6 +38,7 @@ import { StatusStepper } from '@/components/ui/StatusStepper';
 import { Textarea } from '@/components/ui/Textarea';
 import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
 import type { IPaginatedResponse } from '@pg/types';
+import type { TenantRow } from '@/lib/api-shapes';
 
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -104,15 +105,6 @@ interface AuditEntry {
   details?: Record<string, unknown>;
   timestamp?: string;
   userId?: { _id?: string; name?: string; role?: string } | null;
-}
-
-interface TenantRow {
-  _id: string;
-  monthlyRent?: number;
-  isActive?: boolean;
-  bedId?: string | null;
-  room?: { roomNumber?: string; floor?: { label?: string } | null } | null;
-  user?: { name?: string; phone?: string } | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

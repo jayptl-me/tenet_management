@@ -58,6 +58,7 @@ import {
 } from '@/components/admin/ReceiptDocument';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { clsx } from 'clsx';
+import type { TenantDues } from '@/lib/api-shapes';
 
 interface LineItem {
   description: string;
@@ -152,17 +153,6 @@ interface InvoiceDetail {
 }
 
 /** The money the resident owes across every open invoice (GET /tenants/:id/dues). */
-interface TenantDues {
-  totalDue?: number;
-  unpaidInvoices?: Array<{
-    _id: string;
-    invoiceNumber?: string;
-    month?: string;
-    remaining?: number | null;
-    status?: string;
-  }>;
-}
-
 /** One audit entry of the invoice (GET /audit-logs). */
 interface AuditEvent {
   _id?: string;

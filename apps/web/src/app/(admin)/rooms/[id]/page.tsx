@@ -36,6 +36,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { FloorServiceGrid } from '@/components/ui/FloorServiceGrid';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Input } from '@/components/ui/Input';
+import type { TenantRow } from '@/lib/api-shapes';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -67,16 +68,6 @@ interface RoomDetail {
 }
 
 /** One resident, as the office holds them. */
-interface TenantRow {
-  _id: string;
-  user?: { name?: string; phone?: string };
-  room?: { _id?: string; roomNumber?: string };
-  bedId?: string;
-  monthlyRent?: number;
-  moveInDate?: string;
-  isActive?: boolean;
-}
-
 /** One entry of the write trail of a room. */
 interface AuditEntry {
   _id: string;

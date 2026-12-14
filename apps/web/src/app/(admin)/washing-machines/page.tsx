@@ -43,6 +43,7 @@ import { StatusTabs } from '@/components/ui/StatusTabs';
 import { ShimmerBlock } from '@/components/ui/Skeleton';
 import { floorLabel } from '@/lib/resource-select-presets';
 import type { IPaginatedResponse } from '@pg/types';
+import type { FloorRow } from '@/lib/api-shapes';
 
 // -- Shapes -------------------------------------------------------------
 // Every field below is read out of the API response, never invented:
@@ -71,12 +72,6 @@ interface MachineRow {
 }
 
 /** One floor of the building, for the name of the floor filter. */
-interface FloorRow {
-  _id: string;
-  label?: string;
-  floorNumber?: number;
-}
-
 // -- Vocabulary ---------------------------------------------------------
 
 /**
