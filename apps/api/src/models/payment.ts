@@ -136,12 +136,13 @@ const paymentSchema = new Schema<IPaymentDocument>(
 );
 
 // ── Indexes ─────────────────────────────────────────────
-paymentSchema.index({ tenantId: 1 });
 paymentSchema.index({ invoiceId: 1 });
-paymentSchema.index({ month: 1 });
-paymentSchema.index({ status: 1 });
 paymentSchema.index({ dueDate: 1 });
 paymentSchema.index({ tenantId: 1, month: 1 });
+paymentSchema.index({ createdAt: -1 });
+paymentSchema.index({ status: 1, dueDate: 1 });
+paymentSchema.index({ month: 1, status: 1, createdAt: -1 });
+paymentSchema.index({ tenantId: 1, createdAt: -1 });
 // A bank reference is unique only while it can still settle money. Cancelled
 // and rejected rows keep the reference as evidence, but they must not lock a
 // resident out of resubmitting the same UTR after the office reverses a row.
