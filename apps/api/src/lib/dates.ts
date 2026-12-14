@@ -10,6 +10,7 @@
  * dashboard day buckets) must use these helpers instead of raw UTC methods.
  */
 import { env } from './env.js';
+import { ValidationError } from './errors.js';
 
 /** IANA timezone for PG operations. Configurable via PG_TIMEZONE env. */
 export const PG_TIMEZONE = env.PG_TIMEZONE;
@@ -151,4 +152,153 @@ export function isBusinessDatePastInTZ(
 /** Instant at which the current business day starts in PG timezone. */
 export function startOfTodayInTZ(at: Date = new Date()): Date {
   return makeDateInTZ(dateStringInTZ(at), '00:00:00') ?? at;
+}
+
+export interface DateRangeFilter {
+  $gte?: Date;
+  $lt?: Date;
+  $lte?: Date;
+}
+
+const YMD_DATE_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_DATETIME_REGEX =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:?\d{2})?$/;
+
+function parseStrictCalendarDate(
+  value: string,
+): { year: number; month: number; day: number } | null {
+  const match = YMD_DATE_REGEX.exec(value);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+function nextCalendarDate(year: number, month: number, day: number): string {
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  return `${String(next.getUTCFullYear()).padStart(4, '0')}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+}
+
+function invalidDateRangeError(field: 'fromDate' | 'toDate'): ValidationError {
+  return new ValidationError(
+    `Invalid ${field}: expected a valid YYYY-MM-DD date or ISO-8601 timestamp`,
+    { [field]: ['Invalid date'] },
+  );
+}
+
+function parseDateBound(
+  raw: string,
+  field: 'fromDate' | 'toDate',
+  kind: 'start' | 'end',
+): { date: Date; exclusive: boolean } {
+  if (YMD_DATE_REGEX.test(raw)) {
+    const cal = parseStrictCalendarDate(raw);
+    if (!cal) throw invalidDateRangeError(field);
+
+    if (kind === 'start') {
+      const start = makeDateInTZ(raw, '00:00:00');
+      if (!start || Number.isNaN(start.getTime())) throw invalidDateRangeError(field);
+      return { date: start, exclusive: false };
+    }
+
+    const nextDay = nextCalendarDate(cal.year, cal.month, cal.day);
+    const endExclusive = makeDateInTZ(nextDay, '00:00:00');
+    if (!endExclusive || Number.isNaN(endExclusive.getTime())) throw invalidDateRangeError(field);
+    return { date: endExclusive, exclusive: true };
+  }
+
+  const isoMatch = ISO_DATETIME_REGEX.exec(raw);
+  if (!isoMatch) throw invalidDateRangeError(field);
+
+  const yearStr = isoMatch[1]!;
+  const monthStr = isoMatch[2]!;
+  const dayStr = isoMatch[3]!;
+  const hourStr = isoMatch[4]!;
+  const minuteStr = isoMatch[5]!;
+  const secondStr = isoMatch[6] ?? '00';
+  const fracStr = isoMatch[7];
+  const tzSuffix = isoMatch[8];
+
+  const datePart = `${yearStr}-${monthStr}-${dayStr}`;
+  if (!parseStrictCalendarDate(datePart)) throw invalidDateRangeError(field);
+
+  const hour = Number(hourStr);
+  const minute = Number(minuteStr);
+  const second = Number(secondStr);
+  if (hour > 23 || minute > 59 || second > 59) throw invalidDateRangeError(field);
+
+  if (tzSuffix) {
+    let normalized = raw;
+    if (tzSuffix !== 'Z') {
+      const digits = tzSuffix.slice(1).replace(':', '');
+      const offHour = Number(digits.slice(0, 2));
+      const offMin = Number(digits.slice(2, 4));
+      if (offHour > 23 || offMin > 59) throw invalidDateRangeError(field);
+      if (!tzSuffix.includes(':')) {
+        normalized = `${raw.slice(0, -tzSuffix.length)}${tzSuffix[0]}${digits.slice(0, 2)}:${digits.slice(2, 4)}`;
+      }
+    }
+    const parsed = new Date(normalized);
+    if (Number.isNaN(parsed.getTime())) throw invalidDateRangeError(field);
+    return { date: parsed, exclusive: false };
+  }
+
+  const base = makeDateInTZ(datePart, `${hourStr}:${minuteStr}:${secondStr}`);
+  if (!base || Number.isNaN(base.getTime())) throw invalidDateRangeError(field);
+  const ms = fracStr ? Number(fracStr.slice(0, 3).padEnd(3, '0')) : 0;
+  return { date: new Date(base.getTime() + ms), exclusive: false };
+}
+
+/**
+ * Parses optional `fromDate` and `toDate` query strings into an index-friendly
+ * MongoDB timestamp range filter in `PG_TIMEZONE`.
+ *
+ * - Date-only `YYYY-MM-DD` values expand to the full business day in `PG_TIMEZONE`
+ *   (`$gte` at 00:00:00.000 and `$lt` at the next calendar day's 00:00:00.000).
+ * - Full ISO-8601 datetime strings preserve their explicit time component
+ *   (`$gte` / `$lte`).
+ * - Throws `ValidationError` (400) on malformed dates or inverted ranges.
+ */
+export function parseDateRangeInTZ(
+  fromDate?: string | null,
+  toDate?: string | null,
+): DateRangeFilter | null {
+  const from = typeof fromDate === 'string' ? fromDate.trim() : '';
+  const to = typeof toDate === 'string' ? toDate.trim() : '';
+  if (!from && !to) return null;
+
+  const fromBound = from ? parseDateBound(from, 'fromDate', 'start') : null;
+  const toBound = to ? parseDateBound(to, 'toDate', 'end') : null;
+
+  if (fromBound && toBound) {
+    const inverted = toBound.exclusive
+      ? fromBound.date.getTime() >= toBound.date.getTime()
+      : fromBound.date.getTime() > toBound.date.getTime();
+    if (inverted) {
+      throw new ValidationError('fromDate must be on or before toDate', {
+        fromDate: ['Must be on or before toDate'],
+      });
+    }
+  }
+
+  const filter: DateRangeFilter = {};
+  if (fromBound) filter.$gte = fromBound.date;
+  if (toBound) {
+    if (toBound.exclusive) {
+      filter.$lt = toBound.date;
+    } else {
+      filter.$lte = toBound.date;
+    }
+  }
+  return filter;
 }

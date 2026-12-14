@@ -7,6 +7,7 @@ import { parsePagination, safeFilter, buildSearchRegex } from '../lib/routeUtils
 import { AuditLog } from '../models/auditLog.js';
 import { User } from '../models/user.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { parseDateRangeInTZ } from '../lib/dates.js';
 
 const audit = new Hono();
 
@@ -46,10 +47,8 @@ export async function buildAuditLogFilter(c: Context): Promise<{
     ];
   }
 
-  if (fromDate || toDate) {
-    const timestampFilter: Record<string, unknown> = {};
-    if (fromDate) timestampFilter.$gte = new Date(fromDate);
-    if (toDate) timestampFilter.$lte = new Date(toDate);
+  const timestampFilter = parseDateRangeInTZ(fromDate, toDate);
+  if (timestampFilter) {
     filter.timestamp = timestampFilter;
   }
 

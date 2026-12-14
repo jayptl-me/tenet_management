@@ -23,6 +23,7 @@ import { createNotification } from '../services/notification.service.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { uploadEvidenceImage } from '../services/storage.service.js';
 import { httpImageUrlSchema } from '../lib/evidence-url.js';
+import { parseDateRangeInTZ } from '../lib/dates.js';
 
 const complaints = new Hono();
 
@@ -448,12 +449,8 @@ export async function buildComplaintFilter(c: Context): Promise<{
   }
 
   // Date range filtering
-  const fromDate = c.req.query('fromDate');
-  const toDate = c.req.query('toDate');
-  if (fromDate || toDate) {
-    const createdAtFilter: Record<string, unknown> = {};
-    if (fromDate) createdAtFilter.$gte = new Date(fromDate);
-    if (toDate) createdAtFilter.$lte = new Date(toDate);
+  const createdAtFilter = parseDateRangeInTZ(c.req.query('fromDate'), c.req.query('toDate'));
+  if (createdAtFilter) {
     filter.createdAt = createdAtFilter;
   }
 
