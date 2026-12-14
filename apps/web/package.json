@@ -11,6 +11,7 @@
     "typecheck": "env -u NODE_ENV tsc --noEmit",
     "test:unit": "env -u NODE_ENV bun test src/ --isolate && env -u NODE_ENV TZ=America/New_York bun test src/components/ui/date-picker.test.ts",
     "test:e2e": "env -u NODE_ENV playwright test",
+    "test:e2e:setup": "env -u NODE_ENV playwright install chromium",
     "clean": "rm -rf .next out"
   },
   "dependencies": {
