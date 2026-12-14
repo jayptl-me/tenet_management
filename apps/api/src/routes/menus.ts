@@ -3,7 +3,8 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, parsePagination, conflict, buildSearchRegex } from '../lib/routeUtils.js';
+import { parsePagination, buildSearchRegex } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ConflictError } from '../lib/errors.js';
 import { DailyMenu } from '../models/dailyMenu.js';
 import { todayInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -45,7 +46,7 @@ export function withMenuFlags<T extends { date?: string }>(menu: T) {
 menus.get('/today', authGuard, async (c) => {
   const today = todayInTZ();
   const menu = await DailyMenu.findOne({ date: today }).lean();
-  if (!menu) return notFound(c, "Today's menu");
+  if (!menu) throw new ResourceNotFoundError("Today's menu");
   return c.json({ success: true, data: withMenuFlags(menu as { date?: string }) });
 });
 
@@ -171,7 +172,7 @@ menus.post('/', authGuard, adminOnly, zValidator('json', menuDaySchema), async (
       'code' in err &&
       (err as { code: number }).code === 11000
     ) {
-      return conflict(c, 'A menu for this date already exists', 'DUPLICATE_MENU');
+      throw new ConflictError('A menu for this date already exists');
     }
     throw err;
   }
@@ -184,7 +185,7 @@ menus.get('/:id', authGuard, async (c) => {
   const menu = /^\d{4}-\d{2}-\d{2}$/.test(id)
     ? await DailyMenu.findOne({ date: id, archivedAt: null }).lean()
     : await DailyMenu.findById(id).lean();
-  if (!menu) return notFound(c, 'Daily menu');
+  if (!menu) throw new ResourceNotFoundError('Daily menu');
   return c.json({ success: true, data: withMenuFlags(menu as { date?: string }) });
 });
 
@@ -231,7 +232,7 @@ menus.put('/:id', authGuard, adminOnly, zValidator('json', menuDaySchema), async
       returnDocument: 'after',
       runValidators: true,
     }).lean();
-    if (!menu) return notFound(c, 'Daily menu');
+    if (!menu) throw new ResourceNotFoundError('Daily menu');
     await writeAuditLog({
       userId: adminUserId,
       action: 'update',
@@ -249,7 +250,7 @@ menus.put('/:id', authGuard, adminOnly, zValidator('json', menuDaySchema), async
       'code' in err &&
       (err as { code: number }).code === 11000
     ) {
-      return conflict(c, 'A menu for this date already exists', 'DUPLICATE_MENU');
+      throw new ConflictError('A menu for this date already exists');
     }
     throw err;
   }
@@ -262,7 +263,7 @@ menus.delete('/:id', authGuard, adminOnly, async (c) => {
   const menu = /^\d{4}-\d{2}-\d{2}$/.test(id)
     ? await DailyMenu.findOne({ date: id, archivedAt: null })
     : await DailyMenu.findById(id);
-  if (!menu) return notFound(c, 'Daily menu');
+  if (!menu) throw new ResourceNotFoundError('Daily menu');
 
   const today = todayInTZ();
   const futureDraft = menu.date > today;
