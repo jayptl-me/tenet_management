@@ -1,5 +1,4 @@
 import type { Context } from 'hono';
-import { ResourceNotFoundError, ValidationError, ConflictError } from './errors.js';
 
 // ── Pagination Parser ───────────────────────────────────
 export function parsePagination(c: Context) {
@@ -50,17 +49,4 @@ export function buildSearchRegex(
   const capped = trimmed.slice(0, Math.max(0, maxLength));
   if (!capped) return null;
   return { $regex: escapeRegex(capped), $options: 'i' };
-}
-
-// ── Error Helpers (use new error classes for better UX) ─
-export function notFound(c: Context, resource: string) {
-  throw new ResourceNotFoundError(resource);
-}
-
-export function badRequest(c: Context, message: string, _code = 'BAD_REQUEST') {
-  throw new ValidationError(message);
-}
-
-export function conflict(c: Context, message: string, _code = 'CONFLICT') {
-  throw new ConflictError(message);
 }
