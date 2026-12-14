@@ -4,14 +4,17 @@
  * 1. Auth & RBAC (401 unauthenticated, 403 tenant/guardian, 200 admin).
  * 2. Unsupported resource & invalid profile rejection (400).
  * 3. Exporting >100 matching records (audit-logs and complaints) in one HTTP request
- *    without silent 100-row truncation.
- * 4. Filter parity (status, category, priority, action, resource, search, date range).
+ *    without silent 100-row truncation, without blocking countDocuments, and with
+ *    per-batch Model.populate calls.
+ * 4. Filter parity (status, category, priority, action, resource, search, date range)
+ *    and summarySelect parity across virtual-populated resources.
  * 5. RFC-4180 + CWE-1236 formula-injection neutralization and sensitive-field stripping.
- * 6. Row-cap enforcement with X-Export-Row-Count, X-Export-Truncated, and X-Export-Limit headers.
- * 7. Clean MongoDB cursor closure when the client aborts mid-stream.
- * 8. Server-side audit log recording with actual streamed row count and resource name.
+ * 6. Row-cap enforcement via limit(maxRows + 1), X-Export-Limit header, and accurate
+ *    truncation recording in AuditLog.
+ * 7. Empty result handling for summary and full profiles.
+ * 8. Clean MongoDB cursor closure when the client aborts mid-stream.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Hono } from 'hono';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
 import { createExportsRouter } from '../routes/exports.js';
@@ -121,7 +124,7 @@ describe('GET /api/v1/exports/:resource — streaming CSV exports', () => {
     expect(badProfile.status).toBe(400);
   });
 
-  it('streams all 125 audit-logs in one request without 100-row truncation and writes an export audit entry', async () => {
+  it('streams all 125 audit-logs in one request without 100-row truncation, skips countDocuments, batches populate, and writes an export audit entry', async () => {
     const app = buildApp();
     const { user: adminUser, token: adminToken } = await createAuthUser('admin', 'Office Admin');
 
@@ -136,34 +139,49 @@ describe('GET /api/v1/exports/:resource — streaming CSV exports', () => {
     }));
     await AuditLog.insertMany(docs);
 
-    const res = await app.request('/api/v1/exports/audit-logs?profile=summary', {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
+    const countSpy = vi.spyOn(AuditLog, 'countDocuments');
+    const populateSpy = vi.spyOn(AuditLog, 'populate');
 
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toContain('text/csv');
-    expect(res.headers.get('content-disposition')).toContain(
-      'attachment; filename="audit-logs_export_',
-    );
-    expect(res.headers.get('x-export-row-count')).toBe('125');
-    expect(res.headers.get('x-export-truncated')).toBe('false');
+    try {
+      const res = await app.request('/api/v1/exports/audit-logs?profile=summary', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
 
-    const body = await res.text();
-    const lines = parseCsvLines(body);
-    // 1 header row + 125 data rows
-    expect(lines.length).toBe(126);
-    expect(lines[0]).toContain('"Timestamp","Action","Resource"');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toContain('text/csv');
+      expect(res.headers.get('content-disposition')).toContain(
+        'attachment; filename="audit-logs_export_',
+      );
+      expect(res.headers.get('x-export-row-count')).toBeNull();
+      expect(res.headers.get('x-export-truncated')).toBeNull();
+      expect(res.headers.get('x-export-limit')).toBe('50000');
 
-    // Verify server-side audit log was recorded with exact streamed row count
-    const exportLogs = await AuditLog.find({ action: 'export', resource: 'audit-logs' }).lean();
-    expect(exportLogs.length).toBe(1);
-    const details = exportLogs[0]?.details as Record<string, unknown>;
-    expect(details.recordCount).toBe(125);
-    expect(details.profile).toBe('summary');
-    expect(details.format).toBe('csv');
+      const body = await res.text();
+      const lines = parseCsvLines(body);
+      // 1 header row + 125 data rows
+      expect(lines.length).toBe(126);
+      expect(lines[0]).toContain('"Timestamp","Action","Resource"');
+      expect(lines[1]).toContain('"Office Admin"');
+
+      // No pre-stream count scan and batched populates (100 + 25 = 2 calls)
+      expect(countSpy).toHaveBeenCalledTimes(0);
+      expect(populateSpy).toHaveBeenCalledTimes(2);
+
+      // Verify server-side audit log was recorded with exact streamed row count
+      const exportLogs = await AuditLog.find({ action: 'export', resource: 'audit-logs' }).lean();
+      expect(exportLogs.length).toBe(1);
+      const details = exportLogs[0]?.details as Record<string, unknown> | undefined;
+      expect(details?.recordCount).toBe(125);
+      expect(details?.profile).toBe('summary');
+      expect(details?.format).toBe('csv');
+      expect(details?.truncated).toBe(false);
+    } finally {
+      countSpy.mockRestore();
+      populateSpy.mockRestore();
+    }
   });
 
-  it('streams all 115 complaints in one request and respects status/category/priority/search filters', async () => {
+  it('streams all 115 complaints in one request with batched nested virtual populates and summarySelect parity', async () => {
     const app = buildApp();
     const { token: adminToken } = await createAuthUser('admin');
     const { room, tenant } = await createResidentFixture('Meera Nair');
@@ -179,28 +197,60 @@ describe('GET /api/v1/exports/:resource — streaming CSV exports', () => {
     }));
     await Complaint.insertMany(docs);
 
-    // Unfiltered export gets all 115 rows
-    const allRes = await app.request('/api/v1/exports/complaints?profile=summary', {
+    const populateSpy = vi.spyOn(Complaint, 'populate');
+    try {
+      // Unfiltered export gets all 115 rows in 2 batched populates (100 + 15)
+      const allRes = await app.request('/api/v1/exports/complaints?profile=summary', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(allRes.status).toBe(200);
+      expect(allRes.headers.get('x-export-row-count')).toBeNull();
+      expect(allRes.headers.get('x-export-truncated')).toBeNull();
+      const allText = await allRes.text();
+      const allLines = parseCsvLines(allText);
+      expect(allLines.length).toBe(116);
+      expect(populateSpy).toHaveBeenCalledTimes(2);
+      // Verify 3-level virtual populate chain resolved with summarySelect
+      expect(allText).toContain('"Meera Nair","101","A","Floor 1"');
+
+      // Filtered export matches exact subset (water + urgent + open + search "pipe")
+      const filteredRes = await app.request(
+        '/api/v1/exports/complaints?profile=summary&status=open&category=water&priority=urgent&search=pipe',
+        { headers: { Authorization: `Bearer ${adminToken}` } },
+      );
+      expect(filteredRes.status).toBe(200);
+      const filteredText = await filteredRes.text();
+      const filteredLines = parseCsvLines(filteredText);
+      expect(filteredLines.length).toBe(11);
+      expect(filteredText).toContain('Meera Nair');
+      expect(filteredText).toContain('Floor 1');
+      expect(filteredText).toContain('Urgent pipe leak #0');
+      expect(filteredText).not.toContain('Light fixture check');
+    } finally {
+      populateSpy.mockRestore();
+    }
+  });
+
+  it('preserves virtual populate fields under summarySelect for tenants and rooms', async () => {
+    const app = buildApp();
+    const { token: adminToken } = await createAuthUser('admin');
+    await createResidentFixture('Kavya Menon');
+
+    const tenantRes = await app.request('/api/v1/exports/tenants?profile=summary', {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
-    expect(allRes.status).toBe(200);
-    expect(allRes.headers.get('x-export-row-count')).toBe('115');
-    const allLines = parseCsvLines(await allRes.text());
-    expect(allLines.length).toBe(116);
+    expect(tenantRes.status).toBe(200);
+    const tenantCsv = await tenantRes.text();
+    expect(tenantCsv).toContain('"Kavya Menon"');
+    expect(tenantCsv).toContain('"101","A","8000","8000"');
+    expect(tenantCsv).toContain('"In house","Pending"');
 
-    // Filtered export matches exact subset (water + urgent + open + search "pipe")
-    const filteredRes = await app.request(
-      '/api/v1/exports/complaints?profile=summary&status=open&category=water&priority=urgent&search=pipe',
-      { headers: { Authorization: `Bearer ${adminToken}` } },
-    );
-    expect(filteredRes.status).toBe(200);
-    expect(filteredRes.headers.get('x-export-row-count')).toBe('10');
-    const filteredText = await filteredRes.text();
-    const filteredLines = parseCsvLines(filteredText);
-    expect(filteredLines.length).toBe(11);
-    expect(filteredText).toContain('Meera Nair');
-    expect(filteredText).toContain('Urgent pipe leak #0');
-    expect(filteredText).not.toContain('Light fixture check');
+    const roomRes = await app.request('/api/v1/exports/rooms?profile=summary', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(roomRes.status).toBe(200);
+    const roomCsv = await roomRes.text();
+    expect(roomCsv).toContain('"101","Floor 1","2 Sharing","1","1","8000","In service"');
   });
 
   it('neutralizes CWE-1236 formula triggers and strips sensitive fields in full and summary profiles', async () => {
@@ -243,10 +293,38 @@ describe('GET /api/v1/exports/:resource — streaming CSV exports', () => {
     expect(fullCsv).toContain(`"'=HYPERLINK(""http://evil"")"`);
   });
 
-  it('enforces the configured row cap and sets X-Export-Truncated and X-Export-Limit headers', async () => {
+  it('enforces the configured row cap via maxRows + 1 and records accurate truncation in AuditLog', async () => {
     const app = buildApp({ maxRows: 5 });
     const { user: adminUser, token: adminToken } = await createAuthUser('admin');
 
+    // Exact cap (5 rows with maxRows: 5) -> truncated: false
+    await AuditLog.insertMany(
+      Array.from({ length: 5 }, (_, i) => ({
+        userId: adminUser._id,
+        action: 'create',
+        resource: 'room',
+        resourceId: `room-exact-${i}`,
+        timestamp: new Date(Date.now() - i * 1000),
+      })),
+    );
+
+    const exactRes = await app.request('/api/v1/exports/audit-logs?profile=summary&action=create', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(exactRes.status).toBe(200);
+    expect(exactRes.headers.get('x-export-row-count')).toBeNull();
+    expect(exactRes.headers.get('x-export-truncated')).toBeNull();
+    expect(exactRes.headers.get('x-export-limit')).toBe('5');
+    expect(parseCsvLines(await exactRes.text()).length).toBe(6);
+
+    const exactLog = await AuditLog.findOne({ action: 'export', resource: 'audit-logs' })
+      .sort({ timestamp: -1 })
+      .lean();
+    const exactDetails = exactLog?.details as Record<string, unknown> | undefined;
+    expect(exactDetails?.recordCount).toBe(5);
+    expect(exactDetails?.truncated).toBe(false);
+
+    // Over cap (12 rows with maxRows: 5) -> truncated: true for both summary and full profiles
     await AuditLog.insertMany(
       Array.from({ length: 12 }, (_, i) => ({
         userId: adminUser._id,
@@ -257,23 +335,61 @@ describe('GET /api/v1/exports/:resource — streaming CSV exports', () => {
       })),
     );
 
-    const res = await app.request('/api/v1/exports/audit-logs?profile=summary', {
+    const summaryRes = await app.request(
+      '/api/v1/exports/audit-logs?profile=summary&action=update',
+      { headers: { Authorization: `Bearer ${adminToken}` } },
+    );
+    expect(summaryRes.status).toBe(200);
+    expect(summaryRes.headers.get('x-export-limit')).toBe('5');
+    expect(parseCsvLines(await summaryRes.text()).length).toBe(6);
+
+    const summaryLog = await AuditLog.findOne({ action: 'export', resource: 'audit-logs' })
+      .sort({ timestamp: -1 })
+      .lean();
+    const summaryDetails = summaryLog?.details as Record<string, unknown> | undefined;
+    expect(summaryDetails?.recordCount).toBe(5);
+    expect(summaryDetails?.truncated).toBe(true);
+
+    const fullRes = await app.request('/api/v1/exports/audit-logs?profile=full&action=update', {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
+    expect(fullRes.status).toBe(200);
+    expect(parseCsvLines(await fullRes.text()).length).toBe(6);
 
-    expect(res.status).toBe(200);
-    expect(res.headers.get('x-export-row-count')).toBe('5');
-    expect(res.headers.get('x-export-truncated')).toBe('true');
-    expect(res.headers.get('x-export-limit')).toBe('5');
+    const fullLog = await AuditLog.findOne({ action: 'export', resource: 'audit-logs' })
+      .sort({ timestamp: -1 })
+      .lean();
+    const fullDetails = fullLog?.details as Record<string, unknown> | undefined;
+    expect(fullDetails?.recordCount).toBe(5);
+    expect(fullDetails?.truncated).toBe(true);
+  });
 
-    const lines = parseCsvLines(await res.text());
-    // 1 header + 5 capped rows
-    expect(lines.length).toBe(6);
+  it('handles empty datasets cleanly for both summary and full profiles', async () => {
+    const app = buildApp();
+    const { token: adminToken } = await createAuthUser('admin');
 
-    const exportLog = await AuditLog.findOne({ action: 'export', resource: 'audit-logs' }).lean();
-    expect(exportLog).toBeTruthy();
-    expect((exportLog?.details as Record<string, unknown>).recordCount).toBe(5);
-    expect((exportLog?.details as Record<string, unknown>).truncated).toBe(true);
+    const summaryRes = await app.request('/api/v1/exports/complaints?profile=summary', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(summaryRes.status).toBe(200);
+    expect(summaryRes.headers.get('x-export-row-count')).toBeNull();
+    const summaryLines = parseCsvLines(await summaryRes.text());
+    expect(summaryLines.length).toBe(1);
+    expect(summaryLines[0]).toContain('"ID","Title","Tenant"');
+
+    const fullRes = await app.request('/api/v1/exports/complaints?profile=full', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(fullRes.status).toBe(200);
+    expect(await fullRes.text()).toBe('');
+
+    const exportLogs = await AuditLog.find({ action: 'export', resource: 'complaints' }).lean();
+    expect(exportLogs.length).toBe(2);
+    for (const entry of exportLogs) {
+      const details = entry.details as Record<string, unknown> | undefined;
+      expect(details?.recordCount).toBe(0);
+      expect(details?.truncated).toBe(false);
+    }
   });
 
   it('closes the MongoDB cursor cleanly when the client aborts mid-stream', async () => {
@@ -307,7 +423,7 @@ describe('GET /api/v1/exports/:resource — streaming CSV exports', () => {
     const reader = res.body?.getReader();
     expect(reader).toBeDefined();
 
-    // Read first chunk (header / first row) then abort
+    // Read first chunk (header row written before cursor loop) then abort
     await reader!.read();
     abortController.abort();
     await reader!.cancel();
