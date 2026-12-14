@@ -16,6 +16,7 @@ import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
+import { parseDateRangeInTZ } from '../lib/dates.js';
 
 const enquiries = new Hono();
 
@@ -199,14 +200,8 @@ export function buildEnquiryFilter(c: Context): {
     filter.$or = [{ name: searchRegex }, { phone: searchRegex }, { email: searchRegex }];
   }
 
-  if (fromDate || toDate) {
-    const createdAtFilter: Record<string, unknown> = {};
-    if (fromDate) {
-      createdAtFilter['$gte'] = new Date(fromDate);
-    }
-    if (toDate) {
-      createdAtFilter['$lte'] = new Date(toDate);
-    }
+  const createdAtFilter = parseDateRangeInTZ(fromDate, toDate);
+  if (createdAtFilter) {
     filter.createdAt = createdAtFilter;
   }
 
