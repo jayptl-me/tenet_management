@@ -10,7 +10,7 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "lint": "echo 'types lint ok'",
+    "lint": "oxlint --deny-warnings src/",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist"
   },
