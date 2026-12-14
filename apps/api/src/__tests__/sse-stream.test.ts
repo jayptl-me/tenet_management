@@ -7,13 +7,16 @@
  * 4. Real-time event broadcasting via publishEvent().
  * 5. Clean disconnect and subscriber unregistration on abort signal (preventing memory leaks).
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Hono } from 'hono';
+import mongoose from 'mongoose';
+import type { SSEMessage } from '@pg/types';
 import { User } from '../models/user.js';
 import { signAccessToken } from '../lib/jwt.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
 import {
   publishEvent,
+  broadcastBatch,
   getClientCount,
   clearAll,
   createEventBus,
@@ -298,6 +301,177 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
       unsubscribe();
       await replicaB.stopFanout();
       expect(replicaB.getFanoutMode()).toBe('stopped');
+    }
+  });
+
+  it('broadcastBatch delivers every message locally, writes one SseEvent.insertMany batch, and handles empty/disconnected/chunked batches', async () => {
+    const insertManySpy = vi.spyOn(SseEvent, 'insertMany');
+    const createSpy = vi.spyOn(SseEvent, 'create');
+    const bus = createEventBus({ instanceId: 'batch-local-test' });
+    const received: SSEMessage[] = [];
+    const unsubscribe = bus.subscribe('local-client', (msg) => {
+      received.push(msg);
+    });
+
+    try {
+      // Empty batch performs zero deliveries and zero DB writes
+      bus.broadcastBatch([]);
+      broadcastBatch([]);
+      expect(received).toHaveLength(0);
+      expect(insertManySpy).not.toHaveBeenCalled();
+      expect(createSpy).not.toHaveBeenCalled();
+
+      // Normal batch delivers all messages locally and persists with one insertMany call
+      const ts = new Date().toISOString();
+      const batch: SSEMessage[] = [
+        { event: 'notification_created', data: { id: 'n1' }, timestamp: ts },
+        { event: 'notification_created', data: { id: 'n2' }, timestamp: ts },
+        { event: 'notification_created', data: { id: 'n3' }, timestamp: ts },
+      ];
+      bus.broadcastBatch(batch);
+
+      expect(received).toHaveLength(3);
+      expect(received.map((m) => (m.data as { id: string }).id)).toEqual(['n1', 'n2', 'n3']);
+      expect(insertManySpy).toHaveBeenCalledTimes(1);
+      expect(insertManySpy.mock.calls[0]?.[1]).toEqual({ ordered: false });
+      expect(createSpy).not.toHaveBeenCalled();
+
+      await vi.waitFor(async () => {
+        const persisted = await SseEvent.find({ sourceInstanceId: 'batch-local-test' }).lean();
+        expect(persisted).toHaveLength(3);
+      });
+
+      // Disconnected MongoDB skips insertMany while still delivering locally
+      insertManySpy.mockClear();
+      received.length = 0;
+      const readyStateSpy = vi.spyOn(mongoose.connection, 'readyState', 'get').mockReturnValue(0);
+      try {
+        bus.broadcastBatch([
+          { event: 'notification_created', data: { id: 'offline-1' }, timestamp: ts },
+        ]);
+      } finally {
+        readyStateSpy.mockRestore();
+      }
+      expect(received).toHaveLength(1);
+      const offlineData = received[0]?.data as { id?: string } | undefined;
+      expect(offlineData?.id).toBe('offline-1');
+      expect(insertManySpy).not.toHaveBeenCalled();
+
+      // Batches exceeding 500 messages are persisted in chunks of 500
+      insertManySpy.mockClear();
+      received.length = 0;
+      const largeBatch: SSEMessage[] = Array.from({ length: 501 }, (_, idx) => ({
+        event: 'notification_created',
+        data: { id: `bulk-${idx}` },
+        timestamp: ts,
+      }));
+      bus.broadcastBatch(largeBatch);
+      expect(received).toHaveLength(501);
+      expect(insertManySpy).toHaveBeenCalledTimes(2);
+      const firstChunk = insertManySpy.mock.calls[0]?.[0] as unknown[] | undefined;
+      const secondChunk = insertManySpy.mock.calls[1]?.[0] as unknown[] | undefined;
+      expect(firstChunk?.length).toBe(500);
+      expect(secondChunk?.length).toBe(1);
+    } finally {
+      unsubscribe();
+      insertManySpy.mockRestore();
+      createSpy.mockRestore();
+    }
+  });
+
+  it('fans out broadcastBatch across replicas in default/change-stream and polling modes without duplicating local events', async () => {
+    // 1. Default fanout mode (change stream on replica sets, polling fallback on standalone)
+    const replicaB = createEventBus({
+      instanceId: 'replica-b-batch-default',
+      pollIntervalMs: 40,
+    });
+    const replicaA = createEventBus({ instanceId: 'replica-a-batch-default' });
+    const defaultReceived: Array<{ event: string; id: string }> = [];
+    const unsubDefault = replicaB.subscribe('default-client', (msg) => {
+      defaultReceived.push({ event: msg.event, id: (msg.data as { id: string }).id });
+    });
+
+    try {
+      await replicaB.startFanout();
+      // Allow the MongoDB change stream cursor to attach before inserting remote events.
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const ts = new Date().toISOString();
+
+      replicaA.broadcastBatch([
+        { event: 'notification_created', data: { id: 'remote-cs-1' }, timestamp: ts },
+        { event: 'notification_created', data: { id: 'remote-cs-2' }, timestamp: ts },
+      ]);
+
+      await vi.waitFor(
+        () => {
+          expect(defaultReceived).toHaveLength(2);
+        },
+        { timeout: 3000 },
+      );
+      expect(defaultReceived.map((m) => m.id)).toEqual(['remote-cs-1', 'remote-cs-2']);
+
+      // Local batch on replicaB must be delivered once and not duplicated by fanout
+      replicaB.broadcastBatch([
+        { event: 'notification_created', data: { id: 'local-cs-1' }, timestamp: ts },
+        { event: 'notification_created', data: { id: 'local-cs-2' }, timestamp: ts },
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+
+      const localCsEvents = defaultReceived.filter((m) => m.id.startsWith('local-cs-'));
+      expect(localCsEvents.map((m) => m.id)).toEqual(['local-cs-1', 'local-cs-2']);
+    } finally {
+      unsubDefault();
+      await replicaB.stopFanout();
+    }
+
+    // 2. Forced cursor polling mode
+    const pollReplicaB = createEventBus({
+      instanceId: 'replica-b-batch-poll',
+      pollIntervalMs: 40,
+      forcePolling: true,
+    });
+    const pollReplicaA = createEventBus({ instanceId: 'replica-a-batch-poll' });
+    const pollReceived: Array<{ event: string; id: string }> = [];
+    const unsubPoll = pollReplicaB.subscribe('poll-client', (msg) => {
+      pollReceived.push({ event: msg.event, id: (msg.data as { id: string }).id });
+    });
+
+    try {
+      const mode = await pollReplicaB.startFanout();
+      expect(mode).toBe('polling');
+      const ts = new Date().toISOString();
+
+      pollReplicaA.broadcastBatch([
+        { event: 'notification_created', data: { id: 'remote-poll-1' }, timestamp: ts },
+        { event: 'notification_created', data: { id: 'remote-poll-2' }, timestamp: ts },
+        { event: 'notification_created', data: { id: 'remote-poll-3' }, timestamp: ts },
+      ]);
+
+      await vi.waitFor(
+        () => {
+          expect(pollReceived).toHaveLength(3);
+        },
+        { timeout: 3000 },
+      );
+      expect(pollReceived.map((m) => m.id)).toEqual([
+        'remote-poll-1',
+        'remote-poll-2',
+        'remote-poll-3',
+      ]);
+
+      // Local batch on pollReplicaB must be delivered once (not duplicated by poller)
+      pollReplicaB.broadcastBatch([
+        { event: 'notification_created', data: { id: 'local-poll-1' }, timestamp: ts },
+        { event: 'notification_created', data: { id: 'local-poll-2' }, timestamp: ts },
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+
+      const localPollEvents = pollReceived.filter((m) => m.id.startsWith('local-poll-'));
+      expect(localPollEvents.map((m) => m.id)).toEqual(['local-poll-1', 'local-poll-2']);
+    } finally {
+      unsubPoll();
+      await pollReplicaB.stopFanout();
+      expect(pollReplicaB.getFanoutMode()).toBe('stopped');
     }
   });
 });
