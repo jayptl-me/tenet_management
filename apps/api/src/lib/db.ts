@@ -84,6 +84,12 @@ const ARCHIVE_UNIQUE_INDEXES: ArchiveUniqueIndexSpec[] = [
     key: { label: 1 },
     name: 'active_floor_label_unique',
   },
+  {
+    modelPath: '../models/invoice.js',
+    modelExport: 'Invoice',
+    key: { tenantId: 1, month: 1 },
+    name: 'active_tenant_month_invoice_unique',
+  },
 ];
 
 function sameIndexKey(left: Record<string, unknown> = {}, right: Record<string, 1>): boolean {
