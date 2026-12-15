@@ -1,25 +1,34 @@
 import 'package:intl/intl.dart';
 
+import 'regional_data.dart';
+
 /// Regional configuration hydrated from public `GET /app-config`.
 /// Defaults to the India (`IN`) profile for backward compatibility.
 class RegionalProfile {
   const RegionalProfile({
-    this.preset = 'IN',
-    this.countryCode = 'IN',
-    this.locale = 'en-IN',
-    this.currency = 'INR',
-    this.callingCode = '+91',
-    this.phoneValidationMode = 'country',
-    this.postalCodeLabel = 'PIN Code',
-    this.postalCodePlaceholder = '560001',
-    this.allowedIdentityDocTypes = const [
-      'aadhaar',
-      'passport',
-      'voter_id',
-      'driving_license',
-    ],
-    this.defaultIdentityDocType = 'aadhaar',
+    this.preset = defaultRegionalPresetKey,
+    this.countryCode = defaultRegionalCountryCode,
+    this.locale = defaultRegionalLocale,
+    this.currency = defaultRegionalCurrency,
+    this.callingCode = defaultRegionalCallingCode,
+    this.phoneValidationMode = defaultRegionalPhoneValidationMode,
+    this.postalCodeLabel = defaultRegionalPostalCodeLabel,
+    this.postalCodePlaceholder = defaultRegionalPostalCodePlaceholder,
+    this.allowedIdentityDocTypes = defaultRegionalAllowedIdentityDocTypes,
+    this.defaultIdentityDocType = defaultRegionalIdentityDocType,
   });
+
+  RegionalProfile.fromPreset(RegionalPresetData data)
+      : preset = data.preset,
+        countryCode = data.countryCode,
+        locale = data.locale,
+        currency = data.currency,
+        callingCode = data.callingCode,
+        phoneValidationMode = data.phoneValidationMode,
+        postalCodeLabel = data.postalCodeLabel,
+        postalCodePlaceholder = data.postalCodePlaceholder,
+        allowedIdentityDocTypes = data.allowedIdentityDocTypes,
+        defaultIdentityDocType = data.defaultIdentityDocType;
 
   final String preset;
   final String countryCode;
@@ -37,100 +46,93 @@ class RegionalProfile {
   /// Active property regional profile, updated on `GET /app-config` bootstrap.
   static RegionalProfile active = defaultProfile;
 
-  static const Map<String, String> _currencySymbols = {
-    'INR': '₹',
-    'USD': r'$',
-    'GBP': '£',
-    'EUR': '€',
-    'AUD': r'A$',
-    'CAD': r'CA$',
-    'SGD': r'S$',
-    'AED': 'AED ',
-  };
-
-  static const Map<String, String> _identityDocLabels = {
-    'aadhaar': 'Masked Aadhaar Card',
-    'passport': 'Passport',
-    'voter_id': 'Voter ID (EPIC)',
-    'driving_license': 'Driving License',
-    'national_id': 'National ID Card',
-    'residence_permit': 'Residence Permit',
-    'state_id': 'State / Government ID',
-  };
-
   static String identityDocLabel(String docType) {
-    return _identityDocLabels[docType] ?? docType;
+    return identityDocLabels[docType] ?? docType.replaceAll('_', ' ');
   }
 
   String get intlLocale => locale.replaceAll('-', '_');
 
-  String get currencySymbol => _currencySymbols[currency.toUpperCase()] ?? '$currency ';
+  String get currencySymbol {
+    final code = currency.toUpperCase();
+    try {
+      return NumberFormat.simpleCurrency(
+        locale: intlLocale,
+        name: code,
+      ).currencySymbol;
+    } catch (_) {
+      try {
+        return NumberFormat.simpleCurrency(
+          locale: 'en_US',
+          name: code,
+        ).currencySymbol;
+      } catch (_) {
+        return code;
+      }
+    }
+  }
 
   String get phoneHint {
-    switch (countryCode.toUpperCase()) {
-      case 'IN':
-        return '+91 98765 43210';
-      case 'US':
-        return '+1 415 555 0199';
-      case 'GB':
-        return '+44 7700 900123';
-      default:
-        return '$callingCode 555 0100';
-    }
+    return regionalPhoneHints[countryCode.toUpperCase()] ??
+        '$callingCode $defaultPhoneHintSuffix';
   }
 
   String get phoneErrorMessage {
     if (phoneValidationMode == 'country' && countryCode.toUpperCase() == 'IN') {
-      return 'Enter a valid mobile number (e.g. +91 98765 43210)';
+      return 'Must be a valid Indian mobile number (+91 followed by 10 digits)';
     }
-    return 'Enter a valid phone number in international format (e.g. $phoneHint)';
+    return 'Must be a valid E.164 phone number (e.g. $callingCode followed by subscriber digits)';
   }
 
   factory RegionalProfile.fromJson(Map<String, dynamic>? json) {
     if (json == null || json.isEmpty) return defaultProfile;
+    final rawPreset = json['preset']?.toString().trim();
+    final basePreset = (rawPreset != null && regionalPresets.containsKey(rawPreset))
+        ? regionalPresets[rawPreset]!
+        : defaultRegionalPreset;
     final rawAllowed = json['allowedIdentityDocTypes'];
     final allowed = rawAllowed is List
         ? rawAllowed
             .map((e) => e.toString().trim())
             .where((e) => e.isNotEmpty)
             .toList()
-        : defaultProfile.allowedIdentityDocTypes;
+        : basePreset.allowedIdentityDocTypes;
     final safeAllowed =
-        allowed.isNotEmpty ? allowed : defaultProfile.allowedIdentityDocTypes;
+        allowed.isNotEmpty ? allowed : basePreset.allowedIdentityDocTypes;
     final rawDefaultDoc = json['defaultIdentityDocType']?.toString().trim();
     final safeDefaultDoc =
         rawDefaultDoc != null && safeAllowed.contains(rawDefaultDoc)
             ? rawDefaultDoc
             : safeAllowed.first;
+    final rawPhoneMode = json['phoneValidationMode']?.toString().trim();
+    final phoneMode = (rawPhoneMode == 'e164' || rawPhoneMode == 'country')
+        ? rawPhoneMode!
+        : basePreset.phoneValidationMode;
 
     return RegionalProfile(
-      preset: json['preset']?.toString().trim().isNotEmpty == true
-          ? json['preset'].toString().trim()
-          : defaultProfile.preset,
+      preset: rawPreset != null && rawPreset.isNotEmpty
+          ? rawPreset
+          : basePreset.preset,
       countryCode: json['countryCode']?.toString().trim().isNotEmpty == true
           ? json['countryCode'].toString().trim().toUpperCase()
-          : defaultProfile.countryCode,
+          : basePreset.countryCode,
       locale: json['locale']?.toString().trim().isNotEmpty == true
           ? json['locale'].toString().trim()
-          : defaultProfile.locale,
+          : basePreset.locale,
       currency: json['currency']?.toString().trim().isNotEmpty == true
           ? json['currency'].toString().trim().toUpperCase()
-          : defaultProfile.currency,
+          : basePreset.currency,
       callingCode: json['callingCode']?.toString().trim().isNotEmpty == true
           ? json['callingCode'].toString().trim()
-          : defaultProfile.callingCode,
-      phoneValidationMode:
-          json['phoneValidationMode']?.toString().trim() == 'e164'
-              ? 'e164'
-              : 'country',
+          : basePreset.callingCode,
+      phoneValidationMode: phoneMode,
       postalCodeLabel:
           json['postalCodeLabel']?.toString().trim().isNotEmpty == true
               ? json['postalCodeLabel'].toString().trim()
-              : defaultProfile.postalCodeLabel,
+              : basePreset.postalCodeLabel,
       postalCodePlaceholder:
           json['postalCodePlaceholder']?.toString().trim().isNotEmpty == true
               ? json['postalCodePlaceholder'].toString().trim()
-              : defaultProfile.postalCodePlaceholder,
+              : basePreset.postalCodePlaceholder,
       allowedIdentityDocTypes: safeAllowed,
       defaultIdentityDocType: safeDefaultDoc,
     );
@@ -158,12 +160,25 @@ class RegionalProfile {
   String normalizePhone(String input) {
     final trimmed = input.trim();
     if (trimmed.isEmpty) return '';
+
+    final ccDigits = callingCode.replaceAll(RegExp(r'\D'), '');
     final digits = trimmed.replaceAll(RegExp(r'\D'), '');
+    final upperCountry = countryCode.toUpperCase();
+
     if (trimmed.startsWith('+')) {
+      if (upperCountry == 'IN' &&
+          ccDigits == '91' &&
+          trimmed.startsWith('+91')) {
+        if (digits.length == 12) return '+$digits';
+        if (digits.length > 12) {
+          return '+91${digits.substring(digits.length - 10)}';
+        }
+      }
       return digits.isNotEmpty ? '+$digits' : trimmed;
     }
-    final codeDigits = callingCode.replaceAll(RegExp(r'\D'), '');
-    if (countryCode.toUpperCase() == 'IN') {
+
+    // India-specific local formats
+    if (upperCountry == 'IN' && ccDigits == '91') {
       if (digits.length == 10 && RegExp(r'^[6-9]').hasMatch(digits)) {
         return '+91$digits';
       }
@@ -177,29 +192,27 @@ class RegionalProfile {
           RegExp(r'^[6-9]').hasMatch(digits.substring(2))) {
         return '+$digits';
       }
-    }
-    if (countryCode.toUpperCase() == 'US') {
-      if (digits.length == 10) return '+1$digits';
-      if (digits.length == 11 && digits.startsWith('1')) return '+$digits';
-    }
-    if (countryCode.toUpperCase() == 'GB') {
-      if (digits.length == 11 && digits.startsWith('0')) {
-        return '+44${digits.substring(1)}';
+      if (digits.length == 13 && digits.startsWith('91')) {
+        return '+${digits.substring(0, 12)}';
       }
-      if (digits.length == 10 && digits.startsWith('7')) {
-        return '+44$digits';
-      }
-      if (digits.length == 12 && digits.startsWith('44')) return '+$digits';
+      return trimmed;
     }
-    if (codeDigits.isNotEmpty &&
-        digits.length >= 7 &&
-        digits.length <= 15 &&
-        !digits.startsWith(codeDigits)) {
-      return '+$codeDigits$digits';
-    }
-    if (digits.length >= 7 && digits.length <= 15) {
+
+    // Generic international local-number normalization
+    if (ccDigits.isNotEmpty &&
+        digits.startsWith(ccDigits) &&
+        digits.length >= ccDigits.length + 7) {
       return '+$digits';
     }
+    final withoutTrunkZero = digits.startsWith('0') && digits.length >= 9
+        ? digits.substring(1)
+        : digits;
+    if (ccDigits.isNotEmpty &&
+        withoutTrunkZero.length >= 7 &&
+        withoutTrunkZero.length <= 12) {
+      return '+$ccDigits$withoutTrunkZero';
+    }
+
     return trimmed;
   }
 
