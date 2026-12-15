@@ -92,6 +92,9 @@ async function seedPrivacyHouse() {
     moveInDate: new Date('2026-01-01'),
     monthlyRent: 8000,
     isActive: true,
+    // U3: this house's guardian reads assume the grandfathered
+    // (backfilled) dues=full state; new links default to hidden.
+    privacy: { guardianDuesSharing: 'full', guardianAttendanceSharing: 'full' },
   });
   const tenantB = await Tenant.create({
     userId: userB._id,
@@ -268,8 +271,10 @@ describe('privacy projection', () => {
       slotDate: '2099-01-04',
       slotTime: '09:00',
     });
+    // U4 G9: authGuard now requires a real active user record — borrow a
+    // seeded user's id (the role claim stays the fabricated 'auditor').
     const unknownToken = await tokenFor(
-      { _id: '507f1f77bcf86cd799439099', email: 'unknown@example.com' },
+      { _id: h.userA._id, email: 'unknown@example.com' },
       'auditor',
     );
 
@@ -451,8 +456,9 @@ describe('privacy projection', () => {
             `${caller.label} ${route.name}: expected ${route.successStatus}, got ${res.status}`,
           );
         }
-        const refusalStatuses =
-          caller.label === 'guardian of A' || caller.label === 'unknown role' ? [403] : [403, 404];
+        // U4 G4: id-loaded routes now answer 404 to non-entitled callers
+        // (guardian/unknown included); role-gated routes still answer 403.
+        const refusalStatuses = [403, 404];
         if (!isAllowed && !refusalStatuses.includes(res.status)) {
           failures.push(
             `${caller.label} ${route.name}: expected refusal ${refusalStatuses.join('/')}, got ${res.status}`,
