@@ -21,7 +21,12 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { comboboxKeyAction } from './SearchableSelect';
+import {
+  buildFallbackEndpoint,
+  buildSearchEndpoint,
+  comboboxKeyAction,
+  stripEndpointQuery,
+} from './SearchableSelect';
 
 const COMPONENT = readFileSync(join(__dirname, 'SearchableSelect.tsx'), 'utf8');
 const CSS = readFileSync(join(__dirname, '../../app/globals.css'), 'utf8');
@@ -150,5 +155,56 @@ describe('the keyboard model is wired to the control', () => {
     );
     expect(noClose).not.toBe(COMPONENT);
     expect(missingWiring(noClose)).toEqual(['escapeCloses', 'escapeRefocuses']);
+  });
+});
+
+describe('SearchableSelect URL construction and query-string safety', () => {
+  it('strips query parameters and leading slashes from endpoints', () => {
+    expect(stripEndpointQuery('tenants?isActive=true')).toBe('tenants');
+    expect(stripEndpointQuery('/rooms?isActive=true&floorId=123')).toBe('rooms');
+    expect(stripEndpointQuery('floors')).toBe('floors');
+    expect(stripEndpointQuery('   ')).toBe('');
+  });
+
+  it('appends search safely alongside existing query parameters', () => {
+    expect(buildSearchEndpoint('tenants?isActive=true', 'Aarav')).toBe(
+      'tenants?isActive=true&search=Aarav',
+    );
+    expect(buildSearchEndpoint('tenants?isActive=true', '  204  ')).toBe(
+      'tenants?isActive=true&search=204',
+    );
+    expect(buildSearchEndpoint('tenants?isActive=true', '   ')).toBe('tenants?isActive=true');
+    expect(buildSearchEndpoint('tenants', 'Room 101')).toBe('tenants?search=Room+101');
+  });
+
+  it('adds compact=true to rooms endpoints unless already specified', () => {
+    expect(buildSearchEndpoint('rooms?isActive=true', '')).toBe('rooms?isActive=true&compact=true');
+    expect(buildSearchEndpoint('rooms?isActive=true', '204')).toBe(
+      'rooms?isActive=true&search=204&compact=true',
+    );
+    expect(buildSearchEndpoint('rooms?compact=false', '204')).toBe(
+      'rooms?compact=false&search=204',
+    );
+  });
+
+  it('builds query-stripped fallback paths for _id and userId pickers', () => {
+    expect(buildFallbackEndpoint('rooms?isActive=true', '507f1f77bcf86cd799439011', '_id')).toBe(
+      'rooms/507f1f77bcf86cd799439011',
+    );
+    expect(buildFallbackEndpoint('tenants?isActive=true', '507f1f77bcf86cd799439012', '_id')).toBe(
+      'tenants/507f1f77bcf86cd799439012',
+    );
+    expect(
+      buildFallbackEndpoint('tenants?isActive=true', '507f1f77bcf86cd799439013', 'userId'),
+    ).toBe('tenants?userIds=507f1f77bcf86cd799439013&limit=1');
+    expect(buildFallbackEndpoint('rooms?isActive=true', '', '_id')).toBe('');
+  });
+
+  it('wires 250ms debounce, AbortController cancellation, and meta.total truncation footer', () => {
+    expect(COMPONENT).toContain('new AbortController()');
+    expect(COMPONENT).toContain('controller.abort()');
+    expect(COMPONENT).toContain('signal: controller.signal');
+    expect(COMPONENT).toContain('250');
+    expect(COMPONENT).toContain('totalCount !== null && totalCount > filtered.length');
   });
 });

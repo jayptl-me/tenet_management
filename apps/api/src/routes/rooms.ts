@@ -15,6 +15,7 @@ import { logger } from '../lib/logger.js';
 import {
   parsePagination,
   parseId,
+  parseIdList,
   notFound,
   badRequest,
   conflict,
@@ -307,21 +308,40 @@ function wentOutOfService(before: unknown, after: unknown): boolean {
 
 const router = new Hono();
 
-export function buildRoomFilter(c: Context): {
+export async function buildRoomFilter(c: Context): Promise<{
   filter: Record<string, unknown>;
   empty?: boolean;
-} {
+}> {
   const floorId = c.req.query('floorId');
   const sharingType = c.req.query('sharingType');
   const isActive = c.req.query('isActive');
   const roomNumber = c.req.query('roomNumber');
+  const searchRegex = buildSearchRegex(c.req.query('search'));
+  const idsList = parseIdList(c.req.query('ids'));
 
   const filter: Record<string, unknown> = { archivedAt: null };
+  if (idsList.provided) {
+    if (idsList.ids.length === 0) {
+      return { filter, empty: true };
+    }
+    filter._id = { $in: idsList.ids };
+  }
   if (floorId) filter.floorId = floorId;
   if (sharingType) filter.sharingType = Number(sharingType);
   if (isActive !== undefined) filter.isActive = isActive === 'true';
   const roomNumberRegex = buildSearchRegex(roomNumber);
   if (roomNumberRegex) filter.roomNumber = roomNumberRegex;
+
+  if (searchRegex) {
+    const matchingFloors = await Floor.find(safeFilter({ label: searchRegex, archivedAt: null }))
+      .select('_id')
+      .lean();
+    const orClauses: Record<string, unknown>[] = [{ roomNumber: searchRegex }];
+    if (matchingFloors.length > 0) {
+      orClauses.push({ floorId: { $in: matchingFloors.map((f) => f._id) } });
+    }
+    filter.$or = orClauses;
+  }
 
   return { filter };
 }
@@ -329,11 +349,38 @@ export function buildRoomFilter(c: Context): {
 // GET / — paginated list with filters
 router.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
-  const { filter } = buildRoomFilter(c);
+  const { filter, empty } = await buildRoomFilter(c);
+  const compact = c.req.query('compact') === 'true';
   const includeOccupantCounts = (c.req.query('include') ?? '')
     .split(',')
     .map((part) => part.trim())
     .includes('occupantCounts');
+
+  if (empty) {
+    return c.json({
+      success: true,
+      data: [],
+      meta: {
+        total: 0,
+        page,
+        limit,
+        totalPages: 0,
+        ...(compact
+          ? {}
+          : {
+              stats: {
+                totalRooms: 0,
+                activeRooms: 0,
+                totalBeds: 0,
+                occupiedBeds: 0,
+                vacantBeds: 0,
+                occupancyPct: 0,
+                potentialRent: 0,
+              },
+            }),
+      },
+    });
+  }
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const orderParam = c.req.query('order') ?? 'desc';
@@ -346,49 +393,88 @@ router.get('/', authGuard, adminOnly, async (c) => {
   const [data, total, statsRows] = await Promise.all([
     Room.find(filter).sort(sort).skip(skip).limit(limit).populate('floor').lean(),
     Room.countDocuments(filter as Record<string, unknown>),
-    // Aggregate over the FULL filtered set (not just this page) so the UI's
-    // KPI strip reflects every matching room regardless of pagination.
-    Room.aggregate([
-      { $match: filter as Record<string, unknown> },
-      {
-        $project: {
-          isActive: 1,
-          monthlyRent: 1,
-          bedCount: { $size: { $ifNull: ['$beds', []] } },
-          occupiedBeds: {
-            $size: {
-              $filter: {
-                input: { $ifNull: ['$beds', []] },
-                cond: { $eq: ['$$this.isOccupied', true] },
+    compact
+      ? Promise.resolve([])
+      : // Aggregate over the FULL filtered set (not just this page) so the UI's
+        // KPI strip reflects every matching room regardless of pagination.
+        Room.aggregate([
+          { $match: filter as Record<string, unknown> },
+          {
+            $project: {
+              isActive: 1,
+              monthlyRent: 1,
+              bedCount: { $size: { $ifNull: ['$beds', []] } },
+              occupiedBeds: {
+                $size: {
+                  $filter: {
+                    input: { $ifNull: ['$beds', []] },
+                    cond: { $eq: ['$$this.isOccupied', true] },
+                  },
+                },
               },
             },
           },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalRooms: { $sum: 1 },
-          activeRooms: { $sum: { $cond: [{ $eq: ['$isActive', true] }, 1, 0] } },
-          totalBeds: {
-            $sum: { $cond: [{ $eq: ['$isActive', true] }, '$bedCount', 0] },
-          },
-          occupiedBeds: {
-            $sum: { $cond: [{ $eq: ['$isActive', true] }, '$occupiedBeds', 0] },
-          },
-          potentialRent: {
-            $sum: {
-              $cond: [
-                { $eq: ['$isActive', true] },
-                { $multiply: ['$monthlyRent', '$bedCount'] },
-                0,
-              ],
+          {
+            $group: {
+              _id: null,
+              totalRooms: { $sum: 1 },
+              activeRooms: { $sum: { $cond: [{ $eq: ['$isActive', true] }, 1, 0] } },
+              totalBeds: {
+                $sum: { $cond: [{ $eq: ['$isActive', true] }, '$bedCount', 0] },
+              },
+              occupiedBeds: {
+                $sum: { $cond: [{ $eq: ['$isActive', true] }, '$occupiedBeds', 0] },
+              },
+              potentialRent: {
+                $sum: {
+                  $cond: [
+                    { $eq: ['$isActive', true] },
+                    { $multiply: ['$monthlyRent', '$bedCount'] },
+                    0,
+                  ],
+                },
+              },
             },
           },
-        },
-      },
-    ]),
+        ]),
   ]);
+
+  let occupantCountMap: Map<string, number> | null = null;
+  if (includeOccupantCounts) {
+    occupantCountMap = new Map<string, number>();
+    const roomObjIds = (data as unknown as Array<{ _id?: unknown }>)
+      .map((r) => String(r._id ?? ''))
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+    if (roomObjIds.length > 0) {
+      const occupantRows = (await Tenant.aggregate([
+        {
+          $match: {
+            roomId: { $in: roomObjIds },
+            isActive: true,
+            archivedAt: null,
+          },
+        },
+        { $group: { _id: '$roomId', count: { $sum: 1 } } },
+      ])) as Array<{ _id: unknown; count?: number }>;
+      for (const row of occupantRows) {
+        occupantCountMap.set(String(row._id), row.count ?? 0);
+      }
+    }
+  }
+
+  if (compact) {
+    const rows = (data as unknown as Array<Record<string, unknown>>).map((room) =>
+      occupantCountMap
+        ? { ...room, activeOccupantCount: occupantCountMap.get(String(room._id)) ?? 0 }
+        : room,
+    );
+    return c.json({
+      success: true,
+      data: rows,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    });
+  }
 
   const s = (statsRows[0] ?? {}) as Partial<{
     totalRooms: number;
@@ -435,29 +521,6 @@ router.get('/', authGuard, adminOnly, async (c) => {
       const name =
         doc?.userId && typeof doc.userId === 'object' ? (doc.userId.name ?? 'Unknown') : 'Unknown';
       tenantNameMap.set(String(doc._id), name);
-    }
-  }
-  let occupantCountMap: Map<string, number> | null = null;
-  if (includeOccupantCounts) {
-    occupantCountMap = new Map<string, number>();
-    const roomObjIds = (data as unknown as Array<{ _id?: unknown }>)
-      .map((r) => String(r._id ?? ''))
-      .filter((id) => mongoose.Types.ObjectId.isValid(id))
-      .map((id) => new mongoose.Types.ObjectId(id));
-    if (roomObjIds.length > 0) {
-      const occupantRows = (await Tenant.aggregate([
-        {
-          $match: {
-            roomId: { $in: roomObjIds },
-            isActive: true,
-            archivedAt: null,
-          },
-        },
-        { $group: { _id: '$roomId', count: { $sum: 1 } } },
-      ])) as Array<{ _id: unknown; count?: number }>;
-      for (const row of occupantRows) {
-        occupantCountMap.set(String(row._id), row.count ?? 0);
-      }
     }
   }
 

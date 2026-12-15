@@ -60,34 +60,53 @@ async function resolveTargetNames(data: NoticeDetail): Promise<Record<string, st
         if (ids.includes(f._id)) names[f._id] = floorLabel(f);
       }
     } else if (data.targetType === 'room') {
-      const res = await api.get('rooms?limit=100').json<{
-        success: boolean;
-        data: Array<{
-          _id: string;
-          roomNumber?: string;
-          sharingType?: number;
-          monthlyRent?: number;
-        }>;
-      }>();
-      for (const r of res.data ?? []) {
-        if (ids.includes(r._id)) names[r._id] = roomLabel(r);
+      for (let i = 0; i < ids.length; i += 100) {
+        const chunk = ids.slice(i, i + 100);
+        const params = new URLSearchParams({
+          ids: chunk.join(','),
+          limit: '100',
+          compact: 'true',
+        });
+        const res = await api.get(`rooms?${params.toString()}`).json<{
+          success: boolean;
+          data: Array<{
+            _id: string;
+            roomNumber?: string;
+            sharingType?: number;
+            monthlyRent?: number;
+          }>;
+        }>();
+        for (const r of res.data ?? []) {
+          if (ids.includes(r._id)) names[r._id] = roomLabel(r);
+        }
       }
     } else if (data.targetType === 'individual') {
-      // Individual targets are user IDs; resolve via tenant user links.
-      const res = await api.get('tenants?limit=100').json<{
-        success: boolean;
-        data: Array<{
-          _id: string;
-          user?: { _id?: string; name?: string };
-          userId?: { _id?: string; name?: string } | string;
-          room?: { roomNumber?: string };
-        }>;
-      }>();
-      for (const t of res.data ?? []) {
-        const userDoc = t.user ?? (typeof t.userId === 'object' ? t.userId : undefined);
-        const userDocId = userDoc?._id ? String(userDoc._id) : '';
-        if (userDocId && ids.includes(userDocId)) {
-          names[userDocId] = tenantLabel(t as Parameters<typeof tenantLabel>[0]);
+      // Individual targets are user IDs; resolve in bounded batches via ?userIds=.
+      for (let i = 0; i < ids.length; i += 100) {
+        const chunk = ids.slice(i, i + 100);
+        const params = new URLSearchParams({
+          userIds: chunk.join(','),
+          limit: '100',
+        });
+        const res = await api.get(`tenants?${params.toString()}`).json<{
+          success: boolean;
+          data: Array<{
+            _id: string;
+            user?: { _id?: string; name?: string };
+            userId?: { _id?: string; name?: string } | string;
+            room?: { roomNumber?: string };
+          }>;
+        }>();
+        for (const t of res.data ?? []) {
+          const userDoc = t.user ?? (typeof t.userId === 'object' ? t.userId : undefined);
+          const userDocId = userDoc?._id
+            ? String(userDoc._id)
+            : typeof t.userId === 'string'
+              ? t.userId
+              : '';
+          if (userDocId && ids.includes(userDocId)) {
+            names[userDocId] = tenantLabel(t as Parameters<typeof tenantLabel>[0]);
+          }
         }
       }
     }
