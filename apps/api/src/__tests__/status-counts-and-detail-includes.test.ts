@@ -773,7 +773,7 @@ describe('Detail opt-in includes (invoices/:id?include=dues & tenants/:id?includ
       `/api/v1/invoices/${String(invoice._id)}?include=dues`,
       otherToken,
     );
-    expect(forbidden.status).toBe(403);
+    expect(forbidden.status).toBe(404);
 
     const without = await req('GET', `/api/v1/invoices/${String(invoice._id)}`, adminToken);
     expect(without.status).toBe(200);
@@ -867,7 +867,7 @@ describe('Detail opt-in includes (invoices/:id?include=dues & tenants/:id?includ
       `/api/v1/tenants/${String(tenant._id)}?include=summary`,
       otherToken,
     );
-    expect(forbidden.status).toBe(403);
+    expect(forbidden.status).toBe(404);
 
     const without = await req('GET', `/api/v1/tenants/${String(tenant._id)}`, adminToken);
     expect(without.status).toBe(200);

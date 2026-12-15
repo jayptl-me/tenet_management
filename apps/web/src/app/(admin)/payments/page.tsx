@@ -83,6 +83,7 @@ interface PaymentMonthSummary {
   collected: number;
   expected: number;
   pending: number;
+  unknownInvoices?: number;
 }
 
 const METHOD_FILTERS = [
@@ -712,10 +713,22 @@ function PaymentsContent() {
             label: `Pending · ${formatMonthLabel(summary?.month ?? summaryMonth)}`,
             value: fmtMoney(summary?.pending ?? 0),
             hint:
-              summary && summary.expected > 0
-                ? `${Math.max(0, Math.round((1 - summary.collected / summary.expected) * 100))}% uncollected`
+              summary && (summary.expected > 0 || (summary.unknownInvoices ?? 0) > 0)
+                ? [
+                    summary.expected > 0
+                      ? `${Math.max(0, Math.round((1 - summary.collected / summary.expected) * 100))}% uncollected`
+                      : undefined,
+                    (summary.unknownInvoices ?? 0) > 0
+                      ? `${summary.unknownInvoices} invoice(s) with no reported total`
+                      : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
                 : undefined,
-            tone: (summary?.pending ?? 0) > 0 ? 'warning' : 'success',
+            tone:
+              (summary?.pending ?? 0) > 0 || (summary?.unknownInvoices ?? 0) > 0
+                ? 'warning'
+                : 'success',
           },
           {
             label: 'Awaiting Verification',
