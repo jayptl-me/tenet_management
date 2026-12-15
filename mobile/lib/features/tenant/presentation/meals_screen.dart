@@ -265,7 +265,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                   final dayName = isToday ? 'Today' : DateFormat('E').format(d);
                   final dayNumber = DateFormat('d').format(d);
                   final fg = isSelected
-                      ? Colors.white
+                      ? AppTheme.onBrand
                       : Theme.of(context).colorScheme.onSurface;
                   return Material(
                     color: isSelected
@@ -311,7 +311,7 @@ class _TenantMealsScreenState extends ConsumerState<TenantMealsScreen> {
                               maxLines: 1,
                               style: TextStyle(
                                 color: isSelected
-                                    ? Colors.white.withValues(alpha: 0.86)
+                                    ? fg.withValues(alpha: 0.86)
                                     : Theme.of(context)
                                         .colorScheme
                                         .onSurfaceVariant,

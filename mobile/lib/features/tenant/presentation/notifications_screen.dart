@@ -344,10 +344,11 @@ class _TenantNotificationsScreenState
                                     color: AppTheme.danger,
                                     borderRadius: BorderRadius.circular(4),
                                   ),
-                                  child: const Text(
+                                  child: Text(
                                     'ALERT',
                                     style: TextStyle(
-                                      color: Colors.white,
+                                      color:
+                                          Theme.of(context).colorScheme.onError,
                                       fontSize: 9,
                                       fontWeight: FontWeight.bold,
                                     ),
