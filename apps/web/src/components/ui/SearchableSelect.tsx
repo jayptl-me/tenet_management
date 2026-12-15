@@ -25,7 +25,7 @@ interface SearchableSelectProps<T extends Record<string, unknown> = Record<strin
   endpoint?: string;
   options?: SearchableOption[];
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, label?: string) => void;
   error?: string;
   helperText?: string;
   placeholder?: string;
@@ -309,8 +309,8 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
   }, [isOpen, isClosing]);
 
   const handleSelect = useCallback(
-    (val: string) => {
-      onChange(val);
+    (val: string, lbl?: string) => {
+      onChange(val, lbl);
       setIsClosing(true);
       setSearch('');
       setActiveIndex(-1);
@@ -319,7 +319,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
   );
 
   const handleClear = useCallback(() => {
-    onChange('');
+    onChange('', '');
     setSearch('');
     setActiveIndex(-1);
   }, [onChange]);
@@ -349,7 +349,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
         return;
       }
       const option = filtered[action.index];
-      if (option) handleSelect(option.value);
+      if (option) handleSelect(option.value, option.label);
     },
     [activeIndex, closePanel, filtered, handleSelect, isClosing, isOpen],
   );
@@ -489,7 +489,7 @@ export function SearchableSelect<T extends Record<string, unknown> = Record<stri
                     role="option"
                     tabIndex={-1}
                     aria-selected={opt.value === value}
-                    onClick={() => handleSelect(opt.value)}
+                    onClick={() => handleSelect(opt.value, opt.label)}
                     className={clsx(
                       'flex w-full flex-col gap-0.5 px-3 py-2.5 text-left text-sm transition-colors duration-(--duration-hover) ease-(--ease-out-soft)',
                       opt.value === value

@@ -11,6 +11,7 @@ import { logger } from '../lib/logger.js';
 import { redactTenantPhoto } from '../lib/tenant-documents.js';
 import { getInvoiceSettlements } from '../services/payment-status.service.js';
 import { serializeNotification } from '../services/notification.service.js';
+import { resolveTargetsBatch } from '../lib/targetResolver.js';
 import type { INotificationDocument } from '../models/notification.js';
 
 import { Tenant } from '../models/tenant.js';
@@ -686,15 +687,41 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     buildFilter: (c) => buildNoticeFilter(c),
     sort: { pinned: -1, createdAt: -1 },
     populate: [{ path: 'author', select: 'name email' }],
+    enrichBatch: async (rows) => {
+      const resolvedByRow = await resolveTargetsBatch(
+        rows.map((n) => ({
+          targetType: typeof n.targetType === 'string' ? n.targetType : undefined,
+          targetIds: Array.isArray(n.targetIds)
+            ? (n.targetIds as unknown[]).map(String)
+            : undefined,
+        })),
+      );
+      return rows.map((n, index) => ({
+        ...n,
+        resolvedTargets: resolvedByRow[index] ?? [],
+      }));
+    },
     summaryHeaders: ['Title', 'Content', 'Audience', 'Targets', 'Pinned', 'Created Date'],
-    summaryRow: (n) => [
-      n.title ?? '',
-      n.content ?? '',
-      n.targetType ?? 'all',
-      Array.isArray(n.targetIds) ? (n.targetIds as unknown[]).map(String).join('; ') : '',
-      n.pinned ? 'Pinned' : 'Normal',
-      n.createdAt ? isoDateOnly(n.createdAt) : '—',
-    ],
+    summaryRow: (n) => {
+      const resolvedTargets = Array.isArray(n.resolvedTargets)
+        ? (n.resolvedTargets as Array<{ label?: string }>)
+        : [];
+      const targetsText =
+        (n.targetType ?? 'all') === 'all'
+          ? 'All tenants'
+          : resolvedTargets
+              .map((t) => t.label ?? '')
+              .filter(Boolean)
+              .join(', ');
+      return [
+        n.title ?? '',
+        n.content ?? '',
+        n.targetType ?? 'all',
+        targetsText,
+        n.pinned ? 'Pinned' : 'Normal',
+        n.createdAt ? isoDateOnly(n.createdAt) : '—',
+      ];
+    },
     filenamePrefix: 'notices',
   },
 

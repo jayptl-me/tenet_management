@@ -1,7 +1,7 @@
 'use client';
 
+import { useRef, useState, useEffect, Suspense } from 'react';
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Megaphone } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -25,8 +25,9 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from '@/components/ui/Toast';
+import type { IResolvedTarget } from '@pg/types';
 
 interface NoticeRow {
   _id: string;
@@ -35,6 +36,7 @@ interface NoticeRow {
   pinned?: boolean;
   targetType?: string;
   targetIds?: string[];
+  resolvedTargets?: IResolvedTarget[];
   createdAt: string;
 }
 
@@ -46,18 +48,51 @@ interface NoticesListBody {
   meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
-export default function NoticesPage() {
+function NoticesContent() {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+
+  const searchParam = searchParams.get('search') ?? '';
+  const targetTypeParam = searchParams.get('targetType') ?? '';
+
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
-  const [targetFilter, setTargetFilter] = useState('');
-  const [search, setSearch] = useState('');
+  const [targetFilter, setTargetFilter] = useState(targetTypeParam);
+  const [search, setSearch] = useState(searchParam);
+  const [prevSearchParam, setPrevSearchParam] = useState(searchParam);
+  const [prevTargetTypeParam, setPrevTargetTypeParam] = useState(targetTypeParam);
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<NoticeRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const exportAbortRef = useRef<AbortController | null>(null);
+
+  // Follow browser back/forward query parameter changes during render.
+  if (prevSearchParam !== searchParam) {
+    setPrevSearchParam(searchParam);
+    setSearch(searchParam);
+    setPage(1);
+  }
+  if (prevTargetTypeParam !== targetTypeParam) {
+    setPrevTargetTypeParam(targetTypeParam);
+    setTargetFilter(targetTypeParam);
+    setPage(1);
+  }
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (search.trim()) next.set('search', search.trim());
+    if (targetFilter) next.set('targetType', targetFilter);
+    const nextQuery = next.toString();
+    const current = new URLSearchParams();
+    if (searchParam.trim()) current.set('search', searchParam.trim());
+    if (targetTypeParam) current.set('targetType', targetTypeParam);
+    if (nextQuery !== current.toString()) {
+      router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
+    }
+  }, [search, targetFilter, searchParam, targetTypeParam, pathname, router]);
 
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -322,5 +357,19 @@ export default function NoticesPage() {
         onCancel={() => setDeleteTarget(null)}
       />
     </div>
+  );
+}
+
+export default function NoticesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-[length:var(--bw-strong)] border-(--border-color) border-t-(--color-brand-500)" />
+        </div>
+      }
+    >
+      <NoticesContent />
+    </Suspense>
   );
 }
