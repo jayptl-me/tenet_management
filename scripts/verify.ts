@@ -140,6 +140,16 @@ export const VERIFY_GATES: readonly VerifyGate[] = [
     gradePatterns: ['bun run check:regex-escape'],
   },
   {
+    id: 'check-populate-projections',
+    label: 'API populate projection audit',
+    group: 'audits',
+    modes: ['fast', 'ci', 'all'],
+    command: ['bun', 'run', 'check:populate-projections'],
+    gradeKey: 'POPULATE_PROJECTIONS',
+    ciPatterns: ['bun run check:populate-projections'],
+    gradePatterns: ['bun run check:populate-projections'],
+  },
+  {
     id: 'check-contracts',
     label: 'Module contracts audit',
     group: 'audits',

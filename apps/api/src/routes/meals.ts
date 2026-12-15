@@ -17,6 +17,7 @@ import { Tenant } from '../models/tenant.js';
 import { User } from '../models/user.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { tenantSummaryPopulate } from '../lib/projections.js';
 import { todayInTZ } from '../lib/dates.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
@@ -419,17 +420,14 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
-      .populate({
-        path: 'tenant',
-        populate: [
-          { path: 'user', select: 'name email phone' },
-          {
-            path: 'room',
-            select: 'roomNumber floorId',
-            populate: { path: 'floor', select: 'label floorNumber' },
-          },
-        ],
-      })
+      .populate(
+        tenantSummaryPopulate({
+          path: 'tenant',
+          userPath: 'user',
+          roomPath: 'room',
+          floorPath: 'floor',
+        }),
+      )
       .lean(),
     MealFeedback.countDocuments(filter),
   ]);
@@ -452,17 +450,7 @@ meals.get('/:id', authGuard, adminOnly, async (c) => {
   if (!id) return badRequest(c, 'Invalid meal feedback ID');
 
   const feedback = await MealFeedback.findById(id)
-    .populate({
-      path: 'tenantId',
-      populate: [
-        { path: 'userId', select: 'name email phone' },
-        {
-          path: 'roomId',
-          select: 'roomNumber floorId',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      ],
-    })
+    .populate(tenantSummaryPopulate({ floorPath: 'floor' }))
     .lean();
 
   if (!feedback) return notFound(c, 'Meal feedback');

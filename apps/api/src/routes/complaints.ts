@@ -17,6 +17,7 @@ import { Room } from '../models/room.js';
 import { Tenant } from '../models/tenant.js';
 import { User } from '../models/user.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { roomSummaryPopulate, tenantSummaryPopulate } from '../lib/projections.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { publishEvent } from '../lib/eventBus.js';
 import { createNotification } from '../services/notification.service.js';
@@ -53,20 +54,8 @@ const createComplaintSchema = z.strictObject({
 
 /** Shared host-tenancy populate: tenant identity + room/bed/floor chain. */
 export const complaintStayPopulate = [
-  { path: 'tenant', populate: { path: 'userId', select: 'name email phone' } },
-  {
-    path: 'tenant',
-    populate: {
-      path: 'roomId',
-      select: 'roomNumber floor',
-      populate: { path: 'floor', select: 'label floorNumber' },
-    },
-  },
-  {
-    path: 'room',
-    select: 'roomNumber floor',
-    populate: { path: 'floor', select: 'label floorNumber' },
-  },
+  tenantSummaryPopulate({ path: 'tenant', floorPath: 'floor' }),
+  roomSummaryPopulate({ path: 'room', floorPath: 'floor' }),
 ];
 
 function floorOf(room: Record<string, unknown> | undefined) {

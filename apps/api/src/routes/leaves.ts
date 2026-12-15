@@ -21,6 +21,7 @@ import { requireFeature, requireGuardianPortal } from '../middleware/featureFlag
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanDate } from '../lib/presentation.js';
+import { tenantSummaryPopulate } from '../lib/projections.js';
 import { guardianLeaveLevel } from '../lib/guardian-sharing.js';
 
 /** Inclusive YYYY-MM-DD range as calendar strings (no timezone shift). */
@@ -152,20 +153,7 @@ export function mapLeave(doc: Record<string, unknown>) {
 }
 
 // Shared host-tenancy populate for list, detail, and decision refetches.
-export const leaveTenantPopulate = [
-  {
-    path: 'tenantId',
-    populate: { path: 'userId', select: 'name email phone' },
-  },
-  {
-    path: 'tenantId',
-    populate: {
-      path: 'roomId',
-      select: 'roomNumber floor',
-      populate: { path: 'floor', select: 'label floorNumber' },
-    },
-  },
-];
+export const leaveTenantPopulate = [tenantSummaryPopulate({ floorPath: 'floor' })];
 
 // ── Helper: notify the resident of a leave decision ─────
 // The resident has no other way to learn the outcome: the API returns

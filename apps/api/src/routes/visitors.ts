@@ -16,6 +16,7 @@ import { Tenant } from '../models/tenant.js';
 import mongoose from 'mongoose';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { tenantSummaryPopulate } from '../lib/projections.js';
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType } from '@pg/types';
@@ -188,21 +189,12 @@ visitors.post('/', authGuard, zValidator('json', createVisitorSchema), async (c)
 // Populates host tenant identity + room/bed/floor context so admin list, CSV
 // export, and detail views render the full tenant -> room -> bed -> tenant
 // chain without per-row fetches. bedId rides on the tenant document itself.
-export const visitorTenantPopulate = {
+export const visitorTenantPopulate = tenantSummaryPopulate({
   path: 'tenant',
-  // A tenant document carries the identity-document and photo fields, so a
-  // populate without a projection put every visitor row's host KYC handle in the
-  // response. Only the context the list and CSV need is selected.
-  select: 'bedId moveInDate isActive userId roomId',
-  populate: [
-    { path: 'user', select: 'name email phone' },
-    {
-      path: 'room',
-      select: 'roomNumber floor',
-      populate: { path: 'floor', select: 'label floorNumber' },
-    },
-  ],
-};
+  userPath: 'user',
+  roomPath: 'room',
+  floorPath: 'floor',
+});
 
 export function buildVisitorFilter(c: Context): {
   filter: Record<string, unknown>;
@@ -280,17 +272,7 @@ visitors.get('/:id', authGuard, async (c) => {
   if (!id) return badRequest(c, 'Invalid visitor ID');
 
   const visitor = await Visitor.findById(id)
-    .populate({
-      path: 'tenant',
-      populate: [
-        { path: 'user', select: 'name email phone' },
-        {
-          path: 'room',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      ],
-    })
+    .populate(visitorTenantPopulate)
     .populate('approvedBy', 'name')
     .lean();
 

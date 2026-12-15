@@ -27,6 +27,7 @@ import { User } from '../models/user.js';
 import { Room } from '../models/room.js';
 import { ElectricityBill } from '../models/electricityBill.js';
 import { AppConfig } from '../models/appConfig.js';
+import { TENANT_SUMMARY_SELECT, tenantSummaryPopulate } from '../lib/projections.js';
 import { generateSingleInvoice, generateMonthlyInvoices } from '../services/invoice.service.js';
 import {
   findOpenInvoicePaymentRow,
@@ -239,17 +240,7 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
-      .populate({
-        path: 'tenantId',
-        populate: [
-          { path: 'userId', select: 'name email phone' },
-          {
-            path: 'roomId',
-            select: 'roomNumber floorId',
-            populate: { path: 'floorId', select: 'label floorNumber' },
-          },
-        ],
-      })
+      .populate(tenantSummaryPopulate({ floorPath: 'floorId' }))
       .lean() as unknown,
     invoiceCountDocs(filter as Record<string, unknown>),
   ]);
@@ -347,7 +338,7 @@ invoices.get('/my', authGuard, tenantOnly, async (c) => {
   const tenant = tenantRaw as Record<string, unknown>;
   const data = (await (Invoice.find(safeFilter({ tenantId: tenant._id, status: { $ne: 'draft' } }))
     .sort({ month: -1 } as Record<string, -1>)
-    .populate('tenantId')
+    .populate({ path: 'tenantId', select: TENANT_SUMMARY_SELECT })
     .lean() as unknown)) as Array<Record<string, unknown>>;
 
   // Same money fields as the admin list: the resident sees the real balance,
@@ -589,17 +580,7 @@ invoices.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   if (!id) return badRequest(c, 'Invalid invoice ID');
 
   const invoiceRaw = await (Invoice.findById(id)
-    .populate({
-      path: 'tenantId',
-      populate: [
-        { path: 'userId', select: 'name email phone' },
-        {
-          path: 'roomId',
-          select: 'roomNumber floorId',
-          populate: { path: 'floorId', select: 'label floorNumber' },
-        },
-      ],
-    })
+    .populate(tenantSummaryPopulate({ floorPath: 'floorId' }))
     .populate('cancelledBy', 'name')
     .lean() as unknown);
 
@@ -1049,13 +1030,7 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
   }
 
   const populated = await Invoice.findById(id)
-    .populate({
-      path: 'tenantId',
-      populate: [
-        { path: 'userId', select: 'name email phone' },
-        { path: 'roomId', select: 'roomNumber floorId' },
-      ],
-    })
+    .populate(tenantSummaryPopulate({ floorPath: null }))
     .populate('cancelledBy', 'name')
     .lean();
 
@@ -1081,17 +1056,7 @@ invoices.get('/:id/pdf', authGuard, requireGuardianPortal(), async (c) => {
   if (!id) return badRequest(c, 'Invalid invoice ID');
 
   const invoiceRaw = await (Invoice.findById(id)
-    .populate({
-      path: 'tenantId',
-      populate: [
-        { path: 'userId', select: 'name email phone' },
-        {
-          path: 'roomId',
-          select: 'roomNumber floorId',
-          populate: { path: 'floorId', select: 'label floorNumber' },
-        },
-      ],
-    })
+    .populate(tenantSummaryPopulate({ floorPath: 'floorId' }))
     .populate('cancelledBy', 'name')
     .lean() as unknown);
 

@@ -27,6 +27,11 @@ import { generateTransactionRef, getPaymentInstructions } from '../lib/upi.js';
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { logger } from '../lib/logger.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import {
+  invoiceSummaryPopulate,
+  tenantSummaryPopulate,
+  userContactPopulate,
+} from '../lib/projections.js';
 import { formatHumanMonth, formatMoney, formatMoneyINR } from '../lib/presentation.js';
 import { getActiveRegionalProfile } from '../lib/regional.js';
 import { invoicePaymentType } from '../lib/money.js';
@@ -502,18 +507,8 @@ payments.get('/', authGuard, adminOnly, async (c) => {
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
-      .populate({
-        path: 'tenantId',
-        populate: [
-          { path: 'userId', select: 'name email phone' },
-          {
-            path: 'roomId',
-            select: 'roomNumber floor',
-            populate: { path: 'floor', select: 'label floorNumber' },
-          },
-        ],
-      })
-      .populate('invoiceId')
+      .populate(tenantSummaryPopulate({ floorPath: 'floor' }))
+      .populate(invoiceSummaryPopulate())
       .populate('voidedBy', 'name')
       .lean() as unknown,
     paymentCountDocs(filter as Record<string, unknown>),
@@ -597,18 +592,8 @@ payments.get('/my', authGuard, tenantOnly, async (c) => {
   const tenant = tenantRaw as Record<string, unknown>;
   const data = await (Payment.find(safeFilter({ tenantId: tenant._id, status: { $ne: 'pending' } }))
     .sort({ createdAt: -1 } as Record<string, 1 | -1>)
-    .populate({
-      path: 'tenantId',
-      populate: [
-        { path: 'userId', select: 'name email phone' },
-        {
-          path: 'roomId',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      ],
-    })
-    .populate('invoiceId')
+    .populate(tenantSummaryPopulate({ floorPath: 'floor' }))
+    .populate(invoiceSummaryPopulate())
     .lean() as unknown);
 
   const myRole = c.get('user').role;
@@ -1115,7 +1100,9 @@ payments.get('/qr-code', authGuard, requireGuardianPortal(), async (c) => {
     );
   }
 
-  const tenantRaw = await Tenant.findById(invoice.tenantId).populate('user').lean();
+  const tenantRaw = await Tenant.findById(invoice.tenantId)
+    .populate(userContactPopulate('user'))
+    .lean();
   if (!tenantRaw) return notFound(c, 'Tenant');
 
   const tenant = tenantRaw as unknown as Record<string, unknown>;
@@ -1555,16 +1542,8 @@ payments.get('/:id/receipt', authGuard, requireGuardianPortal(), async (c) => {
   if (!id) return badRequest(c, 'Invalid payment ID');
 
   const paymentRaw = await (Payment.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
-    .populate('invoiceId')
+    .populate(tenantSummaryPopulate({ floorPath: 'floor' }))
+    .populate(invoiceSummaryPopulate())
     .populate('voidedBy', 'name')
     .lean() as unknown);
 
@@ -1626,16 +1605,8 @@ payments.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   if (!id) return badRequest(c, 'Invalid payment ID');
 
   const paymentRaw = await (Payment.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({
-      path: 'tenantId',
-      populate: {
-        path: 'roomId',
-        select: 'roomNumber floor',
-        populate: { path: 'floor', select: 'label floorNumber' },
-      },
-    })
-    .populate('invoiceId')
+    .populate(tenantSummaryPopulate({ floorPath: 'floor' }))
+    .populate(invoiceSummaryPopulate())
     .populate('voidedBy', 'name')
     .lean() as unknown);
 
