@@ -12,6 +12,8 @@
  *   bun run verify --ci
  *   bun run verify --all
  *   bun run verify --only audits,api-typecheck
+ *   bun run verify --ci --skip flutter
+ *   bun run verify --ci --exclude flutter-test,e2e
  *   bun run verify --ci --continue-on-error
  */
 import { resolve } from 'node:path';
@@ -275,15 +277,16 @@ const ALL_GROUPS: readonly GateGroup[] = [
   'e2e',
 ];
 
-interface ParsedArgs {
+export interface ParsedArgs {
   help: boolean;
   list: boolean;
   mode: VerifyMode;
   only: string[];
+  skip: string[];
   continueOnError: boolean;
 }
 
-interface GateResult {
+export interface GateResult {
   gate: VerifyGate;
   status: 'PASS' | 'FAIL' | 'SKIP';
   exitCode: number | null;
@@ -311,6 +314,8 @@ function printHelp(): void {
     '  --only <gates>        Comma-separated gate IDs or group names to run',
     '',
     'Options:',
+    '  --skip <gates>        Comma-separated gate IDs or group names to skip',
+    '  --exclude <gates>     Alias for --skip',
     '  --continue-on-error   Run all selected gates even if one fails',
     '  --list                List all registered gates and exit',
     '  -h, --help            Show this help message and exit',
@@ -344,13 +349,41 @@ function printList(): void {
   }
 }
 
-function parseArgs(argv: readonly string[]): ParsedArgs {
+function parseCommaList(flag: string, value: string | undefined, isEqualsForm: boolean): string[] {
+  if (!isEqualsForm && (!value || value.startsWith('--'))) {
+    throw new Error(`${flag} requires a comma-separated list of gate IDs or group names`);
+  }
+  const items = (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (items.length === 0) {
+    throw new Error(
+      `${isEqualsForm ? `${flag}=` : flag} requires at least one gate ID or group name`,
+    );
+  }
+  return items;
+}
+
+export function parseArgs(argv: readonly string[]): ParsedArgs {
   const parsed: ParsedArgs = {
     help: false,
     list: false,
     mode: 'ci',
     only: [],
+    skip: [],
     continueOnError: false,
+  };
+  let explicitMode: VerifyMode | null = null;
+
+  const setMode = (nextMode: VerifyMode): void => {
+    if (explicitMode !== null && explicitMode !== nextMode) {
+      throw new Error(
+        `Conflicting mode flags: --${explicitMode} cannot be combined with --${nextMode}`,
+      );
+    }
+    explicitMode = nextMode;
+    parsed.mode = nextMode;
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -360,58 +393,49 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     } else if (arg === '--list') {
       parsed.list = true;
     } else if (arg === '--fast') {
-      parsed.mode = 'fast';
+      setMode('fast');
     } else if (arg === '--ci') {
-      parsed.mode = 'ci';
+      setMode('ci');
     } else if (arg === '--all') {
-      parsed.mode = 'all';
+      setMode('all');
     } else if (arg === '--continue-on-error') {
       parsed.continueOnError = true;
     } else if (arg === '--only') {
-      const value = argv[i + 1];
-      if (!value || value.startsWith('--')) {
-        throw new Error('--only requires a comma-separated list of gate IDs or group names');
-      }
+      parsed.only.push(...parseCommaList('--only', argv[i + 1], false));
       i += 1;
-      parsed.only.push(
-        ...value
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean),
-      );
     } else if (arg?.startsWith('--only=')) {
-      const value = arg.slice('--only='.length);
-      const items = value
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean);
-      if (items.length === 0) {
-        throw new Error('--only= requires at least one gate ID or group name');
-      }
-      parsed.only.push(...items);
+      parsed.only.push(...parseCommaList('--only', arg.slice('--only='.length), true));
+    } else if (arg === '--skip' || arg === '--exclude') {
+      parsed.skip.push(...parseCommaList(arg, argv[i + 1], false));
+      i += 1;
+    } else if (arg?.startsWith('--skip=')) {
+      parsed.skip.push(...parseCommaList('--skip', arg.slice('--skip='.length), true));
+    } else if (arg?.startsWith('--exclude=')) {
+      parsed.skip.push(...parseCommaList('--exclude', arg.slice('--exclude='.length), true));
     } else {
       throw new Error(`Unknown option: ${arg}`);
     }
   }
 
+  if (explicitMode !== null && parsed.only.length > 0) {
+    throw new Error(`--only cannot be combined with --${explicitMode}`);
+  }
+
   return parsed;
 }
 
-function selectGates(parsed: ParsedArgs): VerifyGate[] {
-  if (parsed.only.length === 0) {
-    return VERIFY_GATES.filter((gate) => gate.modes.includes(parsed.mode));
-  }
-
-  const gateIds = new Set(VERIFY_GATES.map((gate) => gate.id));
-  const groupSet = new Set<string>(ALL_GROUPS);
-  const selectedIds = new Set<string>();
-
-  for (const token of parsed.only) {
+function resolveGateTokens(
+  tokens: readonly string[],
+  gateIds: ReadonlySet<string>,
+  groupSet: ReadonlySet<string>,
+): Set<string> {
+  const matchedIds = new Set<string>();
+  for (const token of tokens) {
     if (gateIds.has(token)) {
-      selectedIds.add(token);
+      matchedIds.add(token);
     } else if (groupSet.has(token)) {
       for (const gate of VERIFY_GATES) {
-        if (gate.group === token) selectedIds.add(gate.id);
+        if (gate.group === token) matchedIds.add(gate.id);
       }
     } else {
       throw new Error(
@@ -419,8 +443,31 @@ function selectGates(parsed: ParsedArgs): VerifyGate[] {
       );
     }
   }
+  return matchedIds;
+}
 
-  return VERIFY_GATES.filter((gate) => selectedIds.has(gate.id));
+export function selectGates(parsed: ParsedArgs): VerifyGate[] {
+  const gateIds = new Set(VERIFY_GATES.map((gate) => gate.id));
+  const groupSet = new Set<string>(ALL_GROUPS);
+
+  let selected: VerifyGate[];
+  if (parsed.only.length === 0) {
+    selected = VERIFY_GATES.filter((gate) => gate.modes.includes(parsed.mode));
+  } else {
+    const selectedIds = resolveGateTokens(parsed.only, gateIds, groupSet);
+    selected = VERIFY_GATES.filter((gate) => selectedIds.has(gate.id));
+  }
+
+  if (parsed.skip.length > 0) {
+    const skippedIds = resolveGateTokens(parsed.skip, gateIds, groupSet);
+    selected = selected.filter((gate) => !skippedIds.has(gate.id));
+  }
+
+  if (selected.length === 0) {
+    throw new Error('No gates remain after applying --skip/--exclude filters.');
+  }
+
+  return selected;
 }
 
 function printSummary(results: readonly GateResult[], totalMs: number): void {
@@ -456,23 +503,60 @@ function printSummary(results: readonly GateResult[], totalMs: number): void {
   );
 }
 
-async function runGate(gate: VerifyGate): Promise<GateResult> {
+function isEnoentError(error: unknown): boolean {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    if ((error as { code?: unknown }).code === 'ENOENT') {
+      return true;
+    }
+  }
+  if (error instanceof Error) {
+    return /\bENOENT\b|Executable not found/i.test(error.message);
+  }
+  return false;
+}
+
+export async function runGate(gate: VerifyGate): Promise<GateResult> {
   const cwd = gate.cwd ? resolve(REPO_ROOT, gate.cwd) : REPO_ROOT;
   const startedAt = Date.now();
-  const proc = Bun.spawn([...gate.command], {
-    cwd,
-    stdout: 'inherit',
-    stderr: 'inherit',
-    stdin: 'inherit',
-  });
-  const exitCode = await proc.exited;
-  const durationMs = Date.now() - startedAt;
-  return {
-    gate,
-    status: exitCode === 0 ? 'PASS' : 'FAIL',
-    exitCode,
-    durationMs,
-  };
+  try {
+    const proc = Bun.spawn([...gate.command], {
+      cwd,
+      stdout: 'inherit',
+      stderr: 'inherit',
+      stdin: 'inherit',
+    });
+    const exitCode = await proc.exited;
+    const durationMs = Date.now() - startedAt;
+    return {
+      gate,
+      status: exitCode === 0 ? 'PASS' : 'FAIL',
+      exitCode,
+      durationMs,
+    };
+  } catch (error) {
+    const durationMs = Date.now() - startedAt;
+    if (isEnoentError(error)) {
+      const executable = gate.command[0] ?? '<unknown>';
+      console.error(
+        `verify: executable "${executable}" not found while running "${gate.id}". Install it or skip with --skip ${gate.id} (or --skip ${gate.group}).`,
+      );
+      return {
+        gate,
+        status: 'FAIL',
+        exitCode: 127,
+        durationMs,
+      };
+    }
+
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`verify: failed to run "${gate.id}": ${message}`);
+    return {
+      gate,
+      status: 'FAIL',
+      exitCode: 1,
+      durationMs,
+    };
+  }
 }
 
 async function main(): Promise<void> {
