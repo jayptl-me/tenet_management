@@ -43,6 +43,37 @@ export function invalidateFeatureFlagCache(): void {
 }
 
 /**
+ * Guardian-portal kill switch for guardian reads that live OUTSIDE
+ * `/guardians/me/*` (invoice/payment detail, QR, leave detail, attendance,
+ * electricity). Tenant and admin callers pass through untouched; a guardian
+ * caller is refused with the same 403 FEATURE_DISABLED shape as
+ * {@link requireFeature} when the portal flag is off. Runs after authGuard,
+ * which is what sets the caller role this gate reads.
+ */
+export function requireGuardianPortal(): MiddlewareHandler {
+  return async (c, next) => {
+    const user = c.get('user');
+    if (user?.role !== 'guardian') {
+      return next();
+    }
+    const flags = await loadFlags();
+    if (!flags.guardianPortalEnabled) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'FEATURE_DISABLED',
+            message: 'Feature "guardianPortalEnabled" is disabled in app configuration.',
+          },
+        },
+        403,
+      );
+    }
+    return next();
+  };
+}
+
+/**
  * Require an AppConfig feature flag to be enabled.
  * Returns 403 FEATURE_DISABLED when off.
  */

@@ -118,6 +118,7 @@ async function seedTenantWithGuardian(opts: {
   bedId?: string;
   dob?: Date;
   sharing?: 'hidden' | 'dates_status' | 'full';
+  duesSharing?: 'hidden' | 'summary' | 'full';
   tenantActive?: boolean;
   guardianActive?: boolean;
 }) {
@@ -140,7 +141,10 @@ async function seedTenantWithGuardian(opts: {
     depositPaid: 5000,
     isActive: opts.tenantActive ?? true,
     verificationProfile: opts.dob ? { dob: opts.dob } : {},
-    privacy: { guardianLeaveSharing: opts.sharing ?? 'hidden' },
+    privacy: {
+      guardianLeaveSharing: opts.sharing ?? 'hidden',
+      ...(opts.duesSharing ? { guardianDuesSharing: opts.duesSharing } : {}),
+    },
   });
 
   const guardianUser = await User.create({
@@ -487,7 +491,11 @@ describe('guardian notifications, leave consent alerts, lifecycle notices, and d
 
   it('matches GET /tenants/:id/dues on GET /guardians/me/ward for active, unknown-balance, and checked-out wards', async () => {
     const { adminToken, room1 } = await seedBase();
-    const pair = await seedTenantWithGuardian({ roomId: room1._id, bedId: 'A' });
+    const pair = await seedTenantWithGuardian({
+      roomId: room1._id,
+      bedId: 'A',
+      duesSharing: 'summary',
+    });
 
     // Create an open invoice with electricity and a pending payment
     const openInvoice = await Invoice.create({
@@ -557,7 +565,7 @@ describe('guardian notifications, leave consent alerts, lifecycle notices, and d
     expect(unknownOnlyDues.unknownBalanceInvoices).toBe(1);
     expect(unknownOnlyDues.isClear).toBe(false);
 
-    // Checked-out ward matches office dues (checkedOut: true, totalDue: 0, isClear: true)
+    // Checked-out ward matches office dues (D9: checkedOut: true, still reports open/unknown invoices)
     await Tenant.findByIdAndUpdate(pair.tenant._id, { isActive: false });
     const officeCheckedOut = await req('GET', `/api/v1/tenants/${pair.tenant._id}/dues`, {
       token: adminToken,
@@ -569,8 +577,9 @@ describe('guardian notifications, leave consent alerts, lifecycle notices, and d
     const guardianCoDues = (guardianCheckedOut.json.data as AnyDoc).duesSummary as AnyDoc;
     expect(guardianCoDues.checkedOut).toBe(true);
     expect(guardianCoDues.checkedOut).toBe(officeCoDues.checkedOut);
-    expect(guardianCoDues.totalDue).toBe(0);
-    expect(guardianCoDues.unknownBalanceInvoices).toBe(0);
-    expect(guardianCoDues.isClear).toBe(true);
+    expect(guardianCoDues.totalDue).toBe(officeCoDues.totalDue);
+    expect(guardianCoDues.unknownBalanceInvoices).toBe(officeCoDues.unknownBalanceInvoices);
+    expect(guardianCoDues.unknownBalanceInvoices).toBe(1);
+    expect(guardianCoDues.isClear).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { LeaveApplication } from '../models/leaveApplication.js';
@@ -8,12 +8,20 @@ import { Guardian } from '../models/guardian.js';
 import { User } from '../models/user.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { parsePagination, parseId, notFound, badRequest, safeFilter } from '../lib/routeUtils.js';
-import { requireFeature } from '../middleware/featureFlags.js';
+import {
+  parsePagination,
+  parseId,
+  notFound,
+  badRequest,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
+import { requireFeature, requireGuardianPortal } from '../middleware/featureFlags.js';
+
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanDate } from '../lib/presentation.js';
-import { tenantIsMinor } from '../lib/resident-age.js';
+import { guardianLeaveLevel } from '../lib/guardian-sharing.js';
 
 /** Inclusive YYYY-MM-DD range as calendar strings (no timezone shift). */
 function eachDateInclusive(fromDate: string, toDate: string): string[] {
@@ -100,7 +108,7 @@ const createLeaveSchema = z.strictObject({
 // ── Helper: map lean doc to frontend-friendly shape ─────
 // Exposes the full host stay chain (tenant -> user + room -> floor + bedId)
 // so admin list/detail/review render occupancy without extra fetches.
-function mapLeave(doc: Record<string, unknown>) {
+export function mapLeave(doc: Record<string, unknown>) {
   const tenant = doc.tenantId as Record<string, unknown> | undefined;
   const tenantUser = tenant?.userId as Record<string, unknown> | undefined;
   const room = tenant?.roomId as Record<string, unknown> | undefined;
@@ -144,7 +152,7 @@ function mapLeave(doc: Record<string, unknown>) {
 }
 
 // Shared host-tenancy populate for list, detail, and decision refetches.
-const leaveTenantPopulate = [
+export const leaveTenantPopulate = [
   {
     path: 'tenantId',
     populate: { path: 'userId', select: 'name email phone' },
@@ -224,9 +232,7 @@ async function notifyLeaveDecision(notice: LeaveDecisionNotice): Promise<void> {
     // Notify active linked guardians according to ward age and leave-sharing consent.
     // Never include private adminNotes or hidden leave reasons in guardian notifications.
     try {
-      const sharingLevel = guardianLeaveSharingLevel(
-        tenantRaw as unknown as Record<string, unknown>,
-      );
+      const sharingLevel = guardianLeaveLevel(tenantRaw as unknown as Record<string, unknown>);
       if (sharingLevel === 'full' || sharingLevel === 'dates_status') {
         const activeGuardians = await Guardian.find(
           safeFilter({ tenantId: notice.tenantId, isActive: true }),
@@ -315,6 +321,18 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
     return badRequest(c, 'Tenant is not active', 'TENANT_INACTIVE');
   }
 
+  // G5: ownership BEFORE the overlap query — a tenant naming a neighbour
+  // must never learn their leave dates/status from the 409 below. The
+  // refusal mirrors the missing-tenant response exactly (G4).
+  if (authUser?.role === 'tenant') {
+    const tenantUserId = (
+      tenant as unknown as { userId: { toString: () => string } }
+    ).userId.toString();
+    if (tenantUserId !== authUser.sub) {
+      return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+    }
+  }
+
   // Check for overlapping leave applications
   const existingOverlap = await LeaveApplication.findOne(
     safeFilter({
@@ -334,25 +352,6 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
       },
       409,
     );
-  }
-
-  // If user is a tenant, they can only create leaves for themselves
-  if (authUser?.role === 'tenant') {
-    const tenantUserId = (
-      tenant as unknown as { userId: { toString: () => string } }
-    ).userId.toString();
-    if (tenantUserId !== authUser.sub) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: 'You can only create leave applications for yourself.',
-          },
-        },
-        403,
-      );
-    }
   }
 
   const leave = await leaveCreate({
@@ -378,9 +377,10 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
   return c.json({ success: true, data: leave }, 201);
 });
 
-// ── GET /leaves — paginated list (admin) ────────────────
-leaves.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export async function buildLeaveFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const status = c.req.query('status');
   const tenantId = c.req.query('tenantId');
   const search = c.req.query('search')?.trim();
@@ -400,18 +400,15 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
   }
 
   // Resolve search by tenant name (same pattern as meals feedback / tenants)
-  if (search) {
-    const users = await User.find(safeFilter({ name: { $regex: search, $options: 'i' } }))
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    const users = await User.find(safeFilter({ name: searchRegex }))
       .select('_id')
       .lean();
     const userIds = users.map((u) => u._id);
 
     if (userIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
@@ -420,25 +417,32 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
     const tenantIds = tenants.map((t) => String(t._id));
 
     if (tenantIds.length === 0) {
-      return c.json({
-        success: true,
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 0 },
-      });
+      return { filter, empty: true };
     }
 
     if (tenantId) {
       if (!tenantIds.includes(tenantId)) {
-        return c.json({
-          success: true,
-          data: [],
-          meta: { total: 0, page, limit, totalPages: 0 },
-        });
+        return { filter, empty: true };
       }
       filter.tenantId = tenantId;
     } else {
       filter.tenantId = { $in: tenantIds };
     }
+  }
+
+  return { filter };
+}
+
+// ── GET /leaves — paginated list (admin) ────────────────
+leaves.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter, empty } = await buildLeaveFilter(c);
+  if (empty) {
+    return c.json({
+      success: true,
+      data: [],
+      meta: { total: 0, page, limit, totalPages: 0 },
+    });
   }
 
   const skip = (page - 1) * limit;
@@ -502,11 +506,7 @@ leaves.get('/my', authGuard, tenantOnly, async (c) => {
 function guardianLeaveSharingLevel(
   tenant: Record<string, unknown>,
 ): 'hidden' | 'dates_status' | 'full' {
-  if (tenantIsMinor(tenant)) return 'full';
-  return (
-    ((tenant.privacy as { guardianLeaveSharing?: string } | undefined)?.guardianLeaveSharing as
-      'hidden' | 'dates_status' | 'full' | undefined) ?? 'hidden'
-  );
+  return guardianLeaveLevel(tenant);
 }
 
 function forbiddenLeaveAccess(message = 'You cannot view this leave application.') {
@@ -517,7 +517,7 @@ function forbiddenLeaveAccess(message = 'You cannot view this leave application.
 }
 
 // ── GET /leaves/:id — single leave application ──────────
-leaves.get('/:id', authGuard, async (c) => {
+leaves.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid leave ID');
 
@@ -533,13 +533,8 @@ leaves.get('/:id', authGuard, async (c) => {
     const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
     const leaveTenantId = (leave.tenantId as { _id?: unknown })?._id ?? leave.tenantId;
     if (!tenant || String((tenant as { _id: unknown })._id) !== String(leaveTenantId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only view your own leave applications.' },
-        },
-        403,
-      );
+      // G4: a neighbour's leave answers like a missing one.
+      return notFound(c, 'Leave application');
     }
   } else if (authUser.role === 'guardian') {
     const leaveTenantId = (leave.tenantId as { _id?: unknown })?._id ?? leave.tenantId;
@@ -547,7 +542,9 @@ leaves.get('/:id', authGuard, async (c) => {
       safeFilter({ userId: authUser.sub, tenantId: leaveTenantId, isActive: true }),
     ).lean();
     if (!guardian) {
-      return c.json(forbiddenLeaveAccess("You can only view your ward's leave applications."), 403);
+      // G4: not this guardian's ward — indistinguishable from missing.
+      // (Linked-but-hidden below keeps its 403 sharing refusal.)
+      return notFound(c, 'Leave application');
     }
     const tenant = await Tenant.findById(leaveTenantId)
       .select('verificationProfile privacy')
@@ -580,6 +577,18 @@ leaves.post('/:id/cancel', authGuard, async (c) => {
   const authUser = c.get('user');
   const leave = await LeaveApplication.findById(id);
   if (!leave) return notFound(c, 'Leave application');
+
+  // G4: ownership before the status check — a neighbour must not learn
+  // the leave exists (or its status) from a 400/403 distinction.
+  if (authUser.role === 'tenant') {
+    const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
+    if (!tenant || String((tenant as { _id: unknown })._id) !== String(leave.tenantId)) {
+      return notFound(c, 'Leave application');
+    }
+  } else if (authUser.role !== 'admin') {
+    return notFound(c, 'Leave application');
+  }
+
   if (leave.status !== 'pending') {
     return c.json(
       {
@@ -590,24 +599,6 @@ leaves.post('/:id/cancel', authGuard, async (c) => {
         },
       },
       400,
-    );
-  }
-
-  if (authUser.role === 'tenant') {
-    const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
-    if (!tenant || String((tenant as { _id: unknown })._id) !== String(leave.tenantId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only cancel your own leave applications.' },
-        },
-        403,
-      );
-    }
-  } else if (authUser.role !== 'admin') {
-    return c.json(
-      { success: false, error: { code: 'FORBIDDEN', message: 'Not allowed to cancel leaves.' } },
-      403,
     );
   }
 

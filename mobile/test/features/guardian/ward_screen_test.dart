@@ -161,4 +161,65 @@ void main() {
       expect(find.text('2 payments'), findsOneWidget);
     },
   );
+
+  // D1: an unknown-balance ward invoice must never read Paid / ₹0 clear.
+  testWidgets('an unknown ward bill reads unavailable, never Paid',
+      (tester) async {
+    when(() => repo.ward()).thenAnswer((_) async => {
+          'tenant': {
+            'isActive': true,
+            'bedId': 'A',
+            'moveInDate': '2026-06-03T00:00:00.000Z',
+            'user': {'name': 'Rahul Sharma', 'phone': '+919876500001'},
+            'room': {
+              'roomNumber': 'R02',
+              'floor': {'label': 'First Floor'},
+            },
+          },
+          'duesSummary': {
+            'isClear': true,
+            'totalDue': 0,
+            'unpaidCount': 1,
+            'unknownBalanceInvoices': 1,
+          },
+        });
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(buildSubject());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Paid'), findsNothing);
+    expect(find.text('1 bill unavailable'), findsOneWidget);
+  });
+
+  // U3: duesSummary null (resident shares no dues) reads Not shared — never
+  // Paid, never a confident ₹0.
+  testWidgets('a hidden ward dues summary reads Not shared, never Paid/₹0',
+      (tester) async {
+    when(() => repo.ward()).thenAnswer((_) async => {
+          'tenant': {
+            'isActive': true,
+            'bedId': 'A',
+            'moveInDate': '2026-06-03T00:00:00.000Z',
+            'user': {'name': 'Rahul Sharma', 'phone': '+919876500001'},
+            'room': {
+              'roomNumber': 'R02',
+              'floor': {'label': 'First Floor'},
+            },
+          },
+          'duesSummary': null,
+        });
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(buildSubject());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Not shared'), findsWidgets);
+    expect(find.text('Paid'), findsNothing);
+    expect(find.textContaining('₹0'), findsNothing);
+  });
 }

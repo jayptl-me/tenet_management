@@ -6,7 +6,7 @@ import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
 import { Guardian } from '../models/guardian.js';
 import { publishToNtfy, buildClickUrl } from '../lib/ntfy.js';
-import { broadcast } from '../lib/eventBus.js';
+import { broadcast, broadcastBatch } from '../lib/eventBus.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType, SSEMessage, INotificationCreate } from '@pg/types';
@@ -356,6 +356,7 @@ export async function createNotificationsBatch(
 
   const clickUrl = buildClickUrl('/notifications');
   const broadcastTimestamp = new Date().toISOString();
+  const sseMessages: SSEMessage[] = [];
 
   for (let i = 0; i < insertedDocs.length; i++) {
     const doc = insertedDocs[i];
@@ -413,8 +414,11 @@ export async function createNotificationsBatch(
       timestamp: broadcastTimestamp,
     };
 
-    broadcast(sseMessage);
+    sseMessages.push(sseMessage);
   }
+
+  // One batched fanout persist for the whole batch (not one write per row).
+  broadcastBatch(sseMessages);
 
   // Refresh admin sidebar badges once for the entire batch.
   if (insertedDocs.length > 0) {
