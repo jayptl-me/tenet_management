@@ -24,7 +24,6 @@ import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { getInvoiceBalance } from '../services/payment-status.service.js';
-import { tenantIsMinor } from '../lib/resident-age.js';
 import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
 import { buildDuesSummariesForTenants } from './tenants.js';
 import {
@@ -33,7 +32,6 @@ import {
   guardianAttendanceLevel,
   isMinorWard,
 } from '../lib/guardian-sharing.js';
-
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -122,7 +120,6 @@ export function mapGuardian(doc: Record<string, unknown>) {
     isEmergencyContact: doc.relation === 'father' || doc.relation === 'mother',
   };
 }
-
 
 // ── Router ───────────────────────────────────────────────
 
