@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/config/regional_profile.dart';
+import '../../../core/config/app_features.dart';
 import '../../../core/network/api_exception.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
@@ -36,7 +36,7 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
   }
 
   String _normalizePhone(String input) {
-    return RegionalProfile.active.normalizePhone(input);
+    return ref.read(regionalProfileProvider).normalizePhone(input);
   }
 
   Future<void> _submit() async {
@@ -85,6 +85,7 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final regional = ref.watch(regionalProfileProvider);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -113,12 +114,12 @@ class _VisitorRegisterScreenState extends ConsumerState<VisitorRegisterScreen> {
                 controller: _phone,
                 decoration: InputDecoration(
                   labelText: 'Phone',
-                  hintText: RegionalProfile.active.phoneHint,
+                  hintText: regional.phoneHint,
                 ),
                 keyboardType: TextInputType.phone,
                 validator: (v) {
-                  if (v == null || !RegionalProfile.active.isValidPhone(v)) {
-                    return RegionalProfile.active.phoneErrorMessage;
+                  if (v == null || !regional.isValidPhone(v)) {
+                    return regional.phoneErrorMessage;
                   }
                   return null;
                 },

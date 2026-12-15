@@ -71,6 +71,11 @@ code=$?
 echo "LIFECYCLE:${code}"
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
+bun run check:regional
+code=$?
+echo "REGIONAL:${code}"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+
 bun scripts/audit/check-font-licences.mjs
 code=$?
 echo "FONT_LICENCES:${code}"

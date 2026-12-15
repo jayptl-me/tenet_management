@@ -67,6 +67,9 @@ jobs:
       # panel reads. If the generated Dart drifts, the two clients tell the
       # resident and the operator different stories.
       - run: bun run check:lifecycle
+      # The portal's regional presets, identity labels, and phone vectors are
+      # generated from the same JSON the API and admin panel read.
+      - run: bun run check:regional
 
   test-api:
     runs-on: ubuntu-latest
