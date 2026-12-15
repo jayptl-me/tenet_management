@@ -202,6 +202,14 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
     return '${formatMoney(balance)} due';
   }
 
+  /// Open invoices whose balance the server could not compute (D5): still
+  /// due, but with no amount to show or pay against here.
+  int get _unknownOpenCount => _invoices.where((invoice) {
+        final status = invoice['status']?.toString().toLowerCase();
+        if (status == 'paid' || status == 'cancelled') return false;
+        return invoice['balance'] == null;
+      }).length;
+
   /// The first open invoice that still has a server-reported balance.
   Map<String, dynamic>? _openInvoiceWithBalance() {
     for (final invoice in _invoices) {
@@ -689,9 +697,11 @@ class _TenantPaymentsScreenState extends ConsumerState<TenantPaymentsScreen> {
                   else if (_payments.isEmpty && _error == null)
                     EmptyState(
                       message: 'No payments yet',
-                      hint: outstanding == null
-                          ? 'Nothing is due right now. No action needed.'
-                          : 'Pay the outstanding balance with the UPI QR above.',
+                      hint: outstanding != null
+                          ? 'Pay the outstanding balance with the UPI QR above.'
+                          : _unknownOpenCount > 0
+                              ? duesTotalText(0, _unknownOpenCount)
+                              : 'Nothing is due right now. No action needed.',
                       actionLabel: outstanding == null
                           ? null
                           : 'Pay the outstanding balance',
