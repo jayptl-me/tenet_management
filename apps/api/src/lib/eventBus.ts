@@ -3,6 +3,7 @@ import mongoose, { type Types } from 'mongoose';
 import type { SSEMessage, SSEEventType } from '@pg/types';
 import { SseEvent, type ISseEventDocument } from '../models/sseEvent.js';
 import { logger } from './logger.js';
+import { enqueueWebhookDeliveries } from '../services/webhook.service.js';
 
 // ── Types ───────────────────────────────────────────────
 type EventHandler = (message: SSEMessage) => void;
@@ -13,6 +14,8 @@ export interface EventBusOptions {
   pollIntervalMs?: number;
   /** Force cursor polling even on replica sets (useful for tests). */
   forcePolling?: boolean;
+  /** Also enqueue durable MongoDB webhook outbox items on broadcast. */
+  enableWebhookOutbox?: boolean;
 }
 
 interface ChangeStreamLike {
@@ -46,6 +49,7 @@ export class EventBus {
   readonly instanceId: string;
   private readonly pollIntervalMs: number;
   private readonly forcePolling: boolean;
+  private readonly enableWebhookOutbox: boolean;
   private readonly clients = new Map<string, Set<EventHandler>>();
   private readonly seenEventIds = new Set<string>();
   private mode: FanoutMode = 'stopped';
@@ -59,6 +63,7 @@ export class EventBus {
     this.instanceId = options.instanceId ?? `api-${process.pid}-${randomUUID().slice(0, 8)}`;
     this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     this.forcePolling = options.forcePolling ?? false;
+    this.enableWebhookOutbox = options.enableWebhookOutbox ?? false;
   }
 
   /**
@@ -115,12 +120,25 @@ export class EventBus {
     });
   }
 
+  private persistToWebhookOutbox(message: SSEMessage): void {
+    if (!this.enableWebhookOutbox) return;
+    if (mongoose.connection.readyState !== 1) return;
+
+    void enqueueWebhookDeliveries(message.event, message.data, message.timestamp).catch(
+      (err: unknown) => {
+        logger.warn({ err, event: message.event }, 'Failed to enqueue webhook outbox deliveries');
+      },
+    );
+  }
+
   /**
-   * Broadcast a message to all connected SSE clients across all API replicas.
+   * Broadcast a message to all connected SSE clients across all API replicas
+   * and enqueue durable webhook outbox deliveries when enabled.
    */
   broadcast(message: SSEMessage): void {
     this.deliverLocal(message);
     this.persistForFanout(message);
+    this.persistToWebhookOutbox(message);
   }
 
   /**
@@ -344,7 +362,7 @@ export function createEventBus(options?: EventBusOptions): EventBus {
 }
 
 // ── Default process-wide EventBus singleton ─────────────
-const defaultEventBus = createEventBus();
+const defaultEventBus = createEventBus({ enableWebhookOutbox: true });
 
 export function subscribe(clientId: string, handler: EventHandler): () => void {
   return defaultEventBus.subscribe(clientId, handler);

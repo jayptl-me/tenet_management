@@ -33,6 +33,7 @@ import { stripPaymentInternals } from '../lib/payment-internals.js';
 import { Enquiry } from '../models/enquiry.js';
 import { AuditLog } from '../models/auditLog.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
+import { publishEvent } from '../lib/eventBus.js';
 import { logger } from '../lib/logger.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
@@ -1053,6 +1054,14 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
         origin,
       });
     }
+
+    publishEvent('tenant_checkout', {
+      kind: 'move_out',
+      tenantId: id,
+      userId: checkoutResidentUserId ?? undefined,
+      roomNumber: checkoutRoomNumber ?? undefined,
+      checkoutDate: checkoutDate.toISOString(),
+    });
 
     const updatedTenant = await Tenant.findById(id).populate('user').populate('room').lean();
     return c.json({ success: true, data: redactTenantPhoto(updatedTenant) });

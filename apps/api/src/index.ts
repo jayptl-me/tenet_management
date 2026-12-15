@@ -37,6 +37,8 @@ import laundryRoutes from './routes/laundry.js';
 import washingMachineRoutes from './routes/washingMachines.js';
 import auditRoutes from './routes/audit.js';
 import exportRoutes from './routes/exports.js';
+import apiKeyRoutes from './routes/apiKeys.js';
+import webhookRoutes from './routes/webhooks.js';
 import { startScheduler, stopScheduler } from './jobs/scheduler.js';
 import { startEventBusFanout, stopEventBusFanout } from './lib/eventBus.js';
 
@@ -55,7 +57,7 @@ app.use(
     },
     credentials: true,
     maxAge: 86400,
-    allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', 'Idempotency-Key'],
+    allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', 'Idempotency-Key', 'X-API-Key'],
     exposeHeaders: [
       'X-Request-Id',
       'Content-Disposition',
@@ -120,6 +122,8 @@ api.route('/laundry-slots', laundryRoutes);
 api.route('/washing-machines', washingMachineRoutes);
 api.route('/audit-logs', auditRoutes);
 api.route('/exports', exportRoutes);
+api.route('/api-keys', apiKeyRoutes);
+api.route('/webhooks', webhookRoutes);
 
 app.onError(globalErrorHandler);
 api.all('*', (c) =>

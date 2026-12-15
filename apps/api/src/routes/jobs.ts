@@ -10,6 +10,8 @@ import { Tenant } from '../models/tenant.js';
 import { WashingMachine } from '../models/washingMachine.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanMonth } from '../lib/presentation.js';
+import { withJobLease } from '../lib/jobLease.js';
+import { dispatchPendingWebhooks } from '../services/webhook.service.js';
 
 const jobs = new Hono();
 
@@ -337,6 +339,60 @@ jobs.post('/release-washing-machines', async (c) => {
       {
         success: false,
         error: { code: 'JOB_FAILED', message: err.message || 'Washing machine release failed' },
+      },
+      500,
+    );
+  }
+});
+
+// POST /jobs/dispatch-webhooks
+jobs.post('/dispatch-webhooks', async (c) => {
+  logger.info('Triggered job: dispatch-webhooks');
+  try {
+    const now = new Date();
+    const windowKey = c.req.query('windowKey') ?? now.toISOString().slice(0, 16);
+    const bypassLease = c.req.query('force') === 'true';
+
+    if (bypassLease) {
+      const summary = await dispatchPendingWebhooks({ now });
+      return c.json({
+        success: true,
+        message: 'Webhook dispatch complete',
+        data: { executed: true, ...summary },
+      });
+    }
+
+    const outcome = await withJobLease(
+      {
+        jobName: 'webhook-dispatch',
+        windowKey,
+        leaseDurationMs: 50 * 1000,
+        completedRetentionMs: 60 * 1000,
+        now,
+      },
+      async () => dispatchPendingWebhooks({ now }),
+    );
+
+    if (!outcome.executed) {
+      return c.json({
+        success: true,
+        message: 'Webhook dispatch skipped — lease already held for this window',
+        data: { executed: false, processed: 0, delivered: 0, retried: 0, deadLettered: 0 },
+      });
+    }
+
+    return c.json({
+      success: true,
+      message: 'Webhook dispatch complete',
+      data: { executed: true, ...outcome.result },
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } catch (err: any) {
+    logger.error({ err }, 'Job dispatch-webhooks failed');
+    return c.json(
+      {
+        success: false,
+        error: { code: 'JOB_FAILED', message: err.message || 'Webhook dispatch failed' },
       },
       500,
     );

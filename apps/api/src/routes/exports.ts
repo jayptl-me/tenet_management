@@ -3,7 +3,7 @@ import { stream } from 'hono/streaming';
 import type { Model, PopulateOptions } from 'mongoose';
 import { EXPORT_RESOURCES, type ExportProfile, type ExportResource } from '@pg/types';
 import { authGuard } from '../middleware/auth.js';
-import { adminOnly } from '../middleware/roles.js';
+import { requireScope } from '../middleware/roles.js';
 import { badRequest, safeFilter } from '../lib/routeUtils.js';
 import { flattenRecord, formatCsvHeader, formatCsvRow } from '../lib/csv.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -953,7 +953,7 @@ export function createExportsRouter(options: ExportsRouterOptions = {}): Hono {
   const maxRows = options.maxRows ?? DEFAULT_EXPORT_MAX_ROWS;
   const router = new Hono();
 
-  router.get('/:resource', authGuard, adminOnly, async (c) => {
+  router.get('/:resource', authGuard, requireScope('exports:read'), async (c) => {
     const resourceParam = c.req.param('resource');
     if (!isExportResource(resourceParam)) {
       return badRequest(c, `Unsupported export resource: ${resourceParam}`, 'INVALID_RESOURCE');

@@ -3,7 +3,8 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
-import { adminOnly, tenantOnly } from '../middleware/roles.js';
+import { adminOnly, requireScope, tenantOnly } from '../middleware/roles.js';
+import { publishEvent } from '../lib/eventBus.js';
 import {
   notFound,
   badRequest,
@@ -493,7 +494,7 @@ export async function buildPaymentFilter(c: Context): Promise<{
 }
 
 // ── GET /payments ───────────────────────────────────────
-payments.get('/', authGuard, adminOnly, async (c) => {
+payments.get('/', authGuard, requireScope('payments:read'), async (c) => {
   const { page, limit, sort, order, skip } = parsePagination(c);
   const { filter } = await buildPaymentFilter(c);
 
@@ -528,7 +529,7 @@ payments.get('/', authGuard, adminOnly, async (c) => {
 
 // ── GET /payments/status-counts ─────────────────────────
 // Aggregated count of payments per status (all, pending_verification, paid, pending, overdue, cancelled)
-payments.get('/status-counts', authGuard, adminOnly, async (c) => {
+payments.get('/status-counts', authGuard, requireScope('payments:read'), async (c) => {
   const month = c.req.query('month');
   const match: Record<string, unknown> = {};
   if (month) match.month = month;
@@ -561,7 +562,7 @@ payments.get('/status-counts', authGuard, adminOnly, async (c) => {
 
 // ── GET /payments/summary ───────────────────────────────
 // Optional ?month=YYYY-MM (defaults to current month). Backwards compatible.
-payments.get('/summary', authGuard, adminOnly, async (c) => {
+payments.get('/summary', authGuard, requireScope('payments:read'), async (c) => {
   const monthParam = c.req.query('month');
   let currentMonth: string;
   if (monthParam) {
@@ -579,7 +580,7 @@ payments.get('/summary', authGuard, adminOnly, async (c) => {
 
 // ── GET /payments/trend?months=6 ────────────────────────
 // Collected vs expected per month for the last N months (default 6, max 12).
-payments.get('/trend', authGuard, adminOnly, async (c) => {
+payments.get('/trend', authGuard, requireScope('payments:read'), async (c) => {
   const monthsParam = Number(c.req.query('months')) || 6;
   const months = Math.min(12, Math.max(1, Math.floor(monthsParam)));
   const data = await Promise.all(
@@ -1011,6 +1012,28 @@ payments.post(
       'Offline payment recorded',
     );
 
+    publishEvent('payment_received', {
+      paymentId,
+      tenantId: body.tenantId,
+      invoiceId: body.invoiceId,
+      amount: body.amount,
+      method: body.method,
+      month: invoice.month,
+      status: 'paid',
+      source: 'offline',
+    });
+
+    publishEvent('payment_verified', {
+      paymentId,
+      tenantId: body.tenantId,
+      invoiceId: body.invoiceId,
+      amount: body.amount,
+      method: body.method,
+      month: invoice.month,
+      status: 'paid',
+      verifiedBy: adminId,
+    });
+
     // `idempotent` tells the client whether this request recorded the cash or
     // handed back the payment an earlier request with the same key recorded.
     return c.json({ success: true, data: paymentResult, idempotent: false }, 201);
@@ -1021,7 +1044,7 @@ payments.post(
 // Read-only money reconciliation: compare every recent invoice with the paid
 // payment ledger and report drift. It never repairs a row; repair is a
 // separate, explicit operator action.
-payments.get('/reconciliation', authGuard, adminOnly, async (c) => {
+payments.get('/reconciliation', authGuard, requireScope('payments:read'), async (c) => {
   const rawLimit = Number(c.req.query('limit') ?? '500');
   const limit = Number.isFinite(rawLimit) ? rawLimit : 500;
   const report = await reconcileInvoicePayments(limit);
@@ -1337,6 +1360,17 @@ payments.post(
         'UTR submitted',
       );
 
+      publishEvent('payment_received', {
+        paymentId: String((newPayment as Record<string, unknown>)._id ?? ''),
+        tenantId: String(tenant._id),
+        invoiceId: body.invoiceId,
+        amount: balance,
+        method: 'upi',
+        month: invoice.month,
+        status: 'pending_verification',
+        utrNumber: body.utrNumber,
+      });
+
       return c.json({ success: true, data: newPayment }, 201);
     }
 
@@ -1356,6 +1390,17 @@ payments.post(
       { paymentId: openRow._id, utrLast4: maskUtrForLog(body.utrNumber) },
       'UTR submitted (existing payment updated)',
     );
+
+    publishEvent('payment_received', {
+      paymentId: String(openRow._id),
+      tenantId: String(tenant._id),
+      invoiceId: body.invoiceId,
+      amount: balance,
+      method: 'upi',
+      month: invoice.month,
+      status: 'pending_verification',
+      utrNumber: body.utrNumber,
+    });
 
     return c.json({ success: true, data: updated });
   },
@@ -1480,6 +1525,15 @@ payments.post(
         body: `Your payment of ${formatMoney(amount, regional)} for ${formatHumanMonth(month, regional)} has been verified.`,
         type: 'payment_verified',
         data: { paymentId, invoiceId },
+      });
+      publishEvent('payment_verified', {
+        paymentId,
+        tenantId: String(payment.tenantId ?? ''),
+        invoiceId,
+        amount,
+        month,
+        status: 'paid',
+        verifiedBy: adminId,
       });
     } else {
       const settlement = await settlementForVerify(payment.invoiceId);
@@ -1664,6 +1718,17 @@ payments.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
     if (!(await guardianDuesIsFull(targetTenantId))) {
       return c.json(
         guardianSharingHiddenBody('The resident has chosen not to share payment details.'),
+        403,
+      );
+    }
+  } else if (user.role === 'api_key') {
+    const apiKey = c.get('apiKey');
+    if (!apiKey || !apiKey.scopes.includes('payments:read')) {
+      return c.json(
+        {
+          success: false,
+          error: { code: 'FORBIDDEN', message: 'API key lacks required scope: payments:read' },
+        },
         403,
       );
     }
@@ -1880,6 +1945,15 @@ payments.post(
         body: `Your payment of ${formatMoney(amount, regional)} for ${formatHumanMonth(month, regional)} has been verified.`,
         type: 'payment_verified',
         data: { paymentId: id, invoiceId },
+      });
+      publishEvent('payment_verified', {
+        paymentId: id,
+        tenantId: String(payment.tenantId ?? ''),
+        invoiceId,
+        amount,
+        month,
+        status: 'paid',
+        verifiedBy: adminId,
       });
     } else {
       const settlement = await settlementForVerify(payment.invoiceId);

@@ -254,15 +254,15 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     // rooms+tenants+invoices+payments prefetch, invoice-number counter,
     // invoice+payment bulkWrite, recipient resolve, notifications insertMany
     // (12) + audit insert (1) + batched SSE fanout insertMany (1) + badges
-    // fanout persist (1, async) = 15. At test birth (65f3ef68) distribute
-    // counted 11 ops against a budget of 12 (1 slack), with no authGuard
-    // DB lookup, regional read, or SSE fanout persistence; those features
-    // added 4 counted ops since (auth, regional, SSE batch + badges
-    // persists), absorbed as budget +3 (12 -> 15) after the original
-    // slack. Any per-row write (e.g. one sseevents.insertOne per
-    // notification = 464) still fails.
+    // fanout persist (1, async) + badges webhook outbox lookup (1, async) = 16.
+    // At test birth (65f3ef68) distribute counted 11 ops against a budget of 12
+    // (1 slack), with no authGuard DB lookup, regional read, SSE fanout
+    // persistence, or webhook outbox lookup; those features added 5 counted
+    // ops since, absorbed as budget +4 (12 -> 16) after the original slack.
+    // Any per-row write (e.g. one sseevents.insertOne per notification = 464)
+    // still fails.
     expect(distSyncOps.length, `distSyncOps=${JSON.stringify(distSyncOps)}`).toBeLessThanOrEqual(
-      15,
+      16,
     );
 
     // Allow background badge broadcast to settle and confirm it ran once.

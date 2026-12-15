@@ -172,6 +172,13 @@ export async function createNotification(
   };
 
   broadcast(sseMessage);
+  if (type === 'emergency') {
+    broadcast({
+      event: 'emergency_alert',
+      data: sseMessage.data,
+      timestamp: sseMessage.timestamp,
+    });
+  }
   // D2: refresh admin sidebar badges after notification mutations
   void broadcastBadgesUpdate();
   return doc;
@@ -336,6 +343,13 @@ export async function createNotificationsBatch(
     };
 
     sseMessages.push(sseMessage);
+    if (type === 'emergency') {
+      sseMessages.push({
+        event: 'emergency_alert',
+        data: sseMessage.data,
+        timestamp: broadcastTimestamp,
+      });
+    }
   }
 
   // One batched fanout persist for the whole batch (not one write per row).
