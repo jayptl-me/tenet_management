@@ -21,9 +21,7 @@ import { requireFeature, requireGuardianPortal } from '../middleware/featureFlag
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanDate } from '../lib/presentation.js';
-import { tenantIsMinor } from '../lib/resident-age.js';
 import { guardianLeaveLevel } from '../lib/guardian-sharing.js';
-
 
 /** Inclusive YYYY-MM-DD range as calendar strings (no timezone shift). */
 function eachDateInclusive(fromDate: string, toDate: string): string[] {
@@ -458,12 +456,10 @@ leaves.get('/my', authGuard, tenantOnly, async (c) => {
   });
 });
 
-
 function guardianLeaveSharingLevel(
   tenant: Record<string, unknown>,
 ): 'hidden' | 'dates_status' | 'full' {
   return guardianLeaveLevel(tenant);
-
 }
 
 function forbiddenLeaveAccess(message = 'You cannot view this leave application.') {

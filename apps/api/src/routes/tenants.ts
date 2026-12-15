@@ -2226,7 +2226,7 @@ router.patch('/me/privacy', authGuard, zValidator('json', privacySchema), async 
   if (!tenant) return notFound(c, 'Tenant profile');
   const body = c.req.valid('json');
   const changed: Record<string, string> = {};
-  const nextPrivacy = { ...(tenant.privacy ?? {}) } as Record<string, unknown>;
+  const nextPrivacy = { ...tenant.privacy } as Record<string, unknown>;
   if (body.guardianLeaveSharing !== undefined) {
     nextPrivacy.guardianLeaveSharing = body.guardianLeaveSharing;
     changed.guardianLeaveSharing = body.guardianLeaveSharing;
