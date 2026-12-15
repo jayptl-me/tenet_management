@@ -15,14 +15,16 @@ const captured = vi.hoisted(() => ({ statement: undefined as unknown }));
 
 vi.mock('@react-pdf/renderer', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
+  const renderToBuffer = async (el: { props?: { statement?: unknown } }) => {
+    captured.statement = el?.props?.statement;
+    return Buffer.from('%PDF-1.4 fake');
+  };
   return {
     ...actual,
+    renderToBuffer,
     default: {
       ...(actual.default as Record<string, unknown>),
-      renderToBuffer: async (el: { props?: { statement?: unknown } }) => {
-        captured.statement = el?.props?.statement;
-        return Buffer.from('%PDF-1.4 fake');
-      },
+      renderToBuffer,
     },
   };
 });
