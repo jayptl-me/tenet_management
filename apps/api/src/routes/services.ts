@@ -17,6 +17,11 @@ import { broadcast } from '../lib/eventBus.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { isDuplicateKeyError } from '../lib/errors.js';
 
+// F1-22: staff emails ride admin payloads only; residents/guardians get names.
+function staffSelect(role: string): string {
+  return role === 'admin' ? 'name email' : 'name';
+}
+
 // ── Helper: derive complaint categories from AppConfig amenity definitions ──
 async function getAmenityComplaintMap(): Promise<Record<string, string[]>> {
   const config = await AppConfig.findOne().select('amenityDefinitions').lean();
@@ -216,6 +221,7 @@ services.get('/summary', authGuard, adminOnly, async (c) => {
 
 // ── GET /services — paginated list (auth) ──
 services.get('/', authGuard, async (c) => {
+  const user = c.get('user');
   const filter: Record<string, unknown> = {};
 
   const floorIdQ = c.req.query('floorId');
@@ -243,7 +249,7 @@ services.get('/', authGuard, async (c) => {
       .skip(skip)
       .limit(limit)
       .populate('floor')
-      .populate('lastUpdatedBy', 'name email')
+      .populate('lastUpdatedBy', staffSelect(user.role))
       .lean(),
     ServiceStatus.countDocuments(safeFilter({ ...filter, archivedAt: null })),
   ]);
@@ -260,12 +266,13 @@ services.get('/', authGuard, async (c) => {
 
 // ── GET /services/floor/:floorId/with-complaints ──
 services.get('/floor/:floorId/with-complaints', authGuard, async (c) => {
+  const user = c.get('user');
   const floorId = parseId(c.req.param('floorId'));
   if (!floorId) return badRequest(c, 'Invalid floor ID');
 
   const services_list = await ServiceStatus.find(safeFilter({ floorId, archivedAt: null }))
     .populate('floor')
-    .populate('lastUpdatedBy', 'name email')
+    .populate('lastUpdatedBy', staffSelect(user.role))
     .lean();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -440,7 +447,7 @@ services.put('/:id', authGuard, zValidator('json', updateServiceSchema), async (
 
   const populated = await ServiceStatus.findById(id)
     .populate('floor')
-    .populate('lastUpdatedBy', 'name email')
+    .populate('lastUpdatedBy', staffSelect(user.role))
     .lean();
 
   // The floor lives without this service now: the residents of that floor
@@ -471,9 +478,10 @@ services.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid service ID');
 
+  const user = c.get('user');
   const service = await ServiceStatus.findById(id)
     .populate('floor')
-    .populate('lastUpdatedBy', 'name email')
+    .populate('lastUpdatedBy', staffSelect(user.role))
     .lean();
   if (!service) return notFound(c, 'ServiceStatus');
 
