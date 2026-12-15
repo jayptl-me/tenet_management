@@ -12,10 +12,14 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import {
+  aggregateStatusCounts,
+  parseIncludeSet,
+  type AggregateModel,
+} from '../lib/statusCounts.js';
 import { requireGuardianPortal } from '../middleware/featureFlags.js';
 import { guardianDuesLevel, guardianSharingHiddenBody } from '../lib/guardian-sharing.js';
 import { stripPaymentInternals } from '../lib/payment-internals.js';
-
 import { Payment } from '../models/payment.js';
 import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
@@ -415,8 +419,17 @@ const verifyPaymentSchema = z.strictObject({
   notes: z.string().max(500).optional(),
 });
 
+const PAYMENT_STATUS_KEYS = [
+  'pending_verification',
+  'paid',
+  'pending',
+  'overdue',
+  'cancelled',
+] as const;
+
 export async function buildPaymentFilter(c: Context): Promise<{
   filter: Record<string, unknown>;
+  baseFilter: Record<string, unknown>;
   empty?: boolean;
 }> {
   const status = c.req.query('status');
@@ -429,22 +442,21 @@ export async function buildPaymentFilter(c: Context): Promise<{
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
 
-  const filter: Record<string, unknown> = {};
-  if (status) filter.status = status;
-  if (month) filter.month = month;
-  if (method) filter.method = method;
-  if (type) filter.type = type;
+  const baseFilter: Record<string, unknown> = {};
+  if (month) baseFilter.month = month;
+  if (method) baseFilter.method = method;
+  if (type) baseFilter.type = type;
   if (tenantId) {
     const parsed = parseId(tenantId);
     if (!parsed) badRequest(c, 'Invalid tenantId');
-    filter.tenantId = new mongoose.Types.ObjectId(parsed!);
+    baseFilter.tenantId = new mongoose.Types.ObjectId(parsed!);
   }
   if (roomId) {
     const parsed = parseId(roomId);
     if (!parsed) badRequest(c, 'Invalid roomId');
     const roomTenants = await Tenant.find(safeFilter({ roomId: parsed, isActive: true })).lean();
     const tenantIds = (roomTenants as unknown as Record<string, unknown>[]).map((t) => t._id);
-    filter.tenantId = { $in: tenantIds };
+    baseFilter.tenantId = { $in: tenantIds };
   }
 
   if (fromDate || toDate) {
@@ -455,7 +467,7 @@ export async function buildPaymentFilter(c: Context): Promise<{
       end.setHours(23, 59, 59, 999);
       dateFilter.$lte = end;
     }
-    filter.createdAt = dateFilter;
+    baseFilter.createdAt = dateFilter;
   }
 
   const searchRegex = buildSearchRegex(search);
@@ -482,22 +494,25 @@ export async function buildPaymentFilter(c: Context): Promise<{
 
     const tenantIds = matchingTenants.map((t) => t._id);
 
-    filter.$or = [
+    baseFilter.$or = [
       { utrNumber: searchRegex },
       ...(tenantIds.length > 0 ? [{ tenantId: { $in: tenantIds } }] : []),
       ...(invoiceIds.length > 0 ? [{ invoiceId: { $in: invoiceIds } }] : []),
     ];
   }
 
-  return { filter };
+  const filter: Record<string, unknown> = status ? { ...baseFilter, status } : { ...baseFilter };
+
+  return { filter, baseFilter };
 }
 
 // ── GET /payments ───────────────────────────────────────
 payments.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit, sort, order, skip } = parsePagination(c);
-  const { filter } = await buildPaymentFilter(c);
+  const { filter, baseFilter } = await buildPaymentFilter(c);
+  const includeStatusCounts = parseIncludeSet(c.req.query('include')).has('statusCounts');
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     Payment.find(filter as Record<string, unknown>)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -517,12 +532,26 @@ payments.get('/', authGuard, adminOnly, async (c) => {
       .populate('voidedBy', 'name')
       .lean() as unknown,
     paymentCountDocs(filter as Record<string, unknown>),
+    includeStatusCounts
+      ? aggregateStatusCounts(
+          Payment as unknown as AggregateModel,
+          baseFilter,
+          'status',
+          PAYMENT_STATUS_KEYS,
+        )
+      : Promise.resolve(undefined),
   ]);
 
   return c.json({
     success: true,
     data,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 

@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
+import mongoose from 'mongoose';
 import { LeaveApplication } from '../models/leaveApplication.js';
 import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { Tenant } from '../models/tenant.js';
@@ -16,8 +17,13 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import {
+  aggregateStatusCounts,
+  buildZeroStatusCounts,
+  parseIncludeSet,
+  type AggregateModel,
+} from '../lib/statusCounts.js';
 import { requireFeature, requireGuardianPortal } from '../middleware/featureFlags.js';
-
 import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanDate } from '../lib/presentation.js';
@@ -330,8 +336,11 @@ leaves.post('/', authGuard, zValidator('json', createLeaveSchema), async (c) => 
   return c.json({ success: true, data: leave }, 201);
 });
 
+const LEAVE_STATUS_KEYS = ['pending', 'approved', 'rejected', 'cancelled'] as const;
+
 export async function buildLeaveFilter(c: Context): Promise<{
   filter: Record<string, unknown>;
+  baseFilter: Record<string, unknown>;
   empty?: boolean;
 }> {
   const status = c.req.query('status');
@@ -340,16 +349,19 @@ export async function buildLeaveFilter(c: Context): Promise<{
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
 
-  const filter: Record<string, unknown> = { archivedAt: null };
-  if (status) filter.status = status;
-  if (tenantId) filter.tenantId = tenantId;
+  const baseFilter: Record<string, unknown> = { archivedAt: null };
+  if (tenantId) {
+    baseFilter.tenantId = mongoose.Types.ObjectId.isValid(tenantId)
+      ? new mongoose.Types.ObjectId(tenantId)
+      : tenantId;
+  }
   if (fromDate && toDate) {
-    filter.fromDate = { $lte: toDate };
-    filter.toDate = { $gte: fromDate };
+    baseFilter.fromDate = { $lte: toDate };
+    baseFilter.toDate = { $gte: fromDate };
   } else if (fromDate) {
-    filter.toDate = { $gte: fromDate };
+    baseFilter.toDate = { $gte: fromDate };
   } else if (toDate) {
-    filter.fromDate = { $lte: toDate };
+    baseFilter.fromDate = { $lte: toDate };
   }
 
   // Resolve search by tenant name (same pattern as meals feedback / tenants)
@@ -361,46 +373,57 @@ export async function buildLeaveFilter(c: Context): Promise<{
     const userIds = users.map((u) => u._id);
 
     if (userIds.length === 0) {
-      return { filter, empty: true };
+      return { filter: baseFilter, baseFilter, empty: true };
     }
 
     const tenants = await Tenant.find(safeFilter({ userId: { $in: userIds } }))
       .select('_id')
       .lean();
-    const tenantIds = tenants.map((t) => String(t._id));
+    const tenantIdStrings = tenants.map((t) => String(t._id));
 
-    if (tenantIds.length === 0) {
-      return { filter, empty: true };
+    if (tenantIdStrings.length === 0) {
+      return { filter: baseFilter, baseFilter, empty: true };
     }
 
     if (tenantId) {
-      if (!tenantIds.includes(tenantId)) {
-        return { filter, empty: true };
+      if (!tenantIdStrings.includes(tenantId)) {
+        return { filter: baseFilter, baseFilter, empty: true };
       }
-      filter.tenantId = tenantId;
+      baseFilter.tenantId = mongoose.Types.ObjectId.isValid(tenantId)
+        ? new mongoose.Types.ObjectId(tenantId)
+        : tenantId;
     } else {
-      filter.tenantId = { $in: tenantIds };
+      baseFilter.tenantId = { $in: tenants.map((t) => t._id) };
     }
   }
 
-  return { filter };
+  const filter: Record<string, unknown> = status ? { ...baseFilter, status } : { ...baseFilter };
+
+  return { filter, baseFilter };
 }
 
 // ── GET /leaves — paginated list (admin) ────────────────
 leaves.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
-  const { filter, empty } = await buildLeaveFilter(c);
+  const { filter, baseFilter, empty } = await buildLeaveFilter(c);
+  const includeStatusCounts = parseIncludeSet(c.req.query('include')).has('statusCounts');
   if (empty) {
     return c.json({
       success: true,
       data: [],
-      meta: { total: 0, page, limit, totalPages: 0 },
+      meta: {
+        total: 0,
+        page,
+        limit,
+        totalPages: 0,
+        ...(includeStatusCounts ? { statusCounts: buildZeroStatusCounts(LEAVE_STATUS_KEYS) } : {}),
+      },
     });
   }
 
   const skip = (page - 1) * limit;
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     LeaveApplication.find(safeFilter(filter))
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -409,6 +432,14 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
       .populate('approvedBy', 'name')
       .lean(),
     LeaveApplication.countDocuments(safeFilter(filter)),
+    includeStatusCounts
+      ? aggregateStatusCounts(
+          LeaveApplication as unknown as AggregateModel,
+          baseFilter,
+          'status',
+          LEAVE_STATUS_KEYS,
+        )
+      : Promise.resolve(undefined),
   ]);
 
   const mapped = (data as unknown[]).map((doc) => mapLeave(doc as Record<string, unknown>));
@@ -416,7 +447,13 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
   return c.json({
     success: true,
     data: mapped,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 

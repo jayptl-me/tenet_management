@@ -2,7 +2,7 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Ban, CalendarClock, Check, Plus, Search, X } from 'lucide-react';
@@ -13,7 +13,7 @@ import {
   isExportAbortError,
 } from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
@@ -70,7 +70,13 @@ interface LeaveRow {
 interface LeavesListBody {
   success: boolean;
   data: LeaveRow[];
-  meta?: { total: number; page: number; limit: number; totalPages: number };
+  meta?: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    statusCounts?: Record<string, number>;
+  };
 }
 
 // ── Vocabulary ────────────────────────────────────────────────────────────────
@@ -95,7 +101,7 @@ const STATUS_VALUES = STATUS_TABS.map((tab) => tab.key);
  * The counts behind the tabs. The pending count comes from the queue query
  * itself, so only the other four are asked for separately.
  */
-const COUNT_KEYS = ['approved', 'rejected', 'cancelled', 'all'] as const;
+const COUNT_KEYS = ['pending', 'approved', 'rejected', 'cancelled', 'all'] as const;
 
 /** The queue is the first hundred pending requests; the office clamps a page to 100. */
 const QUEUE_LIMIT = 100;
@@ -455,6 +461,7 @@ function LeavesContent() {
     if (statusFilter !== 'all') params.set('status', statusFilter);
     params.set('page', String(isQueue ? 1 : page));
     params.set('limit', String(isQueue ? QUEUE_LIMIT : perPage));
+    params.set('include', 'statusCounts');
     return params;
   }, [baseParams, isQueue, statusFilter, page, perPage]);
 
@@ -496,6 +503,7 @@ function LeavesContent() {
     params.set('status', 'pending');
     params.set('page', '1');
     params.set('limit', String(QUEUE_LIMIT));
+    params.set('include', 'statusCounts');
     return params;
   }, [baseParams]);
 
@@ -512,34 +520,12 @@ function LeavesContent() {
   const pendingRows = pendingBody?.data ?? EMPTY_LEAVES;
   const pendingTotal = pendingBody?.meta?.total ?? 0;
 
-  /**
-   * The counts behind the tabs. They are read from the office for the SAME
-   * filtered set the view shows, so a tab count is exactly the number of rows
-   * the office gets after clicking it.
-   */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<LeavesListBody, Error> => {
-      const params = new URLSearchParams(baseParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key !== 'all') params.set('status', key);
-      return {
-        queryKey: [...LEAVES_KEY, 'count', search, tenantFilter, fromDate, toDate, key],
-        queryFn: () => queryJson<LeavesListBody>(`leaves?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
+  const statusCounts =
+    (isQueue ? pendingBody : listBody)?.meta?.statusCounts ?? pendingBody?.meta?.statusCounts;
+  const counts: Record<string, number | null> = {};
+  COUNT_KEYS.forEach((key) => {
+    counts[key] = statusCounts ? (statusCounts[key] ?? 0) : null;
   });
-
-  const counts: Record<string, number | null> = {
-    pending: pendingBody ? (pendingBody.meta?.total ?? null) : null,
-  };
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta?.total ?? null;
-  });
-  const countErrorMessage = countQueries
-    .map((countQuery) => errorMessage(countQuery.error))
-    .find((message) => message.length > 0);
 
   /**
    * The days the pending requests cover.
@@ -816,10 +802,6 @@ function LeavesContent() {
               : undefined
         }
       />
-      {!queryError && !pendingError && countErrorMessage ? (
-        <ErrorBanner message={countErrorMessage} />
-      ) : null}
-
       {writeResult && (
         <div className="rounded-(--radius-lg) border border-(--color-brand-200) bg-(--color-brand-50) px-4 py-3 text-xs font-semibold text-(--color-brand-900)">
           {writeResult}

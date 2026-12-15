@@ -2,7 +2,7 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState, useCallback, useMemo, useRef, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import {
   Plus,
@@ -21,7 +21,7 @@ import {
 } from '@/lib/exportDownload';
 import { formatMonthLabel, formatCurrency, formatCompactCurrency } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import {
   useUrlSearch,
@@ -148,7 +148,13 @@ function roomIdOf(tenant: PopulatedTenantRef | string | null | undefined): strin
 interface PaymentsListBody {
   success: boolean;
   data: PaymentRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    statusCounts?: Record<string, number>;
+  };
 }
 
 /** The filters the ledger reads, in one place, so every read sends the same set. */
@@ -211,11 +217,6 @@ function filterParams(filters: LedgerFilters): URLSearchParams {
   return params;
 }
 
-/** The identity of a filter set: it changes whenever the filtered set changes. */
-function filterScope(filters: LedgerFilters): string {
-  return [filters.method, filters.type, filters.search, filters.fromDate, filters.toDate].join('|');
-}
-
 function PaymentsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -256,8 +257,6 @@ function PaymentsContent() {
   const [verifyTarget, setVerifyTarget] = useState<VerifyPaymentTarget | null>(null);
   const [verifying, setVerifying] = useState(false);
 
-  const scope = filterScope(filters);
-
   const refreshAfterMutation = useCallback(async () => {
     // Mirrors the old fetch runs: clear the stale banner, then re-read the
     // server. A verification also moves the invoice status and balance, so
@@ -296,6 +295,7 @@ function PaymentsContent() {
   const listParams = filterParams(filters);
   listParams.set('page', String(page));
   listParams.set('limit', String(perPage));
+  listParams.set('include', 'statusCounts');
   if (statusFilter) listParams.set('status', statusFilter);
 
   const {
@@ -311,32 +311,10 @@ function PaymentsContent() {
   const payments = listBody?.data ?? EMPTY_PAYMENTS;
   const total = listBody?.meta.total ?? 0;
 
-  /**
-   * The counts behind the status tabs.
-   *
-   * They are read from the office for the SAME filtered set the table shows,
-   * so a tab count is exactly the number of rows the operator gets after
-   * clicking it. The all-time count of the status endpoint could disagree with
-   * the rows under a date, method or type filter, and a number that
-   * disagrees with the rows is a number nobody trusts.
-   */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<PaymentsListBody, Error> => {
-      const params = filterParams(filters);
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('status', key);
-      return {
-        queryKey: [...PAYMENTS_PREFIX, 'count', scope, key],
-        queryFn: () => queryJson<PaymentsListBody>(`payments?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
+  const statusCounts = listBody?.meta.statusCounts;
   const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta.total ?? null;
+  COUNT_KEYS.forEach((key) => {
+    counts[key] = statusCounts ? (statusCounts[key === '' ? 'all' : key] ?? 0) : null;
   });
 
   // Month summaries for the money cards (non-blocking).

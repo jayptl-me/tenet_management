@@ -14,11 +14,15 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import {
+  aggregateStatusCounts,
+  parseIncludeSet,
+  type AggregateModel,
+} from '../lib/statusCounts.js';
 import { requireGuardianPortal } from '../middleware/featureFlags.js';
 import { guardianDuesLevel } from '../lib/guardian-sharing.js';
 import { invoicePaymentType } from '../lib/money.js';
 import { stripPaymentInternals } from '../lib/payment-internals.js';
-
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';
@@ -175,8 +179,11 @@ const generateSingleSchema = z.strictObject({
   dueDate: z.string().optional(),
 });
 
+const INVOICE_STATUS_KEYS = ['draft', 'sent', 'partial', 'paid', 'overdue', 'cancelled'] as const;
+
 export async function buildInvoiceFilter(c: Context): Promise<{
   filter: Record<string, unknown>;
+  baseFilter: Record<string, unknown>;
   empty?: boolean;
 }> {
   const month = c.req.query('month');
@@ -184,18 +191,17 @@ export async function buildInvoiceFilter(c: Context): Promise<{
   const tenantId = c.req.query('tenantId');
   const search = c.req.query('search')?.trim();
 
-  const filter: Record<string, unknown> = {};
-  if (month) filter.month = month;
+  const baseFilter: Record<string, unknown> = {};
+  if (month) baseFilter.month = month;
   if (status) {
-    if (!['draft', 'sent', 'paid', 'partial', 'overdue', 'cancelled'].includes(status)) {
+    if (!['draft', 'sent', 'partial', 'paid', 'overdue', 'cancelled'].includes(status)) {
       badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
-    filter.status = status;
   }
   if (tenantId) {
     const parsed = parseId(tenantId);
     if (!parsed) badRequest(c, 'Invalid tenantId');
-    filter.tenantId = new mongoose.Types.ObjectId(parsed!);
+    baseFilter.tenantId = new mongoose.Types.ObjectId(parsed!);
   }
 
   const searchRegex = buildSearchRegex(search);
@@ -220,21 +226,24 @@ export async function buildInvoiceFilter(c: Context): Promise<{
 
     const tenantIds = matchingTenants.map((t) => t._id);
 
-    filter.$or = [
+    baseFilter.$or = [
       { invoiceNumber: searchRegex },
       ...(tenantIds.length > 0 ? [{ tenantId: { $in: tenantIds } }] : []),
     ];
   }
 
-  return { filter };
+  const filter: Record<string, unknown> = status ? { ...baseFilter, status } : { ...baseFilter };
+
+  return { filter, baseFilter };
 }
 
 // ── GET /invoices ───────────────────────────────────────
 invoices.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit, sort, order, skip } = parsePagination(c);
-  const { filter } = await buildInvoiceFilter(c);
+  const { filter, baseFilter } = await buildInvoiceFilter(c);
+  const includeStatusCounts = parseIncludeSet(c.req.query('include')).has('statusCounts');
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     Invoice.find(filter as Record<string, unknown>)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -252,6 +261,14 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
       })
       .lean() as unknown,
     invoiceCountDocs(filter as Record<string, unknown>),
+    includeStatusCounts
+      ? aggregateStatusCounts(
+          Invoice as unknown as AggregateModel,
+          baseFilter,
+          'status',
+          INVOICE_STATUS_KEYS,
+        )
+      : Promise.resolve(undefined),
   ]);
 
   // Additive money fields: every row carries the server-computed settled
@@ -265,7 +282,13 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
   return c.json({
     success: true,
     data: rows,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 

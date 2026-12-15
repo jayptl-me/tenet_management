@@ -6,6 +6,11 @@ import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { requireGuardianPortal } from '../middleware/featureFlags.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  aggregateStatusCounts,
+  parseIncludeSet,
+  type AggregateModel,
+} from '../lib/statusCounts.js';
 import { AppError, ValidationError } from '../lib/errors.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import { env } from '../lib/env.js';
@@ -326,30 +331,33 @@ function billImagePayload(bill: {
   };
 }
 
+const ELECTRICITY_STATUS_KEYS = ['draft', 'finalized', 'distributed', 'voided'] as const;
+
 export function buildElectricityFilter(c: Context): {
   filter: Record<string, unknown>;
+  baseFilter: Record<string, unknown>;
   empty?: boolean;
 } {
   const month = c.req.query('month');
   const status = c.req.query('status');
 
-  const filter: Record<string, unknown> = { archivedAt: null };
-  if (month) filter.month = month;
-  if (status) filter.status = status;
+  const baseFilter: Record<string, unknown> = { archivedAt: null };
+  if (month) baseFilter.month = month;
 
-  return { filter };
+  const filter: Record<string, unknown> = status ? { ...baseFilter, status } : { ...baseFilter };
+
+  return { filter, baseFilter };
 }
 
 // ── GET /electricity ────────────────────────────────────
 electricity.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit, sort, order, skip } = parsePagination(c);
-  const { filter } = buildElectricityFilter(c);
-  const includeLinkedInvoices = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('linkedInvoices');
+  const { filter, baseFilter } = buildElectricityFilter(c);
+  const includes = parseIncludeSet(c.req.query('include'));
+  const includeLinkedInvoices = includes.has('linkedInvoices');
+  const includeStatusCounts = includes.has('statusCounts');
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     ElectricityBill.find(safeFilter(filter))
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -361,7 +369,23 @@ electricity.get('/', authGuard, adminOnly, async (c) => {
       })
       .lean() as unknown,
     billCountDocs(safeFilter(filter)),
+    includeStatusCounts
+      ? aggregateStatusCounts(
+          ElectricityBill as unknown as AggregateModel,
+          baseFilter,
+          'status',
+          ELECTRICITY_STATUS_KEYS,
+        )
+      : Promise.resolve(undefined),
   ]);
+
+  const meta = {
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+    ...(statusCounts ? { statusCounts } : {}),
+  };
 
   const projected = await projectElectricityBillsForCaller(c.get('user'), data as unknown[]);
 
@@ -443,14 +467,14 @@ electricity.get('/', authGuard, adminOnly, async (c) => {
     return c.json({
       success: true,
       data: enriched,
-      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      meta,
     });
   }
 
   return c.json({
     success: true,
     data: projected,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta,
   });
 });
 

@@ -12,6 +12,12 @@ import {
   parsePagination,
   safeFilter,
 } from '../lib/routeUtils.js';
+import {
+  aggregateStatusCounts,
+  buildZeroStatusCounts,
+  parseIncludeSet,
+  type AggregateModel,
+} from '../lib/statusCounts.js';
 import { WashingMachine } from '../models/washingMachine.js';
 import { Floor } from '../models/floor.js';
 import { Tenant } from '../models/tenant.js';
@@ -88,17 +94,20 @@ async function resolveTenantFloorId(userSub: string): Promise<string | null> {
   return String(room.floorId);
 }
 
+const WASHING_MACHINE_STATUS_KEYS = ['available', 'in_use', 'under_maintenance', 'down'] as const;
+
 export function buildWashingMachineFilter(c: Context): {
   filter: Record<string, unknown>;
+  baseFilter: Record<string, unknown>;
   empty?: boolean;
 } {
-  const filter: Record<string, unknown> = { archivedAt: null };
+  const baseFilter: Record<string, unknown> = { archivedAt: null };
 
   const floorIdQ = c.req.query('floorId');
   if (floorIdQ) {
     const parsed = parseId(floorIdQ);
     if (!parsed) badRequest(c, 'Invalid floorId');
-    filter.floorId = parsed;
+    baseFilter.floorId = new mongoose.Types.ObjectId(parsed!);
   }
 
   const statusQ = c.req.query('status');
@@ -106,15 +115,21 @@ export function buildWashingMachineFilter(c: Context): {
     if (!['available', 'in_use', 'under_maintenance', 'down'].includes(statusQ)) {
       badRequest(c, 'Invalid status');
     }
-    filter.status = statusQ;
   }
 
-  return { filter };
+  const filter: Record<string, unknown> = statusQ
+    ? { ...baseFilter, status: statusQ }
+    : { ...baseFilter };
+
+  return { filter, baseFilter };
 }
 
 // ── GET /washing-machines ──────────────────────────────
 washingMachines.get('/', authGuard, async (c) => {
-  const { filter } = buildWashingMachineFilter(c);
+  const { filter, baseFilter } = buildWashingMachineFilter(c);
+  const includeStatusCounts = parseIncludeSet(c.req.query('include')).has('statusCounts');
+  const pagination = parsePagination(c);
+  const { skip, limit, page } = pagination;
 
   const user = c.get('user');
 
@@ -128,14 +143,31 @@ washingMachines.get('/', authGuard, async (c) => {
   // Tenants see only machines on their own floor
   if (user.role === 'tenant') {
     const tenantFloorId = await resolveTenantFloorId(user.sub);
-    if (!tenantFloorId) return c.json({ success: true, data: [] });
-    filter.floorId = tenantFloorId;
+    if (!tenantFloorId) {
+      return c.json(
+        includeStatusCounts
+          ? {
+              success: true,
+              data: [],
+              meta: {
+                total: 0,
+                page,
+                limit,
+                totalPages: 0,
+                statusCounts: buildZeroStatusCounts(WASHING_MACHINE_STATUS_KEYS),
+              },
+            }
+          : { success: true, data: [] },
+      );
+    }
+    const floorObjId = mongoose.Types.ObjectId.isValid(String(tenantFloorId))
+      ? new mongoose.Types.ObjectId(String(tenantFloorId))
+      : tenantFloorId;
+    filter.floorId = floorObjId;
+    baseFilter.floorId = floorObjId;
   }
 
-  const pagination = parsePagination(c);
-  const { skip, limit, page } = pagination;
-
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     (
       WashingMachine as unknown as {
         find: (filter: Record<string, unknown>) => ReturnType<typeof WashingMachine.find>;
@@ -155,12 +187,26 @@ washingMachines.get('/', authGuard, async (c) => {
       })
       .lean(),
     WashingMachine.countDocuments(safeFilter(filter)),
+    includeStatusCounts
+      ? aggregateStatusCounts(
+          WashingMachine as unknown as AggregateModel,
+          baseFilter,
+          'status',
+          WASHING_MACHINE_STATUS_KEYS,
+        )
+      : Promise.resolve(undefined),
   ]);
 
   return c.json({
     success: true,
     data: (data as unknown as Record<string, unknown>[]).map(mapMachine),
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 

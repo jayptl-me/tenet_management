@@ -11,6 +11,11 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import {
+  aggregateStatusCounts,
+  parseIncludeSet,
+  type AggregateModel,
+} from '../lib/statusCounts.js';
 import { Visitor } from '../models/visitor.js';
 import { Tenant } from '../models/tenant.js';
 import mongoose from 'mongoose';
@@ -204,33 +209,40 @@ export const visitorTenantPopulate = {
   ],
 };
 
+const VISITOR_STATUS_KEYS = ['expected', 'arrived', 'departed', 'cancelled'] as const;
+
 export function buildVisitorFilter(c: Context): {
   filter: Record<string, unknown>;
+  baseFilter: Record<string, unknown>;
   empty?: boolean;
 } {
-  const filter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
+  const baseFilter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
 
   const status = c.req.query('status');
-  if (status) filter.status = status;
 
   const tenantId = c.req.query('tenantId');
-  if (tenantId && mongoose.Types.ObjectId.isValid(tenantId)) filter.tenantId = tenantId;
+  if (tenantId && mongoose.Types.ObjectId.isValid(tenantId)) {
+    baseFilter.tenantId = new mongoose.Types.ObjectId(tenantId);
+  }
 
   const searchRegex = buildSearchRegex(c.req.query('search'));
   if (searchRegex) {
-    filter.$or = [{ visitorName: searchRegex }, { visitorPhone: searchRegex }];
+    baseFilter.$or = [{ visitorName: searchRegex }, { visitorPhone: searchRegex }];
   }
 
-  return { filter };
+  const filter: Record<string, unknown> = status ? { ...baseFilter, status } : { ...baseFilter };
+
+  return { filter, baseFilter };
 }
 
 visitors.get('/', authGuard, adminOnly, async (c) => {
-  const { filter } = buildVisitorFilter(c);
+  const { filter, baseFilter } = buildVisitorFilter(c);
+  const includeStatusCounts = parseIncludeSet(c.req.query('include')).has('statusCounts');
 
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
 
-  const [raw, total] = await Promise.all([
+  const [raw, total, statusCounts] = await Promise.all([
     Visitor.find(safeFilter(filter))
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -238,6 +250,14 @@ visitors.get('/', authGuard, adminOnly, async (c) => {
       .populate(visitorTenantPopulate)
       .lean(),
     Visitor.countDocuments(safeFilter(filter)),
+    includeStatusCounts
+      ? aggregateStatusCounts(
+          Visitor as unknown as AggregateModel,
+          baseFilter,
+          'status',
+          VISITOR_STATUS_KEYS,
+        )
+      : Promise.resolve(undefined),
   ]);
 
   const data = (raw as unknown[]).map((d) => mapVisitor(d as Record<string, unknown>));
@@ -250,6 +270,7 @@ visitors.get('/', authGuard, adminOnly, async (c) => {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
     },
   });
 });

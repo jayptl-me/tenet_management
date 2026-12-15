@@ -21,6 +21,11 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import {
+  aggregateStatusCounts,
+  parseIncludeSet,
+  type AggregateModel,
+} from '../lib/statusCounts.js';
 
 // ── Zod Schemas ──────────────────────────────────────────
 
@@ -307,8 +312,11 @@ function wentOutOfService(before: unknown, after: unknown): boolean {
 
 const router = new Hono();
 
+const ROOM_ACTIVE_KEYS = ['true', 'false'] as const;
+
 export function buildRoomFilter(c: Context): {
   filter: Record<string, unknown>;
+  baseFilter: Record<string, unknown>;
   empty?: boolean;
 } {
   const floorId = c.req.query('floorId');
@@ -316,24 +324,29 @@ export function buildRoomFilter(c: Context): {
   const isActive = c.req.query('isActive');
   const roomNumber = c.req.query('roomNumber');
 
-  const filter: Record<string, unknown> = { archivedAt: null };
-  if (floorId) filter.floorId = floorId;
-  if (sharingType) filter.sharingType = Number(sharingType);
-  if (isActive !== undefined) filter.isActive = isActive === 'true';
+  const baseFilter: Record<string, unknown> = { archivedAt: null };
+  if (floorId) {
+    baseFilter.floorId = mongoose.Types.ObjectId.isValid(floorId)
+      ? new mongoose.Types.ObjectId(floorId)
+      : floorId;
+  }
+  if (sharingType) baseFilter.sharingType = Number(sharingType);
   const roomNumberRegex = buildSearchRegex(roomNumber);
-  if (roomNumberRegex) filter.roomNumber = roomNumberRegex;
+  if (roomNumberRegex) baseFilter.roomNumber = roomNumberRegex;
 
-  return { filter };
+  const filter: Record<string, unknown> =
+    isActive !== undefined ? { ...baseFilter, isActive: isActive === 'true' } : { ...baseFilter };
+
+  return { filter, baseFilter };
 }
 
 // GET / — paginated list with filters
 router.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
-  const { filter } = buildRoomFilter(c);
-  const includeOccupantCounts = (c.req.query('include') ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .includes('occupantCounts');
+  const { filter, baseFilter } = buildRoomFilter(c);
+  const includes = parseIncludeSet(c.req.query('include'));
+  const includeOccupantCounts = includes.has('occupantCounts');
+  const includeStatusCounts = includes.has('statusCounts');
 
   const sortParam = c.req.query('sort') ?? '-createdAt';
   const orderParam = c.req.query('order') ?? 'desc';
@@ -343,7 +356,7 @@ router.get('/', authGuard, adminOnly, async (c) => {
 
   const skip = (page - 1) * limit;
 
-  const [data, total, statsRows] = await Promise.all([
+  const [data, total, statsRows, statusCounts] = await Promise.all([
     Room.find(filter).sort(sort).skip(skip).limit(limit).populate('floor').lean(),
     Room.countDocuments(filter as Record<string, unknown>),
     // Aggregate over the FULL filtered set (not just this page) so the UI's
@@ -388,6 +401,14 @@ router.get('/', authGuard, adminOnly, async (c) => {
         },
       },
     ]),
+    includeStatusCounts
+      ? aggregateStatusCounts(
+          Room as unknown as AggregateModel,
+          baseFilter,
+          'isActive',
+          ROOM_ACTIVE_KEYS,
+        )
+      : Promise.resolve(undefined),
   ]);
 
   const s = (statsRows[0] ?? {}) as Partial<{
@@ -478,7 +499,14 @@ router.get('/', authGuard, adminOnly, async (c) => {
   return c.json({
     success: true,
     data: enriched,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit), stats },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      stats,
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 

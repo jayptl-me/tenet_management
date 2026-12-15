@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -21,7 +21,7 @@ import {
   isExportAbortError,
 } from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
@@ -79,7 +79,13 @@ interface AssetRow {
 interface AssetsListBody {
   success: boolean;
   data: AssetRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    statusCounts?: Record<string, number>;
+  };
 }
 
 // ── Filter vocabulary ──────────────────────────────────────────────────
@@ -109,7 +115,6 @@ const VIEW_VALUES = ['low', 'due'] as const;
 const EMPTY_ASSETS: AssetRow[] = [];
 
 const ASSETS_LIST_KEY = ['assets', 'list'] as const;
-const ASSETS_COUNT_KEY = ['assets', 'count'] as const;
 const LOW_STOCK_KEY = ['assets', 'low-stock'] as const;
 const SERVICE_DUE_KEY = ['assets', 'service-due'] as const;
 
@@ -199,6 +204,7 @@ function AssetsContent() {
   const listParams = new URLSearchParams(filterParams.toString());
   listParams.set('page', String(page));
   listParams.set('limit', String(perPage));
+  listParams.set('include', 'statusCounts');
   if (statusFilter) listParams.set('status', statusFilter);
 
   const {
@@ -231,31 +237,43 @@ function AssetsContent() {
     refetch: refetchServiceDue,
   } = useApiQuery<AssetRow[]>(SERVICE_DUE_KEY, 'assets/service-due');
 
-  /**
-   * The counts behind the status tabs.
-   *
-   * They are read from the office for the SAME filtered set the table shows,
-   * so a tab count is exactly the number of rows the operator gets after
-   * clicking it.
-   */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<AssetsListBody, Error> => {
-      const params = new URLSearchParams(filterParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('status', key);
-      return {
-        queryKey: [...ASSETS_COUNT_KEY, categoryFilter, search, key],
-        queryFn: () => queryJson<AssetsListBody>(`assets?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
+  const counts = useMemo<Record<string, number | null>>(() => {
+    const result: Record<string, number | null> = {};
+    if (view === '') {
+      const statusCounts = listBody?.meta?.statusCounts;
+      COUNT_KEYS.forEach((key) => {
+        result[key] = statusCounts ? (statusCounts[key === '' ? 'all' : key] ?? 0) : null;
+      });
+      return result;
+    }
 
-  const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta?.total ?? null;
-  });
+    const source = view === 'low' ? lowStockRows : serviceDueRows;
+    if (!source) {
+      COUNT_KEYS.forEach((key) => {
+        result[key] = null;
+      });
+      return result;
+    }
+
+    const needle = search.toLowerCase();
+    COUNT_KEYS.forEach((key) => {
+      result[key] = 0;
+    });
+    for (const row of source) {
+      if (categoryFilter && row.category !== categoryFilter) continue;
+      if (
+        needle !== '' &&
+        !`${row.name ?? ''} ${row.location ?? ''} ${row.notes ?? ''}`.toLowerCase().includes(needle)
+      ) {
+        continue;
+      }
+      result[''] = (result[''] ?? 0) + 1;
+      if (row.status in result) {
+        result[row.status] = (result[row.status] ?? 0) + 1;
+      }
+    }
+    return result;
+  }, [view, listBody, lowStockRows, serviceDueRows, categoryFilter, search]);
 
   /**
    * The rows of the table.
@@ -298,7 +316,6 @@ function AssetsContent() {
 
   const refreshAssets = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ASSETS_LIST_KEY });
-    queryClient.invalidateQueries({ queryKey: ASSETS_COUNT_KEY });
     queryClient.invalidateQueries({ queryKey: LOW_STOCK_KEY });
     queryClient.invalidateQueries({ queryKey: SERVICE_DUE_KEY });
   }, [queryClient]);
