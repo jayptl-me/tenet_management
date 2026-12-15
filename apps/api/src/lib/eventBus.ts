@@ -153,6 +153,8 @@ export class EventBus {
    * persistence batched. For bulk paths that emit one event per row.
    */
   broadcastBatch(messages: readonly SSEMessage[]): void {
+    if (messages.length === 0) return;
+
     for (const message of messages) {
       this.deliverLocal(message);
     }

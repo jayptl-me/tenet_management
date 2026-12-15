@@ -234,13 +234,17 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     const distRes = await req('POST', `/api/v1/electricity/${bill._id}/distribute`, token);
     const distOps = distCounter.stop();
 
-    // Filter out any async badge-count queries that may have started right at the end.
+    // Separate SSE fanout writes from core DB operations and filter out async badge-count queries.
+    const distSseOps = distOps.filter((op) => op.startsWith('sseevents.'));
     const distSyncOps = distOps.filter(
       (op) =>
+        !op.startsWith('sseevents.') &&
         op !== 'notifications.countDocuments' &&
         op !== 'complaints.countDocuments' &&
         op !== 'enquiries.countDocuments',
     );
+    const distSseInsertMany = distSseOps.filter((op) => op === 'sseevents.insertMany');
+    const distSseInsertOne = distSseOps.filter((op) => op === 'sseevents.insertOne');
 
     expect(distRes.status).toBe(200);
     expect(distRes.json.success).toBe(true);
@@ -263,6 +267,16 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     // notification = 464) still fails.
     expect(distSyncOps.length, `distSyncOps=${JSON.stringify(distSyncOps)}`).toBeLessThanOrEqual(
       15,
+    );
+    expect(
+      distSseInsertMany.length,
+      `distSseOps=${JSON.stringify(distSseOps)}`,
+    ).toBeLessThanOrEqual(1);
+    expect(distSseInsertOne.length, `distSseOps=${JSON.stringify(distSseOps)}`).toBeLessThanOrEqual(
+      1,
+    );
+    expect(distSseOps.length, `distSseOps=${JSON.stringify(distSseOps)}`).toBe(
+      distSseInsertMany.length + distSseInsertOne.length,
     );
 
     // Allow background badge broadcast to settle and confirm it ran once.
@@ -307,18 +321,20 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     });
     const voidOps = voidCounter.stop();
 
-    // Background reversal notifications (regional profile lookup + batch insert) & badge broadcast run asynchronously after void response.
+    // Separate SSE fanout writes from core DB operations; background reversal notifications & badge broadcast run asynchronously after void response.
+    const voidSseOps = voidOps.filter((op) => op.startsWith('sseevents.'));
     const voidSyncOps = voidOps.filter(
       (op) =>
+        !op.startsWith('sseevents.') &&
         op !== 'appconfigs.findOne' &&
         op !== 'users.find' &&
         op !== 'notifications.insertMany' &&
         op !== 'notifications.countDocuments' &&
         op !== 'complaints.countDocuments' &&
-        op !== 'enquiries.countDocuments' &&
-        op !== 'sseevents.insertMany' &&
-        op !== 'sseevents.insertOne',
+        op !== 'enquiries.countDocuments',
     );
+    const voidSseInsertMany = voidSseOps.filter((op) => op === 'sseevents.insertMany');
+    const voidSseInsertOne = voidSseOps.filter((op) => op === 'sseevents.insertOne');
 
     expect(voidRes.status).toBe(200);
     expect(voidRes.json.success).toBe(true);
@@ -328,6 +344,16 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     // original 8 predated the authGuard isActive lookup (background
     // notification ops above stay filtered out).
     expect(voidSyncOps.length, `voidSyncOps=${JSON.stringify(voidSyncOps)}`).toBeLessThanOrEqual(9);
+    expect(
+      voidSseInsertMany.length,
+      `voidSseOps=${JSON.stringify(voidSseOps)}`,
+    ).toBeLessThanOrEqual(1);
+    expect(voidSseInsertOne.length, `voidSseOps=${JSON.stringify(voidSseOps)}`).toBeLessThanOrEqual(
+      1,
+    );
+    expect(voidSseOps.length, `voidSseOps=${JSON.stringify(voidSseOps)}`).toBe(
+      voidSseInsertMany.length + voidSseInsertOne.length,
+    );
 
     // Wait for background reversal notifications + single badge broadcast to complete.
     await vi.waitFor(
