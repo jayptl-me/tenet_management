@@ -338,6 +338,7 @@ export async function createNotificationsBatch(
     sseMessages.push(sseMessage);
   }
 
+  // One batched fanout persist for the whole batch (not one write per row).
   broadcastBatch(sseMessages);
 
   // Refresh admin sidebar badges once for the entire batch.

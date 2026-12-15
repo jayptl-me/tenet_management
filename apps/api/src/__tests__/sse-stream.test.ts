@@ -24,6 +24,7 @@ import {
   stopEventBusFanout,
 } from '../lib/eventBus.js';
 import { SseEvent } from '../models/sseEvent.js';
+import { logger } from '../lib/logger.js';
 import sseRoutes from '../routes/sse.js';
 
 type AnyDoc = Record<string, unknown>;
@@ -333,7 +334,10 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
       expect(received).toHaveLength(3);
       expect(received.map((m) => (m.data as { id: string }).id)).toEqual(['n1', 'n2', 'n3']);
       expect(insertManySpy).toHaveBeenCalledTimes(1);
-      expect(insertManySpy.mock.calls[0]?.[1]).toEqual({ ordered: false });
+      expect(insertManySpy.mock.calls[0]?.[1]).toEqual({
+        ordered: false,
+        throwOnValidationError: true,
+      });
       expect(createSpy).not.toHaveBeenCalled();
 
       await vi.waitFor(async () => {
@@ -472,6 +476,108 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
       unsubPoll();
       await pollReplicaB.stopFanout();
       expect(pollReplicaB.getFanoutMode()).toBe('stopped');
+    }
+  });
+
+  it('delivers a broadcastBatch from replica A to replica B polling, in order', async () => {
+    const replicaB = createEventBus({
+      instanceId: 'replica-b-batch-polling',
+      pollIntervalMs: 40,
+      forcePolling: true,
+    });
+    const replicaA = createEventBus({ instanceId: 'replica-a-batch' });
+
+    const received: Array<{ event: string; data: unknown }> = [];
+    const unsubscribe = replicaB.subscribe('admin-batch-polling-client', (msg) => {
+      received.push({ event: msg.event, data: msg.data });
+    });
+
+    try {
+      const mode = await replicaB.startFanout();
+      expect(mode).toBe('polling');
+
+      const timestamp = new Date().toISOString();
+      replicaA.broadcastBatch([
+        { event: 'notification_created', data: { seq: 1 }, timestamp },
+        { event: 'notification_created', data: { seq: 2 }, timestamp },
+        { event: 'notification_created', data: { seq: 3 }, timestamp },
+      ]);
+
+      await vi.waitFor(
+        () => {
+          expect(received).toHaveLength(3);
+        },
+        { timeout: 5000 },
+      );
+
+      expect(received).toEqual([
+        { event: 'notification_created', data: { seq: 1 } },
+        { event: 'notification_created', data: { seq: 2 } },
+        { event: 'notification_created', data: { seq: 3 } },
+      ]);
+    } finally {
+      unsubscribe();
+      await replicaB.stopFanout();
+      expect(replicaB.getFanoutMode()).toBe('stopped');
+    }
+  });
+
+  it('persists valid docs and logs a warn when one doc in a batch fails validation', async () => {
+    const replicaB = createEventBus({
+      instanceId: 'replica-b-batch-partial',
+      pollIntervalMs: 40,
+      forcePolling: true,
+    });
+    const replicaA = createEventBus({ instanceId: 'replica-a-batch-partial' });
+
+    const received: Array<{ event: string; data: unknown }> = [];
+    const unsubscribe = replicaB.subscribe('admin-batch-partial-client', (msg) => {
+      received.push({ event: msg.event, data: msg.data });
+    });
+    const warnSpy = vi.spyOn(logger, 'warn');
+
+    try {
+      const mode = await replicaB.startFanout();
+      expect(mode).toBe('polling');
+
+      const timestamp = new Date().toISOString();
+      replicaA.broadcastBatch([
+        { event: 'notification_created', data: { seq: 1 }, timestamp },
+        // Invalid doc: timestamp is a required field on SseEvent.
+        {
+          event: 'notification_created',
+          data: { seq: 2 },
+          timestamp: undefined as unknown as string,
+        },
+        { event: 'notification_created', data: { seq: 3 }, timestamp },
+      ]);
+
+      // The valid docs still persist and reach replica B, in order.
+      await vi.waitFor(
+        () => {
+          expect(received).toHaveLength(2);
+        },
+        { timeout: 5000 },
+      );
+      expect(received).toEqual([
+        { event: 'notification_created', data: { seq: 1 } },
+        { event: 'notification_created', data: { seq: 3 } },
+      ]);
+
+      // The validation failure surfaces through the persist catch log.
+      await vi.waitFor(
+        () => {
+          expect(
+            warnSpy.mock.calls.some((call) => call[1] === 'Failed to persist SSE batch for fanout'),
+          ).toBe(true);
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      warnSpy.mockRestore();
+      unsubscribe();
+      await replicaB.stopFanout();
+      expect(replicaB.getFanoutMode()).toBe('stopped');
     }
   });
 });
