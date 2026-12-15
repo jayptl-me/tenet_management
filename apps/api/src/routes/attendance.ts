@@ -15,6 +15,9 @@ import {
   badRequest,
   safeFilter,
   buildSearchRegex,
+  parseIncludeParam,
+  computeStatusCounts,
+  emptyStatusCounts,
 } from '../lib/routeUtils.js';
 import { requireFeature, requireGuardianPortal } from '../middleware/featureFlags.js';
 import {
@@ -669,21 +672,30 @@ export async function buildAttendanceFilter(c: Context): Promise<{
   return { filter };
 }
 
+const ATTENDANCE_STATUSES = ['present', 'absent', 'on_leave', 'not_returned'] as const;
+
 // ── GET /attendance — admin paginated list ──────────────
 attendance.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
   const { filter, empty } = await buildAttendanceFilter(c);
+  const includeCounts = parseIncludeParam(c).has('counts');
   if (empty) {
     return c.json({
       success: true,
       data: [],
-      meta: { total: 0, page, limit, totalPages: 0 },
+      meta: {
+        total: 0,
+        page,
+        limit,
+        totalPages: 0,
+        ...(includeCounts ? { statusCounts: emptyStatusCounts(ATTENDANCE_STATUSES) } : {}),
+      },
     });
   }
 
   const skip = (page - 1) * limit;
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     AttendanceRecord.find(safeFilter(filter))
       .sort({ date: -1, createdAt: -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -701,6 +713,9 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
       .populate('recordedBy', 'name')
       .lean(),
     AttendanceRecord.countDocuments(safeFilter(filter)),
+    includeCounts
+      ? computeStatusCounts(AttendanceRecord, filter, ATTENDANCE_STATUSES)
+      : Promise.resolve(null),
   ]);
 
   const mapped = (data as unknown[]).map((doc) =>
@@ -710,7 +725,13 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
   return c.json({
     success: true,
     data: mapped,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 

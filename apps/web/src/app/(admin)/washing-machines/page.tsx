@@ -2,7 +2,7 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -24,7 +24,7 @@ import {
   isExportAbortError,
 } from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
@@ -72,7 +72,13 @@ interface MachineRow {
 interface MachinesListBody {
   success: boolean;
   data: MachineRow[];
-  meta?: { total: number; page: number; limit: number; totalPages: number };
+  meta?: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    statusCounts?: Record<string, number>;
+  };
 }
 
 /** One floor of the building, for the name of the floor filter. */
@@ -130,7 +136,6 @@ const COUNT_KEYS = ['', ...STATUS_FILTERS] as const;
 const BOARD_PAGE_SIZE = 100;
 
 const WASHING_MACHINES_KEY = ['washing-machines', 'list'] as const;
-const WASHING_MACHINES_COUNT_KEY = ['washing-machines', 'count'] as const;
 const FLOORS_KEY = ['floors', 'list'] as const;
 
 /** A stable empty fallback: `?? []` would allocate a new array on every render. */
@@ -284,6 +289,7 @@ function WashingMachinesContent() {
   const listParams = new URLSearchParams(filterParams.toString());
   listParams.set('page', '1');
   listParams.set('limit', String(BOARD_PAGE_SIZE));
+  listParams.set('include', 'counts');
   if (statusFilter) listParams.set('status', statusFilter);
 
   const {
@@ -304,29 +310,18 @@ function WashingMachinesContent() {
   /**
    * The counts behind the state tabs.
    *
-   * They are read from the office for the SAME filtered set the board draws,
-   * so a tab count is exactly the number of machines that tab would show.
+   * Returned in `meta.statusCounts` by the same list request over the active
+   * floor filter.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<MachinesListBody, Error> => {
-      const params = new URLSearchParams(filterParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key) params.set('status', key);
-      return {
-        queryKey: [...WASHING_MACHINES_COUNT_KEY, floorFilter, key],
-        queryFn: () => queryJson<MachinesListBody>(`washing-machines?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
+  const statusCounts = listBody?.meta?.statusCounts;
   const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta?.total ?? null;
+  COUNT_KEYS.forEach((key) => {
+    counts[key] = statusCounts
+      ? key === ''
+        ? (statusCounts.all ?? 0)
+        : (statusCounts[key] ?? 0)
+      : null;
   });
-  const countErrorMessage =
-    countQueries.map((query) => errorMessage(query.error)).find((message) => message !== '') ?? '';
 
   /**
    * The name of the floor in view, so the filter chip names a place and not an
@@ -365,7 +360,6 @@ function WashingMachinesContent() {
 
   const refresh = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: WASHING_MACHINES_KEY });
-    queryClient.invalidateQueries({ queryKey: WASHING_MACHINES_COUNT_KEY });
   }, [queryClient]);
 
   /**
@@ -562,7 +556,7 @@ function WashingMachinesContent() {
       />
 
       <ErrorBanner
-        message={listErrorMessage || countErrorMessage || error}
+        message={listErrorMessage || error}
         onRetry={listErrorMessage ? () => void refetchMachines() : undefined}
       />
 

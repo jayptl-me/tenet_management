@@ -15,6 +15,9 @@ import {
   badRequest,
   safeFilter,
   buildSearchRegex,
+  parseIncludeParam,
+  computeStatusCounts,
+  emptyStatusCounts,
 } from '../lib/routeUtils.js';
 import { requireFeature, requireGuardianPortal } from '../middleware/featureFlags.js';
 
@@ -386,21 +389,30 @@ export async function buildLeaveFilter(c: Context): Promise<{
   return { filter };
 }
 
+const LEAVE_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
+
 // ── GET /leaves — paginated list (admin) ────────────────
 leaves.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit } = parsePagination(c);
   const { filter, empty } = await buildLeaveFilter(c);
+  const includeCounts = parseIncludeParam(c).has('counts');
   if (empty) {
     return c.json({
       success: true,
       data: [],
-      meta: { total: 0, page, limit, totalPages: 0 },
+      meta: {
+        total: 0,
+        page,
+        limit,
+        totalPages: 0,
+        ...(includeCounts ? { statusCounts: emptyStatusCounts(LEAVE_STATUSES) } : {}),
+      },
     });
   }
 
   const skip = (page - 1) * limit;
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     LeaveApplication.find(safeFilter(filter))
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -409,6 +421,9 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
       .populate('approvedBy', 'name')
       .lean(),
     LeaveApplication.countDocuments(safeFilter(filter)),
+    includeCounts
+      ? computeStatusCounts(LeaveApplication, filter, LEAVE_STATUSES)
+      : Promise.resolve(null),
   ]);
 
   const mapped = (data as unknown[]).map((doc) => mapLeave(doc as Record<string, unknown>));
@@ -416,7 +431,13 @@ leaves.get('/', authGuard, adminOnly, async (c) => {
   return c.json({
     success: true,
     data: mapped,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 

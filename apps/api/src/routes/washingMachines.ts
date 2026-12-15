@@ -11,6 +11,9 @@ import {
   parseId,
   parsePagination,
   safeFilter,
+  parseIncludeParam,
+  computeStatusCounts,
+  emptyStatusCounts,
 } from '../lib/routeUtils.js';
 import { WashingMachine } from '../models/washingMachine.js';
 import { Floor } from '../models/floor.js';
@@ -112,9 +115,12 @@ export function buildWashingMachineFilter(c: Context): {
   return { filter };
 }
 
+const WASHING_MACHINE_STATUSES = ['available', 'in_use', 'under_maintenance', 'down'] as const;
+
 // ── GET /washing-machines ──────────────────────────────
 washingMachines.get('/', authGuard, async (c) => {
   const { filter } = buildWashingMachineFilter(c);
+  const includeCounts = parseIncludeParam(c).has('counts');
 
   const user = c.get('user');
 
@@ -128,14 +134,30 @@ washingMachines.get('/', authGuard, async (c) => {
   // Tenants see only machines on their own floor
   if (user.role === 'tenant') {
     const tenantFloorId = await resolveTenantFloorId(user.sub);
-    if (!tenantFloorId) return c.json({ success: true, data: [] });
+    if (!tenantFloorId) {
+      return c.json({
+        success: true,
+        data: [],
+        ...(includeCounts
+          ? {
+              meta: {
+                total: 0,
+                page: 1,
+                limit: 20,
+                totalPages: 0,
+                statusCounts: emptyStatusCounts(WASHING_MACHINE_STATUSES),
+              },
+            }
+          : {}),
+      });
+    }
     filter.floorId = tenantFloorId;
   }
 
   const pagination = parsePagination(c);
   const { skip, limit, page } = pagination;
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     (
       WashingMachine as unknown as {
         find: (filter: Record<string, unknown>) => ReturnType<typeof WashingMachine.find>;
@@ -155,12 +177,21 @@ washingMachines.get('/', authGuard, async (c) => {
       })
       .lean(),
     WashingMachine.countDocuments(safeFilter(filter)),
+    includeCounts
+      ? computeStatusCounts(WashingMachine, filter, WASHING_MACHINE_STATUSES)
+      : Promise.resolve(null),
   ]);
 
   return c.json({
     success: true,
     data: (data as unknown as Record<string, unknown>[]).map(mapMachine),
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 

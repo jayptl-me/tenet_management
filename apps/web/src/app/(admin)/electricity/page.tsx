@@ -2,7 +2,6 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, Zap } from 'lucide-react';
@@ -12,7 +11,7 @@ import {
   isExportAbortError,
 } from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
@@ -85,7 +84,13 @@ interface LinkedInvoice {
 interface ElectricityListBody {
   success: boolean;
   data: ElectricityBillRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    statusCounts?: Record<string, number>;
+  };
 }
 
 // ── Vocabulary ─────────────────────────────────────────────────────────
@@ -323,7 +328,7 @@ function ElectricityContent() {
     if (monthFilter) params.set('month', monthFilter);
     params.set('page', String(page));
     params.set('limit', String(perPage));
-    params.set('include', 'linkedInvoices');
+    params.set('include', 'linkedInvoices,counts');
     return params;
   }, [statusFilter, monthFilter, page, perPage]);
 
@@ -343,29 +348,18 @@ function ElectricityContent() {
   /**
    * The counts behind the status tabs.
    *
-   * They are read from the office for the SAME filtered set the table shows,
-   * so a tab count is exactly the number of rows the operator gets after
-   * clicking it. A count that answers a different question than the rows is a
-   * count nobody trusts.
+   * They arrive in `meta.statusCounts` from the same list request, computed
+   * over the active non-status filters so switching tabs triggers no extra
+   * count queries.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<ElectricityListBody, Error> => {
-      const params = new URLSearchParams();
-      if (key) params.set('status', key);
-      if (monthFilter) params.set('month', monthFilter);
-      params.set('page', '1');
-      params.set('limit', '1');
-      return {
-        queryKey: [...ELECTRICITY_PREFIX, 'count', statusFilter, monthFilter, key],
-        queryFn: () => queryJson<ElectricityListBody>(`electricity?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
+  const statusCounts = listBody?.meta?.statusCounts;
   const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta.total ?? null;
+  COUNT_KEYS.forEach((key) => {
+    counts[key] = statusCounts
+      ? key === ''
+        ? (statusCounts.all ?? 0)
+        : (statusCounts[key] ?? 0)
+      : null;
   });
 
   /**

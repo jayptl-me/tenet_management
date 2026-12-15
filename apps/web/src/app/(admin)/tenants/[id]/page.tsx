@@ -148,13 +148,20 @@ interface TenantDetail {
     stayPurpose?: string;
   };
   createdAt: string;
+  summary?: {
+    dues?: CheckoutDues | null;
+    guardians?: GuardianLink[];
+    payments?: RecentPayment[];
+    invoices?: RecentInvoice[];
+    complaints?: RecentComplaint[];
+    activity?: ActivityEvent[];
+  };
 }
 
 const TENANT_KEY = ['tenants', 'detail'] as const;
 const TENANT_DUES_KEY = ['tenants', 'dues'] as const;
 const TENANT_PAYMENTS_KEY = ['tenants', 'payments'] as const;
 const TENANT_INVOICES_KEY = ['tenants', 'invoices'] as const;
-const TENANT_COMPLAINTS_KEY = ['tenants', 'complaints'] as const;
 const TENANT_ACTIVITY_KEY = ['tenants', 'activity'] as const;
 const TENANT_GUARDIANS_KEY = ['guardians', 'by-tenant'] as const;
 
@@ -331,60 +338,33 @@ export default function TenantDetailPage() {
     data,
     isPending: isLoading,
     error: queryError,
-  } = useApiQuery<TenantDetail>([...TENANT_KEY, id], `tenants/${id}`, { enabled: !!id });
+  } = useApiQuery<TenantDetail>([...TENANT_KEY, id], `tenants/${id}?include=summary`, {
+    enabled: !!id,
+  });
   const tenant = data ?? null;
+  const summary = tenant?.summary;
 
   /**
    * The dues summary of the resident.
    *
-   * The office owns the money. This is the same summary the resident reads on
-   * their phone (GET /tenants/me/dues) and the same one the checkout guard
-   * refuses on (apps/api/src/routes/tenants.ts:733-795), so the office and
-   * the resident cannot be shown different numbers.
+   * Returned in `summary.dues` by `GET /tenants/:id?include=summary`, using
+   * the same office helper as `GET /tenants/me/dues` and `GET /tenants/:id/dues`.
    */
-  const { data: duesBody, isPending: duesPending } = useApiQuery<CheckoutDues>(
-    [...TENANT_DUES_KEY, id],
-    `tenants/${id}/dues`,
-    { enabled: !!id },
-  );
-  const dues = duesBody ?? null;
+  const dues = summary?.dues ?? null;
+  const duesPending = isLoading;
 
-  const guardiansQuery = useApiQuery<GuardianLink[]>(
-    [...TENANT_GUARDIANS_KEY, id],
-    `guardians?tenantId=${id}&limit=20`,
-    { enabled: !!id },
-  );
-  const paymentsQuery = useApiQuery<RecentPayment[]>(
-    [...TENANT_PAYMENTS_KEY, id],
-    `tenants/${id}/payments`,
-    { enabled: !!id },
-  );
-  const invoicesQuery = useApiQuery<RecentInvoice[]>(
-    [...TENANT_INVOICES_KEY, id],
-    `tenants/${id}/invoices`,
-    { enabled: !!id },
-  );
-  const complaintsQuery = useApiQuery<RecentComplaint[]>(
-    [...TENANT_COMPLAINTS_KEY, id],
-    `tenants/${id}/complaints`,
-    { enabled: !!id },
-  );
-  const activityQuery = useApiQuery<ActivityEvent[]>(
-    [...TENANT_ACTIVITY_KEY, id],
-    `tenants/${id}/activity`,
-    { enabled: !!id },
-  );
+  const guardians = asRows(summary?.guardians).slice(0, 5);
+  const recentPayments = asRows(summary?.payments).slice(0, 5);
+  const recentInvoices = asRows(summary?.invoices).slice(0, 5);
+  const recentComplaints = asRows(summary?.complaints).slice(0, 5);
+  const summaryPending = isLoading;
+  const summaryError = errorMessage(queryError);
+  const guardiansError = summaryError;
+  const paymentsError = summaryError;
+  const invoicesError = summaryError;
+  const complaintsError = summaryError;
 
-  const guardians = asRows(guardiansQuery.data).slice(0, 5);
-  const recentPayments = asRows(paymentsQuery.data).slice(0, 5);
-  const recentInvoices = asRows(invoicesQuery.data).slice(0, 5);
-  const recentComplaints = asRows(complaintsQuery.data).slice(0, 5);
-  const guardiansError = errorMessage(guardiansQuery.error);
-  const paymentsError = errorMessage(paymentsQuery.error);
-  const invoicesError = errorMessage(invoicesQuery.error);
-  const complaintsError = errorMessage(complaintsQuery.error);
-
-  const invoiceEvents: StayCalendarEvent[] = asRows(invoicesQuery.data)
+  const invoiceEvents: StayCalendarEvent[] = asRows(summary?.invoices)
     .filter((r) => typeof r.month === 'string' && /^\d{4}-\d{2}$/.test(r.month))
     .map((r) => ({
       id: `invoice-${r._id}`,
@@ -393,7 +373,7 @@ export default function TenantDetailPage() {
       title: `Invoice ${r.invoiceNumber ?? r._id.slice(-6)}`,
       subtitle: r.month ?? '',
     }));
-  const activityEvents: StayCalendarEvent[] = asRows(activityQuery.data).map((e) => ({
+  const activityEvents: StayCalendarEvent[] = asRows(summary?.activity).map((e) => ({
     id: e.id,
     date: e.date,
     type: e.type,
@@ -1120,7 +1100,7 @@ export default function TenantDetailPage() {
           {/* ── The related records ── */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <DetailCard title="Guardians" icon={<Users />}>
-              {guardiansQuery.isPending ? (
+              {summaryPending ? (
                 <p className="text-sm text-(--color-text-muted)">Loading...</p>
               ) : guardiansError ? (
                 <p className="text-sm font-medium text-(--color-danger-700)">{guardiansError}</p>
@@ -1170,7 +1150,7 @@ export default function TenantDetailPage() {
             </DetailCard>
 
             <DetailCard title="Recent payments" icon={<CreditCard />}>
-              {paymentsQuery.isPending ? (
+              {summaryPending ? (
                 <p className="text-sm text-(--color-text-muted)">Loading...</p>
               ) : paymentsError ? (
                 <p className="text-sm font-medium text-(--color-danger-700)">{paymentsError}</p>
@@ -1213,7 +1193,7 @@ export default function TenantDetailPage() {
             </DetailCard>
 
             <DetailCard title="Recent invoices" icon={<Receipt />}>
-              {invoicesQuery.isPending ? (
+              {summaryPending ? (
                 <p className="text-sm text-(--color-text-muted)">Loading...</p>
               ) : invoicesError ? (
                 <p className="text-sm font-medium text-(--color-danger-700)">{invoicesError}</p>
@@ -1276,7 +1256,7 @@ export default function TenantDetailPage() {
             </DetailCard>
 
             <DetailCard title="Recent complaints" icon={<AlertTriangle />}>
-              {complaintsQuery.isPending ? (
+              {summaryPending ? (
                 <p className="text-sm text-(--color-text-muted)">Loading...</p>
               ) : complaintsError ? (
                 <p className="text-sm font-medium text-(--color-danger-700)">{complaintsError}</p>

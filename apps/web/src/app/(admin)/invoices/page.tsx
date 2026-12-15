@@ -3,7 +3,7 @@
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { formatCurrency, formatCompactCurrency } from '@/lib/format';
 import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import {
   Plus,
@@ -25,7 +25,7 @@ import {
   isExportAbortError,
 } from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable } from '@/components/ui/DataTable';
@@ -172,7 +172,13 @@ function fmtCompact(n: number): string {
 interface InvoicesListBody {
   success: boolean;
   data: InvoiceRow[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    statusCounts?: Record<string, number>;
+  };
 }
 
 const INVOICES_PREFIX = ['invoices'] as const;
@@ -231,11 +237,6 @@ function filterParams(filters: LedgerFilters): URLSearchParams {
   return params;
 }
 
-/** The identity of a filter set: it changes whenever the filtered set changes. */
-function filterScope(filters: LedgerFilters): string {
-  return [filters.status, filters.month, filters.tenantId, filters.search].join('|');
-}
-
 function InvoicesContent() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -279,11 +280,10 @@ function InvoicesContent() {
     [statusState.value, monthState.value, tenantState.value, searchState.value],
   );
 
-  const scope = filterScope(filters);
-
   const listParams = filterParams(filters);
   listParams.set('page', String(page));
   listParams.set('limit', String(perPage));
+  listParams.set('include', 'counts');
 
   const {
     data: listBody,
@@ -301,28 +301,18 @@ function InvoicesContent() {
   /**
    * The counts behind the status tabs.
    *
-   * They are read from the office for the SAME filtered set the table shows,
-   * so a tab count is exactly the number of rows the operator gets after
-   * clicking it. The all-time counts of the status endpoint would disagree
-   * with the rows under a month, a resident or a search filter, and a number
-   * that disagrees with the rows is a number nobody trusts.
+   * Returned in `meta.statusCounts` by the same list request over the active
+   * non-status filters (month, resident, search) so switching tabs triggers
+   * zero extra count queries.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<InvoicesListBody, Error> => {
-      const params = filterParams({ ...filters, status: key });
-      params.set('page', '1');
-      params.set('limit', '1');
-      return {
-        queryKey: [...INVOICES_PREFIX, 'count', scope, key],
-        queryFn: () => queryJson<InvoicesListBody>(`invoices?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
+  const statusCounts = listBody?.meta?.statusCounts;
   const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta.total ?? null;
+  COUNT_KEYS.forEach((key) => {
+    counts[key] = statusCounts
+      ? key === ''
+        ? (statusCounts.all ?? 0)
+        : (statusCounts[key] ?? 0)
+      : null;
   });
 
   // The resident behind the tenant filter, so the chip names a person and not

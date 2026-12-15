@@ -11,6 +11,8 @@ import {
   parsePagination,
   safeFilter,
   buildSearchRegex,
+  parseIncludeParam,
+  computeStatusCounts,
 } from '../lib/routeUtils.js';
 import { requireGuardianPortal } from '../middleware/featureFlags.js';
 import { guardianDuesLevel, guardianSharingHiddenBody } from '../lib/guardian-sharing.js';
@@ -492,12 +494,22 @@ export async function buildPaymentFilter(c: Context): Promise<{
   return { filter };
 }
 
+const PAYMENT_STATUSES = [
+  'pending_verification',
+  'paid',
+  'pending',
+  'rejected',
+  'overdue',
+  'cancelled',
+] as const;
+
 // ── GET /payments ───────────────────────────────────────
 payments.get('/', authGuard, adminOnly, async (c) => {
   const { page, limit, sort, order, skip } = parsePagination(c);
   const { filter } = await buildPaymentFilter(c);
+  const includeCounts = parseIncludeParam(c).has('counts');
 
-  const [data, total] = await Promise.all([
+  const [data, total, statusCounts] = await Promise.all([
     Payment.find(filter as Record<string, unknown>)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
@@ -517,12 +529,19 @@ payments.get('/', authGuard, adminOnly, async (c) => {
       .populate('voidedBy', 'name')
       .lean() as unknown,
     paymentCountDocs(filter as Record<string, unknown>),
+    includeCounts ? computeStatusCounts(Payment, filter, PAYMENT_STATUSES) : Promise.resolve(null),
   ]);
 
   return c.json({
     success: true,
     data,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      ...(statusCounts ? { statusCounts } : {}),
+    },
   });
 });
 
