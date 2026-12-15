@@ -303,12 +303,13 @@ class _TenantMyRoomScreenState extends ConsumerState<TenantMyRoomScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.bed, color: Colors.white, size: 14),
+                          Icon(Icons.bed,
+                              color: AppTheme.onBrand, size: 14),
                           const SizedBox(width: 4),
                           Text(
                             'Bed $myBedId',
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: AppTheme.onBrand,
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
                             ),

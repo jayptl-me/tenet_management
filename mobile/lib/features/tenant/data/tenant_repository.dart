@@ -44,8 +44,7 @@ class IdentityConsentState {
       version: notice['version']?.toString() ?? '',
       text: notice['text']?.toString() ?? '',
       needsConsent: map['needsConsent'] != false,
-      consentTimestamp:
-          timestamp == null ? null : DateTime.tryParse(timestamp),
+      consentTimestamp: timestamp == null ? null : DateTime.tryParse(timestamp),
     );
   }
 }
@@ -387,10 +386,58 @@ class TenantRepository {
     return guardianLeaveSharing;
   }
 
+  /// Full privacy state (U3): every category level plus the legacy-review
+  /// flag and minor status. Partial PATCHes below send one field only.
+  Future<Map<String, dynamic>> myPrivacyState() async {
+    final data = await _api.getJson('tenants/me/privacy', parse: (d) => d);
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> updateMyDuesPrivacy(String value) async {
+    final data = await _api.patchJson(
+      'tenants/me/privacy',
+      body: {'guardianDuesSharing': value},
+      parse: (d) => d,
+    );
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return {'guardianDuesSharing': value};
+  }
+
+  Future<Map<String, dynamic>> updateMyAttendancePrivacy(String value) async {
+    final data = await _api.patchJson(
+      'tenants/me/privacy',
+      body: {'guardianAttendanceSharing': value},
+      parse: (d) => d,
+    );
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return {'guardianAttendanceSharing': value};
+  }
+
+  Future<List<Map<String, dynamic>>> myGuardians() async {
+    final data = await _api.getJson('tenants/me/guardians', parse: (d) => d);
+    if (data is Map && data['guardians'] is List) {
+      return (data['guardians'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<bool> disconnectMyGuardian(String guardianId) async {
+    final data = await _api.deleteJson(
+      'tenants/me/guardians/$guardianId',
+      parse: (d) => d,
+    );
+    return data is Map;
+  }
+
   /// The identity-verification notice and this resident's consent state.
   /// `GET tenants/me/documents/consent`.
   Future<IdentityConsentState> identityConsentState() async {
-    final data = await _api.getJson('tenants/me/documents/consent', parse: (d) => d);
+    final data =
+        await _api.getJson('tenants/me/documents/consent', parse: (d) => d);
     return IdentityConsentState.fromJson(data);
   }
 
