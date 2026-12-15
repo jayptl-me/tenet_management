@@ -16,6 +16,29 @@ export const TENANT_SUMMARY_SELECT = 'userId roomId bedId moveInDate isActive';
 /** Tenant fields required when computing batch ward-dues summaries (e.g. guardians list). */
 export const TENANT_DUES_SELECT = 'userId roomId bedId moveInDate isActive monthlyRent depositPaid';
 
+/**
+ * Minimal tenant fields required by guardian routes (`mapGuardian` and
+ * `GET /guardians/me/ward`) to resolve effective guardian sharing levels
+ * (`leave`, `dues`, `attendance`, `isMinor`). `mapGuardian` emits only the
+ * derived `sharing` flags and never forwards raw `privacy` or `dob`.
+ */
+export const TENANT_GUARDIAN_SELECT = [
+  TENANT_SUMMARY_SELECT,
+  'privacy.guardianLeaveSharing',
+  'privacy.guardianDuesSharing',
+  'privacy.guardianAttendanceSharing',
+  'verificationProfile.dob',
+].join(' ');
+
+/** Guardian list tenant projection including dues fields and guardian sharing fields. */
+export const TENANT_GUARDIAN_DUES_SELECT = [
+  TENANT_DUES_SELECT,
+  'privacy.guardianLeaveSharing',
+  'privacy.guardianDuesSharing',
+  'privacy.guardianAttendanceSharing',
+  'verificationProfile.dob',
+].join(' ');
+
 /** Minimal tenant projection when only the linked user reference is needed (e.g. reminder jobs). */
 export const TENANT_USER_ONLY_SELECT = 'userId';
 
