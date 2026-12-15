@@ -109,7 +109,11 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
     final moveIn = tenant?['moveInDate'];
 
     final dues = _ward?['duesSummary'] as Map?;
-    final isClear = dues?['isClear'] == true;
+    final unknownBalance =
+        (dues?['unknownBalanceInvoices'] as num?)?.toInt() ?? 0;
+    // U3: duesSummary null means the resident shares no dues (hidden).
+    final duesHidden = dues == null;
+    final isClear = dues?['isClear'] == true && unknownBalance == 0;
     final totalDue = (dues?['totalDue'] as num?) ?? 0;
     final unpaidCount = (dues?['unpaidCount'] as num?) ?? 0;
 
@@ -319,26 +323,33 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                                   ),
                                 ),
                                 StatusChip(
-                                  label: isClear ? 'Paid' : 'Pending',
+                                  label: duesHidden
+                                      ? 'Not shared'
+                                      : isClear
+                                          ? 'Paid'
+                                          : 'Pending',
                                 ),
                               ],
                             ),
                             const SizedBox(height: 10),
                             PortalKeyValueRow(
                               label: 'Outstanding balance',
-                              value: formatMoney(isClear ? 0 : totalDue),
+                              value: duesHidden
+                                  ? 'Not shared'
+                                  : duesTotalText(totalDue, unknownBalance),
                               labelFontSize: 13,
                               valueFontSize: 13,
                               valueTextAlign: TextAlign.right,
                             ),
-                            PortalKeyValueRow(
-                              label: 'Open invoices',
-                              value:
-                                  '$unpaidCount invoice${unpaidCount == 1 ? '' : 's'}',
-                              labelFontSize: 13,
-                              valueFontSize: 13,
-                              valueTextAlign: TextAlign.right,
-                            ),
+                            if (!duesHidden)
+                              PortalKeyValueRow(
+                                label: 'Open invoices',
+                                value:
+                                    '$unpaidCount invoice${unpaidCount == 1 ? '' : 's'}',
+                                labelFontSize: 13,
+                                valueFontSize: 13,
+                                valueTextAlign: TextAlign.right,
+                              ),
                             if (dues?['latestMonth'] != null)
                               PortalKeyValueRow(
                                 label: 'Oldest open cycle',
@@ -348,26 +359,31 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                                 valueFontSize: 13,
                                 valueTextAlign: TextAlign.right,
                               ),
-                            if (!isClear) ...[
+                            if (!isClear && !duesHidden) ...[
                               const SizedBox(height: 12),
                               Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.warningBannerColors(context).bg,
+                                  color:
+                                      AppTheme.warningBannerColors(context).bg,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Row(
                                   children: [
                                     Icon(Icons.info_outline,
                                         size: 18,
-                                        color: AppTheme.warningBannerColors(context).text),
+                                        color: AppTheme.warningBannerColors(
+                                                context)
+                                            .text),
                                     SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
                                         'Dues can be settled by the resident via UPI QR or at the PG reception.',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          color: AppTheme.warningBannerColors(context).text,
+                                          color: AppTheme.warningBannerColors(
+                                                  context)
+                                              .text,
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),
