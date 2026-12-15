@@ -349,7 +349,7 @@ describe('Tenant lifecycle alerts, rent audit logs, and signed statement links',
     expect(statementAsBearer.status).toBe(401);
   });
 
-  it('allows active linked guardians on GET /:id/statement.pdf and rejects unrelated or inactive guardians with 403', async () => {
+  it('allows active linked guardians on GET /:id/statement.pdf, rejects unrelated guardians with 403 and deactivated guardians with 401 (G9)', async () => {
     const f = await seedFixture();
 
     // Linked active guardian -> 200 PDF
@@ -374,7 +374,7 @@ describe('Tenant lifecycle alerts, rent audit logs, and signed statement links',
     });
     expect(profileRes.status).toBe(403);
 
-    // After checkout, deactivated guardian -> 403
+    // After checkout, deactivated guardian -> 401 (G9 guard)
     const checkoutRes = await reqJson('POST', `/api/v1/tenants/${String(f.tenant._id)}/checkout`, {
       token: f.adminToken,
     });
@@ -385,7 +385,7 @@ describe('Tenant lifecycle alerts, rent audit logs, and signed statement links',
       `/api/v1/tenants/${String(f.tenant._id)}/statement.pdf`,
       { token: f.guardianToken },
     );
-    expect(postCheckoutRes.status).toBe(403);
+    expect(postCheckoutRes.status).toBe(401);
   });
 
   it('POST /:id/reinstate reactivates resident + guardians and notifies both with room and bed', async () => {
@@ -423,13 +423,13 @@ describe('Tenant lifecycle alerts, rent audit logs, and signed statement links',
       token: f.adminToken,
     });
 
-    // Non-admin blocked
+    // Non-admin blocked (deactivated guardian: G9 guard 401)
     const forbidden = await reqJson(
       'POST',
       `/api/v1/tenants/${String(f.tenant._id)}/statement-link`,
       { token: f.guardianToken },
     );
-    expect(forbidden.status).toBe(403);
+    expect(forbidden.status).toBe(401);
 
     // Admin succeeds
     const reissue = await reqJson(
