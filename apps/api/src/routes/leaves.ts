@@ -22,6 +22,7 @@ import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import { formatHumanDate } from '../lib/presentation.js';
 import { guardianLeaveLevel } from '../lib/guardian-sharing.js';
+import { isDuplicateKeyError } from '../lib/errors.js';
 
 /** Inclusive YYYY-MM-DD range as calendar strings (no timezone shift). */
 function eachDateInclusive(fromDate: string, toDate: string): string[] {
@@ -82,7 +83,7 @@ async function markAttendanceOnLeave(
       );
     } catch (err: unknown) {
       // Concurrent write on unique tenantId+date — leave as-is
-      if ((err as { code?: number }).code === 11000) continue;
+      if (isDuplicateKeyError(err)) continue;
       throw err;
     }
   }

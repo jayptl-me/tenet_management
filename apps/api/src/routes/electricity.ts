@@ -6,7 +6,7 @@ import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { requireGuardianPortal } from '../middleware/featureFlags.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
-import { AppError, ValidationError } from '../lib/errors.js';
+import { AppError, ValidationError, isDuplicateKeyError } from '../lib/errors.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import { env } from '../lib/env.js';
 import { ElectricityBill } from '../models/electricityBill.js';
@@ -810,8 +810,7 @@ electricity.post('/', authGuard, adminOnly, zValidator('json', createBillSchema)
       201,
     );
   } catch (err: unknown) {
-    const code = (err as { code?: number }).code;
-    if (code === 11000) {
+    if (isDuplicateKeyError(err)) {
       return c.json(
         {
           success: false,

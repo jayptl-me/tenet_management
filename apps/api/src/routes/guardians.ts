@@ -19,7 +19,7 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
-import { AppError } from '../lib/errors.js';
+import { AppError, isDuplicateKeyError } from '../lib/errors.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
@@ -239,7 +239,7 @@ guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchem
       );
     }
     // Duplicate phone/email
-    if ((err as { code?: number })?.code === 11000) {
+    if (isDuplicateKeyError(err)) {
       return c.json(
         {
           success: false,

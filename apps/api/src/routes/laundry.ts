@@ -13,6 +13,7 @@ import { createNotification } from '../services/notification.service.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType } from '@pg/types';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
+import { isDuplicateKeyError } from '../lib/errors.js';
 
 const laundry = new Hono();
 
@@ -391,8 +392,7 @@ laundry.post('/', authGuard, adminOrTenant, zValidator('json', createSlotSchema)
       201,
     );
   } catch (err: unknown) {
-    const code = (err as { code?: number }).code;
-    if (code === 11000) {
+    if (isDuplicateKeyError(err)) {
       return c.json(
         {
           success: false,

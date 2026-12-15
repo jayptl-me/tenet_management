@@ -19,6 +19,7 @@ import { Room } from '../models/room.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
+import { isDuplicateKeyError } from '../lib/errors.js';
 
 const washingMachines = new Hono();
 washingMachines.use('*', requireFeature('laundryEnabled'));
@@ -301,8 +302,7 @@ washingMachines.post('/', authGuard, adminOnly, zValidator('json', createSchema)
       201,
     );
   } catch (err: unknown) {
-    const code = (err as { code?: number }).code;
-    if (code === 11000) {
+    if (isDuplicateKeyError(err)) {
       return conflict(
         c,
         'A machine with this number already exists on this floor',
@@ -362,8 +362,7 @@ washingMachines.put('/:id', authGuard, adminOnly, zValidator('json', updateSchem
       data: mapMachine(machine as unknown as Record<string, unknown>),
     });
   } catch (err: unknown) {
-    const code = (err as { code?: number }).code;
-    if (code === 11000) {
+    if (isDuplicateKeyError(err)) {
       return conflict(c, 'Machine number already taken on this floor', 'DUPLICATE_MACHINE');
     }
     throw err;

@@ -73,7 +73,12 @@ import {
   resolveRegionalProfile,
   type IdentityDocType,
 } from '@pg/types';
-import { AppError, ServiceUnavailableError, ValidationError } from '../lib/errors.js';
+import {
+  AppError,
+  ServiceUnavailableError,
+  ValidationError,
+  isDuplicateKeyError,
+} from '../lib/errors.js';
 import {
   MAX_SETTLEMENT_IDS,
   getInvoiceSettlement,
@@ -420,8 +425,7 @@ router.post('/', authGuard, adminOnly, zValidator('json', createTenantSchema), a
       );
     }
     // P1-T1: concurrent double-book of active bed
-    const mongoCode = (err as { code?: number }).code;
-    if (mongoCode === 11000) {
+    if (isDuplicateKeyError(err)) {
       return c.json(
         {
           success: false,
@@ -875,8 +879,7 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
         err.status as 400 | 404 | 409,
       );
     }
-    const mongoCode = (err as { code?: number }).code;
-    if (mongoCode === 11000) {
+    if (isDuplicateKeyError(err)) {
       return c.json(
         {
           success: false,
