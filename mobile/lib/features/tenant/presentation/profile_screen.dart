@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,7 +15,23 @@ import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
 import '../../../core/widgets/toast.dart';
 
-enum _DocSource { gallery, camera, pdfFile }
+enum KycDocumentSource { gallery, camera, pdfFile }
+
+class KycPickedFile {
+  const KycPickedFile({
+    required this.bytes,
+    required this.filename,
+    this.contentType,
+  });
+
+  final List<int> bytes;
+  final String filename;
+  final String? contentType;
+}
+
+typedef KycDocumentPicker = Future<KycPickedFile?> Function(
+  KycDocumentSource source,
+);
 
 class _IdConfigResult {
   final String docType;
@@ -30,7 +44,12 @@ class _IdConfigResult {
 }
 
 class TenantProfileScreen extends ConsumerStatefulWidget {
-  const TenantProfileScreen({super.key});
+  const TenantProfileScreen({
+    super.key,
+    this.pickDocument,
+  });
+
+  final KycDocumentPicker? pickDocument;
 
   @override
   ConsumerState<TenantProfileScreen> createState() =>
@@ -73,8 +92,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
 
   Future<void> _load() async {
     final tenantId = await ref.read(authProvider.notifier).ensureTenantId();
+    if (!mounted) return;
     if (tenantId == null || tenantId.isEmpty) {
-      if (!mounted) return;
       setState(() {
         _error = 'Tenant profile not linked. Contact admin.';
         _loading = false;
@@ -376,8 +395,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     );
   }
 
-  Future<_DocSource?> _chooseSource({required bool allowPdf}) async {
-    return showModalBottomSheet<_DocSource>(
+  Future<KycDocumentSource?> _chooseSource({required bool allowPdf}) async {
+    return showModalBottomSheet<KycDocumentSource>(
       context: context,
       useRootNavigator: true,
       builder: (sheetCtx) => PortalSheetBody(
@@ -390,22 +409,52 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
               title: const Text('Choose from gallery'),
-              onTap: () => Navigator.pop(sheetCtx, _DocSource.gallery),
+              onTap: () => Navigator.pop(sheetCtx, KycDocumentSource.gallery),
             ),
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
               title: const Text('Take a photo'),
-              onTap: () => Navigator.pop(sheetCtx, _DocSource.camera),
+              onTap: () => Navigator.pop(sheetCtx, KycDocumentSource.camera),
             ),
             if (allowPdf)
               ListTile(
                 leading: const Icon(Icons.picture_as_pdf_outlined),
                 title: const Text('Upload PDF file'),
-                onTap: () => Navigator.pop(sheetCtx, _DocSource.pdfFile),
+                onTap: () => Navigator.pop(sheetCtx, KycDocumentSource.pdfFile),
               ),
           ],
         ),
       ),
+    );
+  }
+
+  Future<KycPickedFile?> _defaultPickDocument(KycDocumentSource source) async {
+    if (source == KycDocumentSource.pdfFile) {
+      final result = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+      );
+      if (result == null) return null;
+      final bytes = await result.readAsBytes();
+      return KycPickedFile(
+        bytes: bytes,
+        filename: result.name,
+        contentType: 'application/pdf',
+      );
+    }
+    final picked = await _picker.pickImage(
+      source: source == KycDocumentSource.camera
+          ? ImageSource.camera
+          : ImageSource.gallery,
+      imageQuality: 80,
+      maxWidth: 2048,
+    );
+    if (picked == null) return null;
+    final bytes = await picked.readAsBytes();
+    return KycPickedFile(
+      bytes: bytes,
+      filename: picked.name,
+      contentType: picked.mimeType,
     );
   }
 
@@ -464,38 +513,21 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
     final source = await _chooseSource(allowPdf: allowPdf);
     if (source == null || !mounted) return;
 
-    String? filePath;
+    KycPickedFile? pickedFile;
     try {
-      if (source == _DocSource.pdfFile) {
-        final result = await FilePicker.pickFile(
-          type: FileType.custom,
-          allowedExtensions: const ['pdf'],
-        );
-        filePath = result?.path;
-      } else {
-        final picked = await _picker.pickImage(
-          source: source == _DocSource.camera
-              ? ImageSource.camera
-              : ImageSource.gallery,
-          imageQuality: 80,
-          maxWidth: 2048,
-        );
-        filePath = picked?.path;
-      }
+      final picker = widget.pickDocument ?? _defaultPickDocument;
+      pickedFile = await picker(source);
     } catch (_) {
+      if (!mounted) return;
       _showSnack('Could not access the camera, gallery, or files.',
           isError: true);
       return;
     }
-    if (filePath == null || !mounted) return;
+    if (!mounted) return;
+    if (pickedFile == null) return;
 
-    try {
-      if (File(filePath).lengthSync() > 5 * 1024 * 1024) {
-        _showSnack('File is too large. Maximum size is 5 MB.', isError: true);
-        return;
-      }
-    } catch (_) {
-      _showSnack('Could not read the selected file.', isError: true);
+    if (pickedFile.bytes.length > 5 * 1024 * 1024) {
+      _showSnack('File is too large. Maximum size is 5 MB.', isError: true);
       return;
     }
 
@@ -506,10 +538,13 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       // this is the one place the resident actually agrees.
       if (needsConsent) {
         await ref.read(tenantRepositoryProvider).recordIdentityConsent();
+        if (!mounted) return;
       }
       final url = await ref.read(tenantRepositoryProvider).uploadKycDocument(
-            filePath,
-            finalDocType,
+            bytes: pickedFile.bytes,
+            filename: pickedFile.filename,
+            docType: finalDocType,
+            contentType: pickedFile.contentType,
             idNumberMasked: maskedId,
           );
       if (!mounted) return;

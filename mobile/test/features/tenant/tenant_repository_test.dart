@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:mocktail/mocktail.dart';
@@ -327,6 +328,131 @@ void main() {
       );
 
       await expectLater(repository.markAllNotificationsRead(), completes);
+    });
+  });
+
+  group('TenantRepository KYC Document Upload', () {
+    Future<FormData> captureKycUpload({
+      required List<int> bytes,
+      required String filename,
+      required String docType,
+      String? contentType,
+      String? idNumberMasked,
+      String responseUrl = 'https://cdn.example/kyc/stored',
+    }) async {
+      final client = ApiClient(storage: mockStorage);
+      final repo = TenantRepository(client);
+      RequestOptions? captured;
+      client.dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            captured = options;
+            handler.resolve(
+              Response<Map<String, dynamic>>(
+                requestOptions: options,
+                statusCode: 200,
+                data: {
+                  'success': true,
+                  'data': {'url': responseUrl},
+                },
+              ),
+            );
+          },
+        ),
+      );
+
+      final url = await repo.uploadKycDocument(
+        bytes: bytes,
+        filename: filename,
+        docType: docType,
+        contentType: contentType,
+        idNumberMasked: idNumberMasked,
+      );
+
+      expect(url, responseUrl);
+      expect(captured, isNotNull);
+      expect(captured!.path, '/tenants/me/documents');
+      expect(captured!.data, isA<FormData>());
+      return captured!.data as FormData;
+    }
+
+    test('uploads bytes with docType and optional idNumberMasked without consentGiven',
+        () async {
+      final formData = await captureKycUpload(
+        bytes: const [0x25, 0x50, 0x44, 0x46],
+        filename: 'aadhaar.pdf',
+        docType: 'aadhaar',
+        idNumberMasked: '  XXXX-XXXX-1234  ',
+      );
+
+      final fieldMap = {
+        for (final entry in formData.fields) entry.key: entry.value,
+      };
+      expect(fieldMap, {
+        'docType': 'aadhaar',
+        'idNumberMasked': 'XXXX-XXXX-1234',
+      });
+      expect(fieldMap.containsKey('consentGiven'), isFalse);
+      expect(formData.files.single.key, 'file');
+      expect(formData.files.single.value.filename, 'aadhaar.pdf');
+      expect(formData.files.single.value.length, 4);
+      expect(
+        formData.files.single.value.contentType?.mimeType,
+        'application/pdf',
+      );
+    });
+
+    test('omits idNumberMasked when null or blank', () async {
+      final formData = await captureKycUpload(
+        bytes: const [1, 2, 3],
+        filename: 'selfie.png',
+        docType: 'photo',
+        idNumberMasked: '   ',
+      );
+
+      final fieldMap = {
+        for (final entry in formData.fields) entry.key: entry.value,
+      };
+      expect(fieldMap, {'docType': 'photo'});
+      expect(fieldMap.containsKey('consentGiven'), isFalse);
+    });
+
+    test('infers MIME types for JPEG, PNG, WebP, and PDF when contentType is omitted',
+        () async {
+      final cases = <String, String>{
+        'id_front.jpg': 'image/jpeg',
+        'id_front.JPEG': 'image/jpeg',
+        'id_front.png': 'image/png',
+        'id_front.webp': 'image/webp',
+        'id_front.pdf': 'application/pdf',
+      };
+
+      for (final entry in cases.entries) {
+        final formData = await captureKycUpload(
+          bytes: const [1, 2, 3, 4],
+          filename: entry.key,
+          docType: 'aadhaar',
+        );
+        expect(
+          formData.files.single.value.contentType?.mimeType,
+          entry.value,
+          reason: 'Expected ${entry.value} for ${entry.key}',
+        );
+      }
+    });
+
+    test('uses explicit contentType when provided', () async {
+      final formData = await captureKycUpload(
+        bytes: const [1, 2, 3],
+        filename: 'scan',
+        docType: 'passport',
+        contentType: 'application/pdf',
+      );
+
+      expect(
+        formData.files.single.value.contentType?.mimeType,
+        'application/pdf',
+      );
     });
   });
 
