@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/app_features.dart';
 import '../../../core/config/regional_profile.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/tenant_repository.dart' show IdentityConsentState;
@@ -255,16 +256,17 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: Colors.amber.withValues(alpha: 0.12),
+                    color: AppTheme.warningBannerColors(ctx).bg,
                     borderRadius: BorderRadius.circular(6),
-                    border:
-                        Border.all(color: Colors.amber.withValues(alpha: 0.4)),
+                    border: Border.all(
+                      color: AppTheme.warningBannerColors(ctx).border,
+                    ),
                   ),
                   child: Text(
                     'UIDAI Advisory: Upload a Masked Aadhaar (first 8 digits hidden, only last 4 visible: XXXX-XXXX-1234) or another accepted photo ID.',
                     style: TextStyle(
                       fontSize: 12,
-                      color: Theme.of(ctx).colorScheme.onSurface,
+                      color: AppTheme.warningBannerColors(ctx).text,
                     ),
                   ),
                 ),
@@ -334,11 +336,13 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                     ),
                   ],
                 ),
-                const Padding(
-                  padding: EdgeInsets.only(left: 4, top: 2),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, top: 2),
                   child: Text(
                     'You are consenting again under the current notice. The office records the date and keeps it on file.',
-                    style: TextStyle(fontSize: 10, color: Colors.black54),
+                    style:
+                        TextStyle(fontSize: 10, color: AppTheme.mutedFor(ctx)),
+
                   ),
                 ),
               ] else
@@ -348,7 +352,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                     consentState.consentTimestamp != null
                         ? 'Consent recorded on ${_consentDate(consentState.consentTimestamp!)}.'
                         : 'Consent recorded.',
-                    style: const TextStyle(fontSize: 11, color: Colors.black54),
+                    style:
+                        TextStyle(fontSize: 11, color: AppTheme.mutedFor(ctx)),
                   ),
                 ),
               const SizedBox(height: 16),
@@ -419,8 +424,18 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
 
   String _consentDate(DateTime d) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     final local = d.toLocal();
     return '${local.day} ${months[local.month - 1]} ${local.year}';
@@ -436,7 +451,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
       // already consented under it. The app shows the server's own words.
       IdentityConsentState consentState;
       try {
-        consentState = await ref.read(tenantRepositoryProvider).identityConsentState();
+        consentState =
+            await ref.read(tenantRepositoryProvider).identityConsentState();
       } catch (e) {
         if (!mounted) return;
         _showSnack(userErrorMessage(e), isError: true);
@@ -627,6 +643,8 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                       hint:
                           'The manager has not linked profile details to this account yet.',
                     ),
+                  const SizedBox(height: 16),
+                  const GuardianSharingCard(),
                   const SizedBox(height: 16),
                   _buildChangePasswordSection(context),
                 ],
@@ -1072,11 +1090,12 @@ class _TenantProfileScreenState extends ConsumerState<TenantProfileScreen> {
                   icon: Icons.account_box_outlined,
                 ),
                 if (photoReuploadRequired)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 6, left: 4, right: 4),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, left: 4, right: 4),
                     child: Text(
                       'Your photo was saved in the old public format. Upload it once more so it is stored privately.',
-                      style: TextStyle(fontSize: 11, color: Colors.black54),
+                      style: TextStyle(
+                          fontSize: 11, color: AppTheme.mutedFor(context)),
                     ),
                   ),
                 const Divider(height: 20),
@@ -1485,6 +1504,285 @@ class _EmergencySheetState extends ConsumerState<_EmergencySheet> {
               onPressed: _submit,
               child: const Text('Save contact'),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// U3 S6: resident guardian-sharing controls, added as a section of the
+/// existing profile screen (no new screen). Dues/attendance are edited
+/// here; leave stays edited only on the Leaves screen — exactly one
+/// editor per setting. The review banner shows while an existing link
+/// still carries grandfathered visibility (legacySharingReviewNeeded).
+class GuardianSharingCard extends ConsumerStatefulWidget {
+  const GuardianSharingCard({super.key});
+
+  @override
+  ConsumerState<GuardianSharingCard> createState() =>
+      _GuardianSharingCardState();
+}
+
+class _GuardianSharingCardState extends ConsumerState<GuardianSharingCard> {
+  bool _loading = true;
+  String? _error;
+  bool _saving = false;
+  String _dues = 'hidden';
+  String _attendance = 'hidden';
+  String _leave = 'hidden';
+  bool _reviewNeeded = false;
+  bool _isMinor = false;
+  List<Map<String, dynamic>> _guardians = [];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_load);
+  }
+
+  void _applyState(Map<String, dynamic> data) {
+    _dues = data['guardianDuesSharing']?.toString() ?? _dues;
+    _attendance = data['guardianAttendanceSharing']?.toString() ?? _attendance;
+    _leave = data['guardianLeaveSharing']?.toString() ?? _leave;
+    _reviewNeeded = data['legacySharingReviewNeeded'] == true;
+    _isMinor = data['isMinor'] == true;
+  }
+
+  Future<void> _load() async {
+    try {
+      final repo = ref.read(tenantRepositoryProvider);
+      final results = await Future.wait<dynamic>([
+        repo.myPrivacyState(),
+        repo.myGuardians(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _applyState(results[0] as Map<String, dynamic>);
+        _guardians = results[1] as List<Map<String, dynamic>>;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = userErrorMessage(e);
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _updateDues(String value) async {
+    if (_saving || value == _dues) return;
+    setState(() => _saving = true);
+    try {
+      final data =
+          await ref.read(tenantRepositoryProvider).updateMyDuesPrivacy(value);
+      if (!mounted) return;
+      setState(() {
+        _applyState(data);
+        _saving = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = userErrorMessage(e);
+        _saving = false;
+      });
+    }
+  }
+
+  Future<void> _updateAttendance(String value) async {
+    if (_saving || value == _attendance) return;
+    setState(() => _saving = true);
+    try {
+      final data = await ref
+          .read(tenantRepositoryProvider)
+          .updateMyAttendancePrivacy(value);
+      if (!mounted) return;
+      setState(() {
+        _applyState(data);
+        _saving = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = userErrorMessage(e);
+        _saving = false;
+      });
+    }
+  }
+
+  Future<void> _disconnect(Map<String, dynamic> guardian) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remove this guardian?'),
+        content: Text(
+          '${guardian['name'] ?? 'This guardian'} will lose access to your '
+          'shared details right away.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Disconnect'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref
+          .read(tenantRepositoryProvider)
+          .disconnectMyGuardian(guardian['_id']?.toString() ?? '');
+      if (!mounted) return;
+      final id = guardian['_id']?.toString();
+      setState(() {
+        _guardians = _guardians
+            .map((g) =>
+                g['_id']?.toString() == id ? {...g, 'isActive': false} : g)
+            .toList();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = userErrorMessage(e));
+    }
+  }
+
+  String get _leaveLabel {
+    switch (_leave) {
+      case 'dates_status':
+        return 'Dates and status only';
+      case 'full':
+        return 'Dates, status and reason';
+      default:
+        return 'Do not share';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Who can see what',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            if (_loading)
+              const Text('Loading sharing settings…')
+            else ...[
+              if (_error != null) ...[
+                Text(
+                  _error!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (_reviewNeeded) ...[
+                Text(
+                  'Your guardian can see your dues, bills and attendance — review',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.error),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (_isMinor) ...[
+                Text(
+                  'Sharing is always on while you are a minor.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+              ],
+              DropdownButtonFormField<String>(
+                initialValue: _dues,
+                decoration: const InputDecoration(
+                  labelText: 'Share dues & bills with guardian',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                      value: 'hidden', child: Text('Do not share')),
+                  DropdownMenuItem(
+                      value: 'summary', child: Text('Total due only')),
+                  DropdownMenuItem(
+                      value: 'full', child: Text('Dues and bill details')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value != null) _updateDues(value);
+                      },
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _attendance,
+                decoration: const InputDecoration(
+                  labelText: 'Share attendance with guardian',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                      value: 'hidden', child: Text('Do not share')),
+                  DropdownMenuItem(
+                      value: 'dates_status',
+                      child: Text('Dates and status only')),
+                  DropdownMenuItem(
+                      value: 'full', child: Text('Full attendance')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value != null) _updateAttendance(value);
+                      },
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Leave details are set on the Leaves screen: $_leaveLabel',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (_guardians.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Linked guardians',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                for (final g in _guardians)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${g['name'] ?? 'Guardian'} · ${g['relation'] ?? ''} · ${g['isActive'] == true ? 'Active' : 'Disconnected'}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      if (g['isActive'] == true)
+                        TextButton(
+                          onPressed: () => _disconnect(g),
+                          child: const Text('Disconnect'),
+                        ),
+                    ],
+                  ),
+              ],
+            ],
           ],
         ),
       ),
