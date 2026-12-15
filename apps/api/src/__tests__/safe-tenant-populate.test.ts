@@ -129,6 +129,11 @@ async function seedFixture() {
     moveInDate: new Date('2026-01-15'),
     monthlyRent: 9000,
     isActive: true,
+    privacy: {
+      guardianLeaveSharing: 'full',
+      guardianDuesSharing: 'full',
+      guardianAttendanceSharing: 'full',
+    },
     documents: {
       idType: 'aadhaar',
       idNumberMasked: 'XXXX-XXXX-9876',
