@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tenet_pg_portal/core/config/app_features.dart';
 import 'package:tenet_pg_portal/core/models/user.dart';
+import 'package:tenet_pg_portal/core/network/paginated_response.dart';
 import 'package:tenet_pg_portal/features/auth/providers/auth_provider.dart';
 import 'package:tenet_pg_portal/features/guardian/data/guardian_repository.dart';
 import 'package:tenet_pg_portal/features/guardian/presentation/ward_screen.dart';
@@ -66,14 +67,16 @@ void main() {
         toDate: any(named: 'toDate'),
         limit: any(named: 'limit'),
       ),
-    ).thenAnswer((_) async => [
-          {
-            'status': 'present',
-            'checkInTime': DateTime.now()
-                .copyWith(hour: 9, minute: 5, second: 0, millisecond: 0)
-                .toIso8601String(),
-          },
-        ]);
+    ).thenAnswer(
+      (_) async => PaginatedResponse.singlePage([
+        {
+          'status': 'present',
+          'checkInTime': DateTime.now()
+              .copyWith(hour: 9, minute: 5, second: 0, millisecond: 0)
+              .toIso8601String(),
+        },
+      ]),
+    );
   });
 
   Widget buildSubject() {

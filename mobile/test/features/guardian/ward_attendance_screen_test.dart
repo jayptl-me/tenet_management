@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tenet_pg_portal/core/network/api_exception.dart';
+import 'package:tenet_pg_portal/core/network/paginated_response.dart';
 import 'package:tenet_pg_portal/features/guardian/data/guardian_repository.dart';
 import 'package:tenet_pg_portal/features/guardian/presentation/ward_attendance_screen.dart';
 import 'package:tenet_pg_portal/features/guardian/presentation/ward_screen.dart';
@@ -16,27 +17,25 @@ void main() {
   setUp(() {
     repo = _MockGuardianRepository();
     when(
-      () => repo.wardAttendanceMeta(
+      () => repo.wardAttendance(
+        page: any(named: 'page'),
         limit: any(named: 'limit'),
         fromDate: any(named: 'fromDate'),
         toDate: any(named: 'toDate'),
       ),
     ).thenAnswer(
-      (_) async => (
-        rows: [
-          {
-            'date': '2026-12-05T00:00:00.000Z',
-            'status': 'present',
-            'checkInTime': '2026-12-05T09:05:00.000Z',
-            'checkOutTime': '2026-12-05T21:15:00.000Z',
-          },
-          {
-            'date': '2026-12-04T00:00:00.000Z',
-            'status': 'absent',
-          },
-        ],
-        sharingLevel: null,
-      ),
+      (_) async => PaginatedResponse.singlePage([
+        {
+          'date': '2026-12-05T00:00:00.000Z',
+          'status': 'present',
+          'checkInTime': '2026-12-05T09:05:00.000Z',
+          'checkOutTime': '2026-12-05T21:15:00.000Z',
+        },
+        {
+          'date': '2026-12-04T00:00:00.000Z',
+          'status': 'absent',
+        },
+      ]),
     );
   });
 
@@ -119,7 +118,8 @@ void main() {
       (tester) async {
     var calls = 0;
     when(
-      () => repo.wardAttendanceMeta(
+      () => repo.wardAttendance(
+        page: any(named: 'page'),
         limit: any(named: 'limit'),
         fromDate: any(named: 'fromDate'),
         toDate: any(named: 'toDate'),
@@ -129,7 +129,7 @@ void main() {
       if (calls == 1) {
         throw ApiException(message: 'Could not fetch attendance');
       }
-      return (rows: <Map<String, dynamic>>[], sharingLevel: null);
+      return const PaginatedResponse.empty();
     });
 
     await tester.pumpWidget(buildSubject());
@@ -151,7 +151,8 @@ void main() {
   ) async {
     var calls = 0;
     when(
-      () => repo.wardAttendanceMeta(
+      () => repo.wardAttendance(
+        page: any(named: 'page'),
         limit: any(named: 'limit'),
         fromDate: any(named: 'fromDate'),
         toDate: any(named: 'toDate'),
@@ -177,5 +178,31 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(calls, greaterThanOrEqualTo(2));
+  });
+
+  testWidgets(
+      'shows sharing hidden empty state when meta.extra sharingLevel is hidden',
+      (tester) async {
+    when(
+      () => repo.wardAttendance(
+        page: any(named: 'page'),
+        limit: any(named: 'limit'),
+        fromDate: any(named: 'fromDate'),
+        toDate: any(named: 'toDate'),
+      ),
+    ).thenAnswer(
+      (_) async => const PaginatedResponse.empty(
+        meta: PaginationMeta.empty(extra: {'sharingLevel': 'hidden'}),
+      ),
+    );
+
+    await tester.pumpWidget(buildSubject());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Not shared with you'), findsOneWidget);
+    expect(
+      find.text('The resident has chosen not to share attendance details.'),
+      findsOneWidget,
+    );
   });
 }

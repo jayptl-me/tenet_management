@@ -51,6 +51,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
         repo.ward(),
         repo
             .wardAttendance(fromDate: today, toDate: today, limit: 5)
+            .then((r) => r.items)
             .catchError((_) => <Map<String, dynamic>>[]),
       ]);
       if (!mounted) return;

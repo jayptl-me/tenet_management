@@ -111,10 +111,13 @@ void main() {
               'status': 'approved',
             }
           ],
+          'meta': {'total': 1, 'page': 1, 'limit': 20, 'totalPages': 1},
         }),
+        queryParameters: {'page': 1, 'limit': 20},
       );
 
-      final leaves = await repository.myLeaves();
+      final result = await repository.myLeaves();
+      final leaves = result.items;
       expect(leaves.length, 1);
       expect(leaves.first['status'], 'approved');
       expect(leaves.first['reason'], 'Visiting hometown for festival');
@@ -298,10 +301,13 @@ void main() {
               'isRead': true,
             }
           ],
+          'meta': {'total': 2, 'page': 1, 'limit': 20, 'totalPages': 1},
         }),
+        queryParameters: {'page': 1, 'limit': 20},
       );
 
-      final list = await repository.myNotifications(userId: 'user-123');
+      final result = await repository.myNotifications(userId: 'user-123');
+      final list = result.items;
       expect(list.length, 2);
       expect(list[0]['id'], 'notif-1');
       expect(list[0]['isRead'], false);

@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/network/api_exception.dart';
+import '../../shared/widgets/pagination_footer.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
@@ -19,13 +20,17 @@ class TenantAttendanceScreen extends ConsumerStatefulWidget {
 
 class _TenantAttendanceScreenState
     extends ConsumerState<TenantAttendanceScreen> {
-  List<Map<String, dynamic>> _records = [];
+  PaginatedListState<Map<String, dynamic>> _pageState =
+      const PaginatedListState.initial();
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
   bool _actionLoading = false;
   String? _todayStatus;
   String? _statusFilter;
+  int _loadGeneration = 0;
+
+  List<Map<String, dynamic>> get _records => _pageState.items;
 
   static const List<String> _statusOptions = [
     'present',
@@ -34,13 +39,6 @@ class _TenantAttendanceScreenState
     'not_returned',
   ];
 
-  List<Map<String, dynamic>> get _filtered {
-    if (_statusFilter == null || _statusFilter!.isEmpty) return _records;
-    return _records
-        .where((r) => r['status']?.toString() == _statusFilter)
-        .toList();
-  }
-
   @override
   void initState() {
     super.initState();
@@ -48,34 +46,78 @@ class _TenantAttendanceScreenState
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
+    final activeStatus = _statusFilter;
     setState(() {
       _loading = true;
       _error = null;
       _featureDisabled = false;
     });
     try {
-      final rows =
-          await ref.read(tenantRepositoryProvider).myAttendance(limit: 100);
-      if (!mounted) return;
-      _updateTodayStatus(rows);
+      final response = await ref.read(tenantRepositoryProvider).myAttendance(
+            status: activeStatus,
+            page: 1,
+            limit: 100,
+          );
+      if (!mounted || generation != _loadGeneration) return;
+      if (activeStatus == null || activeStatus.isEmpty) {
+        _updateTodayStatus(response.items);
+      }
       setState(() {
-        _records = rows;
+        _pageState = _pageState.withFirstPage(response);
         _loading = false;
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _featureDisabled = e.isFeatureDisabled;
         _error = e.message;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = userErrorMessage(e);
         _loading = false;
       });
     }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _pageState.isLoadingMore || !_pageState.hasMore) return;
+    final generation = _loadGeneration;
+    final nextPage = _pageState.nextPage;
+    final activeStatus = _statusFilter;
+    setState(() {
+      _pageState = _pageState.startingLoadMore();
+    });
+    try {
+      final response = await ref.read(tenantRepositoryProvider).myAttendance(
+            status: activeStatus,
+            page: nextPage,
+            limit: 100,
+          );
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withAppendedPage(response);
+      });
+    } on ApiException catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(e.message);
+      });
+    } catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(userErrorMessage(e));
+      });
+    }
+  }
+
+  void _setStatusFilter(String? status) {
+    if (_statusFilter == status) return;
+    setState(() => _statusFilter = status);
+    _load();
   }
 
   void _updateTodayStatus(List<Map<String, dynamic>> rows) {
@@ -402,20 +444,19 @@ class _TenantAttendanceScreenState
                           ChoiceChip(
                             label: const Text('All'),
                             selected: _statusFilter == null,
-                            onSelected: (_) =>
-                                setState(() => _statusFilter = null),
+                            onSelected: (_) => _setStatusFilter(null),
                           ),
                           ..._statusOptions.map((s) => ChoiceChip(
                                 label: Text(s.replaceAll('_', ' ')),
                                 selected: _statusFilter == s,
-                                onSelected: (_) => setState(() =>
-                                    _statusFilter =
-                                        _statusFilter == s ? null : s),
+                                onSelected: (_) => _setStatusFilter(
+                                  _statusFilter == s ? null : s,
+                                ),
                               )),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      if (_filtered.isEmpty && _error == null)
+                      if (_records.isEmpty && _error == null)
                         EmptyState(
                           message: 'No attendance records',
                           hint: _statusFilter == null
@@ -426,10 +467,10 @@ class _TenantAttendanceScreenState
                               _statusFilter == null ? null : 'Show all records',
                           onAction: _statusFilter == null
                               ? null
-                              : () => setState(() => _statusFilter = null),
+                              : () => _setStatusFilter(null),
                         )
-                      else
-                        ...groupAttendanceByMonth(_filtered)
+                      else ...[
+                        ...groupAttendanceByMonth(_records)
                             .entries
                             .expand((entry) => [
                                   Padding(
@@ -456,6 +497,16 @@ class _TenantAttendanceScreenState
                                 );
                               }),
                             ]),
+                        if (_records.isNotEmpty)
+                          PaginationFooter(
+                            loadedCount: _pageState.loadedCount,
+                            totalCount: _pageState.totalCount,
+                            hasMore: _pageState.hasMore,
+                            isLoadingMore: _pageState.isLoadingMore,
+                            error: _pageState.loadMoreError,
+                            onLoadMore: _loadMore,
+                          ),
+                      ],
                     ],
                   ),
       ),

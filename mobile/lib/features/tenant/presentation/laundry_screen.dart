@@ -5,6 +5,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/motion.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../shared/widgets/pagination_footer.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
@@ -24,8 +25,12 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
-  List<Map<String, dynamic>> _slots = [];
+  PaginatedListState<Map<String, dynamic>> _pageState =
+      const PaginatedListState.initial();
+  int _loadGeneration = 0;
   DateTime _date = DateTime.now().add(const Duration(days: 1));
+
+  List<Map<String, dynamic>> get _slots => _pageState.items;
   TimeOfDay _time = const TimeOfDay(hour: 10, minute: 0);
   int _items = 5;
   final _notesController = TextEditingController();
@@ -78,30 +83,60 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
       _error = null;
       _featureDisabled = false;
     });
     try {
-      final slots = await ref.read(tenantRepositoryProvider).laundrySlots();
-      if (!mounted) return;
+      final response =
+          await ref.read(tenantRepositoryProvider).laundrySlots(page: 1);
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        _slots = slots;
+        _pageState = _pageState.withFirstPage(response);
         _loading = false;
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _featureDisabled = e.isFeatureDisabled;
         _error = e.message;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = userErrorMessage(e);
         _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _pageState.isLoadingMore || !_pageState.hasMore) return;
+    final generation = _loadGeneration;
+    final nextPage = _pageState.nextPage;
+    setState(() {
+      _pageState = _pageState.startingLoadMore();
+    });
+    try {
+      final response = await ref
+          .read(tenantRepositoryProvider)
+          .laundrySlots(page: nextPage);
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withAppendedPage(response);
+      });
+    } on ApiException catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(e.message);
+      });
+    } catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(userErrorMessage(e));
       });
     }
   }
@@ -471,6 +506,15 @@ class _TenantLaundryScreenState extends ConsumerState<TenantLaundryScreen> {
                             ),
                           );
                         }),
+                      if (_slots.isNotEmpty)
+                        PaginationFooter(
+                          loadedCount: _pageState.loadedCount,
+                          totalCount: _pageState.totalCount,
+                          hasMore: _pageState.hasMore,
+                          isLoadingMore: _pageState.isLoadingMore,
+                          error: _pageState.loadMoreError,
+                          onLoadMore: _loadMore,
+                        ),
                     ],
                   ),
       ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../shared/widgets/pagination_footer.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'guardian_sign_out.dart';
 import 'ward_screen.dart';
@@ -20,11 +21,15 @@ class _GuardianAttendanceScreenState
   bool _loading = true;
   String? _error;
   bool _featureDisabled = false;
-  List<Map<String, dynamic>> _rows = [];
+  PaginatedListState<Map<String, dynamic>> _pageState =
+      const PaginatedListState.initial();
+  int _loadGeneration = 0;
   String? _sharingLevel;
   String? _statusFilter;
   DateTime? _fromDate;
   DateTime? _toDate;
+
+  List<Map<String, dynamic>> get _rows => _pageState.items;
 
   String? _fmt(DateTime? d) => d == null
       ? null
@@ -57,36 +62,70 @@ class _GuardianAttendanceScreenState
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
       _error = null;
       _featureDisabled = false;
     });
     try {
-      final result =
-          await ref.read(guardianRepositoryProvider).wardAttendanceMeta(
+      final response =
+          await ref.read(guardianRepositoryProvider).wardAttendance(
+                page: 1,
                 limit: 100,
                 fromDate: _fmt(_fromDate),
                 toDate: _fmt(_toDate),
               );
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        _rows = result.rows;
-        _sharingLevel = result.sharingLevel;
+        _pageState = _pageState.withFirstPage(response);
+        _sharingLevel = response.meta.extra['sharingLevel']?.toString();
         _loading = false;
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _featureDisabled = e.isFeatureDisabled;
         _error = e.message;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = userErrorMessage(e);
         _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _pageState.isLoadingMore || !_pageState.hasMore) return;
+    final generation = _loadGeneration;
+    final nextPage = _pageState.nextPage;
+    setState(() {
+      _pageState = _pageState.startingLoadMore();
+    });
+    try {
+      final response =
+          await ref.read(guardianRepositoryProvider).wardAttendance(
+                page: nextPage,
+                limit: 100,
+                fromDate: _fmt(_fromDate),
+                toDate: _fmt(_toDate),
+              );
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withAppendedPage(response);
+      });
+    } on ApiException catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(e.message);
+      });
+    } catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _pageState = _pageState.withLoadMoreError(userErrorMessage(e));
       });
     }
   }
@@ -287,6 +326,15 @@ class _GuardianAttendanceScreenState
                                 );
                               }),
                             ]),
+                      if (_rows.isNotEmpty)
+                        PaginationFooter(
+                          loadedCount: _pageState.loadedCount,
+                          totalCount: _pageState.totalCount,
+                          hasMore: _pageState.hasMore,
+                          isLoadingMore: _pageState.isLoadingMore,
+                          error: _pageState.loadMoreError,
+                          onLoadMore: _loadMore,
+                        ),
                     ],
                   ),
       ),

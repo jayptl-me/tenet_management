@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tenet_pg_portal/core/config/app_features.dart';
 import 'package:tenet_pg_portal/core/models/user.dart';
+import 'package:tenet_pg_portal/core/network/paginated_response.dart';
 import 'package:tenet_pg_portal/features/auth/providers/auth_provider.dart';
 import 'package:tenet_pg_portal/features/tenant/data/tenant_repository.dart';
 import 'package:tenet_pg_portal/features/tenant/presentation/home_screen.dart';
@@ -65,21 +66,30 @@ void main() {
             ],
           },
         });
-    when(() => repo.laundrySlots()).thenAnswer((_) async => [
-          {
-            'slotDate': DateTime.now().toIso8601String().substring(0, 10),
-            'slotTime': '18:00',
-          },
-        ]);
+    when(() => repo.laundrySlots(
+          page: any(named: 'page'),
+          limit: any(named: 'limit'),
+        )).thenAnswer(
+      (_) async => PaginatedResponse.singlePage([
+        {
+          'slotDate': DateTime.now().toIso8601String().substring(0, 10),
+          'slotTime': '18:00',
+        },
+      ]),
+    );
     when(
       () => repo.myAttendance(
+        page: any(named: 'page'),
         fromDate: any(named: 'fromDate'),
         toDate: any(named: 'toDate'),
+        status: any(named: 'status'),
         limit: any(named: 'limit'),
       ),
-    ).thenAnswer((_) async => [
-          {'status': 'present'},
-        ]);
+    ).thenAnswer(
+      (_) async => PaginatedResponse.singlePage([
+        {'status': 'present'},
+      ]),
+    );
   });
 
   Widget buildSubject() {
