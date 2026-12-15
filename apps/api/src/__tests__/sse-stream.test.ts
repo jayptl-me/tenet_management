@@ -21,6 +21,7 @@ import {
   stopEventBusFanout,
 } from '../lib/eventBus.js';
 import { SseEvent } from '../models/sseEvent.js';
+import { logger } from '../lib/logger.js';
 import sseRoutes from '../routes/sse.js';
 
 type AnyDoc = Record<string, unknown>;
@@ -301,33 +302,34 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
     }
   });
 
-  it('delivers broadcastBatch events across replicas using a single SseEvent.insertMany call', async () => {
+  it('delivers broadcastBatch events from replica A to replica B polling in order using a single SseEvent.insertMany call', async () => {
     const replicaB = createEventBus({
-      instanceId: 'replica-b-batch',
+      instanceId: 'replica-b-batch-polling',
       pollIntervalMs: 40,
       forcePolling: true,
     });
     const replicaA = createEventBus({ instanceId: 'replica-a-batch' });
 
     const localReceived: Array<{ event: string; data: unknown }> = [];
-    const remoteReceived: Array<{ event: string; data: unknown }> = [];
-    const unsubLocal = replicaA.subscribe('local-client', (msg) => {
+    const received: Array<{ event: string; data: unknown }> = [];
+    const unsubLocal = replicaA.subscribe('local-batch-client', (msg) => {
       localReceived.push({ event: msg.event, data: msg.data });
     });
-    const unsubRemote = replicaB.subscribe('remote-client', (msg) => {
-      remoteReceived.push({ event: msg.event, data: msg.data });
+    const unsubscribe = replicaB.subscribe('admin-batch-polling-client', (msg) => {
+      received.push({ event: msg.event, data: msg.data });
     });
 
     const insertManySpy = vi.spyOn(SseEvent, 'insertMany');
 
     try {
-      await replicaB.startFanout();
+      const mode = await replicaB.startFanout();
+      expect(mode).toBe('polling');
 
       const timestamp = new Date().toISOString();
       replicaA.broadcastBatch([
-        { event: 'notification_created', data: { id: 'notif-1', title: 'Bill 1' }, timestamp },
-        { event: 'notification_created', data: { id: 'notif-2', title: 'Bill 2' }, timestamp },
-        { event: 'notification_created', data: { id: 'notif-3', title: 'Bill 3' }, timestamp },
+        { event: 'notification_created', data: { seq: 1 }, timestamp },
+        { event: 'notification_created', data: { seq: 2 }, timestamp },
+        { event: 'notification_created', data: { seq: 3 }, timestamp },
       ]);
 
       expect(localReceived).toHaveLength(3);
@@ -335,21 +337,81 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
 
       await vi.waitFor(
         () => {
-          expect(remoteReceived).toHaveLength(3);
+          expect(received).toHaveLength(3);
         },
-        { timeout: 2000 },
+        { timeout: 5000 },
       );
 
-      expect(remoteReceived.map((m) => (m.data as { id: string }).id)).toEqual([
-        'notif-1',
-        'notif-2',
-        'notif-3',
+      expect(received).toEqual([
+        { event: 'notification_created', data: { seq: 1 } },
+        { event: 'notification_created', data: { seq: 2 } },
+        { event: 'notification_created', data: { seq: 3 } },
       ]);
     } finally {
       insertManySpy.mockRestore();
       unsubLocal();
-      unsubRemote();
+      unsubscribe();
       await replicaB.stopFanout();
+      expect(replicaB.getFanoutMode()).toBe('stopped');
+    }
+  });
+
+  it('persists valid docs and logs a warn when one doc in a batch fails validation', async () => {
+    const replicaB = createEventBus({
+      instanceId: 'replica-b-batch-partial',
+      pollIntervalMs: 40,
+      forcePolling: true,
+    });
+    const replicaA = createEventBus({ instanceId: 'replica-a-batch-partial' });
+
+    const received: Array<{ event: string; data: unknown }> = [];
+    const unsubscribe = replicaB.subscribe('admin-batch-partial-client', (msg) => {
+      received.push({ event: msg.event, data: msg.data });
+    });
+    const warnSpy = vi.spyOn(logger, 'warn');
+
+    try {
+      const mode = await replicaB.startFanout();
+      expect(mode).toBe('polling');
+
+      const timestamp = new Date().toISOString();
+      replicaA.broadcastBatch([
+        { event: 'notification_created', data: { seq: 1 }, timestamp },
+        // Invalid doc: timestamp is a required field on SseEvent.
+        {
+          event: 'notification_created',
+          data: { seq: 2 },
+          timestamp: undefined as unknown as string,
+        },
+        { event: 'notification_created', data: { seq: 3 }, timestamp },
+      ]);
+
+      // The valid docs still persist and reach replica B, in order.
+      await vi.waitFor(
+        () => {
+          expect(received).toHaveLength(2);
+        },
+        { timeout: 5000 },
+      );
+      expect(received).toEqual([
+        { event: 'notification_created', data: { seq: 1 } },
+        { event: 'notification_created', data: { seq: 3 } },
+      ]);
+
+      // The validation failure surfaces through the persist catch log.
+      await vi.waitFor(
+        () => {
+          expect(
+            warnSpy.mock.calls.some((call) => call[1] === 'Failed to persist SSE batch for fanout'),
+          ).toBe(true);
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      warnSpy.mockRestore();
+      unsubscribe();
+      await replicaB.stopFanout();
+      expect(replicaB.getFanoutMode()).toBe('stopped');
     }
   });
 });

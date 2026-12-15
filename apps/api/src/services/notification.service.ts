@@ -336,6 +336,7 @@ export async function createNotificationsBatch(
     });
   }
 
+  // One batched fanout persist for the whole batch (not one write per row).
   if (sseMessages.length > 0) {
     broadcastBatch(sseMessages);
   }
