@@ -16,12 +16,14 @@ void main() {
   setUp(() {
     repo = _MockGuardianRepository();
     when(
-      () => repo.wardAttendance(
+      () => repo.wardAttendanceMeta(
         limit: any(named: 'limit'),
         fromDate: any(named: 'fromDate'),
         toDate: any(named: 'toDate'),
       ),
-    ).thenAnswer((_) async => [
+    ).thenAnswer(
+      (_) async => (
+        rows: [
           {
             'date': '2026-12-05T00:00:00.000Z',
             'status': 'present',
@@ -32,7 +34,10 @@ void main() {
             'date': '2026-12-04T00:00:00.000Z',
             'status': 'absent',
           },
-        ]);
+        ],
+        sharingLevel: null,
+      ),
+    );
   });
 
   Widget buildSubject() {
@@ -44,7 +49,8 @@ void main() {
     );
   }
 
-  testWidgets('renders attendance grouped by month and filters by status chip', (
+  testWidgets('renders attendance grouped by month and filters by status chip',
+      (
     tester,
   ) async {
     await tester.pumpWidget(buildSubject());
@@ -109,10 +115,11 @@ void main() {
     },
   );
 
-  testWidgets('shows ErrorBanner with Retry and reloads on tap', (tester) async {
+  testWidgets('shows ErrorBanner with Retry and reloads on tap',
+      (tester) async {
     var calls = 0;
     when(
-      () => repo.wardAttendance(
+      () => repo.wardAttendanceMeta(
         limit: any(named: 'limit'),
         fromDate: any(named: 'fromDate'),
         toDate: any(named: 'toDate'),
@@ -122,7 +129,7 @@ void main() {
       if (calls == 1) {
         throw ApiException(message: 'Could not fetch attendance');
       }
-      return [];
+      return (rows: <Map<String, dynamic>>[], sharingLevel: null);
     });
 
     await tester.pumpWidget(buildSubject());
@@ -144,7 +151,7 @@ void main() {
   ) async {
     var calls = 0;
     when(
-      () => repo.wardAttendance(
+      () => repo.wardAttendanceMeta(
         limit: any(named: 'limit'),
         fromDate: any(named: 'fromDate'),
         toDate: any(named: 'toDate'),

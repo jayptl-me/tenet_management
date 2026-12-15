@@ -213,16 +213,8 @@ notifRoutes.get('/:id', async (c) => {
       notification.recipientUserIds.some((uid) => String(uid) === user.sub) ||
       notification.unreadBy.some((uid) => String(uid) === user.sub);
     if (!isRecipient) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: 'You are not authorized to view this notification',
-          },
-        },
-        403,
-      );
+      // G4: someone else's notification answers like a missing one.
+      return notFound(c, 'Notification');
     }
   }
 

@@ -416,7 +416,8 @@ describe('Profile photos are private like identity documents', () => {
       $set: { 'documents.photoPublicId': 'tenet/private-photo', 'documents.photoPrivate': true },
     });
     const res = await getPhoto(otherToken, h.tenantId);
-    expect(res.status).toBe(403);
+    // U4 G4: a neighbour's tenant id answers like a missing one.
+    expect(res.status).toBe(404);
   });
 });
 

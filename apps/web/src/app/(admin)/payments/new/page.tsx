@@ -94,6 +94,7 @@ interface TenantProfile {
 
 interface TenantDuesData {
   totalDue: number;
+  unknownBalanceInvoices?: number;
   depositHeld: number;
   unpaidInvoices?: Array<{
     _id: string;
@@ -567,11 +568,20 @@ function NewPaymentForm() {
                           'font-bold tabular-nums',
                           (tenantDues?.totalDue ?? 0) > 0
                             ? 'text-(--color-danger-600)'
-                            : 'text-(--color-success-600)',
+                            : (tenantDues?.unknownBalanceInvoices ?? 0) > 0
+                              ? 'text-(--color-warning-700)'
+                              : 'text-(--color-success-600)',
                         )}
                       >
                         {fmtMoney(tenantDues?.totalDue ?? 0)}
                       </span>
+                      {(tenantDues?.unknownBalanceInvoices ?? 0) > 0 && (
+                        <p className="text-2xs mt-1 font-semibold text-(--color-warning-700)">
+                          {(tenantDues?.unknownBalanceInvoices ?? 0) === 1
+                            ? 'One invoice has no reported total. That amount is outstanding, never zero, and is missing from the sum above.'
+                            : `${tenantDues?.unknownBalanceInvoices} invoices have no reported total. That amount is outstanding, never zero, and is missing from the sum above.`}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <span className="text-2xs block text-(--color-text-muted)">

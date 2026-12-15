@@ -73,6 +73,17 @@ void main() {
     expect(find.text('1 bill unavailable'), findsOneWidget);
   });
 
+  // D5: the unknown invoice's row must not print a fabricated ₹0 total.
+  testWidgets('an unknown invoice row never prints a zero total',
+      (tester) async {
+    stubDues(totalDue: 0, unknown: 1);
+
+    await pumpDues(tester);
+
+    expect(find.textContaining('total ₹0'), findsNothing);
+    expect(find.textContaining('balance unavailable'), findsOneWidget);
+  });
+
   testWidgets('a fully known balance reads exactly as before', (tester) async {
     when(() => repo.myDues()).thenAnswer((_) async => {
           'totalDue': 4500,
