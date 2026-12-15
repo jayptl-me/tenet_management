@@ -317,7 +317,7 @@ export async function createNotificationsBatch(
       }
     }
 
-    const sseMessage: SSEMessage = {
+    sseMessages.push({
       event: 'notification_created',
       data: {
         id: String(doc._id),
@@ -333,13 +333,13 @@ export async function createNotificationsBatch(
         createdAt: doc.createdAt.toISOString(),
       },
       timestamp: broadcastTimestamp,
-    };
-
-    sseMessages.push(sseMessage);
+    });
   }
 
   // One batched fanout persist for the whole batch (not one write per row).
-  broadcastBatch(sseMessages);
+  if (sseMessages.length > 0) {
+    broadcastBatch(sseMessages);
+  }
 
   // Refresh admin sidebar badges once for the entire batch.
   if (insertedDocs.length > 0) {

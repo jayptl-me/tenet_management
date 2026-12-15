@@ -234,12 +234,18 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     const distRes = await req('POST', `/api/v1/electricity/${bill._id}/distribute`, token);
     const distOps = distCounter.stop();
 
-    // Filter out any async badge-count queries that may have started right at the end.
+    // Separate async SSE fanout persistence from synchronous distribution queries.
+    const distSseOps = distOps.filter((op) => op.startsWith('sseevents.'));
+    const distSseBulkOps = distSseOps.filter((op) => op === 'sseevents.insertMany');
+    const distSseSingleOps = distSseOps.filter((op) => op === 'sseevents.insertOne');
+
+    // Filter out any async badge-count queries and SSE fanout writes that may have started right at the end.
     const distSyncOps = distOps.filter(
       (op) =>
         op !== 'notifications.countDocuments' &&
         op !== 'complaints.countDocuments' &&
-        op !== 'enquiries.countDocuments',
+        op !== 'enquiries.countDocuments' &&
+        !op.startsWith('sseevents.'),
     );
 
     expect(distRes.status).toBe(200);
@@ -263,6 +269,12 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     // notification = 464) still fails.
     expect(distSyncOps.length, `distSyncOps=${JSON.stringify(distSyncOps)}`).toBeLessThanOrEqual(
       15,
+    );
+    expect(distSseBulkOps.length, `distSseOps=${JSON.stringify(distSseOps)}`).toBeLessThanOrEqual(
+      1,
+    );
+    expect(distSseSingleOps.length, `distSseOps=${JSON.stringify(distSseOps)}`).toBeLessThanOrEqual(
+      1,
     );
 
     // Allow background badge broadcast to settle and confirm it ran once.
@@ -307,7 +319,7 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     });
     const voidOps = voidCounter.stop();
 
-    // Background reversal notifications (regional profile lookup + batch insert) & badge broadcast run asynchronously after void response.
+    // Background reversal notifications (regional profile lookup + batch insert + SSE fanout) & badge broadcast run asynchronously after void response.
     const voidSyncOps = voidOps.filter(
       (op) =>
         op !== 'appconfigs.findOne' &&
@@ -316,8 +328,7 @@ describe('Electricity batch distribute & void performance and invariants', () =>
         op !== 'notifications.countDocuments' &&
         op !== 'complaints.countDocuments' &&
         op !== 'enquiries.countDocuments' &&
-        op !== 'sseevents.insertMany' &&
-        op !== 'sseevents.insertOne',
+        !op.startsWith('sseevents.'),
     );
 
     expect(voidRes.status).toBe(200);

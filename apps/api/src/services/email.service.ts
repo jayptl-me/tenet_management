@@ -40,7 +40,7 @@ export async function sendPasswordResetEmail(
   }
 
   try {
-    await client.emails.send({
+    const result = await client.emails.send({
       from: `PG Management <noreply@${new URL(env.FRONTEND_URL).hostname}>`,
       to: email,
       subject: 'Reset your PG Management password',
@@ -56,6 +56,14 @@ export async function sendPasswordResetEmail(
         </div>
       `,
     });
+
+    if (result?.error) {
+      logger.error(
+        { err: result.error, reason: 'send_failed' },
+        'Failed to send password reset email',
+      );
+      return { sent: false, resetUrl };
+    }
 
     logger.info({ outcome: 'sent' }, 'Password reset email sent');
     return { sent: true, resetUrl };
@@ -105,7 +113,7 @@ export async function sendStayTermsUpdatedEmail(
   const listItems = summaryLines.map((line) => `<li>${escapeHtml(line)}</li>`).join('');
 
   try {
-    await client.emails.send({
+    const result = await client.emails.send({
       from: senderAddress(),
       to: email,
       subject: `Stay terms updated for ${residentName}`,
@@ -119,6 +127,14 @@ export async function sendStayTermsUpdatedEmail(
         </div>
       `,
     });
+
+    if (result?.error) {
+      logger.error(
+        { err: result.error, email, residentName },
+        'Failed to send stay terms updated email',
+      );
+      return { sent: false };
+    }
 
     logger.info({ email, residentName }, 'Stay terms updated email sent');
     return { sent: true };
@@ -161,7 +177,7 @@ export async function sendCheckoutStatementEmail(
   ].filter(Boolean);
 
   try {
-    await client.emails.send({
+    const result = await client.emails.send({
       from: senderAddress(),
       to: email,
       subject: `Checkout confirmation and final statement for ${residentName}`,
@@ -178,6 +194,14 @@ export async function sendCheckoutStatementEmail(
         </div>
       `,
     });
+
+    if (result?.error) {
+      logger.error(
+        { err: result.error, email, residentName },
+        'Failed to send checkout statement email',
+      );
+      return { sent: false, statementUrl };
+    }
 
     logger.info({ email, residentName }, 'Checkout statement email sent');
     return { sent: true, statementUrl };
@@ -213,7 +237,7 @@ export async function sendReinstatementEmail(
   }
 
   try {
-    await client.emails.send({
+    const result = await client.emails.send({
       from: senderAddress(),
       to: email,
       subject: `Stay reinstated for ${residentName}`,
@@ -226,6 +250,14 @@ export async function sendReinstatementEmail(
         </div>
       `,
     });
+
+    if (result?.error) {
+      logger.error(
+        { err: result.error, email, residentName },
+        'Failed to send reinstatement email',
+      );
+      return { sent: false };
+    }
 
     logger.info({ email, residentName }, 'Reinstatement email sent');
     return { sent: true };
@@ -261,7 +293,7 @@ export async function sendStatementLinkEmail(
   }
 
   try {
-    await client.emails.send({
+    const result = await client.emails.send({
       from: senderAddress(),
       to: email,
       subject: `Statement of Account download link for ${residentName}`,
@@ -276,6 +308,14 @@ export async function sendStatementLinkEmail(
         </div>
       `,
     });
+
+    if (result?.error) {
+      logger.error(
+        { err: result.error, email, residentName },
+        'Failed to send statement download link email',
+      );
+      return { sent: false, statementUrl };
+    }
 
     logger.info({ email, residentName }, 'Statement download link email sent');
     return { sent: true, statementUrl };

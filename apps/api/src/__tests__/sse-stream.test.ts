@@ -302,7 +302,7 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
     }
   });
 
-  it('delivers a broadcastBatch from replica A to replica B polling, in order', async () => {
+  it('delivers broadcastBatch events from replica A to replica B polling in order using a single SseEvent.insertMany call', async () => {
     const replicaB = createEventBus({
       instanceId: 'replica-b-batch-polling',
       pollIntervalMs: 40,
@@ -310,10 +310,16 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
     });
     const replicaA = createEventBus({ instanceId: 'replica-a-batch' });
 
+    const localReceived: Array<{ event: string; data: unknown }> = [];
     const received: Array<{ event: string; data: unknown }> = [];
+    const unsubLocal = replicaA.subscribe('local-batch-client', (msg) => {
+      localReceived.push({ event: msg.event, data: msg.data });
+    });
     const unsubscribe = replicaB.subscribe('admin-batch-polling-client', (msg) => {
       received.push({ event: msg.event, data: msg.data });
     });
+
+    const insertManySpy = vi.spyOn(SseEvent, 'insertMany');
 
     try {
       const mode = await replicaB.startFanout();
@@ -325,6 +331,9 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
         { event: 'notification_created', data: { seq: 2 }, timestamp },
         { event: 'notification_created', data: { seq: 3 }, timestamp },
       ]);
+
+      expect(localReceived).toHaveLength(3);
+      expect(insertManySpy).toHaveBeenCalledTimes(1);
 
       await vi.waitFor(
         () => {
@@ -339,6 +348,8 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
         { event: 'notification_created', data: { seq: 3 } },
       ]);
     } finally {
+      insertManySpy.mockRestore();
+      unsubLocal();
       unsubscribe();
       await replicaB.stopFanout();
       expect(replicaB.getFanoutMode()).toBe('stopped');
