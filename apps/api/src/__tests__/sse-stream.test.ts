@@ -7,7 +7,7 @@
  * 4. Real-time event broadcasting via publishEvent().
  * 5. Clean disconnect and subscriber unregistration on abort signal (preventing memory leaks).
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Hono } from 'hono';
 import { User } from '../models/user.js';
 import { signAccessToken } from '../lib/jwt.js';
@@ -294,6 +294,49 @@ describe('Real-Time Server-Sent Events (SSE) Stream', () => {
 
       const mealEvents = received.filter((m) => m.event === 'meal_feedback_added');
       expect(mealEvents).toHaveLength(1);
+    } finally {
+      unsubscribe();
+      await replicaB.stopFanout();
+      expect(replicaB.getFanoutMode()).toBe('stopped');
+    }
+  });
+
+  it('delivers a broadcastBatch from replica A to replica B polling, in order', async () => {
+    const replicaB = createEventBus({
+      instanceId: 'replica-b-batch-polling',
+      pollIntervalMs: 40,
+      forcePolling: true,
+    });
+    const replicaA = createEventBus({ instanceId: 'replica-a-batch' });
+
+    const received: Array<{ event: string; data: unknown }> = [];
+    const unsubscribe = replicaB.subscribe('admin-batch-polling-client', (msg) => {
+      received.push({ event: msg.event, data: msg.data });
+    });
+
+    try {
+      const mode = await replicaB.startFanout();
+      expect(mode).toBe('polling');
+
+      const timestamp = new Date().toISOString();
+      replicaA.broadcastBatch([
+        { event: 'notification_created', data: { seq: 1 }, timestamp },
+        { event: 'notification_created', data: { seq: 2 }, timestamp },
+        { event: 'notification_created', data: { seq: 3 }, timestamp },
+      ]);
+
+      await vi.waitFor(
+        () => {
+          expect(received).toHaveLength(3);
+        },
+        { timeout: 5000 },
+      );
+
+      expect(received).toEqual([
+        { event: 'notification_created', data: { seq: 1 } },
+        { event: 'notification_created', data: { seq: 2 } },
+        { event: 'notification_created', data: { seq: 3 } },
+      ]);
     } finally {
       unsubscribe();
       await replicaB.stopFanout();
