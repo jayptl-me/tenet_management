@@ -80,4 +80,44 @@ describe('Statement of account with an unknown invoice total', () => {
     expect(text[rowAt + 1]).toBe('unavailable');
     expect(text[rowAt + 2]).toBe('unavailable');
   });
+
+  it('D2: draft rows are labelled exclusions from the statement totals', () => {
+    const sentSettlement = settleInvoiceMoney(9000, 0);
+    const sentRow = statementInvoiceRow(
+      { invoiceNumber: 'INV-202602-001', month: '2026-02', status: 'sent' },
+      9000,
+      sentSettlement,
+    );
+    const draftSettlement = settleInvoiceMoney(5000, 0);
+    const draftRow = statementInvoiceRow(
+      { invoiceNumber: 'INV-202602-002', month: '2026-02', status: 'draft' },
+      5000,
+      draftSettlement,
+    );
+
+    const totals = statementTotals([sentRow, draftRow], 0);
+    // The draft was never issued: its money is not demand and not outstanding.
+    expect(totals.invoiced).toBe(9000);
+    expect(totals.outstanding).toBe(9000);
+    expect(totals.draftInvoices).toBe(1);
+
+    const text = collectText(
+      StatementPdf({
+        statement: {
+          tenant: { userId: { name: 'Asha' }, roomId: { roomNumber: 'R01' }, bedId: 'A' },
+          stay: { moveInDate: '2026-01-01', moveOutDate: null, isActive: true },
+          monthlyRent: 12000,
+          depositPaid: 0,
+          invoices: [sentRow, draftRow],
+          payments: [],
+          totals,
+          generatedAt: '2026-06-01T00:00:00.000Z',
+        },
+        appConfig: {},
+      }),
+    );
+    const printed = text.join(' | ');
+    expect(printed).toContain('draft');
+    expect(printed.toLowerCase()).toContain('excluded');
+  });
 });
