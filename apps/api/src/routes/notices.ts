@@ -9,7 +9,7 @@ import { NoticePost } from '../models/noticePost.js';
 import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
 import { Guardian } from '../models/guardian.js';
-import { requireFeature } from '../middleware/featureFlags.js';
+import { requireFeature, requireGuardianPortal } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { createNotification } from '../services/notification.service.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
@@ -128,7 +128,7 @@ export function buildNoticeFilter(c: Context): {
 }
 
 // ── GET /notices ────────────────────────────────────────
-notices.get('/', authGuard, async (c) => {
+notices.get('/', authGuard, requireGuardianPortal(), async (c) => {
   const user = c.get('user');
 
   // Admin list with pagination (admin UI uses this endpoint)
@@ -187,7 +187,8 @@ notices.get('/', authGuard, async (c) => {
       .sort({ pinned: -1, createdAt: -1 })
       .skip(skip)
       .limit(limit)
-      .populate('author', 'name email')
+      // F1-22: this branch only serves tenant/guardian feeds — author name, no email.
+      .populate('author', 'name')
       .lean(),
     NoticePost.countDocuments({ $or: orConditions, archivedAt: null }),
   ]);
@@ -200,14 +201,16 @@ notices.get('/', authGuard, async (c) => {
 });
 
 // ── GET /notices/:id ────────────────────────────────────
-notices.get('/:id', authGuard, async (c) => {
+notices.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) throw new ValidationError('Invalid notice ID');
 
-  const notice = await NoticePost.findById(id).populate('author', 'name email').lean();
-  if (!notice) throw new ResourceNotFoundError('Notice');
-
   const user = c.get('user');
+  // F1-22: staff email rides admin payloads only.
+  const notice = await NoticePost.findById(id)
+    .populate('author', user.role === 'admin' ? 'name email' : 'name')
+    .lean();
+  if (!notice) throw new ResourceNotFoundError('Notice');
   if (user.role !== 'admin') {
     if (notice.archivedAt) throw new ResourceNotFoundError('Notice');
     const ctx = await resolvePortalTargetContext({ sub: user.sub, role: user.role });
