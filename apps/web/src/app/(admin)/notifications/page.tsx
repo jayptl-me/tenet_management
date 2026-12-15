@@ -1,7 +1,7 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import {
   Bell,
   Send,
@@ -24,12 +24,8 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
+import { useCsvExport } from '@/hooks/useCsvExport';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { CheckboxBox } from '@/components/ui/Checkbox';
@@ -136,8 +132,6 @@ function NotificationsContent() {
   const [filterStatus, setFilterStatus] = useState<'' | 'unread' | 'all'>('');
   const [deleteTarget, setDeleteTarget] = useState<INotification | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
 
   const handleDelete = async (reason?: string) => {
     if (!deleteTarget) return;
@@ -184,37 +178,20 @@ function NotificationsContent() {
     }
   }, [page, perPage, filterType, filterStatus]);
 
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    setHistoryError('');
-    try {
+  const { handleExportCsv } = useCsvExport({
+    resource: 'notifications',
+    nounPlural: 'notifications',
+    getParams: () => {
       const exportParams = new URLSearchParams();
       if (filterType) exportParams.set('type', filterType);
       if (filterStatus) exportParams.set('status', filterStatus);
-
-      const result = await downloadCsvExport({
-        resource: 'notifications',
-        profile: 'summary',
-        params: exportParams,
-        signal: controller.signal,
-      });
-
-      setWriteResult(formatExportResultMessage(result, 'notifications'));
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        setWriteResult('CSV export cancelled.');
-      } else {
-        setHistoryError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+      return exportParams;
+    },
+    onStart: () => setHistoryError(''),
+    onSuccess: (_result, message) => setWriteResult(message),
+    onCancel: (message) => setWriteResult(message),
+    onError: (message) => setHistoryError(message),
+  });
 
   useEffect(() => {
     if (activeTab === 'history') {

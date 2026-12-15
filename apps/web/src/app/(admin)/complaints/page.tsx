@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useMemo, useRef, Suspense } from 'react';
+import { useState, useCallback, useMemo, Suspense } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
@@ -15,14 +15,10 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
 import { DataTable } from '@/components/ui/DataTable';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Button } from '@/components/ui/Button';
@@ -311,8 +307,6 @@ function ComplaintsContent() {
   const [perPage, setPerPage] = useState(25);
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [densityOpen, setDensityOpen] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
   // Mutation (delete/export/quick-resolve) failures; list failures come from the queries.
   const [error, setError] = useState('');
   // Outcome of the last write, as reported by the office.
@@ -432,16 +426,14 @@ function ComplaintsContent() {
     ),
   );
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
-  const handleExportCSV = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setIsExporting(true);
-    setError('');
-    try {
+  const {
+    exporting: isExporting,
+    handleExportCsv: handleExportCSV,
+    handleCancelExport,
+  } = useCsvExport({
+    resource: 'complaints',
+    nounPlural: 'complaints',
+    getParams: () => {
       const exportParams = new URLSearchParams();
       if (searchFilter.trim()) exportParams.set('search', searchFilter.trim());
       if (statusFilter) exportParams.set('status', statusFilter);
@@ -449,28 +441,13 @@ function ComplaintsContent() {
       if (priorityFilter) exportParams.set('priority', priorityFilter);
       if (fromDate) exportParams.set('fromDate', fromDate);
       if (toDate) exportParams.set('toDate', toDate);
-
-      const result = await downloadCsvExport({
-        resource: 'complaints',
-        profile: 'summary',
-        params: exportParams,
-        signal: controller.signal,
-      });
-
-      setWriteResult(formatExportResultMessage(result, 'complaints'));
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        setWriteResult('CSV export cancelled.');
-      } else {
-        setError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setIsExporting(false);
-    }
-  };
+      return exportParams;
+    },
+    onStart: () => setError(''),
+    onSuccess: (_result, message) => setWriteResult(message),
+    onCancel: (message) => setWriteResult(message),
+    onError: (message) => setError(message),
+  });
 
   const handleDelete = async () => {
     if (!deleteTarget) return;

@@ -1,20 +1,17 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Ban, CalendarClock, Check, Plus, Search, X } from 'lucide-react';
 import { api } from '@/lib/api';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
+import { useStatusTabCounts } from '@/hooks/useStatusTabCounts';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
 import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
@@ -430,8 +427,6 @@ function LeavesContent() {
   const [writeResult, setWriteResult] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<LeaveRow | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
 
   /** The queue is the work; the other tabs are the ledger of what was decided. */
   const isQueue = statusFilter === 'pending';
@@ -517,29 +512,18 @@ function LeavesContent() {
    * filtered set the view shows, so a tab count is exactly the number of rows
    * the office gets after clicking it.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<LeavesListBody, Error> => {
-      const params = new URLSearchParams(baseParams.toString());
-      params.set('page', '1');
-      params.set('limit', '1');
-      if (key !== 'all') params.set('status', key);
-      return {
-        queryKey: [...LEAVES_KEY, 'count', search, tenantFilter, fromDate, toDate, key],
-        queryFn: () => queryJson<LeavesListBody>(`leaves?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
+  const { counts: tabCounts, countErrorMessage } = useStatusTabCounts({
+    keys: COUNT_KEYS,
+    endpoint: 'leaves',
+    queryKeyPrefix: [...LEAVES_KEY, 'count'],
+    queryKeyDeps: [search, tenantFilter, fromDate, toDate],
+    baseParams,
   });
 
   const counts: Record<string, number | null> = {
     pending: pendingBody ? (pendingBody.meta?.total ?? null) : null,
+    ...tabCounts,
   };
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta?.total ?? null;
-  });
-  const countErrorMessage = countQueries
-    .map((countQuery) => errorMessage(countQuery.error))
-    .find((message) => message.length > 0);
 
   /**
    * The days the pending requests cover.
@@ -598,43 +582,22 @@ function LeavesContent() {
     }
   };
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
   /**
    * Streams the filtered leaves ledger as CSV in one authenticated request.
    */
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    setError('');
-    try {
+  const { exporting, handleExportCsv, handleCancelExport } = useCsvExport({
+    resource: 'leaves',
+    nounPlural: 'leaves',
+    getParams: () => {
       const exportParams = new URLSearchParams(baseParams.toString());
       if (statusFilter !== 'all') exportParams.set('status', statusFilter);
-
-      const result = await downloadCsvExport({
-        resource: 'leaves',
-        profile: 'summary',
-        params: exportParams,
-        signal: controller.signal,
-      });
-
-      setWriteResult(formatExportResultMessage(result, 'leaves'));
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        setWriteResult('CSV export cancelled.');
-      } else {
-        setError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+      return exportParams;
+    },
+    onStart: () => setError(''),
+    onSuccess: (_result, message) => setWriteResult(message),
+    onCancel: (message) => setWriteResult(message),
+    onError: (message) => setError(message),
+  });
 
   const clearAllFilters = () => {
     writeUrl({

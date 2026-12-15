@@ -1,18 +1,14 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Megaphone } from 'lucide-react';
 import { api } from '@/lib/api';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
@@ -56,8 +52,6 @@ export default function NoticesPage() {
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<NoticeRow | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
 
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -96,46 +90,26 @@ export default function NoticesPage() {
     }
   };
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    setError('');
-    try {
+  const { exporting, handleExportCsv, handleCancelExport } = useCsvExport({
+    resource: 'notices',
+    nounPlural: 'notices',
+    getParams: () => {
       const exportParams = new URLSearchParams();
       if (search) exportParams.set('search', search);
       if (targetFilter) exportParams.set('targetType', targetFilter);
-
-      const result = await downloadCsvExport({
-        resource: 'notices',
-        profile: 'summary',
-        params: exportParams,
-        signal: controller.signal,
-      });
-
-      const msg = formatExportResultMessage(result, 'notices');
+      return exportParams;
+    },
+    onStart: () => setError(''),
+    onSuccess: (result, message) => {
       if (result.rowCount === 0 || result.truncated) {
-        toast.info(msg);
+        toast.info(message);
       } else {
-        toast.success(msg);
+        toast.success(message);
       }
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        toast.info('CSV export cancelled.');
-      } else {
-        setError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+    },
+    onCancel: (message) => toast.info(message),
+    onError: (message) => setError(message),
+  });
 
   const columns: DataTableColumn<NoticeRow>[] = [
     {

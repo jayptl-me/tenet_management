@@ -2,8 +2,8 @@
 
 import { getActiveRegionalProfile } from '@/lib/regional';
 import { formatCurrency, formatCompactCurrency } from '@/lib/format';
-import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useCallback, useMemo, useState, Suspense } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import {
   Plus,
@@ -19,14 +19,11 @@ import {
   Receipt,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
+import { useStatusTabCounts } from '@/hooks/useStatusTabCounts';
 import { useUrlSearch, useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
@@ -256,8 +253,6 @@ function InvoicesContent() {
   const [error, setError] = useState('');
   // Outcome of the last write, as reported by the office.
   const [writeResult, setWriteResult] = useState('');
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
 
   // Bulk Generate state
   const [bulkMonth, setBulkMonth] = useState('');
@@ -307,22 +302,12 @@ function InvoicesContent() {
    * with the rows under a month, a resident or a search filter, and a number
    * that disagrees with the rows is a number nobody trusts.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<InvoicesListBody, Error> => {
-      const params = filterParams({ ...filters, status: key });
-      params.set('page', '1');
-      params.set('limit', '1');
-      return {
-        queryKey: [...INVOICES_PREFIX, 'count', scope, key],
-        queryFn: () => queryJson<InvoicesListBody>(`invoices?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
-  const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta.total ?? null;
+  const { counts } = useStatusTabCounts({
+    keys: COUNT_KEYS,
+    endpoint: 'invoices',
+    queryKeyPrefix: [...INVOICES_PREFIX, 'count'],
+    queryKeyDeps: [scope],
+    buildParams: (key) => filterParams({ ...filters, status: key }),
   });
 
   // The resident behind the tenant filter, so the chip names a person and not
@@ -415,40 +400,18 @@ function InvoicesContent() {
     }
   };
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
   /**
    * Streams the filtered invoices ledger as CSV in one authenticated request.
    */
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    setError('');
-    try {
-      const result = await downloadCsvExport({
-        resource: 'invoices',
-        profile: 'summary',
-        params: filterParams(filters),
-        signal: controller.signal,
-      });
-
-      setWriteResult(formatExportResultMessage(result, 'invoices'));
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        setWriteResult('CSV export cancelled.');
-      } else {
-        setError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+  const { exporting, handleExportCsv, handleCancelExport } = useCsvExport({
+    resource: 'invoices',
+    nounPlural: 'invoices',
+    getParams: () => filterParams(filters),
+    onStart: () => setError(''),
+    onSuccess: (_result, message) => setWriteResult(message),
+    onCancel: (message) => setWriteResult(message),
+    onError: (message) => setError(message),
+  });
 
   const delta = (
     cur: number,

@@ -1,19 +1,14 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useMemo, useRef, useState, Suspense } from 'react';
-import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
+import { useMemo, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, Zap } from 'lucide-react';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
-import { parseApiError } from '@/lib/errorParser';
-import { errorMessage, queryJson } from '@/lib/query';
+import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
+import { useStatusTabCounts } from '@/hooks/useStatusTabCounts';
 import { useUrlState, useUrlStateWriter } from '@/hooks/useUrlState';
 import { Button } from '@/components/ui/Button';
 import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
@@ -310,8 +305,6 @@ function ElectricityContent() {
   const [error, setError] = useState('');
   // Outcome of the last write, as the office reported it.
   const [writeResult, setWriteResult] = useState('');
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
 
   const statusFilter = statusState.value;
   // A month that is not YYYY-MM is not sent to the office.
@@ -348,24 +341,17 @@ function ElectricityContent() {
    * clicking it. A count that answers a different question than the rows is a
    * count nobody trusts.
    */
-  const countQueries = useQueries({
-    queries: COUNT_KEYS.map((key): UseQueryOptions<ElectricityListBody, Error> => {
+  const { counts } = useStatusTabCounts({
+    keys: COUNT_KEYS,
+    endpoint: 'electricity',
+    queryKeyPrefix: [...ELECTRICITY_PREFIX, 'count'],
+    queryKeyDeps: [statusFilter, monthFilter],
+    buildParams: (key) => {
       const params = new URLSearchParams();
       if (key) params.set('status', key);
       if (monthFilter) params.set('month', monthFilter);
-      params.set('page', '1');
-      params.set('limit', '1');
-      return {
-        queryKey: [...ELECTRICITY_PREFIX, 'count', statusFilter, monthFilter, key],
-        queryFn: () => queryJson<ElectricityListBody>(`electricity?${params.toString()}`),
-        staleTime: 15_000,
-      };
-    }),
-  });
-
-  const counts: Record<string, number | null> = {};
-  COUNT_KEYS.forEach((key, index) => {
-    counts[key] = countQueries[index]?.data?.meta.total ?? null;
+      return params;
+    },
   });
 
   /**
@@ -379,44 +365,23 @@ function ElectricityContent() {
     (bill) => typeof bill.variance === 'number' && Math.abs(bill.variance) > 0.5,
   ).length;
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
   /**
    * Streams the filtered electricity bills as CSV in one authenticated request.
    */
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setExporting(true);
-    setError('');
-    try {
+  const { exporting, handleExportCsv, handleCancelExport } = useCsvExport({
+    resource: 'electricity',
+    nounPlural: 'bills',
+    getParams: () => {
       const exportParams = new URLSearchParams();
       if (statusFilter) exportParams.set('status', statusFilter);
       if (monthFilter) exportParams.set('month', monthFilter);
-
-      const result = await downloadCsvExport({
-        resource: 'electricity',
-        profile: 'summary',
-        params: exportParams,
-        signal: controller.signal,
-      });
-
-      setWriteResult(formatExportResultMessage(result, 'bills'));
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        setWriteResult('CSV export cancelled.');
-      } else {
-        setError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setExporting(false);
-    }
-  };
+      return exportParams;
+    },
+    onStart: () => setError(''),
+    onSuccess: (_result, message) => setWriteResult(message),
+    onCancel: (message) => setWriteResult(message),
+    onError: (message) => setError(message),
+  });
 
   const clearAllFilters = () => {
     writeUrl({ status: null, month: null });

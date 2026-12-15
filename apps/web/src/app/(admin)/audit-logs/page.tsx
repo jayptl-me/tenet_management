@@ -1,18 +1,12 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { Suspense, useState, useEffect, useRef } from 'react';
+import { Suspense, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ScrollText, Eye, X, Search, RotateCcw, ArrowUpRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { modalContent } from '@/lib/animations';
 import { api } from '@/lib/api';
-import {
-  downloadCsvExport,
-  formatExportResultMessage,
-  isExportAbortError,
-} from '@/lib/exportDownload';
-import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import {
   isObjectId,
@@ -20,6 +14,7 @@ import {
   resolveAuditResourceHref,
 } from '@/lib/auditResourceLinks';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
+import { useCsvExport } from '@/hooks/useCsvExport';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
@@ -259,8 +254,6 @@ const AUDIT_LOGS_LIST_KEY = ['audit-logs', 'list'] as const;
 const EMPTY_LOGS: AuditLogRow[] = [];
 
 function AuditLogsContent() {
-  const [isExporting, setIsExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
   const pageState = useUrlState<string>('page', { defaultValue: '1' });
   const perPageState = useUrlState<string>('perPage', { defaultValue: '25' });
   const actionState = useUrlState<string>('action', { defaultValue: '' });
@@ -337,16 +330,14 @@ function AuditLogsContent() {
   const logs = logsBody?.data ?? EMPTY_LOGS;
   const total = logsBody?.meta.total ?? 0;
 
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
-
-  const handleExportCsv = async () => {
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    setIsExporting(true);
-    setError('');
-    try {
+  const {
+    exporting: isExporting,
+    handleExportCsv,
+    handleCancelExport,
+  } = useCsvExport({
+    resource: 'audit-logs',
+    nounPlural: 'audit logs',
+    getParams: () => {
       const exportParams = new URLSearchParams();
       if (actionFilter) exportParams.set('action', actionFilter);
       if (resourceFilter) exportParams.set('resource', resourceFilter);
@@ -354,33 +345,19 @@ function AuditLogsContent() {
       if (searchQuery.trim()) exportParams.set('search', searchQuery.trim());
       if (fromDate) exportParams.set('fromDate', fromDate);
       if (toDate) exportParams.set('toDate', toDate);
-
-      const result = await downloadCsvExport({
-        resource: 'audit-logs',
-        profile: 'summary',
-        params: exportParams,
-        signal: controller.signal,
-      });
-
-      const msg = formatExportResultMessage(result, 'audit logs');
+      return exportParams;
+    },
+    onStart: () => setError(''),
+    onSuccess: (result, message) => {
       if (result.rowCount === 0 || result.truncated) {
-        toast.info(msg);
+        toast.info(message);
       } else {
-        toast.success(msg);
+        toast.success(message);
       }
-    } catch (err) {
-      if (isExportAbortError(err)) {
-        toast.info('CSV export cancelled.');
-      } else {
-        setError((await parseApiError(err)).message);
-      }
-    } finally {
-      if (exportAbortRef.current === controller) {
-        exportAbortRef.current = null;
-      }
-      setIsExporting(false);
-    }
-  };
+    },
+    onCancel: (message) => toast.info(message),
+    onError: (message) => setError(message),
+  });
 
   const handleClearDates = () => {
     writeUrl({ from: null, to: null, page: null });
