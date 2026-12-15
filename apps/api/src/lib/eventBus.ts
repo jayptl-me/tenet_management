@@ -23,8 +23,8 @@ interface ChangeStreamLike {
 }
 
 const DEFAULT_POLL_INTERVAL_MS = 500;
+const FANOUT_PERSIST_CHUNK = 500;
 const MAX_SEEN_IDS = 1000;
-const SSE_FANOUT_BATCH_CHUNK = 500;
 
 async function supportsChangeStreams(): Promise<boolean> {
   if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
@@ -115,27 +115,6 @@ export class EventBus {
     });
   }
 
-  private persistBatchForFanout(messages: SSEMessage[]): void {
-    if (messages.length === 0 || mongoose.connection.readyState !== 1) return;
-
-    const now = new Date();
-    for (let i = 0; i < messages.length; i += SSE_FANOUT_BATCH_CHUNK) {
-      const chunkDocs = messages.slice(i, i + SSE_FANOUT_BATCH_CHUNK).map((message) => ({
-        event: message.event,
-        data: message.data,
-        timestamp: message.timestamp,
-        sourceInstanceId: this.instanceId,
-        createdAt: now,
-      }));
-      void SseEvent.insertMany(chunkDocs, { ordered: false }).catch((err: unknown) => {
-        logger.warn(
-          { err, count: chunkDocs.length },
-          'Failed to persist SSE event batch for fanout',
-        );
-      });
-    }
-  }
-
   /**
    * Broadcast a message to all connected SSE clients across all API replicas.
    */
@@ -145,10 +124,35 @@ export class EventBus {
   }
 
   /**
-   * Broadcast a batch of messages to all connected SSE clients across all API replicas.
-   * Delivers each message locally and persists the batch in chunked insertMany writes.
+   * Persist a burst of messages for fanout in chunked insertMany writes
+   * (one round trip per chunk, not one per message). Local delivery is
+   * unchanged: every message still reaches local clients in order.
    */
-  broadcastBatch(messages: SSEMessage[]): void {
+  private persistBatchForFanout(messages: readonly SSEMessage[]): void {
+    if (messages.length === 0 || mongoose.connection.readyState !== 1) return;
+
+    const now = new Date();
+    for (let i = 0; i < messages.length; i += FANOUT_PERSIST_CHUNK) {
+      const chunk = messages.slice(i, i + FANOUT_PERSIST_CHUNK).map((message) => ({
+        event: message.event,
+        data: message.data,
+        timestamp: message.timestamp,
+        sourceInstanceId: this.instanceId,
+        createdAt: now,
+      }));
+      void SseEvent.insertMany(chunk, { ordered: false, throwOnValidationError: true }).catch(
+        (err: unknown) => {
+          logger.warn({ err, count: chunk.length }, 'Failed to persist SSE batch for fanout');
+        },
+      );
+    }
+  }
+
+  /**
+   * Broadcast a burst of messages: local delivery per message, fanout
+   * persistence batched. For bulk paths that emit one event per row.
+   */
+  broadcastBatch(messages: readonly SSEMessage[]): void {
     if (messages.length === 0) return;
     for (const message of messages) {
       this.deliverLocal(message);
@@ -355,7 +359,10 @@ export function broadcast(message: SSEMessage): void {
   defaultEventBus.broadcast(message);
 }
 
-export function broadcastBatch(messages: SSEMessage[]): void {
+/**
+ * Broadcast a burst of messages with batched fanout persistence.
+ */
+export function broadcastBatch(messages: readonly SSEMessage[]): void {
   defaultEventBus.broadcastBatch(messages);
 }
 
