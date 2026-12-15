@@ -5,7 +5,8 @@ import mongoose, { Schema } from 'mongoose';
 import crypto from 'node:crypto';
 import React from 'react';
 import ReactPDF, { renderToBuffer } from '@react-pdf/renderer';
-import { StatementPdf } from '../templates/StatementPdf.js';
+import { StatementPdf, type StatementData } from '../templates/StatementPdf.js';
+
 import { PoliceVerificationPdf } from '../templates/PoliceVerificationPdf.js';
 import {
   uploadKycDocument,
@@ -21,6 +22,14 @@ import { Invoice } from '../models/invoice.js';
 import { Notification } from '../models/notification.js';
 import { LeaveApplication } from '../models/leaveApplication.js';
 import { Guardian } from '../models/guardian.js';
+import {
+  guardianLeaveLevel,
+  guardianDuesLevel,
+  guardianAttendanceLevel,
+  isMinorWard,
+} from '../lib/guardian-sharing.js';
+import { stripPaymentInternals } from '../lib/payment-internals.js';
+
 import { Enquiry } from '../models/enquiry.js';
 import { AuditLog } from '../models/auditLog.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
@@ -193,10 +202,8 @@ async function assertAdminOrTenantOwner(
     const tenant = await Tenant.findById(tenantId).select('userId').lean();
     if (!tenant) throw new ResourceNotFoundError('Tenant');
     if (String(tenant.userId) !== user.sub) {
-      return c.json(
-        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
-        403,
-      );
+      // G4: a neighbour's tenant id answers exactly like a missing one.
+      throw new ResourceNotFoundError('Tenant');
     }
     return null;
   }
@@ -1965,6 +1972,12 @@ router.get('/:id/payments', authGuard, async (c) => {
   if (denied) return denied;
 
   const payments = await Payment.find(safeFilter({ tenantId: id })).lean();
+  // Fix-back 2: same internals strip as payments/invoices surfaces —
+  // tenant-self never receives idempotencyKey/voidReason/verifiedBy.
+  const callerRole = c.get('user').role;
+  for (const row of payments as unknown as Array<Record<string, unknown>>) {
+    stripPaymentInternals(callerRole, row);
+  }
   return c.json({ success: true, data: payments });
 });
 
@@ -2153,10 +2166,27 @@ router.post('/me/attendance-location-consent', authGuard, async (c) => {
   });
 });
 
-// ── GET/PATCH /me/privacy — tenant-controlled adult guardian leave sharing ──
+// ── GET/PATCH /me/privacy — tenant-controlled guardian sharing (U3) ───────
+// Partial PATCH by design: every field optional, only supplied fields are
+// written. Old mobile sends the leave field alone and must keep working
+// without resetting dues/attendance to defaults.
 const privacySchema = z.strictObject({
-  guardianLeaveSharing: z.enum(['hidden', 'dates_status', 'full']),
+  guardianLeaveSharing: z.enum(['hidden', 'dates_status', 'full']).optional(),
+  guardianDuesSharing: z.enum(['hidden', 'summary', 'full']).optional(),
+  guardianAttendanceSharing: z.enum(['hidden', 'dates_status', 'full']).optional(),
 });
+
+function privacyResponseData(tenant: Record<string, unknown>) {
+  const privacy = (tenant.privacy as Record<string, unknown> | undefined) ?? {};
+  return {
+    guardianLeaveSharing: (privacy.guardianLeaveSharing as string | undefined) ?? 'hidden',
+    guardianDuesSharing: (privacy.guardianDuesSharing as string | undefined) ?? 'hidden',
+    guardianAttendanceSharing:
+      (privacy.guardianAttendanceSharing as string | undefined) ?? 'hidden',
+    legacySharingReviewNeeded: privacy.legacySharingReviewNeeded === true,
+    isMinor: isMinorWard(tenant),
+  };
+}
 
 router.get('/me/privacy', authGuard, async (c) => {
   const user = c.get('user');
@@ -2170,16 +2200,12 @@ router.get('/me/privacy', authGuard, async (c) => {
     );
   }
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }))
-    .select('privacy')
+    .select('privacy verificationProfile')
     .lean();
   if (!tenant) throw new ResourceNotFoundError('Tenant profile');
   return c.json({
     success: true,
-    data: {
-      guardianLeaveSharing:
-        (tenant as unknown as { privacy?: { guardianLeaveSharing?: string } }).privacy
-          ?.guardianLeaveSharing ?? 'hidden',
-    },
+    data: privacyResponseData(tenant as unknown as Record<string, unknown>),
   });
 });
 
@@ -2196,10 +2222,26 @@ router.patch('/me/privacy', authGuard, zValidator('json', privacySchema), async 
   }
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
   if (!tenant) throw new ResourceNotFoundError('Tenant profile');
-  tenant.privacy = {
-    ...tenant.privacy,
-    guardianLeaveSharing: c.req.valid('json').guardianLeaveSharing,
-  };
+  const body = c.req.valid('json');
+  const changed: Record<string, string> = {};
+  const nextPrivacy = { ...tenant.privacy } as Record<string, unknown>;
+  if (body.guardianLeaveSharing !== undefined) {
+    nextPrivacy.guardianLeaveSharing = body.guardianLeaveSharing;
+    changed.guardianLeaveSharing = body.guardianLeaveSharing;
+  }
+  if (body.guardianDuesSharing !== undefined) {
+    nextPrivacy.guardianDuesSharing = body.guardianDuesSharing;
+    changed.guardianDuesSharing = body.guardianDuesSharing;
+  }
+  if (body.guardianAttendanceSharing !== undefined) {
+    nextPrivacy.guardianAttendanceSharing = body.guardianAttendanceSharing;
+    changed.guardianAttendanceSharing = body.guardianAttendanceSharing;
+  }
+  // Any sharing save answers the grandfathering review prompt (A-028 A).
+  if (Object.keys(changed).length > 0) {
+    nextPrivacy.legacySharingReviewNeeded = false;
+  }
+  tenant.privacy = nextPrivacy as typeof tenant.privacy;
   await tenant.save();
 
   try {
@@ -2209,7 +2251,7 @@ router.patch('/me/privacy', authGuard, zValidator('json', privacySchema), async 
       action: 'update',
       resource: 'tenant_privacy',
       resourceId: String(tenant._id),
-      details: { guardianLeaveSharing: tenant.privacy?.guardianLeaveSharing },
+      details: changed,
     });
   } catch {
     // Non-fatal
@@ -2217,8 +2259,95 @@ router.patch('/me/privacy', authGuard, zValidator('json', privacySchema), async 
 
   return c.json({
     success: true,
-    data: { guardianLeaveSharing: tenant.privacy?.guardianLeaveSharing ?? 'hidden' },
+    data: privacyResponseData(tenant as unknown as Record<string, unknown>),
   });
+});
+
+// ── GET/DELETE /me/guardians — resident-visible link lifecycle (U3 S2) ────
+router.get('/me/guardians', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can view linked guardians.' },
+      },
+      403,
+    );
+  }
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }))
+    .select('_id privacy verificationProfile')
+    .lean();
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
+  const tenantRecord = tenant as unknown as Record<string, unknown>;
+  const guardians = await Guardian.find(safeFilter({ tenantId: tenant._id }))
+    .sort({ createdAt: 1 } as Record<string, 1 | -1>)
+    .lean();
+  return c.json({
+    success: true,
+    data: {
+      guardians: (guardians as unknown as Array<Record<string, unknown>>).map((g) => ({
+        _id: String(g._id ?? ''),
+        name: g.name,
+        relation: g.relation,
+        isActive: g.isActive === true,
+        linkedSince: g.createdAt ?? null,
+      })),
+      sharing: {
+        leave: guardianLeaveLevel(tenantRecord),
+        dues: guardianDuesLevel(tenantRecord),
+        attendance: guardianAttendanceLevel(tenantRecord),
+        isMinor: isMinorWard(tenantRecord),
+      },
+    },
+  });
+});
+
+router.delete('/me/guardians/:guardianId', authGuard, async (c) => {
+  const user = c.get('user');
+  if (user?.role !== 'tenant') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only tenants can remove a linked guardian.' },
+      },
+      403,
+    );
+  }
+  const guardianId = parseId(c.req.param('guardianId'));
+  if (!guardianId) throw new ValidationError('Invalid guardian ID');
+  const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }))
+    .select('_id')
+    .lean();
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
+  const guardian = await Guardian.findOne(
+    safeFilter({
+      _id: new mongoose.Types.ObjectId(guardianId),
+      tenantId: tenant._id,
+      isActive: true,
+    }),
+  ).lean();
+  if (!guardian) throw new ResourceNotFoundError('Guardian record');
+
+  await Guardian.findByIdAndUpdate(guardian._id, { isActive: false });
+  await User.findByIdAndUpdate((guardian as unknown as Record<string, unknown>).userId, {
+    isActive: false,
+  });
+
+  try {
+    const { writeAuditLog } = await import('../lib/write-audit-log.js');
+    await writeAuditLog({
+      userId: user.sub,
+      action: 'delete',
+      resource: 'guardian',
+      resourceId: String(guardian._id),
+      details: { by: 'resident', tenantId: String(tenant._id) },
+    });
+  } catch {
+    // Non-fatal
+  }
+
+  return c.json({ success: true, data: { _id: String(guardian._id), isActive: false } });
 });
 
 // ── PATCH /me/profile — tenant self-service profile update ──
@@ -2368,7 +2497,8 @@ export interface DuesSummary {
     _id: unknown;
     invoiceNumber: unknown;
     month: unknown;
-    totalAmount: number;
+    // D5: an unknown invoice total reaches the client as null, never 0.
+    totalAmount: number | null;
     paidAmount: number;
     remaining: number | null;
     status: unknown;
@@ -2387,14 +2517,21 @@ function summarizeTenantDues(
   pendingPaymentsCount: number,
 ): DuesSummary {
   const depositHeld = (tenant.depositPaid as number) ?? 0;
-  // A checked-out tenant owes nothing: the stay is closed.
+  // D9: the checkedOut label stays in the response, but the money is
+  // computed for inactive tenants too. Archival deactivates without the
+  // checkout balance gate, so zeroing here would hide real dues from the
+  // office while every other surface still shows them. A tenant who
+  // checked out through the gate genuinely owes nothing, and the computed
+  // summary says so on its own.
   const checkedOut = !tenant.isActive;
 
   const invoiceRows = unpaidRows.map((inv) => {
     const invId = String(inv._id);
     const settlement = unpaidSettlements.get(invId);
     const rawTotal = inv.totalAmount;
-    const totalAmount = typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : 0;
+    // D5: an unknown total stays null all the way to the client. Printing 0
+    // would read as a settled bill next to its null remaining balance.
+    const totalAmount = typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : null;
     // A null balance means the invoice total is unknown: the amount is still
     // outstanding, never zero, so the invoice stays in the dues list.
     const remaining = settlement?.balance ?? null;
@@ -2405,10 +2542,12 @@ function summarizeTenantDues(
     const lineElec = (invDoc.lineItems || [])
       .filter((li) => li.type === 'electricity')
       .reduce((s, li) => s + (li.amount || 0), 0);
-    const electricityAmount = invDoc.electricityAmount ?? lineElec;
+    // F1-31: the stored field defaults to 0, so `??` never fell through to
+    // the line-item sum on legacy electricity-only-in-lines invoices.
+    const electricityAmount = invDoc.electricityAmount || lineElec;
     // Pro-rate electricity portion of remaining balance
     const electricityRemaining =
-      remaining != null && totalAmount > 0
+      remaining != null && totalAmount != null && totalAmount > 0
         ? roundMoney(remaining * (electricityAmount / totalAmount))
         : 0;
     return {
@@ -2460,18 +2599,15 @@ function summarizeTenantDues(
 
 export async function buildDuesSummary(tenant: Record<string, unknown>): Promise<DuesSummary> {
   const tenantId = String(tenant._id ?? '');
-  // A checked-out tenant owes nothing: the stay is closed.
-  const checkedOut = !tenant.isActive;
 
-  // Find unpaid/partial/overdue invoices (include electricity for breakdown)
-  let unpaidInvoices: unknown[] = [];
-  if (!checkedOut) {
-    unpaidInvoices = await Invoice.find(
-      safeFilter({ tenantId, status: { $in: ['sent', 'partial', 'overdue'] } }),
-    )
-      .select('invoiceNumber month totalAmount status electricityAmount lineItems dueDate')
-      .lean();
-  }
+  // Find unpaid/partial/overdue invoices (include electricity for breakdown).
+  // D9: query inactive tenants too — summarizeTenantDues labels them
+  // checkedOut but still reports the money owed.
+  const unpaidInvoices: unknown[] = await Invoice.find(
+    safeFilter({ tenantId, status: { $in: ['sent', 'partial', 'overdue'] } }),
+  )
+    .select('invoiceNumber month totalAmount status electricityAmount lineItems dueDate')
+    .lean();
 
   // Remaining balance per invoice (after paid payments), not gross totals.
   // One query for the whole set, not one per invoice.
@@ -2485,21 +2621,19 @@ export async function buildDuesSummary(tenant: Record<string, unknown>): Promise
   }
   const unpaidSettlements = await getInvoiceSettlements(unpaidIds, unpaidTotals);
 
-  let pendingPayments: unknown[] = [];
-  if (!checkedOut) {
-    pendingPayments = await Payment.find(
-      safeFilter({ tenantId, status: { $in: ['pending', 'pending_verification', 'overdue'] } }),
-    )
-      .select('amount type status month')
-      .lean();
-  }
+  const pendingPayments: unknown[] = await Payment.find(
+    safeFilter({ tenantId, status: { $in: ['pending', 'pending_verification', 'overdue'] } }),
+  )
+    .select('amount type status month')
+    .lean();
 
   return summarizeTenantDues(tenant, unpaidRows, unpaidSettlements, pendingPayments.length);
 }
 
 /**
  * Batch form of buildDuesSummary for list endpoints (?include=dues and
- * ?include=wardDues). Runs one Invoice.find for active tenants, chunks
+ * ?include=wardDues). Runs one Invoice.find for all tenants (D9: inactive
+ * included and labelled checkedOut by the summarizer), chunks
  * getInvoiceSettlements in groups of MAX_SETTLEMENT_IDS (500) so invoices past
  * 500 are never silently reported as unknown, and runs one Payment.aggregate
  * to count pending payments per tenant.
@@ -2510,40 +2644,36 @@ export async function buildDuesSummariesForTenants(
   const summaries = new Map<string, DuesSummary>();
   if (tenants.length === 0) return summaries;
 
-  const activeTenants: Array<Record<string, unknown>> = [];
+  const queriedTenants: Array<Record<string, unknown>> = [];
   for (const tenant of tenants) {
     const tenantId = String(tenant._id ?? '');
     if (!tenantId) continue;
-    if (!tenant.isActive) {
-      summaries.set(tenantId, summarizeTenantDues(tenant, [], new Map(), 0));
-    } else {
-      activeTenants.push(tenant);
-    }
+    queriedTenants.push(tenant);
   }
 
-  if (activeTenants.length === 0) return summaries;
+  if (queriedTenants.length === 0) return summaries;
 
-  const activeTenantIds = Array.from(
-    new Set(activeTenants.map((tenant) => String(tenant._id ?? '')).filter(Boolean)),
+  const queriedTenantIds = Array.from(
+    new Set(queriedTenants.map((tenant) => String(tenant._id ?? '')).filter(Boolean)),
   );
-  const activeTenantObjectIds = activeTenantIds
+  const queriedTenantObjectIds = queriedTenantIds
     .filter((id) => mongoose.isValidObjectId(id))
     .map((id) => new mongoose.Types.ObjectId(id));
 
   const [unpaidInvoices, pendingAggRows] = await Promise.all([
     Invoice.find(
       safeFilter({
-        tenantId: { $in: activeTenantIds },
+        tenantId: { $in: queriedTenantIds },
         status: { $in: ['sent', 'partial', 'overdue'] },
       }),
     )
       .select('tenantId invoiceNumber month totalAmount status electricityAmount lineItems dueDate')
       .lean(),
-    activeTenantObjectIds.length > 0
+    queriedTenantObjectIds.length > 0
       ? Payment.aggregate([
           {
             $match: {
-              tenantId: { $in: activeTenantObjectIds },
+              tenantId: { $in: queriedTenantObjectIds },
               status: { $in: ['pending', 'pending_verification', 'overdue'] },
             },
           },
@@ -2584,7 +2714,7 @@ export async function buildDuesSummariesForTenants(
     pendingCountByTenant.set(String(row._id), row.count ?? 0);
   }
 
-  for (const tenant of activeTenants) {
+  for (const tenant of queriedTenants) {
     const tenantId = String(tenant._id ?? '');
     summaries.set(
       tenantId,
@@ -2703,8 +2833,8 @@ async function renderTenantStatementPdf(
 
   const totals = statementTotals(invoiceRows, t.depositPaid || 0);
 
-  const statement = {
-    tenant,
+  const statement: StatementData = {
+    tenant: tenant as unknown as Record<string, unknown>,
     stay: {
       moveInDate: t.moveInDate ?? null,
       moveOutDate: t.moveOutDate ?? null,
@@ -2719,6 +2849,7 @@ async function renderTenantStatementPdf(
       paid: roundMoney(totals.paid),
       outstanding: roundMoney(totals.outstanding),
       unknownInvoices: totals.unknownInvoices,
+      draftInvoices: totals.draftInvoices,
       depositHeld: totals.depositHeld,
     },
     generatedAt: new Date(),

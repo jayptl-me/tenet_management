@@ -611,16 +611,11 @@ complaints.post('/:id/photos', authGuard, zValidator('json', appendPhotosSchema)
   if (authUser.role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
     if (!tenant || String((tenant as { _id: unknown })._id) !== String(complaint.tenantId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only attach photos to your complaints.' },
-        },
-        403,
-      );
+      // G4: a neighbour's complaint answers like a missing one (detail parity).
+      throw new ResourceNotFoundError('Complaint');
     }
   } else if (authUser.role !== 'admin') {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Not allowed.' } }, 403);
+    throw new ResourceNotFoundError('Complaint');
   }
 
   const existing = Array.isArray(complaint.photos) ? complaint.photos : [];

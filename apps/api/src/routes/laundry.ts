@@ -531,6 +531,16 @@ laundry.post('/:id/cancel', authGuard, adminOrTenant, async (c) => {
   const slot = await LaundrySlot.findById(id);
   if (!slot) throw new ResourceNotFoundError('Laundry slot');
 
+  // G4: ownership before state checks — a neighbour must not learn the
+  // slot exists (or its status) from a 400/403 distinction.
+  if (authUser.role === 'tenant') {
+    const { Tenant } = await import('../models/tenant.js');
+    const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
+    if (!tenant || String((tenant as { _id: unknown })._id) !== String(slot.tenantId)) {
+      throw new ResourceNotFoundError('Laundry slot');
+    }
+  }
+
   if (slot.status === 'cancelled') {
     return c.json(
       {
@@ -555,20 +565,6 @@ laundry.post('/:id/cancel', authGuard, adminOrTenant, async (c) => {
       },
       400,
     );
-  }
-
-  if (authUser.role === 'tenant') {
-    const { Tenant } = await import('../models/tenant.js');
-    const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
-    if (!tenant || String((tenant as { _id: unknown })._id) !== String(slot.tenantId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only cancel your own laundry slots.' },
-        },
-        403,
-      );
-    }
   }
 
   const slotMoment = laundryCancelCutoff(slot.slotDate, slot.slotTime);

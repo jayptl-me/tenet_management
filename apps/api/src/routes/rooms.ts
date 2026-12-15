@@ -517,22 +517,15 @@ router.get('/:id', authGuard, async (c) => {
   const isAdmin = authUser.role === 'admin';
   if (!isAdmin) {
     if (authUser.role !== 'tenant') {
-      return c.json(
-        { success: false, error: { code: 'FORBIDDEN', message: 'Admin access required.' } },
-        403,
-      );
+      // G4: loaded-first routes answer 404 to every non-entitled caller.
+      throw new ResourceNotFoundError('Room');
     }
     const callerTenant = await Tenant.findOne(safeFilter({ userId: authUser.sub }))
       .select('_id roomId')
       .lean();
     if (!callerTenant || String(callerTenant.roomId) !== String(room._id)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only view your own room.' },
-        },
-        403,
-      );
+      // G4: a neighbour's room answers like a missing one.
+      throw new ResourceNotFoundError('Room');
     }
   }
 
