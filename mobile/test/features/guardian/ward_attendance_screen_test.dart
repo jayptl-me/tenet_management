@@ -48,7 +48,8 @@ void main() {
     );
   }
 
-  testWidgets('renders attendance grouped by month and filters by status chip', (
+  testWidgets('renders attendance grouped by month and filters by status chip',
+      (
     tester,
   ) async {
     await tester.pumpWidget(buildSubject());
@@ -113,7 +114,8 @@ void main() {
     },
   );
 
-  testWidgets('shows ErrorBanner with Retry and reloads on tap', (tester) async {
+  testWidgets('shows ErrorBanner with Retry and reloads on tap',
+      (tester) async {
     var calls = 0;
     when(
       () => repo.wardAttendance(
@@ -176,5 +178,31 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(calls, greaterThanOrEqualTo(2));
+  });
+
+  testWidgets(
+      'shows sharing hidden empty state when meta.extra sharingLevel is hidden',
+      (tester) async {
+    when(
+      () => repo.wardAttendance(
+        page: any(named: 'page'),
+        limit: any(named: 'limit'),
+        fromDate: any(named: 'fromDate'),
+        toDate: any(named: 'toDate'),
+      ),
+    ).thenAnswer(
+      (_) async => const PaginatedResponse.empty(
+        meta: PaginationMeta.empty(extra: {'sharingLevel': 'hidden'}),
+      ),
+    );
+
+    await tester.pumpWidget(buildSubject());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Not shared with you'), findsOneWidget);
+    expect(
+      find.text('The resident has chosen not to share attendance details.'),
+      findsOneWidget,
+    );
   });
 }

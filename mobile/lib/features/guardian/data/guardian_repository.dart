@@ -28,6 +28,38 @@ class GuardianRepository {
     );
   }
 
+  /// Ward attendance with the response meta (U3): `sharingLevel` tells the
+  /// screen whether an empty list means "nothing recorded" or "the resident
+  /// has not shared attendance". `wardAttendance` above also preserves
+  /// `sharingLevel` in `meta.extra`.
+  Future<({List<Map<String, dynamic>> rows, String? sharingLevel})>
+      wardAttendanceMeta({
+    String? fromDate,
+    String? toDate,
+    int limit = 100,
+  }) async {
+    final body = await _api.getJsonRaw(
+      'guardians/me/ward/attendance',
+      query: {
+        'limit': limit,
+        if (fromDate != null && fromDate.isNotEmpty) 'fromDate': fromDate,
+        if (toDate != null && toDate.isNotEmpty) 'toDate': toDate,
+      },
+    );
+    final data = body['data'];
+    final rows = data is List
+        ? data
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : <Map<String, dynamic>>[];
+    final meta = body['meta'];
+    return (
+      rows: rows,
+      sharingLevel: meta is Map ? meta['sharingLevel']?.toString() : null,
+    );
+  }
+
   Future<PaginatedResponse<Map<String, dynamic>>> wardLeaves({
     int page = 1,
     int limit = 100,

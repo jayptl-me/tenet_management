@@ -24,6 +24,7 @@ class _GuardianAttendanceScreenState
   PaginatedListState<Map<String, dynamic>> _pageState =
       const PaginatedListState.initial();
   int _loadGeneration = 0;
+  String? _sharingLevel;
   String? _statusFilter;
   DateTime? _fromDate;
   DateTime? _toDate;
@@ -78,6 +79,7 @@ class _GuardianAttendanceScreenState
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _pageState = _pageState.withFirstPage(response);
+        _sharingLevel = response.meta.extra['sharingLevel']?.toString();
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -270,13 +272,17 @@ class _GuardianAttendanceScreenState
                       const SizedBox(height: 8),
                       if (_filtered.isEmpty && _error == null)
                         EmptyState(
-                          message: 'No attendance records',
-                          hint: _statusFilter == null &&
-                                  _fromDate == null &&
-                                  _toDate == null
-                              ? 'Your ward\'s check-in and check-out history '
-                                  'will appear here.'
-                              : 'No record matches this filter or date range.',
+                          message: _sharingLevel == 'hidden'
+                              ? 'Not shared with you'
+                              : 'No attendance records',
+                          hint: _sharingLevel == 'hidden'
+                              ? 'The resident has chosen not to share attendance details.'
+                              : _statusFilter == null &&
+                                      _fromDate == null &&
+                                      _toDate == null
+                                  ? 'Your ward\'s check-in and check-out history '
+                                      'will appear here.'
+                                  : 'No record matches this filter or date range.',
                           actionLabel: _statusFilter == null &&
                                   _fromDate == null &&
                                   _toDate == null
