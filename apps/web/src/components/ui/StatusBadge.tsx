@@ -73,22 +73,5 @@ export function StatusBadge({
 export function statusToVariant(status: string | null | undefined): StatusVariant {
   if (!status) return 'neutral';
   const key = status.toLowerCase();
-  if (key in STATUS_COLOR_MAP) {
-    return STATUS_COLOR_MAP[key]!;
-  }
-  // Legacy aliases not in the central map
-  switch (key) {
-    case 'completed':
-    case 'partially_paid':
-    case 'published':
-    case 'processing':
-    case 'blocked':
-      return key === 'completed' || key === 'published'
-        ? 'success'
-        : key === 'partially_paid' || key === 'processing'
-          ? 'warning'
-          : 'danger';
-    default:
-      return 'neutral';
-  }
+  return Object.hasOwn(STATUS_COLOR_MAP, key) ? STATUS_COLOR_MAP[key]! : 'neutral';
 }
