@@ -204,7 +204,7 @@ class _TenantNotificationsScreenState
     } else if (type == 'payment_reminder' &&
         invoiceId != null &&
         invoiceId.isNotEmpty) {
-      context.go('/tenant/invoices/$invoiceId');
+      context.push('/tenant/invoices/$invoiceId');
     } else if (type == 'payment_verified') {
       context.go('/tenant/payments');
     } else if (type == 'complaint_update' &&

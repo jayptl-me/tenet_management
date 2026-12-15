@@ -159,8 +159,14 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
             else
               ..._services.map((svc) {
                 final status = svc['status']?.toString() ?? 'operational';
-                final serviceType = svc['serviceType']?.toString() ?? 'Service';
-                final label = serviceType.replaceAll('_', ' ');
+                final rawServiceType =
+                    svc['serviceType']?.toString().trim() ?? '';
+                final serviceType =
+                    rawServiceType.isEmpty ? 'Service' : rawServiceType;
+                final normalizedLabel =
+                    serviceType.replaceAll('_', ' ').trim();
+                final label =
+                    normalizedLabel.isEmpty ? 'Service' : normalizedLabel;
                 final note = svc['note']?.toString();
                 final complaints = (svc['openComplaintCount'] as num?) ?? 0;
                 final color = _statusColor(context, status);
