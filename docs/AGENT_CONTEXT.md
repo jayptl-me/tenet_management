@@ -163,6 +163,7 @@ After structural file adds/renames: update [codebase-index.md](../.sixthrules/wo
 - `bun run typecheck`
 - `bun run lint`
 - Relevant tests: `bun run test` / `bun run test:e2e`
+- Local Playwright setup: run `bun run test:e2e:setup` once to install the pinned Chromium binary; override browsers with `PLAYWRIGHT_BROWSERS=chromium,firefox,webkit`; inspect saved HTML reports with `bunx playwright show-report`
 
 ### Flutter
 
