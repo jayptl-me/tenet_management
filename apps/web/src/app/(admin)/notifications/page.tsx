@@ -20,7 +20,6 @@ import {
   Utensils,
   FileCheck,
   Copy,
-  Download,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
@@ -32,6 +31,7 @@ import {
 import { parseApiError } from '@/lib/errorParser';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { CheckboxBox } from '@/components/ui/Checkbox';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -136,7 +136,7 @@ function NotificationsContent() {
   const [filterStatus, setFilterStatus] = useState<'' | 'unread' | 'all'>('');
   const [deleteTarget, setDeleteTarget] = useState<INotification | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [, setExporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const exportAbortRef = useRef<AbortController | null>(null);
 
   const handleDelete = async (reason?: string) => {
@@ -183,6 +183,10 @@ function NotificationsContent() {
       setLoadingHistory(false);
     }
   }, [page, perPage, filterType, filterStatus]);
+
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
 
   const handleExportCsv = async () => {
     const controller = new AbortController();
@@ -649,15 +653,13 @@ function NotificationsContent() {
                   { value: 'all', label: 'All (incl. read)' },
                 ]}
               />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleExportCsv}
+              <ExportCsvButton
+                exporting={exporting}
+                onExport={() => void handleExportCsv()}
+                onCancel={handleCancelExport}
                 disabled={notifications.length === 0}
-              >
-                <Download className="h-3.5 w-3.5" />
-                Export CSV
-              </Button>
+                size="sm"
+              />
               <span className="ml-auto font-mono text-xs text-(--color-text-muted)">
                 {total} notification{total !== 1 ? 's' : ''}
               </span>
