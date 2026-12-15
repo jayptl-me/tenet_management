@@ -1383,7 +1383,6 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
             type: 'electricity_bill',
             data: { month, billId: id, amount: String(shareInfo.sharePerTenant) },
           });
-
         }
       }
     }

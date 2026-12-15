@@ -208,7 +208,6 @@ function today(): string {
 
 // ── Helper: map lean doc to frontend-friendly shape ─────
 export function mapRecord(doc: Record<string, unknown>, opts?: { staffView?: boolean }) {
-
   const source = (doc._doc as Record<string, unknown> | undefined) ?? doc;
   const objectId = String(source._id ?? doc._id ?? '');
   const tenant = source.tenantId as Record<string, unknown> | undefined;
