@@ -100,6 +100,72 @@ export function formatExportResultMessage(
 }
 
 /**
+ * Counts the number of data rows (excluding the header row) in an RFC-4180 CSV
+ * payload. Handles optional UTF-8 BOM, CRLF/LF/CR endings, escaped quotes
+ * (`""`), and embedded newlines inside quoted fields.
+ */
+export function countCsvDataRows(csvText: string): number {
+  const text = csvText.startsWith('\uFEFF') ? csvText.slice(1) : csvText;
+  if (text.length === 0) return 0;
+
+  let recordCount = 0;
+  let inQuotes = false;
+  let hasRecordChars = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+      hasRecordChars = true;
+    } else if (ch === '\r') {
+      if (text[i + 1] === '\n') {
+        i += 1;
+      }
+      if (hasRecordChars) {
+        recordCount += 1;
+        hasRecordChars = false;
+      }
+    } else if (ch === '\n') {
+      if (hasRecordChars) {
+        recordCount += 1;
+        hasRecordChars = false;
+      }
+    } else {
+      hasRecordChars = true;
+    }
+  }
+
+  if (hasRecordChars) {
+    recordCount += 1;
+  }
+
+  return Math.max(0, recordCount - 1);
+}
+
+function triggerBrowserDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.setAttribute('href', url);
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
  * Streams a CSV export in one authenticated HTTP request via the shared `api`
  * client, supports cancellation via `AbortSignal`, and triggers a browser file
  * download when at least one row matches.
@@ -117,9 +183,6 @@ export async function downloadCsvExport(
     timeout: false,
   });
 
-  const rawCount = Number(response.headers.get('X-Export-Row-Count') ?? '0');
-  const rowCount = Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : 0;
-  const truncated = response.headers.get('X-Export-Truncated') === 'true';
   const rawLimit = Number(response.headers.get('X-Export-Limit') ?? String(DEFAULT_EXPORT_LIMIT));
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : DEFAULT_EXPORT_LIMIT;
   const filename = parseContentDispositionFilename(
@@ -127,20 +190,35 @@ export async function downloadCsvExport(
     fallbackFilename,
   );
 
+  const rowCountHeader = response.headers.get('X-Export-Row-Count');
+  const truncatedHeader = response.headers.get('X-Export-Truncated');
+
+  if (rowCountHeader !== null) {
+    const rawCount = Number(rowCountHeader);
+    const rowCount = Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : 0;
+    const truncated = truncatedHeader !== null ? truncatedHeader === 'true' : rowCount >= limit;
+
+    if (rowCount === 0) {
+      await response.body?.cancel().catch(() => {});
+      return { rowCount: 0, truncated: false, limit, filename, downloaded: false };
+    }
+
+    const blob = await response.blob();
+    triggerBrowserDownload(blob, filename);
+
+    return { rowCount, truncated, limit, filename, downloaded: true };
+  }
+
+  const csvText = await response.text();
+  const rowCount = countCsvDataRows(csvText);
+  const truncated = truncatedHeader !== null ? truncatedHeader === 'true' : rowCount >= limit;
+
   if (rowCount === 0) {
-    await response.body?.cancel().catch(() => {});
     return { rowCount: 0, truncated: false, limit, filename, downloaded: false };
   }
 
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.setAttribute('href', url);
-  link.setAttribute('download', filename);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' });
+  triggerBrowserDownload(blob, filename);
 
   return { rowCount, truncated, limit, filename, downloaded: true };
 }
