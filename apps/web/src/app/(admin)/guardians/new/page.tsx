@@ -141,7 +141,7 @@ function NewGuardianForm() {
   return (
     <FormPage
       title="New Guardian"
-      description="Add the person who stands behind a resident. The office creates a portal login for that person and links it to the resident you pick."
+      description="Add the person who stands behind a resident. The office creates a portal login for that person and links it to the resident you pick. A new link shares nothing by default — the resident turns on dues and attendance sharing themselves."
       backHref="/guardians"
       error={submitError}
       maxWidth="form"

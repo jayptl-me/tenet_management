@@ -80,6 +80,7 @@ interface SummaryMonth {
 
 interface AgingData {
   buckets: Record<string, { count: number; amount: number }>;
+  unknownInvoices?: number;
   totalOutstanding: number;
 }
 
@@ -717,7 +718,7 @@ function InvoicesContent() {
             value: agingLoading ? '—' : formatCurrency(aging?.totalOutstanding ?? 0),
             hint: agingLoading
               ? undefined
-              : `${formatCurrency(monthPending)} this month · ${formatCurrency(olderOutstanding)} earlier · ${openInvoicesCount} open invoice(s)`,
+              : `${formatCurrency(monthPending)} this month · ${formatCurrency(olderOutstanding)} earlier · ${openInvoicesCount} open invoice(s)${(aging?.unknownInvoices ?? 0) > 0 ? ` · ${aging?.unknownInvoices} with unavailable total` : ''}`,
             tone: 'warning',
           },
         ]}
