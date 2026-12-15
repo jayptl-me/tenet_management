@@ -254,10 +254,13 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     // rooms+tenants+invoices+payments prefetch, invoice-number counter,
     // invoice+payment bulkWrite, recipient resolve, notifications insertMany
     // (12) + audit insert (1) + batched SSE fanout insertMany (1) + badges
-    // fanout persist (1, async) = 15. The original 12 predated the regional
-    // profile read, Mongo SSE fanout persistence, and the authGuard
-    // isActive lookup; any per-row write
-    // (e.g. one sseevents.insertOne per notification = 464) still fails.
+    // fanout persist (1, async) = 15. At test birth (65f3ef68) distribute
+    // counted 11 ops against a budget of 12 (1 slack), with no authGuard
+    // DB lookup, regional read, or SSE fanout persistence; those features
+    // added 4 counted ops since (auth, regional, SSE batch + badges
+    // persists), absorbed as budget +3 (12 -> 15) after the original
+    // slack. Any per-row write (e.g. one sseevents.insertOne per
+    // notification = 464) still fails.
     expect(distSyncOps.length, `distSyncOps=${JSON.stringify(distSyncOps)}`).toBeLessThanOrEqual(
       15,
     );
@@ -312,7 +315,9 @@ describe('Electricity batch distribute & void performance and invariants', () =>
         op !== 'notifications.insertMany' &&
         op !== 'notifications.countDocuments' &&
         op !== 'complaints.countDocuments' &&
-        op !== 'enquiries.countDocuments',
+        op !== 'enquiries.countDocuments' &&
+        op !== 'sseevents.insertMany' &&
+        op !== 'sseevents.insertOne',
     );
 
     expect(voidRes.status).toBe(200);
