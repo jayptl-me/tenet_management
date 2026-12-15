@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/tenant_repository.dart';
+import '../providers/tenant_context_provider.dart';
 import '../../../core/utils/user_error_message.dart';
 
 export '../data/tenant_repository.dart' show tenantRepositoryProvider;
@@ -46,8 +47,15 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
       _loading = true;
       _error = null;
     });
+
+    // Launch dues in parallel with the rest of the home screen while keeping
+    // its loading/error state isolated inside _loadDues().
+    final duesFuture = _loadDues();
+
     try {
       final repo = ref.read(tenantRepositoryProvider);
+      final features =
+          ref.read(appFeaturesProvider).valueOrNull ?? const AppFeatures();
       final tenantId = await ref.read(authProvider.notifier).ensureTenantId();
       Future<Map<String, dynamic>?> profileFuture;
       if (tenantId != null && tenantId.isNotEmpty) {
@@ -60,23 +68,41 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
       final todayKey =
           '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
       final results = await Future.wait([
-        repo.myInvoices(),
-        repo.myComplaints(),
+        repo.myInvoices(limit: 5),
+        repo.myComplaints(limit: 5),
         repo.unreadNotificationCount().catchError((_) => 0),
         profileFuture,
-        repo.todayMenu().catchError((_) => null),
-        repo.laundrySlots().catchError((_) => <Map<String, dynamic>>[]),
-        repo
-            .myAttendance(fromDate: todayKey, toDate: todayKey, limit: 5)
-            .catchError((_) => <Map<String, dynamic>>[]),
+        features.messEnabled
+            ? repo.todayMenu().catchError((_) => null)
+            : Future<Map<String, dynamic>?>.value(null),
+        features.laundryEnabled
+            ? repo
+                .laundrySlots(slotDate: todayKey, limit: 5)
+                .catchError((_) => <Map<String, dynamic>>[])
+            : Future<List<Map<String, dynamic>>>.value(
+                const <Map<String, dynamic>>[],
+              ),
+        features.attendanceEnabled
+            ? repo
+                .myAttendance(fromDate: todayKey, toDate: todayKey, limit: 5)
+                .catchError((_) => <Map<String, dynamic>>[])
+            : Future<List<Map<String, dynamic>>>.value(
+                const <Map<String, dynamic>>[],
+              ),
       ]);
       if (!mounted) return;
+      final profile = results[3] as Map<String, dynamic>?;
+      if (tenantId != null && tenantId.isNotEmpty && profile != null) {
+        ref
+            .read(tenantContextProvider.notifier)
+            .cacheFromProfile(tenantId, profile);
+      }
       setState(() {
         _invoices = (results[0] as List<Map<String, dynamic>>).take(5).toList();
         _complaints =
             (results[1] as List<Map<String, dynamic>>).take(5).toList();
         _unreadCount = results[2] as int;
-        _profile = results[3] as Map<String, dynamic>?;
+        _profile = profile;
         _todayMenu = results[4] as Map<String, dynamic>?;
         _laundrySlots = (results[5] as List<Map<String, dynamic>>)
             .where((slot) => slot['slotDate']?.toString() == todayKey)
@@ -91,7 +117,7 @@ class _TenantHomeScreenState extends ConsumerState<TenantHomeScreen> {
         _loading = false;
       });
     }
-    await _loadDues();
+    await duesFuture;
   }
 
   /// Outstanding balance for this tenant. Every number is computed by the

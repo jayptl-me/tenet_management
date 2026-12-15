@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../data/tenant_repository.dart';
+import '../providers/tenant_context_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../../../core/utils/user_error_message.dart';
 import '../../../core/widgets/toast.dart';
@@ -92,13 +94,13 @@ class _TenantWashingMachinesScreenState
     super.dispose();
   }
 
-  Future<void> _load({bool silent = false}) async {
+  Future<void> _load({bool silent = false, bool forceRefresh = false}) async {
     if (_inFlightLoad != null) {
       if (silent) return;
       await _inFlightLoad;
       if (!mounted) return;
     }
-    final future = _performLoad(silent: silent);
+    final future = _performLoad(silent: silent, forceRefresh: forceRefresh);
     _inFlightLoad = future;
     try {
       await future;
@@ -109,7 +111,10 @@ class _TenantWashingMachinesScreenState
     }
   }
 
-  Future<void> _performLoad({required bool silent}) async {
+  Future<void> _performLoad({
+    required bool silent,
+    bool forceRefresh = false,
+  }) async {
     if (!silent) {
       _refreshedExpiredTimers.clear();
       setState(() {
@@ -122,10 +127,11 @@ class _TenantWashingMachinesScreenState
     try {
       final repo = ref.read(tenantRepositoryProvider);
 
-      // 1. Store tenantId for ownership comparison
-      final me = await repo.myAuthProfile();
-      if (me != null) {
-        _myTenantId = me['tenantId']?.toString();
+      // 1. Reuse cached tenantId from authProvider for ownership comparison
+      final tenantId = await ref.read(authProvider.notifier).ensureTenantId();
+      if (!mounted) return;
+      if (tenantId != null && tenantId.isNotEmpty) {
+        _myTenantId = tenantId;
       }
 
       // 2. Tenant-scoped list (server resolves the caller's floor in one hop).
@@ -143,9 +149,15 @@ class _TenantWashingMachinesScreenState
       }
       if (!mounted) return;
       if (directListUnavailable) {
-        final floorId =
-            _myTenantId != null ? await repo.myFloorId(_myTenantId!) : null;
+        final contextNotifier = ref.read(tenantContextProvider.notifier);
+        final hadCachedFloor =
+            !forceRefresh && ref.read(tenantContextProvider).hasFloor;
+        var ctx = await contextNotifier.resolve(
+          forceRefresh: forceRefresh,
+          requireFloor: true,
+        );
         if (!mounted) return;
+        var floorId = ctx.floorId;
         if (floorId == null || floorId.isEmpty) {
           setState(() {
             _error = 'Could not determine your floor. Contact the PG manager.';
@@ -155,7 +167,31 @@ class _TenantWashingMachinesScreenState
         }
 
         // 3. Fallback: fetch machines for this floor
-        final data = await repo.floorWashingMachines(floorId);
+        Map<String, dynamic>? data;
+        try {
+          data = await repo.floorWashingMachines(floorId);
+        } on ApiException catch (e) {
+          if (hadCachedFloor && (e.statusCode == 403 || e.statusCode == 404)) {
+            contextNotifier.clear();
+            ctx = await contextNotifier.resolve(
+              forceRefresh: true,
+              requireFloor: true,
+            );
+            if (!mounted) return;
+            floorId = ctx.floorId;
+            if (floorId == null || floorId.isEmpty) {
+              setState(() {
+                _error =
+                    'Could not determine your floor. Contact the PG manager.';
+                _loading = false;
+              });
+              return;
+            }
+            data = await repo.floorWashingMachines(floorId);
+          } else {
+            rethrow;
+          }
+        }
         if (!mounted) return;
 
         final rawMachines = data?['machines'];
@@ -317,7 +353,7 @@ class _TenantWashingMachinesScreenState
         ),
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(forceRefresh: true),
         child: _loading
             ? const SkeletonList(cardCount: 4, height: 90)
             : _featureDisabled

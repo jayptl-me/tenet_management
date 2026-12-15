@@ -218,6 +218,13 @@ laundry.get('/', authGuard, adminOrTenant, async (c) => {
       }
       (tenantFilter as Record<string, unknown>).status = statusQ;
     }
+    const slotDateQ = c.req.query('slotDate');
+    if (slotDateQ) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(slotDateQ)) {
+        return badRequest(c, 'slotDate must be YYYY-MM-DD', 'INVALID_DATE');
+      }
+      (tenantFilter as Record<string, unknown>).slotDate = slotDateQ;
+    }
     const { page, limit, skip } = parsePagination(c);
     const [data, total] = await Promise.all([
       LaundrySlot.find({ ...tenantFilter, archivedAt: null })

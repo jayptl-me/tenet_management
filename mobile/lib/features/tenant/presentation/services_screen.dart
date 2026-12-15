@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../shared/widgets/portal_widgets.dart';
+import '../providers/tenant_context_provider.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
 
@@ -26,7 +28,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
     Future.microtask(_load);
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     setState(() {
       _loading = true;
       _error = null;
@@ -34,12 +36,17 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
 
     try {
       final repo = ref.read(tenantRepositoryProvider);
-      final me = await repo.myAuthProfile();
-      final tenantId = me?['tenantId']?.toString();
-      final floorId = await repo.myFloorId(tenantId);
+      final contextNotifier = ref.read(tenantContextProvider.notifier);
+      final hadCachedFloor =
+          !forceRefresh && ref.read(tenantContextProvider).hasFloor;
+      var ctx = await contextNotifier.resolve(
+        forceRefresh: forceRefresh,
+        requireFloor: true,
+      );
 
       if (!mounted) return;
 
+      var floorId = ctx.floorId;
       if (floorId == null || floorId.isEmpty) {
         setState(() {
           _error = 'Floor information not found. Contact the PG manager.';
@@ -48,7 +55,30 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
         return;
       }
 
-      final services = await repo.floorServices(floorId);
+      List<Map<String, dynamic>> services;
+      try {
+        services = await repo.floorServices(floorId);
+      } on ApiException catch (e) {
+        if (hadCachedFloor && (e.statusCode == 403 || e.statusCode == 404)) {
+          contextNotifier.clear();
+          ctx = await contextNotifier.resolve(
+            forceRefresh: true,
+            requireFloor: true,
+          );
+          if (!mounted) return;
+          floorId = ctx.floorId;
+          if (floorId == null || floorId.isEmpty) {
+            setState(() {
+              _error = 'Floor information not found. Contact the PG manager.';
+              _loading = false;
+            });
+            return;
+          }
+          services = await repo.floorServices(floorId);
+        } else {
+          rethrow;
+        }
+      }
       if (!mounted) return;
 
       setState(() {
@@ -117,14 +147,14 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
         title: const Text('Services'),
         actions: [
           IconButton(
-            onPressed: _load,
+            onPressed: () => _load(forceRefresh: true),
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(forceRefresh: true),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [

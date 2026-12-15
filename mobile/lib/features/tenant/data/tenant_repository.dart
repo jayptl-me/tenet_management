@@ -53,8 +53,12 @@ class TenantRepository {
   TenantRepository(this._api);
   final ApiClient _api;
 
-  Future<List<Map<String, dynamic>>> myInvoices() async {
-    final data = await _api.getJson('invoices/my', parse: (d) => d);
+  Future<List<Map<String, dynamic>>> myInvoices({int? limit}) async {
+    final data = await _api.getJson(
+      'invoices/my',
+      query: limit != null ? {'limit': limit} : null,
+      parse: (d) => d,
+    );
     return _asMapList(data);
   }
 
@@ -81,8 +85,12 @@ class TenantRepository {
     return _asMapList(data);
   }
 
-  Future<List<Map<String, dynamic>>> myComplaints() async {
-    final data = await _api.getJson('complaints/my', parse: (d) => d);
+  Future<List<Map<String, dynamic>>> myComplaints({int? limit}) async {
+    final data = await _api.getJson(
+      'complaints/my',
+      query: limit != null ? {'limit': limit} : null,
+      parse: (d) => d,
+    );
     return _asMapList(data);
   }
 
@@ -227,8 +235,19 @@ class TenantRepository {
     );
   }
 
-  Future<List<Map<String, dynamic>>> laundrySlots() async {
-    final data = await _api.getJson('laundry-slots', parse: (d) => d);
+  Future<List<Map<String, dynamic>>> laundrySlots({
+    String? slotDate,
+    int? limit,
+  }) async {
+    final query = <String, dynamic>{
+      if (slotDate != null && slotDate.isNotEmpty) 'slotDate': slotDate,
+      if (limit != null) 'limit': limit,
+    };
+    final data = await _api.getJson(
+      'laundry-slots',
+      query: query.isEmpty ? null : query,
+      parse: (d) => d,
+    );
     return _asMapList(data);
   }
 
@@ -712,8 +731,10 @@ class TenantRepository {
     }
   }
 
-  /// Resolve the tenant's floor ID from their profile -> room.
-  /// Accepts tenantId to avoid redundant API calls when already known.
+  /// Resolve the tenant's floor ID from their profile.
+  /// Extracts `floorId` directly from the populated `room` field returned by
+  /// `GET tenants/:id`, avoiding a separate `GET rooms/:id` hop whenever
+  /// `room` is populated.
   Future<String?> myFloorId([String? tenantId]) async {
     try {
       final tid = tenantId;
@@ -726,7 +747,33 @@ class TenantRepository {
       }
       final profile = await _api.getJson('tenants/$tid', parse: (d) => d);
       if (profile is! Map) return null;
-      final roomId = profile['roomId']?.toString();
+
+      final roomData = profile['room'];
+      if (roomData is Map) {
+        final directFloorId = roomData['floorId']?.toString();
+        if (directFloorId != null && directFloorId.isNotEmpty) {
+          return directFloorId;
+        }
+        final floorData = roomData['floor'];
+        if (floorData is Map) {
+          final nestedId =
+              floorData['_id']?.toString() ?? floorData['id']?.toString();
+          if (nestedId != null && nestedId.isNotEmpty) {
+            return nestedId;
+          }
+        }
+      }
+
+      final profileFloorId = profile['floorId']?.toString();
+      if (profileFloorId != null && profileFloorId.isNotEmpty) {
+        return profileFloorId;
+      }
+
+      // Legacy fallback if the backend did not populate `room`.
+      final roomId = (roomData is Map
+              ? (roomData['_id']?.toString() ?? roomData['id']?.toString())
+              : null) ??
+          profile['roomId']?.toString();
       if (roomId == null || roomId.isEmpty) return null;
       final room = await _api.getJson('rooms/$roomId', parse: (d) => d);
       if (room is! Map) return null;
@@ -734,6 +781,27 @@ class TenantRepository {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Fetch room details (`GET rooms/:roomId`) directly and attach optional
+  /// resident stay metadata when provided from cached tenant context.
+  Future<Map<String, dynamic>?> roomDetails(
+    String roomId, {
+    String? tenantId,
+    String? bedId,
+    dynamic moveInDate,
+    num? monthlyRent,
+    num? depositPaid,
+  }) async {
+    final room = await _api.getJson('rooms/$roomId', parse: (d) => d);
+    if (room is! Map) return null;
+    final result = Map<String, dynamic>.from(room);
+    if (bedId != null) result['myBedId'] = bedId;
+    if (moveInDate != null) result['myMoveInDate'] = moveInDate;
+    if (monthlyRent != null) result['myMonthlyRent'] = monthlyRent;
+    if (depositPaid != null) result['myDepositPaid'] = depositPaid;
+    if (tenantId != null) result['myTenantId'] = tenantId;
+    return result;
   }
 
   /// Fetch complete room details (beds, roommates, room amenities, photos) for the tenant.
@@ -754,15 +822,14 @@ class TenantRepository {
       roomId = profile['roomId'].toString();
     }
     if (roomId == null || roomId.isEmpty) return null;
-    final room = await _api.getJson('rooms/$roomId', parse: (d) => d);
-    if (room is! Map) return null;
-    final result = Map<String, dynamic>.from(room);
-    result['myBedId'] = profile['bedId']?.toString();
-    result['myMoveInDate'] = profile['moveInDate'];
-    result['myMonthlyRent'] = profile['monthlyRent'];
-    result['myDepositPaid'] = profile['depositPaid'];
-    result['myTenantId'] = tid;
-    return result;
+    return roomDetails(
+      roomId,
+      tenantId: tid,
+      bedId: profile['bedId']?.toString(),
+      moveInDate: profile['moveInDate'],
+      monthlyRent: profile['monthlyRent'] as num?,
+      depositPaid: profile['depositPaid'] as num?,
+    );
   }
 
   List<Map<String, dynamic>> _asMapList(dynamic data) {

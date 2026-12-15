@@ -11,6 +11,20 @@ export function parsePagination(c: Context) {
   return { page, limit, sort, order, skip: (page - 1) * limit };
 }
 
+/**
+ * Parse an optional positive integer `limit` query parameter.
+ * Returns `undefined` when omitted so callers preserve full unfiltered responses.
+ */
+export function parseOptionalLimit(c: Context, max = 100): number | undefined {
+  const raw = c.req.query('limit');
+  if (raw === undefined || raw === '') return undefined;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < 1) {
+    badRequest(c, 'limit must be a positive integer', 'INVALID_LIMIT');
+  }
+  return Math.min(max, parsed);
+}
+
 // ── Safe ObjectId Parser ────────────────────────────────
 export function parseId(id: string): string | null {
   return /^[a-f\d]{24}$/i.test(id) ? id : null;
