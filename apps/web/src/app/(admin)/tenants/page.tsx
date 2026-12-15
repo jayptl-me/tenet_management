@@ -1,7 +1,6 @@
 'use client';
 
-import { getActiveRegionalProfile } from '@/lib/regional';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 import { useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -118,21 +117,6 @@ interface FloorRow {
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-function fmtMoney(n: number): string {
-  return `${formatCurrency(n)}`;
-}
-
-function formatDate(d: string | null | undefined): string {
-  if (!d) return '—';
-  const parsed = new Date(d);
-  if (Number.isNaN(parsed.getTime())) return '—';
-  return parsed.toLocaleDateString(getActiveRegionalProfile().locale, {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
 function tenantRoomLabel(t: TenantRow): string {
   const room = t.room?.roomNumber ?? 'N/A';
   const floor = t.room?.floor?.label;
@@ -227,7 +211,7 @@ function DuesCell({
   if (dues.totalDue > 0) {
     return (
       <span className="font-semibold text-(--color-danger-700) tabular-nums">
-        {fmtMoney(dues.totalDue)}
+        {formatCurrency(dues.totalDue)}
       </span>
     );
   }
@@ -619,10 +603,10 @@ function TenantsContent() {
       accessor: (row) => (
         <div className="text-xs">
           <span className="block font-semibold text-(--color-text-primary) tabular-nums">
-            {fmtMoney(row.monthlyRent)}/mo
+            {formatCurrency(row.monthlyRent)}/mo
           </span>
           <span className="text-(--color-text-muted)">
-            deposit {fmtMoney(row.depositPaid)} held
+            deposit {formatCurrency(row.depositPaid)} held
           </span>
         </div>
       ),
@@ -822,7 +806,7 @@ function TenantsContent() {
                 <span>
                   Room {row.room?.roomNumber ?? '—'} · Bed {row.bedId}
                 </span>
-                <span>{fmtMoney(row.monthlyRent)}/mo</span>
+                <span>{formatCurrency(row.monthlyRent)}/mo</span>
                 <span>
                   <DuesCell row={row} dues={row.dues ?? null} loading={false} />
                 </span>

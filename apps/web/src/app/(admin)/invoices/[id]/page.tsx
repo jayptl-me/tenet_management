@@ -29,7 +29,7 @@ import {
   Scale,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { humanizeMonthText, formatMonthLabel, formatCurrency } from '@/lib/format';
+import { formatCurrency, humanizeMonthText, formatMonthLabel, formatDate } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -184,19 +184,6 @@ function formatMoneyOrNotReported(amount: number | null | undefined): string {
   return typeof amount === 'number' ? formatCurrency(amount) : 'Not reported';
 }
 
-function formatDate(dateStr: string | undefined): string {
-  if (!dateStr) return 'N/A';
-  try {
-    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale, {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return dateStr;
-  }
-}
-
 function formatMonth(month: string): string {
   try {
     const [y, m] = month.split('-');
@@ -313,7 +300,8 @@ const paymentColumns: DataTableColumn<PaymentRecord>[] = [
   },
   {
     header: 'Date',
-    accessor: (p) => formatDate(p.paidAt ?? p.createdAt),
+    accessor: (p) =>
+      formatDate(p.paidAt ?? p.createdAt, { fallback: 'N/A', invalidFallback: 'raw' }),
   },
 ];
 
@@ -470,7 +458,9 @@ export default function InvoiceDetailPage() {
       : null;
   const cancellationCopy = isCancelled
     ? `Cancelled${cancelledByName ? ` by ${cancelledByName}` : ' by the office'}${
-        invoice?.cancelledAt ? ` on ${formatDate(invoice.cancelledAt)}` : ''
+        invoice?.cancelledAt
+          ? ` on ${formatDate(invoice.cancelledAt, { fallback: 'N/A', invalidFallback: 'raw' })}`
+          : ''
       }. The amount stays on record but is not collectible.`
     : '';
   const isPaid = invoice?.status === 'paid';
@@ -544,7 +534,7 @@ export default function InvoiceDetailPage() {
       title={invoice?.invoiceNumber ?? 'Invoice Details'}
       description={
         invoice
-          ? `${formatMonth(invoice.month)} · Created ${formatDate(invoice.createdAt)}`
+          ? `${formatMonth(invoice.month)} · Created ${formatDate(invoice.createdAt, { fallback: 'N/A', invalidFallback: 'raw' })}`
           : 'View invoice information'
       }
       backHref="/invoices"
@@ -642,7 +632,7 @@ export default function InvoiceDetailPage() {
             />
             <StatCard
               title="Due Date"
-              value={formatDate(invoice.dueDate)}
+              value={formatDate(invoice.dueDate, { fallback: 'N/A', invalidFallback: 'raw' })}
               subtitle={dueCopy}
               tone={isOverdue ? 'danger' : 'default'}
               icon={<Clock />}
@@ -918,8 +908,20 @@ export default function InvoiceDetailPage() {
                   <DetailList>
                     <DetailRow label="Invoice #" value={invoice.invoiceNumber} />
                     <DetailRow label="Billing month" value={formatMonth(invoice.month)} />
-                    <DetailRow label="Due date" value={formatDate(invoice.dueDate)} />
-                    <DetailRow label="Created" value={formatDate(invoice.createdAt)} />
+                    <DetailRow
+                      label="Due date"
+                      value={formatDate(invoice.dueDate, {
+                        fallback: 'N/A',
+                        invalidFallback: 'raw',
+                      })}
+                    />
+                    <DetailRow
+                      label="Created"
+                      value={formatDate(invoice.createdAt, {
+                        fallback: 'N/A',
+                        invalidFallback: 'raw',
+                      })}
+                    />
                     <DetailRow label="Status" value={statusLabel} />
                   </DetailList>
                 </DetailCard>
@@ -997,7 +999,7 @@ export default function InvoiceDetailPage() {
                     {formatMonth(invoice.month)}
                   </p>
                   <p className="text-2xs mt-1 font-medium text-(--color-text-muted)">
-                    Due {formatDate(invoice.dueDate)}
+                    Due {formatDate(invoice.dueDate, { fallback: 'N/A', invalidFallback: 'raw' })}
                   </p>
                 </div>
               </div>

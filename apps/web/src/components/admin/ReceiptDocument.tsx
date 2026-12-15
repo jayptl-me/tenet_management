@@ -1,7 +1,6 @@
 'use client';
 
-import { formatCurrency } from '@/lib/format';
-import { getActiveRegionalProfile } from '@/lib/regional';
+import { formatCurrency, formatDateTime } from '@/lib/format';
 import { clsx } from 'clsx';
 import { Button } from '@/components/ui/Button';
 import { surfaceCardClass } from '@/lib/field-styles';
@@ -100,21 +99,6 @@ function formatStatusLabel(status: string): string {
   return status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function formatDateTime(dateStr: string | null | undefined): string {
-  if (!dateStr) return 'N/A';
-  try {
-    return new Date(dateStr).toLocaleString(getActiveRegionalProfile().locale, {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return dateStr;
-  }
-}
-
 function receiptInvoiceNumber(receipt: PaymentReceiptSource): string {
   if (!receipt.invoiceId) return 'N/A';
   if (typeof receipt.invoiceId === 'string') return receipt.invoiceId;
@@ -141,7 +125,10 @@ export function buildPaymentReceipt(receipt: PaymentReceiptSource): PaymentRecei
       ...(receipt.utrNumber ? [{ label: 'UTR', value: receipt.utrNumber, mono: true }] : []),
       {
         label: 'Paid at',
-        value: formatDateTime(receipt.paidAt ?? receipt.createdAt),
+        value: formatDateTime(receipt.paidAt ?? receipt.createdAt, {
+          fallback: 'N/A',
+          invalidFallback: 'raw',
+        }),
       },
     ],
     notes: receipt.notes || undefined,

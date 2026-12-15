@@ -1,6 +1,5 @@
 'use client';
 
-import { getActiveRegionalProfile } from '@/lib/regional';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Megaphone, Calendar, Target, MessageCircle, Info, Copy, Pencil, User } from 'lucide-react';
@@ -15,6 +14,7 @@ import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
 import { floorLabel, roomLabel, tenantLabel } from '@/lib/resource-select-presets';
 import { toast } from '@/components/ui/Toast';
 
+import { formatDate } from '@/lib/format';
 interface NoticeDetail {
   _id: string;
   title: string;
@@ -24,19 +24,6 @@ interface NoticeDetail {
   targetIds?: string[];
   author?: { _id: string; name: string; email: string };
   createdAt: string;
-}
-
-function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return '—';
-  try {
-    return new Date(dateStr).toLocaleDateString(getActiveRegionalProfile().locale, {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return '—';
-  }
 }
 
 const NOTICE_KEY = ['notices', 'detail'] as const;

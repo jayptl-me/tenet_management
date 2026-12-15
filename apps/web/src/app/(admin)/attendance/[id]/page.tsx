@@ -37,6 +37,7 @@ import {
 } from '@/components/ui/AttendanceMonthCalendar';
 import type { IAttendanceSummaryResponse } from '@pg/types';
 
+import { formatDate, formatDateTime } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of an API response, never invented:
 //   GET /attendance/:id     apps/api/src/routes/attendance.ts:564-615
@@ -137,23 +138,6 @@ function tenantIdOfRecord(record: AttendanceDetail): string {
   return id === undefined || id === null ? '' : String(id);
 }
 
-function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return '-';
-  try {
-    return new Date(`${dateStr.slice(0, 10)}T00:00:00`).toLocaleDateString(
-      getActiveRegionalProfile().locale,
-      {
-        weekday: 'long',
-        day: '2-digit',
-        month: 'long',
-        year: 'numeric',
-      },
-    );
-  } catch {
-    return dateStr;
-  }
-}
-
 function formatShortDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '-';
   try {
@@ -176,21 +160,6 @@ function formatTime(dateStr: string | null | undefined): string {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
-    });
-  } catch {
-    return '-';
-  }
-}
-
-function formatDateTime(dateStr: string | null | undefined): string {
-  if (!dateStr) return '-';
-  try {
-    return new Date(dateStr).toLocaleString(getActiveRegionalProfile().locale, {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
     });
   } catch {
     return '-';
@@ -567,7 +536,17 @@ export default function AttendanceDetailPage() {
                   The day
                 </p>
                 <h2 className="font-display text-xl font-bold tracking-tight text-(--color-text-primary)">
-                  {formatDate(record.date)}
+                  {formatDate(record.date, {
+                    fallback: '-',
+                    invalidFallback: 'raw',
+                    localMidnight: true,
+                    localeOptions: {
+                      weekday: 'long',
+                      day: '2-digit',
+                      month: 'long',
+                      year: 'numeric',
+                    },
+                  })}
                 </h2>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-(--color-text-secondary)">
                   <span className="inline-flex items-center gap-1">
@@ -829,8 +808,8 @@ export default function AttendanceDetailPage() {
 
               <DetailCard title="Record details" icon={<Clock />} compact>
                 <ul className="text-2xs space-y-1 font-medium text-(--color-text-secondary)">
-                  <li>Written {formatDateTime(record.createdAt)}</li>
-                  <li>Last changed {formatDateTime(record.updatedAt)}</li>
+                  <li>Written {formatDateTime(record.createdAt, { fallback: '-' })}</li>
+                  <li>Last changed {formatDateTime(record.updatedAt, { fallback: '-' })}</li>
                   <li>
                     Method: {methodLabel(record.method)}
                     {record.method === 'qr' ? (
@@ -842,7 +821,9 @@ export default function AttendanceDetailPage() {
                   {record.verifiedBy?.name && (
                     <li>
                       Reviewed by {record.verifiedBy.name}
-                      {record.verifiedAt ? ` at ${formatDateTime(record.verifiedAt)}` : ''}
+                      {record.verifiedAt
+                        ? ` at ${formatDateTime(record.verifiedAt, { fallback: '-' })}`
+                        : ''}
                     </li>
                   )}
                   {record.verificationNotes && <li>Review notes: {record.verificationNotes}</li>}
@@ -893,7 +874,7 @@ export default function AttendanceDetailPage() {
                         {entry.userId?.name ?? 'The office'}
                       </span>
                       <span className="text-2xs font-medium text-(--color-text-muted)">
-                        {formatDateTime(entry.timestamp)}
+                        {formatDateTime(entry.timestamp, { fallback: '-' })}
                       </span>
                     </div>
                     <p className="text-2xs font-medium text-(--color-text-secondary)">

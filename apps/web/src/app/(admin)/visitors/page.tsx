@@ -1,6 +1,5 @@
 'use client';
 
-import { getActiveRegionalProfile } from '@/lib/regional';
 import { useCallback, useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -46,6 +45,7 @@ import { FilterChips } from '@/components/ui/FilterChips';
 import { StatusTabs } from '@/components/ui/StatusTabs';
 import { tenantLabel } from '@/lib/resource-select-presets';
 
+import { formatDateTime } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /visitors          apps/api/src/routes/visitors.ts:191-233
@@ -103,18 +103,6 @@ function VisitorActionsMenu({ actions }: { actions: TableAction[] }) {
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-function formatDateTime(value?: string | null): string {
-  if (!value) return '—';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return '—';
-  return parsed.toLocaleString(getActiveRegionalProfile().locale, {
-    day: '2-digit',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
 function formatDuration(ms: number): string {
   if (ms < 0) ms = 0;
   const minutes = Math.floor(ms / 60000);
@@ -169,14 +157,14 @@ function gateState(row: VisitorRow): {
   if (row.status === 'arrived') {
     return {
       label: 'On site',
-      detail: `in since ${formatDateTime(row.actualArrival)}`,
+      detail: `in since ${formatDateTime(row.actualArrival, { localeOptions: { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' } })}`,
       tone: 'success',
     };
   }
   if (row.status === 'departed') {
     return {
       label: 'Left',
-      detail: `out at ${formatDateTime(row.actualDeparture)}`,
+      detail: `out at ${formatDateTime(row.actualDeparture, { localeOptions: { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' } })}`,
       tone: 'neutral',
     };
   }
@@ -190,7 +178,7 @@ function gateState(row: VisitorRow): {
   const expected = expectedWindow(row.expectedArrival);
   return {
     label: expected.overdue ? 'Overdue' : 'Not stamped',
-    detail: `expected ${formatDateTime(row.expectedArrival)}`,
+    detail: `expected ${formatDateTime(row.expectedArrival, { localeOptions: { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' } })}`,
     tone: expected.overdue ? 'warning' : 'neutral',
   };
 }
@@ -373,11 +361,11 @@ function VisitorsContent() {
       const server = res.data ?? {};
       if (action === 'arrive') {
         setWriteResult(
-          `${visitor.name} is on site. Arrival was stamped at ${formatDateTime(server.actualArrival ?? visitor.actualArrival)}, written to the audit trail, and the resident who registered the pass was told. The visitor stays on site until the gate stamps the departure.`,
+          `${visitor.name} is on site. Arrival was stamped at ${formatDateTime(server.actualArrival ?? visitor.actualArrival, { localeOptions: { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' } })}, written to the audit trail, and the resident who registered the pass was told. The visitor stays on site until the gate stamps the departure.`,
         );
       } else if (action === 'depart') {
         setWriteResult(
-          `${visitor.name} has left. Departure was stamped at ${formatDateTime(server.actualDeparture ?? visitor.actualDeparture)}, written to the audit trail, and the resident who registered the pass was told.`,
+          `${visitor.name} has left. Departure was stamped at ${formatDateTime(server.actualDeparture ?? visitor.actualDeparture, { localeOptions: { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' } })}, written to the audit trail, and the resident who registered the pass was told.`,
         );
       } else if (action === 'cancel') {
         setWriteResult(
@@ -603,7 +591,9 @@ function VisitorsContent() {
         const expected = expectedWindow(row.expectedArrival);
         return (
           <div className="text-xs font-semibold whitespace-nowrap text-(--color-text-primary)">
-            {formatDateTime(row.expectedArrival)}
+            {formatDateTime(row.expectedArrival, {
+              localeOptions: { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' },
+            })}
             {row.status === 'expected' && expected.overdue ? (
               <span className="text-(--color-warning-700)">
                 {' '}
@@ -622,7 +612,15 @@ function VisitorsContent() {
           return (
             <div>
               <div className="text-xs font-semibold whitespace-nowrap text-(--color-text-primary)">
-                In {formatDateTime(row.actualArrival)}
+                In{' '}
+                {formatDateTime(row.actualArrival, {
+                  localeOptions: {
+                    day: '2-digit',
+                    month: 'short',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  },
+                })}
               </div>
             </div>
           );
@@ -631,7 +629,15 @@ function VisitorsContent() {
           return (
             <div>
               <div className="text-xs font-semibold whitespace-nowrap text-(--color-text-primary)">
-                Out {formatDateTime(row.actualDeparture)}
+                Out{' '}
+                {formatDateTime(row.actualDeparture, {
+                  localeOptions: {
+                    day: '2-digit',
+                    month: 'short',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  },
+                })}
               </div>
             </div>
           );
@@ -909,7 +915,16 @@ function VisitorsContent() {
                   {row.tenant?.bedId ? ` · Bed ${row.tenant.bedId}` : ''}
                 </div>
                 <div className="text-xs text-(--color-text-muted)">
-                  Expected {formatDateTime(row.expectedArrival)} · {gate.label}
+                  Expected{' '}
+                  {formatDateTime(row.expectedArrival, {
+                    localeOptions: {
+                      day: '2-digit',
+                      month: 'short',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    },
+                  })}{' '}
+                  · {gate.label}
                 </div>
                 <div className="flex items-center gap-1 pt-1">
                   <VisitorActionsMenu

@@ -10,7 +10,7 @@ import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { AlertTriangle, User, Home, Hash, Receipt, Lock, History } from 'lucide-react';
 import { api } from '@/lib/api';
-import { formatMonthLabel, formatCurrency, getActiveCurrencySymbol } from '@/lib/format';
+import { formatCurrency, formatMonthLabel, getActiveCurrencySymbol } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -90,11 +90,6 @@ const INVOICE_MONEY_KEY = (invoiceId: string) => ['invoices', invoiceId, 'money'
 const INVOICES_PREFIX = ['invoices'] as const;
 
 const PAYMENTS_PREFIX = ['payments'] as const;
-
-function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return formatCurrency(0);
-  return `${formatCurrency(n)}`;
-}
 
 export default function EditPaymentPage() {
   const router = useRouter();
@@ -457,7 +452,7 @@ export default function EditPaymentPage() {
                     <span className="font-medium text-(--color-text-muted)">Invoice total</span>
                     <span className="tabular-nums">
                       {typeof invoiceMoney?.totalAmount === 'number'
-                        ? fmtMoney(invoiceMoney.totalAmount)
+                        ? formatCurrency(invoiceMoney.totalAmount)
                         : 'Not reported'}
                     </span>
                   </div>
@@ -466,7 +461,7 @@ export default function EditPaymentPage() {
                       Balance reported now
                     </span>
                     <span className="font-bold text-(--color-danger-700) tabular-nums">
-                      {invoiceBalance == null ? 'Not reported' : fmtMoney(invoiceBalance)}
+                      {invoiceBalance == null ? 'Not reported' : formatCurrency(invoiceBalance)}
                     </span>
                   </div>
                 </div>

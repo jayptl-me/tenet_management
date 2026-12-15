@@ -1,6 +1,5 @@
 'use client';
 
-import { getActiveRegionalProfile } from '@/lib/regional';
 import { clsx } from 'clsx';
 import { motion } from 'motion/react';
 import {
@@ -16,6 +15,7 @@ import { fadeScaleIn } from '@/lib/animations';
 import { TableActions } from '@/components/ui/TableActions';
 import { BedMiniGrid, type BedMini } from '@/components/ui/BedMiniGrid';
 
+import { formatCurrency } from '@/lib/format';
 // ── Types ──────────────────────────────────────────────
 
 export interface FloorCardServiceSummary {
@@ -152,11 +152,3 @@ export function FloorCard({
 }
 
 // ── Helpers ────────────────────────────────────────────
-
-function formatCurrency(amount: number): string {
-  try {
-    return `\u20B9${amount.toLocaleString(getActiveRegionalProfile().locale)}`;
-  } catch {
-    return `\u20B9${amount}`;
-  }
-}

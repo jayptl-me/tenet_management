@@ -7,19 +7,118 @@ import {
 } from '@pg/types';
 import { getActiveRegionalProfile } from '@/lib/regional';
 
-export function formatCurrency(
-  amount: unknown,
-  options?: {
-    profile?: Partial<IRegionalProfile> | null;
-    minimumFractionDigits?: number;
-    maximumFractionDigits?: number;
-  },
-): string {
+export interface FormatCurrencyOptions {
+  fallback?: string;
+  profile?: Partial<IRegionalProfile> | null;
+  minimumFractionDigits?: number;
+  maximumFractionDigits?: number;
+}
+
+export function formatCurrency(amount: unknown, options?: FormatCurrencyOptions): string {
   const profile = options?.profile ?? getActiveRegionalProfile();
-  return formatCurrencyAmount(amount == null ? 0 : amount, profile, {
+  const isMissing =
+    amount == null ||
+    amount === '' ||
+    (typeof amount !== 'number' && typeof amount !== 'string') ||
+    !Number.isFinite(Number(amount));
+
+  if (isMissing) {
+    if (options?.fallback !== undefined) return options.fallback;
+    return formatCurrencyAmount(0, profile, {
+      minimumFractionDigits: options?.minimumFractionDigits,
+      maximumFractionDigits: options?.maximumFractionDigits,
+    });
+  }
+
+  return formatCurrencyAmount(Number(amount), profile, {
     minimumFractionDigits: options?.minimumFractionDigits,
     maximumFractionDigits: options?.maximumFractionDigits,
   });
+}
+
+const DEFAULT_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+};
+
+export interface FormatDateOptions {
+  fallback?: string;
+  invalidFallback?: string | 'raw';
+  localeOptions?: Intl.DateTimeFormatOptions | null;
+  localMidnight?: boolean;
+  profile?: Partial<IRegionalProfile> | null;
+}
+
+export function formatDate(
+  value: Date | string | null | undefined,
+  options?: FormatDateOptions,
+): string {
+  const fallback = options?.fallback ?? '—';
+  if (value == null || value === '') return fallback;
+
+  const invalidResult =
+    options?.invalidFallback === 'raw' ? String(value) : (options?.invalidFallback ?? fallback);
+
+  try {
+    const parsed =
+      value instanceof Date
+        ? value
+        : new Date(options?.localMidnight ? `${value.slice(0, 10)}T00:00:00` : value);
+
+    if (Number.isNaN(parsed.getTime())) return invalidResult;
+
+    const locale = (options?.profile?.locale ? options.profile : getActiveRegionalProfile()).locale;
+
+    if (options?.localeOptions === null) {
+      return parsed.toLocaleDateString(locale);
+    }
+
+    return parsed.toLocaleDateString(locale, options?.localeOptions ?? DEFAULT_DATE_OPTIONS);
+  } catch {
+    return invalidResult;
+  }
+}
+
+const DEFAULT_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+};
+
+export interface FormatDateTimeOptions {
+  fallback?: string;
+  invalidFallback?: string | 'raw';
+  localeOptions?: Intl.DateTimeFormatOptions | null;
+  profile?: Partial<IRegionalProfile> | null;
+}
+
+export function formatDateTime(
+  value: Date | string | null | undefined,
+  options?: FormatDateTimeOptions,
+): string {
+  const fallback = options?.fallback ?? '—';
+  if (value == null || value === '') return fallback;
+
+  const invalidResult =
+    options?.invalidFallback === 'raw' ? String(value) : (options?.invalidFallback ?? fallback);
+
+  try {
+    const parsed = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(parsed.getTime())) return invalidResult;
+
+    const locale = (options?.profile?.locale ? options.profile : getActiveRegionalProfile()).locale;
+
+    if (options?.localeOptions === null) {
+      return parsed.toLocaleString(locale);
+    }
+
+    return parsed.toLocaleString(locale, options?.localeOptions ?? DEFAULT_DATE_TIME_OPTIONS);
+  } catch {
+    return invalidResult;
+  }
 }
 
 export function formatNumber(

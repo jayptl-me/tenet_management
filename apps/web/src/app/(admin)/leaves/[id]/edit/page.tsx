@@ -1,6 +1,5 @@
 'use client';
 
-import { getActiveRegionalProfile } from '@/lib/regional';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useRouter } from 'next/navigation';
@@ -19,6 +18,7 @@ import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { Textarea } from '@/components/ui/Textarea';
 import { useApiQuery } from '@/hooks/useApiQuery';
 
+import { formatDate } from '@/lib/format';
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /leaves/:id apps/api/src/routes/leaves.ts:450-494
@@ -59,17 +59,6 @@ function inclusiveDays(from: string, to: string): number {
   const end = new Date(`${to}T00:00:00.000Z`);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return 0;
   return Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
-}
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleDateString(getActiveRegionalProfile().locale, {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
 }
 
 // ── The decision screen ───────────────────────────────────────────────────────
@@ -128,7 +117,7 @@ function LeaveReview({ leave }: { leave: LeaveDetail }) {
   return (
     <FormPage
       title="Decide on this leave"
-      description={`${tenant?.user?.name ?? 'Unknown resident'} · ${formatDate(from)} to ${formatDate(to)} · ${days} day${days === 1 ? '' : 's'}`}
+      description={`${tenant?.user?.name ?? 'Unknown resident'} · ${formatDate(from, { fallback: '-' })} to ${formatDate(to, { fallback: '-' })} · ${days} day${days === 1 ? '' : 's'}`}
       backHref={`/leaves/${leave._id}`}
       error={actionError}
       maxWidth="form"
@@ -183,8 +172,8 @@ function LeaveReview({ leave }: { leave: LeaveDetail }) {
             description="The window, the reason and what the request would write"
           >
             <DetailList>
-              <DetailRow label="From" value={formatDate(from)} />
-              <DetailRow label="To" value={formatDate(to)} />
+              <DetailRow label="From" value={formatDate(from, { fallback: '-' })} />
+              <DetailRow label="To" value={formatDate(to, { fallback: '-' })} />
               <DetailRow label="Days" value={`${days} day${days === 1 ? '' : 's'}`} />
               <DetailRow
                 label="Status"
@@ -199,7 +188,7 @@ function LeaveReview({ leave }: { leave: LeaveDetail }) {
                 <DetailRow
                   label="Decided by"
                   value={`${leave.approvedByName}${
-                    leave.approvedAt ? ` on ${formatDate(leave.approvedAt)}` : ''
+                    leave.approvedAt ? ` on ${formatDate(leave.approvedAt, { fallback: '-' })}` : ''
                   }`}
                 />
               )}
@@ -330,8 +319,9 @@ function LeaveReview({ leave }: { leave: LeaveDetail }) {
               <p className="text-sm leading-relaxed text-(--color-text-secondary)">
                 This request was {status.replace(/_/g, ' ')}
                 {leave.approvedByName ? ` by ${leave.approvedByName}` : ''}
-                {leave.approvedAt ? ` on ${formatDate(leave.approvedAt)}` : ''}. The office refuses
-                to move it again: only a pending request can be approved, rejected or cancelled.
+                {leave.approvedAt ? ` on ${formatDate(leave.approvedAt, { fallback: '-' })}` : ''}.
+                The office refuses to move it again: only a pending request can be approved,
+                rejected or cancelled.
               </p>
             </FormSection>
           )}

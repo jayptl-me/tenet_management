@@ -37,6 +37,7 @@ import { StatusStepper } from '@/components/ui/StatusStepper';
 import { VisitorGatePassCard, visitorPassCode } from '@/components/ui/VisitorGatePassCard';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
 
+import { formatDateTime } from '@/lib/format';
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
 //   GET /visitors/:id        apps/api/src/routes/visitors.ts:254-302
@@ -86,18 +87,6 @@ interface GateWriteResult {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
-
-function formatDateTime(dateStr: string | null | undefined): string {
-  if (!dateStr) return '—';
-  const parsed = new Date(dateStr);
-  if (Number.isNaN(parsed.getTime())) return '—';
-  return parsed.toLocaleString(getActiveRegionalProfile().locale, {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 function formatDuration(ms: number): string {
   if (ms < 0) ms = 0;
@@ -330,11 +319,11 @@ export default function VisitorDetailPage() {
       const server = res.data ?? {};
       if (action === 'arrive') {
         setWriteResult(
-          `${visitor.name} is on site. Arrival was stamped at ${formatDateTime(server.actualArrival ?? visitor.actualArrival)}, and the resident who registered the pass was told. The visitor stays on site until departure is stamped.`,
+          `${visitor.name} is on site. Arrival was stamped at ${formatDateTime(server.actualArrival ?? visitor.actualArrival, { localeOptions: { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' } })}, and the resident who registered the pass was told. The visitor stays on site until departure is stamped.`,
         );
       } else if (action === 'depart') {
         setWriteResult(
-          `${visitor.name} has left. Departure was stamped at ${formatDateTime(server.actualDeparture ?? visitor.actualDeparture)}, and the resident who registered the pass was told.`,
+          `${visitor.name} has left. Departure was stamped at ${formatDateTime(server.actualDeparture ?? visitor.actualDeparture, { localeOptions: { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' } })}, and the resident who registered the pass was told.`,
         );
       } else if (action === 'cancel') {
         setWriteResult(
@@ -530,17 +519,64 @@ export default function VisitorDetailPage() {
                   <DetailRow label="Pass code" value={`#${visitorPassCode(visitor._id)}`} />
                   <DetailRow
                     label="Expected arrival"
-                    value={formatDateTime(visitor.expectedArrival)}
+                    value={formatDateTime(visitor.expectedArrival, {
+                      localeOptions: {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      },
+                    })}
                   />
-                  <DetailRow label="Checked in" value={formatDateTime(visitor.actualArrival)} />
-                  <DetailRow label="Checked out" value={formatDateTime(visitor.actualDeparture)} />
+                  <DetailRow
+                    label="Checked in"
+                    value={formatDateTime(visitor.actualArrival, {
+                      localeOptions: {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      },
+                    })}
+                  />
+                  <DetailRow
+                    label="Checked out"
+                    value={formatDateTime(visitor.actualDeparture, {
+                      localeOptions: {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      },
+                    })}
+                  />
                   <DetailRow
                     label="Time on premises"
                     value={durationMs == null ? '—' : formatDuration(durationMs)}
                   />
-                  <DetailRow label="Registered" value={formatDateTime(visitor.createdAt)} />
+                  <DetailRow
+                    label="Registered"
+                    value={formatDateTime(visitor.createdAt, {
+                      localeOptions: {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      },
+                    })}
+                  />
                   {visitor.updatedAt && (
-                    <DetailRow label="Last updated" value={formatDateTime(visitor.updatedAt)} />
+                    <DetailRow
+                      label="Last updated"
+                      value={formatDateTime(visitor.updatedAt, {
+                        localeOptions: {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        },
+                      })}
+                    />
                   )}
                   {visitor.approvedBy && (
                     <DetailRow
@@ -607,7 +643,7 @@ export default function VisitorDetailPage() {
                       ? 'Arrival stamp missing'
                       : '—'
                     : status === 'arrived'
-                      ? `since ${formatDateTime(visitor?.actualArrival)}`
+                      ? `since ${formatDateTime(visitor?.actualArrival, { localeOptions: { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' } })}`
                       : formatDuration(durationMs)}
                 </p>
               </div>
@@ -705,7 +741,14 @@ export default function VisitorDetailPage() {
                   value={
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="h-3.5 w-3.5 text-(--color-text-muted)" />
-                      {formatDateTime(visitor.expectedArrival)}
+                      {formatDateTime(visitor.expectedArrival, {
+                        localeOptions: {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        },
+                      })}
                     </span>
                   }
                 />
@@ -714,7 +757,14 @@ export default function VisitorDetailPage() {
                   value={
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3.5 w-3.5 text-(--color-text-muted)" />
-                      {formatDateTime(visitor.actualArrival)}
+                      {formatDateTime(visitor.actualArrival, {
+                        localeOptions: {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        },
+                      })}
                     </span>
                   }
                 />
@@ -723,7 +773,14 @@ export default function VisitorDetailPage() {
                   value={
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3.5 w-3.5 text-(--color-text-muted)" />
-                      {formatDateTime(visitor.actualDeparture)}
+                      {formatDateTime(visitor.actualDeparture, {
+                        localeOptions: {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        },
+                      })}
                     </span>
                   }
                 />
