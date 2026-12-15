@@ -5,6 +5,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Hono } from 'hono';
 import mongoose from 'mongoose';
+import pino from 'pino';
+import { Writable } from 'node:stream';
 import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
 import { User } from '../models/user.js';
@@ -12,10 +14,12 @@ import { Tenant } from '../models/tenant.js';
 import { Guardian } from '../models/guardian.js';
 import { Notification } from '../models/notification.js';
 import { AuditLog } from '../models/auditLog.js';
+import { env } from '../lib/env.js';
 import { signAccessToken, signStatementToken } from '../lib/jwt.js';
-import { logger } from '../lib/logger.js';
+import { logger, LOGGER_REDACT_PATHS } from '../lib/logger.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
 import tenantRoutes from '../routes/tenants.js';
+import * as emailService from '../services/email.service.js';
 import * as notificationService from '../services/notification.service.js';
 
 type AnyDoc = Record<string, unknown>;
@@ -268,6 +272,7 @@ describe('Tenant lifecycle alerts, rent audit logs, and signed statement links',
   it('POST /:id/checkout deactivates accounts, notifies resident + guardians, and emails a working 30-day signed statement link', async () => {
     const f = await seedFixture();
     const infoSpy = vi.spyOn(logger, 'info');
+    const emailSpy = vi.spyOn(emailService, 'sendCheckoutStatementEmail');
 
     const checkoutRes = await reqJson('POST', `/api/v1/tenants/${String(f.tenant._id)}/checkout`, {
       token: f.adminToken,
@@ -294,18 +299,14 @@ describe('Tenant lifecycle alerts, rent audit logs, and signed statement links',
     expect(recipients).toContain(String(f.residentUser._id));
     expect(recipients).toContain(String(f.guardianUser._id));
 
-    // Fallback logger recorded the generated signed statement URL when Resend is unconfigured
-    const loggedStatementCall = infoSpy.mock.calls.find(
-      (call) =>
-        typeof call[0] === 'object' &&
-        call[0] !== null &&
-        'statementUrl' in (call[0] as Record<string, unknown>),
-    );
-    expect(loggedStatementCall).toBeDefined();
-    const statementUrl = String(
-      ((loggedStatementCall?.[0] ?? {}) as Record<string, unknown>).statementUrl,
-    );
+    // Checkout dispatched email with a signed statement URL, without logging the token
+    expect(emailSpy).toHaveBeenCalled();
+    const statementUrl = emailSpy.mock.calls[0]?.[0]?.statementUrl ?? '';
     expect(statementUrl).toContain('/api/v1/tenants/statement.pdf?token=');
+
+    const serializedInfoLogs = JSON.stringify(infoSpy.mock.calls);
+    expect(serializedInfoLogs).not.toContain('?token=');
+    expect(serializedInfoLogs).not.toContain(statementUrl);
 
     // Opening the signed statement link works WITHOUT Bearer auth and returns a PDF
     const parsed = new URL(statementUrl);
@@ -482,5 +483,86 @@ describe('Tenant lifecycle alerts, rent audit logs, and signed statement links',
     expect(reinstateRes.status).toBe(200);
     const afterReinstate = await Tenant.findById(f.tenant._id).lean();
     expect(afterReinstate?.isActive).toBe(true);
+  });
+
+  it('omits signed statement tokens from production fallback logs and handles malformed URLs safely', async () => {
+    const infoSpy = vi.spyOn(logger, 'info');
+    const debugSpy = vi.spyOn(logger, 'debug');
+    const prevNodeEnv = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+
+    const checkoutToken = 'CANARY_CHECKOUT_STATEMENT_TOKEN_532';
+    const reissueToken = 'CANARY_REISSUE_STATEMENT_TOKEN_532';
+    const malformedToken = 'CANARY_MALFORMED_STATEMENT_TOKEN_532';
+
+    try {
+      const checkoutUrl = `https://api.example.test/api/v1/tenants/statement.pdf?token=${checkoutToken}`;
+      const reissueUrl = `https://api.example.test/api/v1/tenants/statement.pdf?token=${reissueToken}`;
+      const malformedUrl = `not-a-valid-url?token=${malformedToken}`;
+
+      const r1 = await emailService.sendCheckoutStatementEmail({
+        email: 'resident@example.test',
+        recipientName: 'Test Resident',
+        residentName: 'Test Resident',
+        statementUrl: checkoutUrl,
+      });
+      const r2 = await emailService.sendStatementLinkEmail({
+        email: 'resident@example.test',
+        recipientName: 'Test Resident',
+        residentName: 'Test Resident',
+        statementUrl: reissueUrl,
+      });
+      const r3 = await emailService.sendStatementLinkEmail({
+        email: 'resident@example.test',
+        recipientName: 'Test Resident',
+        residentName: 'Test Resident',
+        statementUrl: malformedUrl,
+      });
+
+      expect(r1).toEqual({ sent: false, statementUrl: checkoutUrl });
+      expect(r2).toEqual({ sent: false, statementUrl: reissueUrl });
+      expect(r3).toEqual({ sent: false, statementUrl: malformedUrl });
+
+      const infoPayload = JSON.stringify(infoSpy.mock.calls);
+      expect(infoPayload).not.toContain('?token=');
+      expect(infoPayload).not.toContain(checkoutToken);
+      expect(infoPayload).not.toContain(reissueToken);
+      expect(infoPayload).not.toContain(malformedToken);
+      expect(infoPayload).not.toContain('not-a-valid-url');
+      expect(infoPayload).toContain('https://api.example.test/api/v1/tenants/statement.pdf');
+      expect(debugSpy).not.toHaveBeenCalled();
+    } finally {
+      env.NODE_ENV = prevNodeEnv;
+    }
+  });
+
+  it('redacts statementUrl and resetUrl fields in Pino output as defense in depth', () => {
+    const chunks: string[] = [];
+    const sink = new Writable({
+      write(chunk, _encoding, callback) {
+        chunks.push(String(chunk));
+        callback();
+      },
+    });
+    const testLogger = pino({ level: 'info', redact: LOGGER_REDACT_PATHS }, sink);
+
+    testLogger.info(
+      {
+        statementUrl: 'https://api.example.test/statement.pdf?token=TOP_LEVEL_STMT_TOKEN',
+        resetUrl: 'https://app.example.test/reset-password?token=TOP_LEVEL_RESET_TOKEN',
+        nested: {
+          statementUrl: 'https://api.example.test/statement.pdf?token=NESTED_STMT_TOKEN',
+          resetUrl: 'https://app.example.test/reset-password?token=NESTED_RESET_TOKEN',
+        },
+      },
+      'defense-in-depth check',
+    );
+
+    const output = chunks.join('');
+    expect(output).not.toContain('TOP_LEVEL_STMT_TOKEN');
+    expect(output).not.toContain('TOP_LEVEL_RESET_TOKEN');
+    expect(output).not.toContain('NESTED_STMT_TOKEN');
+    expect(output).not.toContain('NESTED_RESET_TOKEN');
+    expect(output).toContain('[Redacted]');
   });
 });
