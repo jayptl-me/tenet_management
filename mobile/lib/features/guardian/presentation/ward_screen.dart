@@ -122,6 +122,8 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
     final dues = _ward?['duesSummary'] as Map?;
     final unknownBalanceInvoices =
         (dues?['unknownBalanceInvoices'] as num?)?.toInt() ?? 0;
+    // U3: duesSummary null means the resident shares no dues (hidden).
+    final duesHidden = dues == null;
     final totalDue = (dues?['totalDue'] as num?) ?? 0;
     final unpaidCount = (dues?['unpaidCount'] as num?) ?? 0;
     final electricityDues = (dues?['electricityDues'] as num?) ?? 0;
@@ -322,54 +324,65 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                                   ),
                                 ),
                                 StatusChip(
-                                  label: unknownBalanceInvoices > 0
-                                      ? 'Balance unavailable'
-                                      : isClear
-                                          ? 'Paid'
-                                          : 'Pending',
+                                  label: duesHidden
+                                      ? 'Not shared'
+                                      : unknownBalanceInvoices > 0
+                                          ? 'Balance unavailable'
+                                          : isClear
+                                              ? 'Paid'
+                                              : 'Pending',
                                 ),
                               ],
                             ),
                             const SizedBox(height: 10),
                             _row(
                               'Outstanding balance',
-                              duesTotalText(
-                                isClear ? 0 : totalDue,
-                                unknownBalanceInvoices,
+                              duesHidden
+                                  ? 'Not shared'
+                                  : duesTotalText(
+                                      isClear ? 0 : totalDue,
+                                      unknownBalanceInvoices,
+                                    ),
+                            ),
+                            if (!duesHidden)
+                              _row(
+                                'Open invoices',
+                                '$unpaidCount invoice${unpaidCount == 1 ? '' : 's'}',
                               ),
-                            ),
-                            _row(
-                              'Open invoices',
-                              '$unpaidCount invoice${unpaidCount == 1 ? '' : 's'}',
-                            ),
-                            if (electricityDues > 0)
+                            if (!duesHidden && electricityDues > 0)
                               _row(
                                 'Electricity dues',
                                 formatMoney(electricityDues),
                               ),
-                            if (pendingPayments > 0)
+                            if (!duesHidden && pendingPayments > 0)
                               _row(
                                 'Pending payments',
                                 '$pendingPayments payment${pendingPayments == 1 ? '' : 's'}',
                               ),
-                            if (dues?['latestMonth'] != null)
+                            if (!duesHidden && dues['latestMonth'] != null)
                               _row(
                                 'Oldest open cycle',
-                                'since ${formatMonthLabel(dues!['latestMonth'])}',
+                                'since ${formatMonthLabel(dues['latestMonth'])}',
                               ),
-                            if (!isClear || unknownBalanceInvoices > 0) ...[
+                            if (!duesHidden &&
+                                (!isClear || unknownBalanceInvoices > 0)) ...[
                               const SizedBox(height: 12),
                               Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.warningBannerColors(context).bg,
+                                  color:
+                                      AppTheme.warningBannerColors(context).bg,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Row(
                                   children: [
-                                    Icon(Icons.info_outline,
-                                        size: 18,
-                                        color: AppTheme.warningBannerColors(context).text),
+                                    Icon(
+                                      Icons.info_outline,
+                                      size: 18,
+                                      color:
+                                          AppTheme.warningBannerColors(context)
+                                              .text,
+                                    ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
@@ -380,7 +393,9 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                                             : 'Dues can be settled by the resident via UPI QR or at the PG reception.',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          color: AppTheme.warningBannerColors(context).text,
+                                          color: AppTheme.warningBannerColors(
+                                                  context)
+                                              .text,
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),

@@ -1,103 +1,90 @@
 import { randomUUID } from 'node:crypto';
+import { RefreshToken } from '../models/refreshToken.js';
 
-interface TokenEntry {
-  jti: string;
-  userId: string;
-  createdAt: Date;
-  expiresAt: Date;
-}
+const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-const tokensByJti = new Map<string, TokenEntry>();
-const tokensByUser = new Map<string, Set<string>>();
-
-const CLEANUP_INTERVAL = 5 * 60 * 1000;
-
-function addToken(userId: string, jti: string): void {
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-
-  tokensByJti.set(jti, { jti, userId, createdAt: now, expiresAt });
-
-  const userTokens = tokensByUser.get(userId);
-  if (userTokens) {
-    userTokens.add(jti);
-  } else {
-    tokensByUser.set(userId, new Set([jti]));
-  }
-}
-
-function removeToken(jti: string): boolean {
-  const entry = tokensByJti.get(jti);
-  if (!entry) return false;
-  tokensByJti.delete(jti);
-  const userTokens = tokensByUser.get(entry.userId);
-  if (userTokens) {
-    userTokens.delete(jti);
-    if (userTokens.size === 0) tokensByUser.delete(entry.userId);
-  }
-  return true;
-}
-
-function isValidJti(userId: string, jti: string): boolean {
-  const entry = tokensByJti.get(jti);
-  if (!entry) return false;
-  if (entry.userId !== userId) return false;
-  if (entry.expiresAt < new Date()) {
-    removeToken(jti);
-    return false;
-  }
-  return true;
-}
-
-export function createRefreshToken(userId: string): string {
+export async function createRefreshToken(userId: string): Promise<string> {
   const jti = randomUUID();
-  addToken(userId, jti);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_MS);
+
+  await RefreshToken.create({
+    jti,
+    userId,
+    createdAt: now,
+    expiresAt,
+    revokedAt: null,
+  });
+
   return jti;
 }
 
-export function rotateRefreshToken(
+export async function rotateRefreshToken(
   userId: string,
   oldJti: string,
-): { newJti: string } | { error: 'REUSE_DETECTED' } {
-  if (!isValidJti(userId, oldJti)) {
+): Promise<{ newJti: string } | { error: 'REUSE_DETECTED' }> {
+  const now = new Date();
+  // Atomically consume the single-use token only if it belongs to this user and is unrevoked.
+  // Concurrent calls across replicas race on the same document and at most one transitions revokedAt.
+  const consumed = await RefreshToken.findOneAndUpdate(
+    { jti: oldJti, userId, revokedAt: null },
+    { $set: { revokedAt: now, expiresAt: now } },
+    { returnDocument: 'before' },
+  ).lean();
+
+  if (!consumed) {
     return { error: 'REUSE_DETECTED' };
   }
-  removeToken(oldJti);
+
+  if (consumed.expiresAt < now) {
+    return { error: 'REUSE_DETECTED' };
+  }
+
   const newJti = randomUUID();
-  addToken(userId, newJti);
+  const expiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_MS);
+  await RefreshToken.create({
+    jti: newJti,
+    userId,
+    createdAt: now,
+    expiresAt,
+    revokedAt: null,
+  });
+
   return { newJti };
 }
 
-export function revokeAllUserTokens(userId: string): number {
-  const userTokens = tokensByUser.get(userId);
-  if (!userTokens) return 0;
-  let count = 0;
-  for (const jti of userTokens) {
-    tokensByJti.delete(jti);
-    count++;
-  }
-  tokensByUser.delete(userId);
-  return count;
+export async function revokeAllUserTokens(userId: string): Promise<number> {
+  const now = new Date();
+  const result = await RefreshToken.updateMany(
+    { userId, revokedAt: null },
+    { $set: { revokedAt: now, expiresAt: now } },
+  );
+  return result.modifiedCount ?? 0;
 }
 
-export function verifyAndConsumeRefreshToken(userId: string, jti: string): boolean {
-  if (!isValidJti(userId, jti)) return false;
-  removeToken(jti);
+export async function verifyAndConsumeRefreshToken(userId: string, jti: string): Promise<boolean> {
+  const now = new Date();
+  const consumed = await RefreshToken.findOneAndUpdate(
+    { jti, userId, revokedAt: null },
+    { $set: { revokedAt: now, expiresAt: now } },
+    { returnDocument: 'before' },
+  ).lean();
+
+  if (!consumed) return false;
+  if (consumed.expiresAt < now) return false;
   return true;
 }
 
-export function getTokenStoreStats(): { totalTokens: number; totalUsers: number } {
+export async function getTokenStoreStats(): Promise<{ totalTokens: number; totalUsers: number }> {
+  const now = new Date();
+  const filter = { revokedAt: null, expiresAt: { $gt: now } };
+  const [totalTokens, distinctUsers] = await Promise.all([
+    RefreshToken.countDocuments(filter),
+    RefreshToken.distinct('userId', filter),
+  ]);
+
   return {
-    totalTokens: tokensByJti.size,
-    totalUsers: tokensByUser.size,
+    totalTokens,
+    totalUsers: distinctUsers.length,
   };
 }
-
-setInterval(() => {
-  const now = new Date();
-  for (const [jti, entry] of tokensByJti) {
-    if (entry.expiresAt < now) {
-      removeToken(jti);
-    }
-  }
-}, CLEANUP_INTERVAL).unref();

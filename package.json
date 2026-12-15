@@ -26,6 +26,7 @@
     "mobile:setup": "cd mobile && flutter pub get",
     "check:archive-actions": "bun scripts/audit/check-archive-actions.ts",
     "check:theme-tokens": "node scripts/audit/check-theme-tokens.mjs",
+    "check:regex-escape": "bun scripts/audit/check-regex-escape.ts",
     "check:verify-parity": "bun scripts/audit/check-verify-parity.ts",
     "audit:visual": "node scripts/audit/cli.mjs",
     "verify": "bun scripts/verify.ts",

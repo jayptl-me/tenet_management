@@ -140,7 +140,9 @@ export async function generateSingleInvoice(params: SingleInvoiceData): Promise<
 
   const moveIn = tenant.moveInDate ? new Date(tenant.moveInDate as string | Date) : null;
   if (moveIn && !Number.isNaN(moveIn.getTime())) {
-    const moveInMonth = `${moveIn.getFullYear()}-${String(moveIn.getMonth() + 1).padStart(2, '0')}`;
+    // F1-27: business-TZ month (stored instants are UTC; host-local getters
+    // misread month boundaries on UTC/US hosts).
+    const moveInMonth = monthStringInTZ(moveIn);
     if (month < moveInMonth) {
       throw new Error(
         `Invoice month ${month} is before the resident moved in (${moveInMonth}). Choose a billing month inside the stay.`,

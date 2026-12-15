@@ -15,7 +15,8 @@ void main() {
 
   setUp(() {
     mockStorage = MockTokenStorage();
-    when(() => mockStorage.readAccessToken()).thenAnswer((_) async => 'valid_guardian_token');
+    when(() => mockStorage.readAccessToken())
+        .thenAnswer((_) async => 'valid_guardian_token');
     apiClient = ApiClient(storage: mockStorage);
     dioAdapter = DioAdapter(dio: apiClient.dio);
     repository = GuardianRepository(apiClient);
@@ -79,7 +80,8 @@ void main() {
             {
               'id': 'notice-1',
               'title': 'PG Annual General Meeting',
-              'content': 'Parents & guardians are invited to the meeting on Saturday',
+              'content':
+                  'Parents & guardians are invited to the meeting on Saturday',
               'priority': 'normal',
             }
           ],
@@ -148,6 +150,22 @@ void main() {
       expect(result.rows.first['reason'], 'Family event');
       expect(result.sharingLevel, 'full');
       expect(result.message, isNull);
+    });
+
+    test('wardAttendanceMeta surfaces meta.sharingLevel beside rows (U3)',
+        () async {
+      dioAdapter.onGet(
+        '/guardians/me/ward/attendance',
+        (server) => server.reply(200, {
+          'success': true,
+          'data': [],
+          'meta': {'sharingLevel': 'hidden'},
+        }),
+      );
+
+      final result = await repository.wardAttendanceMeta();
+      expect(result.rows, isEmpty);
+      expect(result.sharingLevel, 'hidden');
     });
   });
 }
