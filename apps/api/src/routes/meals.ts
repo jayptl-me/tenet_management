@@ -4,14 +4,8 @@ import { z } from 'zod';
 import type { PipelineStage } from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import {
-  notFound,
-  badRequest,
-  parseId,
-  parsePagination,
-  safeFilter,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
+import { parseId, parsePagination, safeFilter, buildSearchRegex } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
 import { User } from '../models/user.js';
@@ -173,11 +167,11 @@ meals.post('/', authGuard, adminOnly, zValidator('json', adminCreateFeedbackSche
 
   const todayStr = todayInTZ();
   if (body.date > todayStr) {
-    return badRequest(c, 'Cannot submit feedback for a future date', 'FUTURE_DATE_INVALID');
+    throw new ValidationError('Cannot submit feedback for a future date');
   }
 
   const tenant = await Tenant.findById(body.tenantId).lean();
-  if (!tenant) return notFound(c, 'Tenant profile');
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
 
   const filter = {
     tenantId: body.tenantId,
@@ -228,14 +222,14 @@ meals.post(
 
     const todayStr = todayInTZ();
     if (body.date > todayStr) {
-      return badRequest(c, 'Cannot submit feedback for a future date', 'FUTURE_DATE_INVALID');
+      throw new ValidationError('Cannot submit feedback for a future date');
     }
 
     const userId = c.get('user').sub;
 
     const tenant = await Tenant.findOne(safeFilter({ userId })).lean();
     if (!tenant) {
-      return notFound(c, 'Tenant profile');
+      throw new ResourceNotFoundError('Tenant profile');
     }
 
     const filter = {
@@ -317,7 +311,7 @@ meals.get('/feedback/my', authGuard, tenantOnly, async (c) => {
 
   const tenant = await Tenant.findOne(safeFilter({ userId })).lean();
   if (!tenant) {
-    return notFound(c, 'Tenant profile');
+    throw new ResourceNotFoundError('Tenant profile');
   }
 
   const page = Math.max(1, Number(c.req.query('page') ?? 1));
@@ -360,7 +354,7 @@ export async function buildMealFeedbackFilter(c: Context): Promise<{
   const mealType = c.req.query('mealType');
   if (mealType) {
     if (!['breakfast', 'lunch', 'dinner'].includes(mealType)) {
-      badRequest(c, 'Invalid mealType filter', 'INVALID_MEAL_TYPE');
+      throw new ValidationError('Invalid mealType filter');
     }
     filter.mealType = mealType;
   }
@@ -368,7 +362,7 @@ export async function buildMealFeedbackFilter(c: Context): Promise<{
   const status = c.req.query('status');
   if (status) {
     if (!['submitted', 'acknowledged', 'actioned'].includes(status)) {
-      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      throw new ValidationError('Invalid status filter');
     }
     filter.status = status;
   }
@@ -449,7 +443,7 @@ meals.get('/feedback', authGuard, adminOnly, async (c) => {
 // ── GET /meals/:id ──────────────────────────────────────
 meals.get('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid meal feedback ID');
+  if (!id) throw new ValidationError('Invalid meal feedback ID');
 
   const feedback = await MealFeedback.findById(id)
     .populate({
@@ -465,7 +459,7 @@ meals.get('/:id', authGuard, adminOnly, async (c) => {
     })
     .lean();
 
-  if (!feedback) return notFound(c, 'Meal feedback');
+  if (!feedback) throw new ResourceNotFoundError('Meal feedback');
 
   return c.json({
     success: true,
@@ -492,7 +486,7 @@ meals.put(
   ),
   async (c) => {
     const id = parseId(c.req.param('id'));
-    if (!id) return badRequest(c, 'Invalid meal feedback ID');
+    if (!id) throw new ValidationError('Invalid meal feedback ID');
     const body = c.req.valid('json');
     try {
       // The feedback before the edit: only a status that actually moved is a
@@ -503,13 +497,13 @@ meals.put(
         date?: string;
         mealType?: string;
       } | null;
-      if (!previous) return notFound(c, 'Meal feedback');
+      if (!previous) throw new ResourceNotFoundError('Meal feedback');
 
       const feedback = await MealFeedback.findByIdAndUpdate(id, body, {
         returnDocument: 'after',
         runValidators: true,
       }).lean();
-      if (!feedback) return notFound(c, 'Meal feedback');
+      if (!feedback) throw new ResourceNotFoundError('Meal feedback');
 
       const adminUserId = (c.get('user') as { sub?: string })?.sub ?? 'system';
       await writeAuditLog({
@@ -561,9 +555,9 @@ meals.put(
 // ── DELETE /meals/:id ───────────────────────────────────
 meals.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid meal feedback ID');
+  if (!id) throw new ValidationError('Invalid meal feedback ID');
   const feedback = await MealFeedback.findById(id);
-  if (!feedback) return notFound(c, 'Meal feedback');
+  if (!feedback) throw new ResourceNotFoundError('Meal feedback');
 
   const adminUserId = (c.get('user') as { sub?: string })?.sub ?? 'system';
   await archiveOrDelete(feedback, {

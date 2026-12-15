@@ -11,15 +11,8 @@ import { AttendanceRecord } from '../models/attendanceRecord.js';
 import { LeaveApplication } from '../models/leaveApplication.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import {
-  parsePagination,
-  parseId,
-  notFound,
-  badRequest,
-  safeFilter,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
-import { AppError } from '../lib/errors.js';
+import { parsePagination, parseId, safeFilter, buildSearchRegex } from '../lib/routeUtils.js';
+import { AppError, ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
@@ -271,7 +264,7 @@ export function buildGuardianFilter(c: Context): {
   }
   if (tenantIdQ) {
     const tid = parseId(tenantIdQ);
-    if (!tid) badRequest(c, 'Invalid tenantId');
+    if (!tid) throw new ValidationError('Invalid tenantId');
     filter.tenantId = tid;
   }
 
@@ -373,7 +366,7 @@ guardians.get('/me/ward', authGuard, async (c) => {
     })
     .lean();
 
-  if (!guardian) return notFound(c, 'Guardian record');
+  if (!guardian) throw new ResourceNotFoundError('Guardian record');
 
   const tenantRecord = guardian.tenantId as unknown as Record<string, unknown> | null;
   const tenantId = tenantRecord?._id ? String(tenantRecord._id) : null;
@@ -472,7 +465,7 @@ guardians.get('/me/ward/attendance', authGuard, requireFeature('attendanceEnable
   const guardian = await Guardian.findOne(
     safeFilter({ userId: authUser.sub, isActive: true }),
   ).lean();
-  if (!guardian) return notFound(c, 'Guardian record');
+  if (!guardian) throw new ResourceNotFoundError('Guardian record');
 
   const tenantId = (guardian as unknown as Record<string, unknown>).tenantId?.toString();
 
@@ -505,10 +498,10 @@ guardians.get('/me/ward/attendance', authGuard, requireFeature('attendanceEnable
   const toDate = c.req.query('toDate');
   const ymd = /^\d{4}-\d{2}-\d{2}$/;
   if (fromDate !== undefined && !ymd.test(fromDate)) {
-    return badRequest(c, 'fromDate must be YYYY-MM-DD');
+    throw new ValidationError('fromDate must be YYYY-MM-DD');
   }
   if (toDate !== undefined && !ymd.test(toDate)) {
-    return badRequest(c, 'toDate must be YYYY-MM-DD');
+    throw new ValidationError('toDate must be YYYY-MM-DD');
   }
 
   const filterBase: Record<string, unknown> = { tenantId };
@@ -574,11 +567,11 @@ guardians.get('/me/ward/leaves', authGuard, async (c) => {
   const guardian = await Guardian.findOne(
     safeFilter({ userId: authUser.sub, isActive: true }),
   ).lean();
-  if (!guardian) return notFound(c, 'Guardian record');
+  if (!guardian) throw new ResourceNotFoundError('Guardian record');
 
   const tenantId = (guardian as unknown as Record<string, unknown>).tenantId?.toString();
   const tenant = await Tenant.findById(tenantId).select('verificationProfile privacy').lean();
-  if (!tenant) return notFound(c, 'Ward tenant');
+  if (!tenant) throw new ResourceNotFoundError('Ward tenant');
 
   const tenantRecord = tenant as unknown as Record<string, unknown>;
   const sharingLevel = guardianLeaveLevel(tenantRecord);
@@ -633,7 +626,7 @@ guardians.get('/me/ward/leaves', authGuard, async (c) => {
 // ── GET /guardians/:id — single guardian ────────────────
 guardians.get('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid guardian ID');
+  if (!id) throw new ValidationError('Invalid guardian ID');
 
   const guardian = await Guardian.findById(id)
     .populate({
@@ -650,7 +643,7 @@ guardians.get('/:id', authGuard, adminOnly, async (c) => {
     })
     .lean();
 
-  if (!guardian) return notFound(c, 'Guardian');
+  if (!guardian) throw new ResourceNotFoundError('Guardian');
 
   return c.json({
     success: true,
@@ -661,7 +654,7 @@ guardians.get('/:id', authGuard, adminOnly, async (c) => {
 // ── PUT /guardians/:id — update guardian ────────────────
 guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid guardian ID');
+  if (!id) throw new ValidationError('Invalid guardian ID');
 
   const body = c.req.valid('json');
   if (body.phone !== undefined) {
@@ -687,7 +680,7 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
     })
     .lean();
 
-  if (!guardian) return notFound(c, 'Guardian');
+  if (!guardian) throw new ResourceNotFoundError('Guardian');
 
   // Keep linked User identity + active flag in sync
   const g = guardian as unknown as { userId?: unknown };
@@ -724,11 +717,11 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
 // ── DELETE /guardians/:id — deactivate guardian and User ─
 guardians.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid guardian ID');
+  if (!id) throw new ValidationError('Invalid guardian ID');
   const authUser = c.get('user');
 
   const guardian = await Guardian.findById(id);
-  if (!guardian) return notFound(c, 'Guardian');
+  if (!guardian) throw new ResourceNotFoundError('Guardian');
 
   guardian.isActive = false;
   await guardian.save();

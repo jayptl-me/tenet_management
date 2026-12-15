@@ -6,19 +6,12 @@ import ReactPDF from '@react-pdf/renderer';
 import React from 'react';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import {
-  notFound,
-  badRequest,
-  parseId,
-  parsePagination,
-  safeFilter,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
+import { parseId, parsePagination, safeFilter, buildSearchRegex } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { requireGuardianPortal } from '../middleware/featureFlags.js';
 import { guardianDuesLevel } from '../lib/guardian-sharing.js';
 import { invoicePaymentType } from '../lib/money.js';
 import { stripPaymentInternals } from '../lib/payment-internals.js';
-
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';
@@ -188,13 +181,13 @@ export async function buildInvoiceFilter(c: Context): Promise<{
   if (month) filter.month = month;
   if (status) {
     if (!['draft', 'sent', 'paid', 'partial', 'overdue', 'cancelled'].includes(status)) {
-      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      throw new ValidationError('Invalid status filter');
     }
     filter.status = status;
   }
   if (tenantId) {
     const parsed = parseId(tenantId);
-    if (!parsed) badRequest(c, 'Invalid tenantId');
+    if (!parsed) throw new ValidationError('Invalid tenantId');
     filter.tenantId = new mongoose.Types.ObjectId(parsed!);
   }
 
@@ -306,7 +299,7 @@ invoices.get('/status-counts', authGuard, adminOnly, async (c) => {
 invoices.get('/preview-bulk', authGuard, adminOnly, async (c) => {
   const month = c.req.query('month');
   if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-    return badRequest(c, 'month query parameter must be YYYY-MM format', 'INVALID_MONTH');
+    throw new ValidationError('month query parameter must be YYYY-MM format');
   }
 
   const activeTenants = (await Tenant.find(
@@ -342,7 +335,7 @@ invoices.get('/preview-bulk', authGuard, adminOnly, async (c) => {
 invoices.get('/my', authGuard, tenantOnly, async (c) => {
   const userId = c.get('user').sub;
   const tenantRaw = await tenantFindOne(safeFilter({ userId }));
-  if (!tenantRaw) return notFound(c, 'Tenant profile');
+  if (!tenantRaw) throw new ResourceNotFoundError('Tenant profile');
 
   const tenant = tenantRaw as Record<string, unknown>;
   const data = (await (Invoice.find(safeFilter({ tenantId: tenant._id, status: { $ne: 'draft' } }))
@@ -397,7 +390,7 @@ async function invoiceAccessDenial(
       }
     }
   }
-  return notFound(c, 'Invoice');
+  throw new ResourceNotFoundError('Invoice');
 }
 
 /** Check role-based access to an invoice. Admin can access all; tenant can access own; guardian can access ward. */
@@ -578,7 +571,7 @@ invoices.post(
       return c.json({ success: true, data: invoice }, 201);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to generate invoice';
-      return badRequest(c, message, 'INVOICE_GENERATION_FAILED');
+      throw new ValidationError(message);
     }
   },
 );
@@ -586,7 +579,7 @@ invoices.post(
 // ── GET /invoices/:id ───────────────────────────────────
 invoices.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid invoice ID');
+  if (!id) throw new ValidationError('Invalid invoice ID');
 
   const invoiceRaw = await (Invoice.findById(id)
     .populate({
@@ -603,7 +596,7 @@ invoices.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
     .populate('cancelledBy', 'name')
     .lean() as unknown);
 
-  if (!invoiceRaw) return notFound(c, 'Invoice');
+  if (!invoiceRaw) throw new ResourceNotFoundError('Invoice');
 
   const invoice = invoiceRaw as Record<string, unknown>;
   const user = c.get('user');
@@ -762,13 +755,13 @@ const updateInvoiceSchema = z.strictObject({
 
 invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid invoice ID');
+  if (!id) throw new ValidationError('Invalid invoice ID');
 
   const body = c.req.valid('json');
   const adminId = c.get('user').sub;
 
   const invoice = await Invoice.findById(id);
-  if (!invoice) return notFound(c, 'Invoice');
+  if (!invoice) throw new ResourceNotFoundError('Invoice');
 
   // The amount the resident was last told about: the edit is only news when
   // the number they owe actually moved.
@@ -776,15 +769,11 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
 
   const currentStatus = invoice.status;
   if (currentStatus === 'paid') {
-    return badRequest(c, 'Paid invoices cannot be edited', 'INVOICE_LOCKED');
+    throw new ValidationError('Paid invoices cannot be edited');
   }
   if (currentStatus === 'cancelled') {
     if (body.status !== 'draft' && body.status !== 'sent') {
-      return badRequest(
-        c,
-        'Cancelled invoices can only be reopened to draft or sent',
-        'INVALID_STATUS_TRANSITION',
-      );
+      throw new ValidationError('Cancelled invoices can only be reopened to draft or sent');
     }
   } else if (
     currentStatus !== 'draft' &&
@@ -792,7 +781,7 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
     currentStatus !== 'partial' &&
     currentStatus !== 'overdue'
   ) {
-    return badRequest(c, `Cannot edit invoice with status "${currentStatus}"`, 'INVOICE_LOCKED');
+    throw new ValidationError(`Cannot edit invoice with status "${currentStatus}"`);
   }
 
   const regional = await getActiveRegionalProfile();
@@ -825,10 +814,8 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
   // another resident or month would rewrite money history, so the office must
   // void this invoice and issue the correct one instead.
   if (body.month !== undefined || body.tenantId !== undefined) {
-    return badRequest(
-      c,
+    throw new ValidationError(
       'Invoice month and resident cannot be changed. Void this invoice and issue the correct one.',
-      'INVOICE_IDENTITY_IMMUTABLE',
     );
   }
 
@@ -887,11 +874,7 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
   // still receive non-amount corrections.
   const resultingTotal = invoice.rentAmount + invoice.electricityAmount + invoice.otherCharges;
   if (resultingTotal <= 0 && previousTotal > 0) {
-    return badRequest(
-      c,
-      'An invoice must charge something before it can be issued.',
-      'INVOICE_TOTAL_NOT_POSITIVE',
-    );
+    throw new ValidationError('An invoice must charge something before it can be issued.');
   }
 
   // pre-save recomputes totalAmount
@@ -1078,7 +1061,7 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
 // ── GET /invoices/:id/pdf ───────────────────────────────
 invoices.get('/:id/pdf', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid invoice ID');
+  if (!id) throw new ValidationError('Invalid invoice ID');
 
   const invoiceRaw = await (Invoice.findById(id)
     .populate({
@@ -1095,7 +1078,7 @@ invoices.get('/:id/pdf', authGuard, requireGuardianPortal(), async (c) => {
     .populate('cancelledBy', 'name')
     .lean() as unknown);
 
-  if (!invoiceRaw) return notFound(c, 'Invoice');
+  if (!invoiceRaw) throw new ResourceNotFoundError('Invoice');
 
   const invoice = invoiceRaw as Record<string, unknown>;
   const user = c.get('user');

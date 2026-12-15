@@ -3,14 +3,8 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import {
-  notFound,
-  badRequest,
-  parseId,
-  parsePagination,
-  safeFilter,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
+import { parseId, parsePagination, safeFilter, buildSearchRegex } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { Visitor } from '../models/visitor.js';
 import { Tenant } from '../models/tenant.js';
 import mongoose from 'mongoose';
@@ -121,16 +115,16 @@ visitors.post('/', authGuard, zValidator('json', createVisitorSchema), async (c)
   if (role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub, isActive: true })).lean();
     if (!tenant) {
-      return notFound(c, 'Active tenant profile');
+      throw new ResourceNotFoundError('Active tenant profile');
     }
     // Tenants can only register visitors against their own profile
     tenantId = String(tenant._id);
   } else if (role === 'admin') {
     if (!body.tenantId) {
-      return badRequest(c, 'Tenant ID is required for admin visitor registration');
+      throw new ValidationError('Tenant ID is required for admin visitor registration');
     }
     const tenant = await Tenant.findById(body.tenantId).lean();
-    if (!tenant) return notFound(c, 'Tenant');
+    if (!tenant) throw new ResourceNotFoundError('Tenant');
     if (tenant.isActive === false) {
       return c.json(
         {
@@ -260,7 +254,7 @@ visitors.get('/my', authGuard, tenantOnly, async (c) => {
   const tenant = await Tenant.findOne(safeFilter({ userId: user.sub, isActive: true })).lean();
 
   if (!tenant) {
-    return notFound(c, 'Active tenant profile');
+    throw new ResourceNotFoundError('Active tenant profile');
   }
 
   const raw = await Visitor.find(
@@ -277,7 +271,7 @@ visitors.get('/my', authGuard, tenantOnly, async (c) => {
 // ── GET /visitors/:id ─────────────────────────────────
 visitors.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid visitor ID');
+  if (!id) throw new ValidationError('Invalid visitor ID');
 
   const visitor = await Visitor.findById(id)
     .populate({
@@ -294,7 +288,7 @@ visitors.get('/:id', authGuard, async (c) => {
     .populate('approvedBy', 'name')
     .lean();
 
-  if (!visitor) return notFound(c, 'Visitor');
+  if (!visitor) throw new ResourceNotFoundError('Visitor');
 
   // Ownership: admin any; tenant only own visitors
   const user = c.get('user');
@@ -303,10 +297,10 @@ visitors.get('/:id', authGuard, async (c) => {
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub, isActive: true })).lean();
     if (!tenant || String(tenant._id) !== String(visitor.tenantId)) {
       // G4: a neighbour's visitor answers like a missing one.
-      return notFound(c, 'Visitor');
+      throw new ResourceNotFoundError('Visitor');
     }
   } else if (role !== 'admin') {
-    return notFound(c, 'Visitor');
+    throw new ResourceNotFoundError('Visitor');
   }
 
   return c.json({
@@ -318,11 +312,11 @@ visitors.get('/:id', authGuard, async (c) => {
 // ── POST /visitors/:id/approve ──────────────────────────
 visitors.post('/:id/approve', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid visitor ID');
+  if (!id) throw new ValidationError('Invalid visitor ID');
 
   const user = c.get('user');
   const visitor = await Visitor.findById(id).lean();
-  if (!visitor) return notFound(c, 'Visitor');
+  if (!visitor) throw new ResourceNotFoundError('Visitor');
 
   // Transition state machine: only 'cancelled' visitors can be re-approved
   if (visitor.status !== 'cancelled') {
@@ -347,7 +341,7 @@ visitors.post('/:id/approve', authGuard, adminOnly, async (c) => {
     { returnDocument: 'after' },
   ).lean();
 
-  if (!updated) return notFound(c, 'Visitor');
+  if (!updated) throw new ResourceNotFoundError('Visitor');
 
   await writeAuditLog({
     userId: user.sub,
@@ -378,13 +372,13 @@ visitors.post('/:id/approve', authGuard, adminOnly, async (c) => {
 // ── POST /visitors/:id/arrive ───────────────────────────
 visitors.post('/:id/arrive', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid visitor ID');
+  if (!id) throw new ValidationError('Invalid visitor ID');
 
   const user = c.get('user');
   const role = user?.role;
 
   const visitor = await Visitor.findById(id).lean();
-  if (!visitor) return notFound(c, 'Visitor');
+  if (!visitor) throw new ResourceNotFoundError('Visitor');
 
   // Ownership: admin can act on any visitor; tenant can only act on their own
   if (role === 'tenant') {
@@ -458,13 +452,13 @@ visitors.post('/:id/arrive', authGuard, adminOnly, async (c) => {
 // ── POST /visitors/:id/depart ───────────────────────────
 visitors.post('/:id/depart', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid visitor ID');
+  if (!id) throw new ValidationError('Invalid visitor ID');
 
   const user = c.get('user');
   const role = user?.role;
 
   const visitor = await Visitor.findById(id).lean();
-  if (!visitor) return notFound(c, 'Visitor');
+  if (!visitor) throw new ResourceNotFoundError('Visitor');
 
   // Ownership: admin can act on any visitor; tenant can only act on their own
   if (role === 'tenant') {
@@ -538,22 +532,22 @@ visitors.post('/:id/depart', authGuard, adminOnly, async (c) => {
 // FSM: expected -> cancelled (only). Re-open via /approve.
 visitors.post('/:id/cancel', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid visitor ID');
+  if (!id) throw new ValidationError('Invalid visitor ID');
 
   const user = c.get('user');
   const role = user?.role;
 
   const visitor = await Visitor.findById(id).lean();
-  if (!visitor) return notFound(c, 'Visitor');
+  if (!visitor) throw new ResourceNotFoundError('Visitor');
 
   if (role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub, isActive: true })).lean();
     if (!tenant || String(tenant._id) !== String(visitor.tenantId)) {
       // G4: a neighbour's visitor answers like a missing one.
-      return notFound(c, 'Visitor');
+      throw new ResourceNotFoundError('Visitor');
     }
   } else if (role !== 'admin') {
-    return notFound(c, 'Visitor');
+    throw new ResourceNotFoundError('Visitor');
   }
 
   if (visitor.status !== 'expected') {
@@ -575,7 +569,7 @@ visitors.post('/:id/cancel', authGuard, async (c) => {
     { returnDocument: 'after' },
   ).lean();
 
-  if (!updated) return notFound(c, 'Visitor');
+  if (!updated) throw new ResourceNotFoundError('Visitor');
 
   await writeAuditLog({
     userId: user.sub,
@@ -591,7 +585,7 @@ visitors.post('/:id/cancel', authGuard, async (c) => {
 // ── PUT /visitors/:id ───────────────────────────────────
 visitors.put('/:id', authGuard, adminOnly, zValidator('json', updateVisitorSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid visitor ID');
+  if (!id) throw new ValidationError('Invalid visitor ID');
 
   const body = c.req.valid('json');
   if (body.visitorPhone !== undefined) {
@@ -611,7 +605,7 @@ visitors.put('/:id', authGuard, adminOnly, zValidator('json', updateVisitorSchem
     returnDocument: 'after',
     runValidators: true,
   }).lean();
-  if (!visitor) return notFound(c, 'Visitor');
+  if (!visitor) throw new ResourceNotFoundError('Visitor');
 
   const user = c.get('user');
   await writeAuditLog({
@@ -631,10 +625,10 @@ visitors.put('/:id', authGuard, adminOnly, zValidator('json', updateVisitorSchem
 // ── DELETE /visitors/:id — archive visitor pass ─────────
 visitors.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid visitor ID');
+  if (!id) throw new ValidationError('Invalid visitor ID');
   const user = c.get('user');
   const visitor = await Visitor.findById(id);
-  if (!visitor) return notFound(c, 'Visitor');
+  if (!visitor) throw new ResourceNotFoundError('Visitor');
 
   const archiveReason = c.req.query('reason')?.trim().slice(0, 500) || 'Archived by admin';
 

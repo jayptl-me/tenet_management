@@ -38,14 +38,7 @@ import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
 import { statementDownloadLimiter } from '../middleware/rateLimiter.js';
 import { verifyStatementToken } from '../lib/jwt.js';
-import {
-  parsePagination,
-  parseId,
-  notFound,
-  badRequest,
-  safeFilter,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
+import { parsePagination, parseId, safeFilter, buildSearchRegex } from '../lib/routeUtils.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import {
   IDENTITY_CONSENT_TEXT,
@@ -73,7 +66,12 @@ import {
   resolveRegionalProfile,
   type IdentityDocType,
 } from '@pg/types';
-import { AppError, ServiceUnavailableError, ValidationError } from '../lib/errors.js';
+import {
+  AppError,
+  ServiceUnavailableError,
+  ValidationError,
+  ResourceNotFoundError,
+} from '../lib/errors.js';
 import {
   MAX_SETTLEMENT_IDS,
   getInvoiceSettlement,
@@ -202,10 +200,10 @@ async function assertAdminOrTenantOwner(
   if (user?.role === 'admin') return null;
   if (user?.role === 'tenant') {
     const tenant = await Tenant.findById(tenantId).select('userId').lean();
-    if (!tenant) return notFound(c, 'Tenant');
+    if (!tenant) throw new ResourceNotFoundError('Tenant');
     if (String(tenant.userId) !== user.sub) {
       // G4: a neighbour's tenant id answers exactly like a missing one.
-      return notFound(c, 'Tenant');
+      throw new ResourceNotFoundError('Tenant');
     }
     return null;
   }
@@ -571,7 +569,7 @@ router.get('/statement.pdf', statementDownloadLimiter, async (c) => {
 // ── GET /:id — single tenant (admin or self)
 router.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
@@ -580,7 +578,7 @@ router.get('/:id', authGuard, async (c) => {
     .populate('user')
     .populate({ path: 'room', populate: { path: 'floor', select: 'label floorNumber' } })
     .lean();
-  if (!tenant) return notFound(c, 'Tenant');
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
 
   // Replace the stored photo URL with a fresh signed link, or nothing when the
   // photo is a legacy public asset. The stored URL never leaves the server.
@@ -593,7 +591,7 @@ router.get('/:id', authGuard, async (c) => {
 // ── PUT /:id — update (admin only) — atomic room/bed transfer
 router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const body = c.req.valid('json');
   const regional = await getActiveRegionalProfile();
@@ -624,7 +622,7 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
   const adminId = c.get('user').sub;
 
   const tenant = await Tenant.findById(id);
-  if (!tenant) return notFound(c, 'Tenant');
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
 
   const oldRoomId = String(tenant.roomId);
   const oldBedId = tenant.bedId;
@@ -663,13 +661,13 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
     const roomIdToCheck = body.roomId ?? String(tenant.roomId);
     targetRoom = await Room.findById(roomIdToCheck);
     const roomDoc = targetRoom as Record<string, unknown> | null;
-    if (!roomDoc) return badRequest(c, 'Target room not found', 'ROOM_NOT_FOUND');
-    if (!roomDoc.isActive) return badRequest(c, 'Target room is not active', 'ROOM_INACTIVE');
+    if (!roomDoc) throw new ValidationError('Target room not found');
+    if (!roomDoc.isActive) throw new ValidationError('Target room is not active');
 
     const beds = roomDoc.beds as Array<Record<string, unknown>> | undefined;
     const newBedId = body.bedId ?? tenant.bedId;
     const newBed = beds?.find((b) => b.bedId === newBedId);
-    if (!newBed) return badRequest(c, 'Bed not found in target room', 'BED_NOT_FOUND');
+    if (!newBed) throw new ValidationError('Bed not found in target room');
 
     const currentlyOwned = newBed.isOccupied && String(newBed.tenantId ?? '') === id;
     if (newBed.isOccupied && !currentlyOwned) {
@@ -897,7 +895,7 @@ router.put('/:id', authGuard, adminOnly, zValidator('json', updateTenantSchema),
 // ── POST /:id/checkout — checkout tenant (admin only)
 router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   // Block when any open invoice still has remaining balance (not just gross status)
   const openInvoices = await Invoice.find(
@@ -1086,7 +1084,7 @@ router.post(
   zValidator('json', reinstateSchema),
   async (c) => {
     const id = parseId(c.req.param('id'));
-    if (!id) return badRequest(c, 'Invalid tenant ID');
+    if (!id) throw new ValidationError('Invalid tenant ID');
 
     const body = c.req.valid('json');
     const session = await mongoose.startSession();
@@ -1525,7 +1523,7 @@ router.post('/me/documents/consent', authGuard, async (c) => {
   // record itself has to be active: re-consenting on a closed tenancy would stamp
   // a notice against someone who no longer lives there.
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub), isActive: true }));
-  if (!tenant) return notFound(c, 'Tenant profile');
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
 
   const data = await recordConsentForTenant(tenant, String(user.sub), 'resident');
   return c.json({ success: true, data });
@@ -1545,7 +1543,7 @@ router.get('/me/documents/consent', authGuard, async (c) => {
   }
 
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
-  if (!tenant) return notFound(c, 'Tenant profile');
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
 
   return c.json({ success: true, data: consentState(tenant.documents) });
 });
@@ -1572,7 +1570,7 @@ router.get('/:id/documents/consent', authGuard, adminOnly, async (c) => {
   if (!id) throw new ValidationError('Invalid tenant ID');
 
   const tenant = await Tenant.findById(id);
-  if (!tenant) return notFound(c, 'Tenant');
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
 
   return c.json({ success: true, data: consentState(tenant.documents) });
 });
@@ -1601,7 +1599,7 @@ router.post('/me/documents', authGuard, async (c) => {
   }
 
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub), isActive: true }));
-  if (!tenant) return notFound(c, 'Tenant profile');
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
 
   return handleKycUpload(c, tenant, String(user.sub), true);
 });
@@ -1627,7 +1625,7 @@ router.post('/:id/documents', authGuard, adminOnly, async (c) => {
 // ── POST /:id/verify-kyc — admin marks tenant KYC documents as verified
 router.post('/:id/verify-kyc', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const tenant = await Tenant.findById(id);
   if (!tenant) throw new AppError('Tenant not found', 404, 'TENANT_NOT_FOUND');
@@ -1684,7 +1682,7 @@ router.post('/:id/verify-kyc', authGuard, adminOnly, async (c) => {
 // ── GET /:id/documents/:docType — retrieve a private signed URL for a KYC document
 router.get('/:id/documents/:docType', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
@@ -1693,15 +1691,15 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
   // Only the named slots exist. Without this, any unknown segment fell through to
   // the identity-document branch and returned a working signed link.
   const DOC_TYPES: string[] = [...ALL_IDENTITY_DOC_TYPES, 'id', 'photo'];
-  if (!DOC_TYPES.includes(docType)) return notFound(c, 'Identity document');
+  if (!DOC_TYPES.includes(docType)) throw new ResourceNotFoundError('Identity document');
 
   const tenant = await Tenant.findById(id);
-  if (!tenant) return notFound(c, 'Tenant');
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
 
   if (docType === 'photo') {
     const access = photoAccess(tenant.documents);
     if (access.state === 'none') {
-      return notFound(c, 'Profile photo');
+      throw new ResourceNotFoundError('Profile photo');
     }
     // A photo uploaded before private storage is a public asset. It is never
     // served and its stored URL is never returned; the resident re-uploads it into
@@ -1754,7 +1752,7 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
   const publicId = tenant.documents?.idPublicId || tenant.documents?.aadhaarPublicId;
   const rawUrl = tenant.documents?.idUrl || tenant.documents?.aadhaarUrl;
   if (!publicId && !rawUrl) {
-    return notFound(c, 'Identity document');
+    throw new ResourceNotFoundError('Identity document');
   }
 
   // An identity document stored before private storage has only a public
@@ -1820,7 +1818,7 @@ router.get('/:id/documents/:docType', authGuard, async (c) => {
 // ── GET /:id/police-verification.pdf — generate and download police verification form
 router.get('/:id/police-verification.pdf', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
@@ -1833,7 +1831,7 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
       populate: { path: 'floorId', select: 'label floorNumber' },
     })
     .lean();
-  if (!tenant) return notFound(c, 'Tenant');
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
 
   const t = tenant as unknown as {
     _id: unknown;
@@ -1968,7 +1966,7 @@ router.get('/:id/police-verification.pdf', authGuard, async (c) => {
 // ── GET /:id/payments
 router.get('/:id/payments', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
@@ -1986,7 +1984,7 @@ router.get('/:id/payments', authGuard, async (c) => {
 // ── GET /:id/complaints
 router.get('/:id/complaints', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
@@ -1998,7 +1996,7 @@ router.get('/:id/complaints', authGuard, async (c) => {
 // ── DELETE /:id — archive tenant and close access (admin only)
 router.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const session = await mongoose.startSession();
   try {
@@ -2139,7 +2137,7 @@ router.post('/me/attendance-location-consent', authGuard, async (c) => {
     );
   }
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
-  if (!tenant) return notFound(c, 'Tenant profile');
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
   tenant.attendanceLocationConsent = {
     version: 'attendance-geofence-v1',
     givenAt: new Date(),
@@ -2204,7 +2202,7 @@ router.get('/me/privacy', authGuard, async (c) => {
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }))
     .select('privacy verificationProfile')
     .lean();
-  if (!tenant) return notFound(c, 'Tenant profile');
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
   return c.json({
     success: true,
     data: privacyResponseData(tenant as unknown as Record<string, unknown>),
@@ -2223,7 +2221,7 @@ router.patch('/me/privacy', authGuard, zValidator('json', privacySchema), async 
     );
   }
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
-  if (!tenant) return notFound(c, 'Tenant profile');
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
   const body = c.req.valid('json');
   const changed: Record<string, string> = {};
   const nextPrivacy = { ...tenant.privacy } as Record<string, unknown>;
@@ -2280,7 +2278,7 @@ router.get('/me/guardians', authGuard, async (c) => {
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }))
     .select('_id privacy verificationProfile')
     .lean();
-  if (!tenant) return notFound(c, 'Tenant profile');
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
   const tenantRecord = tenant as unknown as Record<string, unknown>;
   const guardians = await Guardian.find(safeFilter({ tenantId: tenant._id }))
     .sort({ createdAt: 1 } as Record<string, 1 | -1>)
@@ -2317,11 +2315,11 @@ router.delete('/me/guardians/:guardianId', authGuard, async (c) => {
     );
   }
   const guardianId = parseId(c.req.param('guardianId'));
-  if (!guardianId) return badRequest(c, 'Invalid guardian ID');
+  if (!guardianId) throw new ValidationError('Invalid guardian ID');
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }))
     .select('_id')
     .lean();
-  if (!tenant) return notFound(c, 'Tenant profile');
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
   const guardian = await Guardian.findOne(
     safeFilter({
       _id: new mongoose.Types.ObjectId(guardianId),
@@ -2329,7 +2327,7 @@ router.delete('/me/guardians/:guardianId', authGuard, async (c) => {
       isActive: true,
     }),
   ).lean();
-  if (!guardian) return notFound(c, 'Guardian record');
+  if (!guardian) throw new ResourceNotFoundError('Guardian record');
 
   await Guardian.findByIdAndUpdate(guardian._id, { isActive: false });
   await User.findByIdAndUpdate((guardian as unknown as Record<string, unknown>).userId, {
@@ -2391,7 +2389,7 @@ router.patch('/me/profile', authGuard, zValidator('json', selfProfileSchema), as
     );
   }
   const tenant = await Tenant.findOne(safeFilter({ userId: String(user.sub) }));
-  if (!tenant) return notFound(c, 'Tenant profile');
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
 
   // Duplicate phone check (exclude own account)
   if (body.phone) {
@@ -2458,7 +2456,7 @@ router.patch('/me/profile', authGuard, zValidator('json', selfProfileSchema), as
 // ── GET /:id/invoices
 router.get('/:id/invoices', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;
@@ -2739,7 +2737,7 @@ export async function buildDuesSummariesForTenants(
 router.get('/me/dues', authGuard, tenantOnly, async (c) => {
   const user = c.get('user');
   const tenant = await Tenant.findOne(safeFilter({ userId: user.sub })).lean();
-  if (!tenant) return notFound(c, 'Tenant profile');
+  if (!tenant) throw new ResourceNotFoundError('Tenant profile');
 
   const data = await buildDuesSummary(tenant as unknown as Record<string, unknown>);
   return c.json({ success: true, data });
@@ -2748,10 +2746,10 @@ router.get('/me/dues', authGuard, tenantOnly, async (c) => {
 // ── GET /:id/dues — checkout dues summary (admin only)
 router.get('/:id/dues', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const tenant = await Tenant.findById(id).lean();
-  if (!tenant) return notFound(c, 'Tenant');
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
 
   const data = await buildDuesSummary(tenant as unknown as Record<string, unknown>);
   return c.json({ success: true, data });
@@ -2771,7 +2769,7 @@ async function renderTenantStatementPdf(
       populate: { path: 'floorId', select: 'label floorNumber' },
     })
     .lean();
-  if (!tenant) return notFound(c, 'Tenant');
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
 
   const tenantIdStr = String((tenant as { _id: unknown })._id);
 
@@ -2885,7 +2883,7 @@ async function renderTenantStatementPdf(
 // ── GET /:id/statement.pdf — Statement of Account (admin, tenant self, or active linked guardian) ──
 router.get('/:id/statement.pdf', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const denied = await assertAdminOrTenantOwner(c, id, { allowLinkedGuardian: true });
   if (denied) return denied;
@@ -2897,13 +2895,13 @@ router.get('/:id/statement.pdf', authGuard, async (c) => {
 // ── POST /:id/statement-link — Regenerate and email a 30-day signed statement link (admin only) ──
 router.post('/:id/statement-link', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const tenant = (await Tenant.findById(id).select('userId isActive').lean()) as {
     userId?: unknown;
     isActive?: boolean;
   } | null;
-  if (!tenant) return notFound(c, 'Tenant');
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
 
   const origin = resolveRequestOrigin(
     c.req.url,
@@ -2942,7 +2940,7 @@ router.post('/:id/statement-link', authGuard, adminOnly, async (c) => {
 // ── GET /:id/activity — aggregated tenant activity timeline
 router.get('/:id/activity', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid tenant ID');
+  if (!id) throw new ValidationError('Invalid tenant ID');
 
   const denied = await assertAdminOrTenantOwner(c, id);
   if (denied) return denied;

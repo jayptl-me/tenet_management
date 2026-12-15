@@ -4,7 +4,8 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, badRequest, conflict, parseId, safeFilter } from '../lib/routeUtils.js';
+import { parseId, safeFilter } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError, ConflictError } from '../lib/errors.js';
 import { ServiceStatus } from '../models/serviceStatus.js';
 import { Complaint } from '../models/complaint.js';
 import { Room } from '../models/room.js';
@@ -226,14 +227,14 @@ services.get('/', authGuard, async (c) => {
   const floorIdQ = c.req.query('floorId');
   if (floorIdQ) {
     const parsed = parseId(floorIdQ);
-    if (!parsed) return badRequest(c, 'Invalid floorId');
+    if (!parsed) throw new ValidationError('Invalid floorId');
     filter.floorId = parsed;
   }
 
   const statusQ = c.req.query('status');
   if (statusQ) {
     if (!['operational', 'degraded', 'down'].includes(statusQ)) {
-      return badRequest(c, 'Invalid status. Must be operational, degraded, or down.');
+      throw new ValidationError('Invalid status. Must be operational, degraded, or down.');
     }
     filter.status = statusQ;
   }
@@ -267,7 +268,7 @@ services.get('/', authGuard, async (c) => {
 services.get('/floor/:floorId/with-complaints', authGuard, async (c) => {
   const user = c.get('user');
   const floorId = parseId(c.req.param('floorId'));
-  if (!floorId) return badRequest(c, 'Invalid floor ID');
+  if (!floorId) throw new ValidationError('Invalid floor ID');
 
   const services_list = await ServiceStatus.find(safeFilter({ floorId, archivedAt: null }))
     .populate('floor')
@@ -307,10 +308,8 @@ services.post(
 
     const validType = await isValidFloorServiceType(body.serviceType);
     if (!validType) {
-      return badRequest(
-        c,
+      throw new ValidationError(
         'Invalid service type. Must match an isPerFloor AppConfig amenity definition key.',
-        'INVALID_SERVICE_TYPE',
       );
     }
 
@@ -361,10 +360,10 @@ services.post(
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to create service status';
       if (message.includes('duplicate') || (err as { code?: number })?.code === 11000) {
-        // conflict() throws AppError for globalErrorHandler (do not nest badRequest in catch)
-        return conflict(c, 'Service status already exists for this floor and type');
+        // Throw ConflictError directly for globalErrorHandler (do not wrap in ValidationError)
+        throw new ConflictError('Service status already exists for this floor and type');
       }
-      return badRequest(c, message);
+      throw new ValidationError(message);
     }
   },
 );
@@ -372,13 +371,13 @@ services.post(
 // ── PUT /services/:id — update service status (auth) ──
 services.put('/:id', authGuard, zValidator('json', updateServiceSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid service ID');
+  if (!id) throw new ValidationError('Invalid service ID');
 
   const body = c.req.valid('json');
   const user = c.get('user');
 
   const service = await ServiceStatus.findById(id);
-  if (!service) return notFound(c, 'ServiceStatus');
+  if (!service) throw new ResourceNotFoundError('ServiceStatus');
 
   // Non-admin reporters may only flag their own floor (guardians cannot report).
   if (user.role !== 'admin') {
@@ -410,10 +409,8 @@ services.put('/:id', authGuard, zValidator('json', updateServiceSchema), async (
       );
     }
     if (body.status === 'operational') {
-      return badRequest(
-        c,
+      throw new ValidationError(
         'Only administrators can set a service status to operational. Tenants may only report degraded or down.',
-        'PERMISSION_DENIED',
       );
     }
   }
@@ -475,14 +472,14 @@ services.put('/:id', authGuard, zValidator('json', updateServiceSchema), async (
 // ── GET /services/:id — single service status with complaint count ──
 services.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid service ID');
+  if (!id) throw new ValidationError('Invalid service ID');
 
   const user = c.get('user');
   const service = await ServiceStatus.findById(id)
     .populate('floor')
     .populate('lastUpdatedBy', staffSelect(user.role))
     .lean();
-  if (!service) return notFound(c, 'ServiceStatus');
+  if (!service) throw new ResourceNotFoundError('ServiceStatus');
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const enriched = await enrichWithComplaintCounts([service as any]);
@@ -504,23 +501,21 @@ services.put(
   ),
   async (c) => {
     const id = parseId(c.req.param('id'));
-    if (!id) return badRequest(c, 'Invalid service ID');
+    if (!id) throw new ValidationError('Invalid service ID');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const body = c.req.valid('json') as any;
 
     if (body.serviceType) {
       const validType = await isValidFloorServiceType(body.serviceType);
       if (!validType) {
-        return badRequest(
-          c,
+        throw new ValidationError(
           'Invalid service type. Must match an isPerFloor AppConfig amenity definition key.',
-          'INVALID_SERVICE_TYPE',
         );
       }
     }
 
     const service = await ServiceStatus.findById(id);
-    if (!service) return notFound(c, 'Service');
+    if (!service) throw new ResourceNotFoundError('Service');
 
     // ── Duplicate check: floorId + serviceType ──
     if (body.serviceType !== undefined) {
@@ -585,9 +580,9 @@ services.put(
 // ── DELETE /services/:id — delete service (admin) ──
 services.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid service ID');
+  if (!id) throw new ValidationError('Invalid service ID');
   const service = await ServiceStatus.findById(id);
-  if (!service) return notFound(c, 'Service');
+  if (!service) throw new ResourceNotFoundError('Service');
 
   const user = c.get('user');
   await archiveOrDelete(service, {

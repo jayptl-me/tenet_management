@@ -8,21 +8,14 @@ import { User } from '../models/user.js';
 import { AppConfig } from '../models/appConfig.js';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import {
-  parsePagination,
-  parseId,
-  notFound,
-  badRequest,
-  safeFilter,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
+import { parsePagination, parseId, safeFilter, buildSearchRegex } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { requireFeature, requireGuardianPortal } from '../middleware/featureFlags.js';
 import {
   guardianAttendanceLevel,
   guardianSharingHiddenBody,
   type GuardianAttendanceLevel,
 } from '../lib/guardian-sharing.js';
-
 import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
 import { residentClassForTenant, type ResidentClass } from '../lib/resident-age.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -273,7 +266,7 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
   const authUser = c.get('user');
 
   const tenant = await Tenant.findById(body.tenantId).lean();
-  if (!tenant) return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+  if (!tenant) throw new ValidationError('Tenant not found');
 
   // If tenant self, enforce they can only check-in themselves.
   // Admins may check-in any tenant; every other role is rejected.
@@ -283,10 +276,10 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
     ).userId.toString();
     if (tenantUserId !== authUser.sub) {
       // G4: mirror the missing-tenant response above exactly.
-      return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+      throw new ValidationError('Tenant not found');
     }
   } else if (authUser?.role !== 'admin') {
-    return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+    throw new ValidationError('Tenant not found');
   }
 
   const residentClass = residentClassForTenant(tenant as unknown as Record<string, unknown>);
@@ -328,7 +321,7 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
   const existing = await AttendanceRecord.findOne(safeFilter({ tenantId: body.tenantId, date }));
   if (existing) {
     if (!existing.checkOut) {
-      return badRequest(c, 'Attendance already recorded for today', 'ALREADY_RECORDED');
+      throw new ValidationError('Attendance already recorded for today');
     }
     const returnedAt = new Date();
     existing.sessions = [
@@ -395,11 +388,7 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
   } catch (err: unknown) {
     const code = (err as { code?: number }).code;
     if (code === 11000) {
-      return badRequest(
-        c,
-        'Attendance already recorded for today (concurrent request).',
-        'ALREADY_RECORDED',
-      );
+      throw new ValidationError('Attendance already recorded for today (concurrent request).');
     }
     throw err;
   }
@@ -411,7 +400,7 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
   const authUser = c.get('user');
 
   const tenant = await Tenant.findById(body.tenantId).lean();
-  if (!tenant) return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+  if (!tenant) throw new ValidationError('Tenant not found');
 
   // If tenant self, enforce they can only check-out themselves.
   // Admins may check-out any tenant; every other role is rejected.
@@ -421,10 +410,10 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
     ).userId.toString();
     if (tenantUserId !== authUser.sub) {
       // G4: mirror the missing-tenant response above exactly.
-      return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+      throw new ValidationError('Tenant not found');
     }
   } else if (authUser?.role !== 'admin') {
-    return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+    throw new ValidationError('Tenant not found');
   }
 
   const residentClass = residentClassForTenant(tenant as unknown as Record<string, unknown>);
@@ -448,15 +437,11 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
   const record = await AttendanceRecord.findOne(safeFilter({ tenantId: body.tenantId, date }));
 
   if (!record) {
-    return badRequest(
-      c,
-      'No check-in record found for today. Please check-in first.',
-      'NO_CHECKIN',
-    );
+    throw new ValidationError('No check-in record found for today. Please check-in first.');
   }
 
   if (record.checkOut) {
-    return badRequest(c, 'Already checked out for today', 'ALREADY_CHECKED_OUT');
+    throw new ValidationError('Already checked out for today');
   }
 
   const checkedOutAt = new Date();
@@ -465,11 +450,7 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
     .find((session) => session.checkIn && !session.checkOut);
   const sessionCheckIn = activeSession?.checkIn ? new Date(activeSession.checkIn) : null;
   if (sessionCheckIn && checkedOutAt.getTime() < sessionCheckIn.getTime()) {
-    return badRequest(
-      c,
-      'Check-out cannot be earlier than the active check-in.',
-      'CHECKOUT_BEFORE_CHECKIN',
-    );
+    throw new ValidationError('Check-out cannot be earlier than the active check-in.');
   }
   record.checkOut = checkedOutAt;
   record.status = 'present';
@@ -513,20 +494,20 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
   const authUser = c.get('user');
 
   const tenant = await Tenant.findById(body.tenantId).lean();
-  if (!tenant) return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
+  if (!tenant) throw new ValidationError('Tenant not found');
 
   // Check if already recorded for this date
   const existing = await AttendanceRecord.findOne(
     safeFilter({ tenantId: body.tenantId, date: body.date }),
   );
   if (existing) {
-    return badRequest(c, 'Attendance already recorded for this date', 'ALREADY_RECORDED');
+    throw new ValidationError('Attendance already recorded for this date');
   }
 
   const parsedCheckIn = body.checkIn ? parseTimeOnDate(body.date, body.checkIn) : null;
   const parsedCheckOut = body.checkOut ? parseTimeOnDate(body.date, body.checkOut) : null;
   if ((body.checkIn && !parsedCheckIn) || (body.checkOut && !parsedCheckOut)) {
-    return badRequest(c, 'Attendance time could not be parsed.', 'INVALID_ATTENDANCE_TIME');
+    throw new ValidationError('Attendance time could not be parsed.');
   }
 
   try {
@@ -597,33 +578,33 @@ export async function buildAttendanceFilter(c: Context): Promise<{
   const search = c.req.query('search')?.trim();
 
   if (fromDate !== undefined && !ymdRegex.test(fromDate)) {
-    badRequest(c, 'fromDate must be YYYY-MM-DD');
+    throw new ValidationError('fromDate must be YYYY-MM-DD');
   }
   if (toDate !== undefined && !ymdRegex.test(toDate)) {
-    badRequest(c, 'toDate must be YYYY-MM-DD');
+    throw new ValidationError('toDate must be YYYY-MM-DD');
   }
 
   const filter: Record<string, unknown> = { isArchived: { $ne: true }, archivedAt: null };
   if (status) {
     if (!['present', 'absent', 'on_leave', 'not_returned'].includes(status)) {
-      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      throw new ValidationError('Invalid status filter');
     }
     filter.status = status;
   }
   if (method) {
     if (!['manual', 'qr', 'app'].includes(method)) {
-      badRequest(c, 'Invalid method filter', 'INVALID_METHOD');
+      throw new ValidationError('Invalid method filter');
     }
     filter.method = method;
   }
   if (verificationStatus) {
     if (!['not_required', 'pending_review', 'verified', 'rejected'].includes(verificationStatus)) {
-      badRequest(c, 'Invalid verification status filter', 'INVALID_VERIFICATION_STATUS');
+      throw new ValidationError('Invalid verification status filter');
     }
     filter.verificationStatus = verificationStatus;
   }
   if (date) {
-    if (!ymdRegex.test(date)) badRequest(c, 'date must be YYYY-MM-DD');
+    if (!ymdRegex.test(date)) throw new ValidationError('date must be YYYY-MM-DD');
     filter.date = date;
   }
   if (!date && (fromDate !== undefined || toDate !== undefined)) {
@@ -770,10 +751,10 @@ attendance.get('/my', authGuard, async (c) => {
   const status = c.req.query('status');
 
   if (fromDate !== undefined && !ymdRegex.test(fromDate)) {
-    return badRequest(c, 'fromDate must be YYYY-MM-DD');
+    throw new ValidationError('fromDate must be YYYY-MM-DD');
   }
   if (toDate !== undefined && !ymdRegex.test(toDate)) {
-    return badRequest(c, 'toDate must be YYYY-MM-DD');
+    throw new ValidationError('toDate must be YYYY-MM-DD');
   }
 
   const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
@@ -827,13 +808,13 @@ attendance.get('/summary', authGuard, requireGuardianPortal(), async (c) => {
   const tenantIdQuery = c.req.query('tenantId');
 
   if (!fromDate || !ymdRegex.test(fromDate)) {
-    return badRequest(c, 'fromDate must be YYYY-MM-DD');
+    throw new ValidationError('fromDate must be YYYY-MM-DD');
   }
   if (!toDate || !ymdRegex.test(toDate)) {
-    return badRequest(c, 'toDate must be YYYY-MM-DD');
+    throw new ValidationError('toDate must be YYYY-MM-DD');
   }
   if (fromDate > toDate) {
-    return badRequest(c, 'fromDate must be on or before toDate');
+    throw new ValidationError('fromDate must be on or before toDate');
   }
 
   let tenantId: string | undefined;
@@ -927,7 +908,7 @@ attendance.get('/summary', authGuard, requireGuardianPortal(), async (c) => {
 // ── GET /attendance/:id — single record ─────────────────
 attendance.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid attendance ID');
+  if (!id) throw new ValidationError('Invalid attendance ID');
 
   const record = await AttendanceRecord.findById(id)
     .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
@@ -935,7 +916,7 @@ attendance.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
     .populate('recordedBy', 'name')
     .lean();
 
-  if (!record) return notFound(c, 'Attendance record');
+  if (!record) throw new ResourceNotFoundError('Attendance record');
 
   const authUser = c.get('user');
   let attendanceLevel: GuardianAttendanceLevel | null = null;
@@ -949,7 +930,7 @@ attendance.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
         : (recTenant?.userId?.toString() ?? '');
     if (!recUserId || recUserId !== authUser.sub) {
       // G4: a neighbour's record answers like a missing one.
-      return notFound(c, 'Attendance record');
+      throw new ResourceNotFoundError('Attendance record');
     }
   } else if (authUser.role === 'guardian') {
     const guardian = await Guardian.findOne(
@@ -963,7 +944,7 @@ attendance.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
     if (!wardTenantId || wardTenantId !== recTenantId) {
       // G4: not this guardian's ward — indistinguishable from missing.
       // (Own ward but hidden keeps the U3 sharing 403 below.)
-      return notFound(c, 'Attendance record');
+      throw new ResourceNotFoundError('Attendance record');
     }
     // U3 row 6 (G8): hidden refuses; dates_status serves date+status with
     // times/notes stripped below; full serves today.
@@ -1039,22 +1020,18 @@ attendance.post(
   ),
   async (c) => {
     const id = parseId(c.req.param('id'));
-    if (!id) return badRequest(c, 'Invalid attendance ID');
+    if (!id) throw new ValidationError('Invalid attendance ID');
     const body = c.req.valid('json');
     const authUser = c.get('user');
 
     if (body.decision === 'rejected' && !body.notes?.trim()) {
-      return badRequest(c, 'Rejection notes are required.', 'VERIFICATION_NOTES_REQUIRED');
+      throw new ValidationError('Rejection notes are required.');
     }
 
     const record = await AttendanceRecord.findById(id);
-    if (!record) return notFound(c, 'Attendance record');
+    if (!record) throw new ResourceNotFoundError('Attendance record');
     if (record.verificationStatus !== 'pending_review') {
-      return badRequest(
-        c,
-        'Only pending self-reported attendance can be reviewed.',
-        'ATTENDANCE_NOT_PENDING_REVIEW',
-      );
+      throw new ValidationError('Only pending self-reported attendance can be reviewed.');
     }
 
     record.verificationStatus = body.decision;
@@ -1105,11 +1082,11 @@ attendance.put(
   zValidator('json', updateAttendanceSchema),
   async (c) => {
     const id = parseId(c.req.param('id'));
-    if (!id) return badRequest(c, 'Invalid attendance ID');
+    if (!id) throw new ValidationError('Invalid attendance ID');
 
     const body = c.req.valid('json');
     const existing = await AttendanceRecord.findById(id);
-    if (!existing) return notFound(c, 'Attendance record');
+    if (!existing) throw new ResourceNotFoundError('Attendance record');
 
     const dateStr = body.date ?? existing.date;
     if (body.date !== undefined) existing.date = body.date;
@@ -1121,14 +1098,14 @@ attendance.put(
     if (checkInRaw !== undefined) {
       const parsed = parseTimeOnDate(dateStr, checkInRaw);
       if (checkInRaw !== '' && checkInRaw !== null && !parsed) {
-        return badRequest(c, 'Check-in time could not be parsed.', 'INVALID_ATTENDANCE_TIME');
+        throw new ValidationError('Check-in time could not be parsed.');
       }
       existing.checkIn = checkInRaw === '' || checkInRaw === null ? null : parsed;
     }
     if (checkOutRaw !== undefined) {
       const parsed = parseTimeOnDate(dateStr, checkOutRaw);
       if (checkOutRaw !== '' && checkOutRaw !== null && !parsed) {
-        return badRequest(c, 'Check-out time could not be parsed.', 'INVALID_ATTENDANCE_TIME');
+        throw new ValidationError('Check-out time could not be parsed.');
       }
       existing.checkOut = checkOutRaw === '' || checkOutRaw === null ? null : parsed;
     }
@@ -1175,11 +1152,11 @@ attendance.put(
 // ── DELETE /attendance/:id — admin archives a record ─────
 attendance.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid attendance ID');
+  if (!id) throw new ValidationError('Invalid attendance ID');
   const authUser = c.get('user');
 
   const record = await AttendanceRecord.findById(id);
-  if (!record) return notFound(c, 'Attendance record');
+  if (!record) throw new ResourceNotFoundError('Attendance record');
 
   const archiveReason = c.req.query('reason')?.trim().slice(0, 500) || 'Archived by admin';
 

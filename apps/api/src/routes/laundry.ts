@@ -4,7 +4,8 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, adminOrTenant } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import { parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { LaundrySlot } from '../models/laundrySlot.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { formatHumanDate } from '../lib/presentation.js';
@@ -176,19 +177,19 @@ export function buildLaundryFilter(c: Context): {
   const filter: Record<string, unknown> = { archivedAt: null };
   if (status) {
     if (!['booked', 'confirmed', 'completed', 'cancelled'].includes(status)) {
-      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      throw new ValidationError('Invalid status filter');
     }
     filter.status = status;
   }
   if (slotDate) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(slotDate)) {
-      badRequest(c, 'slotDate must be YYYY-MM-DD', 'INVALID_DATE');
+      throw new ValidationError('slotDate must be YYYY-MM-DD');
     }
     filter.slotDate = slotDate;
   }
   if (tenantId) {
     if (!mongoose.Types.ObjectId.isValid(tenantId)) {
-      badRequest(c, 'Invalid tenantId', 'INVALID_TENANT');
+      throw new ValidationError('Invalid tenantId');
     }
     filter.tenantId = new mongoose.Types.ObjectId(tenantId);
   }
@@ -214,7 +215,7 @@ laundry.get('/', authGuard, adminOrTenant, async (c) => {
     const statusQ = c.req.query('status');
     if (statusQ) {
       if (!['booked', 'confirmed', 'completed', 'cancelled'].includes(statusQ)) {
-        return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+        throw new ValidationError('Invalid status filter');
       }
       (tenantFilter as Record<string, unknown>).status = statusQ;
     }
@@ -284,7 +285,7 @@ laundry.get('/:id', authGuard, adminOrTenant, async (c) => {
   const user = c.get('user');
 
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid slot ID');
+  if (!id) throw new ValidationError('Invalid slot ID');
 
   const slot = await LaundrySlot.findById(id)
     .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name phone' } })
@@ -297,14 +298,14 @@ laundry.get('/:id', authGuard, adminOrTenant, async (c) => {
       },
     })
     .lean();
-  if (!slot) return notFound(c, 'Laundry slot');
+  if (!slot) throw new ResourceNotFoundError('Laundry slot');
 
   if (user.role === 'tenant') {
     const { Tenant } = await import('../models/tenant.js');
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub })).lean();
     const slotTenantId = (slot.tenantId as { _id?: unknown })?._id ?? slot.tenantId;
     if (!tenant || String((tenant as { _id?: unknown })._id) !== String(slotTenantId)) {
-      return notFound(c, 'Laundry slot');
+      throw new ResourceNotFoundError('Laundry slot');
     }
   }
 
@@ -323,13 +324,13 @@ laundry.post('/', authGuard, adminOrTenant, zValidator('json', createSlotSchema)
   if (user.role === 'tenant') {
     const { Tenant } = await import('../models/tenant.js');
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub })).lean();
-    if (!tenant) return badRequest(c, 'No tenant profile found', 'TENANT_REQUIRED');
+    if (!tenant) throw new ValidationError('No tenant profile found');
     body.tenantId = String((tenant as unknown as Record<string, unknown>)._id);
   }
 
   const today = new Date().toISOString().slice(0, 10);
   if (body.slotDate < today) {
-    return badRequest(c, 'Cannot book laundry slots for past dates', 'INVALID_SLOT_DATE');
+    throw new ValidationError('Cannot book laundry slots for past dates');
   }
 
   // Facility-wide capacity limit per slot time (max 5 active bookings per slot)
@@ -411,11 +412,11 @@ laundry.post('/', authGuard, adminOrTenant, zValidator('json', createSlotSchema)
 // ── PUT /laundry-slots/:id ──────────────────────────────
 laundry.put('/:id', authGuard, adminOnly, zValidator('json', updateSlotSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid slot ID');
+  if (!id) throw new ValidationError('Invalid slot ID');
 
   const body = c.req.valid('json');
   const slot = await LaundrySlot.findById(id);
-  if (!slot) return notFound(c, 'Laundry slot');
+  if (!slot) throw new ResourceNotFoundError('Laundry slot');
 
   // Terminal states can only reopen to booked; all other moves are free.
   if (body.status !== undefined && body.status !== slot.status) {
@@ -438,7 +439,7 @@ laundry.put('/:id', authGuard, adminOnly, zValidator('json', updateSlotSchema), 
   const nextDate = body.slotDate ?? slot.slotDate;
   const today = new Date().toISOString().slice(0, 10);
   if (nextDate < today) {
-    return badRequest(c, 'Cannot move a laundry slot to a past date', 'INVALID_SLOT_DATE');
+    throw new ValidationError('Cannot move a laundry slot to a past date');
   }
 
   // ── Duplicate check: tenantId + slotDate + slotTime ──
@@ -525,10 +526,10 @@ laundry.put('/:id', authGuard, adminOnly, zValidator('json', updateSlotSchema), 
 laundry.post('/:id/cancel', authGuard, adminOrTenant, async (c) => {
   const authUser = c.get('user');
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid slot ID');
+  if (!id) throw new ValidationError('Invalid slot ID');
 
   const slot = await LaundrySlot.findById(id);
-  if (!slot) return notFound(c, 'Laundry slot');
+  if (!slot) throw new ResourceNotFoundError('Laundry slot');
 
   // G4: ownership before state checks — a neighbour must not learn the
   // slot exists (or its status) from a 400/403 distinction.
@@ -536,7 +537,7 @@ laundry.post('/:id/cancel', authGuard, adminOrTenant, async (c) => {
     const { Tenant } = await import('../models/tenant.js');
     const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
     if (!tenant || String((tenant as { _id: unknown })._id) !== String(slot.tenantId)) {
-      return notFound(c, 'Laundry slot');
+      throw new ResourceNotFoundError('Laundry slot');
     }
   }
 
@@ -632,10 +633,10 @@ laundry.post('/:id/cancel', authGuard, adminOrTenant, async (c) => {
 // ── DELETE /laundry-slots/:id ───────────────────────────
 laundry.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid slot ID');
+  if (!id) throw new ValidationError('Invalid slot ID');
 
   const slot = await LaundrySlot.findById(id);
-  if (!slot) return notFound(c, 'Laundry slot');
+  if (!slot) throw new ResourceNotFoundError('Laundry slot');
 
   await archiveOrDelete(slot, {
     everPublished: true,

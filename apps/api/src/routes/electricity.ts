@@ -5,8 +5,8 @@ import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { requireGuardianPortal } from '../middleware/featureFlags.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
-import { AppError, ValidationError } from '../lib/errors.js';
+import { parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import { AppError, ValidationError, ResourceNotFoundError } from '../lib/errors.js';
 import { isServiceAvailable } from '../lib/serviceAvailability.js';
 import { env } from '../lib/env.js';
 import { ElectricityBill } from '../models/electricityBill.js';
@@ -488,7 +488,7 @@ electricity.get('/my', authGuard, requireGuardianPortal(), async (c) => {
   }
 
   if (!tenant) {
-    return notFound(c, 'Tenant profile');
+    throw new ResourceNotFoundError('Tenant profile');
   }
 
   const roomId = tenant.roomId
@@ -581,17 +581,17 @@ electricity.get('/share', authGuard, adminOnly, async (c) => {
   const tenantId = c.req.query('tenantId');
   const month = c.req.query('month');
   if (!tenantId || !month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-    return badRequest(c, 'tenantId and month (YYYY-MM) are required');
+    throw new ValidationError('tenantId and month (YYYY-MM) are required');
   }
 
   const parsedTenantId = parseId(tenantId);
-  if (!parsedTenantId) return badRequest(c, 'Invalid tenantId');
+  if (!parsedTenantId) throw new ValidationError('Invalid tenantId');
 
   const tenant = (await Tenant.findById(parsedTenantId)
     .populate('roomId', 'roomNumber sharingType')
     .lean()) as unknown as Record<string, unknown> | null;
 
-  if (!tenant) return notFound(c, 'Tenant');
+  if (!tenant) throw new ResourceNotFoundError('Tenant');
 
   const room = tenant.roomId as Record<string, unknown> | null;
   const roomId = room?._id ? String(room._id) : null;
@@ -663,7 +663,7 @@ electricity.get('/share', authGuard, adminOnly, async (c) => {
 // their own (or ward's) room entry.
 electricity.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid bill ID');
+  if (!id) throw new ValidationError('Invalid bill ID');
 
   const billRaw = await (ElectricityBill.findById(id)
     .populate({
@@ -673,7 +673,7 @@ electricity.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
     })
     .lean() as unknown);
 
-  if (!billRaw) return notFound(c, 'Electricity bill');
+  if (!billRaw) throw new ResourceNotFoundError('Electricity bill');
 
   const authUser = c.get('user');
   // G3: a draft bill is still a working copy. Only admins read drafts;
@@ -682,11 +682,11 @@ electricity.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   // G4: every non-admin denial here (draft bill, another room's bill) is
   // indistinguishable from a missing bill.
   if (authUser.role !== 'admin' && billStatus !== 'finalized' && billStatus !== 'distributed') {
-    return notFound(c, 'Electricity bill');
+    throw new ResourceNotFoundError('Electricity bill');
   }
   const projectedBill = await projectElectricityBillForCaller(authUser, billRaw);
   if (!projectedBill) {
-    return notFound(c, 'Electricity bill');
+    throw new ResourceNotFoundError('Electricity bill');
   }
   if (authUser.role !== 'admin') {
     return c.json({ success: true, data: projectedBill });
@@ -828,11 +828,11 @@ electricity.post('/', authGuard, adminOnly, zValidator('json', createBillSchema)
 // Must use document.save() so pre-save derives unitsConsumed/amount
 electricity.put('/:id', authGuard, adminOnly, zValidator('json', updateBillSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid bill ID');
+  if (!id) throw new ValidationError('Invalid bill ID');
 
   const body = c.req.valid('json');
   const bill = await ElectricityBill.findById(id);
-  if (!bill) return notFound(c, 'Electricity bill');
+  if (!bill) throw new ResourceNotFoundError('Electricity bill');
 
   if (bill.status === 'distributed' || bill.status === 'finalized') {
     throw billLockedError();
@@ -914,10 +914,10 @@ electricity.put('/:id', authGuard, adminOnly, zValidator('json', updateBillSchem
 // ── POST /electricity/:id/finalize ──────────────────────
 electricity.post('/:id/finalize', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid bill ID');
+  if (!id) throw new ValidationError('Invalid bill ID');
 
   const existing = await ElectricityBill.findById(id).lean();
-  if (!existing) return notFound(c, 'Electricity bill');
+  if (!existing) throw new ResourceNotFoundError('Electricity bill');
 
   const currentStatus = String((existing as { status?: string }).status ?? 'draft');
   if (currentStatus !== 'draft') {
@@ -979,7 +979,7 @@ electricity.post('/:id/finalize', authGuard, adminOnly, async (c) => {
 // otherwise generates a new invoice. Also re-syncs open pending payments.
 electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid bill ID');
+  if (!id) throw new ValidationError('Invalid bill ID');
 
   // Atomic distribute claim: flip finalized -> distributed upfront so a second
   // concurrent distribute cannot double-charge invoices. Only fall back to a
@@ -993,7 +993,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
     const existingBill = await (ElectricityBill.findById(id)
       .select('_id status')
       .lean() as unknown);
-    if (!existingBill) return notFound(c, 'Electricity bill');
+    if (!existingBill) throw new ResourceNotFoundError('Electricity bill');
     throw billNotFinalizedError();
   }
 
@@ -1507,7 +1507,7 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
 // ── POST /electricity/:id/image — multipart bill image upload ──
 electricity.post('/:id/image', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid bill ID');
+  if (!id) throw new ValidationError('Invalid bill ID');
 
   if (!isServiceAvailable('cloudinary')) {
     const { ServiceUnavailableError } = await import('../lib/errors.js');
@@ -1518,7 +1518,7 @@ electricity.post('/:id/image', authGuard, adminOnly, async (c) => {
   }
 
   const bill = await ElectricityBill.findById(id);
-  if (!bill) return notFound(c, 'Electricity bill');
+  if (!bill) throw new ResourceNotFoundError('Electricity bill');
 
   try {
     const body = await c.req.parseBody();
@@ -1642,11 +1642,11 @@ electricity.post(
   zValidator('json', z.strictObject({ notes: z.string().max(500).optional() })),
   async (c) => {
     const id = parseId(c.req.param('id'));
-    if (!id) return badRequest(c, 'Invalid bill ID');
+    if (!id) throw new ValidationError('Invalid bill ID');
     const body = c.req.valid('json');
 
     const bill = await ElectricityBill.findById(id);
-    if (!bill) return notFound(c, 'Electricity bill');
+    if (!bill) throw new ResourceNotFoundError('Electricity bill');
     if (bill.status === 'voided') {
       return c.json(
         {
@@ -1867,10 +1867,10 @@ electricity.post(
 // ── DELETE /electricity/:id/image — clear the bill image ──
 electricity.delete('/:id/image', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid bill ID');
+  if (!id) throw new ValidationError('Invalid bill ID');
 
   const bill = await ElectricityBill.findById(id);
-  if (!bill) return notFound(c, 'Electricity bill');
+  if (!bill) throw new ResourceNotFoundError('Electricity bill');
 
   if (bill.billImageUrl) {
     bill.previousBillImages = [

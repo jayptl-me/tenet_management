@@ -4,18 +4,11 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import {
-  notFound,
-  badRequest,
-  parseId,
-  parsePagination,
-  safeFilter,
-  buildSearchRegex,
-} from '../lib/routeUtils.js';
+import { parseId, parsePagination, safeFilter, buildSearchRegex } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError } from '../lib/errors.js';
 import { requireGuardianPortal } from '../middleware/featureFlags.js';
 import { guardianDuesLevel, guardianSharingHiddenBody } from '../lib/guardian-sharing.js';
 import { stripPaymentInternals } from '../lib/payment-internals.js';
-
 import { Payment } from '../models/payment.js';
 import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
@@ -436,12 +429,12 @@ export async function buildPaymentFilter(c: Context): Promise<{
   if (type) filter.type = type;
   if (tenantId) {
     const parsed = parseId(tenantId);
-    if (!parsed) badRequest(c, 'Invalid tenantId');
+    if (!parsed) throw new ValidationError('Invalid tenantId');
     filter.tenantId = new mongoose.Types.ObjectId(parsed!);
   }
   if (roomId) {
     const parsed = parseId(roomId);
-    if (!parsed) badRequest(c, 'Invalid roomId');
+    if (!parsed) throw new ValidationError('Invalid roomId');
     const roomTenants = await Tenant.find(safeFilter({ roomId: parsed, isActive: true })).lean();
     const tenantIds = (roomTenants as unknown as Record<string, unknown>[]).map((t) => t._id);
     filter.tenantId = { $in: tenantIds };
@@ -566,7 +559,7 @@ payments.get('/summary', authGuard, adminOnly, async (c) => {
   let currentMonth: string;
   if (monthParam) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam)) {
-      return badRequest(c, 'month must be YYYY-MM format', 'INVALID_MONTH');
+      throw new ValidationError('month must be YYYY-MM format');
     }
     currentMonth = monthParam;
   } else {
@@ -592,7 +585,7 @@ payments.get('/trend', authGuard, adminOnly, async (c) => {
 payments.get('/my', authGuard, tenantOnly, async (c) => {
   const userId = c.get('user').sub;
   const tenantRaw = await tenantFindOne(safeFilter({ userId }));
-  if (!tenantRaw) return notFound(c, 'Tenant profile');
+  if (!tenantRaw) throw new ResourceNotFoundError('Tenant profile');
 
   const tenant = tenantRaw as Record<string, unknown>;
   const data = await (Payment.find(safeFilter({ tenantId: tenant._id, status: { $ne: 'pending' } }))
@@ -645,10 +638,8 @@ payments.post(
     const idempotencyKey =
       c.req.header('Idempotency-Key')?.trim() || body.idempotencyKey?.trim() || undefined;
     if (idempotencyKey && idempotencyKey.length > MAX_IDEMPOTENCY_KEY_LENGTH) {
-      return badRequest(
-        c,
+      throw new ValidationError(
         `Idempotency-Key cannot exceed ${MAX_IDEMPOTENCY_KEY_LENGTH} characters`,
-        'INVALID_IDEMPOTENCY_KEY',
       );
     }
 
@@ -666,19 +657,19 @@ payments.post(
     }
 
     if (!parseId(body.tenantId) || !parseId(body.invoiceId)) {
-      return badRequest(c, 'Invalid tenantId or invoiceId');
+      throw new ValidationError('Invalid tenantId or invoiceId');
     }
 
     const invoiceRaw = await invoiceFindOne(
       safeFilter({ _id: new mongoose.Types.ObjectId(body.invoiceId) }),
     );
-    if (!invoiceRaw) return notFound(c, 'Invoice');
+    if (!invoiceRaw) throw new ResourceNotFoundError('Invoice');
 
     const invoice = invoiceRaw as Record<string, unknown>;
     const invoiceTenantId = String(invoice.tenantId ?? '');
 
     if (invoiceTenantId !== body.tenantId) {
-      return badRequest(c, 'tenantId does not match the invoice tenant', 'TENANT_INVOICE_MISMATCH');
+      throw new ValidationError('tenantId does not match the invoice tenant');
     }
 
     const invoiceStatus = String(invoice.status ?? '');
@@ -701,10 +692,8 @@ payments.post(
           reason: 'paid-status',
         });
       }
-      return badRequest(
-        c,
+      throw new ValidationError(
         `Cannot record offline payment on invoice with status "${invoiceStatus}"`,
-        'INVOICE_NOT_PAYABLE',
       );
     }
 
@@ -719,11 +708,7 @@ payments.post(
       // An unknown total means the amount is still outstanding, never zero.
       // The server cannot check what was collected, so it refuses instead of
       // recording cash against an unknown balance.
-      return badRequest(
-        c,
-        'Invoice total is unknown, the payment cannot be recorded',
-        'INVOICE_TOTAL_UNKNOWN',
-      );
+      throw new ValidationError('Invoice total is unknown, the payment cannot be recorded');
     }
 
     if (isOverpay(body.amount, balance)) {
@@ -757,24 +742,22 @@ payments.post(
       if (outcome.kind === 'not-found') {
         // The invoice was deleted between the two reads: a request arriving a
         // moment later would simply find nothing left to collect against.
-        return notFound(c, 'Invoice');
+        throw new ResourceNotFoundError('Invoice');
       }
       if (outcome.kind === 'no-longer-payable') {
         // The invoice was cancelled (or otherwise stopped being collectible)
         // while the request was open. The same refusal a request arriving one
         // moment later gets: no claim that money was collected.
-        return badRequest(
-          c,
+        throw new ValidationError(
           `Cannot record offline payment on invoice with status "${outcome.status}"`,
-          'INVOICE_NOT_PAYABLE',
         );
       }
 
       // A genuine overpay against a partly-due invoice with a STABLE ledger:
       // the office asked for more than this invoice owes. Answer 400 with a
-      // code of its own, because `badRequest` throws a ValidationError that
-      // discards the code and the web client then replaces the amount sentence
-      // with its generic "Please check the highlighted fields..." copy
+      // code of its own, because `ValidationError` emits `VALIDATION_ERROR`
+      // and the web client then replaces the amount sentence with its generic
+      // "Please check the highlighted fields..." copy
       // (apps/web/src/lib/errorParser.ts:76,101). Same body shape as
       // paymentBalanceConflict: this returns straight from the route, so it
       // logs for itself.
@@ -806,7 +789,7 @@ payments.post(
     const dueDate = resolveInvoiceDueDate(invoice);
     const paidAt = new Date(body.paidAt);
     if (Number.isNaN(paidAt.getTime())) {
-      return badRequest(c, 'paidAt must be a valid ISO 8601 datetime', 'INVALID_PAID_AT');
+      throw new ValidationError('paidAt must be a valid ISO 8601 datetime');
     }
 
     const openPayments = (await Payment.find(
@@ -1044,12 +1027,12 @@ payments.get('/reconciliation', authGuard, adminOnly, async (c) => {
 // ── GET /payments/qr-code ───────────────────────────────
 payments.get('/qr-code', authGuard, requireGuardianPortal(), async (c) => {
   const invoiceId = c.req.query('invoiceId');
-  if (!invoiceId) return badRequest(c, 'invoiceId query param required');
+  if (!invoiceId) throw new ValidationError('invoiceId query param required');
 
   const invoiceRaw = await invoiceFindOne(
     safeFilter({ _id: new mongoose.Types.ObjectId(invoiceId) }),
   );
-  if (!invoiceRaw) return notFound(c, 'Invoice');
+  if (!invoiceRaw) throw new ResourceNotFoundError('Invoice');
 
   const invoice = invoiceRaw as Record<string, unknown>;
   const user = c.get('user');
@@ -1057,10 +1040,10 @@ payments.get('/qr-code', authGuard, requireGuardianPortal(), async (c) => {
   // Tenants may only request QR for their own invoices; guardians for their active linked ward
   if (user.role === 'tenant') {
     const tenantRaw = await tenantFindOne(safeFilter({ userId: user.sub }));
-    if (!tenantRaw) return notFound(c, 'Tenant profile');
+    if (!tenantRaw) throw new ResourceNotFoundError('Tenant profile');
     if (String((tenantRaw as Record<string, unknown>)._id) !== String(invoice.tenantId)) {
       // G4: a neighbour's invoice answers like a missing one.
-      return notFound(c, 'Invoice');
+      throw new ResourceNotFoundError('Invoice');
     }
   } else if (user.role === 'guardian') {
     const guardian = await Guardian.findOne(
@@ -1068,7 +1051,7 @@ payments.get('/qr-code', authGuard, requireGuardianPortal(), async (c) => {
     ).lean();
     if (!guardian) {
       // G4: not this guardian's ward — indistinguishable from missing.
-      return notFound(c, 'Invoice');
+      throw new ResourceNotFoundError('Invoice');
     }
     if (!(await guardianDuesIsFull(invoice.tenantId))) {
       return c.json(
@@ -1081,11 +1064,11 @@ payments.get('/qr-code', authGuard, requireGuardianPortal(), async (c) => {
   }
 
   if (invoice.status === 'draft') {
-    return badRequest(c, 'This invoice has not been issued yet.', 'INVOICE_NOT_ISSUED');
+    throw new ValidationError('This invoice has not been issued yet.');
   }
 
   if (invoice.status === 'paid' || invoice.status === 'cancelled') {
-    return badRequest(c, 'Invoice is not payable', 'INVOICE_NOT_PAYABLE');
+    throw new ValidationError('Invoice is not payable');
   }
 
   const balance = await getInvoiceBalance(
@@ -1095,28 +1078,22 @@ payments.get('/qr-code', authGuard, requireGuardianPortal(), async (c) => {
   if (balance == null) {
     // An unknown total means the amount is still outstanding and the amount to
     // collect cannot be computed. A QR for a zero amount would be a lie.
-    return badRequest(
-      c,
-      'Invoice total is unknown, the amount to pay cannot be computed',
-      'INVOICE_TOTAL_UNKNOWN',
-    );
+    throw new ValidationError('Invoice total is unknown, the amount to pay cannot be computed');
   }
   if (balance <= 0) {
-    return badRequest(c, 'Invoice has no remaining balance', 'INVOICE_PAID');
+    throw new ValidationError('Invoice has no remaining balance');
   }
 
   const pendingSubmissionAmount = await getInvoicePendingSubmissionAmount(String(invoice._id));
   const payableAmount = roundMoney(Math.max(0, balance - pendingSubmissionAmount));
   if (payableAmount <= 0) {
-    return badRequest(
-      c,
+    throw new ValidationError(
       'The submitted payment is waiting for office verification. Nothing more is due unless it is rejected.',
-      'INVOICE_AWAITING_VERIFICATION',
     );
   }
 
   const tenantRaw = await Tenant.findById(invoice.tenantId).populate('user').lean();
-  if (!tenantRaw) return notFound(c, 'Tenant');
+  if (!tenantRaw) throw new ResourceNotFoundError('Tenant');
 
   const tenant = tenantRaw as unknown as Record<string, unknown>;
   const userInfo = (tenant.userId as unknown as Record<string, unknown> | null) ?? {};
@@ -1190,13 +1167,13 @@ payments.post('/upload-screenshot', authGuard, async (c) => {
   const body = await c.req.parseBody();
   const file = body?.file as File | undefined;
   if (!file || !(file instanceof File)) {
-    return badRequest(c, 'Choose a receipt image to upload', 'FILE_REQUIRED');
+    throw new ValidationError('Choose a receipt image to upload');
   }
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    return badRequest(c, 'The receipt must be a JPEG, PNG or WebP image', 'INVALID_FILE_TYPE');
+    throw new ValidationError('The receipt must be a JPEG, PNG or WebP image');
   }
   if (file.size > 5 * 1024 * 1024) {
-    return badRequest(c, 'The receipt must be under 5MB', 'FILE_TOO_LARGE');
+    throw new ValidationError('The receipt must be under 5MB');
   }
 
   const uploaded = await uploadEvidenceImage('payments', file);
@@ -1216,25 +1193,25 @@ payments.post(
     const invoiceRaw = await invoiceFindOne(
       safeFilter({ _id: new mongoose.Types.ObjectId(body.invoiceId) }),
     );
-    if (!invoiceRaw) return notFound(c, 'Invoice');
+    if (!invoiceRaw) throw new ResourceNotFoundError('Invoice');
 
     const invoice = invoiceRaw as Record<string, unknown>;
 
     const tenantRaw = await tenantFindOne(safeFilter({ userId }));
-    if (!tenantRaw) return notFound(c, 'Tenant profile');
+    if (!tenantRaw) throw new ResourceNotFoundError('Tenant profile');
     const tenant = tenantRaw as Record<string, unknown>;
 
     if (String(invoice.tenantId) !== String(tenant._id)) {
       // G4 (B1 fix-back): a neighbour's invoice answers like a missing one.
-      return notFound(c, 'Invoice');
+      throw new ResourceNotFoundError('Invoice');
     }
 
     if (invoice.status === 'draft') {
-      return badRequest(c, 'This invoice has not been issued yet.', 'INVOICE_NOT_ISSUED');
+      throw new ValidationError('This invoice has not been issued yet.');
     }
 
     if (invoice.status === 'paid' || invoice.status === 'cancelled') {
-      return badRequest(c, 'Invoice is not payable', 'INVOICE_NOT_PAYABLE');
+      throw new ValidationError('Invoice is not payable');
     }
 
     const balance = await getInvoiceBalance(
@@ -1244,14 +1221,10 @@ payments.post(
     if (balance == null) {
       // An unknown total means the amount is still outstanding and the amount
       // to collect cannot be computed. A UTR for an unknown amount is a guess.
-      return badRequest(
-        c,
-        'Invoice total is unknown, the amount to pay cannot be computed',
-        'INVOICE_TOTAL_UNKNOWN',
-      );
+      throw new ValidationError('Invoice total is unknown, the amount to pay cannot be computed');
     }
     if (balance <= 0) {
-      return badRequest(c, 'Invoice has no remaining balance', 'INVOICE_PAID');
+      throw new ValidationError('Invoice has no remaining balance');
     }
 
     // A UTR may not be re-used across residents (fraud signal), but the refusal
@@ -1369,7 +1342,7 @@ payments.post(
   zValidator('json', verifyUtrSchema),
   async (c) => {
     const paymentId = parseId(c.req.param('paymentId'));
-    if (!paymentId) return badRequest(c, 'Invalid payment ID');
+    if (!paymentId) throw new ValidationError('Invalid payment ID');
 
     const body = c.req.valid('json');
     const adminId = c.get('user').sub;
@@ -1378,7 +1351,7 @@ payments.post(
       string,
       unknown
     > | null;
-    if (!existing) return notFound(c, 'Payment');
+    if (!existing) throw new ResourceNotFoundError('Payment');
     if (existing.status !== 'pending_verification') {
       return c.json(
         {
@@ -1552,7 +1525,7 @@ function mapPayment(doc: Record<string, unknown>, role: string | undefined) {
 // ── GET /payments/:id/receipt ───────────────────────────
 payments.get('/:id/receipt', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid payment ID');
+  if (!id) throw new ValidationError('Invalid payment ID');
 
   const paymentRaw = await (Payment.findById(id)
     .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
@@ -1568,7 +1541,7 @@ payments.get('/:id/receipt', authGuard, requireGuardianPortal(), async (c) => {
     .populate('voidedBy', 'name')
     .lean() as unknown);
 
-  if (!paymentRaw) return notFound(c, 'Payment');
+  if (!paymentRaw) throw new ResourceNotFoundError('Payment');
 
   const payment = paymentRaw as Record<string, unknown>;
   const user = c.get('user');
@@ -1578,7 +1551,7 @@ payments.get('/:id/receipt', authGuard, requireGuardianPortal(), async (c) => {
     const tenantUserId = tenantInfo?.userId as Record<string, unknown> | null;
     if (tenantUserId?._id?.toString() !== user.sub) {
       // G4: a neighbour's payment answers like a missing one.
-      return notFound(c, 'Payment');
+      throw new ResourceNotFoundError('Payment');
     }
   } else if (user.role === 'guardian') {
     const tenantInfo = payment.tenantId as Record<string, unknown> | null;
@@ -1588,7 +1561,7 @@ payments.get('/:id/receipt', authGuard, requireGuardianPortal(), async (c) => {
     ).lean();
     if (!guardian) {
       // G4: not this guardian's ward — indistinguishable from missing.
-      return notFound(c, 'Payment');
+      throw new ResourceNotFoundError('Payment');
     }
     if (!(await guardianDuesIsFull(targetTenantId))) {
       return c.json(
@@ -1623,7 +1596,7 @@ payments.get('/:id/receipt', authGuard, requireGuardianPortal(), async (c) => {
 // ── GET /payments/:id ─────────────────────────────────
 payments.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid payment ID');
+  if (!id) throw new ValidationError('Invalid payment ID');
 
   const paymentRaw = await (Payment.findById(id)
     .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
@@ -1639,7 +1612,7 @@ payments.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
     .populate('voidedBy', 'name')
     .lean() as unknown);
 
-  if (!paymentRaw) return notFound(c, 'Payment');
+  if (!paymentRaw) throw new ResourceNotFoundError('Payment');
 
   const payment = paymentRaw as Record<string, unknown>;
   const user = c.get('user');
@@ -1649,7 +1622,7 @@ payments.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
     const tenantUserId = tenantInfo?.userId as Record<string, unknown> | null;
     if (tenantUserId?._id?.toString() !== user.sub) {
       // G4: a neighbour's payment answers like a missing one.
-      return notFound(c, 'Payment');
+      throw new ResourceNotFoundError('Payment');
     }
   } else if (user.role === 'guardian') {
     const tenantInfo = payment.tenantId as Record<string, unknown> | null;
@@ -1659,7 +1632,7 @@ payments.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
     ).lean();
     if (!guardian) {
       // G4: not this guardian's ward — indistinguishable from missing.
-      return notFound(c, 'Payment');
+      throw new ResourceNotFoundError('Payment');
     }
     if (!(await guardianDuesIsFull(targetTenantId))) {
       return c.json(
@@ -1680,13 +1653,13 @@ payments.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
 // ── PUT /payments/:id ──────────────────────────────────
 payments.put('/:id', authGuard, adminOnly, zValidator('json', updatePaymentSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid payment ID');
+  if (!id) throw new ValidationError('Invalid payment ID');
 
   const body = c.req.valid('json');
-  if (Object.keys(body).length === 0) return badRequest(c, 'No fields to update');
+  if (Object.keys(body).length === 0) throw new ValidationError('No fields to update');
 
   const existing = (await Payment.findById(id).lean()) as unknown as Record<string, unknown> | null;
-  if (!existing) return notFound(c, 'Payment');
+  if (!existing) throw new ResourceNotFoundError('Payment');
 
   // Paid rows are immutable via generic PUT. Use verify/void flows instead.
   if (existing.status === 'paid') {
@@ -1732,7 +1705,7 @@ payments.put('/:id', authGuard, adminOnly, zValidator('json', updatePaymentSchem
   const paymentRaw = await (Payment.findByIdAndUpdate(id, updateData, {
     returnDocument: 'after',
   }).lean() as unknown);
-  if (!paymentRaw) return notFound(c, 'Payment');
+  if (!paymentRaw) throw new ResourceNotFoundError('Payment');
 
   const payment = paymentRaw as Record<string, unknown>;
   await updateInvoicePaymentStatus(String(payment.invoiceId));
@@ -1772,7 +1745,7 @@ payments.post(
   zValidator('json', verifyPaymentSchema),
   async (c) => {
     const id = parseId(c.req.param('id'));
-    if (!id) return badRequest(c, 'Invalid payment ID');
+    if (!id) throw new ValidationError('Invalid payment ID');
 
     const body = c.req.valid('json');
     const adminId = c.get('user').sub;
@@ -1781,7 +1754,7 @@ payments.post(
       string,
       unknown
     > | null;
-    if (!existing) return notFound(c, 'Payment');
+    if (!existing) throw new ResourceNotFoundError('Payment');
     if (existing.status !== 'pending_verification') {
       return c.json(
         {
@@ -1907,13 +1880,13 @@ payments.post(
   zValidator('json', z.strictObject({ notes: z.string().min(1).max(500) })),
   async (c) => {
     const id = parseId(c.req.param('id'));
-    if (!id) return badRequest(c, 'Invalid payment ID');
+    if (!id) throw new ValidationError('Invalid payment ID');
 
     const body = c.req.valid('json');
     const adminId = c.get('user').sub;
 
     const payment = await Payment.findById(id);
-    if (!payment) return notFound(c, 'Payment');
+    if (!payment) throw new ResourceNotFoundError('Payment');
     if (payment.status !== 'paid') {
       return c.json(
         {

@@ -4,14 +4,8 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import {
-  notFound,
-  badRequest,
-  conflict,
-  parseId,
-  parsePagination,
-  safeFilter,
-} from '../lib/routeUtils.js';
+import { parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError, ConflictError } from '../lib/errors.js';
 import { WashingMachine } from '../models/washingMachine.js';
 import { Floor } from '../models/floor.js';
 import { Tenant } from '../models/tenant.js';
@@ -97,14 +91,14 @@ export function buildWashingMachineFilter(c: Context): {
   const floorIdQ = c.req.query('floorId');
   if (floorIdQ) {
     const parsed = parseId(floorIdQ);
-    if (!parsed) badRequest(c, 'Invalid floorId');
+    if (!parsed) throw new ValidationError('Invalid floorId');
     filter.floorId = parsed;
   }
 
   const statusQ = c.req.query('status');
   if (statusQ) {
     if (!['available', 'in_use', 'under_maintenance', 'down'].includes(statusQ)) {
-      badRequest(c, 'Invalid status');
+      throw new ValidationError('Invalid status');
     }
     filter.status = statusQ;
   }
@@ -168,7 +162,7 @@ washingMachines.get('/', authGuard, async (c) => {
 // All machines on a floor with current-user info — used by Flutter and admin grid
 washingMachines.get('/floor/:floorId', authGuard, async (c) => {
   const floorId = parseId(c.req.param('floorId'));
-  if (!floorId) return badRequest(c, 'Invalid floor ID');
+  if (!floorId) throw new ValidationError('Invalid floor ID');
 
   const user = c.get('user');
 
@@ -206,7 +200,7 @@ washingMachines.get('/floor/:floorId', authGuard, async (c) => {
   }
 
   const floor = await Floor.findById(floorId).lean();
-  if (!floor) return notFound(c, 'Floor');
+  if (!floor) throw new ResourceNotFoundError('Floor');
 
   const data = await WashingMachine.find(safeFilter({ floorId, archivedAt: null }))
     .sort({ machineNumber: 1 })
@@ -231,7 +225,7 @@ washingMachines.get('/floor/:floorId', authGuard, async (c) => {
 // ── GET /washing-machines/:id ──────────────────────────
 washingMachines.get('/:id', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid machine ID');
+  if (!id) throw new ValidationError('Invalid machine ID');
 
   const machine = await WashingMachine.findById(id)
     .populate({ path: 'floor', select: 'label floorNumber' })
@@ -243,17 +237,17 @@ washingMachines.get('/:id', authGuard, async (c) => {
       ],
     })
     .lean();
-  if (!machine) return notFound(c, 'Washing machine');
+  if (!machine) throw new ResourceNotFoundError('Washing machine');
 
   const user = c.get('user');
   if (user.role === 'tenant') {
     const tenantFloorId = await resolveTenantFloorId(user.sub);
     if (!tenantFloorId || tenantFloorId !== String(machine.floorId)) {
       // G4: another floor's machine answers like a missing one.
-      return notFound(c, 'Washing machine');
+      throw new ResourceNotFoundError('Washing machine');
     }
   } else if (user.role !== 'admin') {
-    return notFound(c, 'Washing machine');
+    throw new ResourceNotFoundError('Washing machine');
   }
 
   return c.json({ success: true, data: mapMachine(machine as unknown as Record<string, unknown>) });
@@ -266,7 +260,7 @@ washingMachines.post('/', authGuard, adminOnly, zValidator('json', createSchema)
 
   // Validate floor exists
   const floor = await Floor.findById(body.floorId).lean();
-  if (!floor) return notFound(c, 'Floor');
+  if (!floor) throw new ResourceNotFoundError('Floor');
 
   try {
     const doc = await WashingMachine.create({
@@ -303,11 +297,7 @@ washingMachines.post('/', authGuard, adminOnly, zValidator('json', createSchema)
   } catch (err: unknown) {
     const code = (err as { code?: number }).code;
     if (code === 11000) {
-      return conflict(
-        c,
-        'A machine with this number already exists on this floor',
-        'DUPLICATE_MACHINE',
-      );
+      throw new ConflictError('A machine with this number already exists on this floor');
     }
     throw err;
   }
@@ -316,7 +306,7 @@ washingMachines.post('/', authGuard, adminOnly, zValidator('json', createSchema)
 // ── PUT /washing-machines/:id ──────────────────────────
 washingMachines.put('/:id', authGuard, adminOnly, zValidator('json', updateSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid machine ID');
+  if (!id) throw new ValidationError('Invalid machine ID');
 
   const body = c.req.valid('json');
   const user = c.get('user');
@@ -347,7 +337,7 @@ washingMachines.put('/:id', authGuard, adminOnly, zValidator('json', updateSchem
         ],
       })
       .lean();
-    if (!machine) return notFound(c, 'Washing machine');
+    if (!machine) throw new ResourceNotFoundError('Washing machine');
 
     await writeAuditLog({
       userId: user.sub,
@@ -364,7 +354,7 @@ washingMachines.put('/:id', authGuard, adminOnly, zValidator('json', updateSchem
   } catch (err: unknown) {
     const code = (err as { code?: number }).code;
     if (code === 11000) {
-      return conflict(c, 'Machine number already taken on this floor', 'DUPLICATE_MACHINE');
+      throw new ConflictError('Machine number already taken on this floor');
     }
     throw err;
   }
@@ -373,20 +363,20 @@ washingMachines.put('/:id', authGuard, adminOnly, zValidator('json', updateSchem
 // ── POST /washing-machines/:id/claim — tenant claims a machine ──
 washingMachines.post('/:id/claim', authGuard, zValidator('json', claimSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid machine ID');
+  if (!id) throw new ValidationError('Invalid machine ID');
 
   const body = c.req.valid('json');
   const user = c.get('user');
 
   // Only tenants can claim
   if (user.role !== 'tenant') {
-    return badRequest(c, 'Only tenants can claim a washing machine', 'FORBIDDEN');
+    throw new ValidationError('Only tenants can claim a washing machine');
   }
 
   // Find the tenant profile
   const tenant = await Tenant.findOne(safeFilter({ userId: user.sub, isActive: true })).lean();
   if (!tenant) {
-    return badRequest(c, 'No active tenant profile found', 'TENANT_REQUIRED');
+    throw new ValidationError('No active tenant profile found');
   }
 
   const tenantId = String((tenant as unknown as Record<string, unknown>)._id ?? '');
@@ -396,14 +386,14 @@ washingMachines.post('/:id/claim', authGuard, zValidator('json', claimSchema), a
     .select('floorId')
     .lean();
   const targetMachine = await WashingMachine.findById(id).select('floorId timerDuration').lean();
-  if (!targetMachine) return notFound(c, 'Washing machine');
+  if (!targetMachine) throw new ResourceNotFoundError('Washing machine');
   if (
     !room ||
     String(room.floorId) !== String((targetMachine as unknown as Record<string, unknown>).floorId)
   ) {
     // G4 (fix-back 3): the tenant list is floor-scoped, so an off-floor
     // machine id must answer exactly like a missing one (detail precedent).
-    return notFound(c, 'Washing machine');
+    throw new ResourceNotFoundError('Washing machine');
   }
 
   // WM-2: Atomic claim — findOneAndUpdate with conditional to prevent double-booking
@@ -421,11 +411,7 @@ washingMachines.post('/:id/claim', authGuard, zValidator('json', claimSchema), a
     _id: { $ne: new mongoose.Types.ObjectId(id) },
   } as Record<string, unknown>).lean();
   if (existingClaim) {
-    return conflict(
-      c,
-      'You already have an active washing machine claim. Release it first.',
-      'ALREADY_CLAIMED',
-    );
+    throw new ConflictError('You already have an active washing machine claim. Release it first.');
   }
 
   // Atomic: only update if status is still 'available'
@@ -457,11 +443,7 @@ washingMachines.post('/:id/claim', authGuard, zValidator('json', claimSchema), a
     .lean();
 
   if (!machine) {
-    return conflict(
-      c,
-      'This washing machine is already in use or unavailable',
-      'MACHINE_NOT_AVAILABLE',
-    );
+    throw new ConflictError('This washing machine is already in use or unavailable');
   }
 
   await writeAuditLog({
@@ -482,12 +464,12 @@ washingMachines.post('/:id/claim', authGuard, zValidator('json', claimSchema), a
 // ── POST /washing-machines/:id/release — tenant / admin releases ──
 washingMachines.post('/:id/release', authGuard, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid machine ID');
+  if (!id) throw new ValidationError('Invalid machine ID');
 
   const user = c.get('user');
 
   const machine = await WashingMachine.findById(id);
-  if (!machine) return notFound(c, 'Washing machine');
+  if (!machine) throw new ResourceNotFoundError('Washing machine');
 
   // G4: ownership before the state check (laundry-cancel precedent) — a
   // neighbour must not learn the machine exists, let alone its status.
@@ -496,14 +478,14 @@ washingMachines.post('/:id/release', authGuard, async (c) => {
   if (user.role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub })).lean();
     if (!tenant || String(machine.currentUserId) !== String(tenant._id)) {
-      return notFound(c, 'Washing machine');
+      throw new ResourceNotFoundError('Washing machine');
     }
   } else if (user.role !== 'admin') {
-    return notFound(c, 'Washing machine');
+    throw new ResourceNotFoundError('Washing machine');
   }
 
   if (machine.status !== 'in_use') {
-    return badRequest(c, 'Machine is not currently in use', 'NOT_IN_USE');
+    throw new ValidationError('Machine is not currently in use');
   }
 
   machine.status = 'available';
@@ -540,10 +522,10 @@ washingMachines.post('/:id/release', authGuard, async (c) => {
 // ── DELETE /washing-machines/:id ──────────────────────
 washingMachines.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid machine ID');
+  if (!id) throw new ValidationError('Invalid machine ID');
 
   const machine = await WashingMachine.findById(id);
-  if (!machine) return notFound(c, 'Washing machine');
+  if (!machine) throw new ResourceNotFoundError('Washing machine');
   if (machine.status === 'in_use') {
     return c.json(
       {

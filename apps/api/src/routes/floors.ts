@@ -4,7 +4,8 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, badRequest, conflict, parseId, safeFilter } from '../lib/routeUtils.js';
+import { parseId, safeFilter } from '../lib/routeUtils.js';
+import { ResourceNotFoundError, ValidationError, ConflictError } from '../lib/errors.js';
 import { Floor } from '../models/floor.js';
 import { Room } from '../models/room.js';
 import { Tenant } from '../models/tenant.js';
@@ -201,10 +202,10 @@ floors.get('/overview', authGuard, adminOnly, async (c) => {
 // ── GET /floors/:id ─────────────────────────────────────
 floors.get('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid floor ID');
+  if (!id) throw new ValidationError('Invalid floor ID');
 
   const floor = await Floor.findById(id).lean();
-  if (!floor) return notFound(c, 'Floor');
+  if (!floor) throw new ResourceNotFoundError('Floor');
 
   return c.json({ success: true, data: floor });
 });
@@ -214,10 +215,10 @@ floors.get('/:id', authGuard, adminOnly, async (c) => {
 // lists at a client-side fetch limit (beds, occupancy, potential rent exact).
 floors.get('/:id/rooms', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid floor ID');
+  if (!id) throw new ValidationError('Invalid floor ID');
 
   const floor = await Floor.findById(id).lean();
-  if (!floor) return notFound(c, 'Floor');
+  if (!floor) throw new ResourceNotFoundError('Floor');
 
   const rooms = await Room.find(safeFilter({ floorId: id }))
     .sort({ roomNumber: 1 })
@@ -325,7 +326,7 @@ floors.post('/', authGuard, adminOnly, zValidator('json', createFloorSchema), as
   } catch (err: unknown) {
     const code = (err as { code?: number }).code;
     if (code === 11000) {
-      return conflict(c, 'A floor with this number or label already exists', 'DUPLICATE_FLOOR');
+      throw new ConflictError('A floor with this number or label already exists');
     }
     throw err;
   }
@@ -334,7 +335,7 @@ floors.post('/', authGuard, adminOnly, zValidator('json', createFloorSchema), as
 // ── PUT /floors/:id ─────────────────────────────────────
 floors.put('/:id', authGuard, adminOnly, zValidator('json', updateFloorSchema), async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid floor ID');
+  if (!id) throw new ValidationError('Invalid floor ID');
 
   const body = c.req.valid('json');
   const user = c.get('user');
@@ -347,7 +348,7 @@ floors.put('/:id', authGuard, adminOnly, zValidator('json', updateFloorSchema), 
       returnDocument: 'after',
       runValidators: true,
     }).lean();
-    if (!floor) return notFound(c, 'Floor');
+    if (!floor) throw new ResourceNotFoundError('Floor');
 
     writeAuditLog({
       userId: user.sub,
@@ -363,7 +364,7 @@ floors.put('/:id', authGuard, adminOnly, zValidator('json', updateFloorSchema), 
   } catch (err: unknown) {
     const code = (err as { code?: number }).code;
     if (code === 11000) {
-      return conflict(c, 'Floor number already taken', 'DUPLICATE_FLOOR');
+      throw new ConflictError('Floor number already taken');
     }
     throw err;
   }
@@ -372,17 +373,15 @@ floors.put('/:id', authGuard, adminOnly, zValidator('json', updateFloorSchema), 
 // ── DELETE /floors/:id ──────────────────────────────────
 floors.delete('/:id', authGuard, adminOnly, async (c) => {
   const id = parseId(c.req.param('id'));
-  if (!id) return badRequest(c, 'Invalid floor ID');
+  if (!id) throw new ValidationError('Invalid floor ID');
   const user = c.get('user');
 
   // Any room record blocks removal: even an inactive room still points at this
   // floor and keeps part of its history.
   const roomCount = await Room.countDocuments({ floorId: id } as Record<string, unknown>);
   if (roomCount > 0) {
-    return conflict(
-      c,
+    throw new ConflictError(
       `Cannot delete floor with ${roomCount} room record(s). Move rooms first.`,
-      'FLOOR_HAS_ROOMS',
     );
   }
 
@@ -391,15 +390,13 @@ floors.delete('/:id', authGuard, adminOnly, async (c) => {
     safeFilter({ floorId: new mongoose.Types.ObjectId(id), archivedAt: null }),
   );
   if (machineCount > 0) {
-    return conflict(
-      c,
+    throw new ConflictError(
       `Cannot delete floor with ${machineCount} washing machine(s). Remove or reassign machines first.`,
-      'FLOOR_HAS_MACHINES',
     );
   }
 
   const floor = await Floor.findById(id);
-  if (!floor) return notFound(c, 'Floor');
+  if (!floor) throw new ResourceNotFoundError('Floor');
 
   await archiveOrDelete(floor, {
     everPublished: true,
