@@ -317,4 +317,61 @@ describe('Regional Profiles, Formatters & Pluggable Payment Rails', () => {
     expect(text).toContain('https://pay.camdenhouse.uk/inv');
     expect(text).not.toContain('₹');
   });
+
+  it('resets base regional fields to new preset defaults on partial preset switch', async () => {
+    // Seed an existing IN config
+    const initRes = await req(
+      'PUT',
+      '/app-config',
+      {
+        pgName: 'Bengaluru Residency',
+        regional: REGIONAL_PRESETS.IN,
+      },
+      adminToken,
+    );
+    expect(initRes.status).toBe(200);
+
+    // Partial preset switch: only pass { preset: 'US' }
+    const switchRes = await req(
+      'PUT',
+      '/app-config',
+      {
+        regional: { preset: 'US' },
+      },
+      adminToken,
+    );
+    expect(switchRes.status).toBe(200);
+    const switchBody = (await switchRes.json()) as {
+      data: { regional: typeof REGIONAL_PRESETS.US };
+    };
+    expect(switchBody.data.regional).toEqual(REGIONAL_PRESETS.US);
+
+    // Same-preset partial update preserves existing custom overrides
+    const customRes = await req(
+      'PUT',
+      '/app-config',
+      {
+        regional: { preset: 'US', postalCodeLabel: 'US ZIP' },
+      },
+      adminToken,
+    );
+    expect(customRes.status).toBe(200);
+
+    const followUpRes = await req(
+      'PUT',
+      '/app-config',
+      {
+        regional: { currency: 'CAD' },
+      },
+      adminToken,
+    );
+    expect(followUpRes.status).toBe(200);
+    const followUpBody = (await followUpRes.json()) as {
+      data: { regional: typeof REGIONAL_PRESETS.US };
+    };
+    expect(followUpBody.data.regional.preset).toBe('US');
+    expect(followUpBody.data.regional.countryCode).toBe('US');
+    expect(followUpBody.data.regional.currency).toBe('CAD');
+    expect(followUpBody.data.regional.postalCodeLabel).toBe('US ZIP');
+  });
 });
