@@ -2601,18 +2601,15 @@ function summarizeTenantDues(
 
 export async function buildDuesSummary(tenant: Record<string, unknown>): Promise<DuesSummary> {
   const tenantId = String(tenant._id ?? '');
-  // A checked-out tenant owes nothing: the stay is closed.
-  const checkedOut = !tenant.isActive;
 
-  // Find unpaid/partial/overdue invoices (include electricity for breakdown)
-  let unpaidInvoices: unknown[] = [];
-  if (!checkedOut) {
-    unpaidInvoices = await Invoice.find(
-      safeFilter({ tenantId, status: { $in: ['sent', 'partial', 'overdue'] } }),
-    )
-      .select('invoiceNumber month totalAmount status electricityAmount lineItems dueDate')
-      .lean();
-  }
+  // Find unpaid/partial/overdue invoices (include electricity for breakdown).
+  // D9: query inactive tenants too — summarizeTenantDues labels them
+  // checkedOut but still reports the money owed.
+  const unpaidInvoices: unknown[] = await Invoice.find(
+    safeFilter({ tenantId, status: { $in: ['sent', 'partial', 'overdue'] } }),
+  )
+    .select('invoiceNumber month totalAmount status electricityAmount lineItems dueDate')
+    .lean();
 
   // Remaining balance per invoice (after paid payments), not gross totals.
   // One query for the whole set, not one per invoice.
@@ -2626,14 +2623,11 @@ export async function buildDuesSummary(tenant: Record<string, unknown>): Promise
   }
   const unpaidSettlements = await getInvoiceSettlements(unpaidIds, unpaidTotals);
 
-  let pendingPayments: unknown[] = [];
-  if (!checkedOut) {
-    pendingPayments = await Payment.find(
-      safeFilter({ tenantId, status: { $in: ['pending', 'pending_verification', 'overdue'] } }),
-    )
-      .select('amount type status month')
-      .lean();
-  }
+  const pendingPayments: unknown[] = await Payment.find(
+    safeFilter({ tenantId, status: { $in: ['pending', 'pending_verification', 'overdue'] } }),
+  )
+    .select('amount type status month')
+    .lean();
 
   return summarizeTenantDues(tenant, unpaidRows, unpaidSettlements, pendingPayments.length);
 }

@@ -1246,7 +1246,8 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
               // F1-24: type from the invoice split, like generation does.
               type: invoicePaymentType({
                 rentAmount: existing.rentAmount as number | undefined,
-                electricityAmount: existing.electricityAmount as number | undefined,
+                electricityAmount:
+                  ((existing.electricityAmount as number | undefined) ?? 0) + sharePerTenant,
                 otherCharges: existing.otherCharges as number | undefined,
               }),
               method: 'upi',
