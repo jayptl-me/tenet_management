@@ -238,6 +238,27 @@ void main() {
     );
   });
 
+  // D5: an unknown-balance invoice is still due — the empty state must say a
+  // bill is unavailable, never "nothing is due".
+  testWidgets(
+      'the empty state names an unavailable bill when only an unknown invoice is open',
+      (tester) async {
+    useTallViewport(tester);
+    when(() => mockRepo.myPayments()).thenAnswer((_) async => []);
+    when(() => mockRepo.myInvoices()).thenAnswer((_) async => [
+          openInvoice(balance: null, status: 'sent'),
+        ]);
+    when(() => mockRepo.paymentQrCode(any()))
+        .thenAnswer((_) async => qrPayload());
+
+    await tester.pumpWidget(buildSubject());
+    await tester.pumpAndSettle();
+
+    expect(find.text('No payments yet'), findsOneWidget);
+    expect(find.text('1 bill unavailable'), findsOneWidget);
+    expect(find.textContaining('Nothing is due right now'), findsNothing);
+  });
+
   testWidgets(
       'after a UTR is submitted the portal shows the receipt the server issued',
       (tester) async {
