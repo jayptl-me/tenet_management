@@ -323,22 +323,11 @@ visitors.get('/:id', authGuard, async (c) => {
   if (role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub, isActive: true })).lean();
     if (!tenant || String(tenant._id) !== String(visitor.tenantId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only view your own visitors.' },
-        },
-        403,
-      );
+      // G4: a neighbour's visitor answers like a missing one.
+      return notFound(c, 'Visitor');
     }
   } else if (role !== 'admin') {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'FORBIDDEN', message: 'Only admins or tenants can view visitors.' },
-      },
-      403,
-    );
+    return notFound(c, 'Visitor');
   }
 
   return c.json({
@@ -581,22 +570,11 @@ visitors.post('/:id/cancel', authGuard, async (c) => {
   if (role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub, isActive: true })).lean();
     if (!tenant || String(tenant._id) !== String(visitor.tenantId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only manage your own visitors.' },
-        },
-        403,
-      );
+      // G4: a neighbour's visitor answers like a missing one.
+      return notFound(c, 'Visitor');
     }
   } else if (role !== 'admin') {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'FORBIDDEN', message: 'Only admins or tenants can manage visitors.' },
-      },
-      403,
-    );
+    return notFound(c, 'Visitor');
   }
 
   if (visitor.status !== 'expected') {

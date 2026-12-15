@@ -4,6 +4,7 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
+import { requireGuardianPortal } from '../middleware/featureFlags.js';
 import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
 import {
   aggregateStatusCounts,
@@ -40,7 +41,8 @@ import { logger } from '../lib/logger.js';
 import { formatHumanMonth, formatMoney } from '../lib/presentation.js';
 import { getActiveRegionalProfile } from '../lib/regional.js';
 import type { IRegionalProfile } from '@pg/types';
-import { allocateExactShares } from '../lib/money.js';
+import { allocateExactShares, invoicePaymentType } from '../lib/money.js';
+
 import {
   projectElectricityBillForCaller,
   projectElectricityBillsForCaller,
@@ -479,7 +481,7 @@ electricity.get('/', authGuard, adminOnly, async (c) => {
 // -- GET /electricity/my ----------------------------------
 // Returns room submeter readings and calculation for the authenticated
 // tenant, or for a guardian's ward room (parity with invoices/payments).
-electricity.get('/my', authGuard, async (c) => {
+electricity.get('/my', authGuard, requireGuardianPortal(), async (c) => {
   const authUser = c.get('user');
   const month = c.req.query('month');
 
@@ -683,7 +685,7 @@ electricity.get('/share', authGuard, adminOnly, async (c) => {
 // ── GET /electricity/:id ────────────────────────────────
 // Admins read any bill; tenants/guardians may read bills containing
 // their own (or ward's) room entry.
-electricity.get('/:id', authGuard, async (c) => {
+electricity.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid bill ID');
 
@@ -698,9 +700,17 @@ electricity.get('/:id', authGuard, async (c) => {
   if (!billRaw) return notFound(c, 'Electricity bill');
 
   const authUser = c.get('user');
+  // G3: a draft bill is still a working copy. Only admins read drafts;
+  // residents/guardians read finalized/distributed bills (as on /my).
+  const billStatus = (billRaw as Record<string, unknown>).status;
+  // G4: every non-admin denial here (draft bill, another room's bill) is
+  // indistinguishable from a missing bill.
+  if (authUser.role !== 'admin' && billStatus !== 'finalized' && billStatus !== 'distributed') {
+    return notFound(c, 'Electricity bill');
+  }
   const projectedBill = await projectElectricityBillForCaller(authUser, billRaw);
   if (!projectedBill) {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+    return notFound(c, 'Electricity bill');
   }
   if (authUser.role !== 'admin') {
     return c.json({ success: true, data: projectedBill });
@@ -1257,7 +1267,13 @@ electricity.post('/:id/distribute', authGuard, adminOnly, async (c) => {
               tenantId: existing.tenantId,
               invoiceId: existing._id,
               amount: residual,
-              type: 'rent',
+              // F1-24: type from the invoice split, like generation does.
+              type: invoicePaymentType({
+                rentAmount: existing.rentAmount as number | undefined,
+                electricityAmount:
+                  ((existing.electricityAmount as number | undefined) ?? 0) + sharePerTenant,
+                otherCharges: existing.otherCharges as number | undefined,
+              }),
               method: 'upi',
               status: 'pending',
               month,
