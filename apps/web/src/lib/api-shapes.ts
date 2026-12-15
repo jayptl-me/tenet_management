@@ -47,9 +47,10 @@ export function tenantFloorLabel(tenant: PopulatedTenantRef | string | null | un
   const floor =
     tenant.roomId?.floor ??
     (typeof tenant.roomId?.floorId === 'object' ? tenant.roomId.floorId : undefined) ??
-    tenant.room?.floor;
+    tenant.room?.floor ??
+    (typeof tenant.room?.floorId === 'object' ? tenant.room.floorId : undefined);
   if (!floor || typeof floor === 'string') return '';
-  return floor.label ?? (floor.floorNumber != null ? `Floor ${floor.floorNumber}` : '');
+  return floor.label || (floor.floorNumber != null ? `Floor ${floor.floorNumber}` : '');
 }
 
 export function tenantIdOf(tenant: PopulatedTenantRef | string | null | undefined): string {
@@ -66,12 +67,27 @@ export function invoiceIdOf(
   return String(invoice._id ?? invoice.id ?? '');
 }
 
-/** Extract HH:mm from ISO datetime or pass through if already HH:mm. */
+/** Extract HH:mm from ISO datetime or pass through if already H:mm / HH:mm. */
 export function toTimeInputValue(value: string | Date | null | undefined): string {
   if (!value) return '';
-  const s = String(value);
-  if (/^\d{2}:\d{2}$/.test(s)) return s;
-  if (/^\d{2}:\d{2}:\d{2}/.test(s)) return s.slice(0, 5);
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '';
+    const hh = String(value.getHours()).padStart(2, '0');
+    const mm = String(value.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+  const s = String(value).trim();
+  if (!s) return '';
+  const timeMatch = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(s);
+  if (timeMatch) {
+    const hours = Number(timeMatch[1]);
+    const minutes = Number(timeMatch[2]);
+    const seconds = timeMatch[3] !== undefined ? Number(timeMatch[3]) : 0;
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59 || seconds < 0 || seconds > 59) {
+      return '';
+    }
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  }
   try {
     const d = new Date(s);
     if (Number.isNaN(d.getTime())) return '';
