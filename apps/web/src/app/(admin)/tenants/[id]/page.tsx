@@ -393,7 +393,8 @@ export default function TenantDetailPage() {
    * add it up, so a total of zero next to an unknown balance is not "nothing
    * due".
    */
-  const unknownBalance = unpaidInvoices.some((invoice) => invoice.remaining == null);
+  const unknownBalanceCount = unpaidInvoices.filter((invoice) => invoice.remaining == null).length;
+  const unknownBalance = unknownBalanceCount > 0;
 
   /**
    * The checkout gate, read the way the office reads it.
@@ -718,8 +719,9 @@ export default function TenantDetailPage() {
               )}
               {unknownBalance && (
                 <p className="text-2xs mt-1 font-semibold text-(--color-warning-700)">
-                  One invoice has no reported total. That amount is outstanding, never zero, and is
-                  missing from the sum above.
+                  {unknownBalanceCount === 1
+                    ? 'One invoice has no reported total. That amount is outstanding, never zero, and is missing from the sum above.'
+                    : `${unknownBalanceCount} invoices have no reported total. That amount is outstanding, never zero, and is missing from the sum above.`}
                 </p>
               )}
               <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
