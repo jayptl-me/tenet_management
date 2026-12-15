@@ -4,9 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/network/open_bytes.dart';
-import '../../../core/network/open_bytes_web.dart'
-    if (dart.library.io) '../../../core/network/open_bytes_web_stub.dart';
+import '../../../core/network/open_bytes_web_stub.dart'
+    if (dart.library.js_interop) '../../../core/network/open_bytes_web.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
@@ -352,7 +353,13 @@ class _TenantInvoiceDetailScreenState
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.bolt, color: Colors.amber, size: 20),
+                      Icon(
+                        Icons.bolt,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? AppTheme.warningDark
+                            : AppTheme.warning,
+                        size: 20,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Meter Readings (${formatMonthLabel(_electricityReading!['month'])})',
@@ -413,8 +420,10 @@ class _TenantInvoiceDetailScreenState
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
                           _electricityReading!['varianceReason'].toString(),
-                          style: const TextStyle(
-                              fontSize: 12, color: Colors.grey, height: 1.4),
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.mutedFor(context),
+                              height: 1.4),
                         ),
                       ),
                   ],

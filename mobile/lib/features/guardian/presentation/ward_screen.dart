@@ -10,6 +10,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/guardian_repository.dart';
 import '../../../core/utils/user_error_message.dart';
+import 'guardian_sign_out.dart';
 
 final guardianRepositoryProvider = Provider(
   (ref) => GuardianRepository(ref.watch(apiClientProvider)),
@@ -119,7 +120,11 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
     final moveIn = tenant?['moveInDate'];
 
     final dues = _ward?['duesSummary'] as Map?;
-    final isClear = dues?['isClear'] == true;
+    final unknownBalance =
+        (dues?['unknownBalanceInvoices'] as num?)?.toInt() ?? 0;
+    // U3: duesSummary null means the resident shares no dues (hidden).
+    final duesHidden = dues == null;
+    final isClear = dues?['isClear'] == true && unknownBalance == 0;
     final totalDue = (dues?['totalDue'] as num?) ?? 0;
     final unpaidCount = (dues?['unpaidCount'] as num?) ?? 0;
 
@@ -140,7 +145,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
-            onPressed: () => _confirmSignOut(context),
+            onPressed: () => confirmGuardianSignOut(context, ref),
           ),
         ],
       ),
@@ -317,42 +322,56 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                                   ),
                                 ),
                                 StatusChip(
-                                  label: isClear ? 'Paid' : 'Pending',
+                                  label: duesHidden
+                                      ? 'Not shared'
+                                      : isClear
+                                          ? 'Paid'
+                                          : 'Pending',
                                 ),
                               ],
                             ),
                             const SizedBox(height: 10),
-                            _row('Outstanding balance',
-                                formatMoney(isClear ? 0 : totalDue)),
                             _row(
-                              'Open invoices',
-                              '$unpaidCount invoice${unpaidCount == 1 ? '' : 's'}',
+                              'Outstanding balance',
+                              duesHidden
+                                  ? 'Not shared'
+                                  : duesTotalText(totalDue, unknownBalance),
                             ),
+                            if (!duesHidden)
+                              _row(
+                                'Open invoices',
+                                '$unpaidCount invoice${unpaidCount == 1 ? '' : 's'}',
+                              ),
                             if (dues?['latestMonth'] != null)
                               _row(
                                 'Oldest open cycle',
                                 'since ${formatMonthLabel(dues!['latestMonth'])}',
                               ),
-                            if (!isClear) ...[
+                            if (!isClear && !duesHidden) ...[
                               const SizedBox(height: 12),
                               Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.warningBannerColors(context).bg,
+                                  color:
+                                      AppTheme.warningBannerColors(context).bg,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Row(
                                   children: [
                                     Icon(Icons.info_outline,
                                         size: 18,
-                                        color: AppTheme.warningBannerColors(context).text),
+                                        color: AppTheme.warningBannerColors(
+                                                context)
+                                            .text),
                                     SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
                                         'Dues can be settled by the resident via UPI QR or at the PG reception.',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          color: AppTheme.warningBannerColors(context).text,
+                                          color: AppTheme.warningBannerColors(
+                                                  context)
+                                              .text,
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),
@@ -440,7 +459,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                           ),
                         ),
                         subtitle: const Text('Log out of the guardian portal'),
-                        onTap: () => _confirmSignOut(context),
+                        onTap: () => confirmGuardianSignOut(context, ref),
                       ),
                     ),
                   ],
@@ -448,32 +467,6 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
               ),
       ),
     );
-  }
-
-  Future<void> _confirmSignOut(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Sign out?'),
-        content: const Text(
-          'Are you sure you want to sign out of the guardian portal?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && context.mounted) {
-      await ref.read(authProvider.notifier).logout();
-      if (context.mounted) context.go('/login');
-    }
   }
 
   Widget _row(String label, String value) {

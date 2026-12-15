@@ -4,6 +4,7 @@
  */
 
 const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950] as const;
+const BRAND_500_INDEX = STEPS.indexOf(500);
 const LIGHT_LEVELS = [92, 85, 78, 68, 58, 48, 38, 30, 22, 16, 10];
 
 /**
@@ -12,7 +13,17 @@ const LIGHT_LEVELS = [92, 85, 78, 68, 58, 48, 38, 30, 22, 16, 10];
  */
 export function generateColorScale(hex: string): string[] {
   try {
-    const h = hex.replace('#', '');
+    let h = hex.trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{3}$/.test(h)) {
+      h = h
+        .split('')
+        .map((c) => c + c)
+        .join('');
+    }
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) {
+      return Array(11).fill(hex);
+    }
+
     const r = parseInt(h.substring(0, 2), 16) / 255;
     const g = parseInt(h.substring(2, 4), 16) / 255;
     const b = parseInt(h.substring(4, 6), 16) / 255;
@@ -22,10 +33,12 @@ export function generateColorScale(hex: string): string[] {
     const l = (max + min) / 2;
     const s = max === min ? 0 : l > 0.5 ? (max - min) / (2 - max - min) : (max - min) / (max + min);
     let hDeg = 0;
-    if (max === r) hDeg = ((g - b) / (max - min)) * 60;
-    else if (max === g) hDeg = (2 + (b - r) / (max - min)) * 60;
-    else hDeg = (4 + (r - g) / (max - min)) * 60;
-    if (hDeg < 0) hDeg += 360;
+    if (max !== min) {
+      if (max === r) hDeg = ((g - b) / (max - min)) * 60;
+      else if (max === g) hDeg = (2 + (b - r) / (max - min)) * 60;
+      else hDeg = (4 + (r - g) / (max - min)) * 60;
+      if (hDeg < 0) hDeg += 360;
+    }
 
     return LIGHT_LEVELS.map(
       (light) => `hsl(${Math.round(hDeg)}, ${Math.round(s * 100)}%, ${light}%)`,
@@ -95,7 +108,7 @@ export function applyColorScaleToDOM(
       root.style.setProperty(`--color-brand-${step}`, color);
     }
   });
-  root.style.setProperty('--color-on-brand', accessibleBrandInk(scale[4] ?? hex));
+  root.style.setProperty('--color-on-brand', accessibleBrandInk(scale[BRAND_500_INDEX] ?? hex));
 }
 
 /**

@@ -29,7 +29,8 @@ async function resolveTenantFloorId(userId: string): Promise<string | null> {
   return floorId ? String(floorId) : null;
 }
 
-function lastUpdatedByFields(role: string): string {
+// F1-22: staff emails ride admin payloads only; residents/guardians get names.
+function staffSelect(role: string): string {
   return role === 'admin' ? 'name email' : 'name';
 }
 
@@ -42,7 +43,6 @@ function forbidden(c: Context, message: string) {
     403,
   );
 }
-
 // ── Helper: derive complaint categories from AppConfig amenity definitions ──
 async function getAmenityComplaintMap(): Promise<Record<string, string[]>> {
   const config = await AppConfig.findOne().select('amenityDefinitions').lean();
@@ -289,7 +289,7 @@ services.get('/', authGuard, async (c) => {
       .skip(skip)
       .limit(limit)
       .populate('floor')
-      .populate('lastUpdatedBy', lastUpdatedByFields(user.role))
+      .populate('lastUpdatedBy', staffSelect(user.role))
       .lean(),
     ServiceStatus.countDocuments(safeFilter({ ...filter, archivedAt: null })),
   ]);
@@ -310,7 +310,6 @@ services.get('/floor/:floorId/with-complaints', authGuard, async (c) => {
   if (user.role !== 'admin' && user.role !== 'tenant') {
     return forbidden(c, 'Only admins or tenants can view floor services.');
   }
-
   const floorId = parseId(c.req.param('floorId'));
   if (!floorId) return badRequest(c, 'Invalid floor ID');
 
@@ -323,7 +322,7 @@ services.get('/floor/:floorId/with-complaints', authGuard, async (c) => {
 
   const services_list = await ServiceStatus.find(safeFilter({ floorId, archivedAt: null }))
     .populate('floor')
-    .populate('lastUpdatedBy', lastUpdatedByFields(user.role))
+    .populate('lastUpdatedBy', staffSelect(user.role))
     .lean();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -478,7 +477,7 @@ services.put('/:id', authGuard, zValidator('json', updateServiceSchema), async (
 
   const populated = await ServiceStatus.findById(id)
     .populate('floor')
-    .populate('lastUpdatedBy', 'name email')
+    .populate('lastUpdatedBy', staffSelect(user.role))
     .lean();
 
   // The floor lives without this service now: the residents of that floor
@@ -524,7 +523,7 @@ services.get('/:id', authGuard, async (c) => {
 
   const service = await ServiceStatus.findById(id)
     .populate('floor')
-    .populate('lastUpdatedBy', lastUpdatedByFields(user.role))
+    .populate('lastUpdatedBy', staffSelect(user.role))
     .lean();
   if (!service) return notFound(c, 'ServiceStatus');
 
@@ -641,8 +640,8 @@ services.put(
 
 // ── DELETE /services/:id — delete service (admin) ──
 services.delete('/:id', authGuard, adminOnly, async (c) => {
-  const id = c.req.param('id');
-  if (!/^[a-f\d]{24}$/i.test(id)) return badRequest(c, 'Invalid service ID');
+  const id = parseId(c.req.param('id'));
+  if (!id) return badRequest(c, 'Invalid service ID');
   const service = await ServiceStatus.findById(id);
   if (!service) return notFound(c, 'Service');
 
