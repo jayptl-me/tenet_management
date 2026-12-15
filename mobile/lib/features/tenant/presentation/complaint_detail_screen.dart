@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../shared/widgets/portal_info_widgets.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import 'home_screen.dart';
 import '../../../core/utils/user_error_message.dart';
@@ -157,12 +158,38 @@ class _TenantComplaintDetailScreenState
                   ],
                 ),
                 const SizedBox(height: 12),
-                _kv(context, 'Category', humanStatusLabel(c['category'])),
-                _kv(context, 'Priority', humanStatusLabel(c['priority'])),
-                if (roomNumber != null) _kv(context, 'Room', roomNumber),
-                _kv(context, 'Created', formatDate(c['createdAt'])),
+                PortalKeyValueRow(
+                  label: 'Category',
+                  value: humanStatusLabel(c['category']),
+                  labelFontSize: 14,
+                  labelFontWeight: null,
+                ),
+                PortalKeyValueRow(
+                  label: 'Priority',
+                  value: humanStatusLabel(c['priority']),
+                  labelFontSize: 14,
+                  labelFontWeight: null,
+                ),
+                if (roomNumber != null)
+                  PortalKeyValueRow(
+                    label: 'Room',
+                    value: roomNumber,
+                    labelFontSize: 14,
+                    labelFontWeight: null,
+                  ),
+                PortalKeyValueRow(
+                  label: 'Created',
+                  value: formatDate(c['createdAt']),
+                  labelFontSize: 14,
+                  labelFontWeight: null,
+                ),
                 if (c['updatedAt'] != null)
-                  _kv(context, 'Updated', formatDate(c['updatedAt'])),
+                  PortalKeyValueRow(
+                    label: 'Updated',
+                    value: formatDate(c['updatedAt']),
+                    labelFontSize: 14,
+                    labelFontWeight: null,
+                  ),
               ],
             ),
           ),
@@ -282,34 +309,14 @@ class _TenantComplaintDetailScreenState
         ],
         if (c['resolvedAt'] != null) ...[
           const SizedBox(height: 16),
-          _kv(context, 'Resolved', formatDate(c['resolvedAt'])),
+          PortalKeyValueRow(
+            label: 'Resolved',
+            value: formatDate(c['resolvedAt']),
+            labelFontSize: 14,
+            labelFontWeight: null,
+          ),
         ],
       ],
-    );
-  }
-
-  Widget _kv(BuildContext context, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontSize: 14,
-            ),
-          ),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

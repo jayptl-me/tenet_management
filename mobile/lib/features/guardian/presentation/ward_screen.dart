@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_features.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/phone_dialer.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../shared/widgets/portal_info_widgets.dart';
 import '../../shared/widgets/portal_widgets.dart';
 import '../data/guardian_repository.dart';
 import '../../../core/utils/user_error_message.dart';
@@ -88,18 +89,6 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
           : 'Today: present, marked $marked';
     }
     return 'Today: $status';
-  }
-
-  Future<void> _callNumber(String phone) async {
-    if (phone.isEmpty) return;
-    final uri = Uri(scheme: 'tel', path: phone);
-    try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri);
-      }
-    } catch (_) {
-      // Silent: tel links unsupported on this platform (e.g. desktop web).
-    }
   }
 
   @override
@@ -245,8 +234,20 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                               ],
                             ),
                             const Divider(height: 24),
-                            _row('Floor', floorLabel ?? '--'),
-                            _row('Move-in', formatDate(moveIn)),
+                            PortalKeyValueRow(
+                              label: 'Floor',
+                              value: floorLabel ?? '--',
+                              labelFontSize: 13,
+                              valueFontSize: 13,
+                              valueTextAlign: TextAlign.right,
+                            ),
+                            PortalKeyValueRow(
+                              label: 'Move-in',
+                              value: formatDate(moveIn),
+                              labelFontSize: 13,
+                              valueFontSize: 13,
+                              valueTextAlign: TextAlign.right,
+                            ),
                             const SizedBox(height: 10),
                             InkWell(
                               onTap: () => context.push('/guardian/attendance'),
@@ -292,7 +293,7 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                               Padding(
                                 padding: const EdgeInsets.only(top: 10),
                                 child: OutlinedButton.icon(
-                                  onPressed: () => _callNumber(wardPhone),
+                                  onPressed: () => launchPhoneDialer(wardPhone),
                                   icon:
                                       const Icon(Icons.call_outlined, size: 18),
                                   label: const Text('Call ward'),
@@ -331,21 +332,32 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                               ],
                             ),
                             const SizedBox(height: 10),
-                            _row(
-                              'Outstanding balance',
-                              duesHidden
+                            PortalKeyValueRow(
+                              label: 'Outstanding balance',
+                              value: duesHidden
                                   ? 'Not shared'
                                   : duesTotalText(totalDue, unknownBalance),
+                              labelFontSize: 13,
+                              valueFontSize: 13,
+                              valueTextAlign: TextAlign.right,
                             ),
                             if (!duesHidden)
-                              _row(
-                                'Open invoices',
-                                '$unpaidCount invoice${unpaidCount == 1 ? '' : 's'}',
+                              PortalKeyValueRow(
+                                label: 'Open invoices',
+                                value:
+                                    '$unpaidCount invoice${unpaidCount == 1 ? '' : 's'}',
+                                labelFontSize: 13,
+                                valueFontSize: 13,
+                                valueTextAlign: TextAlign.right,
                               ),
                             if (dues?['latestMonth'] != null)
-                              _row(
-                                'Oldest open cycle',
-                                'since ${formatMonthLabel(dues!['latestMonth'])}',
+                              PortalKeyValueRow(
+                                label: 'Oldest open cycle',
+                                value:
+                                    'since ${formatMonthLabel(dues!['latestMonth'])}',
+                                labelFontSize: 13,
+                                valueFontSize: 13,
+                                valueTextAlign: TextAlign.right,
                               ),
                             if (!isClear && !duesHidden) ...[
                               const SizedBox(height: 12),
@@ -431,16 +443,22 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                               style: TextStyle(fontWeight: FontWeight.w800),
                             ),
                             const SizedBox(height: 8),
-                            _row(
-                              'Relation',
-                              (_ward?['relation']?.toString() ?? '--')
+                            PortalKeyValueRow(
+                              label: 'Relation',
+                              value: (_ward?['relation']?.toString() ?? '--')
                                   .replaceAll('_', ' '),
+                              labelFontSize: 13,
+                              valueFontSize: 13,
+                              valueTextAlign: TextAlign.right,
                             ),
-                            _row(
-                              'Guardian phone',
-                              _ward?['phone']?.toString() ??
+                            PortalKeyValueRow(
+                              label: 'Guardian phone',
+                              value: _ward?['phone']?.toString() ??
                                   user?.phone ??
                                   '--',
+                              labelFontSize: 13,
+                              valueFontSize: 13,
+                              valueTextAlign: TextAlign.right,
                             ),
                           ],
                         ),
@@ -465,32 +483,6 @@ class _GuardianWardScreenState extends ConsumerState<GuardianWardScreen> {
                   ],
                 ],
               ),
-      ),
-    );
-  }
-
-  Widget _row(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-            ),
-          ),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-            ),
-          ),
-        ],
       ),
     );
   }
