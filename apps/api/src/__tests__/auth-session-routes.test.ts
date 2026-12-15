@@ -247,7 +247,7 @@ describe('Auth session routes', () => {
       expect(body.error?.code).toBe('UNAUTHORIZED');
     });
 
-    it('returns 404 USER_NOT_FOUND when the token subject no longer exists', async () => {
+    it('returns 401 UNAUTHORIZED when the token subject no longer exists (G9 guard)', async () => {
       const { userId } = await createTestUser();
       const accessToken = await signAccessToken({ sub: userId, role: 'tenant' });
       await User.findByIdAndDelete(userId);
@@ -261,9 +261,9 @@ describe('Auth session routes', () => {
         error?: { code: string };
       };
 
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(401);
       expect(body.success).toBe(false);
-      expect(body.error?.code).toBe('USER_NOT_FOUND');
+      expect(body.error?.code).toBe('UNAUTHORIZED');
     });
   });
 
