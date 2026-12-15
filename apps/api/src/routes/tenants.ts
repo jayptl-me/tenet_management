@@ -204,17 +204,6 @@ async function assertAdminOrTenantOwner(
     const tenant = await Tenant.findById(tenantId).select('userId').lean();
     if (!tenant) return notFound(c, 'Tenant');
     if (String(tenant.userId) !== user.sub) {
-      return c.json(
-        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
-        403,
-      );
-    }
-    return null;
-  }
-  if (user?.role === 'tenant') {
-    const tenant = await Tenant.findById(tenantId).select('userId').lean();
-    if (!tenant) return notFound(c, 'Tenant');
-    if (String(tenant.userId) !== user.sub) {
       // G4: a neighbour's tenant id answers exactly like a missing one.
       return notFound(c, 'Tenant');
     }
@@ -243,8 +232,6 @@ async function assertAdminOrTenantOwner(
       );
     }
     return null;
-  }
-
   }
   return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
 }
@@ -2512,7 +2499,8 @@ export interface DuesSummary {
     _id: unknown;
     invoiceNumber: unknown;
     month: unknown;
-    totalAmount: number;
+    // D5: an unknown invoice total reaches the client as null, never 0.
+    totalAmount: number | null;
     paidAmount: number;
     remaining: number | null;
     status: unknown;
@@ -2538,7 +2526,6 @@ function summarizeTenantDues(
   // checked out through the gate genuinely owes nothing, and the computed
   // summary says so on its own.
   const checkedOut = !tenant.isActive;
-
 
   const invoiceRows = unpaidRows.map((inv) => {
     const invId = String(inv._id);
@@ -2589,7 +2576,6 @@ function summarizeTenantDues(
   // unavailable instead of reading the invoice as settled.
   const unknownBalanceInvoices = openWithBalance.filter((r) => r.remaining == null).length;
   const electricityDues = openWithBalance.reduce((sum, r) => sum + r.electricityRemaining, 0);
-
 
   return {
     totalDue: roundMoney(totalDue),

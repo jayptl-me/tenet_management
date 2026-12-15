@@ -27,7 +27,7 @@ import { generateTransactionRef, getPaymentInstructions } from '../lib/upi.js';
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { logger } from '../lib/logger.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
-import { formatHumanMonth, formatMoney } from '../lib/presentation.js';
+import { formatHumanMonth, formatMoney, formatMoneyINR } from '../lib/presentation.js';
 import { getActiveRegionalProfile } from '../lib/regional.js';
 import { invoicePaymentType } from '../lib/money.js';
 import { ownImageUrlSchema } from '../lib/evidence-url.js';
@@ -1488,7 +1488,6 @@ payments.post(
         body:
           `Your payment of ${formatMoney(amount, regional)} for ${formatHumanMonth(month, regional)} could not be verified. ` +
           `${stillDueSentence(settlement.balance)}` +
-
           (body.notes ? ` Reason: ${body.notes}` : ''),
         type: 'payment_reminder',
         data: { paymentId, invoiceId },
@@ -1889,7 +1888,6 @@ payments.post(
         body:
           `Your payment of ${formatMoney(amount, regional)} for ${formatHumanMonth(month, regional)} was not verified. ` +
           `${stillDueSentence(settlement.balance)}` +
-
           (body.notes ? ` Reason: ${body.notes}` : ''),
         type: 'payment_reminder',
         data: { paymentId: id, invoiceId },
