@@ -92,11 +92,14 @@ class ApiClient {
           handler.next(options);
         },
         onError: (error, handler) async {
-          if (error.response?.statusCode == 401 && onRefresh != null) {
+          if (error.response?.statusCode == 401 &&
+              onRefresh != null &&
+              error.requestOptions.extra['_authRetried'] != true) {
             try {
               final newToken = await onRefresh();
               if (newToken != null && newToken.isNotEmpty) {
                 final req = error.requestOptions;
+                req.extra['_authRetried'] = true;
                 req.headers['Authorization'] = 'Bearer $newToken';
                 final clone = await _dio.fetch(req);
                 return handler.resolve(clone);
@@ -322,12 +325,13 @@ class ApiClient {
       if (body['success'] == false) {
         final err = body['error'];
         if (err is Map) {
+          final safeMessage = _safeBackendMessage(err['message'], err['code']);
           throw ApiException(
-            message: err['message']?.toString() ?? 'Request failed',
+            message: _statusMessage(null, safeMessage),
             code: err['code']?.toString(),
           );
         }
-        throw ApiException(message: 'Request failed');
+        throw ApiException(message: _statusMessage(null, null));
       }
       return body.containsKey('data') ? body['data'] : body;
     }
