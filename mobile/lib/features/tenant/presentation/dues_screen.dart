@@ -162,7 +162,9 @@ class _TenantDuesScreenState extends ConsumerState<TenantDuesScreen> {
               duesTotalText(totalDue, unknownBalance),
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: totalDue > 0 ? AppTheme.dangerTextFor(context) : cs.primary,
+                    color: totalDue > 0
+                        ? AppTheme.dangerTextFor(context)
+                        : cs.primary,
                   ),
             ),
             if (depositHeld > 0) ...[
@@ -203,7 +205,7 @@ class _TenantDuesScreenState extends ConsumerState<TenantDuesScreen> {
 
     final String money;
     if (remaining == null) {
-      money = 'total ${formatMoney(total)} · balance unavailable';
+      money = 'balance unavailable';
     } else if (remaining <= 0.001) {
       money = 'settled';
     } else {

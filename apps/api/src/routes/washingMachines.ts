@@ -133,6 +133,13 @@ washingMachines.get('/', authGuard, async (c) => {
 
   const user = c.get('user');
 
+  // A3 (L-91): allow-list before any query — tenant own-floor (below),
+  // admin full, every other role refused (collection role gate, no id
+  // oracle: guardians previously fell through to the unfiltered dump).
+  if (user.role !== 'tenant' && user.role !== 'admin') {
+    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+  }
+
   // Tenants see only machines on their own floor
   if (user.role === 'tenant') {
     const tenantFloorId = await resolveTenantFloorId(user.sub);
@@ -211,6 +218,22 @@ washingMachines.get('/floor/:floorId', authGuard, async (c) => {
 
   const user = c.get('user');
 
+  // A3 (L-91): non-tenant non-admin roles are refused before the floor
+  // lookup (same 403 shape as the tenant-floor mismatch below, so probing
+  // any floor id answers identically).
+  if (user.role !== 'tenant' && user.role !== 'admin') {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'You can only view washing machines on your floor.',
+        },
+      },
+      403,
+    );
+  }
+
   // WM-1: Tenant-floor ownership check — tenants may only view their own floor
   if (user.role === 'tenant') {
     const tenantFloorId = await resolveTenantFloorId(user.sub);
@@ -272,19 +295,11 @@ washingMachines.get('/:id', authGuard, async (c) => {
   if (user.role === 'tenant') {
     const tenantFloorId = await resolveTenantFloorId(user.sub);
     if (!tenantFloorId || tenantFloorId !== String(machine.floorId)) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: 'You can only view washing machines on your own floor.',
-          },
-        },
-        403,
-      );
+      // G4: another floor's machine answers like a missing one.
+      return notFound(c, 'Washing machine');
     }
   } else if (user.role !== 'admin') {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+    return notFound(c, 'Washing machine');
   }
 
   return c.json({ success: true, data: mapMachine(machine as unknown as Record<string, unknown>) });
@@ -432,7 +447,9 @@ washingMachines.post('/:id/claim', authGuard, zValidator('json', claimSchema), a
     !room ||
     String(room.floorId) !== String((targetMachine as unknown as Record<string, unknown>).floorId)
   ) {
-    return badRequest(c, 'This washing machine is not on your floor', 'WRONG_FLOOR');
+    // G4 (fix-back 3): the tenant list is floor-scoped, so an off-floor
+    // machine id must answer exactly like a missing one (detail precedent).
+    return notFound(c, 'Washing machine');
   }
 
   // WM-2: Atomic claim — findOneAndUpdate with conditional to prevent double-booking
@@ -518,18 +535,21 @@ washingMachines.post('/:id/release', authGuard, async (c) => {
   const machine = await WashingMachine.findById(id);
   if (!machine) return notFound(c, 'Washing machine');
 
-  if (machine.status !== 'in_use') {
-    return badRequest(c, 'Machine is not currently in use', 'NOT_IN_USE');
-  }
-
-  // Ownership check: tenant can only release their own claim
+  // G4: ownership before the state check (laundry-cancel precedent) — a
+  // neighbour must not learn the machine exists, let alone its status.
+  // Tenant: only the current claimant passes. Every other non-admin role
+  // never had release rights, so it answers exactly like a missing machine.
   if (user.role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub })).lean();
     if (!tenant || String(machine.currentUserId) !== String(tenant._id)) {
-      return badRequest(c, 'You can only release your own claim', 'NOT_YOUR_CLAIM');
+      return notFound(c, 'Washing machine');
     }
   } else if (user.role !== 'admin') {
-    return badRequest(c, 'Not allowed', 'FORBIDDEN');
+    return notFound(c, 'Washing machine');
+  }
+
+  if (machine.status !== 'in_use') {
+    return badRequest(c, 'Machine is not currently in use', 'NOT_IN_USE');
   }
 
   machine.status = 'available';
