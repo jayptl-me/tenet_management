@@ -112,7 +112,7 @@ afterEach(() => {
 });
 
 describe('Electricity batch distribute & void performance and invariants', () => {
-  it('distributes to 100 rooms / 300 tenants in <= 12 DB round trips and voids in <= 8 DB round trips', async () => {
+  it('distributes to 100 rooms / 300 tenants in <= 15 DB round trips and voids in <= 9 DB round trips', async () => {
     const { admin, token } = await seedAdmin();
     const month = '2026-07';
 
@@ -250,8 +250,16 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     expect(distData.created).toBe(150);
     expect(distData.errors).toBe(0);
     expect(distData.fullyDistributed).toBe(true);
+    // Budget (all O(1) in tenants/rooms): auth, claim, regional profile,
+    // rooms+tenants+invoices+payments prefetch, invoice-number counter,
+    // invoice+payment bulkWrite, recipient resolve, notifications insertMany
+    // (12) + audit insert (1) + batched SSE fanout insertMany (1) + badges
+    // fanout persist (1, async) = 15. The original 12 predated the regional
+    // profile read, Mongo SSE fanout persistence, and the authGuard
+    // isActive lookup; any per-row write
+    // (e.g. one sseevents.insertOne per notification = 464) still fails.
     expect(distSyncOps.length, `distSyncOps=${JSON.stringify(distSyncOps)}`).toBeLessThanOrEqual(
-      12,
+      15,
     );
 
     // Allow background badge broadcast to settle and confirm it ran once.
@@ -310,7 +318,11 @@ describe('Electricity batch distribute & void performance and invariants', () =>
     expect(voidRes.status).toBe(200);
     expect(voidRes.json.success).toBe(true);
     expect((voidRes.json.data as AnyDoc).reversedInvoices).toBe(300);
-    expect(voidSyncOps.length, `voidSyncOps=${JSON.stringify(voidSyncOps)}`).toBeLessThanOrEqual(8);
+    // Void is likewise all O(1): auth, bill read, invoices+tenants+payments
+    // prefetch, invoice+payment bulkWrite, bill save, audit = 9. The
+    // original 8 predated the authGuard isActive lookup (background
+    // notification ops above stay filtered out).
+    expect(voidSyncOps.length, `voidSyncOps=${JSON.stringify(voidSyncOps)}`).toBeLessThanOrEqual(9);
 
     // Wait for background reversal notifications + single badge broadcast to complete.
     await vi.waitFor(
