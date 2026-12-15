@@ -2634,7 +2634,8 @@ export async function buildDuesSummary(tenant: Record<string, unknown>): Promise
 
 /**
  * Batch form of buildDuesSummary for list endpoints (?include=dues and
- * ?include=wardDues). Runs one Invoice.find for active tenants, chunks
+ * ?include=wardDues). Runs one Invoice.find for all tenants (D9: inactive
+ * included and labelled checkedOut by the summarizer), chunks
  * getInvoiceSettlements in groups of MAX_SETTLEMENT_IDS (500) so invoices past
  * 500 are never silently reported as unknown, and runs one Payment.aggregate
  * to count pending payments per tenant.
@@ -2645,40 +2646,36 @@ export async function buildDuesSummariesForTenants(
   const summaries = new Map<string, DuesSummary>();
   if (tenants.length === 0) return summaries;
 
-  const activeTenants: Array<Record<string, unknown>> = [];
+  const queriedTenants: Array<Record<string, unknown>> = [];
   for (const tenant of tenants) {
     const tenantId = String(tenant._id ?? '');
     if (!tenantId) continue;
-    if (!tenant.isActive) {
-      summaries.set(tenantId, summarizeTenantDues(tenant, [], new Map(), 0));
-    } else {
-      activeTenants.push(tenant);
-    }
+    queriedTenants.push(tenant);
   }
 
-  if (activeTenants.length === 0) return summaries;
+  if (queriedTenants.length === 0) return summaries;
 
-  const activeTenantIds = Array.from(
-    new Set(activeTenants.map((tenant) => String(tenant._id ?? '')).filter(Boolean)),
+  const queriedTenantIds = Array.from(
+    new Set(queriedTenants.map((tenant) => String(tenant._id ?? '')).filter(Boolean)),
   );
-  const activeTenantObjectIds = activeTenantIds
+  const queriedTenantObjectIds = queriedTenantIds
     .filter((id) => mongoose.isValidObjectId(id))
     .map((id) => new mongoose.Types.ObjectId(id));
 
   const [unpaidInvoices, pendingAggRows] = await Promise.all([
     Invoice.find(
       safeFilter({
-        tenantId: { $in: activeTenantIds },
+        tenantId: { $in: queriedTenantIds },
         status: { $in: ['sent', 'partial', 'overdue'] },
       }),
     )
       .select('tenantId invoiceNumber month totalAmount status electricityAmount lineItems dueDate')
       .lean(),
-    activeTenantObjectIds.length > 0
+    queriedTenantObjectIds.length > 0
       ? Payment.aggregate([
           {
             $match: {
-              tenantId: { $in: activeTenantObjectIds },
+              tenantId: { $in: queriedTenantObjectIds },
               status: { $in: ['pending', 'pending_verification', 'overdue'] },
             },
           },
@@ -2719,7 +2716,7 @@ export async function buildDuesSummariesForTenants(
     pendingCountByTenant.set(String(row._id), row.count ?? 0);
   }
 
-  for (const tenant of activeTenants) {
+  for (const tenant of queriedTenants) {
     const tenantId = String(tenant._id ?? '');
     summaries.set(
       tenantId,
