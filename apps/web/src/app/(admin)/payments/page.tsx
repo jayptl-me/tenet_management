@@ -1,7 +1,7 @@
 'use client';
 
 import { getActiveRegionalProfile } from '@/lib/regional';
-import { useState, useCallback, useMemo, useRef, Suspense } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import {
@@ -48,6 +48,11 @@ import {
   VerifyPaymentModal,
   type VerifyPaymentTarget,
 } from '@/components/admin/VerifyPaymentModal';
+import {
+  PaymentReconciliationPanel,
+  fetchPaymentReconciliation,
+  type InvoiceReconciliationReport,
+} from '@/components/admin/PaymentReconciliationPanel';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -255,6 +260,29 @@ function PaymentsContent() {
   const exportAbortRef = useRef<AbortController | null>(null);
   const [verifyTarget, setVerifyTarget] = useState<VerifyPaymentTarget | null>(null);
   const [verifying, setVerifying] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
+  const [reconcileReport, setReconcileReport] = useState<InvoiceReconciliationReport | null>(null);
+  const autoReconciledRef = useRef(false);
+
+  const runReconciliation = useCallback(async () => {
+    setReconciling(true);
+    setError('');
+    try {
+      const report = await fetchPaymentReconciliation();
+      setReconcileReport(report);
+    } catch (err) {
+      setError((await parseApiError(err)).message);
+    } finally {
+      setReconciling(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (searchParams.get('reconcile') === '1' && !autoReconciledRef.current) {
+      autoReconciledRef.current = true;
+      void runReconciliation();
+    }
+  }, [searchParams, runReconciliation]);
 
   const scope = filterScope(filters);
 
@@ -682,10 +710,19 @@ function PaymentsContent() {
         title="Payments"
         description="Track, verify, and reconcile tenant payments"
         action={
-          <Button onClick={() => router.push('/payments/new')}>
-            <Plus className="h-4 w-4" />
-            Record Payment
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              loading={reconciling}
+              onClick={() => void runReconciliation()}
+            >
+              Check ledger drift
+            </Button>
+            <Button onClick={() => router.push('/payments/new')}>
+              <Plus className="h-4 w-4" />
+              Record Payment
+            </Button>
+          </div>
         }
       />
 
@@ -698,6 +735,13 @@ function PaymentsContent() {
         <div className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) px-4 py-3 text-xs font-semibold text-(--color-text-secondary)">
           {writeResult}
         </div>
+      )}
+
+      {reconcileReport && (
+        <PaymentReconciliationPanel
+          report={reconcileReport}
+          onDismiss={() => setReconcileReport(null)}
+        />
       )}
 
       {/* The compact band: numbers, status tabs and filters in one surface, so
