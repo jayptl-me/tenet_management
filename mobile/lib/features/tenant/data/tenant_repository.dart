@@ -18,6 +18,12 @@ String? _imageContentTypeForFilename(String filename) {
   };
 }
 
+String? _kycContentTypeForFilename(String filename) {
+  final ext = filename.split('.').last.toLowerCase();
+  if (ext == 'pdf') return 'application/pdf';
+  return _imageContentTypeForFilename(filename);
+}
+
 /// The server's identity-verification notice and this resident's consent state.
 ///
 /// The text and version come from the server so the resident reads exactly the
@@ -438,18 +444,27 @@ class TenantRepository {
   /// There is no `consentGiven` flag here on purpose: the server reads the stored
   /// consent record, which [recordIdentityConsent] writes. A body boolean never
   /// counted and the server ignores one.
-  Future<String?> uploadKycDocument(
-    String filePath,
-    String docType, {
+  Future<String?> uploadKycDocument({
+    required List<int> bytes,
+    required String filename,
+    required String docType,
+    String? contentType,
     String? idNumberMasked,
   }) async {
     final fields = <String, String>{'docType': docType};
     if (idNumberMasked != null && idNumberMasked.trim().isNotEmpty) {
       fields['idNumberMasked'] = idNumberMasked.trim();
     }
-    final data = await _api.postMultipart(
+    final resolvedContentType =
+        (contentType != null && contentType.trim().isNotEmpty)
+            ? contentType.trim()
+            : (_kycContentTypeForFilename(filename) ?? 'image/jpeg');
+    final data = await _api.postMultipartBytes(
       'tenants/me/documents',
-      files: [('file', filePath)],
+      fieldName: 'file',
+      filename: filename,
+      bytes: bytes,
+      contentType: resolvedContentType,
       fields: fields,
     );
     if (data is Map) {

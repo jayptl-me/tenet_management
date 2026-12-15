@@ -244,6 +244,7 @@ class ApiClient {
     required String filename,
     required List<int> bytes,
     String? contentType,
+    Map<String, String>? fields,
   }) async {
     try {
       final formData = FormData();
@@ -262,6 +263,8 @@ class ApiClient {
           ),
         ),
       );
+      fields
+          ?.forEach((key, value) => formData.fields.add(MapEntry(key, value)));
       final res = await _dio.post(_normalizePath(path), data: formData);
       return _unwrap(res.data);
     } on DioException catch (e) {

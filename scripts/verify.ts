@@ -253,6 +253,17 @@ export const VERIFY_GATES: readonly VerifyGate[] = [
     gradePatterns: ['flutter test'],
   },
   {
+    id: 'flutter-build-web',
+    label: 'Flutter web build',
+    group: 'flutter',
+    modes: ['ci', 'all'],
+    command: ['flutter', 'build', 'web'],
+    cwd: 'mobile',
+    gradeKey: 'FLUTTER_BUILD_WEB',
+    ciPatterns: ['flutter build web', 'bun run mobile:build:web'],
+    gradePatterns: ['flutter build web'],
+  },
+  {
     id: 'e2e',
     label: 'Web Playwright E2E (opt-in)',
     group: 'e2e',
