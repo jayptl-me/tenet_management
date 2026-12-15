@@ -1,5 +1,6 @@
 'use client';
 
+import { getActiveRegionalProfile } from '@/lib/regional';
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useRouter } from 'next/navigation';
@@ -51,7 +52,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { surfaceCardClass } from '@/lib/field-styles';
 import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
-import { formatMonthLabel } from '@/lib/format';
+import { formatMonthLabel, formatCurrency } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -176,19 +177,10 @@ type RecentInvoice = {
 type RecentComplaint = { _id: string; title: string; status: string; priority?: string };
 type ActivityEvent = { id: string; type: string; title: string; subtitle?: string; date: string };
 
-function formatCurrency(amount: number | null | undefined): string {
-  if (amount == null) return '₹0';
-  try {
-    return `₹${amount.toLocaleString('en-IN')}`;
-  } catch {
-    return `₹${amount}`;
-  }
-}
-
 function formatDate(d: string | null | undefined): string {
   if (!d) return '—';
   try {
-    return new Date(d).toLocaleDateString('en-IN', {
+    return new Date(d).toLocaleDateString(getActiveRegionalProfile().locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -421,7 +413,8 @@ export default function TenantDetailPage() {
    * add it up, so a total of zero next to an unknown balance is not "nothing
    * due".
    */
-  const unknownBalance = unpaidInvoices.some((invoice) => invoice.remaining == null);
+  const unknownBalanceCount = unpaidInvoices.filter((invoice) => invoice.remaining == null).length;
+  const unknownBalance = unknownBalanceCount > 0;
 
   /**
    * The checkout gate, read the way the office reads it.
@@ -746,8 +739,9 @@ export default function TenantDetailPage() {
               )}
               {unknownBalance && (
                 <p className="text-2xs mt-1 font-semibold text-(--color-warning-700)">
-                  One invoice has no reported total. That amount is outstanding, never zero, and is
-                  missing from the sum above.
+                  {unknownBalanceCount === 1
+                    ? 'One invoice has no reported total. That amount is outstanding, never zero, and is missing from the sum above.'
+                    : `${unknownBalanceCount} invoices have no reported total. That amount is outstanding, never zero, and is missing from the sum above.`}
                 </p>
               )}
               <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">

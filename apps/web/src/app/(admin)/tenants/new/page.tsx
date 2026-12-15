@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCurrency } from '@/lib/format';
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm, Controller, useWatch } from 'react-hook-form';
@@ -19,7 +20,12 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
-import { normalizeInPhone, isValidInPhone } from '@/lib/phone';
+import {
+  normalizePhone,
+  isValidPhone,
+  getRegionalPhonePlaceholder,
+  getRegionalPhoneError,
+} from '@/lib/phone';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
@@ -50,7 +56,7 @@ const schema = z.object({
   phone: z
     .string()
     .min(10, 'Phone is required')
-    .refine((v) => isValidInPhone(v), 'Must be a valid Indian mobile (+91...)'),
+    .refine((v) => isValidPhone(v), getRegionalPhoneError()),
   roomId: z.string().min(1, 'Room is required'),
   bedId: z.string().min(1, 'Bed is required'),
   moveInDate: z.string().min(1, 'Move-in date is required'),
@@ -64,7 +70,7 @@ const schema = z.object({
     .string()
     .optional()
     .or(z.literal(''))
-    .refine((v) => !v || isValidInPhone(v), 'Must be a valid Indian mobile (+91...)'),
+    .refine((v) => !v || isValidPhone(v), getRegionalPhoneError()),
   emergencyRelation: z.string().optional(),
   fatherOrSpouseName: z.string().optional(),
   dob: z.string().optional(),
@@ -96,7 +102,7 @@ function TenantForm() {
   const prefilledBedId = searchParams.get('bedId') || '';
 
   const afterCreateHref = enquiryId ? `/enquiries/${enquiryId}` : '/tenants';
-  const todayDate = new Date().toISOString().split('T')[0];
+  const [todayDate] = useState(() => new Date().toISOString().split('T')[0]);
 
   const {
     register,
@@ -162,11 +168,33 @@ function TenantForm() {
   };
 
   useEffect(() => {
-    if (prefilledRoomId) {
-      void onRoomChange(prefilledRoomId, prefilledBedId);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefilledRoomId, prefilledBedId]);
+    if (!prefilledRoomId) return;
+    let cancelled = false;
+    api
+      .get(`rooms/${prefilledRoomId}`)
+      .json<{ success: boolean; data: RoomOptionPassport }>()
+      .then((res) => {
+        if (cancelled) return;
+        const room = res.data;
+        setSelectedRoom(room);
+        if (room.monthlyRent) {
+          setValue('monthlyRent', room.monthlyRent);
+          const currentDeposit = getValues('depositPaid');
+          if (!currentDeposit || currentDeposit === 0) {
+            setValue('depositPaid', room.monthlyRent);
+          }
+        }
+        if (prefilledBedId) {
+          setValue('bedId', prefilledBedId);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedRoom(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [prefilledRoomId, prefilledBedId, setValue, getValues]);
 
   const onSubmit = async (data: FormData) => {
     setSubmitError('');
@@ -194,7 +222,7 @@ function TenantForm() {
       const payload: Record<string, unknown> = {
         name: data.name.trim(),
         email: data.email.toLowerCase().trim(),
-        phone: normalizeInPhone(data.phone),
+        phone: normalizePhone(data.phone),
         roomId: data.roomId,
         bedId: data.bedId,
         moveInDate: new Date(`${data.moveInDate}T00:00:00.000Z`).toISOString(),
@@ -204,7 +232,7 @@ function TenantForm() {
         emergencyContact: hasEmergency
           ? {
               name: data.emergencyName!.trim(),
-              phone: normalizeInPhone(data.emergencyPhone),
+              phone: normalizePhone(data.emergencyPhone),
               relation: data.emergencyRelation!.trim(),
             }
           : undefined,
@@ -280,8 +308,8 @@ function TenantForm() {
                       </span>
                     </div>
                     <p className="text-xs text-(--color-brand-700)">
-                      {selectedRoom.floor?.label ?? 'Floor'} · ₹
-                      {selectedRoom.monthlyRent?.toLocaleString()}/mo · {selectedRoom.sharingType}{' '}
+                      {selectedRoom.floor?.label ?? 'Floor'} ·{' '}
+                      {formatCurrency(selectedRoom.monthlyRent)}/mo · {selectedRoom.sharingType}{' '}
                       Sharing
                     </p>
                   </div>
@@ -336,7 +364,7 @@ function TenantForm() {
                   />
                   <Input
                     label="Mobile Phone"
-                    placeholder="+919876543210"
+                    placeholder={getRegionalPhonePlaceholder()}
                     error={err.phone?.message}
                     leftIcon={<Phone className="h-4 w-4" />}
                     required
@@ -382,7 +410,7 @@ function TenantForm() {
                         }}
                         sublabelFn={(item) => {
                           const r = item as unknown as RoomOptionPassport;
-                          return `₹${r.monthlyRent?.toLocaleString()}/mo · ${r.sharingType} sharing`;
+                          return `${formatCurrency(r.monthlyRent)}/mo · ${r.sharingType} sharing`;
                         }}
                         dataPath="data"
                       />
@@ -434,7 +462,7 @@ function TenantForm() {
                           onClick={() => setValue('depositPaid', selectedRoom.monthlyRent)}
                           className="text-3xs rounded bg-(--color-field-bg) px-1.5 py-0.5 font-semibold text-(--color-brand-600) hover:bg-(--color-brand-50)"
                         >
-                          1 Mo (₹{selectedRoom.monthlyRent.toLocaleString()})
+                          1 Mo ({formatCurrency(selectedRoom.monthlyRent)})
                         </button>
                         <button
                           type="button"
@@ -473,7 +501,7 @@ function TenantForm() {
                   />
                   <Input
                     label="Contact Phone"
-                    placeholder="+919876543210"
+                    placeholder={getRegionalPhonePlaceholder()}
                     error={err.emergencyPhone?.message}
                     {...register('emergencyPhone')}
                   />

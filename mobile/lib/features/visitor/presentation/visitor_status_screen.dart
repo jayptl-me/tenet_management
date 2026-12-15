@@ -125,8 +125,9 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
     final passCode = id.length > 6
         ? id.substring(id.length - 6).toUpperCase()
         : id.toUpperCase();
-    final tenant =
-        _visitor?['tenantId'] is Map ? _visitor!['tenantId'] as Map : null;
+    final tenant = _visitor?['tenant'] is Map
+        ? _visitor!['tenant'] as Map
+        : (_visitor?['tenantId'] is Map ? _visitor!['tenantId'] as Map : null);
     final hostName =
         tenant?['user'] is Map ? tenant!['user']['name']?.toString() : null;
     final hostRoom = tenant?['room'] is Map
@@ -175,8 +176,11 @@ class _VisitorStatusScreenState extends ConsumerState<VisitorStatusScreen> {
                 : () {
                     final inputId = _idController.text.trim();
                     if (inputId.isEmpty) return;
-                    context.go('/visitor/status?id=$inputId');
-                    _load(inputId);
+                    if (inputId != widget.visitorId) {
+                      context.go('/visitor/status?id=$inputId');
+                    } else {
+                      _load(inputId);
+                    }
                   },
             child: const Text('Load'),
           ),

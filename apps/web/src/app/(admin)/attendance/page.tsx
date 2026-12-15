@@ -1,20 +1,18 @@
 'use client';
 
-import { useMemo, useState, Suspense } from 'react';
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { useMemo, useRef, useState, Suspense } from 'react';
 import { useQueries, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  CalendarDays,
-  ClipboardCheck,
-  Download,
-  ListChecks,
-  Plus,
-  TriangleAlert,
-  UserX,
-} from 'lucide-react';
+import { CalendarDays, ClipboardCheck, ListChecks, Plus, TriangleAlert, UserX } from 'lucide-react';
 import { api } from '@/lib/api';
 import { archiveReasonQuery } from '@/lib/archive';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage, queryJson, type ApiQueryError } from '@/lib/query';
 import { useApiBodyQuery, useApiQuery } from '@/hooks/useApiQuery';
@@ -25,6 +23,7 @@ import { PageNotes } from '@/components/ui/PageNotes';
 import { PageBand } from '@/components/ui/PageBand';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Modal } from '@/components/ui/Modal';
@@ -209,12 +208,15 @@ function residentWhere(resident: ResidentRow): string {
 
 function formatYmd(value: string): string {
   try {
-    return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', {
-      weekday: 'short',
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
+    return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString(
+      getActiveRegionalProfile().locale,
+      {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      },
+    );
   } catch {
     return value;
   }
@@ -223,7 +225,10 @@ function formatYmd(value: string): string {
 function formatClock(value: string | null | undefined): string {
   if (!value) return '-';
   try {
-    return new Date(value).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    return new Date(value).toLocaleTimeString(getActiveRegionalProfile().locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   } catch {
     return '-';
   }
@@ -340,6 +345,7 @@ function AttendanceContent() {
   const [reviewSaving, setReviewSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
   const [bulkStatus, setBulkStatus] = useState('present');
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkRunning, setBulkRunning] = useState(false);
@@ -661,74 +667,40 @@ function AttendanceContent() {
     }
   };
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   /**
-   * The CSV export of the filtered set.
-   *
-   * The API clamps a page to 100 rows, so the export walks the pages of the
-   * filtered set instead of asking for one big page that arrives truncated.
-   * The operator is told how many records the office reports and how many the
-   * file carries.
+   * Streams the filtered attendance records as CSV in one authenticated request.
    */
   const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setError('');
     try {
-      // The export carries the same filters the table shows, status included.
       const exportParams = new URLSearchParams(ledgerFilters.toString());
       if (statusFilter !== '') exportParams.set('status', statusFilter);
-      const walked = await walkPages<AttendanceRow>('attendance', exportParams);
-      const rows = walked.rows;
-      if (rows.length === 0) {
-        setWriteResult('Nothing to export: no records match these filters.');
-        return;
-      }
 
-      const headers = [
-        'Resident',
-        'Room',
-        'Date',
-        'Status',
-        'Method',
-        'Check in',
-        'Check out',
-        'Recorded by',
-      ];
-      const escapeCsv = (val: unknown) => {
-        let str = String(val ?? '');
-        if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
-        return `"${str.replace(/"/g, '""')}"`;
-      };
-      const exportRows = rows.map((row) => [
-        escapeCsv(residentNameOfRow(row)),
-        escapeCsv(roomNumberOfRow(row)),
-        escapeCsv(row.date ? String(row.date).slice(0, 10) : ''),
-        escapeCsv(STATUS_LABELS[row.status] ?? row.status),
-        escapeCsv(row.method ?? ''),
-        escapeCsv(row.checkInTime ?? row.checkIn ?? ''),
-        escapeCsv(row.checkOutTime ?? row.checkOut ?? ''),
-        escapeCsv(row.recordedBy?.name ?? ''),
-      ]);
-      const csvContent = [headers.join(','), ...exportRows.map((row) => row.join(','))].join(
-        '\r\n',
-      );
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `attendance-${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const result = await downloadCsvExport({
+        resource: 'attendance',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
 
-      setWriteResult(
-        rows.length < walked.total
-          ? `Exported ${rows.length} of ${walked.total} records. The file stops before the whole set.`
-          : `Exported ${rows.length} records for these filters.`,
-      );
+      setWriteResult(formatExportResultMessage(result, 'records'));
     } catch (err) {
-      setError((await parseApiError(err)).message);
+      if (isExportAbortError(err)) {
+        setWriteResult('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setExporting(false);
     }
   };
@@ -992,15 +964,12 @@ function AttendanceContent() {
         description="The day nobody marked: which residents have no record, who came back, and which days were never rostered"
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => void handleExportCsv()}
-              disabled={exporting}
-              loading={exporting}
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
+            <ExportCsvButton
+              exporting={exporting}
+              onExport={() => void handleExportCsv()}
+              onCancel={handleCancelExport}
+              size="md"
+            />
             <Button
               variant="secondary"
               onClick={() => router.push(`/attendance/new?date=${boardDay}`)}
@@ -1091,6 +1060,7 @@ function AttendanceContent() {
         ]}
       >
         <StatusTabs
+          panelId="attendance-list-panel"
           tabs={LEDGER_TABS.map((tab) => ({
             key: tab.key,
             label: tab.label,
@@ -1189,333 +1159,335 @@ function AttendanceContent() {
         </div>
       </PageBand>
 
-      {/* The board of the day: the question this module exists for. */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-4">
-          <section className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="font-display flex items-center gap-2 text-sm font-bold text-(--color-text-primary)">
-                  <UserX className="h-4 w-4 text-(--color-warning-600)" />
-                  {boardErrorMessage
-                    ? `Could not load the unmarked list for ${dayLabel}. Try again.`
-                    : notMarked.length === 0
-                      ? `Every active resident has a record for ${dayLabel}`
-                      : `${notMarked.length} resident${notMarked.length === 1 ? '' : 's'} nobody marked for ${dayLabel}`}
-                </h2>
-                <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                  {boardErrorMessage
-                    ? boardErrorMessage
-                    : rosterTotal === 0
-                      ? 'No active resident is in the building.'
-                      : `${rosterTotal} active resident${rosterTotal === 1 ? '' : 's'} and ${dayRecordTotal} record${dayRecordTotal === 1 ? '' : 's'} for this day. A resident with no record for the day is a resident nobody marked.`}
-                </p>
-                {dayCounts !== null && (
+      <div id="attendance-list-panel" role="tabpanel" className="space-y-4">
+        {/* The board of the day: the question this module exists for. */}
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="space-y-4">
+            <section className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-display flex items-center gap-2 text-sm font-bold text-(--color-text-primary)">
+                    <UserX className="h-4 w-4 text-(--color-warning-600)" />
+                    {boardErrorMessage
+                      ? `Could not load the unmarked list for ${dayLabel}. Try again.`
+                      : notMarked.length === 0
+                        ? `Every active resident has a record for ${dayLabel}`
+                        : `${notMarked.length} resident${notMarked.length === 1 ? '' : 's'} nobody marked for ${dayLabel}`}
+                  </h2>
                   <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-                    On this day: {dayCounts.present} present, {dayCounts.absent} absent,{' '}
-                    {dayCounts.on_leave} on leave and {dayCounts.not_returned} not returned.
+                    {boardErrorMessage
+                      ? boardErrorMessage
+                      : rosterTotal === 0
+                        ? 'No active resident is in the building.'
+                        : `${rosterTotal} active resident${rosterTotal === 1 ? '' : 's'} and ${dayRecordTotal} record${dayRecordTotal === 1 ? '' : 's'} for this day. A resident with no record for the day is a resident nobody marked.`}
                   </p>
-                )}
-              </div>
-              <div className="flex flex-wrap items-end gap-2">
-                <Select
-                  aria-label="The status the bulk mark writes"
-                  size="compact"
-                  options={BULK_STATUS_OPTIONS}
-                  value={bulkStatus}
-                  onChange={(e) => setBulkStatus(e.target.value)}
-                  className="max-w-[200px]"
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setBulkReport(null);
-                    setBulkOpen(true);
-                  }}
-                  disabled={notMarked.length === 0}
-                >
-                  <ListChecks className="h-4 w-4" />
-                  Mark the {notMarked.length} unmarked
-                </Button>
-              </div>
-            </div>
-
-            {boardErrorMessage ? (
-              <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                Nothing is marked from an incomplete server answer. Read the error above and try
-                again before writing the day.
-              </p>
-            ) : notMarked.length === 0 ? (
-              <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                Nothing to mark. The day holds a record for every active resident.
-              </p>
-            ) : (
-              <ul className="mt-3 max-h-96 space-y-1.5 overflow-y-auto">
-                {notMarked.map((resident) => (
-                  <li
-                    key={resident._id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) px-3 py-2"
+                  {dayCounts !== null && (
+                    <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
+                      On this day: {dayCounts.present} present, {dayCounts.absent} absent,{' '}
+                      {dayCounts.on_leave} on leave and {dayCounts.not_returned} not returned.
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-end gap-2">
+                  <Select
+                    aria-label="The status the bulk mark writes"
+                    size="compact"
+                    options={BULK_STATUS_OPTIONS}
+                    value={bulkStatus}
+                    onChange={(e) => setBulkStatus(e.target.value)}
+                    className="max-w-50"
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setBulkReport(null);
+                      setBulkOpen(true);
+                    }}
+                    disabled={notMarked.length === 0}
                   >
-                    <div className="min-w-0">
+                    <ListChecks className="h-4 w-4" />
+                    Mark the {notMarked.length} unmarked
+                  </Button>
+                </div>
+              </div>
+
+              {boardErrorMessage ? (
+                <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
+                  Nothing is marked from an incomplete server answer. Read the error above and try
+                  again before writing the day.
+                </p>
+              ) : notMarked.length === 0 ? (
+                <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
+                  Nothing to mark. The day holds a record for every active resident.
+                </p>
+              ) : (
+                <ul className="mt-3 max-h-96 space-y-1.5 overflow-y-auto">
+                  {notMarked.map((resident) => (
+                    <li
+                      key={resident._id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-(--radius-md) border border-(--border-color) bg-(--color-field-bg) px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <Link
+                          href={`/tenants/${resident._id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-13 font-bold text-(--color-brand-600) hover:underline"
+                        >
+                          {residentName(resident)}
+                        </Link>
+                        <span className="text-2xs ml-2 font-medium text-(--color-text-muted)">
+                          {residentWhere(resident)}
+                        </span>
+                      </div>
                       <Link
-                        href={`/tenants/${resident._id}`}
+                        href={`/attendance/new?tenantId=${resident._id}&date=${boardDay}`}
+                        className="text-2xs font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
+                      >
+                        Mark this resident
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
+              <h2 className="font-display flex items-center gap-2 text-sm font-bold text-(--color-text-primary)">
+                <TriangleAlert className="h-4 w-4 text-(--color-warning-600)" />
+                Records of {dayLabel} that disagree with themselves
+              </h2>
+              <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
+                Status and times are separate, so a record can say the resident never came back
+                while it carries the moment they did, or say they are present while nobody ever
+                closed the day.
+              </p>
+              {contradictions.length === 0 ? (
+                <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
+                  The records of this day agree with their own times.
+                </p>
+              ) : (
+                <ul className="mt-3 space-y-1.5">
+                  {contradictions.map((row) => (
+                    <li
+                      key={row._id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-(--radius-md) border border-(--color-warning-200) bg-(--color-warning-50) px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-13 font-bold text-(--color-text-primary)">
+                          {residentNameOfRow(row)}
+                        </span>
+                        <span className="text-2xs ml-2 font-medium text-(--color-warning-800)">
+                          {contradictionNote(row, serverToday)}
+                        </span>
+                      </div>
+                      <Link
+                        href={`/attendance/${row._id}/edit`}
+                        className="text-2xs font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
+                      >
+                        Correct the mark
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+
+          <div className="space-y-4">
+            <section className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
+              <AttendanceMonthCalendar
+                key={boardMonth}
+                days={calendarDays}
+                initialYear={boardYear}
+                initialMonth={boardMonthIndex}
+                selectedDay={urlDay === '' ? null : urlDay}
+                onSelectDay={(ymd) => {
+                  if (ymd === null) {
+                    writeUrl({ date: null });
+                    return;
+                  }
+                  writeUrl({ date: ymd, fromDate: null, toDate: null, month: monthOf(ymd) });
+                  setPage(1);
+                }}
+                today={serverToday || undefined}
+                onMonthChange={(year, month) => {
+                  const next = `${year}-${String(month + 1).padStart(2, '0')}`;
+                  writeUrl({ month: next });
+                }}
+              />
+              <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
+                The calendar draws the whole building. A day you pick goes into the address bar, so
+                the roster of that day is a link.
+              </p>
+            </section>
+
+            <section className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
+              <h2 className="font-display flex items-center gap-2 text-sm font-bold text-(--color-text-primary)">
+                <CalendarDays className="h-4 w-4 text-(--color-brand-600)" />
+                Days nobody rostered
+              </h2>
+              <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
+                No records exist for the last {UNROSTERED_WINDOW_DAYS} days. Pick one to open it.
+              </p>
+              {unrosteredDays.length === 0 ? (
+                <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
+                  Every day of the last {UNROSTERED_WINDOW_DAYS} holds at least one record.
+                </p>
+              ) : (
+                <ul className="mt-3 space-y-1">
+                  {unrosteredDays.map((ymd) => (
+                    <li key={ymd}>
+                      <Link
+                        href={`/attendance?date=${ymd}`}
                         onClick={(e) => e.stopPropagation()}
                         className="text-13 font-bold text-(--color-brand-600) hover:underline"
                       >
-                        {residentName(resident)}
+                        {formatYmd(ymd)}
                       </Link>
                       <span className="text-2xs ml-2 font-medium text-(--color-text-muted)">
-                        {residentWhere(resident)}
+                        no record at all
                       </span>
-                    </div>
-                    <Link
-                      href={`/attendance/new?tenantId=${resident._id}&date=${boardDay}`}
-                      className="text-2xs font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
-                    >
-                      Mark this resident
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
-            <h2 className="font-display flex items-center gap-2 text-sm font-bold text-(--color-text-primary)">
-              <TriangleAlert className="h-4 w-4 text-(--color-warning-600)" />
-              Records of {dayLabel} that disagree with themselves
-            </h2>
-            <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-              Status and times are separate, so a record can say the resident never came back while
-              it carries the moment they did, or say they are present while nobody ever closed the
-              day.
-            </p>
-            {contradictions.length === 0 ? (
-              <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                The records of this day agree with their own times.
-              </p>
-            ) : (
-              <ul className="mt-3 space-y-1.5">
-                {contradictions.map((row) => (
-                  <li
-                    key={row._id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-(--radius-md) border border-(--color-warning-200) bg-(--color-warning-50) px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <span className="text-13 font-bold text-(--color-text-primary)">
-                        {residentNameOfRow(row)}
-                      </span>
-                      <span className="text-2xs ml-2 font-medium text-(--color-warning-800)">
-                        {contradictionNote(row, serverToday)}
-                      </span>
-                    </div>
-                    <Link
-                      href={`/attendance/${row._id}/edit`}
-                      className="text-2xs font-bold text-(--color-brand-600) underline-offset-2 hover:underline"
-                    >
-                      Correct the mark
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-
-        <div className="space-y-4">
-          <section className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
-            <AttendanceMonthCalendar
-              key={boardMonth}
-              days={calendarDays}
-              initialYear={boardYear}
-              initialMonth={boardMonthIndex}
-              selectedDay={urlDay === '' ? null : urlDay}
-              onSelectDay={(ymd) => {
-                if (ymd === null) {
-                  writeUrl({ date: null });
-                  return;
-                }
-                writeUrl({ date: ymd, fromDate: null, toDate: null, month: monthOf(ymd) });
-                setPage(1);
-              }}
-              today={serverToday || undefined}
-              onMonthChange={(year, month) => {
-                const next = `${year}-${String(month + 1).padStart(2, '0')}`;
-                writeUrl({ month: next });
-              }}
-            />
-            <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
-              The calendar draws the whole building. A day you pick goes into the address bar, so
-              the roster of that day is a link.
-            </p>
-          </section>
-
-          <section className="rounded-(--radius-lg) border border-(--border-color) bg-(--color-card-bg) p-4">
-            <h2 className="font-display flex items-center gap-2 text-sm font-bold text-(--color-text-primary)">
-              <CalendarDays className="h-4 w-4 text-(--color-brand-600)" />
-              Days nobody rostered
-            </h2>
-            <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
-              No records exist for the last {UNROSTERED_WINDOW_DAYS} days. Pick one to open it.
-            </p>
-            {unrosteredDays.length === 0 ? (
-              <p className="text-2xs mt-3 font-medium text-(--color-text-muted)">
-                Every day of the last {UNROSTERED_WINDOW_DAYS} holds at least one record.
-              </p>
-            ) : (
-              <ul className="mt-3 space-y-1">
-                {unrosteredDays.map((ymd) => (
-                  <li key={ymd}>
-                    <Link
-                      href={`/attendance?date=${ymd}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="text-13 font-bold text-(--color-brand-600) hover:underline"
-                    >
-                      {formatYmd(ymd)}
-                    </Link>
-                    <span className="text-2xs ml-2 font-medium text-(--color-text-muted)">
-                      no record at all
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-      </div>
-
-      <DataTable
-        columns={columns}
-        data={records}
-        keyExtractor={(row: AttendanceRow) => row._id}
-        isLoading={listLoading}
-        onRowClick={(row) => router.push(`/attendance/${row._id}`)}
-        pagination={{
-          page,
-          perPage,
-          total,
-          onPageChange: (next) => setPage(next),
-          onPerPageChange: (next) => {
-            setPerPage(next);
-            setPage(1);
-          },
-        }}
-        emptyState={
-          listError ? null : filtersActive ? (
-            <EmptyState
-              icon={<ClipboardCheck className="h-10 w-10" />}
-              title="No record in this view"
-              description="No records match the filters above."
-              action={{ label: 'Clear the filters', onClick: clearAllFilters }}
-            />
-          ) : (
-            <EmptyState
-              icon={<ClipboardCheck className="h-10 w-10" />}
-              title="No attendance record yet"
-              description={`Nothing has been recorded for ${dayLabel}. The board above names the residents nobody marked.`}
-              action={{
-                label: 'Mark the day',
-                onClick: () => {
-                  setBulkReport(null);
-                  setBulkOpen(true);
-                },
-              }}
-            />
-          )
-        }
-        mobileCardRenderer={(row) => (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-(--color-text-primary)">
-                {residentNameOfRow(row)}
-              </span>
-              <StatusBadge
-                variant={statusToVariant(row.status)}
-                label={STATUS_LABELS[row.status] ?? row.status}
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-(--color-text-muted)">
-              <span>{roomNumberOfRow(row)}</span>
-              <span>{formatYmd(row.date)}</span>
-              {(row.checkInTime ?? row.checkIn) && (
-                <span>In: {formatClock(row.checkInTime ?? row.checkIn)}</span>
+                    </li>
+                  ))}
+                </ul>
               )}
-              {(row.checkOutTime ?? row.checkOut) && (
-                <span>Out: {formatClock(row.checkOutTime ?? row.checkOut)}</span>
-              )}
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <StatusBadge
-                variant={
-                  row.verificationStatus === 'verified'
-                    ? 'success'
-                    : row.verificationStatus === 'rejected'
-                      ? 'danger'
-                      : row.verificationStatus === 'pending_review'
-                        ? 'warning'
-                        : 'neutral'
-                }
-                label={verificationLabel(row.verificationStatus)}
-              />
-              {row.verificationStatus === 'pending_review' && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setReviewTarget(row);
-                    setReviewDecision('verified');
-                    setReviewNotes('');
-                  }}
-                  className="font-bold text-(--color-brand-600)"
-                >
-                  Review proof
-                </button>
-              )}
-            </div>
-            {contradictionNote(row, serverToday) !== '' && (
-              <p className="text-2xs font-semibold text-(--color-warning-700)">
-                {contradictionNote(row, serverToday)}
-              </p>
-            )}
-            <div className="flex items-center gap-1 pt-1">
-              <TableActions
-                onView={() => router.push(`/attendance/${row._id}`)}
-                onEdit={() => router.push(`/attendance/${row._id}/edit`)}
-                onDelete={() => setDeleteTarget(row)}
-              />
-            </div>
+            </section>
           </div>
-        )}
-      />
+        </div>
 
-      {/* What the columns and the numbers mean. */}
-      <PageNotes summary="Mark the day never overwrites a record: a resident marked in the meantime is reported as refused.">
-        <p>
-          The day in view and every filter live in the address bar, so the roster of a day is a link
-          that can be shared, cited and reviewed. The table shows the records in view; the board
-          above shows the day.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Not marked</strong> counts the active
-          residents who have no record for the day in view. The list is built from the roster and
-          the records page reads it from two server answers: the roster of the active residents and
-          the records of the day. The board counts active residents minus the records of the day, so
-          a record of a resident who has since checked out makes that number smaller than the number
-          of residents nobody marked.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">Mark the day</strong> writes one record
-          per resident one at a time.
-        </p>
-        <p>
-          <strong className="text-(--color-text-secondary)">
-            Nothing is sent to the resident.
-          </strong>{' '}
-          A manual mark writes an audit entry and nothing else. The resident sees the row in their
-          history the next time they open the app.
-        </p>
-      </PageNotes>
+        <DataTable
+          columns={columns}
+          data={records}
+          keyExtractor={(row: AttendanceRow) => row._id}
+          isLoading={listLoading}
+          onRowClick={(row) => router.push(`/attendance/${row._id}`)}
+          pagination={{
+            page,
+            perPage,
+            total,
+            onPageChange: (next) => setPage(next),
+            onPerPageChange: (next) => {
+              setPerPage(next);
+              setPage(1);
+            },
+          }}
+          emptyState={
+            listError ? null : filtersActive ? (
+              <EmptyState
+                icon={<ClipboardCheck className="h-10 w-10" />}
+                title="No record in this view"
+                description="No records match the filters above."
+                action={{ label: 'Clear the filters', onClick: clearAllFilters }}
+              />
+            ) : (
+              <EmptyState
+                icon={<ClipboardCheck className="h-10 w-10" />}
+                title="No attendance record yet"
+                description={`Nothing has been recorded for ${dayLabel}. The board above names the residents nobody marked.`}
+                action={{
+                  label: 'Mark the day',
+                  onClick: () => {
+                    setBulkReport(null);
+                    setBulkOpen(true);
+                  },
+                }}
+              />
+            )
+          }
+          mobileCardRenderer={(row) => (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-(--color-text-primary)">
+                  {residentNameOfRow(row)}
+                </span>
+                <StatusBadge
+                  variant={statusToVariant(row.status)}
+                  label={STATUS_LABELS[row.status] ?? row.status}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-(--color-text-muted)">
+                <span>{roomNumberOfRow(row)}</span>
+                <span>{formatYmd(row.date)}</span>
+                {(row.checkInTime ?? row.checkIn) && (
+                  <span>In: {formatClock(row.checkInTime ?? row.checkIn)}</span>
+                )}
+                {(row.checkOutTime ?? row.checkOut) && (
+                  <span>Out: {formatClock(row.checkOutTime ?? row.checkOut)}</span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <StatusBadge
+                  variant={
+                    row.verificationStatus === 'verified'
+                      ? 'success'
+                      : row.verificationStatus === 'rejected'
+                        ? 'danger'
+                        : row.verificationStatus === 'pending_review'
+                          ? 'warning'
+                          : 'neutral'
+                  }
+                  label={verificationLabel(row.verificationStatus)}
+                />
+                {row.verificationStatus === 'pending_review' && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setReviewTarget(row);
+                      setReviewDecision('verified');
+                      setReviewNotes('');
+                    }}
+                    className="font-bold text-(--color-brand-600)"
+                  >
+                    Review proof
+                  </button>
+                )}
+              </div>
+              {contradictionNote(row, serverToday) !== '' && (
+                <p className="text-2xs font-semibold text-(--color-warning-700)">
+                  {contradictionNote(row, serverToday)}
+                </p>
+              )}
+              <div className="flex items-center gap-1 pt-1">
+                <TableActions
+                  onView={() => router.push(`/attendance/${row._id}`)}
+                  onEdit={() => router.push(`/attendance/${row._id}/edit`)}
+                  onDelete={() => setDeleteTarget(row)}
+                />
+              </div>
+            </div>
+          )}
+        />
+
+        {/* What the columns and the numbers mean. */}
+        <PageNotes summary="Mark the day never overwrites a record: a resident marked in the meantime is reported as refused.">
+          <p>
+            The day in view and every filter live in the address bar, so the roster of a day is a
+            link that can be shared, cited and reviewed. The table shows the records in view; the
+            board above shows the day.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Not marked</strong> counts the active
+            residents who have no record for the day in view. The list is built from the roster and
+            the records page reads it from two server answers: the roster of the active residents
+            and the records of the day. The board counts active residents minus the records of the
+            day, so a record of a resident who has since checked out makes that number smaller than
+            the number of residents nobody marked.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">Mark the day</strong> writes one
+            record per resident one at a time.
+          </p>
+          <p>
+            <strong className="text-(--color-text-secondary)">
+              Nothing is sent to the resident.
+            </strong>{' '}
+            A manual mark writes an audit entry and nothing else. The resident sees the row in their
+            history the next time they open the app.
+          </p>
+        </PageNotes>
+      </div>
 
       <ConfirmModal
         open={bulkOpen}

@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -6,7 +6,19 @@ import ReactPDF from '@react-pdf/renderer';
 import React from 'react';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
+import { requireGuardianPortal } from '../middleware/featureFlags.js';
+import { guardianDuesLevel } from '../lib/guardian-sharing.js';
+import { invoicePaymentType } from '../lib/money.js';
+import { stripPaymentInternals } from '../lib/payment-internals.js';
+
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';
@@ -22,19 +34,20 @@ import {
   getInvoiceBalances,
   getInvoiceSettlement,
   getInvoiceSettlements,
+  withInvoiceMoneyFields,
   updateInvoicePaymentStatus,
   roundMoney,
   MAX_SETTLEMENT_IDS,
-  type InvoiceSettlement,
 } from '../services/payment-status.service.js';
 import { createNotification } from '../services/notification.service.js';
 import type { INotificationType } from '@pg/types';
 import { InvoicePdf } from '../templates/InvoicePdf.js';
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
-import { getPgUpiConfig } from '../lib/upi.js';
+import { getPaymentInstructions } from '../lib/upi.js';
 import { businessDateDiffInDays } from '../lib/dates.js';
 import { logger } from '../lib/logger.js';
-import { formatHumanMonth, formatMoneyINR } from '../lib/presentation.js';
+import { formatHumanMonth, formatMoney } from '../lib/presentation.js';
+import { getActiveRegionalProfile } from '../lib/regional.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 
 // ── Cast helpers ────────────────────────────────────────
@@ -46,35 +59,6 @@ const tenantFindOne = Tenant.findOne.bind(Tenant) as unknown as FindOneFn;
 const paymentCreate = Payment.create.bind(Payment) as unknown as CreateFn;
 
 const invoices = new Hono();
-
-/**
- * Adds the server-computed money fields to a batch of invoice rows in one
- * query.
- *
- * `balance` and `paidAmount` come from the shared money helper, the single
- * source of truth shared with the payment routes, the dues summary and the
- * cancellation guard, so the invoice list, the invoice detail and every
- * client read the same numbers.
- *
- * `paidAmount` is the REAL settled sum of the paid payment rows, never a
- * number capped at the invoice total, so an over-collected invoice reports
- * the overpayment instead of hiding it. `balance` is null when the invoice
- * total is not known: an unknown balance is OUTSTANDING, never zero.
- */
-function withMoneyFields(
-  rows: Array<Record<string, unknown>>,
-  settlements: Map<string, InvoiceSettlement>,
-): Array<Record<string, unknown>> {
-  return rows.map((invoice) => {
-    const id = invoice._id ? String(invoice._id) : '';
-    const settlement = settlements.get(id);
-    return {
-      ...invoice,
-      paidAmount: settlement?.paidAmount ?? 0,
-      balance: settlement?.balance ?? null,
-    };
-  });
-}
 
 /**
  * Collects the ids and totals a batch settlement call needs.
@@ -191,9 +175,10 @@ const generateSingleSchema = z.strictObject({
   dueDate: z.string().optional(),
 });
 
-// ── GET /invoices ───────────────────────────────────────
-invoices.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit, sort, order, skip } = parsePagination(c);
+export async function buildInvoiceFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const month = c.req.query('month');
   const status = c.req.query('status');
   const tenantId = c.req.query('tenantId');
@@ -203,31 +188,25 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
   if (month) filter.month = month;
   if (status) {
     if (!['draft', 'sent', 'paid', 'partial', 'overdue', 'cancelled'].includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
   if (tenantId) {
     const parsed = parseId(tenantId);
-    if (!parsed) return badRequest(c, 'Invalid tenantId');
-    filter.tenantId = new mongoose.Types.ObjectId(parsed);
+    if (!parsed) badRequest(c, 'Invalid tenantId');
+    filter.tenantId = new mongoose.Types.ObjectId(parsed!);
   }
 
-  if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
     const [matchingUsers, matchingRooms] = await Promise.all([
       User.find({
-        $or: [
-          { name: { $regex: escaped, $options: 'i' } },
-          { phone: { $regex: escaped, $options: 'i' } },
-          { email: { $regex: escaped, $options: 'i' } },
-        ],
+        $or: [{ name: searchRegex }, { phone: searchRegex }, { email: searchRegex }],
       })
         .select('_id')
         .lean(),
-      Room.find({ roomNumber: { $regex: escaped, $options: 'i' } })
-        .select('_id')
-        .lean(),
+      Room.find({ roomNumber: searchRegex }).select('_id').lean(),
     ]);
 
     const userIds = matchingUsers.map((u) => u._id);
@@ -242,10 +221,18 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
     const tenantIds = matchingTenants.map((t) => t._id);
 
     filter.$or = [
-      { invoiceNumber: { $regex: escaped, $options: 'i' } },
+      { invoiceNumber: searchRegex },
       ...(tenantIds.length > 0 ? [{ tenantId: { $in: tenantIds } }] : []),
     ];
   }
+
+  return { filter };
+}
+
+// ── GET /invoices ───────────────────────────────────────
+invoices.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit, sort, order, skip } = parsePagination(c);
+  const { filter } = await buildInvoiceFilter(c);
 
   const [data, total] = await Promise.all([
     Invoice.find(filter as Record<string, unknown>)
@@ -273,7 +260,7 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
   const listRows = data as Array<Record<string, unknown>>;
   const { ids, totals } = balanceInputs(listRows);
   const settlements = await getInvoiceSettlements(ids, totals);
-  const rows = withMoneyFields(listRows, settlements);
+  const rows = withInvoiceMoneyFields(listRows, settlements);
 
   return c.json({
     success: true,
@@ -367,10 +354,51 @@ invoices.get('/my', authGuard, tenantOnly, async (c) => {
   // not the gross total, on the same screen as the UPI QR.
   const { ids, totals } = balanceInputs(data);
   const settlements = await getInvoiceSettlements(ids, totals);
-  const rows = withMoneyFields(data, settlements);
+  const rows = withInvoiceMoneyFields(data, settlements);
 
   return c.json({ success: true, data: rows });
 });
+
+/**
+ * G4 split denial for invoice reads: the ward's own guardian is refused
+ * with the pre-existing 403 when dues sharing is not full (U3 shape);
+ * every other denial (neighbour tenant, unlinked guardian, draft for any
+ * non-admin) is indistinguishable from a missing invoice.
+ */
+async function invoiceAccessDenial(
+  c: Context,
+  user: { sub: string; role: string },
+  invoice: Record<string, unknown>,
+) {
+  if (user.role === 'guardian' && invoice.status !== 'draft') {
+    const tenantInfo = invoice.tenantId as Record<string, unknown> | null;
+    const tenantId = tenantInfo?._id ? String(tenantInfo._id) : '';
+    if (tenantId) {
+      const guardian = await Guardian.findOne(
+        safeFilter({
+          userId: new mongoose.Types.ObjectId(user.sub),
+          tenantId: new mongoose.Types.ObjectId(tenantId),
+          isActive: true,
+        }),
+      ).lean();
+      if (guardian) {
+        const wardTenant = await Tenant.findById(tenantId)
+          .select('privacy verificationProfile')
+          .lean();
+        if (
+          wardTenant &&
+          guardianDuesLevel(wardTenant as unknown as Record<string, unknown>) !== 'full'
+        ) {
+          return c.json(
+            { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
+            403,
+          );
+        }
+      }
+    }
+  }
+  return notFound(c, 'Invoice');
+}
 
 /** Check role-based access to an invoice. Admin can access all; tenant can access own; guardian can access ward. */
 async function canAccessInvoice(
@@ -399,7 +427,12 @@ async function canAccessInvoice(
         isActive: true,
       }),
     ).lean();
-    return !!guardian;
+    if (!guardian) return false;
+    // U3 row 7: invoice line items/PDF need the ward's dues sharing at full
+    // (summary shows totals only, on the ward endpoint).
+    const wardTenant = await Tenant.findById(tenantId).select('privacy verificationProfile').lean();
+    if (!wardTenant) return false;
+    return guardianDuesLevel(wardTenant as unknown as Record<string, unknown>) === 'full';
   }
 
   return false;
@@ -465,16 +498,17 @@ invoices.get('/aging', authGuard, adminOnly, async (c) => {
     days90Plus: { count: 0, amount: 0 },
   };
 
+  let unknownInvoices = 0;
   const now = new Date();
   for (const inv of outstanding) {
     const id = inv._id ? String(inv._id) : '';
     const balance = balances.get(id);
     if (balance == null) {
       // An unknown total means the amount is still outstanding, never zero.
-      // The amount is not known, so the invoice is counted as open and the
-      // report says so instead of pretending nothing is due.
+      // The amount is not known, so the invoice is counted separately (D4)
+      // instead of being parked in "current" whatever its due date says.
       logger.warn({ invoiceId: id }, 'Aging report: invoice total is unknown, amount not counted');
-      buckets.current.count += 1;
+      unknownInvoices += 1;
       continue;
     }
     if (balance <= 0.001) continue;
@@ -503,6 +537,7 @@ invoices.get('/aging', authGuard, adminOnly, async (c) => {
 
   const data = {
     buckets,
+    unknownInvoices,
     totalOutstanding: roundMoney(
       buckets.current.amount +
         buckets.days1_30.amount +
@@ -549,7 +584,7 @@ invoices.post(
 );
 
 // ── GET /invoices/:id ───────────────────────────────────
-invoices.get('/:id', authGuard, async (c) => {
+invoices.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid invoice ID');
 
@@ -574,7 +609,7 @@ invoices.get('/:id', authGuard, async (c) => {
   const user = c.get('user');
 
   if (!(await canAccessInvoice(user, invoice))) {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+    return invoiceAccessDenial(c, user, invoice);
   }
 
   // All non-cancelled payment rows for history (pending UTR, partial residual, paid).
@@ -587,6 +622,12 @@ invoices.get('/:id', authGuard, async (c) => {
     .sort({ createdAt: 1 })
     .lean()) as unknown as Array<Record<string, unknown>>;
 
+  // B2 (fix-back): embedded payment rows carry the same internals strip as
+  // the payments routes (admin detail keeps them).
+  for (const payment of payments) {
+    stripPaymentInternals(user.role, payment);
+  }
+
   const rawTotal = invoice.totalAmount;
   const invoiceTotal =
     typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : undefined;
@@ -597,7 +638,13 @@ invoices.get('/:id', authGuard, async (c) => {
   // settled).
   const { paidAmount, balance } = await getInvoiceSettlement(id, invoiceTotal);
 
-  const upiConfig = await getPgUpiConfig();
+  const config = await AppConfig.findOne().lean();
+  const regional = await getActiveRegionalProfile();
+  const paymentInstructions = await getPaymentInstructions({
+    amount: balance ?? (invoice.totalAmount as number),
+    invoiceNumber: (invoice.invoiceNumber as string) ?? '',
+    config,
+  });
   const tenantInfo = invoice.tenantId as Record<string, unknown> | null;
   const userInfo = tenantInfo?.userId as Record<string, unknown> | null;
   const roomInfo = tenantInfo?.roomId as Record<string, unknown> | null;
@@ -608,12 +655,14 @@ invoices.get('/:id', authGuard, async (c) => {
     month: invoice.month as string,
     totalAmount: invoice.totalAmount as number,
     invoiceNumber: invoice.invoiceNumber as string,
-    upiId: upiConfig.upiId,
+    upiId: paymentInstructions.upiEnabled ? (paymentInstructions.upiId ?? undefined) : undefined,
+    paymentInstructions: paymentInstructions.instructionsText,
+    regional,
   });
 
-  const whatsAppUrl = buildWhatsAppUrl((userInfo?.phone as string) ?? '+910000000000', shareText);
+  const tenantPhone = typeof userInfo?.phone === 'string' ? userInfo.phone : '';
+  const whatsAppUrl = tenantPhone ? buildWhatsAppUrl(tenantPhone, shareText) : '';
 
-  const config = await AppConfig.findOne().lean();
   const pgBranding = config
     ? {
         pgName: config.pgName,
@@ -622,17 +671,26 @@ invoices.get('/:id', authGuard, async (c) => {
         phone: config.phone,
         email: config.email,
         ...(user.role === 'admin' ? { gstNumber: config.gstNumber } : {}),
-        upiId: config.upiId,
-        upiPayeeName: config.upiPayeeName,
+        upiId: paymentInstructions.upiEnabled ? config.upiId : undefined,
+        upiPayeeName: paymentInstructions.upiEnabled ? config.upiPayeeName : undefined,
+        paymentInstructions,
       }
     : null;
 
   let electricityDetails: Record<string, unknown> | null = null;
   const roomIdStr = roomInfo?._id ? String(roomInfo._id) : null;
   if (roomIdStr && invoice.month) {
-    const elecBill = (await ElectricityBill.findOne(
-      safeFilter({ month: invoice.month }),
-    ).lean()) as Record<string, unknown> | null;
+    // G3: a still-draft electricity bill is a working copy for the office,
+    // not a resident-visible record. Non-admins only ever receive bills
+    // that are finalized/distributed, here as on GET /electricity/my.
+    const elecBillFilter: Record<string, unknown> =
+      user.role === 'admin'
+        ? { month: invoice.month }
+        : { month: invoice.month, status: { $in: ['finalized', 'distributed'] } };
+    const elecBill = (await ElectricityBill.findOne(safeFilter(elecBillFilter)).lean()) as Record<
+      string,
+      unknown
+    > | null;
 
     if (elecBill) {
       const roomEntries = (elecBill.roomEntries as Array<Record<string, unknown>>) ?? [];
@@ -737,6 +795,8 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
     return badRequest(c, `Cannot edit invoice with status "${currentStatus}"`, 'INVOICE_LOCKED');
   }
 
+  const regional = await getActiveRegionalProfile();
+
   // Cancelling an invoice that still carries a remaining balance would
   // silently erase dues — collect payment first or adjust amounts instead.
   if (body.status === 'cancelled' && currentStatus !== 'cancelled') {
@@ -747,7 +807,7 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
       const message =
         remaining == null
           ? 'Cannot cancel: the outstanding amount of this invoice is unknown.'
-          : `Cannot cancel: invoice still has ${formatMoneyINR(remaining)} outstanding.`;
+          : `Cannot cancel: invoice still has ${formatMoney(remaining, regional)} outstanding.`;
       return c.json(
         {
           success: false,
@@ -819,6 +879,19 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
       items.push({ description: 'Other Charges', amount: invoice.otherCharges, type: 'other' });
     }
     invoice.lineItems = items;
+  }
+
+  // D6: an edit may not zero a positive invoice. Generation refuses a
+  // non-positive total (INVOICE_TOTAL_NOT_POSITIVE); the edit route mirrors
+  // it for total-changing edits only, so a legacy zero-total invoice can
+  // still receive non-amount corrections.
+  const resultingTotal = invoice.rentAmount + invoice.electricityAmount + invoice.otherCharges;
+  if (resultingTotal <= 0 && previousTotal > 0) {
+    return badRequest(
+      c,
+      'An invoice must charge something before it can be issued.',
+      'INVOICE_TOTAL_NOT_POSITIVE',
+    );
   }
 
   // pre-save recomputes totalAmount
@@ -901,7 +974,12 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
         tenantId: invoice.tenantId,
         invoiceId: invoice._id as mongoose.Types.ObjectId,
         amount: invoice.totalAmount,
-        type: 'rent',
+        // F1-24: type from the invoice split, like generation does.
+        type: invoicePaymentType({
+          rentAmount: invoice.rentAmount,
+          electricityAmount: invoice.electricityAmount,
+          otherCharges: invoice.otherCharges,
+        }),
         method: 'upi',
         status: 'pending',
         month: invoice.month,
@@ -912,8 +990,8 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
     await notifyTenantOfInvoice(invoice.tenantId, {
       title: 'Invoice issued',
       body:
-        `Your invoice ${String(invoice.invoiceNumber ?? '')} for ${formatHumanMonth(invoice.month)} ` +
-        `of ${formatMoneyINR(invoice.totalAmount)} is ready.`,
+        `Your invoice ${String(invoice.invoiceNumber ?? '')} for ${formatHumanMonth(invoice.month, regional)} ` +
+        `of ${formatMoney(invoice.totalAmount, regional)} is ready.`,
       type: 'payment_reminder',
       data: { invoiceId: id, invoiceNumber: String(invoice.invoiceNumber ?? '') },
     });
@@ -932,11 +1010,13 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
   const { writeAuditLog } = await import('../lib/write-audit-log.js');
 
   // The resident's invoice was voided: they must hear it from the server.
-  if (body.status === 'cancelled' && currentStatus !== 'cancelled') {
+  // A never-issued draft was never visible to the resident, so voiding one
+  // announces nothing (G2): only cancellations of issued invoices notify.
+  if (body.status === 'cancelled' && currentStatus !== 'cancelled' && currentStatus !== 'draft') {
     await notifyTenantOfInvoice(invoice.tenantId, {
       title: 'Invoice cancelled',
       body:
-        `Your invoice ${String(invoice.invoiceNumber ?? '')} for ${formatHumanMonth(invoice.month)} ` +
+        `Your invoice ${String(invoice.invoiceNumber ?? '')} for ${formatHumanMonth(invoice.month, regional)} ` +
         `was cancelled by the PG office. Any amount already paid stays on record.`,
       type: 'payment_reminder',
       data: { invoiceId: id, invoiceNumber: String(invoice.invoiceNumber ?? '') },
@@ -944,15 +1024,25 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
   }
 
   // The amount the resident owes moved: the old number is on their screen and
-  // in their head, so they must hear the new one from the server.
+  // in their head, so they must hear the new one from the server. Eligibility
+  // (G2): only an invoice the resident could already see BEFORE this write
+  // (entry status not draft) whose final status is also not draft announces
+  // an amount change. A draft entry never amount-notifies in the PUT that
+  // first makes it visible — the draft->sent release above already sends
+  // "Invoice issued" stating the new total (amounts were applied and saved,
+  // recomputing totalAmount, before that block), so it is the correction
+  // notice for the release path. This also silences the composite
+  // draft->cancelled+amount edit, which must announce nothing.
+  const finalStatus =
+    body.status === 'sent' && currentStatus === 'draft' ? 'sent' : (officeStatus ?? currentStatus);
   const newTotal = invoice.totalAmount;
-  if (newTotal !== previousTotal) {
+  if (newTotal !== previousTotal && currentStatus !== 'draft' && finalStatus !== 'draft') {
     await notifyTenantOfInvoice(invoice.tenantId, {
       title: 'Invoice updated',
       body:
-        `Your invoice ${String(invoice.invoiceNumber ?? '')} for ${formatHumanMonth(invoice.month)} ` +
-        `was updated. The amount is now ${formatMoneyINR(newTotal)}, ` +
-        `previously ${formatMoneyINR(previousTotal)}.`,
+        `Your invoice ${String(invoice.invoiceNumber ?? '')} for ${formatHumanMonth(invoice.month, regional)} ` +
+        `was updated. The amount is now ${formatMoney(newTotal, regional)}, ` +
+        `previously ${formatMoney(previousTotal, regional)}.`,
       type: 'payment_reminder',
       data: { invoiceId: id, invoiceNumber: String(invoice.invoiceNumber ?? '') },
     });
@@ -986,7 +1076,7 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
 });
 
 // ── GET /invoices/:id/pdf ───────────────────────────────
-invoices.get('/:id/pdf', authGuard, async (c) => {
+invoices.get('/:id/pdf', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid invoice ID');
 
@@ -1011,18 +1101,18 @@ invoices.get('/:id/pdf', authGuard, async (c) => {
   const user = c.get('user');
 
   if (!(await canAccessInvoice(user, invoice))) {
-    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
+    return invoiceAccessDenial(c, user, invoice);
   }
 
   try {
-    const upiConfig = await getPgUpiConfig();
+    const config = (await AppConfig.findOne().lean()) ?? {};
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const pdfBuffer = await (ReactPDF as any).renderToBuffer(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       React.createElement(InvoicePdf as any, {
         invoice,
-        appConfig: upiConfig,
+        appConfig: config,
       }),
     );
 
