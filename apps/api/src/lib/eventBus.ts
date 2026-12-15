@@ -140,9 +140,11 @@ export class EventBus {
         sourceInstanceId: this.instanceId,
         createdAt: now,
       }));
-      void SseEvent.insertMany(chunk, { ordered: false }).catch((err: unknown) => {
-        logger.warn({ err, count: chunk.length }, 'Failed to persist SSE batch for fanout');
-      });
+      void SseEvent.insertMany(chunk, { ordered: false, throwOnValidationError: true }).catch(
+        (err: unknown) => {
+          logger.warn({ err, count: chunk.length }, 'Failed to persist SSE batch for fanout');
+        },
+      );
     }
   }
 
