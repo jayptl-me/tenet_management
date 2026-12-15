@@ -16,7 +16,8 @@ void main() {
 
   setUp(() {
     mockStorage = MockTokenStorage();
-    when(() => mockStorage.readAccessToken()).thenAnswer((_) async => 'valid_tenant_token');
+    when(() => mockStorage.readAccessToken())
+        .thenAnswer((_) async => 'valid_tenant_token');
     apiClient = ApiClient(storage: mockStorage);
     dioAdapter = DioAdapter(dio: apiClient.dio);
     repository = TenantRepository(apiClient);
@@ -49,7 +50,10 @@ void main() {
     test('createComplaint posts valid complaint payload', () async {
       dioAdapter.onPost(
         '/complaints',
-        (server) => server.reply(201, {'success': true, 'data': {'id': 'cmp-2'}}),
+        (server) => server.reply(201, {
+          'success': true,
+          'data': {'id': 'cmp-2'}
+        }),
         data: {
           'roomId': 'room-101',
           'title': 'WiFi dropped',
@@ -71,17 +75,23 @@ void main() {
       );
     });
 
-    test('appendComplaintPhotos posts photos array to complaint photos endpoint', () async {
+    test(
+        'appendComplaintPhotos posts photos array to complaint photos endpoint',
+        () async {
       dioAdapter.onPost(
         '/complaints/cmp-1/photos',
-        (server) => server.reply(200, {'success': true, 'data': {'id': 'cmp-1'}}),
+        (server) => server.reply(200, {
+          'success': true,
+          'data': {'id': 'cmp-1'}
+        }),
         data: {
           'photos': ['https://example.com/photo1.jpg'],
         },
       );
 
       await expectLater(
-        repository.appendComplaintPhotos('cmp-1', ['https://example.com/photo1.jpg']),
+        repository
+            .appendComplaintPhotos('cmp-1', ['https://example.com/photo1.jpg']),
         completes,
       );
     });
@@ -114,7 +124,10 @@ void main() {
     test('cancelLeave posts cancellation request for pending leave', () async {
       dioAdapter.onPost(
         '/leaves/leave-1/cancel',
-        (server) => server.reply(200, {'success': true, 'data': {'status': 'cancelled'}}),
+        (server) => server.reply(200, {
+          'success': true,
+          'data': {'status': 'cancelled'}
+        }),
         data: {},
       );
 
@@ -123,7 +136,9 @@ void main() {
   });
 
   group('TenantRepository Payments and Invoices', () {
-    test('submitUtr posts UTR reference and returns the payment row the server wrote', () async {
+    test(
+        'submitUtr posts UTR reference and returns the payment row the server wrote',
+        () async {
       dioAdapter.onPost(
         '/payments/submit-utr',
         (server) => server.reply(200, {
@@ -221,9 +236,15 @@ void main() {
             {
               'date': '2026-03-02',
               'dayOfWeek': 'Monday',
-              'breakfast': {'items': ['Poha', 'Tea']},
-              'lunch': {'items': ['Roti', 'Dal', 'Rice']},
-              'dinner': {'items': ['Paneer', 'Roti']},
+              'breakfast': {
+                'items': ['Poha', 'Tea']
+              },
+              'lunch': {
+                'items': ['Roti', 'Dal', 'Rice']
+              },
+              'dinner': {
+                'items': ['Paneer', 'Roti']
+              },
               'specialItem': 'Gulab Jamun',
               'isMessHoliday': false,
             }
@@ -240,7 +261,8 @@ void main() {
   });
 
   group('TenantRepository Notifications Flow', () {
-    test('unreadNotificationCount fetches count from unread-count endpoint', () async {
+    test('unreadNotificationCount fetches count from unread-count endpoint',
+        () async {
       dioAdapter.onGet(
         '/notifications/unread-count',
         (server) => server.reply(200, {
@@ -253,7 +275,8 @@ void main() {
       expect(count, 4);
     });
 
-    test('myNotifications fetches notification list and derives isRead', () async {
+    test('myNotifications fetches notification list and derives isRead',
+        () async {
       dioAdapter.onGet(
         '/notifications',
         (server) => server.reply(200, {
@@ -430,6 +453,78 @@ void main() {
         formData.files.single.value.contentType?.mimeType,
         'application/pdf',
       );
+    });
+  });
+
+  group('TenantRepository Guardian Sharing (U3)', () {
+    test('myPrivacyState returns every level plus the review flag', () async {
+      dioAdapter.onGet(
+        '/tenants/me/privacy',
+        (server) => server.reply(200, {
+          'success': true,
+          'data': {
+            'guardianLeaveSharing': 'hidden',
+            'guardianDuesSharing': 'summary',
+            'guardianAttendanceSharing': 'dates_status',
+            'legacySharingReviewNeeded': true,
+            'isMinor': false,
+          },
+        }),
+      );
+
+      final state = await repository.myPrivacyState();
+      expect(state['guardianDuesSharing'], 'summary');
+      expect(state['legacySharingReviewNeeded'], isTrue);
+    });
+
+    test('updateMyDuesPrivacy PATCHes only the dues field', () async {
+      dioAdapter.onPatch(
+        '/tenants/me/privacy',
+        (server) => server.reply(200, {
+          'success': true,
+          'data': {'guardianDuesSharing': 'full'},
+        }),
+        data: {'guardianDuesSharing': 'full'},
+      );
+
+      final state = await repository.updateMyDuesPrivacy('full');
+      expect(state['guardianDuesSharing'], 'full');
+    });
+
+    test('myGuardians unwraps the guardians list', () async {
+      dioAdapter.onGet(
+        '/tenants/me/guardians',
+        (server) => server.reply(200, {
+          'success': true,
+          'data': {
+            'guardians': [
+              {
+                '_id': 'g1',
+                'name': 'Father',
+                'relation': 'father',
+                'isActive': true
+              },
+            ],
+            'sharing': {'dues': 'full'},
+          },
+        }),
+      );
+
+      final guardians = await repository.myGuardians();
+      expect(guardians, hasLength(1));
+      expect(guardians.first['name'], 'Father');
+    });
+
+    test('disconnectMyGuardian DELETEs the link', () async {
+      dioAdapter.onDelete(
+        '/tenants/me/guardians/g1',
+        (server) => server.reply(200, {
+          'success': true,
+          'data': {'_id': 'g1', 'isActive': false},
+        }),
+      );
+
+      expect(await repository.disconnectMyGuardian('g1'), isTrue);
     });
   });
 }
