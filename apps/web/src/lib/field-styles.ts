@@ -53,29 +53,10 @@ export const surfaceCardClass = clsx(
   'transition-[border-color,box-shadow] duration-[var(--transition-duration)] ease-[var(--transition-easing)]',
 );
 
-/** Dashboard / list panel surface (alias for consistent SaaS panels). */
-export const surfacePanelClass = surfaceCardClass;
-
 /** Nested surface (e.g. section blocks inside a card). */
 export const surfaceNestedClass = clsx(
   'rounded-[var(--radius-lg)] border border-[color:var(--border-color)]',
   'bg-[color:var(--color-field-bg)]',
-);
-
-/**
- * Section label inside multi-block forms.
- * Sentence-case product hierarchy (not tiny tracked uppercase eyebrows).
- */
-export const formSectionTitleClass = clsx(
-  'font-display text-sm font-bold tracking-tight',
-  'text-[color:var(--color-text-primary)]',
-);
-
-/** Standard form action bar (footer). */
-export const formActionsBarClass = clsx(
-  'flex flex-col-reverse items-stretch justify-end gap-3',
-  'border-t border-[color:var(--border-color)] pt-5',
-  'sm:flex-row sm:items-center',
 );
 
 /** Page-level vertical rhythm for admin CRUD views. */

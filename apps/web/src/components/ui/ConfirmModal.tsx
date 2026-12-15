@@ -57,9 +57,7 @@ export function ConfirmModal({
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
-    if (open) {
-      setReason('');
-    }
+    if (open) setReason('');
   }
   const reasonMissing = requireReason && reason.trim().length === 0;
 

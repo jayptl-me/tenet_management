@@ -256,7 +256,10 @@ export default function ElectricityBillDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [actionError, setActionError] = useState('');
+  const [actionError, setActionError] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return window.sessionStorage.getItem('electricity:image-upload-result') ?? '';
+  });
   // Outcome of the last write, as the office reported it.
   const [writeResult, setWriteResult] = useState('');
   const [acting, setActing] = useState(false);
@@ -266,10 +269,7 @@ export default function ElectricityBillDetailPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const message = window.sessionStorage.getItem('electricity:image-upload-result');
-    if (!message) return;
     window.sessionStorage.removeItem('electricity:image-upload-result');
-    queueMicrotask(() => setActionError(message));
   }, []);
 
   const {
