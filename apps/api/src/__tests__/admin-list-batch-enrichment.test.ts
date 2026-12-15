@@ -269,7 +269,7 @@ describe('Admin list batch enrichment', () => {
       lineItems: [],
     });
 
-    // Checked-out tenant with a stale open invoice (must still be ignored)
+    // Checked-out tenant with a stale open invoice (D9: reported, labelled checkedOut)
     await invoiceCreate({
       invoiceNumber: nextInvoiceNumber('2026-07'),
       tenantId: checkedOut._id,
@@ -306,8 +306,8 @@ describe('Admin list batch enrichment', () => {
 
     const outSummary = batchMap.get(String(checkedOut._id))!;
     expect(outSummary.checkedOut).toBe(true);
-    expect(outSummary.totalDue).toBe(0);
-    expect(outSummary.unpaidInvoices).toHaveLength(0);
+    expect(outSummary.totalDue).toBe(8000);
+    expect(outSummary.unpaidInvoices).toHaveLength(1);
   });
 
   it('chunks getInvoiceSettlements past MAX_SETTLEMENT_IDS (500) without producing null balances', async () => {
