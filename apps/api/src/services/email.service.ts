@@ -20,7 +20,8 @@ function getClient(): Resend | null {
 
 /**
  * Send a password reset email with a reset link.
- * Falls back to logging the reset URL when Resend is unavailable.
+ * The reset URL carries a live token: it is returned to the caller and put
+ * in the email body only — it is never written to application logs.
  */
 export async function sendPasswordResetEmail(
   email: string,
@@ -31,9 +32,8 @@ export async function sendPasswordResetEmail(
   const client = getClient();
 
   if (!client) {
-    // Fallback: log the reset URL so admin can use it in dev
     logger.info(
-      { email, resetUrl },
+      { reason: 'resend_unavailable' },
       'Password reset requested (email not sent — Resend unavailable)',
     );
     return { sent: false, resetUrl };
@@ -57,10 +57,10 @@ export async function sendPasswordResetEmail(
       `,
     });
 
-    logger.info({ email }, 'Password reset email sent');
+    logger.info({ outcome: 'sent' }, 'Password reset email sent');
     return { sent: true, resetUrl };
   } catch (err) {
-    logger.error({ err, email }, 'Failed to send password reset email');
+    logger.error({ err, reason: 'send_failed' }, 'Failed to send password reset email');
     return { sent: false, resetUrl };
   }
 }
