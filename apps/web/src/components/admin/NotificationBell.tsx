@@ -54,19 +54,49 @@ export function NotificationBell() {
     }
   }, [isAuthenticated]);
 
+  const closeDropdown = useCallback(() => {
+    if (!isOpen) return;
+    if (prefersReducedMotion) {
+      setIsOpen(false);
+      setIsClosing(false);
+    } else {
+      setIsClosing(true);
+    }
+  }, [isOpen, prefersReducedMotion]);
+
   useEffect(() => {
+    if (!isOpen) return;
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsClosing(true);
+        closeDropdown();
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeDropdown();
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, closeDropdown]);
+
+  useEffect(() => {
+    if (!isClosing) return;
+    const timer = window.setTimeout(() => {
+      setIsOpen(false);
+      setIsClosing(false);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [isClosing]);
 
   const handleToggle = () => {
     if (isOpen && !isClosing) {
-      setIsClosing(true);
+      closeDropdown();
       return;
     }
     const reopening = isOpen && isClosing;
@@ -140,7 +170,7 @@ export function NotificationBell() {
             </h3>
             <Link
               href="/notifications?tab=history"
-              onClick={() => setIsClosing(true)}
+              onClick={closeDropdown}
               className="text-xs font-semibold text-(--color-brand-600) transition-colors duration-[var(--transition-duration)] hover:underline"
             >
               History
@@ -166,7 +196,7 @@ export function NotificationBell() {
                     key={notif.id}
                     type="button"
                     onClick={() => {
-                      setIsClosing(true);
+                      closeDropdown();
                       router.push(notificationTargetHref(notif) ?? `/notifications/${notif.id}`);
                     }}
                     className={`flex w-full items-start gap-3 border-b border-(--border-color) p-3 text-left transition-colors duration-[var(--transition-duration)] hover:bg-(--color-field-bg) ${
@@ -226,7 +256,7 @@ export function NotificationBell() {
           <div className="border-t border-(--border-color) p-2">
             <Link
               href="/notifications"
-              onClick={() => setIsClosing(true)}
+              onClick={closeDropdown}
               className="block rounded-md px-3 py-2 text-center text-xs font-semibold text-(--color-brand-600) transition-colors duration-[var(--transition-duration)] hover:bg-(--color-brand-50)"
             >
               Compose & Manage Broadcasts

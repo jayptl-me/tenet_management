@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueries, type QueryKey } from '@tanstack/react-query';
@@ -165,18 +165,29 @@ export function CrudFormPage<TValues extends FieldValues = FieldValues>({
 
   // The single bridge effect the shell keeps: query cache -> form state.
   // RHF warns against depending on the whole useForm() return value, so only
-  // the destructured `reset` is a dependency.
+  // the destructured `reset` is a dependency. Guard against overwriting dirty
+  // user edits when a background refetch delivers a fresh entity reference.
   const mapToValues = load?.mapToValues;
   const entity = loadQuery.data;
+  const loadKey = load ? JSON.stringify(load.queryKey) : null;
+  const hydratedKeyRef = useRef<string | null>(null);
+  const isDirtyRef = useRef(isDirty);
+
+  useEffect(() => {
+    isDirtyRef.current = isDirty;
+  }, [isDirty]);
+
   useEffect(() => {
     if (!mapToValues || entity == null) return;
+    if (hydratedKeyRef.current === loadKey && isDirtyRef.current) return;
+    hydratedKeyRef.current = loadKey;
     reset(mapToValues(entity));
-  }, [entity, reset, mapToValues]);
+  }, [entity, reset, mapToValues, loadKey]);
 
-  // Keep the skeleton up until the network settles so fields never flash
-  // empty (same UX as the hand-rolled edit effects this replaces).
+  // Keep the skeleton up only during the initial pending load so background
+  // refetches never unmount the form or drop unsaved user edits.
   const isLoading =
-    (load != null && loadQuery.isFetching) || prefetchQueries.some((query) => query.isFetching);
+    (load != null && loadQuery.isPending) || prefetchQueries.some((query) => query.isPending);
   const loadFailed = load != null && loadQuery.isError;
   const loadOk = load == null || loadQuery.isSuccess;
   const submitDisabled = !loadOk;
