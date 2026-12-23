@@ -303,9 +303,9 @@ describe('Invoice money fields (paidAmount / balance)', () => {
     expect(ownData.paidAmount).toBe(PARTIAL_PAID);
     expect(ownData.balance).toBe(TOTAL - PARTIAL_PAID);
 
-    // Another tenant cannot read it.
+    // Another tenant cannot read it (U4 G4: neighbour answers as missing).
     const foreign = await req('GET', `/api/v1/invoices/${s.partialId}`, s.otherToken);
-    expect(foreign.status).toBe(403);
+    expect(foreign.status).toBe(404);
   });
 
   it('a pending_verification UTR row never reduces the balance', async () => {
