@@ -619,13 +619,12 @@ describe('Module HTTP e2e matrix (real routes)', () => {
 
     // ── Menus + Meals ────────────────────────────────────
     {
-      const date = new Date().toISOString().slice(0, 10);
-      // Menus are checked against India's date, so the UTC date is refused from midnight to 05:30 IST.
-      const menuDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      // The app works on India's date. The UTC date is still yesterday from midnight to 05:30 IST.
+      const date = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
       const created = await req('POST', '/api/v1/menus', {
         token: adminToken,
         body: {
-          date: menuDate,
+          date,
           meals: {
             breakfast: [{ name: 'Idli', category: 'south' }],
             lunch: [{ name: 'Rice sambar' }],
@@ -639,7 +638,7 @@ describe('Module HTTP e2e matrix (real routes)', () => {
         const edited = await req('PUT', `/api/v1/menus/${menuId}`, {
           token: adminToken,
           body: {
-            date: menuDate,
+            date,
             meals: {
               breakfast: [{ name: 'Dosa' }],
               lunch: [{ name: 'Rice' }],
