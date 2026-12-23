@@ -176,6 +176,39 @@ class ApiClient {
     }
   }
 
+  Future<T> deleteJson<T>(
+    String path, {
+    required T Function(dynamic data) parse,
+  }) async {
+    try {
+      final res = await _dio.delete(_normalizePath(path));
+      return parse(_unwrap(res.data));
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  /// Full response body (success/data/meta) for callers that need meta —
+  /// `getJson` unwraps `data` only. Additive; existing callers unchanged.
+  Future<Map<String, dynamic>> getJsonRaw(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    try {
+      final res = await _dio.get(_normalizePath(path), queryParameters: query);
+      final body = res.data;
+      if (body is Map<String, dynamic>) {
+        if (body['success'] == false) {
+          _unwrap(body); // throws the mapped ApiException
+        }
+        return body;
+      }
+      return {'data': body};
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
   Future<void> delete(String path) async {
     try {
       await _dio.delete(_normalizePath(path));
