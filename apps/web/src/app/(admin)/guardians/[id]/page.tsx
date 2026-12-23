@@ -61,6 +61,7 @@ interface GuardianDetail {
     isActive?: boolean | null;
     user?: { _id: string; name: string; email: string; phone: string } | null;
     room?: { _id: string; roomNumber: string; floor?: { label?: string } | null } | null;
+    sharing?: { leave?: string; dues?: string; attendance?: string; isMinor?: boolean } | null;
   } | null;
   isEmergencyContact: boolean;
   isActive: boolean;
@@ -250,7 +251,8 @@ export default function GuardianDetailPage() {
 
   const reportedTotalDue = dues && typeof dues.totalDue === 'number' ? dues.totalDue : null;
   const openInvoices = dues && Array.isArray(dues.unpaidInvoices) ? dues.unpaidInvoices : [];
-  const unknownBalance = openInvoices.some((invoice) => invoice.remaining == null);
+  const unknownBalanceCount = openInvoices.filter((invoice) => invoice.remaining == null).length;
+  const unknownBalance = unknownBalanceCount > 0;
   const oldestCycle = oldestOpenCycle(openInvoices);
 
   const calendarEvents: StayCalendarEvent[] = wardInvoiceRows
@@ -480,14 +482,23 @@ export default function GuardianDetailPage() {
               )}
               {unknownBalance && (
                 <p className="text-2xs mt-1 font-semibold text-(--color-warning-700)">
-                  One open invoice has no reported total. That amount is outstanding, never zero,
-                  and is missing from the sum above.
+                  {unknownBalanceCount === 1
+                    ? 'One open invoice has no reported total. That amount is outstanding, never zero, and is missing from the sum above.'
+                    : `${unknownBalanceCount} open invoices have no reported total. That amount is outstanding, never zero, and is missing from the sum above.`}
                 </p>
               )}
               <p className="text-2xs mt-2 font-medium text-(--color-text-muted)">
                 Dues summary for {residentName}. The resident and this contact read the same
                 summary.
               </p>
+              {guardian.tenant?.sharing && (
+                <p className="text-2xs mt-1 font-medium text-(--color-text-secondary)">
+                  This guardian can actually see: dues {guardian.tenant.sharing.dues ?? 'hidden'}
+                  {' · '}attendance {guardian.tenant.sharing.attendance ?? 'hidden'}
+                  {' · '}leave {guardian.tenant.sharing.leave ?? 'hidden'}
+                  {guardian.tenant.sharing.isMinor ? ' (minor ward: always full)' : ''}
+                </p>
+              )}
               <div className="text-2xs mt-3 space-y-1 font-medium text-(--color-text-secondary)">
                 <p>
                   Open invoices:{' '}
