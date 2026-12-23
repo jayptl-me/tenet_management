@@ -21,7 +21,7 @@ import {
   FilePlus2,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { formatMonthLabel } from '@/lib/format';
+import { formatMonthLabel, formatCurrency, getActiveCurrencySymbol } from '@/lib/format';
 import { parseApiError } from '@/lib/errorParser';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { Input } from '@/components/ui/Input';
@@ -94,6 +94,7 @@ interface TenantProfile {
 
 interface TenantDuesData {
   totalDue: number;
+  unknownBalanceInvoices?: number;
   depositHeld: number;
   unpaidInvoices?: Array<{
     _id: string;
@@ -152,8 +153,8 @@ function nowLocalDatetime(): string {
 }
 
 function fmtMoney(n: number | null | undefined): string {
-  if (n == null) return '₹0';
-  return `₹${n.toLocaleString('en-IN')}`;
+  if (n == null) return formatCurrency(0);
+  return `${formatCurrency(n)}`;
 }
 
 const TENANT_KEY = (tenantId: string) => ['tenants', tenantId] as const;
@@ -362,8 +363,8 @@ function NewPaymentForm() {
       ? [
           { label: 'Full balance', value: balance },
           { label: '50%', value: Math.round((balance / 2) * 100) / 100 },
-          { label: '₹1,000', value: 1000 },
-          { label: '₹5,000', value: 5000 },
+          { label: formatCurrency(1000), value: 1000 },
+          { label: formatCurrency(5000), value: 5000 },
         ].filter((q) => q.value > 0 && q.value <= balance)
       : [];
 
@@ -567,11 +568,20 @@ function NewPaymentForm() {
                           'font-bold tabular-nums',
                           (tenantDues?.totalDue ?? 0) > 0
                             ? 'text-(--color-danger-600)'
-                            : 'text-(--color-success-600)',
+                            : (tenantDues?.unknownBalanceInvoices ?? 0) > 0
+                              ? 'text-(--color-warning-700)'
+                              : 'text-(--color-success-600)',
                         )}
                       >
                         {fmtMoney(tenantDues?.totalDue ?? 0)}
                       </span>
+                      {(tenantDues?.unknownBalanceInvoices ?? 0) > 0 && (
+                        <p className="text-2xs mt-1 font-semibold text-(--color-warning-700)">
+                          {(tenantDues?.unknownBalanceInvoices ?? 0) === 1
+                            ? 'One invoice has no reported total. That amount is outstanding, never zero, and is missing from the sum above.'
+                            : `${tenantDues?.unknownBalanceInvoices} invoices have no reported total. That amount is outstanding, never zero, and is missing from the sum above.`}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <span className="text-2xs block text-(--color-text-muted)">
@@ -703,7 +713,7 @@ function NewPaymentForm() {
               <FormGrid>
                 <div>
                   <Input
-                    label="Collected Amount (₹)"
+                    label={`Collected Amount (${getActiveCurrencySymbol()})`}
                     type="number"
                     step="0.01"
                     error={
@@ -922,7 +932,7 @@ function NewPaymentForm() {
                       {remainingAfter === 0
                         ? 'this amount would settle the invoice'
                         : `${fmtMoney(remainingAfter)} would still be due`}
-                      . The server updates the invoice status when the payment is saved.
+                      . The office updates the invoice status when the payment is saved.
                     </>
                   )}
                 </p>

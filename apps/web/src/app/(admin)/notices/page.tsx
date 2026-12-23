@@ -1,14 +1,21 @@
 'use client';
 
-import { useState } from 'react';
+import { getActiveRegionalProfile } from '@/lib/regional';
+import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Plus, Megaphone, Download } from 'lucide-react';
+import { Plus, Megaphone } from 'lucide-react';
 import { api } from '@/lib/api';
+import {
+  downloadCsvExport,
+  formatExportResultMessage,
+  isExportAbortError,
+} from '@/lib/exportDownload';
 import { parseApiError } from '@/lib/errorParser';
 import { errorMessage } from '@/lib/query';
 import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { Input } from '@/components/ui/Input';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Select } from '@/components/ui/Select';
@@ -49,6 +56,8 @@ export default function NoticesPage() {
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<NoticeRow | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -87,34 +96,45 @@ export default function NoticesPage() {
     }
   };
 
-  const handleExportCsv = () => {
-    if (notices.length === 0) return;
-    const headers = ['Title', 'Content', 'Audience', 'Targets', 'Pinned', 'Created Date'];
-    const escapeCsv = (val: unknown) => {
-      let str = String(val ?? '');
-      if (/^[=+\-@\t\r]/.test(str)) {
-        str = `'${str}`;
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
+  const handleExportCsv = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setExporting(true);
+    setError('');
+    try {
+      const exportParams = new URLSearchParams();
+      if (search) exportParams.set('search', search);
+      if (targetFilter) exportParams.set('targetType', targetFilter);
+
+      const result = await downloadCsvExport({
+        resource: 'notices',
+        profile: 'summary',
+        params: exportParams,
+        signal: controller.signal,
+      });
+
+      const msg = formatExportResultMessage(result, 'notices');
+      if (result.rowCount === 0 || result.truncated) {
+        toast.info(msg);
+      } else {
+        toast.success(msg);
       }
-      return `"${str.replace(/"/g, '""')}"`;
-    };
-    const rows = notices.map((n) => [
-      escapeCsv(n.title),
-      escapeCsv(n.content),
-      escapeCsv(n.targetType ?? 'all'),
-      escapeCsv((n.targetIds ?? []).join('; ')),
-      escapeCsv(n.pinned ? 'Pinned' : 'Normal'),
-      escapeCsv(n.createdAt ? new Date(n.createdAt).toISOString().slice(0, 10) : '—'),
-    ]);
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `notices-${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    } catch (err) {
+      if (isExportAbortError(err)) {
+        toast.info('CSV export cancelled.');
+      } else {
+        setError((await parseApiError(err)).message);
+      }
+    } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
+      setExporting(false);
+    }
   };
 
   const columns: DataTableColumn<NoticeRow>[] = [
@@ -175,15 +195,13 @@ export default function NoticesPage() {
         description="Post announcements for tenants"
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="md"
-              onClick={handleExportCsv}
+            <ExportCsvButton
+              exporting={exporting}
+              onExport={() => void handleExportCsv()}
+              onCancel={handleCancelExport}
               disabled={notices.length === 0}
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
+              size="md"
+            />
             <Button onClick={() => router.push('/notices/new')}>
               <Plus className="h-4 w-4" />
               Post Notice
@@ -277,7 +295,7 @@ export default function NoticesPage() {
                 label={row.pinned ? 'Pinned' : 'Normal'}
               />
               <span>
-                {new Date(row.createdAt).toLocaleDateString('en-IN', {
+                {new Date(row.createdAt).toLocaleDateString(getActiveRegionalProfile().locale, {
                   day: '2-digit',
                   month: 'short',
                   year: 'numeric',

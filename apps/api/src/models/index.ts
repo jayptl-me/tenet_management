@@ -22,3 +22,6 @@ export { LeaveApplication } from './leaveApplication.js';
 export { Asset } from './asset.js';
 export { Guardian } from './guardian.js';
 export { WashingMachine } from './washingMachine.js';
+export { RefreshToken } from './refreshToken.js';
+export { JobLease } from './jobLease.js';
+export { SseEvent } from './sseEvent.js';

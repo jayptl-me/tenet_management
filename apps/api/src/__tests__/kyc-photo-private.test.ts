@@ -330,8 +330,9 @@ describe('Profile photos are private like identity documents', () => {
     const body = (await res.json()) as Json;
     expect(JSON.stringify(body)).not.toContain('res.cloudinary.com/demo/image/upload');
     const rows = (body.data ?? []) as Json[];
-    expect(rows[0]?.documents).toBeTruthy();
-    expect((rows[0]?.documents as Json).photoAvailable).toBe(true);
+    const docs = rows[0]?.documents as Json | undefined;
+    expect(docs).toBeTruthy();
+    expect(docs?.photoAvailable).toBe(true);
   });
 
   it('hands the portal a fresh signed link in the tenant record', async () => {
@@ -415,7 +416,8 @@ describe('Profile photos are private like identity documents', () => {
       $set: { 'documents.photoPublicId': 'tenet/private-photo', 'documents.photoPrivate': true },
     });
     const res = await getPhoto(otherToken, h.tenantId);
-    expect(res.status).toBe(403);
+    // U4 G4: a neighbour's tenant id answers like a missing one.
+    expect(res.status).toBe(404);
   });
 });
 

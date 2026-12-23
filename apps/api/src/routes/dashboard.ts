@@ -10,7 +10,13 @@ import { Enquiry } from '../models/enquiry.js';
 import { MealFeedback } from '../models/mealFeedback.js';
 import { Tenant } from '../models/tenant.js';
 import { getBadgeCounts } from '../lib/broadcast-badges.js';
-import { monthStringInTZ, dateStringInTZ, monthKeysEndingInTZ, PG_TIMEZONE } from '../lib/dates.js';
+import {
+  monthStringInTZ,
+  dateStringInTZ,
+  monthKeysEndingInTZ,
+  makeDateInTZ,
+  PG_TIMEZONE,
+} from '../lib/dates.js';
 import { getMonthInvoiceMoney } from '../services/monthly-invoice-money.service.js';
 
 const dashboard = new Hono();
@@ -18,17 +24,21 @@ const dashboard = new Hono();
 // ── Month helpers for occupancy history ─────────────────
 // A tenant counts for a YYYY-MM bucket only when their stay overlaps it:
 // moveInDate <= monthEnd AND (no moveOutDate OR moveOutDate >= monthStart).
-function monthBounds(monthStr: string): { start: Date; end: Date } {
+// F1-32: bounds are business-TZ midnights, like the month keys they feed.
+// (Exported for tests, same precedent as getPaymentsMonthSummary.)
+export function monthBounds(monthStr: string): { start: Date; end: Date } {
   const [y, m] = monthStr.split('-').map(Number);
   const year = y ?? 1970;
   const monthIdx = (m ?? 1) - 1;
-  return {
-    start: new Date(year, monthIdx, 1, 0, 0, 0, 0),
-    end: new Date(year, monthIdx + 1, 0, 23, 59, 59, 999),
-  };
+  const start = makeDateInTZ(`${monthStr}-01`, '00:00') ?? new Date(Date.UTC(year, monthIdx, 1));
+  const daysInMonth = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
+  const endBase =
+    makeDateInTZ(`${monthStr}-${String(daysInMonth).padStart(2, '0')}`, '23:59:59') ??
+    new Date(Date.UTC(year, monthIdx + 1, 0, 23, 59, 59, 999));
+  return { start, end: new Date(endBase.getTime() + 999) };
 }
 
-function isTenantActiveInMonth(
+export function isTenantActiveInMonth(
   moveIn: Date | string | null | undefined,
   moveOut: Date | string | null | undefined,
   month: string,
@@ -43,10 +53,6 @@ function isTenantActiveInMonth(
   if (Number.isNaN(outDate.getTime())) return true;
   return outDate >= start;
 }
-
-// Invoice statuses that represent real billed demand. Drafts are working
-// copies and cancelled invoices are void, so both stay out of expected.
-const BILLABLE_INVOICE_STATUSES = ['sent', 'partial', 'paid', 'overdue'];
 
 // ── GET /dashboard/badges ────────────────────────────────
 // Shape shared with SSE event `badges-update` (broadcast-badges.ts)
@@ -437,17 +443,16 @@ dashboard.get('/stats', authGuard, adminOnly, async (c) => {
     dinner: mealTrendMap[date]?.dinner ?? 0,
   }));
 
-  // Daily complaint count for current month (heatmap)
-  const currentYear = now.getFullYear();
-  const currentMonthIndex = now.getMonth();
-  const daysInCurrentMonth = new Date(currentYear, currentMonthIndex + 1, 0).getDate();
+  // Daily complaint count for current month (heatmap) — F1-32: same
+  // business-TZ bounds as occupancy, not host-local year/month.
+  const currentMonthBounds = monthBounds(monthStringInTZ(now));
   const complaintDailyCounts = (await Complaint.aggregate([
     {
       $match: {
         archivedAt: null,
         createdAt: {
-          $gte: new Date(currentYear, currentMonthIndex, 1),
-          $lte: new Date(currentYear, currentMonthIndex, daysInCurrentMonth, 23, 59, 59, 999),
+          $gte: currentMonthBounds.start,
+          $lte: currentMonthBounds.end,
         },
       },
     },

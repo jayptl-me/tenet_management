@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { formatCurrency, getActiveCurrencySymbol } from '@/lib/format';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
 import { useForm, useWatch, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
@@ -21,8 +21,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseApiError } from '@/lib/errorParser';
-import { queryJson } from '@/lib/query';
-import { useApiQuery } from '@/hooks/useApiQuery';
+import { useApiBodyQuery } from '@/hooks/useApiQuery';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -69,19 +68,13 @@ const formSchema = z.object({
 
 type FormData = z.infer<typeof formSchema>;
 
-/** The room count the office reports for one room. */
-interface RoomOccupantsBody {
-  success: boolean;
-  meta: { total: number };
-}
-
-/** The active rooms, so the preview can name a room instead of an id. */
+/** The active rooms with their active occupant counts for the preview. */
 interface RoomsListBody {
   success: boolean;
-  data: Array<{ _id: string; roomNumber?: string }>;
+  data: Array<{ _id: string; roomNumber?: string; activeOccupantCount?: number }>;
 }
 
-const ROOMS_KEY = ['rooms', 'list'] as const;
+const ROOMS_KEY = ['rooms', 'list', 'occupantCounts'] as const;
 
 function currentMonth(): string {
   const d = new Date();
@@ -89,7 +82,7 @@ function currentMonth(): string {
 }
 
 function fmtMoney(n: number): string {
-  return `₹${n.toLocaleString('en-IN')}`;
+  return `${formatCurrency(n)}`;
 }
 
 // ── Component ──────────────────────────────────────────────────────────
@@ -140,40 +133,17 @@ export default function NewElectricityPage() {
   const blockedByServer = reconcileDiff > RECONCILE_BLOCK_THRESHOLD;
 
   /**
-   * The residents the office lists for each room of the bill.
+   * The active rooms and their current occupant counts, so the preview names a
+   * room and estimates per-resident shares without per-room tenant requests.
    *
    * The office splits a room amount between the residents who were in that
    * room during the billing month (apps/api/src/routes/electricity.ts:744-756).
    * The count below is the residents the office lists for the room today, so
    * it is a preview and not the split the office will make.
    */
-  const roomIds = useMemo(() => {
-    const ids = (entries ?? []).map((entry) => entry?.roomId ?? '').filter((id) => id !== '');
-    return Array.from(new Set(ids));
-  }, [entries]);
-
-  const occupantQueries = useQueries({
-    queries: roomIds.map((roomId): UseQueryOptions<RoomOccupantsBody, Error> => ({
-      queryKey: ['tenants', 'room-occupants', roomId],
-      queryFn: () => queryJson<RoomOccupantsBody>(`tenants?roomId=${roomId}&isActive=true&limit=1`),
-      staleTime: 30_000,
-    })),
-  });
-
-  const occupantsByRoom = new Map<string, number>();
-  roomIds.forEach((roomId, index) => {
-    occupantsByRoom.set(roomId, occupantQueries[index]?.data?.meta.total ?? 0);
-  });
-
-  /**
-   * The room numbers, so the preview names a room and not an id.
-   *
-   * The same list the room picker reads, so the office sees the same name in
-   * the picker and in the preview.
-   */
-  const { data: roomsBody } = useApiQuery<RoomsListBody>(
+  const { data: roomsBody } = useApiBodyQuery<RoomsListBody>(
     ROOMS_KEY,
-    'rooms?limit=100&isActive=true',
+    'rooms?limit=100&isActive=true&include=occupantCounts',
     {
       staleTime: 300_000,
     },
@@ -181,17 +151,24 @@ export default function NewElectricityPage() {
   const roomNameById = new Map(
     (roomsBody?.data ?? []).map((room) => [room._id, room.roomNumber ?? 'Room']),
   );
+  const occupantsByRoom = new Map(
+    (roomsBody?.data ?? []).map((room) => [room._id, room.activeOccupantCount ?? 0]),
+  );
 
   const populateAllRooms = async () => {
     setPopulatingRooms(true);
     try {
-      const res = await api.get('rooms?limit=100&isActive=true').json<{
-        success: boolean;
-        data: Array<{ _id: string }>;
-      }>();
-      if (res.data && res.data.length > 0) {
+      const rooms =
+        roomsBody?.data && roomsBody.data.length > 0
+          ? roomsBody.data
+          : (
+              await api
+                .get('rooms?limit=100&isActive=true&include=occupantCounts')
+                .json<RoomsListBody>()
+            ).data;
+      if (rooms && rooms.length > 0) {
         replace(
-          res.data.map((r) => ({
+          rooms.map((r) => ({
             roomId: r._id,
             previousReading: 0,
             currentReading: 0,
@@ -316,7 +293,7 @@ export default function NewElectricityPage() {
                     {...register('month')}
                   />
                   <Input
-                    label="Total bill amount (₹)"
+                    label={`Total bill amount (${getActiveCurrencySymbol()})`}
                     type="number"
                     min={0}
                     step="0.01"
@@ -464,7 +441,7 @@ export default function NewElectricityPage() {
                           {...register(`roomEntries.${idx}.currentReading` as const)}
                         />
                         <Input
-                          label="Rate/unit (₹)"
+                          label={`Rate/unit (${getActiveCurrencySymbol()})`}
                           type="number"
                           step="0.01"
                           inputMode="decimal"
@@ -589,7 +566,7 @@ export default function NewElectricityPage() {
               {addsUp
                 ? 'The readings add up to the utility bill.'
                 : blockedByServer
-                  ? 'The office refuses to save a bill whose readings and total are more than ₹10,000 apart. Correct the readings or the total.'
+                  ? 'The office refuses to save a bill whose readings and total are more than 10,000 apart. Correct the readings or the total.'
                   : 'The readings do not add up to the utility bill. The office saves the bill anyway, but the office cannot finalize it until the reason for the gap is written down in the variance reason.'}
             </p>
           </div>

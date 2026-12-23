@@ -1,14 +1,21 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
 import { publicLimiter } from '../middleware/rateLimiter.js';
-import { notFound, badRequest, parseId, parsePagination } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
 import { Enquiry } from '../models/enquiry.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
+import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
 
 const enquiries = new Hono();
 
@@ -21,9 +28,7 @@ const createEnquirySchema = z.strictObject({
     .string()
     .min(2, 'Name must be at least 2 characters')
     .max(100, 'Name cannot exceed 100 characters'),
-  phone: z
-    .string()
-    .regex(/^\+91[6-9]\d{9}$/, 'Invalid Indian phone number (+91 followed by 10 digits)'),
+  phone: z.string().trim().min(7, 'Invalid phone number').max(20, 'Invalid phone number'),
   email: z.email('Invalid email address').optional().or(z.literal('')),
   preferredSharing: preferredSharingEnum,
   message: z.string().max(1000, 'Message cannot exceed 1000 characters').optional(),
@@ -41,7 +46,9 @@ const updateEnquirySchema = z.strictObject({
   name: z.string().min(2).max(100).optional(),
   phone: z
     .string()
-    .regex(/^\+91[6-9]\d{9}$/, 'Invalid Indian phone number (+91 followed by 10 digits)')
+    .trim()
+    .min(7, 'Invalid phone number')
+    .max(20, 'Invalid phone number')
     .optional(),
   email: z.email().optional().or(z.literal('')),
   message: z.string().max(1000).optional(),
@@ -52,7 +59,7 @@ const updateEnquirySchema = z.strictObject({
 });
 
 /** convertedTenantId -> tenant identity + room stay chain. */
-const convertedTenantPopulate = {
+export const convertedTenantPopulate = {
   path: 'convertedTenantId',
   select: 'bedId',
   populate: [
@@ -83,6 +90,8 @@ function assertEnquiryTransition(from: string, to: string, hasTenant: boolean): 
 // ── POST /enquiries ─────────────────────────────────────
 enquiries.post('/', publicLimiter, zValidator('json', createEnquirySchema), async (c) => {
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+  body.phone = validateRegionalPhone(body.phone, regional, 'phone');
 
   const enquiry = await Enquiry.create({
     name: body.name,
@@ -159,35 +168,35 @@ enquiries.get('/stats', authGuard, adminOnly, async (c) => {
   });
 });
 
-// ── GET /enquiries ──────────────────────────────────────
-enquiries.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit, skip } = parsePagination(c);
+export function buildEnquiryFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const status = c.req.query('status');
   const source = c.req.query('source');
   const search = c.req.query('search')?.trim();
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { archivedAt: null };
 
   if (status) {
     if (!['new', 'contacted', 'converted', 'lost'].includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
     }
     filter.status = status;
   }
 
   if (source) {
     if (!['landing_page', 'referral', 'walk_in', 'phone_call', 'other'].includes(source)) {
-      return badRequest(c, 'Invalid source filter', 'INVALID_SOURCE');
+      badRequest(c, 'Invalid source filter', 'INVALID_SOURCE');
     }
     filter.source = source;
   }
 
-  if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(escaped, 'i');
-    filter.$or = [{ name: regex }, { phone: regex }, { email: regex }];
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    filter.$or = [{ name: searchRegex }, { phone: searchRegex }, { email: searchRegex }];
   }
 
   if (fromDate || toDate) {
@@ -201,8 +210,16 @@ enquiries.get('/', authGuard, adminOnly, async (c) => {
     filter.createdAt = createdAtFilter;
   }
 
+  return { filter };
+}
+
+// ── GET /enquiries ──────────────────────────────────────
+enquiries.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit, skip } = parsePagination(c);
+  const { filter } = buildEnquiryFilter(c);
+
   const [data, total] = await Promise.all([
-    Enquiry.find({ ...filter, archivedAt: null })
+    Enquiry.find(filter)
       .sort({ createdAt: -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
@@ -296,6 +313,10 @@ enquiries.put('/:id', authGuard, adminOnly, zValidator('json', updateEnquirySche
   if (!id) return badRequest(c, 'Invalid enquiry ID');
 
   const body = c.req.valid('json');
+  if (body.phone !== undefined) {
+    const regional = await getActiveRegionalProfile();
+    body.phone = validateRegionalPhone(body.phone, regional, 'phone');
+  }
   const update: Record<string, unknown> = { ...body };
   if (body.email === '') update.email = undefined;
 

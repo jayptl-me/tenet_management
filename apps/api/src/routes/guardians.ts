@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -17,13 +17,21 @@ import {
   notFound,
   badRequest,
   safeFilter,
-  AppError,
+  buildSearchRegex,
 } from '../lib/routeUtils.js';
+import { AppError } from '../lib/errors.js';
 import { requireFeature } from '../middleware/featureFlags.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
 import { archiveOrDelete } from '../lib/archive-or-delete.js';
 import { getInvoiceBalance } from '../services/payment-status.service.js';
-import { todayInTZ } from '../lib/dates.js';
+import { getActiveRegionalProfile, validateRegionalPhone } from '../lib/regional.js';
+import { buildDuesSummariesForTenants } from './tenants.js';
+import {
+  guardianLeaveLevel,
+  guardianDuesLevel,
+  guardianAttendanceLevel,
+  isMinorWard,
+} from '../lib/guardian-sharing.js';
 
 // ── Cast helpers for Mongoose 9 ─────────────────────────
 type CreateArrFn = (
@@ -39,10 +47,7 @@ const guardianCreate = Guardian.create.bind(Guardian) as unknown as CreateArrFn;
 const createGuardianSchema = z.strictObject({
   tenantId: z.string().min(1, 'Tenant ID is required'),
   name: z.string().trim().min(1, 'Name is required').max(100),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number'),
+  phone: z.string().trim().min(7, 'Invalid phone number').max(20, 'Invalid phone number'),
   /** Required so the guardian User can log in and reset password. */
   email: z.email().max(255).toLowerCase().trim(),
   relation: z.enum(['father', 'mother', 'guardian', 'other']),
@@ -53,7 +58,8 @@ const updateGuardianSchema = z.strictObject({
   phone: z
     .string()
     .trim()
-    .regex(/^\+91[6-9]\d{9}$/, 'Must be +91 format Indian mobile number')
+    .min(7, 'Invalid phone number')
+    .max(20, 'Invalid phone number')
     .optional(),
   email: z.email().max(255).toLowerCase().trim().optional(),
   relation: z.enum(['father', 'mother', 'guardian', 'other']).optional(),
@@ -68,7 +74,7 @@ function floorOfRoom(room: Record<string, unknown>) {
     : null;
 }
 
-function mapGuardian(doc: Record<string, unknown>) {
+export function mapGuardian(doc: Record<string, unknown>) {
   const tenantRaw = doc.tenantId;
   const tenant =
     tenantRaw && typeof tenantRaw === 'object' ? (tenantRaw as Record<string, unknown>) : undefined;
@@ -101,30 +107,18 @@ function mapGuardian(doc: Record<string, unknown>) {
                 floor: floorOfRoom(room),
               }
             : null,
+          // U3: effective sharing the office must not promise past (minor
+          // override applied). Sanitized projection only — no raw privacy.
+          sharing: {
+            leave: guardianLeaveLevel(tenant),
+            dues: guardianDuesLevel(tenant),
+            attendance: guardianAttendanceLevel(tenant),
+            isMinor: isMinorWard(tenant),
+          },
         }
       : null,
     isEmergencyContact: doc.relation === 'father' || doc.relation === 'mother',
   };
-}
-
-function ageOnDate(dob: Date, on: Date): number {
-  void on;
-  const parts = todayInTZ().split('-').map(Number);
-  const year = parts[0] ?? 0;
-  const month = parts[1] ?? 1;
-  const day = parts[2] ?? 1;
-  let age = year - dob.getUTCFullYear();
-  const monthDelta = month - (dob.getUTCMonth() + 1);
-  if (monthDelta < 0 || (monthDelta === 0 && day < dob.getUTCDate())) age -= 1;
-  return age;
-}
-
-function tenantIsMinor(tenant: Record<string, unknown>): boolean {
-  const profile = tenant.verificationProfile as { dob?: Date | string } | undefined;
-  if (!profile?.dob) return false;
-  const dob = new Date(profile.dob);
-  if (Number.isNaN(dob.getTime())) return false;
-  return ageOnDate(dob, new Date()) < 18;
 }
 
 // ── Router ───────────────────────────────────────────────
@@ -135,6 +129,8 @@ guardians.use('/me/*', requireFeature('guardianPortalEnabled'));
 // ── POST /guardians — create guardian (admin only) ──────
 guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchema), async (c) => {
   const body = c.req.valid('json');
+  const regional = await getActiveRegionalProfile();
+  body.phone = validateRegionalPhone(body.phone, regional, 'phone');
   // Plain temporary password — User pre-save hashes passwordHash field
   const temporaryPassword = crypto.randomBytes(4).toString('hex') + 'A1!';
   const session = await mongoose.startSession();
@@ -261,21 +257,35 @@ guardians.post('/', authGuard, adminOnly, zValidator('json', createGuardianSchem
   }
 });
 
-// ── GET /guardians — admin paginated list ───────────────
-guardians.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit } = parsePagination(c);
+export function buildGuardianFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const search = c.req.query('search');
   const tenantIdQ = c.req.query('tenantId');
 
   const filter: Record<string, unknown> = { archivedAt: null };
-  if (search) {
-    filter.name = { $regex: search, $options: 'i' };
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
+    filter.name = searchRegex;
   }
   if (tenantIdQ) {
     const tid = parseId(tenantIdQ);
-    if (!tid) return badRequest(c, 'Invalid tenantId');
+    if (!tid) badRequest(c, 'Invalid tenantId');
     filter.tenantId = tid;
   }
+
+  return { filter };
+}
+
+// ── GET /guardians — admin paginated list ───────────────
+guardians.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit } = parsePagination(c);
+  const { filter } = buildGuardianFilter(c);
+  const includeWardDues = (c.req.query('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .includes('wardDues');
 
   const skip = (page - 1) * limit;
 
@@ -301,6 +311,30 @@ guardians.get('/', authGuard, adminOnly, async (c) => {
   ]);
 
   const mapped = (data as unknown[]).map((doc) => mapGuardian(doc as Record<string, unknown>));
+
+  if (includeWardDues && mapped.length > 0) {
+    const wardTenantsById = new Map<string, Record<string, unknown>>();
+    for (const doc of data as unknown as Array<Record<string, unknown>>) {
+      const tenantRaw = doc.tenantId;
+      if (tenantRaw && typeof tenantRaw === 'object' && '_id' in tenantRaw) {
+        const tenantObj = tenantRaw as Record<string, unknown>;
+        const tid = String(tenantObj._id ?? '');
+        if (tid && !wardTenantsById.has(tid)) {
+          wardTenantsById.set(tid, tenantObj);
+        }
+      }
+    }
+    const duesByWardId = await buildDuesSummariesForTenants(Array.from(wardTenantsById.values()));
+    const enriched = mapped.map((row) => ({
+      ...row,
+      wardDues: row.tenantId ? (duesByWardId.get(row.tenantId) ?? null) : null,
+    }));
+    return c.json({
+      success: true,
+      data: enriched,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    });
+  }
 
   return c.json({
     success: true,
@@ -347,11 +381,17 @@ guardians.get('/me/ward', authGuard, async (c) => {
   let duesSummary = {
     totalDue: 0,
     unpaidCount: 0,
+    unknownBalanceInvoices: 0,
     isClear: true,
     latestMonth: null as string | null,
   };
 
-  if (tenantId) {
+  // U3 row 1: the resident's dues sharing level gates money-shaped reads.
+  // Hidden returns duesSummary:null (never the zero shape, which would read
+  // as "nothing owed"); summary/full compute as before (U2 semantics).
+  const duesLevel = tenantRecord ? guardianDuesLevel(tenantRecord) : 'hidden';
+
+  if (tenantId && duesLevel !== 'hidden') {
     // Remaining balance per invoice (after verified payments), mirroring the
     // checkout gate in tenants.ts so guardians see accurate dues.
     const unpaidInvoices = (await Invoice.find(
@@ -360,6 +400,7 @@ guardians.get('/me/ward', authGuard, async (c) => {
         status: { $in: ['sent', 'partial', 'overdue'] },
       }),
     )
+      .sort({ month: 1 })
       .select('totalAmount month')
       .lean()) as unknown as Array<{
       _id: unknown;
@@ -369,22 +410,34 @@ guardians.get('/me/ward', authGuard, async (c) => {
 
     if (unpaidInvoices.length > 0) {
       let totalDue = 0;
+      let unknownBalanceInvoices = 0;
+      let openCount = 0;
+      let latestMonth: string | null = null;
       for (const inv of unpaidInvoices) {
         // An unknown invoice total means the amount is still outstanding, never
         // settled: a null balance counts as due rather than being read as zero.
+        // It is counted separately (D1, mirroring buildDuesSummary) so the
+        // ward never reads clear while its amount is unknown.
         const remaining = await getInvoiceBalance(
           String(inv._id),
           typeof inv.totalAmount === 'number' ? inv.totalAmount : undefined,
         );
         if (remaining == null || remaining > 0.001) {
-          totalDue += remaining ?? (typeof inv.totalAmount === 'number' ? inv.totalAmount : 0);
+          openCount += 1;
+          if (latestMonth == null) latestMonth = inv.month ?? null;
+          if (remaining == null) {
+            unknownBalanceInvoices += 1;
+          } else {
+            totalDue += remaining;
+          }
         }
       }
       duesSummary = {
         totalDue: Math.round(totalDue * 100) / 100,
-        unpaidCount: unpaidInvoices.length,
-        isClear: totalDue <= 0.001,
-        latestMonth: unpaidInvoices[0]?.month ?? null,
+        unpaidCount: openCount,
+        unknownBalanceInvoices,
+        isClear: totalDue <= 0.001 && unknownBalanceInvoices === 0,
+        latestMonth,
       };
     }
   }
@@ -395,8 +448,9 @@ guardians.get('/me/ward', authGuard, async (c) => {
     success: true,
     data: {
       ...mapped,
-      duesSummary,
+      duesSummary: duesLevel === 'hidden' ? null : duesSummary,
     },
+    meta: { sharingLevel: duesLevel },
   });
 });
 
@@ -421,6 +475,31 @@ guardians.get('/me/ward/attendance', authGuard, requireFeature('attendanceEnable
   if (!guardian) return notFound(c, 'Guardian record');
 
   const tenantId = (guardian as unknown as Record<string, unknown>).tenantId?.toString();
+
+  // U3 row 2 (G8): attendance follows the resident's attendance sharing
+  // level, like leave already did — hidden returns empty + meta (leaves
+  // precedent), dates_status strips times/notes below.
+  const wardTenant = tenantId
+    ? ((await Tenant.findById(tenantId)
+        .select('privacy verificationProfile')
+        .lean()) as unknown as Record<string, unknown> | null)
+    : null;
+  const attendanceLevel = wardTenant ? guardianAttendanceLevel(wardTenant) : 'hidden';
+  if (attendanceLevel === 'hidden') {
+    return c.json({
+      success: true,
+      data: [],
+      meta: {
+        total: 0,
+        page,
+        limit,
+        totalPages: 0,
+        sharingLevel: attendanceLevel,
+        message: 'The resident has chosen not to share attendance details.',
+      },
+    });
+  }
+
   const skip = (page - 1) * limit;
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
@@ -452,13 +531,28 @@ guardians.get('/me/ward/attendance', authGuard, requireFeature('attendanceEnable
 
   const mapped = (data as unknown[]).map((doc) => {
     const d = doc as Record<string, unknown>;
-    return { ...d, checkInTime: d.checkIn, checkOutTime: d.checkOut };
+    if (attendanceLevel === 'dates_status') {
+      return { _id: String(d._id ?? ''), date: d.date, status: d.status };
+    }
+    // A4 (L-91): office-internal fields never ride guardian payloads, even
+    // at full sharing (same strip as attendance mapRecord non-staff view).
+    const copy: Record<string, unknown> = { ...d };
+    delete copy.verificationNotes;
+    delete copy.archiveReason;
+    delete copy.verifiedBy;
+    return { ...copy, checkInTime: d.checkIn, checkOutTime: d.checkOut };
   });
 
   return c.json({
     success: true,
     data: mapped,
-    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      sharingLevel: attendanceLevel,
+    },
   });
 });
 
@@ -487,11 +581,7 @@ guardians.get('/me/ward/leaves', authGuard, async (c) => {
   if (!tenant) return notFound(c, 'Ward tenant');
 
   const tenantRecord = tenant as unknown as Record<string, unknown>;
-  const minor = tenantIsMinor(tenantRecord);
-  const configured =
-    ((tenantRecord.privacy as { guardianLeaveSharing?: string } | undefined)
-      ?.guardianLeaveSharing as 'hidden' | 'dates_status' | 'full' | undefined) ?? 'hidden';
-  const sharingLevel = minor ? 'full' : configured;
+  const sharingLevel = guardianLeaveLevel(tenantRecord);
 
   if (sharingLevel === 'hidden') {
     return c.json({
@@ -574,6 +664,10 @@ guardians.put('/:id', authGuard, adminOnly, zValidator('json', updateGuardianSch
   if (!id) return badRequest(c, 'Invalid guardian ID');
 
   const body = c.req.valid('json');
+  if (body.phone !== undefined) {
+    const regional = await getActiveRegionalProfile();
+    body.phone = validateRegionalPhone(body.phone, regional, 'phone');
+  }
 
   const guardian = await Guardian.findByIdAndUpdate(id, body, {
     returnDocument: 'after',

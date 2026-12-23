@@ -1,13 +1,12 @@
 'use client';
 
-import { useState, useId, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
+import { useState, useId, useMemo, useLayoutEffect, useRef } from 'react';
 import { chartTokens, chartTooltipClass } from '@/lib/chart-theme';
+import { formatCompactCurrency } from '@/lib/format';
 import { clsx } from 'clsx';
 
 function formatCurrencyLabel(n: number): string {
-  if (n >= 1_00_000) return `₹${(n / 1_00_000).toFixed(1)}L`;
-  if (n >= 1_000) return `₹${Math.round(n / 1_000)}K`;
-  return `₹${Math.round(n)}`;
+  return formatCompactCurrency(n);
 }
 
 /** Draw exactly through the measured points; a curve must not invent a peak or a dip. */
@@ -36,6 +35,14 @@ export function niceCeiling(value: number): number {
  * eats its own gap (Jay, 3 Dec 2026: "the 12 label overlaps the divider line").
  */
 export const AXIS_LABEL_X = 6;
+
+/**
+ * Headroom reserved above the top gridline (L-93): at fontSize 11 the top
+ * tick's glyphs rise ~9 units above their baseline, so a plot starting at
+ * y=0 clips the label ink (and a max-value point's stroke) at the viewBox
+ * top — seen on the Collection trend ₹50K label in both themes.
+ */
+export const CHART_TOP_PAD = 12;
 
 /**
  * The measured width a y-axis needs: its widest label, the x it is drawn from, and the visual
@@ -166,8 +173,9 @@ export function LineChart({
     data.length <= maxVisibleLabels ? 1 : Math.ceil(data.length / maxVisibleLabels);
 
   const gridCount = 4;
+  const plotSpan = Math.max(1, chartAreaH - CHART_TOP_PAD);
   const gridRows = Array.from({ length: gridCount + 1 }, (_, i) => {
-    const y = chartAreaH - (i / gridCount) * chartAreaH;
+    const y = CHART_TOP_PAD + plotSpan * (1 - i / gridCount);
     const rawVal = minVal + range * (i / gridCount);
     return { y, value: rawVal };
   });
@@ -178,18 +186,15 @@ export function LineChart({
   const tickSignature = gridRows.map((row) => formatVal(row.value)).join('|');
 
   useLayoutEffect(() => {
-    const next = measureSvgAxisGutter(tickSignature.split('|'));
-    setLeftPad((current) => (current === next ? current : next));
-  }, [tickSignature]);
-
-  useEffect(() => {
     let cancelled = false;
+    const updateGutter = () => {
+      if (cancelled) return;
+      const next = measureSvgAxisGutter(tickSignature.split('|'));
+      setLeftPad((current) => (current === next ? current : next));
+    };
+    queueMicrotask(updateGutter);
     if (typeof document.fonts?.ready?.then === 'function') {
-      document.fonts.ready.then(() => {
-        if (cancelled) return;
-        const next = measureSvgAxisGutter(tickSignature.split('|'));
-        setLeftPad((current) => (current === next ? current : next));
-      });
+      document.fonts.ready.then(updateGutter);
     }
     return () => {
       cancelled = true;
@@ -222,7 +227,7 @@ export function LineChart({
     data.map((d, i) => {
       const x = xForIndex(i);
       const val = d[key] ?? 0;
-      const y = chartAreaH - ((val - minVal) / range) * chartAreaH;
+      const y = CHART_TOP_PAD + plotSpan * (1 - (val - minVal) / range);
       return { x, y, val };
     });
 
