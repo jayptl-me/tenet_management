@@ -110,6 +110,7 @@ async function seedRoomsAndUsers() {
     floor,
     roomA,
     roomB,
+    tenant,
     tenantUser,
     inactiveTenantUser,
     guardianUser,
@@ -176,8 +177,8 @@ describe('electricity-privacy bill projection', () => {
     expect(await projectElectricityBillForCaller(caller, otherRoomOnlyBill)).toBeNull();
   });
 
-  it('filters roomEntries to the ward room for active guardian callers', async () => {
-    const { roomA, roomB, guardianUser } = await seedRoomsAndUsers();
+  it('filters roomEntries to the ward room for active guardian callers only when dues sharing is full', async () => {
+    const { roomA, roomB, tenant, guardianUser } = await seedRoomsAndUsers();
     const caller = makeCaller(String(guardianUser._id), 'guardian');
 
     const bill = {
@@ -189,6 +190,19 @@ describe('electricity-privacy bill projection', () => {
       ],
     };
 
+    // Default (hidden) and summary dues sharing levels must not expose ward electricity charges
+    expect(await projectElectricityBillForCaller(caller, bill)).toBeNull();
+
+    await Tenant.updateOne(
+      { _id: tenant._id },
+      { $set: { 'privacy.guardianDuesSharing': 'summary' } },
+    );
+    expect(await projectElectricityBillForCaller(caller, bill)).toBeNull();
+
+    await Tenant.updateOne(
+      { _id: tenant._id },
+      { $set: { 'privacy.guardianDuesSharing': 'full' } },
+    );
     const projected = await projectElectricityBillForCaller(caller, bill);
     expect(projected?.roomEntries).toEqual([{ roomId: roomA._id, amount: 900 }]);
   });
