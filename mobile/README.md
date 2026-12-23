@@ -8,7 +8,7 @@ Role-based **tenant**, **guardian**, and **visitor** portals for the Tenet PG ma
 > - **iOS** app
 > - **Android** app
 >
-> One codebase, three targets. **Agents:** [docs/PORTAL_CONNECTIVITY.md](../docs/PORTAL_CONNECTIVITY.md).
+> One codebase, three targets.
 
 ## Platforms (all supported)
 
