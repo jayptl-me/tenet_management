@@ -88,9 +88,13 @@ export default function GuardianDetailPage() {
   const error = errorMessage(guardianQuery.error);
 
   const wardTenantId = guardian?.tenant?._id ?? '';
-  const wardQuery = useApiQuery<WardTenantDetail>([...TENANT_KEY, wardTenantId], `tenants/${wardTenantId}`, {
-    enabled: !!wardTenantId,
-  });
+  const wardQuery = useApiQuery<WardTenantDetail>(
+    [...TENANT_KEY, wardTenantId],
+    `tenants/${wardTenantId}`,
+    {
+      enabled: !!wardTenantId,
+    },
+  );
   const invoicesQuery = useApiQuery<InvoiceRecord[]>(
     [...INVOICES_BY_TENANT_KEY, wardTenantId],
     `invoices?tenantId=${wardTenantId}`,

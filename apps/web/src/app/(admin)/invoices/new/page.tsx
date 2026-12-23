@@ -129,7 +129,9 @@ function NewInvoiceForm() {
   );
 
   // Duplicate-invoice check for the selected tenant and billing month.
-  const { data: duplicateMatches } = useApiQuery<Array<{ invoiceNumber?: string; status?: string }>>(
+  const { data: duplicateMatches } = useApiQuery<
+    Array<{ invoiceNumber?: string; status?: string }>
+  >(
     DUPLICATE_INVOICE_KEY(tenantId, month),
     `invoices?tenantId=${tenantId}&month=${month}&limit=1`,
     { enabled: Boolean(tenantId) && /^\d{4}-\d{2}$/.test(month) },
@@ -177,9 +179,7 @@ function NewInvoiceForm() {
     setLineItemOwner({ tenantId, month });
     setLineItems((prev) =>
       prev.map((item) =>
-        item.id === 'item-rent-initial'
-          ? { ...item, description: `Room Rent (${month})` }
-          : item,
+        item.id === 'item-rent-initial' ? { ...item, description: `Room Rent (${month})` } : item,
       ),
     );
   }
