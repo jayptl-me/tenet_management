@@ -1,4 +1,5 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
+import { standardToJson } from './toJsonTransform.js';
 import { ALL_IDENTITY_DOC_TYPES, type IdentityDocType } from '@pg/types';
 
 export interface ITenantDocument extends Document {
@@ -42,6 +43,9 @@ export interface ITenantDocument extends Document {
   };
   privacy?: {
     guardianLeaveSharing?: 'hidden' | 'dates_status' | 'full';
+    guardianDuesSharing?: 'hidden' | 'summary' | 'full';
+    guardianAttendanceSharing?: 'hidden' | 'dates_status' | 'full';
+    legacySharingReviewNeeded?: boolean;
   };
   attendanceLocationConsent?: {
     version?: string;
@@ -173,6 +177,20 @@ const tenantSchema = new Schema<ITenantDocument>(
         enum: ['hidden', 'dates_status', 'full'],
         default: 'hidden',
       },
+      guardianDuesSharing: {
+        type: String,
+        enum: ['hidden', 'summary', 'full'],
+        default: 'hidden',
+      },
+      guardianAttendanceSharing: {
+        type: String,
+        enum: ['hidden', 'dates_status', 'full'],
+        default: 'hidden',
+      },
+      legacySharingReviewNeeded: {
+        type: Boolean,
+        default: false,
+      },
     },
     emergencyContact: {
       name: { type: String, trim: true },
@@ -222,15 +240,7 @@ const tenantSchema = new Schema<ITenantDocument>(
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id ?? '');
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: standardToJson,
     toObject: { virtuals: true },
   },
 );

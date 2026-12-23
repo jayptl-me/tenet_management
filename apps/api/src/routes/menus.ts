@@ -1,9 +1,9 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly } from '../middleware/roles.js';
-import { notFound, parsePagination, conflict } from '../lib/routeUtils.js';
+import { notFound, parsePagination, conflict, buildSearchRegex } from '../lib/routeUtils.js';
 import { DailyMenu } from '../models/dailyMenu.js';
 import { todayInTZ } from '../lib/dates.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -31,7 +31,7 @@ const menuDaySchema = z.object({
   }),
 });
 
-function withMenuFlags<T extends { date?: string }>(menu: T) {
+export function withMenuFlags<T extends { date?: string }>(menu: T) {
   const today = todayInTZ();
   const date = menu.date ?? '';
   return {
@@ -49,8 +49,10 @@ menus.get('/today', authGuard, async (c) => {
   return c.json({ success: true, data: withMenuFlags(menu as { date?: string }) });
 });
 
-// ── GET /menus ──────────────────────────────────────────
-menus.get('/', authGuard, async (c) => {
+export function buildMenuFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
   const isActive = c.req.query('isActive');
@@ -89,15 +91,24 @@ menus.get('/', authGuard, async (c) => {
       const dateStr = d.toISOString().slice(0, 10);
       filter.date = dateStr;
     } else {
-      const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      filter.$or = [
-        { 'meals.breakfast.name': { $regex: escaped, $options: 'i' } },
-        { 'meals.lunch.name': { $regex: escaped, $options: 'i' } },
-        { 'meals.dinner.name': { $regex: escaped, $options: 'i' } },
-        { 'meals.snacks.name': { $regex: escaped, $options: 'i' } },
-      ];
+      const searchRegex = buildSearchRegex(trimmed);
+      if (searchRegex) {
+        filter.$or = [
+          { 'meals.breakfast.name': searchRegex },
+          { 'meals.lunch.name': searchRegex },
+          { 'meals.dinner.name': searchRegex },
+          { 'meals.snacks.name': searchRegex },
+        ];
+      }
     }
   }
+
+  return { filter };
+}
+
+// ── GET /menus ──────────────────────────────────────────
+menus.get('/', authGuard, async (c) => {
+  const { filter } = buildMenuFilter(c);
 
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;

@@ -4,7 +4,18 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { authGuard } from '../middleware/auth.js';
 import { adminOnly, tenantOnly } from '../middleware/roles.js';
-import { notFound, badRequest, parseId, parsePagination, safeFilter } from '../lib/routeUtils.js';
+import {
+  notFound,
+  badRequest,
+  parseId,
+  parsePagination,
+  safeFilter,
+  buildSearchRegex,
+} from '../lib/routeUtils.js';
+import { requireGuardianPortal } from '../middleware/featureFlags.js';
+import { guardianDuesLevel, guardianSharingHiddenBody } from '../lib/guardian-sharing.js';
+import { stripPaymentInternals } from '../lib/payment-internals.js';
+
 import { Payment } from '../models/payment.js';
 import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
@@ -16,7 +27,7 @@ import { generateTransactionRef, getPaymentInstructions } from '../lib/upi.js';
 import { buildWhatsAppUrl, formatInvoiceShareText } from '../lib/whatsapp.js';
 import { logger } from '../lib/logger.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
-import { formatHumanMonth, formatMoney } from '../lib/presentation.js';
+import { formatHumanMonth, formatMoney, formatMoneyINR } from '../lib/presentation.js';
 import { getActiveRegionalProfile } from '../lib/regional.js';
 import { invoicePaymentType } from '../lib/money.js';
 import { ownImageUrlSchema } from '../lib/evidence-url.js';
@@ -28,7 +39,6 @@ import {
   getInvoiceBalance,
   getInvoicePendingSubmissionAmount,
   getInvoiceSettlement,
-  getInvoiceSettlements,
   reconcileInvoicePayments,
   roundMoney,
 } from '../services/payment-status.service.js';
@@ -40,6 +50,40 @@ import type { INotificationType } from '@pg/types';
 /** Default due date: 5th of the invoice billing month. */
 function dueDateForMonth(month: string): Date {
   return makeDateInTZ(`${month}-05`, '23:59:59') ?? new Date(`${month}-05T23:59:59+05:30`);
+}
+
+/**
+ * U3 rows 8–10: payment detail/receipt/QR reads need the ward resident's
+ * dues sharing at `full` (summary shows totals only, on the ward endpoint).
+ * The portal-flag gate (U1) already ran before this point.
+ */
+async function guardianDuesIsFull(tenantId: unknown): Promise<boolean> {
+  if (!tenantId) return false;
+  const wardTenant = await Tenant.findById(String(tenantId))
+    .select('privacy verificationProfile')
+    .lean();
+  return (
+    !!wardTenant && guardianDuesLevel(wardTenant as unknown as Record<string, unknown>) === 'full'
+  );
+}
+
+/** A UTR is a bank reference: logs get the masked last-4 form, never the full value. */
+function maskUtrForLog(utr: string): string {
+  return utr.length <= 4 ? '****' : `****${utr.slice(-4)}`;
+}
+
+/**
+ * A draft invoice is invisible to residents (G6): an admin may record a
+ * payment against one before it is issued, but a non-admin reading their
+ * payments must not receive the embedded draft document. Strip the embed;
+ * the payment row itself stays readable.
+ */
+function stripDraftInvoiceEmbed(role: string | undefined, payment: Record<string, unknown>): void {
+  if (role === 'admin') return;
+  const inv = payment.invoiceId;
+  if (inv && typeof inv === 'object' && (inv as Record<string, unknown>).status === 'draft') {
+    payment.invoiceId = null;
+  }
 }
 
 function resolveInvoiceDueDate(invoice: Record<string, unknown>): Date {
@@ -153,6 +197,7 @@ export async function getPaymentsMonthSummary(currentMonth: string): Promise<{
   collected: number;
   expected: number;
   pending: number;
+  unknownInvoices: number;
 }> {
   return getMonthInvoiceMoney(currentMonth);
 }
@@ -231,6 +276,8 @@ function paymentBalanceConflict(
     paidAmount: number | null;
     reason: string;
   },
+  message: string = PAYMENT_CONFLICT_MESSAGE,
+  logMessage = 'Offline collection refused: the invoice already has a payment against it',
 ) {
   // This branch answers with `c.json` directly instead of throwing through
   // `globalErrorHandler`, so it has to log for itself: without this a support
@@ -246,19 +293,45 @@ function paymentBalanceConflict(
       paidAmount: trace.paidAmount,
       reason: trace.reason,
     },
-    'Offline collection refused: the invoice already has a payment against it',
+    logMessage,
   );
   return c.json(
     {
       success: false,
       error: {
         code: 'PAYMENT_BALANCE_CONFLICT',
-        message: PAYMENT_CONFLICT_MESSAGE,
+        message,
         ...(requestId ? { requestId } : {}),
       },
     },
     409,
   );
+}
+
+const VERIFY_BALANCE_CONFLICT_MESSAGE =
+  'This invoice balance has changed since this payment was submitted. Reload it before verifying the payment.';
+
+/** The settled state of an invoice at verification time (D8): pending rows never settle, so this balance is current. */
+async function settlementForVerify(invoiceId: unknown) {
+  const invoice = (await Invoice.findById(String(invoiceId))
+    .select('totalAmount')
+    .lean()) as unknown as Record<string, unknown> | null;
+  const total =
+    typeof invoice?.totalAmount === 'number' && Number.isFinite(invoice.totalAmount)
+      ? (invoice.totalAmount as number)
+      : undefined;
+  return getInvoiceSettlement(String(invoiceId), total);
+}
+
+/** What a rejection tells the resident is still owed — the current balance, never the submitted amount (D8). */
+function stillDueSentence(balance: number | null): string {
+  if (balance == null) {
+    return 'The amount still due is unavailable right now. Please contact the office.';
+  }
+  if (balance <= 0.001) {
+    return 'Nothing remains due on this invoice.';
+  }
+  return `The amount still due is ${formatMoneyINR(balance)}. Please submit the payment again.`;
 }
 
 // ── Schemas ─────────────────────────────────────────────
@@ -329,7 +402,11 @@ const updatePaymentSchema = z.strictObject({
   type: z.enum(['rent', 'electricity', 'deposit', 'laundry', 'other']).optional(),
   // NOTE: 'paid' is intentionally absent — marking paid must go through the
   // verify flow (/:id/verify or UTR verify) so verifiedBy/paidAt stay truthful.
-  status: z.enum(['pending', 'pending_verification', 'overdue', 'cancelled']).optional(),
+  // 'pending_verification' is deliberately absent (F1-23): verification
+  // state is entered only by a UTR submission, never by this generic editor
+  // — otherwise a rejected row could be edited back into the verify queue
+  // and approved with no UTR behind it.
+  status: z.enum(['pending', 'overdue', 'cancelled']).optional(),
   notes: z.string().max(500).optional(),
 });
 
@@ -338,9 +415,10 @@ const verifyPaymentSchema = z.strictObject({
   notes: z.string().max(500).optional(),
 });
 
-// ── GET /payments ───────────────────────────────────────
-payments.get('/', authGuard, adminOnly, async (c) => {
-  const { page, limit, sort, order, skip } = parsePagination(c);
+export async function buildPaymentFilter(c: Context): Promise<{
+  filter: Record<string, unknown>;
+  empty?: boolean;
+}> {
   const status = c.req.query('status');
   const month = c.req.query('month');
   const tenantId = c.req.query('tenantId');
@@ -358,12 +436,12 @@ payments.get('/', authGuard, adminOnly, async (c) => {
   if (type) filter.type = type;
   if (tenantId) {
     const parsed = parseId(tenantId);
-    if (!parsed) return badRequest(c, 'Invalid tenantId');
-    filter.tenantId = new mongoose.Types.ObjectId(parsed);
+    if (!parsed) badRequest(c, 'Invalid tenantId');
+    filter.tenantId = new mongoose.Types.ObjectId(parsed!);
   }
   if (roomId) {
     const parsed = parseId(roomId);
-    if (!parsed) return badRequest(c, 'Invalid roomId');
+    if (!parsed) badRequest(c, 'Invalid roomId');
     const roomTenants = await Tenant.find(safeFilter({ roomId: parsed, isActive: true })).lean();
     const tenantIds = (roomTenants as unknown as Record<string, unknown>[]).map((t) => t._id);
     filter.tenantId = { $in: tenantIds };
@@ -380,24 +458,16 @@ payments.get('/', authGuard, adminOnly, async (c) => {
     filter.createdAt = dateFilter;
   }
 
-  if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const searchRegex = buildSearchRegex(search);
+  if (searchRegex) {
     const [matchingUsers, matchingRooms, matchingInvoices] = await Promise.all([
       User.find({
-        $or: [
-          { name: { $regex: escaped, $options: 'i' } },
-          { phone: { $regex: escaped, $options: 'i' } },
-          { email: { $regex: escaped, $options: 'i' } },
-        ],
+        $or: [{ name: searchRegex }, { phone: searchRegex }, { email: searchRegex }],
       })
         .select('_id')
         .lean(),
-      Room.find({ roomNumber: { $regex: escaped, $options: 'i' } })
-        .select('_id')
-        .lean(),
-      Invoice.find({ invoiceNumber: { $regex: escaped, $options: 'i' } })
-        .select('_id')
-        .lean(),
+      Room.find({ roomNumber: searchRegex }).select('_id').lean(),
+      Invoice.find({ invoiceNumber: searchRegex }).select('_id').lean(),
     ]);
 
     const userIds = matchingUsers.map((u) => u._id);
@@ -413,11 +483,19 @@ payments.get('/', authGuard, adminOnly, async (c) => {
     const tenantIds = matchingTenants.map((t) => t._id);
 
     filter.$or = [
-      { utrNumber: { $regex: escaped, $options: 'i' } },
+      { utrNumber: searchRegex },
       ...(tenantIds.length > 0 ? [{ tenantId: { $in: tenantIds } }] : []),
       ...(invoiceIds.length > 0 ? [{ invoiceId: { $in: invoiceIds } }] : []),
     ];
   }
+
+  return { filter };
+}
+
+// ── GET /payments ───────────────────────────────────────
+payments.get('/', authGuard, adminOnly, async (c) => {
+  const { page, limit, sort, order, skip } = parsePagination(c);
+  const { filter } = await buildPaymentFilter(c);
 
   const [data, total] = await Promise.all([
     Payment.find(filter as Record<string, unknown>)
@@ -532,6 +610,12 @@ payments.get('/my', authGuard, tenantOnly, async (c) => {
     })
     .populate('invoiceId')
     .lean() as unknown);
+
+  const myRole = c.get('user').role;
+  for (const row of data as Array<Record<string, unknown>>) {
+    stripDraftInvoiceEmbed(myRole, row);
+    stripPaymentInternals(myRole, row);
+  }
 
   return c.json({ success: true, data });
 });
@@ -958,7 +1042,7 @@ payments.get('/reconciliation', authGuard, adminOnly, async (c) => {
 });
 
 // ── GET /payments/qr-code ───────────────────────────────
-payments.get('/qr-code', authGuard, async (c) => {
+payments.get('/qr-code', authGuard, requireGuardianPortal(), async (c) => {
   const invoiceId = c.req.query('invoiceId');
   if (!invoiceId) return badRequest(c, 'invoiceId query param required');
 
@@ -975,18 +1059,20 @@ payments.get('/qr-code', authGuard, async (c) => {
     const tenantRaw = await tenantFindOne(safeFilter({ userId: user.sub }));
     if (!tenantRaw) return notFound(c, 'Tenant profile');
     if (String((tenantRaw as Record<string, unknown>)._id) !== String(invoice.tenantId)) {
-      return c.json(
-        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
-        403,
-      );
+      // G4: a neighbour's invoice answers like a missing one.
+      return notFound(c, 'Invoice');
     }
   } else if (user.role === 'guardian') {
     const guardian = await Guardian.findOne(
       safeFilter({ userId: user.sub, tenantId: invoice.tenantId, isActive: true }),
     ).lean();
     if (!guardian) {
+      // G4: not this guardian's ward — indistinguishable from missing.
+      return notFound(c, 'Invoice');
+    }
+    if (!(await guardianDuesIsFull(invoice.tenantId))) {
       return c.json(
-        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
+        guardianSharingHiddenBody('The resident has chosen not to share payment details.'),
         403,
       );
     }
@@ -1139,10 +1225,8 @@ payments.post(
     const tenant = tenantRaw as Record<string, unknown>;
 
     if (String(invoice.tenantId) !== String(tenant._id)) {
-      return c.json(
-        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
-        403,
-      );
+      // G4 (B1 fix-back): a neighbour's invoice answers like a missing one.
+      return notFound(c, 'Invoice');
     }
 
     if (invoice.status === 'draft') {
@@ -1199,7 +1283,7 @@ payments.post(
           tenantId: tenant._id,
           invoiceId: body.invoiceId,
           matchedPaymentId: (otherResidentDuplicate as Record<string, unknown>)._id,
-          utr: body.utrNumber,
+          utrLast4: maskUtrForLog(body.utrNumber),
         },
         'UTR reuse attempt across residents refused; reference matched another resident',
       );
@@ -1246,7 +1330,10 @@ payments.post(
       });
 
       logger.info(
-        { paymentId: (newPayment as Record<string, unknown>)._id, utr: body.utrNumber },
+        {
+          paymentId: (newPayment as Record<string, unknown>)._id,
+          utrLast4: maskUtrForLog(body.utrNumber),
+        },
         'UTR submitted',
       );
 
@@ -1266,7 +1353,7 @@ payments.post(
     ).lean() as unknown);
 
     logger.info(
-      { paymentId: openRow._id, utr: body.utrNumber },
+      { paymentId: openRow._id, utrLast4: maskUtrForLog(body.utrNumber) },
       'UTR submitted (existing payment updated)',
     );
 
@@ -1317,6 +1404,26 @@ payments.post(
     }
 
     if (body.status === 'paid') {
+      // D8: the submitted amount was the balance at submission time. If the
+      // office has since collected against this invoice, approving would
+      // settle the same rupees twice — refuse like the offline path does
+      // (409, row untouched) and let the office reject with current numbers.
+      const submittedAmount = roundMoney((existing.amount as number) ?? 0);
+      const settlement = await settlementForVerify(existing.invoiceId);
+      if (settlement.balance == null || submittedAmount > roundMoney(settlement.balance)) {
+        return paymentBalanceConflict(
+          c,
+          {
+            invoiceId: String(existing.invoiceId ?? ''),
+            amount: submittedAmount,
+            balance: settlement.balance,
+            paidAmount: settlement.paidAmount,
+            reason: settlement.balance == null ? 'verify_balance_unknown' : 'verify_balance_moved',
+          },
+          VERIFY_BALANCE_CONFLICT_MESSAGE,
+          'UTR verification refused: the balance moved since submission',
+        );
+      }
       setData.status = 'paid';
       setData.paidAt = new Date();
     } else {
@@ -1375,11 +1482,12 @@ payments.post(
         data: { paymentId, invoiceId },
       });
     } else {
+      const settlement = await settlementForVerify(payment.invoiceId);
       await notifyTenantOfPayment(payment.tenantId, {
         title: 'Payment not verified',
         body:
           `Your payment of ${formatMoney(amount, regional)} for ${formatHumanMonth(month, regional)} could not be verified. ` +
-          `The amount is still due, please submit the payment again.` +
+          `${stillDueSentence(settlement.balance)}` +
           (body.notes ? ` Reason: ${body.notes}` : ''),
         type: 'payment_reminder',
         data: { paymentId, invoiceId },
@@ -1391,7 +1499,8 @@ payments.post(
 );
 
 /** Map lean payment so FE can use tenant.user / invoiceNumber consistently. */
-function mapPayment(doc: Record<string, unknown>) {
+function mapPayment(doc: Record<string, unknown>, role: string | undefined) {
+  stripPaymentInternals(role, doc);
   const tenantRaw = doc.tenantId;
   const tenant =
     tenantRaw && typeof tenantRaw === 'object' ? (tenantRaw as Record<string, unknown>) : undefined;
@@ -1441,7 +1550,7 @@ function mapPayment(doc: Record<string, unknown>) {
 }
 
 // ── GET /payments/:id/receipt ───────────────────────────
-payments.get('/:id/receipt', authGuard, async (c) => {
+payments.get('/:id/receipt', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid payment ID');
 
@@ -1468,10 +1577,8 @@ payments.get('/:id/receipt', authGuard, async (c) => {
     const tenantInfo = payment.tenantId as Record<string, unknown> | null;
     const tenantUserId = tenantInfo?.userId as Record<string, unknown> | null;
     if (tenantUserId?._id?.toString() !== user.sub) {
-      return c.json(
-        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
-        403,
-      );
+      // G4: a neighbour's payment answers like a missing one.
+      return notFound(c, 'Payment');
     }
   } else if (user.role === 'guardian') {
     const tenantInfo = payment.tenantId as Record<string, unknown> | null;
@@ -1480,8 +1587,12 @@ payments.get('/:id/receipt', authGuard, async (c) => {
       safeFilter({ userId: user.sub, tenantId: targetTenantId, isActive: true }),
     ).lean();
     if (!guardian) {
+      // G4: not this guardian's ward — indistinguishable from missing.
+      return notFound(c, 'Payment');
+    }
+    if (!(await guardianDuesIsFull(targetTenantId))) {
       return c.json(
-        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
+        guardianSharingHiddenBody('The resident has chosen not to share payment details.'),
         403,
       );
     }
@@ -1503,11 +1614,14 @@ payments.get('/:id/receipt', authGuard, async (c) => {
       }
     : null;
 
+  stripDraftInvoiceEmbed(user.role, payment);
+  stripPaymentInternals(user.role, payment);
+
   return c.json({ success: true, data: { ...payment, pgBranding } });
 });
 
 // ── GET /payments/:id ─────────────────────────────────
-payments.get('/:id', authGuard, async (c) => {
+payments.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid payment ID');
 
@@ -1534,10 +1648,8 @@ payments.get('/:id', authGuard, async (c) => {
     const tenantInfo = payment.tenantId as Record<string, unknown> | null;
     const tenantUserId = tenantInfo?.userId as Record<string, unknown> | null;
     if (tenantUserId?._id?.toString() !== user.sub) {
-      return c.json(
-        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
-        403,
-      );
+      // G4: a neighbour's payment answers like a missing one.
+      return notFound(c, 'Payment');
     }
   } else if (user.role === 'guardian') {
     const tenantInfo = payment.tenantId as Record<string, unknown> | null;
@@ -1546,8 +1658,12 @@ payments.get('/:id', authGuard, async (c) => {
       safeFilter({ userId: user.sub, tenantId: targetTenantId, isActive: true }),
     ).lean();
     if (!guardian) {
+      // G4: not this guardian's ward — indistinguishable from missing.
+      return notFound(c, 'Payment');
+    }
+    if (!(await guardianDuesIsFull(targetTenantId))) {
       return c.json(
-        { success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } },
+        guardianSharingHiddenBody('The resident has chosen not to share payment details.'),
         403,
       );
     }
@@ -1555,7 +1671,10 @@ payments.get('/:id', authGuard, async (c) => {
     return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } }, 403);
   }
 
-  return c.json({ success: true, data: mapPayment(payment) });
+  stripDraftInvoiceEmbed(user.role, payment);
+  stripPaymentInternals(user.role, payment);
+
+  return c.json({ success: true, data: mapPayment(payment, user.role) });
 });
 
 // ── PUT /payments/:id ──────────────────────────────────
@@ -1577,6 +1696,26 @@ payments.put('/:id', authGuard, adminOnly, zValidator('json', updatePaymentSchem
         error: {
           code: 'PAYMENT_LOCKED',
           message: 'Paid payments cannot be edited. Use a dedicated void/adjust flow if needed.',
+        },
+      },
+      422,
+    );
+  }
+
+  // A payment awaiting verification is decided only by the verify flows
+  // (F1-23): this editor may not rewrite its amount or move its status
+  // around that decision. Notes/method/type edits still pass.
+  if (
+    existing.status === 'pending_verification' &&
+    (body.amount !== undefined || body.status !== undefined)
+  ) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'PAYMENT_LOCKED',
+          message:
+            'A payment awaiting verification cannot be edited here. Use the verification flow.',
         },
       },
       422,
@@ -1668,6 +1807,24 @@ payments.post(
     }
 
     if (body.approved) {
+      // D8: same recheck as /verify-utr — never settle a submitted amount
+      // the current balance no longer covers.
+      const submittedAmount = roundMoney((existing.amount as number) ?? 0);
+      const settlement = await settlementForVerify(existing.invoiceId);
+      if (settlement.balance == null || submittedAmount > roundMoney(settlement.balance)) {
+        return paymentBalanceConflict(
+          c,
+          {
+            invoiceId: String(existing.invoiceId ?? ''),
+            amount: submittedAmount,
+            balance: settlement.balance,
+            paidAmount: settlement.paidAmount,
+            reason: settlement.balance == null ? 'verify_balance_unknown' : 'verify_balance_moved',
+          },
+          VERIFY_BALANCE_CONFLICT_MESSAGE,
+          'UTR verification refused: the balance moved since submission',
+        );
+      }
       setData.status = 'paid';
       setData.paidAt = new Date();
     } else {
@@ -1725,11 +1882,12 @@ payments.post(
         data: { paymentId: id, invoiceId },
       });
     } else {
+      const settlement = await settlementForVerify(payment.invoiceId);
       await notifyTenantOfPayment(payment.tenantId, {
         title: 'Payment not verified',
         body:
           `Your payment of ${formatMoney(amount, regional)} for ${formatHumanMonth(month, regional)} was not verified. ` +
-          `The amount is still due, please submit the payment again.` +
+          `${stillDueSentence(settlement.balance)}` +
           (body.notes ? ` Reason: ${body.notes}` : ''),
         type: 'payment_reminder',
         data: { paymentId: id, invoiceId },
@@ -1802,6 +1960,19 @@ payments.post(
     // one open obligation for the unpaid balance so the ledger keeps showing
     // what is owed; the canonical status write then reconciles duplicates.
     const settlementAfterVoid = await getInvoiceSettlement(String(payment.invoiceId), undefined);
+    // F1-34: a null balance (missing/unknown-total invoice) must not rest
+    // on a confident 0 — flag the orphan in the audit row below and log it.
+    const invoiceBalanceUnknown = settlementAfterVoid.balance == null;
+    if (invoiceBalanceUnknown) {
+      logger.error(
+        {
+          paymentId: id,
+          invoiceId: String(payment.invoiceId),
+          tenantId: String(payment.tenantId),
+        },
+        'Void: invoice balance unknown, obligation could not be restored',
+      );
+    }
     const obligation = settlementAfterVoid.balance ?? 0;
     if (obligation > 0.01) {
       const openRowRef = await findOpenInvoicePaymentRow(String(payment.invoiceId));
@@ -1837,7 +2008,12 @@ payments.post(
       action: 'void',
       resource: 'payment',
       resourceId: id,
-      details: { voided: true, invoiceId: String(payment.invoiceId), notes: body.notes },
+      details: {
+        voided: true,
+        invoiceId: String(payment.invoiceId),
+        notes: body.notes,
+        ...(invoiceBalanceUnknown ? { invoiceBalanceUnknown: true } : {}),
+      },
     });
 
     // The money went back to owed: the resident owes it again and must know.
