@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { KeyRound, CheckCircle2, AlertCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { api } from '@/lib/api';
