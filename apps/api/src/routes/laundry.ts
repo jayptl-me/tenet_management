@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import mongoose from 'mongoose';
@@ -70,7 +70,7 @@ function laundryCancelCutoff(slotDate: string, slotTime: string): Date | null {
 }
 
 /** Map lean slot so FE list/detail can use tenant.user / tenant.room. */
-function mapLaundrySlot(doc: Record<string, unknown>) {
+export function mapLaundrySlot(doc: Record<string, unknown>) {
   const tenantRaw = doc.tenantId;
   const tenant =
     tenantRaw && typeof tenantRaw === 'object' ? (tenantRaw as Record<string, unknown>) : undefined;
@@ -166,6 +166,35 @@ async function notifyTenantOfLaundrySlot(
   }
 }
 
+export function buildLaundryFilter(c: Context): {
+  filter: Record<string, unknown>;
+  empty?: boolean;
+} {
+  const status = c.req.query('status');
+  const slotDate = c.req.query('slotDate');
+  const tenantId = c.req.query('tenantId');
+  const filter: Record<string, unknown> = { archivedAt: null };
+  if (status) {
+    if (!['booked', 'confirmed', 'completed', 'cancelled'].includes(status)) {
+      badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
+    }
+    filter.status = status;
+  }
+  if (slotDate) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(slotDate)) {
+      badRequest(c, 'slotDate must be YYYY-MM-DD', 'INVALID_DATE');
+    }
+    filter.slotDate = slotDate;
+  }
+  if (tenantId) {
+    if (!mongoose.Types.ObjectId.isValid(tenantId)) {
+      badRequest(c, 'Invalid tenantId', 'INVALID_TENANT');
+    }
+    filter.tenantId = new mongoose.Types.ObjectId(tenantId);
+  }
+  return { filter };
+}
+
 // ── GET /laundry-slots ──────────────────────────────────
 laundry.get('/', authGuard, adminOrTenant, async (c) => {
   const user = c.get('user');
@@ -215,34 +244,13 @@ laundry.get('/', authGuard, adminOrTenant, async (c) => {
   }
 
   // Admins see all — with pagination and filters
-  const status = c.req.query('status');
-  const slotDate = c.req.query('slotDate');
-  const tenantId = c.req.query('tenantId');
-  const filter: Record<string, unknown> = {};
-  if (status) {
-    if (!['booked', 'confirmed', 'completed', 'cancelled'].includes(status)) {
-      return badRequest(c, 'Invalid status filter', 'INVALID_STATUS');
-    }
-    filter.status = status;
-  }
-  if (slotDate) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(slotDate)) {
-      return badRequest(c, 'slotDate must be YYYY-MM-DD', 'INVALID_DATE');
-    }
-    filter.slotDate = slotDate;
-  }
-  if (tenantId) {
-    if (!mongoose.Types.ObjectId.isValid(tenantId)) {
-      return badRequest(c, 'Invalid tenantId', 'INVALID_TENANT');
-    }
-    filter.tenantId = new mongoose.Types.ObjectId(tenantId);
-  }
+  const { filter } = buildLaundryFilter(c);
 
   const pagination = parsePagination(c);
   const { sort, order, skip, limit, page } = pagination;
 
   const [data, total] = await Promise.all([
-    LaundrySlot.find({ ...filter, archivedAt: null })
+    LaundrySlot.find(filter)
       .sort({ [sort]: order === 'asc' ? 1 : -1 } as Record<string, 1 | -1>)
       .skip(skip)
       .limit(limit)
@@ -522,6 +530,16 @@ laundry.post('/:id/cancel', authGuard, adminOrTenant, async (c) => {
   const slot = await LaundrySlot.findById(id);
   if (!slot) return notFound(c, 'Laundry slot');
 
+  // G4: ownership before state checks — a neighbour must not learn the
+  // slot exists (or its status) from a 400/403 distinction.
+  if (authUser.role === 'tenant') {
+    const { Tenant } = await import('../models/tenant.js');
+    const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
+    if (!tenant || String((tenant as { _id: unknown })._id) !== String(slot.tenantId)) {
+      return notFound(c, 'Laundry slot');
+    }
+  }
+
   if (slot.status === 'cancelled') {
     return c.json(
       {
@@ -546,20 +564,6 @@ laundry.post('/:id/cancel', authGuard, adminOrTenant, async (c) => {
       },
       400,
     );
-  }
-
-  if (authUser.role === 'tenant') {
-    const { Tenant } = await import('../models/tenant.js');
-    const tenant = await Tenant.findOne(safeFilter({ userId: authUser.sub })).lean();
-    if (!tenant || String((tenant as { _id: unknown })._id) !== String(slot.tenantId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only cancel your own laundry slots.' },
-        },
-        403,
-      );
-    }
   }
 
   const slotMoment = laundryCancelCutoff(slot.slotDate, slot.slotTime);
