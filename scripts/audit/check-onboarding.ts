@@ -2,14 +2,14 @@
  * Onboarding documentation and environment template parity audit.
  *
  * Ensures:
- *   1. Root README.md exists and links to docs/README.md.
+ *   1. Root README.md exists, links to mobile/README.md, and documents both
+ *      apps/api/.env.example and apps/web/.env.example.
  *   2. Active onboarding docs contain zero broken relative links, zero references
  *      to deleted/gitignored paths (AGENTS.md, .sixthrules, .claude, CREDENTIALS.md),
  *      and ASCII-only text.
  *   3. apps/api/.env.example documents every key defined in apps/api/src/lib/env.ts.
  *   4. apps/web/.gitignore allows !.env.example and apps/web/.env.example documents
  *      every non-standard process.env.* key read in apps/web.
- *   5. docs/AGENT_CONTEXT.md documents every root script in package.json.
  *
  * Run from the repo root: bun scripts/audit/check-onboarding.ts
  */
@@ -19,15 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
-export const ACTIVE_ONBOARDING_DOCS = [
-  'README.md',
-  'docs/README.md',
-  'docs/AGENT_CONTEXT.md',
-  'docs/PORTAL_CONNECTIVITY.md',
-  'docs/specs/README.md',
-  'docs/audit/AGENT_PLAYBOOK.md',
-  'mobile/README.md',
-] as const;
+export const ACTIVE_ONBOARDING_DOCS = ['README.md', 'mobile/README.md'] as const;
 
 const FORBIDDEN_DOC_PATTERNS: readonly { label: string; pattern: RegExp }[] = [
   { label: 'AGENTS.md', pattern: /\bAGENTS\.md\b/ },
@@ -39,7 +31,7 @@ const FORBIDDEN_DOC_PATTERNS: readonly { label: string; pattern: RegExp }[] = [
 const STANDARD_RUNTIME_ENV_KEYS = new Set(['NODE_ENV', 'CI', 'TZ']);
 
 export interface OnboardingFinding {
-  check: 'docs' | 'api-env' | 'web-env' | 'scripts';
+  check: 'docs' | 'api-env' | 'web-env';
   file: string;
   message: string;
 }
@@ -52,7 +44,6 @@ export interface OnboardingAuditInput {
   webGitignoreContent: string;
   webEnvExampleContent: string;
   webEnvKeysInCode: readonly string[];
-  rootPackageScripts: readonly string[];
   pathExists?: (absPath: string) => boolean;
 }
 
@@ -117,12 +108,28 @@ export function checkOnboarding(input: OnboardingAuditInput): OnboardingFinding[
       file: 'README.md',
       message: 'root README.md is missing or empty',
     });
-  } else if (!rootReadme.includes('docs/README.md')) {
-    findings.push({
-      check: 'docs',
-      file: 'README.md',
-      message: 'root README.md must link to docs/README.md',
-    });
+  } else {
+    if (!rootReadme.includes('mobile/README.md')) {
+      findings.push({
+        check: 'docs',
+        file: 'README.md',
+        message: 'root README.md must link to mobile/README.md',
+      });
+    }
+    if (!rootReadme.includes('apps/api/.env.example')) {
+      findings.push({
+        check: 'docs',
+        file: 'README.md',
+        message: 'root README.md must reference apps/api/.env.example',
+      });
+    }
+    if (!rootReadme.includes('apps/web/.env.example')) {
+      findings.push({
+        check: 'docs',
+        file: 'README.md',
+        message: 'root README.md must reference apps/web/.env.example',
+      });
+    }
   }
 
   for (const docPath of ACTIVE_ONBOARDING_DOCS) {
@@ -216,18 +223,6 @@ export function checkOnboarding(input: OnboardingAuditInput): OnboardingFinding[
     }
   }
 
-  // 4. Root package.json scripts parity in docs/AGENT_CONTEXT.md.
-  const agentContext = input.docs['docs/AGENT_CONTEXT.md'] ?? '';
-  for (const scriptName of input.rootPackageScripts) {
-    if (!agentContext.includes(`bun run ${scriptName}`)) {
-      findings.push({
-        check: 'scripts',
-        file: 'docs/AGENT_CONTEXT.md',
-        message: `missing documentation for root script "bun run ${scriptName}"`,
-      });
-    }
-  }
-
   return findings;
 }
 
@@ -239,10 +234,6 @@ function loadCurrentInput(repoRoot: string): OnboardingAuditInput {
       docs[docPath] = readFileSync(absPath, 'utf8');
     }
   }
-
-  const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as {
-    scripts?: Record<string, string>;
-  };
 
   const webEnvExamplePath = join(repoRoot, 'apps/web/.env.example');
   const apiEnvExamplePath = join(repoRoot, 'apps/api/.env.example');
@@ -259,14 +250,13 @@ function loadCurrentInput(repoRoot: string): OnboardingAuditInput {
       ? readFileSync(webEnvExamplePath, 'utf8')
       : '',
     webEnvKeysInCode: collectWebEnvKeysFromDisk(repoRoot),
-    rootPackageScripts: Object.keys(pkg.scripts ?? {}),
   };
 }
 
 if (import.meta.main) {
   const input = loadCurrentInput(REPO_ROOT);
 
-  // Built-in negative controls: removing an env key, breaking a link, or omitting a script must fail.
+  // Built-in negative controls: removing an env key, breaking a link, or referencing a deleted path must fail.
   const controlMissingApiEnv = checkOnboarding({
     ...input,
     apiEnvExampleContent: input.apiEnvExampleContent.replace(/PG_TIMEZONE=.*\n?/g, ''),
@@ -282,14 +272,11 @@ if (import.meta.main) {
       'README.md': `${input.docs['README.md'] ?? ''}\n[Broken](docs/does-not-exist.md)\n`,
     },
   });
-  const controlMissingScript = checkOnboarding({
+  const controlForbiddenPath = checkOnboarding({
     ...input,
     docs: {
       ...input.docs,
-      'docs/AGENT_CONTEXT.md': (input.docs['docs/AGENT_CONTEXT.md'] ?? '').replaceAll(
-        'bun run check:onboarding',
-        'bun run removed-placeholder',
-      ),
+      'README.md': `${input.docs['README.md'] ?? ''}\nSee AGENTS.md for details.\n`,
     },
   });
 
@@ -297,7 +284,7 @@ if (import.meta.main) {
     controlMissingApiEnv.length === 0 ||
     controlMissingWebEnv.length === 0 ||
     controlBrokenLink.length === 0 ||
-    controlMissingScript.length === 0
+    controlForbiddenPath.length === 0
   ) {
     console.error('onboarding audit: negative control failed; the onboarding guard is broken');
     process.exit(1);
@@ -314,6 +301,6 @@ if (import.meta.main) {
 
   const apiKeyCount = extractApiEnvSchemaKeys(input.apiEnvSchemaSource).length;
   console.log(
-    `onboarding audit: OK - ${ACTIVE_ONBOARDING_DOCS.length} active doc(s), ${apiKeyCount} API env key(s), ${input.webEnvKeysInCode.length} web env key(s), ${input.rootPackageScripts.length} root script(s)`,
+    `onboarding audit: OK - ${ACTIVE_ONBOARDING_DOCS.length} active doc(s), ${apiKeyCount} API env key(s), ${input.webEnvKeysInCode.length} web env key(s)`,
   );
 }
