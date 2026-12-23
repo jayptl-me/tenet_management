@@ -105,7 +105,7 @@ function FloorScrollRow({
       <div
         ref={scrollRef}
         onScroll={updateScrollState}
-        className="flex snap-x snap-mandatory scrollbar-none items-stretch gap-3 overflow-x-auto pt-1 pb-2"
+        className="scrollbar-none flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto pt-1 pb-2"
         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
       >
         {group.rooms.map((room) => {
