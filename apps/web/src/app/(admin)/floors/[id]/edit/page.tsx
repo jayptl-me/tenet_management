@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useForm, useWatch } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import Link from 'next/link';
 import {
@@ -121,8 +121,14 @@ function formatCurrency(amount: number | null | undefined): string {
   }
 }
 
+interface FloorFormValues {
+  label: string;
+  floorNumber: number;
+  [key: string]: number | string | undefined;
+}
+
 function buildSchema(perFloorAmenities: PerFloorAmenity[]) {
-  const amenityFields: Record<string, z.ZodNumber> = {};
+  const amenityFields: Record<string, z.ZodType<number>> = {};
   for (const a of perFloorAmenities) {
     amenityFields[a.key] = z.coerce
       .number()
@@ -161,7 +167,7 @@ export default function EditFloorPage() {
     reset,
     setValue,
     formState: { errors, isSubmitting },
-  } = useForm({
+  } = useForm<FloorFormValues>({
     resolver: zodResolver(schema),
   });
 

@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import {
   Building2,
@@ -64,8 +64,15 @@ const FLOOR_PRESETS: Array<{ label: string; defaultNumber?: number }> = [
   { label: 'Terrace' },
 ];
 
+interface FloorFormValues {
+  label: string;
+  floorNumber: number;
+  totalRooms: number;
+  [key: string]: number | string | undefined;
+}
+
 function buildSchema(perFloorAmenities: PerFloorAmenity[]) {
-  const amenityFields: Record<string, z.ZodNumber> = {};
+  const amenityFields: Record<string, z.ZodType<number>> = {};
   for (const a of perFloorAmenities) {
     amenityFields[a.key] = z.coerce
       .number()
@@ -157,7 +164,7 @@ export default function NewFloorPage() {
     watch,
     setValue,
     formState: { errors, isSubmitting },
-  } = useForm({
+  } = useForm<FloorFormValues>({
     resolver: zodResolver(schema),
     defaultValues: defaultValues(),
   });
