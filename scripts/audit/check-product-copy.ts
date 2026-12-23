@@ -28,7 +28,7 @@
  * hidden: each is printed with its file and count, and it fails again as soon as the allowlist
  * count is lowered without the code being fixed. The allowlist is a ratchet: it only tightens.
  *
- * Voice to write instead (docs/DESIGN.md, "Copy"):
+ * Voice to write instead (the design notes, "Copy"):
  *   say what the office did, then what the resident sees, only when it is not obvious.
  *   "Marked 3 of 4 residents present for 2 Dec." not "The server wrote 3 of 4 records."
  *   "Could not load the unmarked list for 2 Dec. Try again." not "The server could not answer who is unmarked."

@@ -108,7 +108,7 @@ async function submitErrorMessage(err: unknown): Promise<string> {
 /**
  * CrudFormPage - lifecycle shell over the existing FormPage + FormCard +
  * FormActions (never re-renders their markup). See sections 5 and 6.2 of
- * docs/plans/crud-form-page-design.md.
+ * the crud-form-page design note.
  *
  * It owns: the entity load (useApiQuery + one bridge effect into
  * form.reset), submitError state, FormCard onSubmit via form.handleSubmit,
