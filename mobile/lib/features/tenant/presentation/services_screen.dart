@@ -64,16 +64,17 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
     }
   }
 
-  Color _statusColor(String status) {
+  Color _statusColor(BuildContext context, String status) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     switch (status) {
       case 'operational':
         return AppTheme.success;
       case 'degraded':
-        return Colors.amber.shade700;
+        return dark ? AppTheme.warningDark : AppTheme.warningText;
       case 'down':
         return AppTheme.danger;
       default:
-        return Colors.grey;
+        return AppTheme.mutedFor(context);
     }
   }
 
@@ -168,7 +169,7 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                     normalizedLabel.isEmpty ? 'Service' : normalizedLabel;
                 final note = svc['note']?.toString();
                 final complaints = (svc['openComplaintCount'] as num?) ?? 0;
-                final color = _statusColor(status);
+                final color = _statusColor(context, status);
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
@@ -245,7 +246,10 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                               Icon(
                                 Icons.warning_amber_rounded,
                                 size: 14,
-                                color: Colors.orange.shade800,
+                                color: Theme.of(context).brightness ==
+                                        Brightness.dark
+                                    ? AppTheme.warningDark
+                                    : AppTheme.warningText,
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -253,7 +257,10 @@ class _TenantServicesScreenState extends ConsumerState<TenantServicesScreen> {
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.orange.shade800,
+                                  color: Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? AppTheme.warningDark
+                                      : AppTheme.warningText,
                                 ),
                               ),
                             ],
