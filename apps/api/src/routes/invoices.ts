@@ -15,11 +15,11 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import { SAFE_TENANT_POPULATE_SELECT } from '../lib/safe-tenant-populate.js';
 import { requireGuardianPortal } from '../middleware/featureFlags.js';
 import { guardianDuesLevel } from '../lib/guardian-sharing.js';
 import { invoicePaymentType } from '../lib/money.js';
 import { stripPaymentInternals } from '../lib/payment-internals.js';
-
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';
@@ -242,6 +242,7 @@ invoices.get('/', authGuard, adminOnly, async (c) => {
       .limit(limit)
       .populate({
         path: 'tenantId',
+        select: SAFE_TENANT_POPULATE_SELECT,
         populate: [
           { path: 'userId', select: 'name email phone' },
           {
@@ -353,9 +354,9 @@ invoices.get('/my', authGuard, tenantOnly, async (c) => {
   if (limit !== undefined) {
     query = query.limit(limit);
   }
-  const data = (await (query.populate('tenantId').lean() as unknown)) as Array<
-    Record<string, unknown>
-  >;
+  const data = (await (query
+    .populate('tenantId', SAFE_TENANT_POPULATE_SELECT)
+    .lean() as unknown)) as Array<Record<string, unknown>>;
 
   // Same money fields as the admin list: the resident sees the real balance,
   // not the gross total, on the same screen as the UPI QR.
@@ -598,6 +599,7 @@ invoices.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const invoiceRaw = await (Invoice.findById(id)
     .populate({
       path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
       populate: [
         { path: 'userId', select: 'name email phone' },
         {
@@ -1058,6 +1060,7 @@ invoices.put('/:id', authGuard, adminOnly, zValidator('json', updateInvoiceSchem
   const populated = await Invoice.findById(id)
     .populate({
       path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
       populate: [
         { path: 'userId', select: 'name email phone' },
         { path: 'roomId', select: 'roomNumber floorId' },
@@ -1090,6 +1093,7 @@ invoices.get('/:id/pdf', authGuard, requireGuardianPortal(), async (c) => {
   const invoiceRaw = await (Invoice.findById(id)
     .populate({
       path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
       populate: [
         { path: 'userId', select: 'name email phone' },
         {
