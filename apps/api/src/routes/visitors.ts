@@ -11,6 +11,7 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import { SAFE_TENANT_POPULATE_SELECT } from '../lib/safe-tenant-populate.js';
 import { Visitor } from '../models/visitor.js';
 import { Tenant } from '../models/tenant.js';
 import mongoose from 'mongoose';
@@ -193,7 +194,7 @@ export const visitorTenantPopulate = {
   // A tenant document carries the identity-document and photo fields, so a
   // populate without a projection put every visitor row's host KYC handle in the
   // response. Only the context the list and CSV need is selected.
-  select: 'bedId moveInDate isActive userId roomId',
+  select: SAFE_TENANT_POPULATE_SELECT,
   populate: [
     { path: 'user', select: 'name email phone' },
     {
@@ -280,17 +281,7 @@ visitors.get('/:id', authGuard, async (c) => {
   if (!id) return badRequest(c, 'Invalid visitor ID');
 
   const visitor = await Visitor.findById(id)
-    .populate({
-      path: 'tenant',
-      populate: [
-        { path: 'user', select: 'name email phone' },
-        {
-          path: 'room',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      ],
-    })
+    .populate(visitorTenantPopulate)
     .populate('approvedBy', 'name')
     .lean();
 
