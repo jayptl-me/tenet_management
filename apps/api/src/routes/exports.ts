@@ -907,7 +907,7 @@ const RESOURCE_CONFIGS: Record<ExportResource, ExportResourceConfig> = {
     buildFilter: (c, adminUserId) => buildNotificationFilter(c, adminUserId),
     sort: { sentAt: -1 },
     transformDoc: (doc, adminUserId) =>
-      serializeNotification(doc as unknown as INotificationDocument, adminUserId),
+      serializeNotification(doc as unknown as INotificationDocument, adminUserId, 'admin'),
     summaryHeaders: [
       'Title',
       'Type',

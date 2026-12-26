@@ -342,8 +342,8 @@ function NotificationsContent() {
     {
       header: 'Status',
       accessor: (row) =>
-        row.unreadBy.length > 0 ? (
-          <StatusBadge variant="warning" label={`${row.unreadBy.length} unread`} />
+        (row.unreadBy?.length ?? 0) > 0 ? (
+          <StatusBadge variant="warning" label={`${row.unreadBy?.length ?? 0} unread`} />
         ) : (
           <StatusBadge variant="success" label="All read" />
         ),
@@ -701,8 +701,11 @@ function NotificationsContent() {
                     <span className="min-w-0 truncate text-sm font-semibold text-(--color-text-primary)">
                       {row.title}
                     </span>
-                    {row.unreadBy.length > 0 ? (
-                      <StatusBadge variant="warning" label={`${row.unreadBy.length} unread`} />
+                    {(row.unreadBy?.length ?? 0) > 0 ? (
+                      <StatusBadge
+                        variant="warning"
+                        label={`${row.unreadBy?.length ?? 0} unread`}
+                      />
                     ) : (
                       <StatusBadge variant="success" label="All read" />
                     )}

@@ -218,7 +218,10 @@ notifRoutes.get('/:id', async (c) => {
     }
   }
 
-  return c.json({ success: true, data: serializeNotification(notification, user.sub) });
+  return c.json({
+    success: true,
+    data: serializeNotification(notification, user.sub, user.role),
+  });
 });
 
 // ── PUT /api/v1/notifications/:id ────────────────────────
@@ -244,7 +247,10 @@ notifRoutes.put('/:id', adminOnly, zValidator('json', updateSchema), async (c) =
     details: body,
   });
 
-  return c.json({ success: true, data: serializeNotification(notification, user.sub) });
+  return c.json({
+    success: true,
+    data: serializeNotification(notification, user.sub, user.role),
+  });
 });
 
 // ── PATCH /api/v1/notifications/:id/read ─────────────────

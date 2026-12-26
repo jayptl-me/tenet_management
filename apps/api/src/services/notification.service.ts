@@ -418,6 +418,7 @@ export async function archiveNotification(
 export function serializeNotification(
   doc: INotificationDocument,
   viewerUserId?: string,
+  viewerRole?: string,
 ): Record<string, unknown> {
   const plain =
     typeof (doc as any).toJSON === 'function'
@@ -436,9 +437,15 @@ export function serializeNotification(
   const result: Record<string, unknown> = {
     ...plain,
     id: String(plain.id ?? plain._id ?? ''),
-    unreadBy,
-    recipientUserIds,
   };
+
+  if (viewerRole === 'admin') {
+    result.unreadBy = unreadBy;
+    result.recipientUserIds = recipientUserIds;
+  } else {
+    delete result.unreadBy;
+    delete result.recipientUserIds;
+  }
 
   // F2: derive isRead for the requesting user from unreadBy membership
   if (viewerUserId) {
@@ -490,7 +497,7 @@ export async function listNotifications(
     .exec();
 
   const notifications = results.map((doc: INotificationDocument) =>
-    serializeNotification(doc, userId),
+    serializeNotification(doc, userId, role),
   );
 
   return { notifications, total };
