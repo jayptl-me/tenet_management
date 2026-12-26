@@ -1,5 +1,5 @@
 'use client';
-// Public-copy rules: docs/public-claims.md
+// Public copy: promises may be stated, measurements may not be invented.
 
 import { formatCurrency } from '@/lib/format';
 
