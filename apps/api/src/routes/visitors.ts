@@ -11,6 +11,7 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
+import { SAFE_TENANT_POPULATE_SELECT } from '../lib/safe-tenant-populate.js';
 import { Visitor } from '../models/visitor.js';
 import { Tenant } from '../models/tenant.js';
 import mongoose from 'mongoose';
@@ -193,7 +194,7 @@ export const visitorTenantPopulate = {
   // A tenant document carries the identity-document and photo fields, so a
   // populate without a projection put every visitor row's host KYC handle in the
   // response. Only the context the list and CSV need is selected.
-  select: 'bedId moveInDate isActive userId roomId',
+  select: SAFE_TENANT_POPULATE_SELECT,
   populate: [
     { path: 'user', select: 'name email phone' },
     {
@@ -280,17 +281,7 @@ visitors.get('/:id', authGuard, async (c) => {
   if (!id) return badRequest(c, 'Invalid visitor ID');
 
   const visitor = await Visitor.findById(id)
-    .populate({
-      path: 'tenant',
-      populate: [
-        { path: 'user', select: 'name email phone' },
-        {
-          path: 'room',
-          select: 'roomNumber floor',
-          populate: { path: 'floor', select: 'label floorNumber' },
-        },
-      ],
-    })
+    .populate(visitorTenantPopulate)
     .populate('approvedBy', 'name')
     .lean();
 
@@ -302,22 +293,11 @@ visitors.get('/:id', authGuard, async (c) => {
   if (role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub, isActive: true })).lean();
     if (!tenant || String(tenant._id) !== String(visitor.tenantId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only view your own visitors.' },
-        },
-        403,
-      );
+      // G4: a neighbour's visitor answers like a missing one.
+      return notFound(c, 'Visitor');
     }
   } else if (role !== 'admin') {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'FORBIDDEN', message: 'Only admins or tenants can view visitors.' },
-      },
-      403,
-    );
+    return notFound(c, 'Visitor');
   }
 
   return c.json({
@@ -560,22 +540,11 @@ visitors.post('/:id/cancel', authGuard, async (c) => {
   if (role === 'tenant') {
     const tenant = await Tenant.findOne(safeFilter({ userId: user.sub, isActive: true })).lean();
     if (!tenant || String(tenant._id) !== String(visitor.tenantId)) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only manage your own visitors.' },
-        },
-        403,
-      );
+      // G4: a neighbour's visitor answers like a missing one.
+      return notFound(c, 'Visitor');
     }
   } else if (role !== 'admin') {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'FORBIDDEN', message: 'Only admins or tenants can manage visitors.' },
-      },
-      403,
-    );
+    return notFound(c, 'Visitor');
   }
 
   if (visitor.status !== 'expected') {

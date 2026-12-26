@@ -5,7 +5,7 @@ import { User, type IUserDocument } from '../models/user.js';
 import { Tenant } from '../models/tenant.js';
 import { Room } from '../models/room.js';
 import { publishToNtfy, buildClickUrl } from '../lib/ntfy.js';
-import { broadcast } from '../lib/eventBus.js';
+import { broadcast, broadcastBatch } from '../lib/eventBus.js';
 import { broadcastBadgesUpdate } from '../lib/broadcast-badges.js';
 import { logger } from '../lib/logger.js';
 import type { INotificationType, SSEMessage, INotificationCreate } from '@pg/types';
@@ -277,6 +277,7 @@ export async function createNotificationsBatch(
 
   const clickUrl = buildClickUrl('/notifications');
   const broadcastTimestamp = new Date().toISOString();
+  const sseMessages: SSEMessage[] = [];
 
   for (let i = 0; i < insertedDocs.length; i++) {
     const doc = insertedDocs[i];
@@ -334,8 +335,11 @@ export async function createNotificationsBatch(
       timestamp: broadcastTimestamp,
     };
 
-    broadcast(sseMessage);
+    sseMessages.push(sseMessage);
   }
+
+  // One batched fanout persist for the whole batch (not one write per row).
+  broadcastBatch(sseMessages);
 
   // Refresh admin sidebar badges once for the entire batch.
   if (insertedDocs.length > 0) {
@@ -414,6 +418,7 @@ export async function archiveNotification(
 export function serializeNotification(
   doc: INotificationDocument,
   viewerUserId?: string,
+  viewerRole?: string,
 ): Record<string, unknown> {
   const plain =
     typeof (doc as any).toJSON === 'function'
@@ -432,9 +437,15 @@ export function serializeNotification(
   const result: Record<string, unknown> = {
     ...plain,
     id: String(plain.id ?? plain._id ?? ''),
-    unreadBy,
-    recipientUserIds,
   };
+
+  if (viewerRole === 'admin') {
+    result.unreadBy = unreadBy;
+    result.recipientUserIds = recipientUserIds;
+  } else {
+    delete result.unreadBy;
+    delete result.recipientUserIds;
+  }
 
   // F2: derive isRead for the requesting user from unreadBy membership
   if (viewerUserId) {
@@ -486,7 +497,7 @@ export async function listNotifications(
     .exec();
 
   const notifications = results.map((doc: INotificationDocument) =>
-    serializeNotification(doc, userId),
+    serializeNotification(doc, userId, role),
   );
 
   return { notifications, total };

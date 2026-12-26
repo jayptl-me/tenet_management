@@ -20,7 +20,8 @@ function getClient(): Resend | null {
 
 /**
  * Send a password reset email with a reset link.
- * Falls back to logging the reset URL when Resend is unavailable.
+ * The reset URL carries a live token: it is returned to the caller and put
+ * in the email body only — it is never written to application logs.
  */
 export async function sendPasswordResetEmail(
   email: string,
@@ -31,9 +32,8 @@ export async function sendPasswordResetEmail(
   const client = getClient();
 
   if (!client) {
-    // Fallback: log the reset URL so admin can use it in dev
     logger.info(
-      { email, resetUrl },
+      { reason: 'resend_unavailable' },
       'Password reset requested (email not sent — Resend unavailable)',
     );
     return { sent: false, resetUrl };
@@ -57,10 +57,10 @@ export async function sendPasswordResetEmail(
       `,
     });
 
-    logger.info({ email }, 'Password reset email sent');
+    logger.info({ outcome: 'sent' }, 'Password reset email sent');
     return { sent: true, resetUrl };
   } catch (err) {
-    logger.error({ err, email }, 'Failed to send password reset email');
+    logger.error({ err, reason: 'send_failed' }, 'Failed to send password reset email');
     return { sent: false, resetUrl };
   }
 }
@@ -76,6 +76,18 @@ function escapeHtml(value: string): string {
 
 function senderAddress(): string {
   return `PG Management <noreply@${new URL(env.FRONTEND_URL).hostname}>`;
+}
+
+function safeStatementPathForLog(rawUrl: string): string | undefined {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return undefined;
+    }
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return undefined;
+  }
 }
 
 export interface StayTermsUpdatedEmailParams {
@@ -139,7 +151,7 @@ export interface CheckoutStatementEmailParams {
 
 /**
  * Send checkout confirmation with a 30-day signed Statement of Account download link.
- * Falls back to logging the generated statement URL when Resend is unavailable.
+ * Omits the signed query token from info logs when Resend is unavailable.
  */
 export async function sendCheckoutStatementEmail(
   params: CheckoutStatementEmailParams,
@@ -148,10 +160,17 @@ export async function sendCheckoutStatementEmail(
   const client = getClient();
 
   if (!client) {
+    const statementPath = safeStatementPathForLog(statementUrl);
     logger.info(
-      { email, residentName, statementUrl },
+      { email, residentName, ...(statementPath ? { statementPath } : {}) },
       'Checkout statement link issued (email not sent — Resend unavailable)',
     );
+    if (env.NODE_ENV === 'development') {
+      logger.debug(
+        { email, residentName, statementUrl },
+        'Checkout statement link issued (development fallback)',
+      );
+    }
     return { sent: false, statementUrl };
   }
 
@@ -244,7 +263,7 @@ export interface StatementLinkEmailParams {
 
 /**
  * Send a freshly generated 30-day signed Statement of Account download link.
- * Falls back to logging the generated statement URL when Resend is unavailable.
+ * Omits the signed query token from info logs when Resend is unavailable.
  */
 export async function sendStatementLinkEmail(
   params: StatementLinkEmailParams,
@@ -253,10 +272,17 @@ export async function sendStatementLinkEmail(
   const client = getClient();
 
   if (!client) {
+    const statementPath = safeStatementPathForLog(statementUrl);
     logger.info(
-      { email, residentName, statementUrl },
+      { email, residentName, ...(statementPath ? { statementPath } : {}) },
       'Statement download link reissued (email not sent — Resend unavailable)',
     );
+    if (env.NODE_ENV === 'development') {
+      logger.debug(
+        { email, residentName, statementUrl },
+        'Statement download link reissued (development fallback)',
+      );
+    }
     return { sent: false, statementUrl };
   }
 

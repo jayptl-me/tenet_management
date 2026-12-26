@@ -511,6 +511,13 @@ export function StatementPdf({ statement, appConfig }: StatementPdfProps) {
               `${unavailableCount} invoice(s) have an unavailable total; their amount is not included above.`,
             )
           : null,
+        (statement.totals.draftInvoices ?? 0) > 0
+          ? React.createElement(
+              Text,
+              { style: styles.totalsNote },
+              `${statement.totals.draftInvoices} draft invoice(s) are excluded from the totals above; they have not been issued.`,
+            )
+          : null,
       ),
       React.createElement(
         View,

@@ -32,7 +32,6 @@ import {
 import { parseApiError } from '@/lib/errorParser';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
-import { ExportCsvButton } from '@/components/ui/ExportCsvButton';
 import { CheckboxBox } from '@/components/ui/Checkbox';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -137,7 +136,7 @@ function NotificationsContent() {
   const [filterStatus, setFilterStatus] = useState<'' | 'unread' | 'all'>('');
   const [deleteTarget, setDeleteTarget] = useState<INotification | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [, setExporting] = useState(false);
   const exportAbortRef = useRef<AbortController | null>(null);
 
   const handleDelete = async (reason?: string) => {
@@ -184,10 +183,6 @@ function NotificationsContent() {
       setLoadingHistory(false);
     }
   }, [page, perPage, filterType, filterStatus]);
-
-  const handleCancelExport = () => {
-    exportAbortRef.current?.abort();
-  };
 
   const handleExportCsv = async () => {
     const controller = new AbortController();
@@ -347,8 +342,8 @@ function NotificationsContent() {
     {
       header: 'Status',
       accessor: (row) =>
-        row.unreadBy.length > 0 ? (
-          <StatusBadge variant="warning" label={`${row.unreadBy.length} unread`} />
+        (row.unreadBy?.length ?? 0) > 0 ? (
+          <StatusBadge variant="warning" label={`${row.unreadBy?.length ?? 0} unread`} />
         ) : (
           <StatusBadge variant="success" label="All read" />
         ),
@@ -706,8 +701,11 @@ function NotificationsContent() {
                     <span className="min-w-0 truncate text-sm font-semibold text-(--color-text-primary)">
                       {row.title}
                     </span>
-                    {row.unreadBy.length > 0 ? (
-                      <StatusBadge variant="warning" label={`${row.unreadBy.length} unread`} />
+                    {(row.unreadBy?.length ?? 0) > 0 ? (
+                      <StatusBadge
+                        variant="warning"
+                        label={`${row.unreadBy?.length ?? 0} unread`}
+                      />
                     ) : (
                       <StatusBadge variant="success" label="All read" />
                     )}

@@ -16,7 +16,13 @@ import {
   safeFilter,
   buildSearchRegex,
 } from '../lib/routeUtils.js';
-import { requireFeature } from '../middleware/featureFlags.js';
+import { SAFE_TENANT_POPULATE_SELECT } from '../lib/safe-tenant-populate.js';
+import { requireFeature, requireGuardianPortal } from '../middleware/featureFlags.js';
+import {
+  guardianAttendanceLevel,
+  guardianSharingHiddenBody,
+  type GuardianAttendanceLevel,
+} from '../lib/guardian-sharing.js';
 import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
 import { residentClassForTenant, type ResidentClass } from '../lib/resident-age.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -27,12 +33,9 @@ type CreateOneFn = (doc: Record<string, unknown>) => Promise<unknown>;
 const attendanceCreate = AttendanceRecord.create.bind(AttendanceRecord) as unknown as CreateOneFn;
 
 /**
- * The only tenant fields an attendance row may carry. A populate with no `select`
- * returns the whole tenant document, which includes `documents` (photo and ID
- * handles) and `verificationProfile`, so every attendance list, detail and export
- * shipped a resident's KYC handles to any admin screen that read it.
+ * Alias for the shared safe tenant populate projection, exported for CSV exports.
  */
-export const ATTENDANCE_TENANT_SELECT = 'userId roomId bedId moveInDate isActive';
+export const ATTENDANCE_TENANT_SELECT = SAFE_TENANT_POPULATE_SELECT;
 
 // ── Zod Schemas ──────────────────────────────────────────
 
@@ -201,10 +204,15 @@ function today(): string {
 }
 
 // ── Helper: map lean doc to frontend-friendly shape ─────
-export function mapRecord(doc: Record<string, unknown>) {
+export function mapRecord(doc: Record<string, unknown>, opts?: { staffView?: boolean }) {
   const source = (doc._doc as Record<string, unknown> | undefined) ?? doc;
   const objectId = String(source._id ?? doc._id ?? '');
-  const tenant = source.tenantId as Record<string, unknown> | undefined;
+  const tenantRaw = source.tenantId;
+  const tenant =
+    tenantRaw && typeof tenantRaw === 'object' && '_id' in (tenantRaw as Record<string, unknown>)
+      ? (tenantRaw as Record<string, unknown>)
+      : undefined;
+  const tenantId = tenant ? String(tenant._id ?? '') : tenantRaw ? String(tenantRaw) : undefined;
   const tenantUser = tenant?.userId as Record<string, unknown> | undefined;
   const room = tenant?.roomId as Record<string, unknown> | undefined;
   const recordedBy = source.recordedBy as Record<string, unknown> | undefined;
@@ -212,10 +220,11 @@ export function mapRecord(doc: Record<string, unknown>) {
   const locationProof = source.locationProof as Record<string, unknown> | undefined;
   const checkOutLocationProof = source.checkOutLocationProof as Record<string, unknown> | undefined;
 
-  return {
+  const mappedRecordBase: Record<string, unknown> = {
     ...source,
     _id: objectId,
     id: objectId,
+    tenantId,
     verificationStatus: source.verificationStatus ?? 'not_required',
     verifiedAt: source.verifiedAt ?? null,
     verificationNotes: source.verificationNotes ?? '',
@@ -246,6 +255,15 @@ export function mapRecord(doc: Record<string, unknown>) {
     recordedBy: recordedBy ? { _id: String(recordedBy._id ?? ''), name: recordedBy.name } : null,
     verifiedBy: verifiedBy ? { _id: String(verifiedBy._id ?? ''), name: verifiedBy.name } : null,
   };
+
+  // A4 (L-91): office-internal fields never ride tenant/guardian payloads.
+  // Admin surfaces (web attendance detail) opt in with staffView.
+  if (!opts?.staffView) {
+    delete mappedRecordBase.verificationNotes;
+    delete mappedRecordBase.archiveReason;
+    delete mappedRecordBase.verifiedBy;
+  }
+  return mappedRecordBase;
 }
 // ── Router ───────────────────────────────────────────────
 
@@ -267,22 +285,11 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
       tenant as unknown as { userId: { toString: () => string } }
     ).userId.toString();
     if (tenantUserId !== authUser.sub) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only check-in yourself.' },
-        },
-        403,
-      );
+      // G4: mirror the missing-tenant response above exactly.
+      return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
     }
   } else if (authUser?.role !== 'admin') {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'FORBIDDEN', message: 'Only admins or tenants can check-in.' },
-      },
-      403,
-    );
+    return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
   }
 
   const residentClass = residentClassForTenant(tenant as unknown as Record<string, unknown>);
@@ -345,7 +352,12 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
     if (locationProof) existing.locationProof = locationProof as typeof existing.locationProof;
     await existing.save();
     return c.json(
-      { success: true, data: mapRecord(existing as unknown as Record<string, unknown>) },
+      {
+        success: true,
+        data: mapRecord(existing as unknown as Record<string, unknown>, {
+          staffView: authUser?.role === 'admin',
+        }),
+      },
       200,
     );
   }
@@ -375,7 +387,12 @@ attendance.post('/check-in', authGuard, zValidator('json', checkInSchema), async
     });
 
     return c.json(
-      { success: true, data: mapRecord(record as unknown as Record<string, unknown>) },
+      {
+        success: true,
+        data: mapRecord(record as unknown as Record<string, unknown>, {
+          staffView: authUser?.role === 'admin',
+        }),
+      },
       201,
     );
   } catch (err: unknown) {
@@ -406,22 +423,11 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
       tenant as unknown as { userId: { toString: () => string } }
     ).userId.toString();
     if (tenantUserId !== authUser.sub) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only check-out yourself.' },
-        },
-        403,
-      );
+      // G4: mirror the missing-tenant response above exactly.
+      return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
     }
   } else if (authUser?.role !== 'admin') {
-    return c.json(
-      {
-        success: false,
-        error: { code: 'FORBIDDEN', message: 'Only admins or tenants can check-out.' },
-      },
-      403,
-    );
+    return badRequest(c, 'Tenant not found', 'TENANT_NOT_FOUND');
   }
 
   const residentClass = residentClassForTenant(tenant as unknown as Record<string, unknown>);
@@ -491,12 +497,23 @@ attendance.post('/check-out', authGuard, zValidator('json', checkOutSchema), asy
   await record.save();
 
   const updated = await AttendanceRecord.findById(record._id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate({
+      path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
+      populate: [
+        { path: 'userId', select: 'name email phone' },
+        { path: 'roomId', select: 'roomNumber' },
+      ],
+    })
     .populate('recordedBy', 'name')
     .lean();
 
-  return c.json({ success: true, data: mapRecord(updated as unknown as Record<string, unknown>) });
+  return c.json({
+    success: true,
+    data: mapRecord(updated as unknown as Record<string, unknown>, {
+      staffView: authUser?.role === 'admin',
+    }),
+  });
 });
 
 // ── POST /attendance/manual — admin manual marking ──────
@@ -550,7 +567,10 @@ attendance.post('/manual', authGuard, adminOnly, zValidator('json', manualSchema
     });
 
     return c.json(
-      { success: true, data: mapRecord(record as unknown as Record<string, unknown>) },
+      {
+        success: true,
+        data: mapRecord(record as unknown as Record<string, unknown>, { staffView: true }),
+      },
       201,
     );
   } catch (err: unknown) {
@@ -679,20 +699,20 @@ attendance.get('/', authGuard, adminOnly, async (c) => {
       .limit(limit)
       .populate({
         path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'roomId', select: 'roomNumber' },
+        select: SAFE_TENANT_POPULATE_SELECT,
+        populate: [
+          { path: 'userId', select: 'name email phone' },
+          { path: 'roomId', select: 'roomNumber' },
+        ],
       })
       .populate('recordedBy', 'name')
       .lean(),
     AttendanceRecord.countDocuments(safeFilter(filter)),
   ]);
 
-  const mapped = (data as unknown[]).map((doc) => mapRecord(doc as Record<string, unknown>));
+  const mapped = (data as unknown[]).map((doc) =>
+    mapRecord(doc as Record<string, unknown>, { staffView: true }),
+  );
 
   return c.json({
     success: true,
@@ -708,8 +728,14 @@ attendance.get('/today', authGuard, adminOnly, async (c) => {
   const records = await AttendanceRecord.find(
     safeFilter({ date, isArchived: { $ne: true }, archivedAt: null }),
   )
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate({
+      path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
+      populate: [
+        { path: 'userId', select: 'name' },
+        { path: 'roomId', select: 'roomNumber' },
+      ],
+    })
     .populate('recordedBy', 'name')
     .lean();
 
@@ -734,7 +760,9 @@ attendance.get('/today', authGuard, adminOnly, async (c) => {
   ).length;
   const notReturned = allActiveTenants - records.length;
 
-  const mapped = (records as unknown[]).map((doc) => mapRecord(doc as Record<string, unknown>));
+  const mapped = (records as unknown[]).map((doc) =>
+    mapRecord(doc as Record<string, unknown>, { staffView: true }),
+  );
 
   return c.json({
     success: true,
@@ -792,10 +820,10 @@ attendance.get('/my', authGuard, async (c) => {
     AttendanceRecord.countDocuments(filter),
   ]);
 
-  const mapped = (data as unknown[]).map((doc) => {
-    const d = doc as Record<string, unknown>;
-    return { ...d, checkInTime: d.checkIn, checkOutTime: d.checkOut };
-  });
+  // B1 (fix-back): self lists go through mapRecord like every other
+  // attendance payload — the raw spread leaked verificationNotes,
+  // archiveReason and verifiedBy into the tenant's own history.
+  const mapped = (data as unknown[]).map((doc) => mapRecord(doc as Record<string, unknown>));
 
   return c.json({
     success: true,
@@ -805,7 +833,7 @@ attendance.get('/my', authGuard, async (c) => {
 });
 
 // ── GET /attendance/summary — per-day status counts for calendar ─
-attendance.get('/summary', authGuard, async (c) => {
+attendance.get('/summary', authGuard, requireGuardianPortal(), async (c) => {
   const authUser = c.get('user');
   const fromDate = c.req.query('fromDate');
   const toDate = c.req.query('toDate');
@@ -840,6 +868,20 @@ attendance.get('/summary', authGuard, async (c) => {
       );
     }
     tenantId = (guardian as unknown as Record<string, unknown>).tenantId?.toString();
+    // U3 row 5 (G8): summary counts are still attendance details — hidden
+    // refuses; dates_status/full serve them (payload carries no times).
+    const wardTenant = tenantId
+      ? await Tenant.findById(tenantId).select('privacy verificationProfile').lean()
+      : null;
+    if (
+      !wardTenant ||
+      guardianAttendanceLevel(wardTenant as unknown as Record<string, unknown>) === 'hidden'
+    ) {
+      return c.json(
+        guardianSharingHiddenBody('The resident has chosen not to share attendance details.'),
+        403,
+      );
+    }
   } else {
     tenantId = tenantIdQuery;
   }
@@ -896,19 +938,26 @@ attendance.get('/summary', authGuard, async (c) => {
 });
 
 // ── GET /attendance/:id — single record ─────────────────
-attendance.get('/:id', authGuard, async (c) => {
+attendance.get('/:id', authGuard, requireGuardianPortal(), async (c) => {
   const id = parseId(c.req.param('id'));
   if (!id) return badRequest(c, 'Invalid attendance ID');
 
   const record = await AttendanceRecord.findById(id)
-    .populate({ path: 'tenantId', populate: { path: 'userId', select: 'name email phone' } })
-    .populate({ path: 'tenantId', populate: { path: 'roomId', select: 'roomNumber' } })
+    .populate({
+      path: 'tenantId',
+      select: SAFE_TENANT_POPULATE_SELECT,
+      populate: [
+        { path: 'userId', select: 'name email phone' },
+        { path: 'roomId', select: 'roomNumber' },
+      ],
+    })
     .populate('recordedBy', 'name')
     .lean();
 
   if (!record) return notFound(c, 'Attendance record');
 
   const authUser = c.get('user');
+  let attendanceLevel: GuardianAttendanceLevel | null = null;
   if (authUser.role === 'tenant') {
     const recTenant = record.tenantId as unknown as {
       userId?: { _id?: unknown; id?: unknown } | string;
@@ -918,13 +967,8 @@ attendance.get('/:id', authGuard, async (c) => {
         ? ((recTenant.userId._id ?? recTenant.userId.id)?.toString() ?? '')
         : (recTenant?.userId?.toString() ?? '');
     if (!recUserId || recUserId !== authUser.sub) {
-      return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only view your own attendance records.' },
-        },
-        403,
-      );
+      // G4: a neighbour's record answers like a missing one.
+      return notFound(c, 'Attendance record');
     }
   } else if (authUser.role === 'guardian') {
     const guardian = await Guardian.findOne(
@@ -936,17 +980,42 @@ attendance.get('/:id', authGuard, async (c) => {
       record.tenantId?.toString() ??
       '';
     if (!wardTenantId || wardTenantId !== recTenantId) {
+      // G4: not this guardian's ward — indistinguishable from missing.
+      // (Own ward but hidden keeps the U3 sharing 403 below.)
+      return notFound(c, 'Attendance record');
+    }
+    // U3 row 6 (G8): hidden refuses; dates_status serves date+status with
+    // times/notes stripped below; full serves today.
+    const wardTenant = await Tenant.findById(wardTenantId)
+      .select('privacy verificationProfile')
+      .lean();
+    attendanceLevel = wardTenant
+      ? guardianAttendanceLevel(wardTenant as unknown as Record<string, unknown>)
+      : 'hidden';
+    if (attendanceLevel === 'hidden') {
       return c.json(
-        {
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You can only view your ward attendance records.' },
-        },
+        guardianSharingHiddenBody('The resident has chosen not to share attendance details.'),
         403,
       );
     }
   }
 
-  return c.json({ success: true, data: mapRecord(record as unknown as Record<string, unknown>) });
+  // B1: dates_status is a whitelist, exactly like the ward list — a
+  // blacklist strip leaks locationProof timestamps and every other key
+  // mapRecord spreads from the stored document.
+  if (attendanceLevel === 'dates_status') {
+    const source = record as unknown as Record<string, unknown>;
+    return c.json({
+      success: true,
+      data: { _id: String(source._id ?? ''), date: source.date, status: source.status },
+    });
+  }
+  return c.json({
+    success: true,
+    data: mapRecord(record as unknown as Record<string, unknown>, {
+      staffView: authUser.role === 'admin',
+    }),
+  });
 });
 
 const updateAttendanceSchema = z.strictObject({
@@ -1028,13 +1097,11 @@ attendance.post(
     const populated = await AttendanceRecord.findById(id)
       .populate({
         path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'roomId', select: 'roomNumber' },
+        select: SAFE_TENANT_POPULATE_SELECT,
+        populate: [
+          { path: 'userId', select: 'name email phone' },
+          { path: 'roomId', select: 'roomNumber' },
+        ],
       })
       .populate('recordedBy', 'name')
       .populate('verifiedBy', 'name')
@@ -1042,7 +1109,7 @@ attendance.post(
 
     return c.json({
       success: true,
-      data: mapRecord(populated as unknown as Record<string, unknown>),
+      data: mapRecord(populated as unknown as Record<string, unknown>, { staffView: true }),
     });
   },
 );
@@ -1104,20 +1171,18 @@ attendance.put(
     const populated = await AttendanceRecord.findById(id)
       .populate({
         path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'userId', select: 'name email phone' },
-      })
-      .populate({
-        path: 'tenantId',
-        select: ATTENDANCE_TENANT_SELECT,
-        populate: { path: 'roomId', select: 'roomNumber' },
+        select: SAFE_TENANT_POPULATE_SELECT,
+        populate: [
+          { path: 'userId', select: 'name email phone' },
+          { path: 'roomId', select: 'roomNumber' },
+        ],
       })
       .populate('recordedBy', 'name')
       .lean();
 
     return c.json({
       success: true,
-      data: mapRecord(populated as unknown as Record<string, unknown>),
+      data: mapRecord(populated as unknown as Record<string, unknown>, { staffView: true }),
     });
   },
 );
