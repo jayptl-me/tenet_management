@@ -78,6 +78,18 @@ function senderAddress(): string {
   return `PG Management <noreply@${new URL(env.FRONTEND_URL).hostname}>`;
 }
 
+function safeStatementPathForLog(rawUrl: string): string | undefined {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return undefined;
+    }
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface StayTermsUpdatedEmailParams {
   email: string;
   recipientName: string;
@@ -139,7 +151,7 @@ export interface CheckoutStatementEmailParams {
 
 /**
  * Send checkout confirmation with a 30-day signed Statement of Account download link.
- * Falls back to logging the generated statement URL when Resend is unavailable.
+ * Omits the signed query token from info logs when Resend is unavailable.
  */
 export async function sendCheckoutStatementEmail(
   params: CheckoutStatementEmailParams,
@@ -148,10 +160,17 @@ export async function sendCheckoutStatementEmail(
   const client = getClient();
 
   if (!client) {
+    const statementPath = safeStatementPathForLog(statementUrl);
     logger.info(
-      { email, residentName, statementUrl },
+      { email, residentName, ...(statementPath ? { statementPath } : {}) },
       'Checkout statement link issued (email not sent — Resend unavailable)',
     );
+    if (env.NODE_ENV === 'development') {
+      logger.debug(
+        { email, residentName, statementUrl },
+        'Checkout statement link issued (development fallback)',
+      );
+    }
     return { sent: false, statementUrl };
   }
 
@@ -244,7 +263,7 @@ export interface StatementLinkEmailParams {
 
 /**
  * Send a freshly generated 30-day signed Statement of Account download link.
- * Falls back to logging the generated statement URL when Resend is unavailable.
+ * Omits the signed query token from info logs when Resend is unavailable.
  */
 export async function sendStatementLinkEmail(
   params: StatementLinkEmailParams,
@@ -253,10 +272,17 @@ export async function sendStatementLinkEmail(
   const client = getClient();
 
   if (!client) {
+    const statementPath = safeStatementPathForLog(statementUrl);
     logger.info(
-      { email, residentName, statementUrl },
+      { email, residentName, ...(statementPath ? { statementPath } : {}) },
       'Statement download link reissued (email not sent — Resend unavailable)',
     );
+    if (env.NODE_ENV === 'development') {
+      logger.debug(
+        { email, residentName, statementUrl },
+        'Statement download link reissued (development fallback)',
+      );
+    }
     return { sent: false, statementUrl };
   }
 
