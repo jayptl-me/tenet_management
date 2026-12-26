@@ -511,6 +511,7 @@ describe('Tenant lifecycle alerts, rent audit logs, and signed statement links',
   it('POST /:id/checkout ignores forged X-Forwarded-Host and X-Forwarded-Proto headers', async () => {
     const f = await seedFixture();
     const infoSpy = vi.spyOn(logger, 'info');
+    const emailSpy = vi.spyOn(emailService, 'sendCheckoutStatementEmail');
 
     const res = await app.request(
       `http://127.0.0.1:8000/api/v1/tenants/${String(f.tenant._id)}/checkout`,
@@ -525,19 +526,12 @@ describe('Tenant lifecycle alerts, rent audit logs, and signed statement links',
       },
     );
     expect(res.status).toBe(200);
-
-    const loggedStatementCall = infoSpy.mock.calls.find(
-      (call) =>
-        typeof call[0] === 'object' &&
-        call[0] !== null &&
-        'statementUrl' in (call[0] as Record<string, unknown>),
-    );
-    expect(loggedStatementCall).toBeDefined();
-    const payload = loggedStatementCall?.[0] as Record<string, unknown> | undefined;
-    const statementUrl = String(payload?.statementUrl ?? '');
+    expect(emailSpy).toHaveBeenCalled();
+    const statementUrl = emailSpy.mock.calls[0]?.[0]?.statementUrl ?? '';
     const parsed = new URL(statementUrl);
     expect(parsed.hostname).not.toBe('canary.invalid');
     expect(parsed.origin).toBe(new URL(env.PUBLIC_API_URL).origin);
+    expect(JSON.stringify(infoSpy.mock.calls)).not.toContain('?token=');
   });
 
   it('resolveRequestOrigin normalizes PUBLIC_API_URL and rejects non-local fallback hosts', () => {
