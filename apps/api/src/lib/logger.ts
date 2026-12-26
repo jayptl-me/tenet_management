@@ -1,6 +1,20 @@
 import pino from 'pino';
 import { env } from './env.js';
 
+export const LOGGER_REDACT_PATHS = [
+  'password',
+  'passwordHash',
+  'token',
+  'secret',
+  'apiKey',
+  'statementUrl',
+  'resetUrl',
+  '*.password',
+  '*.secret',
+  '*.statementUrl',
+  '*.resetUrl',
+];
+
 const logger = pino({
   level: env.NODE_ENV === 'production' ? 'info' : 'debug',
   transport:
@@ -10,7 +24,7 @@ const logger = pino({
           target: 'pino-pretty',
           options: { colorize: true, translateTime: 'SYS:HH:MM:ss' },
         },
-  redact: ['password', 'passwordHash', 'token', 'secret', 'apiKey', '*.password', '*.secret'],
+  redact: LOGGER_REDACT_PATHS,
 });
 
 export { logger };

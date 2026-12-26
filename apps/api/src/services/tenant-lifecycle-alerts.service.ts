@@ -32,28 +32,39 @@ export interface ResolvedLifecycleRecipients {
   emailRecipients: LifecycleRecipient[];
 }
 
-export function resolveRequestOrigin(
-  requestUrl?: string,
-  forwardedProto?: string,
-  forwardedHost?: string,
-): string {
-  if (forwardedHost) {
-    const proto = forwardedProto?.split(',')[0]?.trim() || 'https';
-    const host = forwardedHost.split(',')[0]?.trim();
-    if (host) return `${proto}://${host}`;
-  }
-  if (requestUrl) {
+const LOCAL_FALLBACK_HOSTS = new Set(['localhost', '127.0.0.1']);
+
+export function resolveRequestOrigin(requestUrl?: string): string {
+  if (env.PUBLIC_API_URL) {
     try {
-      return new URL(requestUrl).origin;
+      const configured = new URL(env.PUBLIC_API_URL);
+      if (configured.protocol === 'http:' || configured.protocol === 'https:') {
+        return configured.origin;
+      }
     } catch {
-      // Fall through to default API origin
+      // Fall through to local fallback
     }
   }
+
+  if (env.NODE_ENV !== 'production' && requestUrl) {
+    try {
+      const parsed = new URL(requestUrl);
+      if (
+        (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+        LOCAL_FALLBACK_HOSTS.has(parsed.hostname)
+      ) {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall through to default local API origin
+    }
+  }
+
   return `http://localhost:${env.PORT}`;
 }
 
 export function buildStatementDownloadUrl(token: string, origin?: string): string {
-  const base = (origin || `http://localhost:${env.PORT}`).replace(/\/+$/, '');
+  const base = (origin || resolveRequestOrigin()).replace(/\/+$/, '');
   return `${base}/api/v1/tenants/statement.pdf?token=${encodeURIComponent(token)}`;
 }
 
