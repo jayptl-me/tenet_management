@@ -322,20 +322,32 @@ describe('shared projection presets', () => {
       expect(findForbiddenKeys(res.json.data, paymentForbidden)).toEqual([]);
 
       const row = ep.list ? ((res.json.data as Json[])[0] as Json) : (res.json.data as Json);
-      const tenantInfo = row.tenantId as Json;
-      const userInfo = tenantInfo.userId as Json;
-      const roomInfo = tenantInfo.roomId as Json;
-      const floorInfo = roomInfo.floor as Json;
-
-      expect(userInfo.name).toBe(w.residentUser.name);
-      expect(roomInfo.roomNumber).toBe(w.room.roomNumber);
-      expect(floorInfo.label).toBe(w.floor.label);
-      expect(tenantInfo.bedId).toBe('A');
 
       if (ep.url === `/api/v1/payments/${w.payment._id}`) {
+        expect(row.tenantId).toBe(String(w.tenant._id));
+        const tenantInfo = row.tenant as Json;
+        const userInfo = tenantInfo.user as Json;
+        const roomInfo = tenantInfo.room as Json;
+        const floorInfo = roomInfo.floor as Json;
+
+        expect(userInfo.name).toBe(w.residentUser.name);
+        expect(roomInfo.roomNumber).toBe(w.room.roomNumber);
+        expect(floorInfo.label).toBe(w.floor.label);
+        expect(tenantInfo.bedId).toBe('A');
+
         expect(row.invoiceId).toBe(String(w.invoice._id));
         expect(row.invoiceNumber).toBe(w.invoice.invoiceNumber);
       } else {
+        const tenantInfo = row.tenantId as Json;
+        const userInfo = tenantInfo.userId as Json;
+        const roomInfo = tenantInfo.roomId as Json;
+        const floorInfo = roomInfo.floor as Json;
+
+        expect(userInfo.name).toBe(w.residentUser.name);
+        expect(roomInfo.roomNumber).toBe(w.room.roomNumber);
+        expect(floorInfo.label).toBe(w.floor.label);
+        expect(tenantInfo.bedId).toBe('A');
+
         const invoiceInfo = row.invoiceId as Json;
         expect(invoiceInfo.invoiceNumber).toBe(w.invoice.invoiceNumber);
         expect(invoiceInfo.month).toBe('2026-12');

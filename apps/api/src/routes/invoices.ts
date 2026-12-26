@@ -18,7 +18,6 @@ import { requireGuardianPortal } from '../middleware/featureFlags.js';
 import { guardianDuesLevel } from '../lib/guardian-sharing.js';
 import { invoicePaymentType } from '../lib/money.js';
 import { stripPaymentInternals } from '../lib/payment-internals.js';
-
 import { Invoice } from '../models/invoice.js';
 import { Payment } from '../models/payment.js';
 import { Tenant } from '../models/tenant.js';

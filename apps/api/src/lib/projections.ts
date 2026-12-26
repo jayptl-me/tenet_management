@@ -1,4 +1,5 @@
 import type { PopulateOptions } from 'mongoose';
+import { SAFE_TENANT_POPULATE_SELECT } from './safe-tenant-populate.js';
 
 /**
  * Shared Mongoose projection constants and populate builders.
@@ -11,7 +12,7 @@ import type { PopulateOptions } from 'mongoose';
  */
 
 /** Minimal tenant fields for operational and billing populates. */
-export const TENANT_SUMMARY_SELECT = 'userId roomId bedId moveInDate isActive';
+export const TENANT_SUMMARY_SELECT = SAFE_TENANT_POPULATE_SELECT;
 
 /** Tenant fields required when computing batch ward-dues summaries (e.g. guardians list). */
 export const TENANT_DUES_SELECT = 'userId roomId bedId moveInDate isActive monthlyRent depositPaid';

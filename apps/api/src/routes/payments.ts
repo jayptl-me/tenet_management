@@ -15,7 +15,6 @@ import {
 import { requireGuardianPortal } from '../middleware/featureFlags.js';
 import { guardianDuesLevel, guardianSharingHiddenBody } from '../lib/guardian-sharing.js';
 import { stripPaymentInternals } from '../lib/payment-internals.js';
-
 import { Payment } from '../models/payment.js';
 import { Invoice } from '../models/invoice.js';
 import { Tenant } from '../models/tenant.js';
@@ -1490,7 +1489,9 @@ function mapPayment(doc: Record<string, unknown>, role: string | undefined) {
   stripPaymentInternals(role, doc);
   const tenantRaw = doc.tenantId;
   const tenant =
-    tenantRaw && typeof tenantRaw === 'object' ? (tenantRaw as Record<string, unknown>) : undefined;
+    tenantRaw && typeof tenantRaw === 'object' && '_id' in (tenantRaw as Record<string, unknown>)
+      ? (tenantRaw as Record<string, unknown>)
+      : undefined;
   const userRaw = tenant?.userId;
   const user =
     userRaw && typeof userRaw === 'object' ? (userRaw as Record<string, unknown>) : undefined;
@@ -1504,6 +1505,7 @@ function mapPayment(doc: Record<string, unknown>, role: string | undefined) {
 
   return {
     ...doc,
+    tenantId: tenant ? String(tenant._id ?? '') : tenantRaw ? String(tenantRaw) : undefined,
     tenant: tenant
       ? {
           _id: String(tenant._id ?? ''),

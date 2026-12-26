@@ -173,27 +173,38 @@ describe('§2.5 exposures (L-91)', () => {
       lastUpdatedBy: new mongoose.Types.ObjectId(h.adminId),
     });
 
-    for (const [label, token] of [
-      ['tenant', h.tenantToken],
-      ['guardian', h.guardianToken],
-    ] as const) {
-      const list = await req('GET', '/api/v1/services', { token });
-      expect(list.status, label).toBe(200);
-      const row = (list.json.data as Json[])[0]!;
-      expect((row.lastUpdatedBy as Json).name).toBe('Office Manager');
-      expect((row.lastUpdatedBy as Json).email).toBeUndefined();
+    const list = await req('GET', '/api/v1/services', { token: h.tenantToken });
+    expect(list.status, 'tenant').toBe(200);
+    const row = (list.json.data as Json[])[0]!;
+    expect((row.lastUpdatedBy as Json).name).toBe('Office Manager');
+    expect((row.lastUpdatedBy as Json).email).toBeUndefined();
 
-      const detail = await req('GET', `/api/v1/services/${String(service._id)}`, { token });
-      expect(detail.status, label).toBe(200);
-      expect(((detail.json.data as Json).lastUpdatedBy as Json).email).toBeUndefined();
+    const detail = await req('GET', `/api/v1/services/${String(service._id)}`, {
+      token: h.tenantToken,
+    });
+    expect(detail.status, 'tenant').toBe(200);
+    expect(((detail.json.data as Json).lastUpdatedBy as Json).email).toBeUndefined();
 
-      const floorFeed = await req('GET', `/api/v1/services/floor/${h.floorId}/with-complaints`, {
-        token,
-      });
-      expect(floorFeed.status, label).toBe(200);
-      const feedRow = ((floorFeed.json.data as Json).services as Json[])[0]!;
-      expect((feedRow.lastUpdatedBy as Json).email).toBeUndefined();
-    }
+    const floorFeed = await req('GET', `/api/v1/services/floor/${h.floorId}/with-complaints`, {
+      token: h.tenantToken,
+    });
+    expect(floorFeed.status, 'tenant').toBe(200);
+    const feedRow = ((floorFeed.json.data as Json).services as Json[])[0]!;
+    expect((feedRow.lastUpdatedBy as Json).email).toBeUndefined();
+
+    // Guardians are denied services read access altogether (403, no staff email leaked).
+    expect((await req('GET', '/api/v1/services', { token: h.guardianToken })).status).toBe(403);
+    expect(
+      (await req('GET', `/api/v1/services/${String(service._id)}`, { token: h.guardianToken }))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await req('GET', `/api/v1/services/floor/${h.floorId}/with-complaints`, {
+          token: h.guardianToken,
+        })
+      ).status,
+    ).toBe(403);
 
     // Positive control: admin payload keeps the staff email.
     const adminList = await req('GET', '/api/v1/services', { token: h.adminToken });

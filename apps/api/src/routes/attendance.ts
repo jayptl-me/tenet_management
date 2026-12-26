@@ -22,7 +22,6 @@ import {
   guardianSharingHiddenBody,
   type GuardianAttendanceLevel,
 } from '../lib/guardian-sharing.js';
-
 import { todayInTZ, currentHourInTZ, makeDateInTZ } from '../lib/dates.js';
 import { residentClassForTenant, type ResidentClass } from '../lib/resident-age.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
@@ -34,10 +33,7 @@ type CreateOneFn = (doc: Record<string, unknown>) => Promise<unknown>;
 const attendanceCreate = AttendanceRecord.create.bind(AttendanceRecord) as unknown as CreateOneFn;
 
 /**
- * The only tenant fields an attendance row may carry. A populate with no `select`
- * returns the whole tenant document, which includes `documents` (photo and ID
- * handles) and `verificationProfile`, so every attendance list, detail and export
- * shipped a resident's KYC handles to any admin screen that read it.
+ * Alias for the shared safe tenant populate projection, exported for CSV exports.
  */
 export const ATTENDANCE_TENANT_SELECT = TENANT_SUMMARY_SELECT;
 
@@ -211,7 +207,12 @@ function today(): string {
 export function mapRecord(doc: Record<string, unknown>, opts?: { staffView?: boolean }) {
   const source = (doc._doc as Record<string, unknown> | undefined) ?? doc;
   const objectId = String(source._id ?? doc._id ?? '');
-  const tenant = source.tenantId as Record<string, unknown> | undefined;
+  const tenantRaw = source.tenantId;
+  const tenant =
+    tenantRaw && typeof tenantRaw === 'object' && '_id' in (tenantRaw as Record<string, unknown>)
+      ? (tenantRaw as Record<string, unknown>)
+      : undefined;
+  const tenantId = tenant ? String(tenant._id ?? '') : tenantRaw ? String(tenantRaw) : undefined;
   const tenantUser = tenant?.userId as Record<string, unknown> | undefined;
   const room = tenant?.roomId as Record<string, unknown> | undefined;
   const recordedBy = source.recordedBy as Record<string, unknown> | undefined;
@@ -223,6 +224,7 @@ export function mapRecord(doc: Record<string, unknown>, opts?: { staffView?: boo
     ...source,
     _id: objectId,
     id: objectId,
+    tenantId,
     verificationStatus: source.verificationStatus ?? 'not_required',
     verifiedAt: source.verifiedAt ?? null,
     verificationNotes: source.verificationNotes ?? '',
