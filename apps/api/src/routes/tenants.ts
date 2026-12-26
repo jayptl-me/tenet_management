@@ -1145,11 +1145,7 @@ router.post('/:id/checkout', authGuard, adminOnly, async (c) => {
     }
 
     if (checkoutResidentUserId) {
-      const origin = resolveRequestOrigin(
-        c.req.url,
-        c.req.header('x-forwarded-proto'),
-        c.req.header('x-forwarded-host'),
-      );
+      const origin = resolveRequestOrigin(c.req.url);
       await dispatchCheckoutAlert({
         tenantId: id,
         residentUserId: checkoutResidentUserId,
@@ -3011,11 +3007,7 @@ router.post('/:id/statement-link', authGuard, adminOnly, async (c) => {
   } | null;
   if (!tenant) return notFound(c, 'Tenant');
 
-  const origin = resolveRequestOrigin(
-    c.req.url,
-    c.req.header('x-forwarded-proto'),
-    c.req.header('x-forwarded-host'),
-  );
+  const origin = resolveRequestOrigin(c.req.url);
 
   const result = await dispatchStatementLinkResend({
     tenantId: id,
