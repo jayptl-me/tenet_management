@@ -6,6 +6,20 @@ const envSchema = z.object({
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
+  /**
+   * Publicly reachable API origin used for signed download links
+   * (e.g. 30-day statement PDF links). Required in production.
+   */
+  PUBLIC_API_URL: z
+    .url()
+    .refine(
+      (value) => {
+        const protocol = new URL(value).protocol;
+        return protocol === 'http:' || protocol === 'https:';
+      },
+      { message: 'PUBLIC_API_URL must use http: or https: protocol' },
+    )
+    .optional(),
   /** Admin Next.js app origin (password reset links, admin CORS). */
   FRONTEND_URL: z.url().default('http://localhost:3000'),
   /**
@@ -61,24 +75,43 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
 });
 
-const parsedEnv = envSchema.parse(process.env);
+export type Env = z.infer<typeof envSchema> & {
+  ADMIN_PASSWORD: string;
+  CRON_SECRET: string;
+  PUBLIC_API_URL: string;
+};
 
-if (!parsedEnv.ADMIN_PASSWORD) {
-  if (parsedEnv.NODE_ENV === 'production') {
-    throw new Error('ADMIN_PASSWORD is required in production; no default credential is allowed');
+export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsedEnv = envSchema.parse(source);
+
+  if (!parsedEnv.ADMIN_PASSWORD) {
+    if (parsedEnv.NODE_ENV === 'production') {
+      throw new Error('ADMIN_PASSWORD is required in production; no default credential is allowed');
+    }
+    parsedEnv.ADMIN_PASSWORD = 'Admin1234!';
+    console.warn(
+      'ADMIN_PASSWORD is using the visible development default; set it before production',
+    );
   }
-  parsedEnv.ADMIN_PASSWORD = 'Admin1234!';
-  console.warn('ADMIN_PASSWORD is using the visible development default; set it before production');
+
+  if (!parsedEnv.CRON_SECRET) {
+    if (parsedEnv.NODE_ENV === 'production') {
+      throw new Error('CRON_SECRET is required in production; no default credential is allowed');
+    }
+    parsedEnv.CRON_SECRET = 'dev-cron-secret-change-me-key';
+    console.warn('CRON_SECRET is using the visible development default; set it before production');
+  }
+
+  if (!parsedEnv.PUBLIC_API_URL) {
+    if (parsedEnv.NODE_ENV === 'production') {
+      throw new Error('PUBLIC_API_URL is required in production; no default origin is allowed');
+    }
+    parsedEnv.PUBLIC_API_URL = `http://localhost:${parsedEnv.PORT}`;
+  } else {
+    parsedEnv.PUBLIC_API_URL = new URL(parsedEnv.PUBLIC_API_URL).origin;
+  }
+
+  return parsedEnv as Env;
 }
 
-if (!parsedEnv.CRON_SECRET) {
-  if (parsedEnv.NODE_ENV === 'production') {
-    throw new Error('CRON_SECRET is required in production; no default credential is allowed');
-  }
-  parsedEnv.CRON_SECRET = 'dev-cron-secret-change-me-key';
-  console.warn('CRON_SECRET is using the visible development default; set it before production');
-}
-
-export const env = parsedEnv as typeof parsedEnv & { ADMIN_PASSWORD: string; CRON_SECRET: string };
-
-export type Env = z.infer<typeof envSchema> & { ADMIN_PASSWORD: string; CRON_SECRET: string };
+export const env = parseEnv(process.env);
