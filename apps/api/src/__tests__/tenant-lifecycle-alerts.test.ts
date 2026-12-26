@@ -12,11 +12,13 @@ import { Tenant } from '../models/tenant.js';
 import { Guardian } from '../models/guardian.js';
 import { Notification } from '../models/notification.js';
 import { AuditLog } from '../models/auditLog.js';
+import { env, parseEnv } from '../lib/env.js';
 import { signAccessToken, signStatementToken } from '../lib/jwt.js';
 import { logger } from '../lib/logger.js';
 import { globalErrorHandler } from '../middleware/errorHandler.js';
 import tenantRoutes from '../routes/tenants.js';
 import * as notificationService from '../services/notification.service.js';
+import { resolveRequestOrigin } from '../services/tenant-lifecycle-alerts.service.js';
 
 type AnyDoc = Record<string, unknown>;
 
@@ -482,5 +484,116 @@ describe('Tenant lifecycle alerts, rent audit logs, and signed statement links',
     expect(reinstateRes.status).toBe(200);
     const afterReinstate = await Tenant.findById(f.tenant._id).lean();
     expect(afterReinstate?.isActive).toBe(true);
+  });
+
+  it('POST /:id/statement-link ignores forged X-Forwarded-Host and X-Forwarded-Proto headers', async () => {
+    const f = await seedFixture();
+
+    const res = await app.request(
+      `http://127.0.0.1:8000/api/v1/tenants/${String(f.tenant._id)}/statement-link`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${f.adminToken}`,
+          'Content-Type': 'application/json',
+          'X-Forwarded-Host': 'canary.invalid',
+          'X-Forwarded-Proto': 'https',
+        },
+      },
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: { statementUrl: string } };
+    const parsed = new URL(body.data.statementUrl);
+    expect(parsed.hostname).not.toBe('canary.invalid');
+    expect(parsed.origin).toBe(new URL(env.PUBLIC_API_URL).origin);
+  });
+
+  it('POST /:id/checkout ignores forged X-Forwarded-Host and X-Forwarded-Proto headers', async () => {
+    const f = await seedFixture();
+    const infoSpy = vi.spyOn(logger, 'info');
+
+    const res = await app.request(
+      `http://127.0.0.1:8000/api/v1/tenants/${String(f.tenant._id)}/checkout`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${f.adminToken}`,
+          'Content-Type': 'application/json',
+          'X-Forwarded-Host': 'canary.invalid',
+          'X-Forwarded-Proto': 'https',
+        },
+      },
+    );
+    expect(res.status).toBe(200);
+
+    const loggedStatementCall = infoSpy.mock.calls.find(
+      (call) =>
+        typeof call[0] === 'object' &&
+        call[0] !== null &&
+        'statementUrl' in (call[0] as Record<string, unknown>),
+    );
+    expect(loggedStatementCall).toBeDefined();
+    const payload = loggedStatementCall?.[0] as Record<string, unknown> | undefined;
+    const statementUrl = String(payload?.statementUrl ?? '');
+    const parsed = new URL(statementUrl);
+    expect(parsed.hostname).not.toBe('canary.invalid');
+    expect(parsed.origin).toBe(new URL(env.PUBLIC_API_URL).origin);
+  });
+
+  it('resolveRequestOrigin normalizes PUBLIC_API_URL and rejects non-local fallback hosts', () => {
+    const originalPublicApiUrl = env.PUBLIC_API_URL;
+    try {
+      env.PUBLIC_API_URL = 'https://api.example.com/v1/prefix/';
+      expect(resolveRequestOrigin('https://evil.example.com/api/v1/tenants/1/statement-link')).toBe(
+        'https://api.example.com',
+      );
+
+      env.PUBLIC_API_URL = '';
+      expect(resolveRequestOrigin('https://canary.invalid/api/v1/tenants/1/statement-link')).toBe(
+        `http://localhost:${env.PORT}`,
+      );
+      expect(resolveRequestOrigin('http://127.0.0.1:8000/api/v1/tenants/1/statement-link')).toBe(
+        'http://127.0.0.1:8000',
+      );
+    } finally {
+      env.PUBLIC_API_URL = originalPublicApiUrl;
+    }
+  });
+
+  it('parseEnv validates PUBLIC_API_URL scheme, normalizes origin, and enforces production requirement', () => {
+    const baseEnv: NodeJS.ProcessEnv = {
+      PORT: '8000',
+      NODE_ENV: 'test',
+      MONGODB_URI: 'mongodb://127.0.0.1:27017/pg_test',
+      JWT_ACCESS_SECRET: 'test-access-secret-min-32-characters-long',
+      JWT_REFRESH_SECRET: 'test-refresh-secret-min-32-characters-long',
+      ADMIN_PASSWORD: 'StrongPassword123!',
+      CRON_SECRET: 'test-cron-secret-min-16-chars',
+    };
+
+    // Defaults to http://localhost:<PORT> in test/development
+    expect(parseEnv(baseEnv).PUBLIC_API_URL).toBe('http://localhost:8000');
+
+    // Normalizes trailing slashes and path segments
+    expect(
+      parseEnv({ ...baseEnv, PUBLIC_API_URL: 'https://api.tenet.example/api/v1/' }).PUBLIC_API_URL,
+    ).toBe('https://api.tenet.example');
+
+    // Rejects non-HTTP(S) schemes and malformed URLs
+    expect(() => parseEnv({ ...baseEnv, PUBLIC_API_URL: 'javascript:alert(1)' })).toThrow();
+    expect(() => parseEnv({ ...baseEnv, PUBLIC_API_URL: 'ftp://api.tenet.example' })).toThrow();
+    expect(() => parseEnv({ ...baseEnv, PUBLIC_API_URL: 'not-a-valid-url' })).toThrow();
+
+    // Requires PUBLIC_API_URL in production
+    expect(() => parseEnv({ ...baseEnv, NODE_ENV: 'production' })).toThrow(
+      /PUBLIC_API_URL is required in production/,
+    );
+    expect(
+      parseEnv({
+        ...baseEnv,
+        NODE_ENV: 'production',
+        PUBLIC_API_URL: 'https://api.tenet.example/',
+      }).PUBLIC_API_URL,
+    ).toBe('https://api.tenet.example');
   });
 });
