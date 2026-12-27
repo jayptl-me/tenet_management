@@ -58,13 +58,30 @@ test('the date picker commits a real YYYY-MM-DD day, never an empty value', asyn
 
   // The panel opens on the current month when the form holds no value, so the day asserted here
   // is the one the browser's own clock puts on screen.
-  const expected = await page.evaluate(() => {
+  const { expected, dayLabel } = await page.evaluate(() => {
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-14`;
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return {
+      expected: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-14`,
+      dayLabel: `14 ${months[now.getMonth()]} ${now.getFullYear()}`,
+    };
   });
 
-  await calendar.getByRole('button', { name: '14', exact: true }).click();
+  await calendar.getByRole('button', { name: dayLabel, exact: true }).click();
 
   const hidden = page.locator('input[type="hidden"][name="date"]');
   await expect(hidden).toHaveValue(expected);
