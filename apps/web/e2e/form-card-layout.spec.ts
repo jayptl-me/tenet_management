@@ -163,17 +163,17 @@ test.describe('shared form card layout', () => {
   test('invoice creation copy says the server creates a draft', async ({ page }) => {
     await page.goto('/invoices/new');
 
-    await expect(page.getByText(/server issues the invoice as draft/i)).toBeVisible();
+    await expect(page.getByText(/office issues the invoice as draft/i)).toBeVisible();
     await expect(page.getByText(/send it from the invoice detail when ready/i)).toBeVisible();
   });
 
   test('invoice truth copy keeps each sentence in one inline flow', async ({ page }) => {
     await page.goto('/invoices/new');
-    await expect(page.getByText(/server issues/i)).toBeVisible();
+    await expect(page.getByText(/office issues/i)).toBeVisible();
 
     const structure = await page.evaluate(() => {
       const paragraph = [...document.querySelectorAll('p')].find((node) =>
-        node.textContent?.includes('The server issues'),
+        node.textContent?.includes('The office issues'),
       );
       if (!paragraph) return null;
       return {
