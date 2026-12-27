@@ -87,10 +87,10 @@ jobs:
           MONGODB_URI: mongodb://localhost:27017/pg_test
           JWT_ACCESS_SECRET: test-access-secret-minimum-32-chars
           JWT_REFRESH_SECRET: test-refresh-secret-minimum-32-chars
-          CLOUDINARY_CLOUD_NAME: test
+          CLOUDINARY_CLOUD_NAME: demo
           CLOUDINARY_API_KEY: test
           CLOUDINARY_API_SECRET: test
-          RESEND_API_KEY: re_test
+          RESEND_API_KEY: re_demo
           ADMIN_EMAIL: admin@test.com
           ADMIN_PASSWORD: Test1234!
 
