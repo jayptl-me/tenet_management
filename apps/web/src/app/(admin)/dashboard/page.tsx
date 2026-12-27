@@ -409,7 +409,8 @@ export default function DashboardPage() {
           event === 'tenant_checkout' ||
           event === 'notification_created' ||
           event === 'meal_feedback_submitted' ||
-          event === 'emergency_alert'
+          event === 'emergency_alert' ||
+          event === 'badges-update'
         ) {
           void queryClient.invalidateQueries({ queryKey: DASHBOARD_STATS_KEY });
         }

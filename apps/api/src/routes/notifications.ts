@@ -16,6 +16,7 @@ import {
 import { Notification } from '../models/notification.js';
 import { parsePagination, parseId, notFound, badRequest } from '../lib/routeUtils.js';
 import { writeAuditLog } from '../lib/write-audit-log.js';
+import { publishEvent } from '../lib/eventBus.js';
 
 const notifRoutes = new Hono();
 
@@ -140,6 +141,15 @@ notifRoutes.post('/', adminOnly, zValidator('json', createSchema), async (c) => 
       (notification as { _id?: unknown })._id ??
       '',
   );
+  if (body.type === 'emergency') {
+    publishEvent('emergency_alert', {
+      notificationId,
+      title: body.title,
+      body: body.body,
+      targetType: body.targetType,
+      targetIds: body.targetIds,
+    });
+  }
 
   await writeAuditLog({
     userId: user.sub,

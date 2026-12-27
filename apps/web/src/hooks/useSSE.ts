@@ -63,6 +63,7 @@ export function useSSE(onEvent: SSEEventHandler) {
         'meal_feedback_submitted',
         'emergency_alert',
         'service_update',
+        'badges-update',
         'ping',
       ];
 
