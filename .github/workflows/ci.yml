@@ -204,11 +204,15 @@ jobs:
       # Pinned to a stable release, never "latest", and kept on the same version
       # the build boxes run (3.50.1). It also satisfies the constraints in
       # mobile/pubspec.lock (flutter >= 3.47.0 for material_ui).
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
-        with:
-          flutter-version: 3.50.1
-          channel: stable
-          cache: true
+      # Straight from Flutter's own server, checked against its published sum. The
+      # usual helper action calls another action by tag, which "pinned actions
+      # only" refuses.
+      - name: Install Flutter
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/flutter.tar.xz" https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.1-stable.tar.xz
+          echo "4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678  $RUNNER_TEMP/flutter.tar.xz" | sha256sum --check
+          tar -xf "$RUNNER_TEMP/flutter.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Show the pinned Flutter SDK
         run: flutter --version
       - name: Resolve the portal dependencies
@@ -232,11 +236,15 @@ jobs:
       # Pinned to a stable release, never "latest", and kept on the same version
       # the build boxes run (3.50.1). It also satisfies the constraints in
       # mobile/pubspec.lock (flutter >= 3.47.0 for material_ui).
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
-        with:
-          flutter-version: 3.50.1
-          channel: stable
-          cache: true
+      # Straight from Flutter's own server, checked against its published sum. The
+      # usual helper action calls another action by tag, which "pinned actions
+      # only" refuses.
+      - name: Install Flutter
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/flutter.tar.xz" https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.1-stable.tar.xz
+          echo "4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678  $RUNNER_TEMP/flutter.tar.xz" | sha256sum --check
+          tar -xf "$RUNNER_TEMP/flutter.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Show the pinned Flutter SDK
         run: flutter --version
       - name: Resolve the portal dependencies
