@@ -84,14 +84,13 @@ export type Env = z.infer<typeof envSchema> & {
 export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsedEnv = envSchema.parse(source);
 
-  if (!parsedEnv.ADMIN_PASSWORD) {
-    if (parsedEnv.NODE_ENV === 'production') {
-      throw new Error('ADMIN_PASSWORD is required in production; no default credential is allowed');
+  if (parsedEnv.NODE_ENV !== 'test') {
+    const adminPassword = parsedEnv.ADMIN_PASSWORD;
+    if (!adminPassword || adminPassword.length < 12 || adminPassword === 'Admin@123456') {
+      throw new Error(
+        'ADMIN_PASSWORD must be a private value of at least 12 characters; the withdrawn public example is not allowed',
+      );
     }
-    parsedEnv.ADMIN_PASSWORD = '<SET_ADMIN_PASSWORD>';
-    console.warn(
-      'ADMIN_PASSWORD is using the visible development default; set it before production',
-    );
   }
 
   if (!parsedEnv.CRON_SECRET) {

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { mockAdminSession } from './support/auth';
 
 /**
  * The pickers own the two things a person cannot retype their way out of: the day a record is
@@ -12,24 +13,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  * no database and no API process.
  */
 
-const AUTH_STORAGE_KEY = 'pg-auth-storage';
-
-const adminSession = {
-  state: {
-    user: {
-      id: 'admin-001',
-      name: 'Super Admin',
-      email: 'admin@sunrisepg.in',
-      role: 'admin',
-      isActive: true,
-    },
-    accessToken: 'mock_valid_admin_token',
-    refreshToken: 'mock_valid_refresh_token',
-    isAuthenticated: true,
-  },
-  version: 0,
-};
-
 const tenant = {
   _id: 'tenant-1',
   user: { name: 'Audit Tenant', phone: '+919000000001', email: 'audit@example.com' },
@@ -39,32 +22,7 @@ const tenant = {
 };
 
 async function openAdminApp(page: Page, path: string): Promise<void> {
-  await page.addInitScript(
-    (payload: { key: string; value: string }) => {
-      localStorage.setItem(payload.key, payload.value);
-    },
-    { key: AUTH_STORAGE_KEY, value: JSON.stringify(adminSession) },
-  );
-  // The admin layout confirms the stored identity against `auth/me` before it renders the page.
-  // Without this stub the guard logs the session out and every test lands on the login screen
-  // (which is what `controlled-select.spec.ts` does today, and why it times out at 4c498299).
-  await page.route('**/auth/me', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: adminSession.state.user }),
-    });
-  });
-  await page.route('**/auth/refresh', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        data: { accessToken: 'mock_valid_admin_token', refreshToken: 'mock_valid_refresh_token' },
-      }),
-    });
-  });
+  await mockAdminSession(page);
   await page.route('**/tenants**', async (route) => {
     await route.fulfill({
       status: 200,

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { mockAdminSession } from './support/auth';
 
 /**
  * The session must survive a full page load.
@@ -12,43 +13,9 @@ import { test, expect } from '@playwright/test';
  * admin page directly (a full page load, not a client-side navigation), and
  * asserts the admin is still on that page.
  */
-const AUTH_STORAGE_KEY = 'pg-auth-storage';
-
-const adminSession = {
-  state: {
-    user: {
-      id: 'admin-001',
-      name: 'Super Admin',
-      email: 'admin@sunrisepg.in',
-      role: 'admin',
-      isActive: true,
-    },
-    accessToken: 'mock_valid_admin_token',
-    refreshToken: 'mock_valid_refresh_token',
-    isAuthenticated: true,
-  },
-  version: 0,
-};
-
 test.describe('Admin session survives a full page load', () => {
   test.beforeEach(async ({ page }) => {
-    await page.route('**/auth/refresh', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          data: { accessToken: 'mock_valid_admin_token', refreshToken: 'mock_valid_refresh_token' },
-        }),
-      });
-    });
-    await page.addInitScript(
-      (payload: { key: string; value: string }) => {
-        localStorage.setItem(payload.key, payload.value);
-      },
-      { key: AUTH_STORAGE_KEY, value: JSON.stringify(adminSession) },
-    );
-    // The page shell asks the API for its badges; answer it so the shell is
+    await mockAdminSession(page); // The page shell asks the API for its badges; answer it so the shell is
     // not waiting on a network error.
     await page.route('**/dashboard/badges**', async (route) => {
       await route.fulfill({

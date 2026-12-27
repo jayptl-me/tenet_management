@@ -15,7 +15,7 @@ const OUT = auditConfig.captureDir;
 mkdirSync(OUT, { recursive: true });
 
 const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
-const adminPassword = process.env.ADMIN_PASSWORD ?? 'Admin@123456';
+const adminPassword = process.env.ADMIN_PASSWORD;
 
 async function api(path, token) {
   const res = await fetch(`${API}/${path}`, { headers: { authorization: `Bearer ${token}` } });

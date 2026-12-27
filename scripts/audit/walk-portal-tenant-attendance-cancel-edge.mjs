@@ -31,7 +31,7 @@ async function todayRecord() {
 async function resetCheckout() {
   const row = await todayRecord();
   if (!row?._id || !row.checkOut) return row;
-  const a = await login('admin@pgmanagement.local', 'Admin@123456');
+  const a = await login('admin@pgmanagement.local', process.env.ADMIN_PASSWORD);
   await fetch(`${API}/attendance/${row._id}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${a}` },

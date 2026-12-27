@@ -11,7 +11,7 @@ export const API = auditConfig.apiBaseUrl;
 export const WEB = auditConfig.webBaseUrl;
 export const OUT = auditConfig.captureDir;
 export const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
-export const adminPassword = process.env.ADMIN_PASSWORD ?? 'Admin@123456';
+export const adminPassword = process.env.ADMIN_PASSWORD;
 mkdirSync(OUT, { recursive: true });
 
 const FIXTURE_COPY =

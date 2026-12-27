@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { mockAdminApi } from './support/auth';
+import { mockDashboardStats } from './support/dashboard';
 
 /**
  * Admin authentication and the admin-only role guard.
@@ -23,10 +25,12 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
   });
 
   test('logs in with typed controlled inputs and persists across reload', async ({ page }) => {
+    await mockAdminApi(page);
+    await mockDashboardStats(page);
     await page.fill('input#email', 'admin@pgmanagement.local');
-    await page.fill('input#password', 'Admin@123456');
+    await page.fill('input#password', 'LocalTestAdmin123');
     await expect(page.locator('input#email')).toHaveValue('admin@pgmanagement.local');
-    await expect(page.locator('input#password')).toHaveValue('Admin@123456');
+    await expect(page.locator('input#password')).toHaveValue('LocalTestAdmin123');
 
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 10000 });

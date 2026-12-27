@@ -224,7 +224,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH ?? '<BOX_HOME>/.local/bin/google-chrome',
 });
 try {
-  const adminAuth = await login('admin@pgmanagement.local', 'Admin@123456');
+  const adminAuth = await login('admin@pgmanagement.local', process.env.ADMIN_PASSWORD);
   const tenantAuth = await login('rahul@example.com', 'password123');
   await captureAdmin(browser, adminAuth, tenantAuth);
   if (process.env.SKIP_TENANT !== '1') {

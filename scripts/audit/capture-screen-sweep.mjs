@@ -324,7 +324,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH ?? '<BOX_HOME>/.local/bin/google-chrome',
 });
 try {
-  const adminAuth = await login('admin@pgmanagement.local', 'Admin@123456');
+  const adminAuth = await login('admin@pgmanagement.local', process.env.ADMIN_PASSWORD);
   const tenantAuth = await login('rahul@example.com', 'password123');
   const guardianAuth = await login('rajesh.sharma@example.com', 'password123');
   const ids = {};

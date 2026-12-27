@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { mockAdminSession } from './support/auth';
 
 /**
  * The tenant directory and the tenant onboarding form.
@@ -8,24 +9,6 @@ import { test, expect } from '@playwright/test';
  * API calls are stubbed with the envelope the API returns. The suite needs no
  * API server and no database.
  */
-const AUTH_STORAGE_KEY = 'pg-auth-storage';
-
-const adminSession = {
-  state: {
-    user: {
-      id: 'admin-001',
-      name: 'Super Admin',
-      email: 'admin@sunrisepg.in',
-      role: 'admin',
-      isActive: true,
-    },
-    accessToken: 'mock_valid_admin_token',
-    refreshToken: 'mock_valid_refresh_token',
-    isAuthenticated: true,
-  },
-  version: 0,
-};
-
 const tenantRow = {
   _id: 'tenant-1',
   user: { name: 'Amit Verma', email: 'amit@example.com', phone: '+919876543210' },
@@ -39,24 +22,7 @@ const tenantRow = {
 
 test.describe('Admin Tenant Management & Onboarding Flow', () => {
   test.beforeEach(async ({ page }) => {
-    await page.route('**/auth/refresh', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          data: { accessToken: 'mock_valid_admin_token', refreshToken: 'mock_valid_refresh_token' },
-        }),
-      });
-    });
-
-    // Seed the authenticated admin state in the persisted auth store.
-    await page.addInitScript(
-      (payload: { key: string; value: string }) => {
-        localStorage.setItem(payload.key, payload.value);
-      },
-      { key: AUTH_STORAGE_KEY, value: JSON.stringify(adminSession) },
-    );
+    await mockAdminSession(page);
   });
 
   test('displays tenant list with search and filters', async ({ page }) => {

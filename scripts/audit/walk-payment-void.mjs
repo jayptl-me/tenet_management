@@ -11,7 +11,7 @@ const WEB = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
 const OUT = process.env.CAPTURE_DIR ?? 'docs/audit/captures/2026-12-01';
 mkdirSync(OUT, { recursive: true });
 const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@pgmanagement.local';
-const adminPassword = process.env.ADMIN_PASSWORD ?? 'Admin@123456';
+const adminPassword = process.env.ADMIN_PASSWORD;
 
 async function api(path, token, init = {}) {
   const res = await fetch(`${API}/${path}`, {

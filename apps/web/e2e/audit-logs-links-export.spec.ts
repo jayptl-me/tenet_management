@@ -1,28 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { mockAdminSession } from './support/auth';
 
 if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
   test.use({
     launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH },
   });
 }
-
-const AUTH_STORAGE_KEY = 'pg-auth-storage';
-
-const adminSession = {
-  state: {
-    user: {
-      id: 'admin-001',
-      name: 'Super Admin',
-      email: 'admin@sunrisepg.in',
-      role: 'admin',
-      isActive: true,
-    },
-    accessToken: 'mock_valid_admin_token',
-    refreshToken: 'mock_valid_refresh_token',
-    isAuthenticated: true,
-  },
-  version: 0,
-};
 
 const PAYMENT_ID = '65f1a2b3c4d5e6f7a8b9c001';
 const TENANT_ID = '65f1a2b3c4d5e6f7a8b9c002';
@@ -83,12 +66,6 @@ const SAMPLE_LOGS = [
 ];
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(
-    (payload: { key: string; value: string }) => {
-      localStorage.setItem(payload.key, payload.value);
-    },
-    { key: AUTH_STORAGE_KEY, value: JSON.stringify(adminSession) },
-  );
   await page.route('**/api/v1/sse/**', (route) => route.abort());
   await page.route('**://localhost:8000/api/v1/**', async (route) => {
     await route.fulfill({
@@ -97,13 +74,7 @@ test.beforeEach(async ({ page }) => {
       body: JSON.stringify({ success: true, data: [], meta: { total: 0 } }),
     });
   });
-  await page.route('**://localhost:8000/api/v1/auth/me', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: adminSession.state.user }),
-    });
-  });
+  await mockAdminSession(page);
   await page.route('**://localhost:8000/api/v1/audit-logs/actions', async (route) => {
     await route.fulfill({
       status: 200,
@@ -138,12 +109,24 @@ test('renders record links, resourceId filter chip, unmasked details, and captur
     });
   });
 
+  // Wait for the same API reads the shell and audit table require; the assertions and
+  // the time they are allowed to take stay unchanged.
+  const authConfirmed = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith('/auth/me') && response.status() === 200,
+  );
+  const auditLogsRead = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith('/audit-logs') && response.status() === 200;
+  });
+
   // 1. Desktop light mode with URL filter chip (?resource=floor&resourceId=...)
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`/audit-logs?resource=floor&resourceId=${FLOOR_ID}`, {
     waitUntil: 'domcontentloaded',
   });
 
+  await Promise.all([authConfirmed, auditLogsRead]);
   const filterGroup = page.getByRole('group', { name: 'Active filters' });
   await expect(filterGroup).toBeVisible();
   await expect(filterGroup).toContainText(FLOOR_ID);
@@ -256,10 +239,20 @@ test('streams CSV export via /exports/audit-logs with filters and notifies on ro
     });
   });
 
+  const authConfirmed = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith('/auth/me') && response.status() === 200,
+  );
+  const auditLogsRead = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith('/audit-logs') && response.status() === 200;
+  });
+
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`/audit-logs?resource=floor&resourceId=${FLOOR_ID}`, {
     waitUntil: 'domcontentloaded',
   });
+  await Promise.all([authConfirmed, auditLogsRead]);
   await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();
 
   const downloadPromise = page.waitForEvent('download');

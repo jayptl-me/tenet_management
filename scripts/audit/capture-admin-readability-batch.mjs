@@ -42,7 +42,10 @@ async function login() {
   const res = await fetch(`${API}/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'admin@pgmanagement.local', password: 'Admin@123456' }),
+    body: JSON.stringify({
+      email: 'admin@pgmanagement.local',
+      password: process.env.ADMIN_PASSWORD,
+    }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`admin login HTTP ${res.status}`);

@@ -1,22 +1,5 @@
 import { expect, test } from '@playwright/test';
-
-const AUTH_STORAGE_KEY = 'pg-auth-storage';
-
-const adminSession = {
-  state: {
-    user: {
-      id: 'admin-001',
-      name: 'Super Admin',
-      email: 'admin@sunrisepg.in',
-      role: 'admin',
-      isActive: true,
-    },
-    accessToken: 'mock_valid_admin_token',
-    refreshToken: 'mock_valid_refresh_token',
-    isAuthenticated: true,
-  },
-  version: 0,
-};
+import { mockAdminSession } from './support/auth';
 
 const tenant = {
   _id: 'tenant-1',
@@ -29,29 +12,7 @@ const tenant = {
 test('controlled Select commits the chosen meal type into the real form payload', async ({
   page,
 }) => {
-  await page.addInitScript(
-    (payload: { key: string; value: string }) => {
-      localStorage.setItem(payload.key, payload.value);
-    },
-    { key: AUTH_STORAGE_KEY, value: JSON.stringify(adminSession) },
-  );
-  await page.route('**/auth/me', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: adminSession.state.user }),
-    });
-  });
-  await page.route('**/auth/refresh', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        data: { accessToken: 'mock_valid_admin_token', refreshToken: 'mock_valid_refresh_token' },
-      }),
-    });
-  });
+  await mockAdminSession(page);
   await page.route('**/tenants?**', async (route) => {
     await route.fulfill({
       status: 200,
