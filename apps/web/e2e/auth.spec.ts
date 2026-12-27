@@ -14,6 +14,7 @@ const LOGIN_ROUTE = '**/auth/login';
 
 test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
   test.beforeEach(async ({ page }) => {
+    await mockAdminApi(page);
     await page.goto('/login');
   });
 
@@ -25,7 +26,6 @@ test.describe('Admin Panel Authentication & Role Guard Barrier', () => {
   });
 
   test('logs in with typed controlled inputs and persists across reload', async ({ page }) => {
-    await mockAdminApi(page);
     await mockDashboardStats(page);
     await page.fill('input#email', 'admin@pgmanagement.local');
     await page.fill('input#password', 'LocalTestAdmin123');
