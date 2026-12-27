@@ -84,7 +84,7 @@ describe('Regional Profiles, Formatters & Pluggable Payment Rails', () => {
       },
       gstNumber: '29ABCDE1234F1Z5',
       panNumber: 'ABCDE1234F',
-      upiId: 'secret@okaxis',
+      upiId: 'secret@example',
       upiPayeeName: 'Secret Payee',
       paymentRail: {
         type: 'bank_transfer',

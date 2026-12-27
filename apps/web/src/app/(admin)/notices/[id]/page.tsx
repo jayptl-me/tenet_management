@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { FormPage } from '@/components/ui/FormPage';
 import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
-import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
+import { generateWhatsAppUrl, copyToClipboard, openWhatsApp } from '@/lib/whatsapp';
 import { floorLabel, roomLabel, tenantLabel } from '@/lib/resource-select-presets';
 import { toast } from '@/components/ui/Toast';
 
@@ -255,7 +255,7 @@ export default function NoticeDetailPage() {
                   const phone = process.env.NEXT_PUBLIC_PG_PHONE ?? '';
                   const text = `${notice.title}: ${notice.content}`;
                   const url = generateWhatsAppUrl(phone, text);
-                  window.open(url, '_blank', 'noopener,noreferrer');
+                  openWhatsApp(url);
                 }}
               >
                 <MessageCircle className="h-4 w-4" />

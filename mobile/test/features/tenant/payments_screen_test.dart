@@ -54,7 +54,7 @@ Map<String, dynamic> qrPayload({num amount = 6000}) {
   return {
     'amount': amount,
     'payeeName': 'Sunrise PG',
-    'upiId': 'sunrise@upi',
+    'upiId': 'sunrise@example',
     'invoiceNumber': 'INV-2026-005',
   };
 }

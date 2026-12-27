@@ -190,7 +190,7 @@ export function LandingPageContent({
   }, []);
 
   const pgName = config?.pgName || 'PG Management';
-  const headline = config?.landingHeroHeadline?.trim() || '';
+  const headline = config?.landingHeroHeadline?.trim() || pgName;
   const subline = config?.landingHeroSubline?.trim() || '';
   const tagline = config?.tagline?.trim() || '';
   const phone = config?.phone?.trim() || '';
@@ -446,9 +446,9 @@ export function LandingPageContent({
             <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
               Amenities
             </p>
-            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Everything included</h2>
+            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">What is available</h2>
             <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
-              Everything you need for a comfortable, stress-free stay at {pgName}.
+              Amenities listed by {pgName}.
             </p>
           </motion.div>
 
@@ -480,11 +480,9 @@ export function LandingPageContent({
               <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
                 Pricing
               </p>
-              <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
-                Transparent, affordable plans
-              </h2>
+              <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Room plans</h2>
               <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
-                Flexible sharing options designed around your budget and comfort.
+                Monthly price for each sharing type.
               </p>
             </motion.div>
 
@@ -502,12 +500,6 @@ export function LandingPageContent({
                         : 'border-(--border-color)'
                     }`}
                   >
-                    {isPopular && (
-                      <span className="text-3xs absolute -top-3 right-6 rounded-full border border-(--color-brand-400) bg-(--color-brand-500) px-3 py-0.5 font-bold tracking-wider text-white uppercase shadow-(--shadow-sm)">
-                        Most Popular
-                      </span>
-                    )}
-
                     <div>
                       <h3 className="text-lg font-bold">{share} Sharing</h3>
                       <p className="text-13 mt-1 leading-relaxed text-(--color-text-muted)">
@@ -551,10 +543,7 @@ export function LandingPageContent({
             <p className="text-2xs mb-2 font-bold tracking-widest text-(--color-brand-600) uppercase">
               Testimonials
             </p>
-            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Loved by residents</h2>
-            <p className="text-15 mx-auto mt-3 max-w-lg leading-relaxed text-(--color-text-secondary)">
-              Real feedback from working professionals and students at {pgName}.
-            </p>
+            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">What residents say</h2>
           </motion.div>
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -657,7 +646,7 @@ export function LandingPageContent({
                   <Check className="mx-auto h-10 w-10 text-(--color-success-500)" />
                   <h3 className="mt-3 text-lg font-bold text-(--color-success-700)">Thank You!</h3>
                   <p className="text-13 mt-1 leading-relaxed text-(--color-success-600)">
-                    We have received your enquiry and will get back to you shortly.
+                    We have received your enquiry.
                   </p>
                 </div>
               ) : (
@@ -726,7 +715,9 @@ export function LandingPageContent({
       <footer className="border-t border-t-(--border-color) bg-(--color-surface-900) text-(--color-surface-400)">
         <div className="mx-auto max-w-6xl px-4 py-8">
           <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
-            <span className="text-lg font-bold tracking-tight text-white">{pgName}</span>
+            <span className="text-lg font-bold tracking-tight text-(--color-surface-50)">
+              {pgName}
+            </span>
             <nav className="text-13 flex items-center gap-6 font-medium">
               {sectionLinks
                 .filter((link) => link !== 'contact')
@@ -734,7 +725,7 @@ export function LandingPageContent({
                   <a
                     key={link}
                     href={`#${link}`}
-                    className="transition-colors duration-(--transition-duration) hover:text-white"
+                    className="transition-colors duration-(--transition-duration) hover:text-(--color-surface-50)"
                   >
                     {link.charAt(0).toUpperCase() + link.slice(1)}
                   </a>
@@ -749,7 +740,7 @@ export function LandingPageContent({
               {social.instagram && (
                 <a
                   href={social.instagram}
-                  className="transition-colors duration-(--transition-duration) hover:text-white"
+                  className="transition-colors duration-(--transition-duration) hover:text-(--color-surface-50)"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -759,7 +750,7 @@ export function LandingPageContent({
               {social.facebook && (
                 <a
                   href={social.facebook}
-                  className="transition-colors duration-(--transition-duration) hover:text-white"
+                  className="transition-colors duration-(--transition-duration) hover:text-(--color-surface-50)"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -769,7 +760,7 @@ export function LandingPageContent({
               {social.whatsapp && (
                 <a
                   href={social.whatsapp}
-                  className="transition-colors duration-(--transition-duration) hover:text-white"
+                  className="transition-colors duration-(--transition-duration) hover:text-(--color-surface-50)"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -779,7 +770,7 @@ export function LandingPageContent({
               {social.youtube && (
                 <a
                   href={social.youtube}
-                  className="transition-colors duration-(--transition-duration) hover:text-white"
+                  className="transition-colors duration-(--transition-duration) hover:text-(--color-surface-50)"
                   target="_blank"
                   rel="noopener noreferrer"
                 >

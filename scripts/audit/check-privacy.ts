@@ -4,6 +4,7 @@
  * number may sit in the repository.
  *
  * Demo data uses only:
+ *   - UPI handles ending @example or @bank, never a real bank handle
  *   - email addresses at example.com or under the .example TLD
  *   - Indian numbers in the clearly invalid demo range +91 00XXXXXXXX
  *     (ten subscriber digits beginning with 00; no Indian mobile starts with 0)
@@ -20,6 +21,7 @@ const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})/g;
 const IMAGE_TLDS = /\.(?:png|jpe?g|gif|webp|svg|ico|icns|bmp|pdf)$/i;
 const PHONE_RE = /(?<![\dA-Za-z])(?:\+91[\s-]?|91[\s-]?|0)?([6-9]\d{4}[\s-]?\d{5})(?![\dA-Za-z])/g;
+const UPI_RE = /[A-Za-z0-9._-]+@(?:ok[a-z]+|ybl|ibl|axl|paytm|icici|upi|apl)(?![A-Za-z0-9.-])/;
 const PHONE_PREFIX_RE = /\+91[\s-]?[6-9]/g;
 const SKIP_BINARY_EXT = new Set([
   '.png',
@@ -92,6 +94,10 @@ export function scanText(file: string, text: string): Finding[] {
       if (!isAllowedEmail(domain)) {
         findings.push({ file, line: lineNo, kind: 'private email address' });
       }
+    }
+
+    if (UPI_RE.test(line)) {
+      findings.push({ file, line: lineNo, kind: 'UPI handle on a real bank' });
     }
 
     const phoneLines = new Set<number>();

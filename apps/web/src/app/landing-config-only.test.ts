@@ -30,6 +30,99 @@ describe('landing page shows only owner-entered facts', () => {
     expect(html).not.toContain('₹5,000');
   });
 
+  it('makes no unprovable marketing claim of its own', () => {
+    const html = renderToStaticMarkup(
+      createElement(LandingPageContent, {
+        initialConfig: {
+          pgName: 'Sample House',
+          amenities: ['Solar Water'],
+          roomPricing: { sharing2: 12345, sharing3: 11111, sharing4: 9999 },
+        },
+      }),
+    );
+
+    for (const claim of [
+      'Most Popular',
+      'affordable',
+      'Everything included',
+      'stress-free',
+      'budget',
+    ]) {
+      expect(html).not.toContain(claim);
+    }
+  });
+
+  it('keeps the footer readable in dark mode, where the footer surface turns light', () => {
+    const html = renderToStaticMarkup(
+      createElement(LandingPageContent, { initialConfig: { pgName: 'Sample House' } }),
+    );
+    const footer = html.slice(html.indexOf('<footer'));
+
+    expect(footer).not.toContain('text-white');
+  });
+
+  it('describes the product in site metadata without claims', async () => {
+    const layout = await Bun.file(new URL('./layout.tsx', import.meta.url)).text();
+
+    expect(layout).not.toMatch(/Safe, comfortable|transparent billing|zero hassle|real-time/i);
+  });
+
+  it('refetches dashboard numbers after the live stream reconnects', async () => {
+    const dashboard = await Bun.file(
+      new URL('./(admin)/dashboard/page.tsx', import.meta.url),
+    ).text();
+
+    expect(dashboard).toContain("event === 'connected'");
+  });
+
+  it('keeps a main heading when the owner wrote none, using the house name', () => {
+    const html = renderToStaticMarkup(
+      createElement(LandingPageContent, { initialConfig: { pgName: 'Sample House' } }),
+    );
+
+    expect(html).toMatch(/<h1[^>]*>Sample House<\/h1>/);
+  });
+
+  it('adds no claim of its own around owner testimonials or the form', async () => {
+    const html = renderToStaticMarkup(
+      createElement(LandingPageContent, {
+        initialConfig: {
+          pgName: 'Sample House',
+          testimonials: [{ name: 'A', occupation: 'B', rating: 5, quote: 'C' }],
+        },
+      }),
+    );
+    const source = await Bun.file(new URL('./page.tsx', import.meta.url)).text();
+
+    expect(html).not.toContain('Loved by');
+    expect(html).not.toContain('Real feedback');
+    expect(source).not.toContain('shortly');
+  });
+
+  it('rechecks dashboard numbers on a timer, for changes that send no signal', async () => {
+    const dashboard = await Bun.file(
+      new URL('./(admin)/dashboard/page.tsx', import.meta.url),
+    ).text();
+
+    expect(dashboard).toContain('refetchInterval: 60_000');
+  });
+
+  it('never opens a blank tab for a WhatsApp action', async () => {
+    const root = new URL('./(admin)/', import.meta.url).pathname;
+    const direct: string[] = [];
+    for await (const file of new Bun.Glob('**/page.tsx').scan(root)) {
+      const source = await Bun.file(root + file).text();
+      if (
+        /generateWhatsAppUrl/.test(source) &&
+        /window\.open\(\s*(generateWhatsAppUrl|url,)/.test(source)
+      ) {
+        direct.push(file);
+      }
+    }
+
+    expect(direct).toEqual([]);
+  });
+
   it('renders what the owner entered and still no fixed claims', () => {
     const html = renderToStaticMarkup(
       createElement(LandingPageContent, {

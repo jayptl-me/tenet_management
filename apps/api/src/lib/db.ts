@@ -255,7 +255,7 @@ export async function connectDatabase(): Promise<void> {
           pgName: 'Sunrise PG',
           tagline: 'Your home, your space.',
           address: {
-            line1: '42 MG Road',
+            line1: '00 Demo Road',
             city: 'Bangalore',
             state: 'Karnataka',
             pincode: '560001',

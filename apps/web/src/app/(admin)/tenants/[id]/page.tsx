@@ -51,7 +51,7 @@ import { OccupancyBedPicker } from '@/components/ui/OccupancyBedPicker';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { surfaceCardClass } from '@/lib/field-styles';
-import { generateWhatsAppUrl, copyToClipboard } from '@/lib/whatsapp';
+import { generateWhatsAppUrl, copyToClipboard, openWhatsApp } from '@/lib/whatsapp';
 import { formatMonthLabel, formatCurrency } from '@/lib/format';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
@@ -963,13 +963,11 @@ export default function TenantDetailPage() {
                 variant="primary"
                 onClick={() => {
                   const p = tenant.user?.phone ?? '';
-                  window.open(
+                  openWhatsApp(
                     generateWhatsAppUrl(
                       p,
                       `Hi ${tenant.user?.name ?? 'Tenant'}, regarding your stay...`,
                     ),
-                    '_blank',
-                    'noopener,noreferrer',
                   );
                 }}
                 disabled={!tenant.user?.phone}

@@ -2058,6 +2058,13 @@ payments.post(
       }
     }
     await updateInvoicePaymentStatus(String(payment.invoiceId));
+    publishEvent('payment_verified', {
+      action: 'voided',
+      paymentId: id,
+      tenantId: String(payment.tenantId ?? ''),
+      invoiceId: String(payment.invoiceId ?? ''),
+      status: 'cancelled',
+    });
 
     await writeAuditLog({
       userId: adminId,

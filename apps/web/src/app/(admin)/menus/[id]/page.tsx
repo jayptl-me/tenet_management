@@ -30,7 +30,7 @@ import { DetailCard, DetailList, DetailRow } from '@/components/ui/DetailCard';
 import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Timeline } from '@/components/ui/Timeline';
-import { generateWhatsAppUrl } from '@/lib/whatsapp';
+import { generateWhatsAppUrl, openWhatsApp } from '@/lib/whatsapp';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -310,7 +310,7 @@ export default function MenuDetailPage() {
                   `Dinner: ${formatItems(dishesOf(menu, 'dinner'))}`,
                 ].join('\n');
                 const url = generateWhatsAppUrl(phone, text);
-                window.open(url, '_blank', 'noopener,noreferrer');
+                openWhatsApp(url);
               }}
               title="Opens WhatsApp with the menu of this day. The office records nothing and nobody is told."
             >

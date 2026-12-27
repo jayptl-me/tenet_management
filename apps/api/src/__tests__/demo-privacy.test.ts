@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Hono } from 'hono';
 import { isValidPhoneNumber } from '@pg/types';
@@ -42,6 +43,16 @@ function enquiryRequest(phone: string) {
     }),
   });
 }
+
+describe('Demo seed data', () => {
+  it('holds no UPI handle on a real bank and no invented testimonial', () => {
+    for (const file of ['seed.ts', 'seed-dashboard-telemetry.ts']) {
+      const source = readFileSync(new URL(`../scripts/${file}`, import.meta.url), 'utf8');
+      expect(source).not.toMatch(/@(ok[a-z]+|ybl|ibl|axl|paytm|icici|upi)\b/);
+      expect(source).not.toMatch(/quote:/);
+    }
+  });
+});
 
 describe('Demo privacy guards', () => {
   it('accepts the clearly invalid Indian demo phone range only in demo mode', async () => {

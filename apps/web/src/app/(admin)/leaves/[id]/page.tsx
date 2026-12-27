@@ -36,7 +36,7 @@ import { FormPage } from '@/components/ui/FormPage';
 import { StatusBadge, statusToVariant } from '@/components/ui/StatusBadge';
 import { StatusStepper } from '@/components/ui/StatusStepper';
 import { Textarea } from '@/components/ui/Textarea';
-import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
+import { copyToClipboard, generateWhatsAppUrl, openWhatsApp } from '@/lib/whatsapp';
 
 // ── Shapes ────────────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -551,7 +551,7 @@ export default function LeaveDetailPage() {
                       variant="outline"
                       size="sm"
                       onClick={() => {
-                        window.open(
+                        openWhatsApp(
                           generateWhatsAppUrl(
                             tenantPhone,
                             `Hi ${tenantName}, your leave from ${from} to ${to} is ${status.replace(
@@ -559,8 +559,6 @@ export default function LeaveDetailPage() {
                               ' ',
                             )}.`,
                           ),
-                          '_blank',
-                          'noopener,noreferrer',
                         );
                       }}
                       title="Opens a chat you have to send yourself. The portal notification above already tells the resident."

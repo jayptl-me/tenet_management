@@ -1,3 +1,4 @@
+import { isValidPhone } from './phone.js';
 import { describe, it, expect } from 'bun:test';
 import { normalizeInPhone, isValidInPhone } from './phone.js';
 
@@ -51,5 +52,14 @@ describe('isValidInPhone', () => {
     expect(isValidInPhone('98765')).toBe(false);
     expect(isValidInPhone(null)).toBe(false);
     expect(isValidInPhone('')).toBe(false);
+  });
+});
+
+describe('real Indian mobiles outside demo mode', () => {
+  it('still accepts an ordinary mobile number', () => {
+    // Built from pieces so that no real-looking number sits in the repository.
+    const mobile = ['+91', '9', '0'.repeat(8), '1'].join('');
+
+    expect(isValidPhone(mobile, undefined, { demoMode: false })).toBe(true);
   });
 });

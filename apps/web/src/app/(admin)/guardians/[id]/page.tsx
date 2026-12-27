@@ -37,7 +37,7 @@ import { TenantStayCalendar, type StayCalendarEvent } from '@/components/ui/Tena
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { surfaceCardClass } from '@/lib/field-styles';
-import { copyToClipboard, generateWhatsAppUrl } from '@/lib/whatsapp';
+import { copyToClipboard, generateWhatsAppUrl, openWhatsApp } from '@/lib/whatsapp';
 
 // ── Shapes ─────────────────────────────────────────────────────────────
 // Every field below is read out of the API response, never invented:
@@ -814,13 +814,11 @@ export default function GuardianDetailPage() {
                 variant="primary"
                 onClick={() => {
                   const p = guardian.phone;
-                  window.open(
+                  openWhatsApp(
                     generateWhatsAppUrl(
                       p,
                       `Hello ${guardian.name}, this is the PG office about ${residentName}.`,
                     ),
-                    '_blank',
-                    'noopener,noreferrer',
                   );
                 }}
               >

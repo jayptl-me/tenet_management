@@ -210,6 +210,14 @@ describe('Dashboard SSE signals are emitted by the routes that change them', () 
     expect(events).toContain('payment_verified');
     const payment = await Payment.findById(paymentId).lean();
     expect((payment as AnyDoc | null)?.status).toBe('paid');
+
+    // Voiding takes paid rent away again, so the dashboard must hear about it.
+    events = [];
+    const voided = await req('POST', `/api/v1/payments/${paymentId}/void`, adminToken, {
+      notes: 'Entered by mistake',
+    });
+    expect(voided.status).toBe(200);
+    expect(events).toContain('payment_verified');
   });
 
   it('publishes emergency_alert when an emergency notification is broadcast', async () => {

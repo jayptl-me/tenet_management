@@ -56,14 +56,14 @@ async function seedAppConfig(): Promise<void> {
     pgName: 'Sunrise PG',
     tagline: 'Your home, your space.',
     address: {
-      line1: '42 MG Road',
+      line1: '00 Demo Road',
       city: 'Bangalore',
       state: 'Karnataka',
       pincode: '560001',
     },
     phone: '+910000000001',
     email: 'hello@example.com',
-    upiId: 'pgowner@okhdfcbank',
+    upiId: 'demo@example',
     upiPayeeName: 'Sunrise PG',
     roomPricing: { sharing2: 8000, sharing3: 6500, sharing4: 5000 },
     attendanceGeofence: {
@@ -74,15 +74,6 @@ async function seedAppConfig(): Promise<void> {
     },
     primaryColor: '#f59e0b',
     amenities: ['High-Speed WiFi', 'Washing Machine', 'Fridge', 'RO Water', 'Housekeeping'],
-    testimonials: [
-      {
-        name: 'Rahul S.',
-        occupation: 'Software Engineer',
-        rating: 5,
-        quote: 'Best PG experience in Bangalore!',
-      },
-      { name: 'Priya M.', occupation: 'Designer', rating: 4, quote: 'Clean rooms and great food.' },
-    ],
     features: {
       laundryEnabled: true,
       messEnabled: true,

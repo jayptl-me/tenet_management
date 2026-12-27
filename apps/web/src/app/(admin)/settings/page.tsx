@@ -224,7 +224,7 @@ function isPreviewableUrl(value: string): boolean {
 function getUpiError(value: string): string | undefined {
   const trimmed = value.trim();
   if (trimmed === '') return undefined;
-  return UPI_RE.test(trimmed) ? undefined : 'Use the something@bank format (e.g. name@okhdfcbank)';
+  return UPI_RE.test(trimmed) ? undefined : 'Use the something@bank format (e.g. name@bank)';
 }
 
 function getGstWarning(value: string): string | undefined {
@@ -1115,10 +1115,10 @@ export default function SettingsPage() {
                       label="UPI ID"
                       value={config.upiId}
                       onChange={(e) => update({ upiId: e.target.value })}
-                      placeholder="pgowner@okhdfcbank"
+                      placeholder="pgowner@bank"
                       error={upiError}
                       helperText={
-                        upiError ? undefined : 'Format: something@bank, e.g. pgowner@okhdfcbank'
+                        upiError ? undefined : 'Format: something@bank, e.g. pgowner@bank'
                       }
                     />
                     <Input

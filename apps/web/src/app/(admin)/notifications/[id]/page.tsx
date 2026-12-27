@@ -255,6 +255,10 @@ export default function NotificationDetailPage() {
                       '',
                       `[EMERGENCY] ${notification.title}\n\n${notification.body}`,
                     );
+                    if (!url) {
+                      toast.info('Demo mode: WhatsApp messages are not sent');
+                      return;
+                    }
                     copyToClipboard(url);
                     toast.success('WhatsApp link copied to clipboard');
                   }}
